@@ -37,11 +37,11 @@ namespace ConduitLLM.Core.Utilities
                 T? data = default;
                 try
                 {
-                    data = JsonSerializer.Deserialize(dataBuffer, jsonTypeInfo);
+                    data = JsonSerializer.Deserialize(dataBuffer.Span, jsonTypeInfo);
                 }
                 catch (JsonException ex)
                 {
-                    logger?.LogWarning(ex, "Error deserializing stream chunk: {Data}", dataBuffer);
+                    logger?.LogWarning(ex, "Error deserializing stream chunk: {Data}", dataBuffer.ToString());
                 }
 
                 if (data != null)
@@ -54,15 +54,15 @@ namespace ConduitLLM.Core.Utilities
 
         /// <summary>
         /// Reads raw SSE data lines from an HTTP response stream, yielding each complete
-        /// event's data payload as a string. Handles SSE framing (event:/data: prefixes,
+        /// event's data payload as a slice of its input line. Handles SSE framing (event:/data: prefixes,
         /// empty-line delimiters, and the [DONE] sentinel) so callers only receive
-        /// deserialization-ready JSON strings.
+        /// deserialization-ready JSON.
         /// </summary>
         /// <param name="response">The HTTP response containing the SSE stream.</param>
         /// <param name="logger">Optional logger for debugging.</param>
         /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-        /// <returns>An async enumerable of raw JSON data strings from SSE events.</returns>
-        private static async IAsyncEnumerable<string> ReadSseDataLinesAsync(
+        /// <returns>The raw JSON payloads of complete SSE events.</returns>
+        private static async IAsyncEnumerable<ReadOnlyMemory<char>> ReadSseDataLinesAsync(
             HttpResponseMessage response,
             ILogger? logger,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -85,7 +85,7 @@ namespace ConduitLLM.Core.Utilities
             using var reader = new StreamReader(stream, Encoding.UTF8);
 
             string? line;
-            string dataBuffer = string.Empty;
+            ReadOnlyMemory<char> dataBuffer = default;
             int lineCount = 0;
 
             while (!cancellationToken.IsCancellationRequested)
@@ -103,10 +103,10 @@ namespace ConduitLLM.Core.Utilities
                 if (string.IsNullOrEmpty(line))
                 {
                     // Empty line indicates the end of an event
-                    if (!string.IsNullOrEmpty(dataBuffer))
+                    if (!dataBuffer.IsEmpty)
                     {
                         // Process the complete event data
-                        if (dataBuffer == "[DONE]")
+                        if (dataBuffer.Span.SequenceEqual("[DONE]"))
                         {
                             logger?.LogDebug("Received end of stream marker [DONE]");
                             break;
@@ -115,7 +115,7 @@ namespace ConduitLLM.Core.Utilities
                         yield return dataBuffer;
 
                         // Reset for next event
-                        dataBuffer = string.Empty;
+                        dataBuffer = default;
                     }
                     continue;
                 }
@@ -130,8 +130,7 @@ namespace ConduitLLM.Core.Utilities
                 // Process data lines
                 if (line.StartsWith("data:"))
                 {
-                    var data = line.Substring(5).TrimStart();
-                    dataBuffer = data;
+                    dataBuffer = line.AsMemory("data:".Length).TrimStart();
                 }
             }
         }

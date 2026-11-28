@@ -233,6 +233,25 @@ public class HttpClientHelperTests
     }
 
     [Fact]
+    public async Task ProcessSseStreamAsync_PreservesPayloadUntilTheEventDelimiter()
+    {
+        const string stream = "data: 12\r\ndata:\t\u2003 34\r\nevent: chunk\r\n\r\n"
+                            + "data: \n\ndata:56\n\ndata: [DONE]\n\ndata:78\n\n";
+        using var response = new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
+        };
+        var numbers = new List<int>();
+        await foreach (var value in StreamHelper.ProcessSseStreamAsync(
+            response, ConduitLLM.Core.Serialization.CoreHttpJsonContext.Default.JsonElement))
+        {
+            numbers.Add(value.GetInt32());
+        }
+
+        Assert.Equal(new[] { 34, 56 }, numbers);
+    }
+
+    [Fact]
     public async Task ProcessSseStreamAsync_LogsResponseHeaderNamesWithoutValues()
     {
         using var response = new HttpResponseMessage(HttpStatusCode.OK)
