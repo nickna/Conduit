@@ -16,6 +16,12 @@ if ($hasControl) {
     $expectedPairs += 'fixed->legacy', 'legacy->fixed', 'legacy->candidate'
 }
 
+$requiredMetrics = @('serverWindowCpuMillisecondsPerValidated')
+if ($Profile -eq 'isolated-standard' -and $CalibrateControl) {
+    # Every calibrated isolated case scores enough requests per window for p95.
+    $requiredMetrics += 'p95Milliseconds'
+}
+
 $focusedCase = if ($IsolatedStandardChunks) { "standard-$IsolatedStandardChunks" }
 $allIdentical = $false
 if ($focusedCase) {
@@ -64,10 +70,12 @@ foreach ($name in $reports) {
         }
 
         foreach ($comparison in $workload.Group) {
-            $cpu = $comparison.metrics.serverWindowCpuMillisecondsPerValidated
-            if ($cpu.pairs -ne $pairCount -or $cpu.medianPairedRatio -le 0 -or
-                $cpu.status -notin @('within-working-threshold', 'outside-working-threshold')) {
-                throw "Incomplete paired CPU evidence for $($workload.Name) in $name"
+            foreach ($metricName in $requiredMetrics) {
+                $value = $comparison.metrics.$metricName
+                if ($value.pairs -ne $pairCount -or $value.medianPairedRatio -le 0 -or
+                    $value.status -notin @('within-working-threshold', 'outside-working-threshold')) {
+                    throw "Incomplete paired $metricName evidence for $($workload.Name) in $name"
+                }
             }
 
             foreach ($metric in $comparison.metrics.PSObject.Properties) {
