@@ -1,0 +1,109 @@
+name: PR 1778 native pressure calibration and kernel CPU trace
+on:
+  push:
+    branches: [codex/pr1778-native-pressure-replication]
+permissions:
+  contents: read
+jobs:
+  pressure:
+    name: ${{ matrix.arch }} ${{ matrix.mode }} pressure replay
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: X64, runner: ubuntu-24.04, mode: scored}
+          - {arch: Arm64, runner: ubuntu-24.04-arm, mode: scored}
+          - {arch: X64, runner: ubuntu-24.04, mode: trace}
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      BASELINE_REVISION: '96ffd94da1286becc60404858c948824235bea93'
+      CANDIDATE_REVISION: '10d9190d52d764a547841c696e4daa8edaca4b61'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify original workload, observer and protocol inputs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path '${{ runner.temp }}/calibration' | Out-Null
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath '${{ runner.temp }}/calibration/phase3-input-integrity.json'
+      - name: Measure three identical copies in all six orders at every pressure workload position
+        id: calibration
+        shell: pwsh
+        env:
+          PR1778_TRACE_GATEWAY_THREADS: ${{ matrix.mode == 'trace' && '1' || '0' }}
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile pressure -Architecture '${{ matrix.arch }}'
+          -CandidateRevision $env:BASELINE_REVISION -BaselineRevision $env:BASELINE_REVISION
+          -SameRevisionControl -InterleavedControl -CalibrateControl -CrossPressureArmOrders -Runs 24
+          -OutputDirectory '${{ runner.temp }}/calibration/phase3-gateway'
+      - name: Verify kernel CPU samples against the Gateway windows
+        if: ${{ !cancelled() && matrix.mode == 'trace' && steps.calibration.outcome == 'success' }}
+        run: python3 scripts/performance/phase3/thread-costs.py '${{ runner.temp }}/calibration/phase3-gateway'
+      - name: Check every original budget in all six directions and both order groups
+        if: ${{ !cancelled() && steps.calibration.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $out = '${{ runner.temp }}/calibration/phase3-gateway'
+          python3 scripts/performance/phase3/check-pressure-arm-orders.py $out
+          $orderStatus = $LASTEXITCODE
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile pressure -CrossPressureArmOrders -InterleavedControl -CalibrateControl -EvidenceDirectory $out
+          if ($orderStatus -ne 0) { exit $orderStatus }
+      - name: Retain the complete calibration and optional independent thread trace
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pressure-calibration-${{ matrix.arch }}-${{ matrix.mode }}
+          path: |
+            ${{ runner.temp }}/calibration/phase3-input-integrity.json
+            ${{ runner.temp }}/calibration/phase3-gateway
+            !${{ runner.temp }}/calibration/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/calibration/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/calibration/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/calibration/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: error
+      - name: Replay the PR against the calibrated reference publications on this runner
+        id: candidate
+        if: ${{ success() && matrix.mode == 'scored' }}
+        shell: pwsh
+        env:
+          PR1778_PRESSURE_CALIBRATION: ${{ runner.temp }}/calibration/phase3-gateway
+        run: |
+          New-Item -ItemType Directory -Path '${{ runner.temp }}/candidate' | Out-Null
+          Copy-Item -LiteralPath '${{ runner.temp }}/calibration/phase3-input-integrity.json' -Destination '${{ runner.temp }}/candidate'
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile pressure -Architecture '${{ matrix.arch }}' -BaselineRevision $env:BASELINE_REVISION -CandidateRevision $env:CANDIDATE_REVISION -InterleavedControl -CalibrateControl -CrossPressureArmOrders -Runs 24 -OutputDirectory '${{ runner.temp }}/candidate/phase3-gateway'
+      - name: Score candidate, identical controls and independent order groups
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $out = '${{ runner.temp }}/candidate/phase3-gateway'
+          python3 scripts/performance/phase3/check-pressure-arm-orders.py $out
+          $orderStatus = $LASTEXITCODE
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile pressure -CrossPressureArmOrders -InterleavedControl -CalibrateControl -EvidenceDirectory $out
+          if ($orderStatus -ne 0) { exit $orderStatus }
+      - name: Retain candidate evidence
+        if: ${{ always() && steps.candidate.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pressure-calibrated-candidate-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/candidate/phase3-input-integrity.json
+            ${{ runner.temp }}/candidate/phase3-gateway
+            !${{ runner.temp }}/candidate/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/candidate/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/candidate/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/candidate/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: error

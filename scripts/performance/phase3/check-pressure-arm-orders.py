@@ -59,7 +59,15 @@ for entry in summary["comparisons"]:
             assert metrics == entry["metrics"]
         breaches = {k: v["medianPairedRatio"] for k, v in metrics.items() if v["status"] == "outside-working-threshold"}
         comparisons.append(dict(group=label, case=case, baseline=left, candidate=right, pairs=n, breaches=breaches, metrics=metrics))
-assert len(comparisons) == 48
+assert len(comparisons) == (72 if state.get("sameRevisionControl") else 48)
+if state.get("sameRevisionControl"):
+    assert state["baselineRevision"] == state["candidateRevision"]
+    publications = {a["id"]:{f["path"][len(a["id"]):]:(f["bytes"],f["sha256"]) for f in a["files"]} for a in read("source-bindings.json")}
+    assert len(publications["fixed"]) == 179 and publications["fixed"] == publications["legacy"] == publications["candidate"]
+    expected = set(permutations(arms,2))
+    for case in {r["case"] for r in comparisons}:
+        for group in ("combined","original","reversed"):
+            assert {(r["baseline"],r["candidate"]) for r in comparisons if r["case"]==case and r["group"]==group} == expected
 report = {
     "scope": "All 24 matched repetitions, followed by separate checks for each of the two prespecified 12-repetition directions against the original budgets.",
     "ordersByHistory": [{"workloadHistory": history, "armOrders": list(counts)} for history, counts in coverage.items()],

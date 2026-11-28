@@ -240,11 +240,23 @@ try{
      $sampleScript='i=0; while [ ! -f "$1" ] && [ "$i" -lt 180 ]; do date -u +%Y-%m-%dT%H:%M:%S.%NZ; "$2" -tinm "( sport = :18080 or dport = :18080 )" || exit 92; i=$((i+1)); sleep 1; done'
      $tcpSampler=Start-Owned "$id-tcp" '/bin/sh' @('-c',$sampleScript,'pressure-tcp',$tcpStop,$ssExecutable)
     }
+    $cpuTrace = $null
+    if ($env:PR1778_TRACE_GATEWAY_THREADS -ceq '1' -and $case.id -ceq 'pressure-standard-paced') {
+     if ($configuration.profile -cne 'pressure64' -or !$configuration.sameRevisionControl) { throw 'Expected a separate, identical-image pressure diagnostic' }
+     $traceStem = "$out/$id-kernel-cpu"
+     $cpuTrace = Start-Owned "$id-kernel-trace" 'python3' @((Join-Path $configuration.workingDirectory 'scripts/performance/phase3/trace-threads.py'),[string]$hostOwned.Process.Id,$traceStem)
+     $waitTrace = [Diagnostics.Stopwatch]::StartNew()
+     while (!(Test-Path -LiteralPath "$traceStem.ready")) {
+      if ($waitTrace.Elapsed.TotalSeconds -gt 10 -or $cpuTrace.Process.HasExited) { throw 'Kernel sampler did not start' }
+      Start-Sleep -Milliseconds 25
+     }
+    }
     Save-Metrics "$out/$id-before.prometheus"
     [void](Read-Json "http://127.0.0.1:18084/begin?id=$id" "$out/$id-server-begin.json" $true)
     $client=Start-Owned $id $configuration.clientDotnet @($configuration.workload,'--run',"$out/$id.configuration.json");$clientFailure=$null
     try{Finish-Owned $client 600}catch{$clientFailure=$_}finally{
      try{[void](Read-Json "http://127.0.0.1:18084/end?id=$id" "$out/$id-server-end.json" $true)}finally{
+      if($cpuTrace){[IO.File]::WriteAllText("$traceStem.stop",'stop');Finish-Owned $cpuTrace 15}
       if($tcpSampler){[IO.File]::WriteAllText($tcpStop,'stop');Finish-Owned $tcpSampler 10}
      }
     }

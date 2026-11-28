@@ -28,10 +28,10 @@ if ($Profile -eq 'isolated-standard' -and $CalibrateControl) {
 
 $focusedCase = if ($IsolatedStandardChunks) { "standard-$IsolatedStandardChunks" }
 $allIdentical = $false
-if ($focusedCase) {
-    if ($Profile -ne 'isolated-standard') { throw 'A focused standard SSE check requires the isolated profile' }
+if ($focusedCase -or ($Profile -eq 'pressure' -and $InterleavedControl)) {
+    if ($focusedCase -and $Profile -ne 'isolated-standard') { throw 'A focused standard SSE check requires the isolated profile' }
     $state = Get-Content -Raw -LiteralPath (Join-Path $EvidenceDirectory 'qualification-state.json') | ConvertFrom-Json
-    if ($state.isolatedStandardChunks -ne $IsolatedStandardChunks) { throw 'The focused workload differs from its qualification receipt' }
+    if ($focusedCase -and $state.isolatedStandardChunks -ne $IsolatedStandardChunks) { throw 'The focused workload differs from its qualification receipt' }
     $allIdentical = $state.sameRevisionControl -eq $true
     if ($allIdentical -ne ($state.baselineRevision -ceq $state.candidateRevision)) { throw 'Inconsistent source identity in the qualification receipt' }
     if ($allIdentical) { $expectedPairs += 'candidate->fixed', 'candidate->legacy' }

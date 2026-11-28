@@ -23,7 +23,7 @@ $repetitions = if ($CrossPressureArmOrders) { 24 } elseif (($Profile -eq 'pressu
 if ($CalibrateControl -and !$threeArms) {
  throw 'Calibration requires a byte-identical control'
 }
-if ($InterleavedControl -and ($isolatedStandard -or $SameRevisionControl -or
+if ($InterleavedControl -and ($isolatedStandard -or ($SameRevisionControl -and $Profile -cne 'pressure') -or
  $ExcludeIsolatedStandardCases -or $Runs -ne $repetitions)) {
  throw "The interleaved control requires a full profile and $repetitions repetitions"
 }
@@ -140,6 +140,14 @@ function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[
   $selected=(& dotnet --version)-join "`n"
   if($LASTEXITCODE -ne 0 -or $selected.Trim() -cne $ExpectedSdk){throw "Unexpected build SDK; expected $ExpectedSdk, observed $selected"}
   Invoke-Checked 'dotnet' @('--info') "$Log.toolchain.txt"
+  $part = Split-Path -Leaf $Destination
+  if ($env:PR1778_PRESSURE_CALIBRATION -and $part -in 'fixed-gateway','fixed-migrator','seed','client','provider','observer','drain') {
+   $previous = Join-Path $env:PR1778_PRESSURE_CALIBRATION "work/$part"
+   if (Test-Path -LiteralPath $Destination) { throw "Publication already exists: $Destination" }
+   Copy-Item -LiteralPath $previous -Destination $Destination -Recurse
+   "Reused previous $part publication" | Set-Content -LiteralPath $Log
+   return
+  }
   $arguments=@('publish',$projectPath,'-c','Release','-o',$Destination,'-m:1','-nr:false','-p:UseSharedCompilation=false')
   if($Revision){$arguments+="-p:ConduitCommitSha=$Revision"}
   Invoke-Checked 'dotnet' $arguments $Log
@@ -203,6 +211,10 @@ $sourceBindings.Add([ordered]@{id='fixed-tools';sourceSdk='10.0.404';files=@(
  }
 )})
 $sourceBindings.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/source-bindings.json" -Encoding utf8NoBOM
+if ($env:PR1778_PRESSURE_CALIBRATION) {
+ & python3 (Join-Path $PSScriptRoot 'verify-reuse.py') $env:PR1778_PRESSURE_CALIBRATION $out
+ if ($LASTEXITCODE -ne 0) { throw 'Calibration publications changed before the three-arm replay' }
+}
 $primaryCatalog=Join-Path $qualificationRoot 'pressure-native-catalog.json'
 if ($Profile -eq 'pressure' -and $InterleavedControl) {
  $pressureCatalog = Get-Content -Raw -LiteralPath $primaryCatalog | ConvertFrom-Json
@@ -296,7 +308,7 @@ if ($threeArms) {
   @{baseline='legacy';candidate='fixed'},
   @{baseline='legacy';candidate='candidate'})
 }
-if ($isolatedStandard -and $SameRevisionControl) {
+if (($isolatedStandard -or ($InterleavedControl -and $Profile -ceq 'pressure')) -and $SameRevisionControl) {
  # All three copies are controls, so a faster third copy can expose a regression in reverse.
  $config.comparisons += @(
   @{baseline='candidate';candidate='fixed'},
