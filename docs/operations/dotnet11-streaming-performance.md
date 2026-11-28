@@ -82,12 +82,16 @@ before starting the workload.
   -BaselineRevision $baseline -CandidateRevision $baseline -SameRevisionControl `
   -Architecture X64 -IsolatedStandardChunks 1000 -Runs 12 -CalibrateControl `
   -OutputDirectory ./artifacts/standard-1000-identical
+./scripts/performance/phase3/check-gateway-budgets.ps1 `
+  -Profile isolated-standard -IsolatedStandardChunks 1000 -CalibrateControl `
+  -EvidenceDirectory ./artifacts/standard-1000-identical
 ```
 
-Check the four comparisons in `summary.json` for any
-`outside-working-threshold` result. Once all four pass, rerun the command
-with the PR SHA for `-CandidateRevision`, omit `-SameRevisionControl` and
-use a fresh output directory.
+The identical-binary check scores all six ordered pairs. Once it passes,
+repeat the run with the PR SHA for `-CandidateRevision`, omit
+`-SameRevisionControl` and use a fresh output directory. Apply the same
+budget check to that directory. The PR run scores the baseline and its copy
+in both directions and the candidate against each reference.
 
 Phase 3 waits for the Gateway's active streams gauge to reach zero before
 capturing each workload's starting and ending metrics snapshots. A client

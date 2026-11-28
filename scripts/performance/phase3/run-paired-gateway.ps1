@@ -288,6 +288,12 @@ if ($threeArms) {
   @{baseline='legacy';candidate='fixed'},
   @{baseline='legacy';candidate='candidate'})
 }
+if ($isolatedStandard -and $SameRevisionControl) {
+ # All three copies are controls, so a faster third copy can expose a regression in reverse.
+ $config.comparisons += @(
+  @{baseline='candidate';candidate='fixed'},
+  @{baseline='candidate';candidate='legacy'})
+}
 if ($isolatedStandard) {
  $config.profile = 'sse-isol'
  $config.scope = 'One standard SSE workload with a fresh Gateway per arm and repetition. Three matched .NET 11 arms with independent seeded databases. The legacy arm copies the baseline binaries.'

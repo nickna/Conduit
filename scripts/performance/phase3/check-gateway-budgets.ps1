@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][ValidateSet('main', 'pressure', 'isolated-standard')][string]$Profile,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
     [switch]$InterleavedControl,
-    [switch]$CalibrateControl
+    [switch]$CalibrateControl,
+    [ValidateSet(0,100,1000,10000)][int]$IsolatedStandardChunks = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,13 +16,26 @@ if ($hasControl) {
     $expectedPairs += 'fixed->legacy', 'legacy->fixed', 'legacy->candidate'
 }
 
+$focusedCase = if ($IsolatedStandardChunks) { "standard-$IsolatedStandardChunks" }
+$allIdentical = $false
+if ($focusedCase) {
+    if ($Profile -ne 'isolated-standard') { throw 'A focused standard SSE check requires the isolated profile' }
+    $state = Get-Content -Raw -LiteralPath (Join-Path $EvidenceDirectory 'qualification-state.json') | ConvertFrom-Json
+    if ($state.isolatedStandardChunks -ne $IsolatedStandardChunks) { throw 'The focused workload differs from its qualification receipt' }
+    $allIdentical = $state.sameRevisionControl -eq $true
+    if ($allIdentical -ne ($state.baselineRevision -ceq $state.candidateRevision)) { throw 'Inconsistent source identity in the qualification receipt' }
+    if ($allIdentical) { $expectedPairs += 'candidate->fixed', 'candidate->legacy' }
+}
+
 $reports = switch ($Profile) {
     'main' { 'summary.json'; 'core-summary.json' }
     'pressure' { 'summary.json' }
     'isolated-standard' {
-        'standard-100/summary.json'
-        'standard-1000/summary.json'
-        'standard-10000/summary.json'
+        if ($focusedCase) { 'summary.json' } else {
+            'standard-100/summary.json'
+            'standard-1000/summary.json'
+            'standard-10000/summary.json'
+        }
     }
 }
 
@@ -38,8 +52,9 @@ foreach ($name in $reports) {
     }
 
     $byCase = @($report.comparisons | Group-Object case)
-    if ($Profile -eq 'isolated-standard' -and ($byCase.Count -ne 1 -or $byCase[0].Name -cne (Split-Path -Parent $name))) {
-        throw "Unexpected isolated workload inventory in $name"
+    if ($Profile -eq 'isolated-standard') {
+        $expectedCase = if ($focusedCase) { $focusedCase } else { Split-Path -Parent $name }
+        if ($byCase.Count -ne 1 -or $byCase[0].Name -cne $expectedCase) { throw "Unexpected isolated workload inventory in $name" }
     }
 
     foreach ($workload in $byCase) {
@@ -58,7 +73,7 @@ foreach ($name in $reports) {
             foreach ($metric in $comparison.metrics.PSObject.Properties) {
                 if ($metric.Value.status -eq 'outside-working-threshold') {
                     $detail = "$($report.profile) / $($workload.Name) / $($comparison.baseline)->$($comparison.candidate) / $($metric.Name): $($metric.Value.medianPairedRatio)"
-                    if ($comparison.candidate -ceq 'candidate') {
+                    if (!$allIdentical -and $comparison.candidate -ceq 'candidate') {
                         $candidateBreaches.Add($detail)
                     } else {
                         $controlBreaches.Add($detail)
