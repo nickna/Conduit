@@ -9,8 +9,8 @@ permissions:
 
 jobs:
   mixed:
-    name: Native amd64 mixed suite against preceding SSE writer
-    runs-on: ubuntu-24.04
+    name: Native ARM64 mixed suite against preceding SSE writer
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
@@ -38,7 +38,7 @@ jobs:
       - name: Run complete mixed history and seven core workloads
         shell: pwsh
         run: >-
-          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture X64
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture Arm64
           -Runs 6 -InterleavedControl -CalibrateControl
           -CandidateRevision $env:CANDIDATE_REVISION -BaselineRevision $env:BASELINE_REVISION
           -OutputDirectory '${{ runner.temp }}/phase3-gateway'
@@ -51,7 +51,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: mixed-X64-previous-writer
+          name: mixed-Arm64-previous-writer
           path: |
             ${{ runner.temp }}/phase3-input-integrity.json
             ${{ runner.temp }}/phase3-gateway
