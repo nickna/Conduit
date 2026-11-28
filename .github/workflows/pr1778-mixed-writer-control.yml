@@ -1,0 +1,64 @@
+name: PR 1778 mixed SSE writer attribution
+
+on:
+  push:
+    branches: [codex/pr1778-mixed-writer-control]
+
+permissions:
+  contents: read
+
+jobs:
+  mixed:
+    name: Native amd64 mixed suite against preceding SSE writer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      BASELINE_REVISION: 'ee0e89fd121755fa8ab9e734a664ebd47e356b71'
+      CANDIDATE_REVISION: '0c0b66e1ff09a1720ecba2a6469134aba3416cd6'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify fixture and writer identities
+        shell: pwsh
+        run: |
+          $files = @(git diff --name-only $env:BASELINE_REVISION $env:CANDIDATE_REVISION -- Services Shared Providers)
+          if ($files.Count -ne 1 -or $files[0] -cne 'Services/ConduitLLM.Gateway/Services/EnhancedSSEResponseWriter.cs') {
+            throw 'The measured application revisions must differ only in the SSE writer'
+          }
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath '${{ runner.temp }}/phase3-input-integrity.json'
+      - name: Run complete mixed history and seven core workloads
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture X64
+          -Runs 6 -InterleavedControl -CalibrateControl
+          -CandidateRevision $env:CANDIDATE_REVISION -BaselineRevision $env:BASELINE_REVISION
+          -OutputDirectory '${{ runner.temp }}/phase3-gateway'
+      - name: Check original performance budgets against both references
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main
+          -InterleavedControl -CalibrateControl -EvidenceDirectory '${{ runner.temp }}/phase3-gateway'
+      - name: Retain evidence including partial measurements on failure
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mixed-X64-previous-writer
+          path: |
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/phase3-gateway
+            !${{ runner.temp }}/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
