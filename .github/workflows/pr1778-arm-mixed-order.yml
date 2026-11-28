@@ -1,0 +1,89 @@
+name: PR 1778 ARM64 mixed suite in both arm orders
+on:
+  push:
+    branches: [codex/pr1778-arm-mixed-paired-order]
+permissions:
+  contents: read
+jobs:
+  mixed:
+    name: Both full mixed histories on the same native ARM64 host
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      BASELINE_REVISION: 96ffd94da1286becc60404858c948824235bea93
+      CANDIDATE_REVISION: 10d9190d52d764a547841c696e4daa8edaca4b61
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify original workload sources
+        shell: pwsh
+        run: |
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/original/phase3-input-integrity.json"
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/reversed/phase3-input-integrity.json"
+      - name: Collect baseline, identical copy and PR in the original order
+        id: original
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture Arm64 -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage
+          -BaselineRevision $env:BASELINE_REVISION -CandidateRevision $env:CANDIDATE_REVISION
+          -OutputDirectory "$env:RUNNER_TEMP/original/phase3-gateway"
+      - name: Retain original measurements
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: mixed-arm-original
+          path: |
+            ${{ runner.temp }}/original/
+            !${{ runner.temp }}/original/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/original/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/original/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/original/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+      - name: Repeat each history in reverse arm order using the exact same files
+        id: reversed
+        if: ${{ !cancelled() && steps.original.outcome == 'success' }}
+        shell: pwsh
+        env:
+          PR1778_MIXED_FIRST: ${{ runner.temp }}/original/phase3-gateway
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture Arm64 -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage
+          -BaselineRevision $env:BASELINE_REVISION -CandidateRevision $env:CANDIDATE_REVISION
+          -OutputDirectory "$env:RUNNER_TEMP/reversed/phase3-gateway"
+      - name: Check each complete run and the combined evidence with the original budgets
+        if: ${{ !cancelled() && steps.reversed.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($block in 'original','reversed') {
+            & pwsh -NoProfile -File scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main -InterleavedControl -CalibrateControl -EvidenceDirectory "$env:RUNNER_TEMP/$block/phase3-gateway"
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          python3 scripts/performance/phase3/mixed-order-evidence.py score "$env:RUNNER_TEMP/original/phase3-gateway" "$env:RUNNER_TEMP/reversed/phase3-gateway" "$env:RUNNER_TEMP/reversed/paired-budget-comparisons.json"
+          if ($failed -or $LASTEXITCODE -ne 0) { exit 1 }
+      - name: Retain reversed measurements and comparison
+        if: ${{ always() && steps.reversed.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: mixed-arm-reversed
+          path: |
+            ${{ runner.temp }}/reversed/
+            !${{ runner.temp }}/reversed/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
