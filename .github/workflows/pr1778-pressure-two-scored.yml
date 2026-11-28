@@ -1,0 +1,71 @@
+name: PR 1778 pressure control with two measured streams
+
+on:
+  push:
+    branches: [codex/pr1778-pressure-two-scored]
+
+permissions:
+  contents: read
+
+jobs:
+  pressure:
+    name: ${{ matrix.arch }} pressure, two scored streams
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: X64
+            runner: ubuntu-24.04
+          - arch: Arm64
+            runner: ubuntu-24.04-arm
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      CANDIDATE_REVISION: '0c0b66e1ff09a1720ecba2a6469134aba3416cd6'
+      BASELINE_REVISION: '96ffd94da1286becc60404858c948824235bea93'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify original fixture bytes
+        shell: pwsh
+        run: ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath '${{ runner.temp }}/phase3-input-integrity.json'
+      - name: Measure twelve same-runner pairs with identical controls
+        id: measure
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1
+          -Profile pressure -Architecture '${{ matrix.arch }}' -Runs 12 -InterleavedControl -CalibrateControl
+          -CandidateRevision $env:CANDIDATE_REVISION -BaselineRevision $env:BASELINE_REVISION
+          -OutputDirectory '${{ runner.temp }}/phase3-gateway'
+      - name: Check both stream positions independently
+        run: python3 scripts/performance/phase3/check-pressure-stream-positions.py '${{ runner.temp }}/phase3-gateway'
+      - name: Check original paired performance budgets
+        if: ${{ !cancelled() && steps.measure.outcome == 'success' }}
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile pressure
+          -CalibrateControl -InterleavedControl -EvidenceDirectory '${{ runner.temp }}/phase3-gateway'
+      - name: Retain all raw windows, shared tools and financial receipts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pressure-two-scored-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/phase3-gateway
+            !${{ runner.temp }}/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

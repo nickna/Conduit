@@ -199,6 +199,12 @@ $primaryCatalog=Join-Path $qualificationRoot 'pressure-native-catalog.json'
 if ($Profile -eq 'pressure' -and $InterleavedControl) {
  $pressureCatalog = Get-Content -Raw -LiteralPath $primaryCatalog | ConvertFrom-Json
  $pressureCatalog.repetitions = $Runs
+ if ($CalibrateControl) {
+  foreach ($case in $pressureCatalog.cases) {
+   if ($case.requests -ne 1 -or $case.warmupRequests -ne 0 -or $case.concurrency -ne 1) { throw 'Unexpected original pressure window' }
+   $case.requests = 2
+  }
+ }
  $pressureCatalog.order = "$Runs repetitions of the original four pressure cases in balanced cohort orders."
  $pressureCatalog | Add-Member -NotePropertyName phase3BaseCatalogSha256 -NotePropertyValue (Get-FileHash -LiteralPath $primaryCatalog).Hash.ToLowerInvariant()
  $primaryCatalog = Join-Path $out 'pressure-catalog.json'
