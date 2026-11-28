@@ -1,0 +1,73 @@
+name: PR 1778 response-owned SSE frame under pressure
+
+on:
+  push:
+    branches: [codex/pr1778-stream-frame-buffer]
+
+permissions:
+  contents: read
+
+jobs:
+  pressure:
+    name: ${{ matrix.native.arch }} pressure against ${{ matrix.reference.name }}
+    runs-on: ${{ matrix.native.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        native:
+          - {arch: X64, runner: ubuntu-24.04}
+          - {arch: Arm64, runner: ubuntu-24.04-arm}
+        reference:
+          - {name: pr-base, revision: '96ffd94da1286becc60404858c948824235bea93'}
+          - {name: current-pr, revision: 'd7852fc1f7692fe544934a9486c73b7d69f500c4'}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      CANDIDATE_REVISION: '837a615dd26acc750f67ee1597e5d8051c7be168'
+      BASELINE_REVISION: ${{ matrix.reference.revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify frozen workloads and the single product change
+        shell: pwsh
+        run: |
+          $files = @(git diff --name-only d7852fc1f7692fe544934a9486c73b7d69f500c4 $env:CANDIDATE_REVISION)
+          if ($files.Count -ne 1 -or $files[0] -cne 'Services/ConduitLLM.Gateway/Services/EnhancedSSEResponseWriter.cs') {
+            throw 'The experimental source must differ from the PR head only in the content writer'
+          }
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath '${{ runner.temp }}/phase3-input-integrity.json'
+      - name: Run all pressure cases with two copies of the selected reference
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile pressure -Architecture '${{ matrix.native.arch }}'
+          -Runs 12 -InterleavedControl -CalibrateControl
+          -CandidateRevision $env:CANDIDATE_REVISION -BaselineRevision $env:BASELINE_REVISION
+          -OutputDirectory '${{ runner.temp }}/phase3-gateway'
+      - name: Check all existing paired budgets
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile pressure
+          -InterleavedControl -CalibrateControl -EvidenceDirectory '${{ runner.temp }}/phase3-gateway'
+      - name: Retain complete or partial evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: response-frame-${{ matrix.native.arch }}-${{ matrix.reference.name }}
+          path: |
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/phase3-gateway
+            !${{ runner.temp }}/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
