@@ -1,4 +1,4 @@
-name: PR 1778 release unusable fallback text under amd64 pressure
+name: PR 1778 release unusable fallback text under ARM64 pressure and isolated SSE
 
 on:
   push:
@@ -8,27 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  behavior:
-    name: Streaming accounting and accumulator behavior
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
-        with:
-          dotnet-version: |
-            10.0.404
-            11.0.100
-      - name: Check overflow, provider usage, fallback estimation, cancellation and SSE framing
-        run: >-
-          dotnet test Tests/ConduitLLM.Tests/ConduitLLM.Tests.csproj -c Release -m:1 -nr:false
-          -p:UseSharedCompilation=false
-          --filter 'FullyQualifiedName~RequestAccountingContextTests|FullyQualifiedName~ChatFunctionAccountingTests|FullyQualifiedName~ChatAgenticCostSummaryTests|FullyQualifiedName~StreamingUsage|FullyQualifiedName~ChatStreamingMetricsTests|FullyQualifiedName~SsePassthroughSocketTests|FullyQualifiedName~GroqStreamingAccountingTests'
-
   pressure:
-    needs: behavior
     name: ${{ matrix.native.arch }} pressure against ${{ matrix.reference.name }}
     runs-on: ${{ matrix.native.runner }}
     timeout-minutes: 90
@@ -36,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         native:
-          - {arch: X64, runner: ubuntu-24.04}
+          - {arch: Arm64, runner: ubuntu-24.04-arm}
         reference:
           - {name: pr-base, revision: '96ffd94da1286becc60404858c948824235bea93'}
           - {name: current-pr, revision: 'd7852fc1f7692fe544934a9486c73b7d69f500c4'}
@@ -88,6 +68,64 @@ jobs:
             !${{ runner.temp }}/phase3-gateway/work/candidate/**
             !${{ runner.temp }}/phase3-gateway/work/legacy/**
             !${{ runner.temp }}/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+  isolated:
+    name: ${{ matrix.arch }} three isolated standard SSE cases
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: X64, runner: ubuntu-24.04}
+          - {arch: Arm64, runner: ubuntu-24.04-arm}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      CANDIDATE_REVISION: '10d9190d52d764a547841c696e4daa8edaca4b61'
+      BASELINE_REVISION: '96ffd94da1286becc60404858c948824235bea93'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify frozen benchmark inputs
+        shell: pwsh
+        run: ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "${{ runner.temp }}/phase3-input-integrity.json"
+      - name: Record each case with the PR baseline, an identical copy and the memory fix
+        shell: pwsh
+        env:
+          EVIDENCE_DIRECTORY: ${{ runner.temp }}/phase3-gateway
+          ARCHITECTURE: ${{ matrix.arch }}
+        run: |
+          foreach ($chunks in 100, 1000, 10000) {
+            $directory = Join-Path $env:EVIDENCE_DIRECTORY "standard-$chunks"
+            $settings = @{ CandidateRevision = $env:CANDIDATE_REVISION; BaselineRevision = $env:BASELINE_REVISION; Architecture = $env:ARCHITECTURE; Runs = 12; IsolatedStandardChunks = $chunks; CalibrateControl = $true; OutputDirectory = $directory }
+            ./scripts/performance/phase3/run-paired-gateway.ps1 @settings
+          }
+      - name: Score all original isolated budgets
+        shell: pwsh
+        run: ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile isolated-standard -CalibrateControl -EvidenceDirectory "${{ runner.temp }}/phase3-gateway"
+      - name: Retain complete measurements and verifiable inputs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: stream-evidence-isolated-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/phase3-gateway
+            !${{ runner.temp }}/phase3-gateway/*/work/fixed/**
+            !${{ runner.temp }}/phase3-gateway/*/work/legacy/**
+            !${{ runner.temp }}/phase3-gateway/*/work/candidate/**
+            !${{ runner.temp }}/phase3-gateway/*/work/seed-source/**
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
