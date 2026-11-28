@@ -1,0 +1,93 @@
+name: PR 1778 model mapping cost in full amd64 mixed workloads
+
+on:
+  push:
+    branches: [codex/pr1778-stream-model-lookup]
+
+permissions:
+  contents: read
+
+jobs:
+  behavior:
+    name: Streaming mapping retry, selected routes and accounting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Check mapping reuse and retries, selected routes, SSE and fallback accounting
+        run: >-
+          dotnet test Tests/ConduitLLM.Tests/ConduitLLM.Tests.csproj -c Release -m:1 -nr:false
+          -p:UseSharedCompilation=false
+          --filter 'FullyQualifiedName~ChatContextRoutingTests|FullyQualifiedName~ChatStreamingToolEvidenceTests|FullyQualifiedName~RequestAccountingContextTests|FullyQualifiedName~ChatFunctionAccountingTests|FullyQualifiedName~ChatAgenticCostSummaryTests|FullyQualifiedName~StreamingUsage|FullyQualifiedName~ChatStreamingMetricsTests|FullyQualifiedName~SsePassthroughSocketTests|FullyQualifiedName~GroqStreamingAccountingTests'
+
+  mixed:
+    needs: behavior
+    name: ${{ matrix.native.arch }} mixed suite against ${{ matrix.reference.name }}
+    runs-on: ${{ matrix.native.runner }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        native:
+          - {arch: X64, runner: ubuntu-24.04}
+        reference:
+          - {name: pr-base, revision: '96ffd94da1286becc60404858c948824235bea93'}
+          - {name: memory-fix, revision: '10d9190d52d764a547841c696e4daa8edaca4b61'}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      CANDIDATE_REVISION: 'f9350f18c84944936b74476c2aed0aed6e10cc88'
+      BASELINE_REVISION: ${{ matrix.reference.revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify frozen workloads and the single product change
+        shell: pwsh
+        run: |
+          $files = @(git diff --name-only 10d9190d52d764a547841c696e4daa8edaca4b61 $env:CANDIDATE_REVISION)
+          $expected = @('Services/ConduitLLM.Gateway/Endpoints/ChatEndpoints.Streaming.cs', 'Services/ConduitLLM.Gateway/Endpoints/ChatEndpoints.cs', 'Tests/ConduitLLM.Tests/Gateway/Endpoints/ChatStreamingMetricsTests.cs')
+          if ($files.Count -ne $expected.Count -or (Compare-Object $files $expected -CaseSensitive)) {
+            throw 'Expected only the request model-mapping reuse and its regression tests'
+          }
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath '${{ runner.temp }}/phase3-input-integrity.json'
+      - name: Replay every mixed workload with two copies of the selected reference
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture '${{ matrix.native.arch }}'
+          -Runs 6 -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage
+          -CandidateRevision $env:CANDIDATE_REVISION -BaselineRevision $env:BASELINE_REVISION
+          -OutputDirectory '${{ runner.temp }}/phase3-gateway'
+      - name: Check all existing paired budgets
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main
+          -InterleavedControl -CalibrateControl -EvidenceDirectory '${{ runner.temp }}/phase3-gateway'
+      - name: Retain complete or partial evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mixed-stream-model-lookup-${{ matrix.native.arch }}-${{ matrix.reference.name }}
+          path: |
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/phase3-gateway
+            !${{ runner.temp }}/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
