@@ -19,6 +19,7 @@ namespace ConduitLLM.Gateway.Services
         private readonly HttpResponse _response;
         private readonly JsonSerializerOptions _jsonOptions;
         public bool EnhancedEventsEnabled { get; }
+        private MemoryStream? _contentFrame;
         private bool _headersWritten;
         private int _doneWritten;
         private long _eventsWritten;
@@ -66,24 +67,23 @@ namespace ConduitLLM.Gateway.Services
             
             await EnsureHeadersWrittenAsync(cancellationToken);
             
-            // OpenAI format uses just "data:" without event type
-            var json = JsonSerializer.Serialize(data, GatewayJsonTypeInfo.Require<T>(_jsonOptions));
-            var bytes = EncodeContentFrame(json);
-            await _response.Body.WriteAsync(bytes, cancellationToken);
-            await _response.Body.FlushAsync(cancellationToken);
-            RecordSuccessfulEvent(bytes.Length);
-        }
+            // Keep partial JSON private. Overlapping writes own separate buffers until flush completes.
+            var frame = Interlocked.Exchange(ref _contentFrame, null) ?? new MemoryStream();
+            frame.Write("data: "u8);
+            JsonSerializer.Serialize(frame, data, GatewayJsonTypeInfo.Require<T>(_jsonOptions));
+            frame.Write("\n\n"u8);
 
-        private static byte[] EncodeContentFrame(string json)
-        {
-            ReadOnlySpan<byte> prefix = "data: "u8;
-            ReadOnlySpan<byte> ending = "\n\n"u8;
-            var jsonLength = Encoding.UTF8.GetByteCount(json);
-            var frame = new byte[checked(prefix.Length + jsonLength + ending.Length)];
-            prefix.CopyTo(frame);
-            Encoding.UTF8.GetBytes(json, frame.AsSpan(prefix.Length, jsonLength));
-            ending.CopyTo(frame.AsSpan(prefix.Length + jsonLength));
-            return frame;
+            var length = checked((int)frame.Length);
+            await _response.Body.WriteAsync(frame.GetBuffer().AsMemory(0, length), cancellationToken);
+            await _response.Body.FlushAsync(cancellationToken);
+            RecordSuccessfulEvent(length);
+
+            // A single large event need not keep its peak capacity for the rest of the response.
+            if (frame.Capacity <= _jsonOptions.DefaultBufferSize)
+            {
+                frame.SetLength(0);
+                Interlocked.CompareExchange(ref _contentFrame, frame, null);
+            }
         }
 
         /// <summary>
