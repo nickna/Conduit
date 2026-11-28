@@ -3,13 +3,17 @@ param(
     [Parameter(Mandatory)][ValidateSet('main', 'pressure', 'isolated-standard')][string]$Profile,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
     [switch]$InterleavedControl,
+    [switch]$CrossPressureArmOrders,
     [switch]$CalibrateControl,
     [ValidateSet(0,100,1000,10000)][int]$IsolatedStandardChunks = 0
 )
 
 $ErrorActionPreference = 'Stop'
 $hasControl = $Profile -ne 'pressure' -or $InterleavedControl
-$pairCount = if ($Profile -in @('pressure', 'isolated-standard') -and $CalibrateControl) { 12 } elseif ($hasControl) { 6 } else { 5 }
+if ($CrossPressureArmOrders -and ($Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl)) {
+    throw 'Crossed arm orders require calibrated interleaved pressure'
+}
+$pairCount = if ($CrossPressureArmOrders) { 24 } elseif ($Profile -in @('pressure', 'isolated-standard') -and $CalibrateControl) { 12 } elseif ($hasControl) { 6 } else { 5 }
 if ($CalibrateControl -and !$hasControl) { throw 'Calibration requires a byte-identical control' }
 $expectedPairs = @('fixed->candidate')
 if ($hasControl) {

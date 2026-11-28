@@ -8,8 +8,10 @@ $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath | ConvertFrom-Js
 $diagnostic=$configuration.diagnostic -eq $true -and $configuration.profile -ceq 'pressure8'
 if($configuration.diagnostic -and !$diagnostic){throw 'Diagnostic exception is restricted to pressure8'}
 $extendedIsolated = $configuration.profile -ceq 'sse-isol' -and $configuration.cpuPlacement -and $configuration.runs -eq 12
+$crossPressure = $configuration.crossPressureArmOrders -eq $true -and $configuration.runs -eq 24
 $extendedPressure = $configuration.profile -ceq 'pressure64' -and
- $configuration.interleavedControl -and $configuration.cpuPlacement -and $configuration.runs -eq 12
+ $configuration.interleavedControl -and $configuration.cpuPlacement -and ($configuration.runs -eq 12 -or $crossPressure)
+if ($configuration.crossPressureArmOrders -and !($crossPressure -and $extendedPressure)) { throw 'Invalid pressure order crossover' }
 if($configuration.schemaVersion -ne 1 -or $(if($diagnostic){$configuration.runs -ne 1}else{
  !$extendedPressure -and !$extendedIsolated -and ($configuration.runs -lt 3 -or $configuration.runs -gt 6)
 })){throw 'Invalid qualification configuration'}
@@ -163,16 +165,18 @@ foreach($cohort in $cohorts){
 }
 try{
  for($run=1;$run -le $configuration.runs;$run++){
+  $historyRun = if ($crossPressure) { 1 + [int][Math]::Floor(($run - 1) / 2) } else { $run }
   $order=if($run%2 -eq 1){@($cohorts)}else{@($cohorts[($cohorts.Count-1)..0])}
   if ($threeArms) {
    # Each block of six repetitions places each cohort in each position twice.
    # Mirror the first 18 arm executions in the second block to balance host drift.
    $mirrored = $extendedIsolated -and $run -gt 6
-   $orderRun = if ($mirrored) { 13 - $run } else { $run }
+   $orderRun = if ($mirrored) { 13 - $run } else { $historyRun }
    $first = [int][Math]::Floor(($orderRun - 1) / 2)
    $direction = if ($orderRun % 2 -eq 1) { 1 } else { 2 }
    $order = @(0..2 | ForEach-Object { $cohorts[($first + $direction * $_) % 3] })
-   if ($mirrored) { [Array]::Reverse($order) }
+   # Run each pressure history immediately in both directions on fresh processes.
+   if ($mirrored -or ($crossPressure -and $run % 2 -eq 0)) { [Array]::Reverse($order) }
   }
   foreach($cohort in $order){
    # Cohort prefixes identify artifacts/control windows only. User/provider
@@ -218,8 +222,8 @@ try{
    Start-Sleep -Seconds 3
    [void](Read-Json "http://127.0.0.1:18084/end?id=$prefix-idle" "$out/$prefix-idle-end.json" $true)
    for($index=0;$index -lt $cases.Count;$index++){
-    $case=$cases[($index+$run-1)%$cases.Count];$id="$prefix-$($case.id)"
-    $logicalCaseId="$profileName-r$run-$($case.id)"
+    $case=$cases[($index+$historyRun-1)%$cases.Count];$id="$prefix-$($case.id)"
+    $logicalCaseId="$profileName-r$historyRun-$($case.id)"
     $config=[ordered]@{caseId=$logicalCaseId;baseUrl='http://127.0.0.1:18080';providerUrl='http://127.0.0.1:18083';model='native-aot-model'}
     foreach($property in $case.PSObject.Properties){if($property.Name -ne 'id'){$config[$property.Name]=$property.Value}}
     $warmups=[int]$config.warmupRequests;$config.warmupRequests=0
