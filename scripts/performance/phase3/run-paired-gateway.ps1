@@ -19,7 +19,8 @@ $repetitions = if (($Profile -eq 'pressure' -or $isolatedStandard) -and $Calibra
 if ($CalibrateControl -and !$threeArms) {
  throw 'Calibration requires a byte-identical control'
 }
-if ($InterleavedControl -and ($isolatedStandard -or $SameRevisionControl -or
+$mixedIdentical = $Profile -eq 'main' -and $InterleavedControl -and $CalibrateControl -and $SameRevisionControl
+if ($InterleavedControl -and ($isolatedStandard -or ($SameRevisionControl -and !$mixedIdentical) -or
  $ExcludeIsolatedStandardCases -or $Runs -ne $repetitions)) {
  throw "The interleaved control requires a full profile and $repetitions repetitions"
 }
@@ -292,7 +293,7 @@ if ($threeArms) {
   @{baseline='legacy';candidate='fixed'},
   @{baseline='legacy';candidate='candidate'})
 }
-if ($isolatedStandard -and $SameRevisionControl) {
+if (($isolatedStandard -or $mixedIdentical) -and $SameRevisionControl) {
  # All three copies are controls, so a faster third copy can expose a regression in reverse.
  $config.comparisons += @(
   @{baseline='candidate';candidate='fixed'},
@@ -306,6 +307,7 @@ if ($InterleavedControl) {
  $config.interleavedControl = $true
  $config.scope = "Full Gateway $Profile workloads on one native runner with three balanced .NET 11 arms. The legacy arm copies the baseline binaries and has separate seeded fixture state."
 }
+if ($mixedIdentical) { $config.scope = "Full mixed qualification with one Gateway and migrator publication copied into all three cohort positions, with separate seeded state and every ordered comparison." }
 if ($cpuPlacement) { $config.cpuPlacement = $cpuPlacement }
 $configPath=Join-Path $out 'configuration.json';$config|ConvertTo-Json -Depth 8|Set-Content $configPath -Encoding utf8NoBOM
 $providerUploadTemp = $null

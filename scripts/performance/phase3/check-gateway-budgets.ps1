@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string]$EvidenceDirectory,
     [switch]$InterleavedControl,
     [switch]$CalibrateControl,
+    [switch]$AllIdenticalMixed,
     [ValidateSet(0,100,1000,10000)][int]$IsolatedStandardChunks = 0
 )
 
@@ -31,6 +32,16 @@ if ($focusedCase) {
     $allIdentical = $state.sameRevisionControl -eq $true
     if ($allIdentical -ne ($state.baselineRevision -ceq $state.candidateRevision)) { throw 'Inconsistent source identity in the qualification receipt' }
     if ($allIdentical) { $expectedPairs += 'candidate->fixed', 'candidate->legacy' }
+}
+
+if ($AllIdenticalMixed) {
+    if ($Profile -ne 'main' -or !$InterleavedControl -or !$CalibrateControl) { throw 'Three identical mixed arms require the calibrated full profile' }
+    $state = Get-Content -Raw -LiteralPath (Join-Path $EvidenceDirectory 'qualification-state.json') | ConvertFrom-Json
+    if ($state.sameRevisionControl -ne $true -or !$state.baselineRevision -or $state.baselineRevision -cne $state.candidateRevision) {
+        throw 'Mixed control requires one source revision for all three arms'
+    }
+    $allIdentical = $true
+    $expectedPairs += 'candidate->fixed', 'candidate->legacy'
 }
 
 $reports = switch ($Profile) {
