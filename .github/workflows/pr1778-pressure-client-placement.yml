@@ -1,0 +1,71 @@
+name: PR 1778 separate pressure client and fixture CPUs
+
+on:
+  push:
+    branches: [codex/pr1778-pressure-client-placement]
+
+permissions:
+  contents: read
+
+jobs:
+  matched:
+    name: ${{ matrix.arch }} pressure with separate client and fixture CPUs in all six arm orders
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 130
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: X64, runner: ubuntu-24.04}
+          - {arch: Arm64, runner: ubuntu-24.04-arm}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      CANDIDATE_REVISION: 'd7852fc1f7692fe544934a9486c73b7d69f500c4'
+      BASELINE_REVISION: '96ffd94da1286becc60404858c948824235bea93'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify original fixture bytes
+        shell: pwsh
+        run: ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath '${{ runner.temp }}/phase3-input-integrity.json'
+      - name: Measure each workload history in both arm directions on the same native runner
+        id: collect
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile pressure -Architecture '${{ matrix.arch }}'
+          -CandidateRevision $env:CANDIDATE_REVISION -BaselineRevision $env:BASELINE_REVISION
+          -Runs 24 -CrossPressureArmOrders -SeparatePressureClient -CalibrateControl -InterleavedControl -OutputDirectory '${{ runner.temp }}/phase3-gateway'
+      - name: Check combined pressure budgets
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile pressure -CrossPressureArmOrders
+          -CalibrateControl -InterleavedControl -EvidenceDirectory '${{ runner.temp }}/phase3-gateway'
+      - name: Verify all six orders and check both directions separately
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
+        run: python3 scripts/performance/phase3/check-pressure-arm-orders.py '${{ runner.temp }}/phase3-gateway'
+      - name: Verify effective CPU assignments for every measured stream
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
+        run: python3 scripts/performance/phase3/verify-pressure-placement.py '${{ runner.temp }}/phase3-gateway'
+      - name: Retain complete or partial evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pressure-client-placement-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/phase3-gateway
+            !${{ runner.temp }}/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

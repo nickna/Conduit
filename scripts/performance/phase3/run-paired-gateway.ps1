@@ -11,6 +11,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [switch]$ExcludeIsolatedStandardCases,
       [switch]$InterleavedControl,
       [switch]$CrossPressureArmOrders,
+      [switch]$SeparatePressureClient,
       [switch]$IsolateProviderUploadStorage,
       [switch]$CalibrateControl)
 $ErrorActionPreference='Stop'
@@ -19,6 +20,7 @@ $threeArms = $isolatedStandard -or $InterleavedControl
 if ($CrossPressureArmOrders -and ($Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl)) {
  throw 'Crossed arm orders require calibrated interleaved pressure'
 }
+if ($SeparatePressureClient -and !$CrossPressureArmOrders) { throw 'Independent fixture placement requires the complete pressure arm-order crossover' }
 $repetitions = if ($CrossPressureArmOrders) { 24 } elseif (($Profile -eq 'pressure' -or $isolatedStandard) -and $CalibrateControl) { 12 } else { 6 }
 if ($CalibrateControl -and !$threeArms) {
  throw 'Calibration requires a byte-identical control'
@@ -48,6 +50,13 @@ $fixtureCpuArgs = @()
 if ($CalibrateControl) {
  . (Join-Path $qualificationRoot 'gateway-cpu-placement.ps1')
  $cpuPlacement = Get-GatewayCpuPlacement
+ if ($SeparatePressureClient) {
+  $fixtureCpus = @(ConvertFrom-LinuxCpuList $cpuPlacement.fixture)
+  if ($fixtureCpus.Count -ne 2) { throw 'Expected the two fixture CPUs of the registered native four-vCPU runners' }
+  $cpuPlacement['originalFixture'] = $cpuPlacement.fixture
+  $cpuPlacement['client'] = [string]$fixtureCpus[1]
+  $cpuPlacement.fixture = [string]$fixtureCpus[0]
+ }
  $taskset = (Get-Command taskset -CommandType Application | Select-Object -First 1).Source
  $pwsh = (Get-Process -Id $PID).Path
  $fixtureCpuArgs = @('--cpuset-cpus', $cpuPlacement.fixture)
@@ -335,6 +344,18 @@ try{
  while($true){& docker exec $pg pg_isready -h 127.0.0.1 -U phase2 -d phase2_fixed *> $null;if($LASTEXITCODE -eq 0){break};if([DateTime]::UtcNow -gt $deadline){throw 'PostgreSQL readiness failed'};Start-Sleep -Milliseconds 500}
  foreach($database in @($cohortDefinitions | Where-Object id -cne 'fixed' | ForEach-Object { "phase2_$($_.id)" })){[void](Invoke-Docker @('exec',$pg,'createdb','-U','phase2',$database))}
  Invoke-Docker (@('inspect')+$containers.ToArray())|Set-Content "$out/infrastructure.json" -Encoding utf8NoBOM
+ if ($SeparatePressureClient) {
+  $containerPlacement = foreach ($container in @($pg, $redis)) {
+   $details = (Invoke-Docker @('inspect', $container) | ConvertFrom-Json)[0]
+   $processStatus = Invoke-Docker @('exec', $container, 'cat', '/proc/1/status')
+   $mask = [regex]::Match($processStatus, '(?m)^Cpus_allowed_list:[\t ]*([0-9,-]+)\s*$')
+   if (!$mask.Success) { throw "Missing kernel CPU mask in $container" }
+   $allowed = @(ConvertFrom-LinuxCpuList $mask.Groups[1].Value | Sort-Object -Unique) -join ','
+   if ($allowed -cne $cpuPlacement.fixture -or $details.HostConfig.CpusetCpus -cne $allowed) { throw "Unexpected fixture container CPUs for $container" }
+   [ordered]@{name=$container; configured=$details.HostConfig.CpusetCpus; effective=$allowed}
+  }
+  $containerPlacement | ConvertTo-Json | Set-Content "$out/pressure-container-placement.json" -Encoding utf8NoBOM
+ }
  Invoke-MatchedStage $configPath (Join-Path $out 'prepare') 'prepare'
  foreach($database in @($cohortDefinitions | ForEach-Object { "phase2_$($_.id)" })){
   Get-Content -Raw (Join-Path $qualificationRoot 'fixture-controls.sql')|& docker exec -i $pg psql -X -v ON_ERROR_STOP=1 -U phase2 -d $database *> "$out/$database-controls.log"

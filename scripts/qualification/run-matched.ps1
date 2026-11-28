@@ -242,11 +242,23 @@ try{
     }
     Save-Metrics "$out/$id-before.prometheus"
     [void](Read-Json "http://127.0.0.1:18084/begin?id=$id" "$out/$id-server-begin.json" $true)
-    $client=Start-Owned $id $configuration.clientDotnet @($configuration.workload,'--run',"$out/$id.configuration.json");$clientFailure=$null
+    $clientArgs=@($configuration.workload,'--run',"$out/$id.configuration.json")
+    if ($cpuPlacement.client) {
+     # Record the effective mask in the launcher, then exec the frozen client in that same process.
+     $proveMask='while IFS=: read -r key value; do if [ "$key" = Cpus_allowed_list ]; then printf "%s\n" "$value" > "$1"; break; fi; done < "/proc/$$/status"; shift; exec "$@"'
+     $launch=@('--cpu-list',$cpuPlacement.client,'/bin/sh','-c',$proveMask,'phase3-client',"$out/$id-client-cpus.txt",$configuration.clientDotnet) + $clientArgs
+     $client=Start-Owned $id $taskset $launch
+    } else {
+     $client=Start-Owned $id $configuration.clientDotnet $clientArgs
+    }
+    $clientFailure=$null
     try{Finish-Owned $client 600}catch{$clientFailure=$_}finally{
      try{[void](Read-Json "http://127.0.0.1:18084/end?id=$id" "$out/$id-server-end.json" $true)}finally{
       if($tcpSampler){[IO.File]::WriteAllText($tcpStop,'stop');Finish-Owned $tcpSampler 10}
      }
+    }
+    if ($cpuPlacement.client -and (Get-Content -Raw -LiteralPath "$out/$id-client-cpus.txt").Trim() -cne $cpuPlacement.client) {
+     throw "Unexpected frozen workload client CPUs for $id"
     }
     $report=Get-Content -Raw "$out/$id.stdout.log"|ConvertFrom-Json
     $known=$false;$diagnosticDeadline=$false
