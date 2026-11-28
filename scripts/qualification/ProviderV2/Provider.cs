@@ -113,6 +113,7 @@ public static class Provider
             }
             catch (Exception e)
             {
+                Console.Error.WriteLine($"Provider request {context.Request.Path}, observation {observed?.Id ?? "unregistered"}: {e}");
                 if (observed is not null) observed.Error = e.GetType().Name + ": " + e.Message;
                 if (!context.Response.HasStarted) { context.Response.StatusCode = 400; await context.Response.WriteAsync(JsonSerializer.Serialize(new { error = e.Message }, Wire.Json)); }
                 else context.Abort();
