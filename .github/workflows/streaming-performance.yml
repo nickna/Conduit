@@ -99,6 +99,7 @@ jobs:
           -BaselineRevision $env:BASELINE_REVISION
           -Architecture '${{ matrix.arch }}'
           -Profile '${{ matrix.profile }}'
+          -IsolateProviderUploadStorage:('${{ matrix.profile }}' -eq 'main')
           -Runs ${{ (matrix.profile == 'pressure' && matrix.interleaved_control) && 12 || matrix.interleaved_control && 6 || 5 }}
           -InterleavedControl:('${{ matrix.interleaved_control }}' -eq 'true')
           -CalibrateControl:('${{ matrix.interleaved_control }}' -eq 'true')

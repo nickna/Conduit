@@ -10,6 +10,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [ValidateSet(0,100,1000,10000)][int]$IsolatedStandardChunks=0,
       [switch]$ExcludeIsolatedStandardCases,
       [switch]$InterleavedControl,
+      [switch]$IsolateProviderUploadStorage,
       [switch]$CalibrateControl)
 $ErrorActionPreference='Stop'
 $isolatedStandard = $IsolatedStandardChunks -ne 0
@@ -21,6 +22,9 @@ if ($CalibrateControl -and !$threeArms) {
 if ($InterleavedControl -and ($isolatedStandard -or $SameRevisionControl -or
  $ExcludeIsolatedStandardCases -or $Runs -ne $repetitions)) {
  throw "The interleaved control requires a full profile and $repetitions repetitions"
+}
+if ($IsolateProviderUploadStorage -and ($Profile -ne 'main' -or !$InterleavedControl -or !$CalibrateControl)) {
+ throw 'Provider upload storage isolation requires the calibrated mixed profile'
 }
 if (!$threeArms -and $Runs -gt 6) { throw 'Uncontrolled profiles support up to six repetitions' }
 $standardCases = @('standard-100', 'standard-1000', 'standard-10000')
@@ -304,8 +308,17 @@ if ($InterleavedControl) {
 }
 if ($cpuPlacement) { $config.cpuPlacement = $cpuPlacement }
 $configPath=Join-Path $out 'configuration.json';$config|ConvertTo-Json -Depth 8|Set-Content $configPath -Encoding utf8NoBOM
+$providerUploadTemp = $null
 $before=Invoke-Docker @('ps','-aq');$before|Set-Content "$out/outside-containers-before.txt" -Encoding utf8NoBOM
 try{
+ if ($IsolateProviderUploadStorage) {
+  $fileSystem = & findmnt --noheadings --output FSTYPE --target /dev/shm
+  if ($LASTEXITCODE -ne 0 -or $fileSystem -cne 'tmpfs') { throw 'Expected tmpfs at /dev/shm for provider uploads' }
+  $providerUploadTemp = & mktemp --directory --tmpdir=/dev/shm conduit-phase3-provider-XXXXXXXX
+  if ($LASTEXITCODE -ne 0 -or !$providerUploadTemp) { throw 'Could not create private provider upload directory' }
+  $config.providerUploadStorage = [ordered]@{ directory=$providerUploadTemp; fileSystem=$fileSystem }
+  $config | ConvertTo-Json -Depth 8 | Set-Content $configPath -Encoding utf8NoBOM
+ }
  [void](Invoke-Docker @('network','create','--label','conduit.task=dotnet11-phase2',$task))
  $pg="$task-postgres";$redis="$task-redis"
  [void](Invoke-Docker (@('run','--detach','--name',$pg,'--label','conduit.task=dotnet11-phase2','--network',$task) + $fixtureCpuArgs + @('--publish','127.0.0.1:15476:5432',
@@ -377,6 +390,9 @@ try{
   if($networkIdentity.Name -cne $task -or $networkIdentity.Labels.'conduit.task' -cne 'dotnet11-phase2'){throw 'Network ownership changed; refuse removal'}
   [void](Invoke-Docker @('network','rm',$networkIdentity.Id))
  }catch{$cleanupFailures.Add($_.ToString())}}
+ if ($providerUploadTemp) {
+  try { [IO.Directory]::Delete($providerUploadTemp, $false) } catch { $cleanupFailures.Add($_.ToString()) }
+ }
  $after=Invoke-Docker @('ps','-aq');$after|Set-Content "$out/outside-containers-after.txt" -Encoding utf8NoBOM
  [ordered]@{failure=$failure;evidenceFailures=$evidenceFailures.ToArray();cleanupFailures=$cleanupFailures.ToArray();outsideContainerInventoryUnchanged=($before -ceq $after);scope='Only explicitly labelled task-owned fixtures removed; source/build/evidence retained'}|ConvertTo-Json -Depth 5|Set-Content "$out/cleanup.json" -Encoding utf8NoBOM
  if(!$failure -and ($cleanupFailures.Count -or $evidenceFailures.Count)){throw (($cleanupFailures.ToArray()+$evidenceFailures.ToArray()) -join '; ')}

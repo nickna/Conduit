@@ -55,6 +55,7 @@ $bindings=[ordered]@{schemaVersion=1;stage=$Stage;configurationSha256=(Get-FileH
  scope='Matched JIT diagnostic fixture; provider/client fixed on .NET 10 with a fresh provider per cohort/run and identical logical payload IDs across source pairs; same Linux kernel/monotonic clock and infrastructure; no production capacity or deployment claim'}
 if($bindings.nativeArchitecture -cne $configuration.architecture){throw 'Native architecture does not match requested qualification'}
 if ($cpuPlacement) { $bindings.cpuPlacement = $cpuPlacement }
+if ($configuration.providerUploadStorage) { $bindings.providerUploadStorage = $configuration.providerUploadStorage }
 $bindings|ConvertTo-Json -Depth 8|Set-Content "$out/bindings.json" -Encoding utf8NoBOM
 if($bindings.gcEnvironment.Count){throw 'Default-GC qualification requires no external GC environment overrides; retained bindings identify the conflicting settings'}
 Remove-Item Env:DOTNET_STARTUP_HOOKS -ErrorAction SilentlyContinue
@@ -141,6 +142,17 @@ function Await-Ready([string]$url,$owned,[int]$timeout){
  while($true){$response=$null;try{$response=$http.GetAsync($url).GetAwaiter().GetResult();if($response.IsSuccessStatusCode){return $clock.Elapsed.TotalMilliseconds}}catch{}finally{if($response){$response.Dispose()}}
   if($owned.Process.HasExited -or $clock.Elapsed.TotalSeconds -gt $timeout){throw "Readiness failed: $($owned.Name)"};Start-Sleep -Milliseconds 100}
 }
+function Get-ProcessUploadTemp([int]$processId) {
+ foreach ($entry in [IO.File]::ReadAllText("/proc/$processId/environ").Split([char]0)) {
+  if ($entry.StartsWith('ASPNETCORE_TEMP=', [StringComparison]::Ordinal)) { return $entry.Substring('ASPNETCORE_TEMP='.Length) }
+ }
+}
+$providerProgram = $configuration.clientDotnet
+$providerArguments = @($configuration.provider, '--provider', '18083')
+if ($configuration.providerUploadStorage) {
+ $providerProgram = '/usr/bin/env'
+ $providerArguments = @("ASPNETCORE_TEMP=$($configuration.providerUploadStorage.directory)", $configuration.clientDotnet) + $providerArguments
+}
 $provider=$null;$hostOwned=$null;$rows=[Collections.Generic.List[object]]::new();$failure=$null
 $expectedLogs=@{}
 foreach($cohort in $cohorts){
@@ -171,7 +183,7 @@ try{
    # Provider observation IDs are scoped to this fresh process. Logical payload
    # IDs match exactly across runtimes; artifact paths remain cohort-specific.
    # Equal-width but different cohort words change BPE admission estimates.
-   $provider=Start-Owned "$prefix-provider" $configuration.clientDotnet @($configuration.provider,'--provider','18083')
+   $provider=Start-Owned "$prefix-provider" $providerProgram $providerArguments
    [void](Await-Ready 'http://127.0.0.1:18083/health' $provider 30)
    $providerIdentity=Read-Json 'http://127.0.0.1:18083/identity' "$out/$prefix-provider-identity.json"
    $providerHash=(Get-FileHash -LiteralPath $configuration.provider -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -189,6 +201,14 @@ try{
      ConvertTo-Json | Set-Content "$out/$prefix-cpu-affinity.json" -Encoding utf8NoBOM
     if ($gatewayCpus -cne $cpuPlacement.gateway -or $providerCpus -cne $cpuPlacement.fixture) {
      throw 'Gateway or provider CPU affinity differs from the configured placement'
+    }
+   }
+   if ($configuration.providerUploadStorage) {
+    $providerTemp = Get-ProcessUploadTemp $provider.Process.Id
+    $gatewayTemp = Get-ProcessUploadTemp $hostOwned.Process.Id
+    [ordered]@{provider=$providerTemp;gateway=$gatewayTemp} | ConvertTo-Json | Set-Content "$out/$prefix-upload-storage.json" -Encoding utf8NoBOM
+    if ($providerTemp -cne $configuration.providerUploadStorage.directory -or $gatewayTemp -cne $env:ASPNETCORE_TEMP -or $gatewayTemp -ceq $providerTemp) {
+     throw 'Unexpected Gateway or provider upload storage'
     }
    }
    $identity=Read-Json 'http://127.0.0.1:18084/snapshot' "$out/$prefix-identity.json"

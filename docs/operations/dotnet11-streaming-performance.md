@@ -207,6 +207,16 @@ kept together. Each artifact records the layout and verifies the observed
 Gateway and provider affinity before starting the workload. The resulting
 CPU allocation is part of the benchmark environment.
 
+In the calibrated mixed jobs, the simulated provider buffers multipart uploads
+in a private directory on Linux tmpfs. Gateway multipart files use the normal
+runner storage. Each cohort records the effective `ASPNETCORE_TEMP` of both
+processes before measurement. In opposite-order runs on two x64 hosts, the
+shared disk produced 1 MiB concurrent-upload p95 overages of 7.59% and 10.72%
+against the baseline copy. Moving the provider files to tmpfs eliminated its
+disk writes and brought the candidate within budget against both references
+on both hosts. Some identical-binary comparisons still missed their budgets.
+[Mixed upload storage crossover](https://github.com/nickna/Conduit/actions/runs/46141838587)
+
 Main keeps the same endpoints, payloads, concurrency, and workload rotation.
 It uses longer windows for Responses JSON, ordinary 100-, 1,000-, and
 10,000-chunk SSE, and audio, where earlier controls varied across runs. Each
