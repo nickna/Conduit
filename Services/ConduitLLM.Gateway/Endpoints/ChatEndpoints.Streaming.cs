@@ -817,7 +817,8 @@ namespace ConduitLLM.Gateway.Endpoints
                 int maximumToolCharacters,
                 int maximumToolCalls)
             {
-                ContentAccumulator = new BoundedStringAccumulator(maximumCompletionCharacters);
+                // Fallback billing requires complete text. An overflowing prefix cannot be used.
+                ContentAccumulator = new BoundedStringAccumulator(maximumCompletionCharacters, discardOnOverflow: true);
                 _maximumToolCharacters = maximumToolCharacters;
                 MaximumToolCalls = maximumToolCalls;
             }

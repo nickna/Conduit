@@ -68,6 +68,25 @@ public class RequestAccountingContextTests
     }
 
     [Fact]
+    public void CompleteEvidenceAccumulatorDropsAnUnusablePrefixAndKeepsCounting()
+    {
+        var accumulator = new BoundedStringAccumulator(5, discardOnOverflow: true);
+        accumulator.Append("abc");
+        accumulator.Append("de");
+
+        Assert.Equal("abcde", accumulator.ToString());
+        Assert.False(accumulator.LimitExceeded);
+
+        accumulator.Append("f");
+        accumulator.Append("gh");
+
+        Assert.True(accumulator.LimitExceeded);
+        Assert.Equal(8, accumulator.TotalCharactersObserved);
+        Assert.Equal(0, accumulator.Length);
+        Assert.Equal(string.Empty, accumulator.ToString());
+    }
+
+    [Fact]
     public void BoundedAccumulatorNeverRetainsMoreThanConfiguredLimit()
     {
         var accumulator = new BoundedStringAccumulator(5);
