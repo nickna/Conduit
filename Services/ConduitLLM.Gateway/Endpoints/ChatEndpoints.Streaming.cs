@@ -12,6 +12,7 @@ using ConduitLLM.Gateway.Models;
 using ConduitLLM.Gateway.Middleware;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
+using ModelProviderMapping = ConduitLLM.Configuration.Entities.ModelProviderMapping;
 using GatewayOpsMetrics = ConduitLLM.Gateway.Services.GatewayOperationsMetricsService;
 
 
@@ -225,6 +226,7 @@ namespace ConduitLLM.Gateway.Endpoints
             ChatCompletionRequest request,
             int? virtualKeyId,
             Stopwatch operationStopwatch,
+            ModelProviderMapping? modelMapping,
             CancellationToken cancellationToken)
         {
             _logger.LogInformation("Handling streaming request.");
@@ -245,7 +247,11 @@ namespace ConduitLLM.Gateway.Endpoints
             var requestId = accountingContext.BillingRequestId;
             response.Headers["x-request-id"] = requestId;
 
-            var modelMapping = await _modelMappingService.GetMappingByModelAliasAsync(request.Model);
+            if (modelMapping is null || modelMapping.ModelAlias != request.Model)
+            {
+                modelMapping = await _modelMappingService.GetMappingByModelAliasAsync(request.Model);
+            }
+
             var metricsCollector = sseWriter.EnhancedEventsEnabled
                 ? new StreamingMetricsCollector(requestId, request.Model, modelMapping?.ProviderId.ToString() ?? "unknown")
                 : null;

@@ -14,6 +14,7 @@ using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.UsageTracking;
 using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Models;
+using ModelProviderMapping = ConduitLLM.Configuration.Entities.ModelProviderMapping;
 using GatewayOpsMetrics = ConduitLLM.Gateway.Services.GatewayOperationsMetricsService;
 
 using Microsoft.Extensions.Options;
@@ -145,7 +146,7 @@ namespace ConduitLLM.Gateway.Endpoints
 
             ApplySessionAffinity(request);
 
-            await PopulateProviderMetadataAsync(request, activity);
+            var modelMapping = await PopulateProviderMetadataAsync(request, activity);
 
             var modalitySummary = ConduitLLM.Core.Utilities.MultimodalContentInspector.Inspect(request.Messages);
             _logger.LogDebug(
@@ -191,7 +192,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 }
                 else
                 {
-                    await HandleStreamingRequestAsync(request, virtualKeyId, operationStopwatch, cancellationToken);
+                    await HandleStreamingRequestAsync(request, virtualKeyId, operationStopwatch, modelMapping, cancellationToken);
                     return Results.Empty;
                 }
             }
@@ -364,7 +365,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 hmac.ComputeHash(Encoding.UTF8.GetBytes(affinitySource ?? string.Empty))).ToLowerInvariant();
         }
 
-        private async Task PopulateProviderMetadataAsync(ChatCompletionRequest request, Activity? activity)
+        private async Task<ModelProviderMapping?> PopulateProviderMetadataAsync(ChatCompletionRequest request, Activity? activity)
         {
             try
             {
@@ -389,10 +390,13 @@ namespace ConduitLLM.Gateway.Endpoints
 
                     ConduitLLM.Gateway.Services.ProviderUsagePricing.SetProviderBillingPolicy(HttpContext, modelMapping.Provider);
                 }
+
+                return modelMapping;
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to get provider info for model {Model}", LoggingSanitizer.S(request.Model));
+                return null;
             }
         }
 

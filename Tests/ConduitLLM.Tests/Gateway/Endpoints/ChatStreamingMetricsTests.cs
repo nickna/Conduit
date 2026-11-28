@@ -197,9 +197,37 @@ public class ChatStreamingMetricsTests
         return context;
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task StreamingReusesResolvedMetadataAndRetriesAFailedLookup(bool enhanced, bool failFirstLookup)
+    {
+        var context = CreateContext(enhanced);
+        var mappings = new Mock<IModelProviderMappingService>();
+        var lookup = mappings.SetupSequence(service => service.GetMappingByModelAliasAsync("test-model"));
+        if (failFirstLookup)
+            lookup.ThrowsAsync(new InvalidOperationException("Metadata unavailable"));
+        lookup.ReturnsAsync(new ConduitLLM.Configuration.Entities.ModelProviderMapping
+        {
+            ModelAlias = "test-model", ProviderId = 42
+        });
+        var endpoints = CreateEndpoints(context, [ContentChunk("first"), UsageChunk()], mappings: mappings.Object);
+
+        await endpoints.CreateChatCompletion(Request(includeUsage: true));
+
+        var accounting = context.GetOrCreateRequestAccountingContext().Snapshot();
+        Assert.Equal(StreamTransportOutcome.Completed, accounting.Transport!.Outcome);
+        Assert.Equal(5, accounting.ProviderUsage!.Usage.CompletionTokens);
+        mappings.Verify(service => service.GetMappingByModelAliasAsync("test-model"),
+            Times.Exactly(failFirstLookup ? 2 : 1));
+    }
+
     /// <summary>Connects the real endpoint orchestration to a deterministic provider stream.</summary>
     private static ChatEndpoints CreateEndpoints(
-        DefaultHttpContext context, ChatCompletionChunk[] chunks, CancellationTokenSource cancellation = null)
+        DefaultHttpContext context, ChatCompletionChunk[] chunks, CancellationTokenSource cancellation = null,
+        IModelProviderMappingService mappings = null)
     {
         var client = new Mock<ILLMClient>();
         client.Setup(service => service.StreamChatCompletionAsync(
@@ -210,7 +238,7 @@ public class ChatStreamingMetricsTests
             .ReturnsAsync(client.Object);
         return new ChatEndpoints(
             new Conduit(factory.Object, NullLogger<Conduit>.Instance),
-            NullLogger<ChatEndpoints>.Instance, Mock.Of<IModelProviderMappingService>(),
+            NullLogger<ChatEndpoints>.Instance, mappings ?? Mock.Of<IModelProviderMappingService>(),
             GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(), Mock.Of<IGlobalSettingsCacheService>(),
             Mock.Of<IUsageEstimationService>(),
             httpContextAccessor: new HttpContextAccessor { HttpContext = context });
