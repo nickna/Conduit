@@ -12,7 +12,8 @@ $out=Join-Path $stageDir 'phase3-gateway'
 $base='96ffd94da1286becc60404858c948824235bea93'
 $pr='10d9190d52d764a547841c696e4daa8edaca4b61'
 $revision=if ($Stage -ceq 'candidate') {$pr} else {$base}
-$modeArgs=if ($Stage -cne 'candidate') {'-SameRevisionControl'} else {@()}
+$modeArgs=@()
+if ($Stage -cne 'candidate') { $modeArgs=@('-SameRevisionControl') }
 New-Item -ItemType Directory -Path $stageDir | Out-Null
 & ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$stageDir/phase3-input-integrity.json"
 & pwsh -NoProfile -File "$PSScriptRoot/run-paired-gateway.ps1" -Profile pressure -Architecture $Arch -BaselineRevision $base -CandidateRevision $revision @modeArgs -InterleavedControl -CalibrateControl -CrossPressureArmOrders -Runs 24 -OutputDirectory $out
