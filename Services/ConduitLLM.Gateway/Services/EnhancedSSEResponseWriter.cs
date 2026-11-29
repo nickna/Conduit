@@ -1,7 +1,9 @@
 using System.Text;
 using System.Text.Json;
+using ConduitLLM.Core.Middleware;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Gateway.Serialization;
+using Microsoft.AspNetCore.Http.Features;
 
 namespace ConduitLLM.Gateway.Services
 {
@@ -69,8 +71,16 @@ namespace ConduitLLM.Gateway.Services
             // OpenAI format uses just "data:" without event type
             var json = JsonSerializer.Serialize(data, GatewayJsonTypeInfo.Require<T>(_jsonOptions));
             var bytes = EncodeContentFrame(json);
-            await _response.Body.WriteAsync(bytes, cancellationToken);
-            await _response.Body.FlushAsync(cancellationToken);
+            var body = _response.Body;
+            var flushed = false;
+            if (body is CountingStream counted)
+                flushed = await counted.WriteWithFlushStatusAsync(bytes,
+                    _response.HttpContext?.Features?.Get<IHttpResponseBodyFeature>(), cancellationToken);
+            else
+                await body.WriteAsync(bytes, cancellationToken);
+
+            if (!flushed || cancellationToken.IsCancellationRequested || !ReferenceEquals(body, _response.Body))
+                await _response.Body.FlushAsync(cancellationToken);
             RecordSuccessfulEvent(bytes.Length);
         }
 

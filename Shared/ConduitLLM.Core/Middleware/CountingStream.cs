@@ -1,3 +1,7 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+
 namespace ConduitLLM.Core.Middleware
 {
     /// <summary>
@@ -59,6 +63,30 @@ namespace ConduitLLM.Core.Middleware
         {
             await _inner.WriteAsync(buffer, cancellationToken);
             BytesWritten += buffer.Length;
+        }
+
+        /// <summary>
+        /// Writes and counts a frame, and reports whether the transport already flushed it.
+        /// The caller must flush the current response body if this returns false.
+        /// </summary>
+        public async ValueTask<bool> WriteWithFlushStatusAsync(ReadOnlyMemory<byte> buffer,
+            IHttpResponseBodyFeature? responseBody, CancellationToken cancellationToken)
+        {
+            // Only the default response.Body setter's wrapper over the original Kestrel
+            // stream exposes the same write through its prior feature's pipe.
+            if (responseBody is StreamResponseBodyFeature { PriorFeature: { } transport } wrapper &&
+                wrapper.GetType() == typeof(StreamResponseBodyFeature) && ReferenceEquals(wrapper.Stream, this) &&
+                transport.GetType().Assembly == typeof(KestrelServer).Assembly &&
+                _inner.GetType().Assembly == typeof(KestrelServer).Assembly &&
+                ReferenceEquals(transport.Stream, _inner))
+            {
+                var result = await transport.Writer.WriteAsync(buffer, cancellationToken);
+                BytesWritten += buffer.Length;
+                return !result.IsCanceled && !result.IsCompleted;
+            }
+
+            await WriteAsync(buffer, cancellationToken);
+            return false;
         }
     }
 }
