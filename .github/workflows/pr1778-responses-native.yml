@@ -1,0 +1,121 @@
+name: PR 1778 native amd64 expanded Responses timing
+on:
+  push:
+    branches: [codex/pr1778-x64-responses-passive]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mixed:
+    name: Full reversed mixed history with correlated Responses timings on native AMD64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      BASELINE_REVISION: 96ffd94da1286becc60404858c948824235bea93
+      CANDIDATE_REVISION: 10d9190d52d764a547841c696e4daa8edaca4b61
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify frozen sources and ordinary native AMD64 placement
+        shell: pwsh
+        run: |
+          if (!$IsLinux -or [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne 'X64') { throw 'Expected native Linux AMD64' }
+          . ./scripts/qualification/gateway-cpu-placement.ps1
+          $placement = Get-GatewayCpuPlacement
+          $placement | ConvertTo-Json -Depth 3
+          $groups = @($placement.siblingGroups)
+          if ($groups.Count -ne 2 -or @($groups | Where-Object { $_ -notmatch '^\d+,\d+$' }).Count -or $placement.gateway -cne $groups[0] -or $placement.fixture -cne $groups[1] -or @(($groups -join ',').Split(',') | Sort-Object -Unique).Count -ne 4) { throw 'Expected two complete disjoint native SMT pairs, one each for Gateway and fixture' }
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/reversed/phase3-input-integrity.json"
+      - name: Restore the exact measured publications from the official amd64 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/nickna/Conduit/actions/artifacts/15291504070 > "$RUNNER_TEMP/archive-metadata.json"
+          jq -e '.id == 15291504070 and .workflow_run.id == 46190384780 and .name == "phase3-X64-main" and .digest == "sha256:266d671aff6a9a77eda73f7a3ec701277e6eedf203a1635e2f96cffea5c2a74c" and .expired == false' "$RUNNER_TEMP/archive-metadata.json"
+          gh api repos/nickna/Conduit/actions/artifacts/15291504070/zip > "$RUNNER_TEMP/official-x64.zip"
+          python3 scripts/performance/phase3/retained-x64-mixed.py restore "$RUNNER_TEMP/official-x64.zip" "$RUNNER_TEMP/official"
+          cp "$RUNNER_TEMP/archive-metadata.json" "$RUNNER_TEMP/reversed/official-artifact.json"
+          gh api repos/nickna/Conduit/actions/artifacts/15309752707 > "$RUNNER_TEMP/reversed/reference-reversed-artifact.json"
+          jq -e '.id == 15309752707 and .workflow_run.id == 46249101793 and .name == "retained-x64-mixed-reversed" and .digest == "sha256:13c4a4cead21fc3cac53791673700e900d2cd610652e2f621f1855341451dc99" and .expired == false' "$RUNNER_TEMP/reversed/reference-reversed-artifact.json"
+          gh api repos/nickna/Conduit/actions/artifacts/15309752707/zip > "$RUNNER_TEMP/reference-reversed.zip"
+          echo "13c4a4cead21fc3cac53791673700e900d2cd610652e2f621f1855341451dc99  $RUNNER_TEMP/reference-reversed.zip" | sha256sum -c -
+      - name: Build only the passive Responses observer in a separate directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe=scripts/performance/phase3/responses-probe
+          mkdir -p "$RUNNER_TEMP/observer-source"
+          cp "$probe"/{ResponsesTiming.csproj,ResponsesHook.cs} "$RUNNER_TEMP/observer-source/"
+          cp global.json "$RUNNER_TEMP/observer-source/"
+          (cd "$RUNNER_TEMP/observer-source" && dotnet build ResponsesTiming.csproj -c Release --nologo -p:NuGetAudit=false -o "$RUNNER_TEMP/passive-responses")
+          sha256sum "$probe/ResponsesHook.cs" "$probe/ResponsesTiming.csproj" "$RUNNER_TEMP/passive-responses/ResponsesTiming.dll" > "$RUNNER_TEMP/reversed/passive-observer-sha256.txt"
+          python3 -m py_compile "$probe"/{responses_timing,responses_reference,financial,billing-dump}.py
+      - name: Collect frozen base, identical base copy and actual PR in reversed order
+        id: reversed
+        env:
+          PR1778_MIXED_REVERSED: '1'
+          PR1778_RESPONSES_HOOK: ${{ runner.temp }}/passive-responses/ResponsesTiming.dll
+          PR1778_MIXED_FIRST: ${{ runner.temp }}/official
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture 'X64' -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage
+          -BaselineRevision $env:BASELINE_REVISION -CandidateRevision $env:CANDIDATE_REVISION
+          -OutputDirectory "$env:RUNNER_TEMP/reversed/phase3-gateway"
+      - name: Match the first history to archived ordinary inputs
+        if: ${{ !cancelled() && steps.reversed.outcome == 'success' }}
+        shell: bash
+        run: python3 scripts/performance/phase3/retained-x64-mixed.py compare "$RUNNER_TEMP/official" "$RUNNER_TEMP/reversed/phase3-gateway" reversed
+      - name: Verify all measured Responses IDs and their actual rank-990 intervals
+        if: ${{ !cancelled() && steps.reversed.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe=scripts/performance/phase3/responses-probe
+          evidence="$RUNNER_TEMP/reversed/phase3-gateway"
+          output="$RUNNER_TEMP/reversed/responses-timings.json.gz"
+          test "$(find "$evidence/measure" -name '*-gateway-responses.tsv' | wc -l)" -eq 0
+          test "$(find "$evidence/core-measure" -name '*-gateway-responses.tsv' | wc -l)" -eq 18
+          python3 -B "$probe/responses_timing.py" "$evidence" "$output"
+          python3 -B "$probe/responses_reference.py" "$output" "$RUNNER_TEMP/reference-reversed.zip" "$RUNNER_TEMP/reversed/reversed-uninstrumented-p99-ids.json"
+          python3 -B "$probe/responses_reference.py" "$output" "$RUNNER_TEMP/official-x64.zip" "$RUNNER_TEMP/reversed/official-uninstrumented-p99-ids.json"
+          python3 - "$output" <<'PY'
+          import gzip,json,sys
+          with gzip.open(sys.argv[1],"rt") as f:r=json.load(f)
+          assert r["totalValidatedAndJoined"]==18000 and len(r["windows"])==18
+          for w in r["windows"]:
+              c=w["requestLogJoinCounts"]
+              assert c.get("unique",0)>0 and c.get("missing",0)==0 and sum(c.values())==1000
+              print(w["role"], w["history"], w["p99RequestId"], w["frozenP99Milliseconds"], c, w["p99"]["requestLog"]["join"])
+          PY
+      - name: Apply the original calibrated three-arm budgets
+        if: ${{ !cancelled() && steps.reversed.outcome == 'success' }}
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main -InterleavedControl -CalibrateControl
+          -EvidenceDirectory "$env:RUNNER_TEMP/reversed/phase3-gateway"
+      - name: Retain source-bound diagnostic and complete original measurements
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-x64-reversed-responses-timing
+          path: |
+            ${{ runner.temp }}/reversed/
+            !${{ runner.temp }}/reversed/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
