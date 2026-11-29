@@ -8,7 +8,7 @@ arms = {"fixed", "legacy", "candidate"}
 read = lambda name: json.loads((root / name).read_bytes())
 state = read("qualification-state.json")
 assert state["sameRevisionControl"] and state["baselineRevision"] == state["candidateRevision"]
-assert state["interleavedControl"] and state["architecture"] == "Arm64"
+assert state["interleavedControl"] and state["architecture"] == "X64"
 assert {item["cohort"] for item in state["financial"]} == arms and len(state["financial"]) == 3
 assert all(item["sourceSha"] == state["baselineRevision"] and item["financialInvariantsPassed"] and item["recordedSpendConservationPassed"] for item in state["financial"])
 pubs = {}

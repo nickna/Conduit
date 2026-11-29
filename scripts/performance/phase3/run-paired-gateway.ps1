@@ -45,18 +45,28 @@ $fixtureCpuArgs = @()
 if ($CalibrateControl) {
  . (Join-Path $qualificationRoot 'gateway-cpu-placement.ps1')
  $cpuPlacement = Get-GatewayCpuPlacement
- if (!$mixedIdentical -or $Architecture -cne 'Arm64' -or $env:PR1778_MIXED_BLOCK -cnotin @('split','shared')) { throw 'Expected the ARM64 mixed placement diagnostic' }
+ if (!$mixedIdentical -or $Architecture -cne 'X64' -or $env:PR1778_MIXED_BLOCK -cnotin @('swapped','stock') -or $Runs -ne 6) { throw 'Expected the registered x64 mixed physical-core crossover' }
  $groups=@($cpuPlacement.siblingGroups)
- $fixtureCpus=@(ConvertFrom-LinuxCpuList $cpuPlacement.fixture)
- if ($groups.Count -ne 4 -or @($groups|Where-Object {$_ -notmatch '^[0-9]+$'}).Count -ne 0 -or $fixtureCpus.Count -ne 2) { throw 'Expected four independent ARM64 cores' }
- $cpuPlacement['originalFixture']=$cpuPlacement.fixture
- $cpuPlacement['mixedBlock']=$env:PR1778_MIXED_BLOCK
- if ($env:PR1778_MIXED_BLOCK -ceq 'split') {
-  $cpuPlacement['client']=[string]$fixtureCpus[1]
-  $cpuPlacement.fixture=[string]$fixtureCpus[0]
- } else {
-  $cpuPlacement['client']=$cpuPlacement.fixture
+ if ($groups.Count -ne 2 -or $groups[0] -cne $cpuPlacement.gateway -or $groups[1] -cne $cpuPlacement.fixture) { throw 'Require exactly two intact physical core groups' }
+ $topology=foreach ($group in $groups) {
+  $members=@(ConvertFrom-LinuxCpuList $group)
+  if ($members.Count -ne 2) { throw "Expected two SMT siblings for group $group" }
+  foreach ($cpu in $members) {
+   $topo="/sys/devices/system/cpu/cpu$cpu/topology"
+   $siblings=@(ConvertFrom-LinuxCpuList ([IO.File]::ReadAllText("$topo/thread_siblings_list")) | Sort-Object -Unique) -join ','
+   if ($siblings -cne $group) { throw "Native CPU $cpu reports different siblings" }
+   [ordered]@{cpu=$cpu;siblings=$siblings;physicalPackageId=[int]([IO.File]::ReadAllText("$topo/physical_package_id"));coreId=[int]([IO.File]::ReadAllText("$topo/core_id"))}
+  }
  }
+ $cpuPlacement['topology']=@($topology)
+ $cpuPlacement['stockGateway']=$groups[0]
+ $cpuPlacement['stockFixture']=$groups[1]
+ $cpuPlacement['mixedBlock']=$env:PR1778_MIXED_BLOCK
+ if ($env:PR1778_MIXED_BLOCK -ceq 'swapped') {
+  $cpuPlacement.gateway=$groups[1]
+  $cpuPlacement.fixture=$groups[0]
+ }
+ $cpuPlacement['client']=$cpuPlacement.fixture
  $taskset = (Get-Command taskset -CommandType Application | Select-Object -First 1).Source
  $pwsh = (Get-Process -Id $PID).Path
  $fixtureCpuArgs = @('--cpuset-cpus', $cpuPlacement.fixture)
@@ -143,7 +153,7 @@ function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[
  $part=Split-Path -Leaf $Destination
  if ($part -cnotin @('fixed-gateway','fixed-migrator','seed','client','provider','observer','drain') -or (Test-Path -LiteralPath $Destination)) { throw "Unexpected publication replay destination $part" }
  Copy-Item -LiteralPath (Join-Path $env:PR1778_RETAINED "work/$part") -Destination $Destination -Recurse
- "Reused $part from the original ARM64 all-identical archive" | Set-Content $Log
+ "Reused $part from the SHA-verified original AMD64 baseline publication" | Set-Content $Log
 }
 foreach($definition in $cohortDefinitions){
  $source=Join-Path $work $definition.id;New-Item -ItemType Directory -Path $source | Out-Null
@@ -344,7 +354,8 @@ try{
    if (!$mask.Success) { throw "Missing kernel CPU mask in $container" }
    $allowed = @(ConvertFrom-LinuxCpuList $mask.Groups[1].Value | Sort-Object -Unique) -join ','
    if ($allowed -cne $cpuPlacement.fixture -or $details.HostConfig.CpusetCpus -cne $allowed) { throw "Unexpected fixture container CPUs for $container" }
-   [ordered]@{name=$container; configured=$details.HostConfig.CpusetCpus; effective=$allowed}
+   if ($details.State.Pid -le 0 -or $details.Id -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid fixture container process identity' }
+   [ordered]@{name=$container;role=$(if($container -ceq $pg){'postgres'}else{'redis'});hostPid=$details.State.Pid;containerId=$details.Id;configured=$details.HostConfig.CpusetCpus; effective=$allowed}
   }
   $containerPlacement | ConvertTo-Json | Set-Content "$out/mixed-container-placement.json" -Encoding utf8NoBOM
  Invoke-MatchedStage $configPath (Join-Path $out 'prepare') 'prepare'

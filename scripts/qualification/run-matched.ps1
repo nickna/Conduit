@@ -87,22 +87,20 @@ if($Stage -eq 'prepare'){
  exit 0
 }
 $isolatedStandard = $configuration.profile -ceq 'sse-isol'
+Add-Type -Path (Join-Path $PSScriptRoot 'NativeSlotSnapshot.cs')
+$slotContainers=@(Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $out) 'mixed-container-placement.json') | ConvertFrom-Json)
+$slotPg=@($slotContainers | Where-Object role -CEQ 'postgres')
+$slotRedis=@($slotContainers | Where-Object role -CEQ 'redis')
+if ($slotPg.Count -ne 1 -or $slotRedis.Count -ne 1) { throw 'Missing task-owned fixture placement proof' }
 function Start-MixedClient([string]$Label,[string]$ClientConfig) {
  $proof='while IFS=: read -r key value; do if [ "$key" = Cpus_allowed_list ]; then printf "%s\n" "$value" > "$1"; break; fi; done < "/proc/$$/status"; shift; exec "$@"'
  $argv=@('--cpu-list',$cpuPlacement.client,'/usr/bin/time','-f','%U %S %e','-o',"$out/$Label-client-rusage.txt",'/bin/sh','-c',$proof,'phase3-client',"$out/$Label-client-cpus.txt",$configuration.clientDotnet,$configuration.workload,'--run',$ClientConfig)
  Start-Owned $Label $taskset $argv
 }
-function Read-MixedRoleCpu([Diagnostics.Process]$ProviderProcess) {
- $ticks=[Diagnostics.Stopwatch]::GetTimestamp()
- $cpus=[ordered]@{}
- foreach($line in [IO.File]::ReadLines('/proc/stat')) {
-  if ($line -match '^cpu([0-9]+)\s+') {
-   $cpu=$Matches[1]; $fields=$line -split '\s+'
-   $cpus[$cpu]=[long[]]$fields[1..8]
-  }
- }
+function Read-MixedRoleCpu([Diagnostics.Process]$ProviderProcess,[Diagnostics.Process]$GatewayProcess) {
+ $snapshot=[NativeSlotSnapshot]::Capture($GatewayProcess.Id,$ProviderProcess.Id,$PID,$slotPg[0].hostPid,$slotPg[0].containerId,$slotRedis[0].hostPid,$slotRedis[0].containerId)
  $ProviderProcess.Refresh()
- [ordered]@{ticks=$ticks;providerCpuMs=$ProviderProcess.TotalProcessorTime.TotalMilliseconds;cpus=$cpus}
+ [ordered]@{ticks=$snapshot.before;providerCpuMs=$ProviderProcess.TotalProcessorTime.TotalMilliseconds;cpus=$snapshot.cpu;slot=$snapshot}
 }
 $threeArms = $isolatedStandard -or $configuration.interleavedControl
 if ($threeArms -and ($cohorts.Count -ne 3 -or ($configuration.runs -ne 6 -and !$extendedPressure -and !$extendedIsolated))) {
@@ -255,7 +253,7 @@ try{
      $tcpSampler=Start-Owned "$id-tcp" '/bin/sh' @('-c',$sampleScript,'pressure-tcp',$tcpStop,$ssExecutable)
     }
     Save-Metrics "$out/$id-before.prometheus"
-    $roleStart=Read-MixedRoleCpu $provider.Process
+    $roleStart=Read-MixedRoleCpu $provider.Process $hostOwned.Process
     [void](Read-Json "http://127.0.0.1:18084/begin?id=$id" "$out/$id-server-begin.json" $true)
     $client=Start-MixedClient $id "$out/$id.configuration.json";$clientFailure=$null
     try{Finish-Owned $client 600}catch{$clientFailure=$_}finally{
@@ -263,9 +261,9 @@ try{
       if($tcpSampler){[IO.File]::WriteAllText($tcpStop,'stop');Finish-Owned $tcpSampler 10}
      }
     }
-    $roleEnd=Read-MixedRoleCpu $provider.Process
+    $roleEnd=Read-MixedRoleCpu $provider.Process $hostOwned.Process
     [ordered]@{start=$roleStart;end=$roleEnd;frequency=[Diagnostics.Stopwatch]::Frequency} |
-      ConvertTo-Json -Depth 5 -Compress | Set-Content "$out/$id-role-cpu.json" -Encoding utf8NoBOM
+      ConvertTo-Json -Depth 14 -Compress | Set-Content "$out/$id-role-cpu.json" -Encoding utf8NoBOM
     $report=Get-Content -Raw "$out/$id.stdout.log"|ConvertFrom-Json
     $known=$false;$diagnosticDeadline=$false
     if($clientFailure){
@@ -278,7 +276,7 @@ try{
     Start-Sleep -Milliseconds 250;Save-Metrics "$out/$id-after.prometheus"
     [void](Read-Json 'http://127.0.0.1:18084/snapshot?collect=true' "$out/$id-retained-gc.json")
     $rows.Add([ordered]@{cohort=$cohort.id;case=$case.id;caseId=$id;logicalCaseId=$logicalCaseId;providerInstanceId=$prefix;providerProcessId=$provider.Process.Id;run=$run;sourceSha=$cohort.sourceSha;requests=$config.requests;warmups=$warmups;
-     diagnostic=$diagnostic;diagnosticDeadlineFailure=$diagnosticDeadline;gatewayProcessId=$hostOwned.Process.Id;readyMilliseconds=$ready;knownProductionFinding=$known;passed=$report.passed;result="$id.stdout.log";
+     diagnostic=$diagnostic;diagnosticDeadlineFailure=$diagnosticDeadline;gatewayProcessId=$hostOwned.Process.Id;slotDriverProcessId=$PID;readyMilliseconds=$ready;knownProductionFinding=$known;passed=$report.passed;result="$id.stdout.log";
      serverWindowIncludes='Measured client startup, provider-observation/finalization wait, runtime/application background services and observer; excludes warmup; no idle subtraction'})
     $expectedLogs[$cohort.id]+=$warmups
     if(!$known){$expectedLogs[$cohort.id]+=[int]$config.requests}

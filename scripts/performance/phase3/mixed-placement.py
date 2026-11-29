@@ -1,5 +1,7 @@
 """Restore the original native binary publication, verify the two placements, and retain absolute rates."""
 from hashlib import file_digest
+from copy import deepcopy
+from hashlib import sha256
 from itertools import permutations
 import json
 from pathlib import Path, PurePosixPath
@@ -8,7 +10,9 @@ import sys
 from zipfile import ZipFile
 
 BASE="96ffd94da1286becc60404858c948824235bea93"
-ARCHIVE="fd4f433639dcf644386d85708c0e03f24e2ab5a92054bae8c0c38e54414de909"
+ARCHIVE="266d671aff6a9a77eda73f7a3ec701277e6eedf203a1635e2f96cffea5c2a74c"
+DONOR=15291504070
+PR="10d9190d52d764a547841c696e4daa8edaca4b61"
 FROZEN="48e0b51a8506da93a8614cdfb6e3ff277722f5ac9c546f341742ebf39f08ef62"
 ARMS=("fixed","legacy","candidate")
 
@@ -24,6 +28,7 @@ def norm(rows):
         assert a not in result and a in (*ARMS,"fixed-tools")
         if a in ARMS:
             assert r["sourceSha"]==BASE and r["sourceSdk"]=="11.0.100"
+            assert r["sourceTree"]=="3a8dbe053717124b04e199478f3826ed7ac8d798"
         else:
             assert r["sourceSdk"]=="10.0.404"
         fs={v["path"] if a=="fixed-tools" else v["path"][len(a):]:(v["bytes"],v["sha256"]) for v in r["files"]}
@@ -37,6 +42,17 @@ def publications(first,second):
     assert norm(read(first/"source-bindings.json"))==norm(read(second/"source-bindings.json"))
 
 
+def crossover(first, second):
+    publications(first, second)
+    a,b=[read(p.parent/"placement-evidence.json") for p in (first,second)]
+    assert (a["block"],b["block"])==("swapped","stock")
+    assert a["placement"]["topology"]==b["placement"]["topology"]
+    assert a["placement"]["gateway"]==b["placement"]["fixture"] and b["placement"]["gateway"]==a["placement"]["fixture"]
+    samples=lambda block:[r["scheduling"] for s in block["stages"].values() for r in s["rawSamples"]]
+    assert {v["boot"] for v in samples(a)}=={v["boot"] for v in samples(b)} and len({v["boot"] for v in samples(a)})==1
+    assert max(v["end"] for v in samples(a))<min(v["begin"] for v in samples(b))
+
+
 def restore(archive,dest):
     with archive.open("rb") as fp:
         assert file_digest(fp,"sha256").hexdigest()==ARCHIVE
@@ -47,8 +63,27 @@ def restore(archive,dest):
         frozen=json.loads(z.read("phase3-input-integrity.json"))
         assert frozen["passed"] and frozen["checkedFiles"]==21 and frozen["manifestSha256"]==FROZEN
         (dest/"phase3-input-integrity.json").write_bytes(z.read("phase3-input-integrity.json"))
-        (dest/"source-bindings.json").write_bytes(blob("source-bindings.json"))
-        bindings=read(dest/"source-bindings.json")
+        original=json.loads(blob("source-bindings.json"))
+        donor={a["id"]:a for a in original}
+        assert set(donor)=={*ARMS,"fixed-tools"} and donor["candidate"]["sourceSha"]==PR
+        assert donor["fixed"]["sourceSha"]==donor["legacy"]["sourceSha"]==BASE
+        copies=[]
+        for role in ARMS:
+            copy=deepcopy(donor["fixed"])
+            copy["id"]=role
+            for f in copy["files"]:
+                assert f["path"].startswith(("fixed-gateway/","fixed-migrator/"))
+                f["path"]=role+f["path"][5:]
+            copies.append(copy)
+        assert copies[0]==donor["fixed"] and copies[1]==donor["legacy"]
+        for original_arm in original:
+            for f in original_arm["files"]:
+                data=blob("work/"+f["path"])
+                assert len(data)==f["bytes"] and sha256(data).hexdigest()==f["sha256"]
+        bindings=copies+[donor["fixed-tools"]]
+        (dest/"source-bindings.json").write_text(json.dumps(bindings))
+        (dest/"input-provenance.json").write_text(json.dumps({"artifact":DONOR,"sha256":ARCHIVE,
+            "original":original,"diagnosticClonedFrom":"fixed","registeredOrder":"swapped,stock"}))
         norm(bindings)
         for rel in ("measure/manifest.json","core-measure/manifest.json","summary.json","core-summary.json","configuration.json","core-configuration.json"):
             target=dest/rel;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(blob(rel))
@@ -75,25 +110,28 @@ def block(root,retained,kind):
     publications(retained,root)
     assert read(root.parent/"phase3-input-integrity.json")==read(retained/"phase3-input-integrity.json")
     q=read(root/"qualification-state.json")
-    assert q["sameRevisionControl"] and q["baselineRevision"]==q["candidateRevision"]==BASE and q["architecture"]=="Arm64" and q["profile"]=="main"
+    assert q["sameRevisionControl"] and q["baselineRevision"]==q["candidateRevision"]==BASE and q["architecture"]=="X64" and q["profile"]=="main"
     assert len(q["financial"])==3 and all(f["financialInvariantsPassed"] and f["recordedSpendConservationPassed"] for f in q["financial"])
     assert read(root/"published-input-integrity.json")["passed"]
     cleanup=read(root/"cleanup.json")
     assert not cleanup["failure"] and not cleanup["evidenceFailures"] and not cleanup["cleanupFailures"] and cleanup["outsideContainerInventoryUnchanged"]
     config=read(root/"configuration.json")
     placement=config["cpuPlacement"]
-    assert placement["mixedBlock"]==kind and len(placement["siblingGroups"])==4
-    assert all(len(cpus(g))==1 for g in placement["siblingGroups"])
-    gateway,fixture,client,orig=map(cpus,(placement["gateway"],placement["fixture"],placement["client"],placement["originalFixture"]))
-    assert len(gateway)==len(orig)==2 and not (gateway&orig)
-    baseline=read(retained/"configuration.json")["cpuPlacement"]
-    assert gateway==cpus(baseline["gateway"]) and orig==cpus(baseline["fixture"]) and placement["siblingGroups"]==baseline["siblingGroups"]
-    if kind=="split":
-        assert len(fixture)==len(client)==1 and not(fixture&client) and fixture|client==orig
-    else:
-        assert kind=="shared" and fixture==client==orig
+    assert placement["mixedBlock"]==kind and kind in ("swapped","stock")
+    gs=list(map(cpus,placement["siblingGroups"]))
+    assert len(gs)==2 and all(len(g)==2 for g in gs) and not (gs[0]&gs[1])
+    assert gs==list(map(cpus,(placement["stockGateway"],placement["stockFixture"])))
+    gateway,fixture,client=map(cpus,(placement["gateway"],placement["fixture"],placement["client"]))
+    assert [gateway,fixture]==(gs[::-1] if kind=="swapped" else gs) and client==fixture
+    topo=placement["topology"]
+    assert {v["cpu"] for v in topo}==gs[0]|gs[1] and len(topo)==4
+    assert all(cpus(v["siblings"])==next(g for g in gs if v["cpu"] in g) for v in topo)
+    assert all(len({(v["physicalPackageId"],v["coreId"]) for v in topo if v["cpu"] in g})==1 for g in gs)
+    assert len({(v["physicalPackageId"],v["coreId"]) for v in topo})==2
     cont=read(root/"mixed-container-placement.json")
     assert len(cont)==2 and all(cpus(v["configured"])==cpus(v["effective"])==fixture for v in cont)
+    assert {c["role"] for c in cont}=={"postgres","redis"}
+    from slot_evidence import validate
     result={}
     totals=[0,0]
     for stage,pre,n in (("primary","",23),("expanded","core-",7)):
@@ -135,6 +173,7 @@ def block(root,retained,kind):
                     totals[0]+=1
             totals[1]+=1
             t=read(Path(str(stem)+"-role-cpu.json"))
+            scheduling=validate(t,m,stem,gateway,fixture,cont,cpus)
             a,b=t["start"],t["end"]
             elapsed=(b["ticks"]-a["ticks"])/t["frequency"]
             assert elapsed>0 and b["providerCpuMs"]>=a["providerCpuMs"]
@@ -160,7 +199,7 @@ def block(root,retained,kind):
                 "providerCpuMsPerValidated":(b["providerCpuMs"]-a["providerCpuMs"])/len(rows),
                 "clientProcessCpuCores":(float(usage[0])+float(usage[1]))/float(usage[2]),
                 "clientCpuSetBusyCores":busy(client),"fixtureCpuSetBusyCores":busy(fixture),"gatewayCpuSetBusyCores":busy(gateway)}
-            samples.append({"cohort":r["cohort"],"history":r["run"],"case":r["case"],**sample})
+            samples.append({"cohort":r["cohort"],"history":r["run"],"case":r["case"],"scheduling":scheduling,**sample})
             for key,val in sample.items():
                 vs=absolute.setdefault(r["case"],{}).setdefault(key,[])
                 if val is not None: vs.append(val)
@@ -178,5 +217,6 @@ if __name__=="__main__":
     mode,*args=sys.argv[1:]
     if mode=="restore":restore(*map(Path,args))
     elif mode=="publications":publications(*map(Path,args))
+    elif mode=="crossover":crossover(*map(Path,args))
     elif mode=="block":block(Path(args[0]),Path(args[1]),args[2])
     else:raise ValueError(mode)
