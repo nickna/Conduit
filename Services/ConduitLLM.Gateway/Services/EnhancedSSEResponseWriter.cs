@@ -2,6 +2,8 @@ using System.Text;
 using System.Text.Json;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Gateway.Serialization;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 namespace ConduitLLM.Gateway.Services
 {
@@ -69,8 +71,25 @@ namespace ConduitLLM.Gateway.Services
             // OpenAI format uses just "data:" without event type
             var json = JsonSerializer.Serialize(data, GatewayJsonTypeInfo.Require<T>(_jsonOptions));
             var bytes = EncodeContentFrame(json);
-            await _response.Body.WriteAsync(bytes, cancellationToken);
-            await _response.Body.FlushAsync(cancellationToken);
+            var body = _response.Body;
+            // A middleware-supplied stream may perform work which its pipe does not expose.
+            var kestrel = typeof(KestrelServer).Assembly;
+            if (body.GetType().Assembly == kestrel &&
+                _response.HttpContext?.Features?.Get<IHttpResponseBodyFeature>() is { } feature &&
+                feature.GetType().Assembly == kestrel && ReferenceEquals(feature.Stream, body))
+            {
+                // A native pipe write already flushes the frame. Preserve the stream's final
+                // flush on a cancellation or completed reader before recording the event.
+                var flush = await feature.Writer.WriteAsync(bytes, cancellationToken);
+                if (flush.IsCanceled || flush.IsCompleted || cancellationToken.IsCancellationRequested ||
+                    !ReferenceEquals(body, _response.Body))
+                    await _response.Body.FlushAsync(cancellationToken);
+            }
+            else
+            {
+                await body.WriteAsync(bytes, cancellationToken);
+                await _response.Body.FlushAsync(cancellationToken);
+            }
             RecordSuccessfulEvent(bytes.Length);
         }
 
