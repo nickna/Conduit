@@ -337,6 +337,10 @@ if ($InterleavedControl) {
  $config.scope = "Full Gateway $Profile workloads on one native runner with three balanced .NET 11 arms. The legacy arm copies the baseline binaries and has separate seeded fixture state."
 }
 if ($CrossPressureArmOrders) { $config.crossPressureArmOrders = $true }
+if ($env:PR1778_PRESSURE_RESOURCE_MODE) {
+ if ($env:PR1778_PRESSURE_RESOURCE_MODE -cnotin @('slot','role') -or $Architecture -cne 'X64' -or $Profile -cne 'pressure' -or !$SameRevisionControl -or !$InterleavedControl -or !$CalibrateControl -or !$CrossPressureArmOrders -or $Runs -notin @(24,72)) { throw 'Resource calibration requires the native, default, three-copy pressure workload' }
+ $config.fixtureResourceMode=$env:PR1778_PRESSURE_RESOURCE_MODE
+}
 if ($cpuPlacement) { $config.cpuPlacement = $cpuPlacement }
 $configPath=Join-Path $out 'configuration.json';$config|ConvertTo-Json -Depth 8|Set-Content $configPath -Encoding utf8NoBOM
 $providerUploadTemp = $null

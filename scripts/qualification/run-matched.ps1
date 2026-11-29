@@ -22,6 +22,10 @@ $out=(Resolve-Path $OutputDirectory).Path
 Copy-Item -LiteralPath $PSCommandPath -Destination "$out/run-matched.source.ps1"
 Copy-Item -LiteralPath $ConfigurationPath -Destination "$out/configuration.source.json"
 $cohorts=@($configuration.cohorts)
+$resourceMode=$configuration.fixtureResourceMode
+if($resourceMode){
+ if ($resourceMode -cnotin @('slot','role') -or $configuration.profile -cne 'pressure64' -or $configuration.architecture -cne 'X64' -or !$configuration.sameRevisionControl -or !$configuration.crossPressureArmOrders -or ($cohorts.id -join ',') -cne 'fixed,legacy,candidate' -or @($cohorts.sourceSha|Sort-Object -Unique).Count -ne 1) {throw 'Invalid resource crossover'}
+}
 if($Stage -eq 'measure' -and !(Test-Path -LiteralPath $configuration.drainProbe -PathType Leaf)){throw 'Require the fixed read-only financial drain probe'}
 if($(if($diagnostic){$cohorts.Count -lt 1}else{$cohorts.Count -lt 2}) -or @($cohorts.id|Sort-Object -Unique).Count -ne $cohorts.Count){throw 'Require distinct matched cohorts; singleton is pressure8diagnostic only'}
 if($diagnostic -and $Stage -eq 'measure' -and $cohorts.Count -ne 1){throw 'Measure exactly one diagnostic source at a time'}
@@ -182,10 +186,13 @@ try{
    # Run each pressure history immediately in both directions on fresh processes.
    if ($mirrored -or ($crossPressure -and $run % 2 -eq 0)) { [Array]::Reverse($order) }
   }
+  $resourceSlot=0
   foreach($cohort in $order){
+   $resourceSlot++
+   $resource=if($resourceMode -ceq 'slot'){$cohorts[$resourceSlot-1]}else{$cohort}
    # Cohort prefixes identify artifacts/control windows only. User/provider
    # payloads use the shared logical ID defined below.
-   Select-Cohort $cohort;$prefix="$($cohort.id.PadRight(16,[char]'-'))-r$run"
+   Select-Cohort $resource;$prefix="$($cohort.id.PadRight(16,[char]'-'))-r$run"
    if($configuration.profile){$prefix="$($configuration.profile)-$prefix"}
    $profileName=if($configuration.profile){$configuration.profile}else{'phase0'}
    # Provider observation IDs are scoped to this fresh process. Logical payload
@@ -196,6 +203,7 @@ try{
    $providerIdentity=Read-Json 'http://127.0.0.1:18083/identity' "$out/$prefix-provider-identity.json"
    $providerHash=(Get-FileHash -LiteralPath $configuration.provider -Algorithm SHA256).Hash.ToLowerInvariant()
    if($configuration.providerObservationVersion -ne 2 -or $providerIdentity.providerObservationVersion -ne 2 -or $providerIdentity.processId -ne $provider.Process.Id -or $providerIdentity.actualRuntime -cne '10.0.15' -or $providerIdentity.architecture -cne $configuration.architecture -or $providerIdentity.sourceSdk -cne '10.0.404' -or $providerIdentity.assemblySha256 -cne $providerHash){throw 'Fixed ProviderV2 identity/runtime/compiler/binary differs'}
+   if($resourceMode){$resourceBegin=[DateTimeOffset]::UtcNow.ToString('O')}
    if ($cpuPlacement) {
     $hostOwned = Start-Owned "$prefix-gateway" $taskset @('--cpu-list', $cpuPlacement.gateway, $cohort.dotnet, $cohort.gateway) $true
    } else {
@@ -284,8 +292,9 @@ try{
     $rows.Add([ordered]@{cohort=$cohort.id;case=$case.id;caseId=$id;logicalCaseId=$logicalCaseId;providerInstanceId=$prefix;providerProcessId=$provider.Process.Id;run=$run;sourceSha=$cohort.sourceSha;requests=$config.requests;warmups=$warmups;
      diagnostic=$diagnostic;diagnosticDeadlineFailure=$diagnosticDeadline;gatewayProcessId=$hostOwned.Process.Id;readyMilliseconds=$ready;knownProductionFinding=$known;passed=$report.passed;result="$id.stdout.log";
      serverWindowIncludes='Measured client startup, provider-observation/finalization wait, runtime/application background services and observer; excludes warmup; no idle subtraction'})
-    $expectedLogs[$cohort.id]+=$warmups
-    if(!$known){$expectedLogs[$cohort.id]+=[int]$config.requests}
+    if($resourceMode){$rows[$rows.Count-1].Add('resourceId',$resource.id);$rows[$rows.Count-1].Add('resourceSlot',$resourceSlot)}
+    $expectedLogs[$resource.id]+=$warmups
+    if(!$known){$expectedLogs[$resource.id]+=[int]$config.requests}
     $rows.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/manifest.json" -Encoding utf8NoBOM
     Write-Output "$(if($diagnosticDeadline){'DIAGNOSTIC DEADLINE FAILURE'}elseif($known){'KNOWN LEGACY FAILURE'}else{'PASS'}) $id"
    }
@@ -293,10 +302,15 @@ try{
    # outlive response EOF. Drain known persisted spend while the consumer is
    # alive, outside every observer window; retain the entire read-only receipt.
    if(!$diagnostic){Invoke-Owned "$prefix-financial-drain" $configuration.clientDotnet @($configuration.drainProbe,
-    '--expected-logs',([string]$expectedLogs[$cohort.id]),'--timeout-seconds','180','--output',"$out/$prefix-financial-drain.json") 200}
+    '--expected-logs',([string]$expectedLogs[$resource.id]),'--timeout-seconds','180','--output',"$out/$prefix-financial-drain.json") 200}
    else{[ordered]@{executed=$false;financialQualification=$false;scope='Diagnostic only: state captured after shutdown; no live financial-drain success claim'}|ConvertTo-Json|Set-Content "$out/$prefix-financial-drain-not-executed.json" -Encoding utf8NoBOM}
+   if($resourceMode){
+    & python3 -B (Join-Path $configuration.workingDirectory 'scripts/performance/phase3/resource-diagnostic/binding.py') $ConfigurationPath $run $resourceSlot $cohort.id $resource.id $hostOwned.Process.Id $provider.Process.Id $resourceBegin "$out/$prefix-resource.json"
+    if($LASTEXITCODE -ne 0){throw 'Live database/Redis/runtime/assembly/namespace binding failed'}
+   }
    $shutdown=[Diagnostics.Stopwatch]::StartNew();Finish-Owned $hostOwned 60 $true;$hostOwned=$null
    [ordered]@{cohort=$cohort.id;run=$run;shutdownMilliseconds=$shutdown.Elapsed.TotalMilliseconds;exitCode=0}|ConvertTo-Json|Set-Content "$out/$prefix-shutdown.json" -Encoding utf8NoBOM
+   if($resourceMode){[ordered]@{run=$run;cohort=$cohort.id;resource=$resource.id;gatewayStoppedUtc=[DateTimeOffset]::UtcNow.ToString('O')}|ConvertTo-Json|Set-Content "$out/$prefix-resource-stop.json" -Encoding utf8NoBOM}
    Finish-Owned $provider 60 $true;$provider=$null
   }
  }

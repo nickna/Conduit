@@ -1,0 +1,98 @@
+name: PR 1778 native amd64 pressure fixture resource crossover
+on:
+  push:
+    branches: [codex/pr1778-pressure-resource-slots]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify the physical binding, original financial data and source schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          diag=scripts/performance/phase3/resource-diagnostic
+          python3 -B "$diag/source.py" "$RUNNER_TEMP/resource-source.json"
+          pwsh -NoProfile -File "$diag/driver-test.ps1"
+          gh api repos/nickna/Conduit/actions/artifacts/15306749011/zip > "$RUNNER_TEMP/pressure-reference.zip"
+          python3 -B "$diag/tests.py" "$RUNNER_TEMP/pressure-reference.zip"
+          dotnet build "$diag/Smoke/Smoke.csproj" -c Release --nologo -p:ImportDirectoryBuildProps=false -p:ImportDirectoryBuildTargets=false -p:ManagePackageVersionsCentrally=false --artifacts-path "$RUNNER_TEMP/resource-smoke-build" --output "$RUNNER_TEMP/resource-smoke"
+          python3 -B "$diag/smoke.py" "$RUNNER_TEMP/resource-smoke/Smoke.dll" > "$RUNNER_TEMP/resource-kernel-smoke.json"
+          gh api repos/nickna/Conduit/actions/artifacts/15288058789/zip > "$RUNNER_TEMP/pressure-published.zip"
+          python3 -B scripts/performance/phase3/settle-inputs.py extract "$RUNNER_TEMP/pressure-published.zip" "$RUNNER_TEMP/retained" X64
+      - name: Run the original 72 triplets with three slot-owned fixtures
+        id: slot
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/performance/phase3/resource-diagnostic/stage.ps1 slot
+      - name: Retain all 72 slot-controlled triplets before the reference
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pressure-X64-slot-resources
+          path: |
+            ${{ runner.temp }}/resource-source.json
+            ${{ runner.temp }}/resource-kernel-smoke.json
+            ${{ runner.temp }}/retained/frozen.json
+            ${{ runner.temp }}/retained/source-bindings.json
+            ${{ runner.temp }}/retained/summary.json
+            ${{ runner.temp }}/retained/pressure-catalog.json
+            ${{ runner.temp }}/resource-slot/phase3-input-integrity.json
+            ${{ runner.temp }}/resource-slot/resource-accounting.json
+            ${{ runner.temp }}/resource-slot/phase3-gateway
+            !${{ runner.temp }}/resource-slot/phase3-gateway/work/**
+          if-no-files-found: error
+          retention-days: 14
+      - name: Run the independent 24-triplet role-owned reference on fresh storage
+        id: role
+        if: ${{ !cancelled() && steps.slot.outputs.verified == 'true' }}
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/performance/phase3/resource-diagnostic/stage.ps1 role
+      - name: Retain all 24 reference triplets with their independent financial receipts
+        if: ${{ !cancelled() && (steps.role.outcome == 'success' || steps.role.outcome == 'failure') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pressure-X64-role-reference
+          path: |
+            ${{ runner.temp }}/resource-source.json
+            ${{ runner.temp }}/resource-kernel-smoke.json
+            ${{ runner.temp }}/retained/frozen.json
+            ${{ runner.temp }}/retained/source-bindings.json
+            ${{ runner.temp }}/retained/summary.json
+            ${{ runner.temp }}/retained/pressure-catalog.json
+            ${{ runner.temp }}/resource-role/phase3-input-integrity.json
+            ${{ runner.temp }}/resource-role/resource-accounting.json
+            ${{ runner.temp }}/resource-role/phase3-gateway
+            !${{ runner.temp }}/resource-role/phase3-gateway/work/**
+          if-no-files-found: error
+          retention-days: 14
+      - name: Enforce both complete scorecards at the original thresholds
+        if: ${{ !cancelled() }}
+        env:
+          SLOT: ${{ steps.slot.outcome }}
+          ROLE: ${{ steps.role.outcome }}
+        run: |
+          set -euo pipefail
+          for mode in slot role; do
+            jq -e '.fullyVerified and .allBudgetsPassed' "$RUNNER_TEMP/resource-$mode/phase3-gateway/logical-history-result.json"
+          done
+          test "$SLOT" = success
+          test "$ROLE" = success

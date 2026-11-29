@@ -4,7 +4,7 @@ import argparse
 from collections import Counter
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
-from qualification import EvidenceError, analysis_identity, integer, load_clients, money, read, require, sha256, write
+from qualification import ledger_cohort, EvidenceError, analysis_identity, integer, load_clients, money, read, require, sha256, write
 
 ZERO = Decimal(0)
 SCALE = Decimal(100000000)
@@ -228,7 +228,7 @@ def main():
             clients.extend(rows)
             sources.extend(dict(item, directory=str(Path(directory).resolve())) for item in evidence)
             manifest_hash = sha256(Path(directory) / "manifest.json")
-            cumulative_logs += sum(integer(row["warmups"]) + (0 if row.get("knownProductionFinding") else integer(row["requests"])) for row in manifest if row["cohort"] == expectation["cohort"])
+            cumulative_logs += sum(integer(row["warmups"]) + (0 if row.get("knownProductionFinding") else integer(row["requests"])) for row in manifest if ledger_cohort(row, configuration if configuration_path.exists() else {}) == expectation["cohort"])
             profiles.append({"directory": str(Path(directory).resolve()), "manifestSha256": manifest_hash, "clientsIncludingWarmups": len(rows), "expectedCumulativeLogs": cumulative_logs, "knownPersistedSpendDrainQualified": configuration_path.exists() and bool(configuration.get("drainProbe"))})
             prior_manifests.add(manifest_hash)
         require(len({(row["profileDirectoryScope"], row["providerInstanceId"], row["row"]["id"]) for row in clients}) == len(clients), "Request markers overlap within a profile/provider scope")

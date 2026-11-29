@@ -212,6 +212,17 @@ def validate_drain_report(report, expected_logs, database, assembly_hash, runtim
     require(times == sorted(times) and times[0] >= 0 and times[-1] <= number(report["elapsedMs"]), "Drain polling timestamps inconsistent")
 
 
+def ledger_cohort(row, configuration):
+    if configuration.get("fixtureResourceMode"):
+        require(configuration["fixtureResourceMode"] in ("slot","role") and configuration.get("sameRevisionControl") and configuration.get("crossPressureArmOrders") and configuration["profile"]=="pressure64", "Financial resource role is restricted to matched pressure controls")
+        slot = row.get("resourceSlot")
+        require(type(slot) is int and 1 <= slot <= len(configuration["cohorts"]), "Missing bound resource slot")
+        expected = configuration["cohorts"][slot-1]["id"] if configuration["fixtureResourceMode"] == "slot" else row["cohort"]
+        require(row.get("resourceId") == expected, "Wrong physical financial resource")
+        return row["resourceId"]
+    return row["cohort"]
+
+
 def validate_drains(directory, manifest, configuration, client_runtime="10.0.15"):
     directory = Path(directory)
     if not configuration.get("drainProbe"):
@@ -226,10 +237,11 @@ def validate_drains(directory, manifest, configuration, client_runtime="10.0.15"
         database = unquote(urlsplit(cohort["databaseUrl"]).path.lstrip("/"))
         require(database.startswith("phase2_"), "Drain cohort database must be an owned URI")
         for run in range(1, configuration["runs"] + 1):
-            rows = [row for row in manifest if row["cohort"] == cohort["id"] and row["run"] == run]
-            require(rows, "Missing cohort/run for cumulative drain")
+            rows = [row for row in manifest if ledger_cohort(row, configuration) == cohort["id"] and row["run"] == run]
+            require(rows and len({row["cohort"] for row in rows}) == 1, "Missing or mixed binary for resource/run cumulative drain")
             cumulative += sum(integer(row["warmups"]) + (0 if row.get("knownProductionFinding") else integer(row["requests"])) for row in rows)
-            prefix = host_prefix(configuration, cohort["id"], run)
+            binary_role = rows[0]["cohort"]
+            prefix = host_prefix(configuration, binary_role, run)
             path = directory / (prefix + "-financial-drain.json")
             report = read(path)
             validate_drain_report(report, cumulative, database, bound[0]["sha256"], client_runtime)
@@ -239,7 +251,7 @@ def validate_drains(directory, manifest, configuration, client_runtime="10.0.15"
             require(exit_record["exitCode"] == 0 and exit_record["graceful"] is False, "Drain subprocess failed")
             shutdown = read(directory / (prefix + "-shutdown.json"))
             host_exit = read(directory / (prefix + "-gateway.exit.json"))
-            require(shutdown["cohort"] == cohort["id"] and shutdown["run"] == run and shutdown["exitCode"] == host_exit["exitCode"] == 0 and host_exit["graceful"] is True, "Gateway shutdown did not complete gracefully after drain")
+            require(shutdown["cohort"] == binary_role and shutdown["run"] == run and shutdown["exitCode"] == host_exit["exitCode"] == 0 and host_exit["graceful"] is True, "Gateway shutdown did not complete gracefully after drain")
             require(all(row["gatewayProcessId"] == host_exit["processId"] for row in rows), "Drained Gateway/shutdown process differs")
             evidence.append({"file": path.name, "sha256": sha256(path), "cohort": cohort["id"], "run": run, "expectedCumulativeLogs": cumulative, "scope": report["scope"]})
     require(len(query_hashes) == 1, "Drain query changed within one profile")
@@ -302,10 +314,11 @@ def load_clients(directory, cohort):
         require(sha256(configuration_path) == read(directory / "bindings.json")["configurationSha256"], "Copied financial profile configuration differs from execution binding")
         validate_provider_instances(directory, manifest, read(configuration_path))
         validate_drains(directory, manifest, read(configuration_path))
+    profile_configuration = read(configuration_path) if configuration_path.exists() else {}
     clients, sources = [], []
     seen, instances = set(), {}
     for entry in manifest:
-        if entry["cohort"] != cohort:
+        if ledger_cohort(entry, profile_configuration) != cohort:
             continue
         files = [(entry["result"], entry["requests"], "measured")]
         if entry["warmups"]:
