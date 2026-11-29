@@ -60,7 +60,13 @@ def compare(reference, new, order):
     for folder,prefix,count,ncases in STAGES:
         ref,measured=(read(root,folder+"/manifest.json") for root in (reference,new))
         assert len(ref)==len(measured)==count
-        assert read(reference,prefix+"configuration.json")["cpuPlacement"]==read(new,prefix+"configuration.json")["cpuPlacement"]==PLACEMENT
+        assert read(reference,prefix+"configuration.json")["cpuPlacement"]==PLACEMENT
+        placement=read(new,prefix+"configuration.json")["cpuPlacement"]
+        groups=placement["siblingGroups"]
+        assert len(groups)==2 and all(len(g.split(","))==2 for g in groups)
+        assert len({int(cpu) for group in groups for cpu in group.split(",")})==4
+        assert (placement["gateway"],placement["fixture"])==tuple(groups)
+        assert placement==read(new,"configuration.json")["cpuPlacement"]
         def signature(rows):
             return {(r["case"],r["run"],r["cohort"]):(r["logicalCaseId"],r["configurationSignature"],r["requests"],r["externalWarmups"]) for r in rows}
         sig0,sig1=(signature(read(root,prefix+"summary.json")["runs"]) for root in (reference,new))
