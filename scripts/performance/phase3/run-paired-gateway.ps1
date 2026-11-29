@@ -136,6 +136,16 @@ function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[
   $selected=(& dotnet --version)-join "`n"
   if($LASTEXITCODE -ne 0 -or $selected.Trim() -cne $ExpectedSdk){throw "Unexpected build SDK; expected $ExpectedSdk, observed $selected"}
   Invoke-Checked 'dotnet' @('--info') "$Log.toolchain.txt"
+  if ($env:PR1778_MIXED_FIRST) {
+   if ($Profile -cne 'main' -or !$InterleavedControl -or !$IsolateProviderUploadStorage -or !$CalibrateControl -or $Runs -ne 6) { throw 'Unexpected replay configuration' }
+   $part = Split-Path -Leaf $Destination
+   if ($part -cnotin @('fixed-gateway','fixed-migrator','candidate-gateway','candidate-migrator','seed','client','provider','observer','drain')) { throw "Unexpected publication $part" }
+   $prior = Join-Path $env:PR1778_MIXED_FIRST "work/$part"
+   if (Test-Path -LiteralPath $Destination) { throw "Destination already exists: $Destination" }
+   Copy-Item -LiteralPath $prior -Destination $Destination -Recurse
+   "Copied the official measured $part publication" | Set-Content -LiteralPath $Log
+   return
+  }
   $arguments=@('publish',$projectPath,'-c','Release','-o',$Destination,'-m:1','-nr:false','-p:UseSharedCompilation=false')
   if($Revision){$arguments+="-p:ConduitCommitSha=$Revision"}
   Invoke-Checked 'dotnet' $arguments $Log
@@ -199,6 +209,10 @@ $sourceBindings.Add([ordered]@{id='fixed-tools';sourceSdk='10.0.404';files=@(
  }
 )})
 $sourceBindings.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/source-bindings.json" -Encoding utf8NoBOM
+if ($env:PR1778_MIXED_FIRST) {
+ & python3 (Join-Path $PSScriptRoot 'mixed-order-evidence.py') publications $env:PR1778_MIXED_FIRST $out
+ if ($LASTEXITCODE -ne 0) { throw 'Restored publications differ from the measured official files' }
+}
 $primaryCatalog=Join-Path $qualificationRoot 'pressure-native-catalog.json'
 if ($Profile -eq 'pressure' -and $InterleavedControl) {
  $pressureCatalog = Get-Content -Raw -LiteralPath $primaryCatalog | ConvertFrom-Json
