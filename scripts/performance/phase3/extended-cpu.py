@@ -10,11 +10,12 @@ from pathlib import Path
 def verify(root,waited):
     read=lambda p:json.loads((root/p).read_bytes())
     config,state,summary=map(read,("configuration.json","qualification-state.json","summary.json"))
-    assert config["runs"]==24 and config["crossPressureArmOrders"] and state["architecture"] in ("Arm64","X64")
+    runs=config["runs"]
+    assert runs in (24,72) and config["crossPressureArmOrders"] and state["architecture"] in ("Arm64","X64")
     assert summary["collectionValidated"] and summary["allWorkloadsPassed"] and read("published-input-integrity.json")["passed"]
     assert all(x["fullyReconciled"] and x["financialInvariantsPassed"] and x["recordedSpendConservationPassed"] for x in state["financial"])
     manifest=read("measure/manifest.json")
-    assert len(manifest)==len(summary["runs"])==288
+    assert len(manifest)==len(summary["runs"])==12*runs
     if "PR1778_SETTLE_INPUTS" in os.environ:
         retained=Path(os.environ["PR1778_SETTLE_INPUTS"])
         reference=lambda name:json.loads((retained/name).read_bytes())
@@ -22,7 +23,26 @@ def verify(root,waited):
         assert frozen==reference("frozen.json") and frozen["checkedFiles"]==21 and frozen["passed"]
         assert read("pressure-catalog.json")["cases"]==reference("pressure-catalog.json")["cases"]
         prior=reference("configuration.json")
-        for field in ("architecture","profile","cpuPlacement","requireStreamQuiescence","diagnosticBudgets"):
+        # Hosted runners can number sibling threads differently. Verify actual physical
+        # role isolation and record the model and masks for both machines.
+        if runs==72:
+            def layout(c):
+                placement=c["cpuPlacement"]
+                pool=lambda name:set(placement[name].split(","))
+                gateway,fixture=pool("gateway"),pool("fixture")
+                siblings=[set(s.split(",")) for s in placement["siblingGroups"]]
+                assert gateway and fixture and gateway.isdisjoint(fixture)
+                assert set.union(*siblings)==gateway|fixture
+                assert sum(map(len,siblings))==len(gateway|fixture)
+                assert all(s<=gateway or s<=fixture for s in siblings)
+                return tuple(tuple(sorted(len(s) for s in siblings if s<=role)) for role in (gateway,fixture))
+            assert layout(config)==layout(prior)
+            for prefix in {m["providerInstanceId"] for m in manifest}:
+                actual=read("measure/"+prefix+"-cpu-affinity.json")
+                assert actual=={"gateway":config["cpuPlacement"]["gateway"],"provider":config["cpuPlacement"]["fixture"]}
+        else:
+            assert config["cpuPlacement"]==prior["cpuPlacement"]
+        for field in ("architecture","profile","requireStreamQuiescence","diagnosticBudgets"):
             assert config.get(field)==prior.get(field),field
         old_rows=reference("summary.json")["runs"]
         signatures={(r["case"],r["logicalCaseId"]):r["configurationSignature"] for r in old_rows}
@@ -34,7 +54,7 @@ def verify(root,waited):
                     key=(r["case"],r["logicalCaseId"])
                     assert r["configurationSignature"]==signatures[key]
                     visits[key]+=1
-            assert visits==Counter({key:2 for key in signatures})
+            assert visits==Counter({key:runs//12 for key in signatures})
     rows={r["caseId"]:r for r in summary["runs"]}
     original=read("pressure-arm-order-results.json")["comparisons"]
     expected_cpu="serverWindowCpuMillisecondsPerValidated"
@@ -78,12 +98,12 @@ def verify(root,waited):
         assert inclusive>=regular-1e-6
         group.append((lo,cpu(settled),inclusive))
         by_case[v["case"],v["run"],v["cohort"]]=inclusive
-    assert len(by_process)==72
+    assert len(by_process)==3*runs
     if waited: assert observed_workers>0
     for seq in by_process.values():
         assert len(seq)==4 and abs(sum(x[2] for x in seq)-(seq[-1][1]-seq[0][0]))<1e-6
     sides=list(itertools.permutations(("fixed","legacy","candidate"),2)) if state["sameRevisionControl"] else [("fixed","legacy"),("legacy","fixed"),("fixed","candidate"),("legacy","candidate")]
-    labels={"combined":range(1,25),"original":range(1,25,2),"reversed":range(2,25,2)}
+    labels={"combined":range(1,runs+1),"original":range(1,runs+1,2),"reversed":range(2,runs+1,2)}
     cases=sorted({k[0] for k in by_case}); assert len(cases)==4
     checks={}
     for case in cases:

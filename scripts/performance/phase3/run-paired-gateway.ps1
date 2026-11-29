@@ -5,7 +5,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][ValidateSet('X64','Arm64')][string]$Architecture,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateSet('main','pressure')][string]$Profile='main',
-      [ValidateRange(3,24)][int]$Runs=5,
+      [ValidateRange(3,72)][int]$Runs=5,
       [switch]$SameRevisionControl,
       [ValidateSet(0,100,1000,10000)][int]$IsolatedStandardChunks=0,
       [switch]$ExcludeIsolatedStandardCases,
@@ -16,10 +16,10 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
 $ErrorActionPreference='Stop'
 $isolatedStandard = $IsolatedStandardChunks -ne 0
 $threeArms = $isolatedStandard -or $InterleavedControl
-if ($CrossPressureArmOrders -and ($Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl)) {
+if ($CrossPressureArmOrders -and ($Runs -notin @(24,72) -or $Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl)) {
  throw 'Crossed arm orders require calibrated interleaved pressure'
 }
-$repetitions = if ($CrossPressureArmOrders) { 24 } elseif (($Profile -eq 'pressure' -or $isolatedStandard) -and $CalibrateControl) { 12 } else { 6 }
+$repetitions = if ($CrossPressureArmOrders) { $Runs } elseif (($Profile -eq 'pressure' -or $isolatedStandard) -and $CalibrateControl) { 12 } else { 6 }
 if ($CalibrateControl -and !$threeArms) {
  throw 'Calibration requires a byte-identical control'
 }
@@ -132,7 +132,7 @@ function Get-PublishedInputDelta {
 }
 function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[string]$Log,[string]$ExpectedSdk,[string]$Revision=''){
  if ($env:PR1778_SETTLE_INPUTS) {
-  if ($Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or $Runs -ne 24) { throw 'Unexpected pressure settling schedule' }
+  if ($Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or $Runs -notin @(24,72)) { throw 'Unexpected pressure control schedule' }
   $part = Split-Path -Leaf $Destination
   if ($part -cnotin 'fixed-gateway','fixed-migrator','candidate-gateway','candidate-migrator','seed','client','observer','provider','drain') { throw "Unknown publication $part" }
   if (Test-Path -LiteralPath $Destination) { throw "Unexpected existing publication $part" }

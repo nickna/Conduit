@@ -1,0 +1,51 @@
+name: Native pressure validation by exact request history
+on:
+  workflow_call:
+    inputs:
+      arch: {required: true, type: string}
+      stage: {required: true, type: string}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pressure:
+    name: ${{ inputs.arch }} ${{ inputs.stage }}
+    runs-on: ${{ inputs.arch == 'Arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 360
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      EXPECTED_ARCH: ${{ inputs.arch }}
+      PRESSURE_STAGE: ${{ inputs.stage }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Restore the original hash-verified native binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "$EXPECTED_ARCH" in X64) aid=15288058789 ;; Arm64) aid=15288821992 ;; *) exit 2 ;; esac
+          gh api "repos/nickna/Conduit/actions/artifacts/$aid/zip" > "$RUNNER_TEMP/official.zip"
+          python3 scripts/performance/phase3/settle-inputs.py extract "$RUNNER_TEMP/official.zip" "$RUNNER_TEMP/retained" "$EXPECTED_ARCH"
+      - name: Score the three arms in balanced positions within every logical history
+        shell: pwsh
+        run: ./scripts/performance/phase3/exact-history-stage.ps1 $env:PRESSURE_STAGE $env:EXPECTED_ARCH
+      - name: Retain complete measurement and order evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: exact-history-${{ inputs.arch }}-${{ inputs.stage }}
+          path: |
+            ${{ runner.temp }}/logical-history/phase3-input-integrity.json
+            ${{ runner.temp }}/logical-history/phase3-gateway
+            !${{ runner.temp }}/logical-history/phase3-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error

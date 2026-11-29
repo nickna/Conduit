@@ -8,7 +8,7 @@ $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath | ConvertFrom-Js
 $diagnostic=$configuration.diagnostic -eq $true -and $configuration.profile -ceq 'pressure8'
 if($configuration.diagnostic -and !$diagnostic){throw 'Diagnostic exception is restricted to pressure8'}
 $extendedIsolated = $configuration.profile -ceq 'sse-isol' -and $configuration.cpuPlacement -and $configuration.runs -eq 12
-$crossPressure = $configuration.crossPressureArmOrders -eq $true -and $configuration.runs -eq 24
+$crossPressure = $configuration.crossPressureArmOrders -eq $true -and $configuration.runs -in @(24,72)
 $extendedPressure = $configuration.profile -ceq 'pressure64' -and
  $configuration.interleavedControl -and $configuration.cpuPlacement -and ($configuration.runs -eq 12 -or $crossPressure)
 if ($configuration.crossPressureArmOrders -and !($crossPressure -and $extendedPressure)) { throw 'Invalid pressure order crossover' }
@@ -165,7 +165,9 @@ foreach($cohort in $cohorts){
 }
 try{
  for($run=1;$run -le $configuration.runs;$run++){
-  $historyRun = if ($crossPressure) { 1 + [int][Math]::Floor(($run - 1) / 2) } else { $run }
+  $historyRun = if ($crossPressure) { 1 + [int][Math]::Floor((($run - 1) % 24) / 2) } else { $run }
+  $cycle = if ($crossPressure -and $configuration.runs -eq 72) { [int][Math]::Floor(($run - 1) / 24) } else { 0 }
+  if ($cycle -eq 1) { $historyRun = 13 - $historyRun }
   $order=if($run%2 -eq 1){@($cohorts)}else{@($cohorts[($cohorts.Count-1)..0])}
   if ($threeArms) {
    # Each block of six repetitions places each cohort in each position twice.
@@ -175,6 +177,8 @@ try{
    $first = [int][Math]::Floor(($orderRun - 1) / 2)
    $direction = if ($orderRun % 2 -eq 1) { 1 } else { 2 }
    $order = @(0..2 | ForEach-Object { $cohorts[($first + $direction * $_) % 3] })
+   # Rotate all three arms through every slot for each exact history, then run its mirror.
+   if ($cycle -gt 0) { $order = @(0..2 | ForEach-Object { $order[($_ + $cycle) % 3] }) }
    # Run each pressure history immediately in both directions on fresh processes.
    if ($mirrored -or ($crossPressure -and $run % 2 -eq 0)) { [Array]::Reverse($order) }
   }

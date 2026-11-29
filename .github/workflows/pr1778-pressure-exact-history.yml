@@ -1,0 +1,22 @@
+name: PR 1778 pressure order by exact request history
+on:
+  push:
+    branches: [codex/pr1778-pressure-exact-history]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  calibration-x64:
+    uses: ./.github/workflows/pr1778-pressure-history-stage.yml
+    with: {arch: X64, stage: calibration}
+  calibration-arm64:
+    uses: ./.github/workflows/pr1778-pressure-history-stage.yml
+    with: {arch: Arm64, stage: calibration}
+  candidate-x64:
+    needs: calibration-x64
+    uses: ./.github/workflows/pr1778-pressure-history-stage.yml
+    with: {arch: X64, stage: candidate}
+  candidate-arm64:
+    needs: calibration-arm64
+    uses: ./.github/workflows/pr1778-pressure-history-stage.yml
+    with: {arch: Arm64, stage: candidate}
