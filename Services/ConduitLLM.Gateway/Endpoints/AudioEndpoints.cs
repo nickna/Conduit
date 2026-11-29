@@ -62,12 +62,13 @@ namespace ConduitLLM.Gateway.Endpoints
             if (stt == null)
                 return OpenAIError(400, $"Model {model} does not support speech-to-text transcription.", "unsupported_model");
 
-            var audioData = await ReadAudioDataAsync(file, cancellationToken);
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms, cancellationToken);
 
             var request = new AudioTranscriptionRequest
             {
                 Model = mapping.ProviderModelId,
-                AudioData = audioData,
+                AudioData = ms.ToArray(),
                 FileName = file.FileName,
                 ContentType = file.ContentType,
                 Language = language,
@@ -88,9 +89,11 @@ namespace ConduitLLM.Gateway.Endpoints
                 request.KnownSpeakerReferences = [];
                 foreach (var reference in knownSpeakerReferences)
                 {
+                    using var referenceStream = new MemoryStream();
+                    await reference.CopyToAsync(referenceStream, cancellationToken);
                     request.KnownSpeakerReferences.Add(new AudioTranscriptionReference
                     {
-                        AudioData = await ReadAudioDataAsync(reference, cancellationToken),
+                        AudioData = referenceStream.ToArray(),
                         FileName = reference.FileName,
                         ContentType = reference.ContentType
                     });
@@ -120,14 +123,6 @@ namespace ConduitLLM.Gateway.Endpoints
             if (string.Equals(responseFormat, "text", StringComparison.OrdinalIgnoreCase))
                 return Content(result.Text, "text/plain");
             return Ok(result);
-        }
-
-        private static async Task<byte[]> ReadAudioDataAsync(IFormFile file, CancellationToken cancellationToken)
-        {
-            using var input = file.OpenReadStream();
-            var data = new byte[checked((int)file.Length)];
-            await input.ReadExactlyAsync(data, cancellationToken);
-            return data;
         }
 
         private static System.Text.Json.JsonElement? ParseChunkingStrategy(string? value)
