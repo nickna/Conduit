@@ -2,6 +2,7 @@ using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Services;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Functions.Interfaces;
+using ConduitLLM.Gateway.Services;
 
 namespace ConduitLLM.Gateway.Extensions;
 
@@ -17,7 +18,7 @@ public static class AuditServicesExtensions
     {
 #if !CONDUIT_NATIVE_AOT
         // Request Log Service - uses batch processing like other audit services
-        services.AddSingleton<IRequestLogService, RequestLogService>();
+        services.AddSingleton<IRequestLogService, GatewayRequestLogService>();
         services.AddSingleton<IRequestLogRuntimeWriter>(provider =>
             provider.GetRequiredService<IRequestLogService>());
         services.AddSingleton<IHostedService>(provider => new BatchAuditQueueHostedService(
