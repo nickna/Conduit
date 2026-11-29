@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string]$EvidenceDirectory,
     [switch]$InterleavedControl,
     [switch]$CalibrateControl,
+    [switch]$SameRevisionControl,
     [ValidateSet(0,100,1000,10000)][int]$IsolatedStandardChunks = 0
 )
 
@@ -24,14 +25,30 @@ if ($Profile -eq 'isolated-standard' -and $CalibrateControl) {
 
 $focusedCase = if ($IsolatedStandardChunks) { "standard-$IsolatedStandardChunks" }
 $allIdentical = $false
+if ($SameRevisionControl -and ($Profile -eq 'isolated-standard' -or !$InterleavedControl -or !$CalibrateControl)) {
+    throw 'Full-profile same-revision scoring requires calibrated, interleaved main or pressure evidence'
+}
+if ($InterleavedControl -and $CalibrateControl -and $Profile -ne 'isolated-standard') {
+    $state = Get-Content -Raw -LiteralPath (Join-Path $EvidenceDirectory 'qualification-state.json') | ConvertFrom-Json
+    if ($state.profile -cne $Profile -or $state.sameRevisionControl -isnot [bool] -or
+        $state.sameRevisionControl -ne $SameRevisionControl.IsPresent -or
+        $state.sameRevisionControl -ne ($state.baselineRevision -ceq $state.candidateRevision)) {
+        throw 'Full-profile qualification source or control mode differs from the requested comparison'
+    }
+    if ($SameRevisionControl) {
+        & python3 (Join-Path $PSScriptRoot 'verify_full_control.py') $EvidenceDirectory $Profile
+        if ($LASTEXITCODE -ne 0) { throw 'Incomplete full-profile identical-binary evidence' }
+        $allIdentical = $true
+    }
+}
 if ($focusedCase) {
     if ($Profile -ne 'isolated-standard') { throw 'A focused standard SSE check requires the isolated profile' }
     $state = Get-Content -Raw -LiteralPath (Join-Path $EvidenceDirectory 'qualification-state.json') | ConvertFrom-Json
     if ($state.isolatedStandardChunks -ne $IsolatedStandardChunks) { throw 'The focused workload differs from its qualification receipt' }
     $allIdentical = $state.sameRevisionControl -eq $true
     if ($allIdentical -ne ($state.baselineRevision -ceq $state.candidateRevision)) { throw 'Inconsistent source identity in the qualification receipt' }
-    if ($allIdentical) { $expectedPairs += 'candidate->fixed', 'candidate->legacy' }
 }
+if ($allIdentical) { $expectedPairs += 'candidate->fixed', 'candidate->legacy' }
 
 $reports = switch ($Profile) {
     'main' { 'summary.json'; 'core-summary.json' }
@@ -100,4 +117,5 @@ if ($controlBreaches.Count) {
 if ($candidateBreaches.Count) {
     throw ("Candidate exceeded a working budget:" + [Environment]::NewLine + ($candidateBreaches -join [Environment]::NewLine))
 }
-Write-Output 'Gateway performance comparisons satisfy the working budgets.'
+if ($allIdentical) { Write-Output 'All six identical-binary comparisons satisfy the working budgets.' }
+else { Write-Output 'Gateway performance comparisons satisfy the working budgets.' }

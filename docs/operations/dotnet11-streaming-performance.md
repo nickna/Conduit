@@ -93,6 +93,31 @@ repeat the run with the PR SHA for `-CandidateRevision`, omit
 budget check to that directory. The PR run scores the baseline and its copy
 in both directions and the candidate against each reference.
 
+For a full mixed-suite calibration, run the following on native Linux with
+the baseline commit's full SHA in `$baseline`. Select `X64` or `Arm64` to
+match the host.
+
+```powershell
+$control = @{
+  Profile = 'main'
+  InterleavedControl = $true
+  CalibrateControl = $true
+  SameRevisionControl = $true
+}
+./scripts/performance/phase3/run-paired-gateway.ps1 @control `
+  -BaselineRevision $baseline -CandidateRevision $baseline -Architecture X64 `
+  -Runs 6 -IsolateProviderUploadStorage -OutputDirectory ./artifacts/mixed-control
+./scripts/performance/phase3/check-gateway-budgets.ps1 @control `
+  -EvidenceDirectory ./artifacts/mixed-control
+```
+
+For pressure, set `Profile` to `pressure`, use `-Runs 12`, omit
+`-IsolateProviderUploadStorage`, and select a fresh output directory.
+Both profiles verify the three publications and replay all six ordered
+comparisons under the ordinary budgets. To qualify the actual PR, remove
+`SameRevisionControl` from both invocations, supply the PR SHA for
+`-CandidateRevision`, and collect into another fresh directory.
+
 Phase 3 waits for the Gateway's active streams gauge to reach zero before
 capturing each workload's starting and ending metrics snapshots. A client
 can finish observing a cancellation while the Gateway is still finalizing
