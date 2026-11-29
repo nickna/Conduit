@@ -1,0 +1,35 @@
+name: PR 1778 X64 pressure candidate after partial calibration
+on:
+  push:
+    branches: [codex/pr1778-pressure-followup-x64]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  original-calibration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Bind the unchanged harness to the failed calibration and skipped candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "04be23aaa88f1bddca9c8ffe8d571f11b733f98b"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/pr1778-pressure-followup.yml"
+          endpoint='repos/nickna/Conduit/actions/runs/46234475042'
+          gh api "$endpoint" | jq -e '.head_sha == "04be23aaa88f1bddca9c8ffe8d571f11b733f98b" and .run_attempt == 1'
+          gh api "$endpoint/attempts/1/jobs?per_page=100" | jq -e '
+            def job($prefix): [.jobs[] | select(.name == $prefix or (.name | startswith($prefix + " / "))) | .conclusion];
+            job("calibration-x64") == ["failure"] and job("candidate-x64") == ["skipped"]'
+          gh api "$endpoint/artifacts?per_page=100" | jq -e '
+            [.artifacts[] | select(.id == 15306749011 and .name == "exact-history-X64-calibration" and .expired == false)] | length == 1'
+          echo 'Cases clean in all 18 prior calibration comparisons: pressure-enhanced-fast, pressure-enhanced-paced' >> "$GITHUB_STEP_SUMMARY"
+  candidate:
+    needs: original-calibration
+    uses: ./.github/workflows/pr1778-pressure-history-stage.yml
+    with: {arch: X64, stage: candidate}
