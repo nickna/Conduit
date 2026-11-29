@@ -1,0 +1,79 @@
+name: PR 1778 streaming CPU stacks in full reversed mixed histories
+on:
+  push:
+    branches: [codex/pr1778-mixed-stream-oncpu]
+permissions:
+  contents: read
+jobs:
+  profile:
+    name: Native ARM64 enhanced tools and paced standard streams
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 275
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      BASELINE_REVISION: 96ffd94da1286becc60404858c948824235bea93
+      CANDIDATE_REVISION: 10d9190d52d764a547841c696e4daa8edaca4b61
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify sources, frozen workloads and CPU sampler
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$CANDIDATE_REVISION" HEAD -- Services Libraries Tests
+          pwsh -NoProfile -File scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$RUNNER_TEMP/phase3-input-integrity.json"
+          if ! perf version; then
+            binary="$(find /usr/lib/linux-tools -type f -name perf -executable 2>/dev/null | sort -V | tail -1)" || true
+            if [[ -z "${binary:-}" ]]; then
+              sudo apt-get update -qq
+              sudo apt-get install -y --no-install-recommends "linux-tools-$(uname -r)" || sudo apt-get install -y --no-install-recommends linux-tools-generic
+              binary="$(find /usr/lib/linux-tools -type f -name perf -executable | sort -V | tail -1)"
+            fi
+            test -n "$binary"
+            "$binary" version
+            dirname "$binary" >> "$GITHUB_PATH"
+          fi
+      - name: Verify Gateway-scoped sampler with a known managed hot method
+        run: python3 scripts/performance/phase3/native-oncpu/smoke.py "$RUNNER_TEMP/oncpu-smoke" scripts/qualification/profile.py
+      - name: Replay all workloads with the baseline, identical copy and candidate
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture Arm64 -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage
+          -BaselineRevision $env:BASELINE_REVISION -CandidateRevision $env:CANDIDATE_REVISION
+          -OutputDirectory "$env:RUNNER_TEMP/phase3-gateway"
+      - name: Attribute on-CPU samples within the original observer windows
+        run: python3 scripts/performance/phase3/native-oncpu/analyze.py "$RUNNER_TEMP/phase3-gateway" "$RUNNER_TEMP/stream-oncpu.json"
+      - name: Score all original working budgets and identical controls
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main -InterleavedControl -CalibrateControl
+          -EvidenceDirectory "$env:RUNNER_TEMP/phase3-gateway"
+      - name: Retain CPU samples, measured requests, counts and financial receipts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-arm64-stream-oncpu
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/stream-oncpu.json
+            ${{ runner.temp }}/oncpu-smoke/smoke*
+            ${{ runner.temp }}/phase3-gateway/*.json
+            ${{ runner.temp }}/phase3-gateway/accounting/*/*.json
+            ${{ runner.temp }}/phase3-gateway/measure/manifest.json
+            ${{ runner.temp }}/phase3-gateway/measure/*-enhanced-tools*
+            ${{ runner.temp }}/phase3-gateway/measure/*-standard-slow*
+            ${{ runner.temp }}/phase3-gateway/measure/*-financial-drain.json
+            ${{ runner.temp }}/phase3-gateway/measure/*-shutdown.json
+            ${{ runner.temp }}/phase3-gateway/measure/*-cpu-affinity.json
+            ${{ runner.temp }}/phase3-gateway/core-measure/manifest.json
