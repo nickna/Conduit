@@ -1,0 +1,146 @@
+name: PR 1778 request-log batch 25 native ARM64
+on:
+  push:
+    branches: [codex/pr1778-ef25-responses-native]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  timed:
+    name: Transaction proof and two ordinary three-arm funded Responses p99 orders
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      BASE: 10d9190d52d764a547841c696e4daa8edaca4b61
+      VARIANT: 5da774d93389e77c3a653d46719324be52a835b1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Bind the unmodified scorer, native ARM64 placement, and exact product revision
+        shell: pwsh
+        run: |
+          if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne 'Arm64'){throw 'Expected a native Linux ARM64 runner'}
+          . ./scripts/qualification/gateway-cpu-placement.ps1
+          $p=Get-GatewayCpuPlacement
+          if($p.gateway -cne '0,1' -or $p.fixture -cne '2,3'){throw 'Unexpected native ARM64 placement'}
+          $paths=@(git diff --name-only $env:BASE $env:VARIANT)
+          if($paths.Count -ne 2 -or $paths -cnotcontains 'Services/ConduitLLM.Gateway/Extensions/AuditServicesExtensions.cs' -or $paths -cnotcontains 'Services/ConduitLLM.Gateway/Services/GatewayRequestLogService.cs'){throw 'Variant source differs'}
+          if((git rev-parse "${env:VARIANT}^") -cne $env:BASE){throw 'Wrong direct parent'}
+          if((git rev-parse 'HEAD:scripts/qualification/summarize.py') -cne (git rev-parse "${env:BASE}:scripts/qualification/summarize.py")){throw 'Scorer changed'}
+          foreach($order in 'original','reversed','observed'){./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/$order/phase3-input-integrity.json"}
+      - name: Publish the actual PR, byte-identical copy and request-log variant once
+        env: {PR1778_EF_STAGE_ONLY: '1'}
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture Arm64 -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage
+          -BaselineRevision $env:BASE -CandidateRevision $env:VARIANT -OutputDirectory "$env:RUNNER_TEMP/staged"
+      - name: Prove original EF options, command transactions, fourth-command rollback, generated IDs, retries and shutdown drain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/nickna/Conduit/actions/artifacts/15286379393 > "$RUNNER_TEMP/donor.json"
+          jq -e '.id==15286379393 and .workflow_run.id==46190384780 and .expired==false and .digest=="sha256:f094c965d130996f6041664241e307febabebf39f15ded18d571ace91db82c25"' "$RUNNER_TEMP/donor.json"
+          gh api repos/nickna/Conduit/actions/artifacts/15286379393/zip > "$RUNNER_TEMP/donor.zip"
+          python3 -B scripts/performance/phase3/request-log-batch/prove.py "$RUNNER_TEMP/staged" "$RUNNER_TEMP/donor.zip" "$RUNNER_TEMP/proof"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: requestlog-ef25-Arm64-proof
+          path: |
+            ${{ runner.temp }}/proof/
+            ${{ runner.temp }}/staged/source-bindings.json
+            ${{ runner.temp }}/staged/published-input-integrity.json
+            ${{ runner.temp }}/donor.json
+          retention-days: 30
+      - name: First six independently balanced ordinary histories, reversed
+        id: first
+        env:
+          PR1778_MIXED_REVERSED: '1'
+          PR1778_MIXED_FIRST: ${{ runner.temp }}/staged
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture Arm64 -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage -BaselineRevision $env:BASE
+          -CandidateRevision $env:VARIANT -OutputDirectory "$env:RUNNER_TEMP/reversed/phase3-gateway"
+      - name: Retain and cross-check every funded reverse-window request and all unchanged threshold results
+        run: python3 -B scripts/performance/phase3/request-log-batch/report.py "$RUNNER_TEMP/reversed/phase3-gateway" reversed
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && steps.first.outcome != 'skipped'
+        with:
+          name: requestlog-ef25-Arm64-reversed
+          path: |
+            ${{ runner.temp }}/reversed/
+            !${{ runner.temp }}/reversed/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/seed-source/**
+          retention-days: 30
+      - name: Second six ordinary histories on the same VM with opposite arm order
+        id: heldout
+        env:
+          PR1778_MIXED_FIRST: ${{ runner.temp }}/staged
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture Arm64 -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage -BaselineRevision $env:BASE
+          -CandidateRevision $env:VARIANT -OutputDirectory "$env:RUNNER_TEMP/original/phase3-gateway"
+      - name: Verify original-order wire and finances, independently score both blocks and all twelve pairs
+        id: scored
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B scripts/performance/phase3/request-log-batch/report.py "$RUNNER_TEMP/original/phase3-gateway" original
+          python3 -B scripts/performance/phase3/mixed-order-evidence.py score "$RUNNER_TEMP/original/phase3-gateway" "$RUNNER_TEMP/reversed/phase3-gateway" "$RUNNER_TEMP/original/combined-breaches.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && steps.heldout.outcome != 'skipped'
+        with:
+          name: requestlog-ef25-Arm64-original
+          path: |
+            ${{ runner.temp }}/original/
+            !${{ runner.temp }}/original/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/original/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/original/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/original/phase3-gateway/work/seed-source/**
+          retention-days: 30
+      - name: Build passive transaction recorder for separate Gateway evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/ef-observer-source"
+          cp scripts/performance/phase3/request-log-batch/observer/* "$RUNNER_TEMP/ef-observer-source/"
+          (cd "$RUNNER_TEMP/ef-observer-source" && dotnet build RequestLogFlush.csproj -c Release -m:1 -nr:false -p:UseSharedCompilation=false -p:NuGetAudit=false -o "$RUNNER_TEMP/ef-observer")
+      - name: Independently confirm SQL command counts and committed transaction IDs on live funded Gateway requests
+        id: observed
+        env:
+          PR1778_MIXED_FIRST: ${{ runner.temp }}/staged
+          PR1778_EF_REAL_HOOK: ${{ runner.temp }}/ef-observer/RequestLogFlush.dll
+        shell: pwsh
+        run: |
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture Arm64 -Runs 6 -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage -BaselineRevision $env:BASE -CandidateRevision $env:VARIANT -OutputDirectory "$env:RUNNER_TEMP/observed/phase3-gateway"
+          python3 -B scripts/performance/phase3/request-log-batch/report.py "$env:RUNNER_TEMP/observed/phase3-gateway" observed
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && steps.observed.outcome != 'skipped'
+        with:
+          name: requestlog-ef25-Arm64-observed
+          path: |
+            ${{ runner.temp }}/observed/
+            !${{ runner.temp }}/observed/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/observed/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/observed/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/observed/phase3-gateway/work/seed-source/**
+          retention-days: 30
+      - name: Enforce all original scored thresholds after retaining both ordinary orders and passive evidence
+        shell: bash
+        run: test '${{ steps.scored.outcome }}' = success

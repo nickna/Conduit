@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="$(ProductDir)/ConduitLLM.Configuration.dll" />
+    <Reference Include="$(ProductDir)/ConduitLLM.Gateway.dll" />
+    <Reference Include="$(ProductDir)/ConduitLLM.Persistence.Abstractions.dll" />
+    <Reference Include="$(ProductDir)/ConduitLLM.Contracts.dll" />
+    <Reference Include="$(ProductDir)/Microsoft.EntityFrameworkCore.dll" />
+    <Reference Include="$(ProductDir)/Microsoft.EntityFrameworkCore.Abstractions.dll" />
+    <Reference Include="$(ProductDir)/Microsoft.EntityFrameworkCore.Relational.dll" />
+    <Reference Include="$(ProductDir)/Npgsql.EntityFrameworkCore.PostgreSQL.dll" />
+    <Reference Include="$(ProductDir)/Npgsql.dll" />
+  </ItemGroup>
+</Project>

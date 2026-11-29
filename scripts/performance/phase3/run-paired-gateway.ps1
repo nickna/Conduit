@@ -136,6 +136,16 @@ function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[
   $selected=(& dotnet --version)-join "`n"
   if($LASTEXITCODE -ne 0 -or $selected.Trim() -cne $ExpectedSdk){throw "Unexpected build SDK; expected $ExpectedSdk, observed $selected"}
   Invoke-Checked 'dotnet' @('--info') "$Log.toolchain.txt"
+  if ($env:PR1778_MIXED_FIRST) {
+   if ($Profile -cne 'main' -or !$InterleavedControl -or !$IsolateProviderUploadStorage -or !$CalibrateControl -or $Runs -ne 6) { throw 'Unexpected replay configuration' }
+   $part = Split-Path -Leaf $Destination
+   if ($part -cnotin @('fixed-gateway','fixed-migrator','candidate-gateway','candidate-migrator','seed','client','provider','observer','drain')) { throw "Unexpected publication $part" }
+   $prior = Join-Path $env:PR1778_MIXED_FIRST "work/$part"
+   if (Test-Path -LiteralPath $Destination) { throw "Destination already exists: $Destination" }
+   Copy-Item -LiteralPath $prior -Destination $Destination -Recurse
+   "Copied the measured $part publication for the opposite order" | Set-Content -LiteralPath $Log
+   return
+  }
   $arguments=@('publish',$projectPath,'-c','Release','-o',$Destination,'-m:1','-nr:false','-p:UseSharedCompilation=false')
   if($Revision){$arguments+="-p:ConduitCommitSha=$Revision"}
   Invoke-Checked 'dotnet' $arguments $Log
@@ -199,6 +209,16 @@ $sourceBindings.Add([ordered]@{id='fixed-tools';sourceSdk='10.0.404';files=@(
  }
 )})
 $sourceBindings.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/source-bindings.json" -Encoding utf8NoBOM
+if ($env:PR1778_MIXED_FIRST) {
+ & python3 (Join-Path $PSScriptRoot 'mixed-order-evidence.py') publications $env:PR1778_MIXED_FIRST $out
+ if ($LASTEXITCODE -ne 0) { throw 'Replay publications differ from the measured first block' }
+}
+if($env:PR1778_EF_STAGE_ONLY -ceq '1'){
+ $bound=Get-PublishedInputDelta
+ if(!$bound.passed){throw 'Staged publication verification failed'}
+ $bound|ConvertTo-Json -Depth 4|Set-Content "$out/published-input-integrity.json" -Encoding utf8NoBOM
+ return
+}
 $primaryCatalog=Join-Path $qualificationRoot 'pressure-native-catalog.json'
 if ($Profile -eq 'pressure' -and $InterleavedControl) {
  $pressureCatalog = Get-Content -Raw -LiteralPath $primaryCatalog | ConvertFrom-Json
@@ -277,6 +297,10 @@ if($Profile -eq 'main'){
   if ($covered.Count -ne $standardCases.Count) { throw 'The isolated standard workload inventory changed' }
   $mainCatalog.cases = @($mainCatalog.cases | Where-Object id -cnotin $standardCases)
  }
+ $mainCatalog.cases=@($mainCatalog.cases|Where-Object id -ceq 'responses-json')
+ if($mainCatalog.cases.Count -ne 1 -or $mainCatalog.cases[0].concurrency -ne 4){throw 'Unexpected Responses catalog'}
+ $mainCatalog.cases[0].requests=1000
+ $mainCatalog.cases[0].warmupRequests=100
  $primaryCatalog=Join-Path $out 'main-catalog.json'
  $mainCatalog|ConvertTo-Json -Depth 8|Set-Content -LiteralPath $primaryCatalog -Encoding utf8NoBOM
 }
@@ -307,6 +331,8 @@ if ($InterleavedControl) {
  $config.scope = "Full Gateway $Profile workloads on one native runner with three balanced .NET 11 arms. The legacy arm copies the baseline binaries and has separate seeded fixture state."
 }
 if ($cpuPlacement) { $config.cpuPlacement = $cpuPlacement }
+$config.profile='core'
+$config.scope='Focused 100-warmup/1,000-request funded Responses JSON histories with both PR copies and one request-log EF candidate.'
 $configPath=Join-Path $out 'configuration.json';$config|ConvertTo-Json -Depth 8|Set-Content $configPath -Encoding utf8NoBOM
 $providerUploadTemp = $null
 $before=Invoke-Docker @('ps','-aq');$before|Set-Content "$out/outside-containers-before.txt" -Encoding utf8NoBOM
@@ -337,7 +363,7 @@ try{
  }
  $config.infrastructurePrepared=$true;$prepared=$true;$config|ConvertTo-Json -Depth 8|Set-Content $configPath -Encoding utf8NoBOM
  Invoke-MatchedStage $configPath (Join-Path $out 'measure') 'measure'
- if ($Profile -eq 'main' -and !$isolatedStandard) {
+ if ($config.profile -cne 'core' -and $Profile -eq 'main' -and !$isolatedStandard) {
  # Expand ordinary protocol workloads before evaluating p99 point estimates.
  # Long streams, pressure, cancellation and paced readers remain separately
  # labelled diagnostic distributions; no small sample becomes a release p99 SLO.
@@ -405,7 +431,7 @@ Invoke-Checked 'python' @((Join-Path $qualificationRoot 'summarize.py'),'--direc
  '--configuration',$configPath,'--catalog',(Join-Path $out 'measure/catalog.source.json'),'--output',(Join-Path $out 'summary.json')) "$out/summarize.log"
 $summary=Get-Content -Raw "$out/summary.json"|ConvertFrom-Json
 $coreSummary=$null
-if ($Profile -eq 'main' -and !$isolatedStandard) {
+if ($config.profile -cne 'core' -and $Profile -eq 'main' -and !$isolatedStandard) {
  Invoke-Checked 'python' @((Join-Path $qualificationRoot 'summarize.py'),'--directory',(Join-Path $out 'core-measure'),
   '--configuration',$coreConfigPath,'--catalog',(Join-Path $out 'core-measure/catalog.source.json'),'--output',(Join-Path $out 'core-summary.json')) "$out/core-summarize.log"
  $coreSummary=Get-Content -Raw "$out/core-summary.json"|ConvertFrom-Json
@@ -418,7 +444,7 @@ if($legacyFailures.Count -ne $expectedLegacyFailures -or @($summary.runs|Where-O
 $financialResults=[Collections.Generic.List[object]]::new()
 foreach($definition in $cohortDefinitions){
  $directories=@((Join-Path $out 'measure'))
- if ($Profile -eq 'main' -and !$isolatedStandard) {$directories+=(Join-Path $out 'core-measure')}
+ if ($config.profile -cne 'core' -and $Profile -eq 'main' -and !$isolatedStandard) {$directories+=(Join-Path $out 'core-measure')}
  $expectation=[ordered]@{schemaVersion=1;cohort=$definition.id;postgresDatabase="phase2_$($definition.id)";redisDatabase=$definition.db;
   seedBalance='100.00000000';seedSpent='0.00000000';seedCredits='100.00000000';chatCost='0.00007500';audioCost='0.00125000';
   beforeUsageCancellationState='settled-bounded-estimate';knownResponsesFailure=$definition.known;sourceSha=$definition.sha;

@@ -4,6 +4,11 @@ function Start-Owned([string]$Name,[string]$Program,[string[]]$Arguments,[bool]$
  $psi.UseShellExecute=$false;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
  foreach($argument in $Arguments){[void]$psi.ArgumentList.Add($argument)}
  if($Observed){$psi.Environment['DOTNET_STARTUP_HOOKS']=$configuration.observer;$psi.Environment['CONDUIT_OBSERVER_PORT']='18084';$psi.Environment['CONDUIT_OBSERVER_TOKEN']=$observerToken;$psi.Environment['CONDUIT_OBSERVER_SAMPLE_MS']='100'}
+ if($Observed -and $env:PR1778_EF_REAL_HOOK -and $configuration.profile -ceq 'core'){
+  if($Name -notlike 'core-*-gateway'){throw 'Unexpected request-log trace process'}
+  $psi.Environment['DOTNET_STARTUP_HOOKS'] += [IO.Path]::PathSeparator + $env:PR1778_EF_REAL_HOOK
+  $psi.Environment['CONDUIT_REQUESTLOG_FLUSH']="$out/$Name-ef25.tsv"
+ }
  $stdout=[IO.File]::Create("$out/$Name.stdout.log");$stderr=[IO.File]::Create("$out/$Name.stderr.log")
  try{$p=[Diagnostics.Process]::Start($psi)}catch{$stdout.Dispose();$stderr.Dispose();throw}
  $owned=[pscustomobject]@{Process=$p;Out=$stdout;Err=$stderr;OutTask=$p.StandardOutput.BaseStream.CopyToAsync($stdout);ErrTask=$p.StandardError.BaseStream.CopyToAsync($stderr);Name=$Name;Closed=$false}
