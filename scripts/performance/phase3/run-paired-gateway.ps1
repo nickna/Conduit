@@ -11,12 +11,16 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [switch]$ExcludeIsolatedStandardCases,
       [switch]$InterleavedControl,
       [switch]$CrossPressureArmOrders,
+      [switch]$CrossPressureTierPolicy,
       [switch]$IsolateProviderUploadStorage,
       [switch]$CalibrateControl)
 $ErrorActionPreference='Stop'
 $isolatedStandard = $IsolatedStandardChunks -ne 0
 $threeArms = $isolatedStandard -or $InterleavedControl
-if ($CrossPressureArmOrders -and ($Runs -notin @(24,72) -or $Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl)) {
+if ($CrossPressureTierPolicy -and ($Runs -ne 48 -or $Architecture -cne 'X64' -or $Profile -cne 'pressure' -or !$SameRevisionControl -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or $BaselineRevision -cne '96ffd94da1286becc60404858c948824235bea93' -or $CandidateRevision -cne $BaselineRevision)) {
+ throw 'Tier-policy diagnostic requires 48 native amd64 triplets of one identical frozen baseline'
+}
+if ($CrossPressureArmOrders -and (($Runs -notin @(24,72) -and !$CrossPressureTierPolicy) -or $Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl)) {
  throw 'Crossed arm orders require calibrated interleaved pressure'
 }
 $repetitions = if ($CrossPressureArmOrders) { $Runs } elseif (($Profile -eq 'pressure' -or $isolatedStandard) -and $CalibrateControl) { 12 } else { 6 }
@@ -132,7 +136,7 @@ function Get-PublishedInputDelta {
 }
 function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[string]$Log,[string]$ExpectedSdk,[string]$Revision=''){
  if ($env:PR1778_SETTLE_INPUTS) {
-  if ($Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or $Runs -notin @(24,72)) { throw 'Unexpected pressure control schedule' }
+  if ($Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or ($Runs -notin @(24,72) -and !$CrossPressureTierPolicy)) { throw 'Unexpected pressure control schedule' }
   $part = Split-Path -Leaf $Destination
   if ($part -cnotin 'fixed-gateway','fixed-migrator','candidate-gateway','candidate-migrator','seed','client','observer','provider','drain') { throw "Unknown publication $part" }
   if (Test-Path -LiteralPath $Destination) { throw "Unexpected existing publication $part" }
@@ -337,6 +341,7 @@ if ($InterleavedControl) {
  $config.scope = "Full Gateway $Profile workloads on one native runner with three balanced .NET 11 arms. The legacy arm copies the baseline binaries and has separate seeded fixture state."
 }
 if ($CrossPressureArmOrders) { $config.crossPressureArmOrders = $true }
+if ($CrossPressureTierPolicy) { $config.crossPressureTierPolicy = $true }
 if ($cpuPlacement) { $config.cpuPlacement = $cpuPlacement }
 $configPath=Join-Path $out 'configuration.json';$config|ConvertTo-Json -Depth 8|Set-Content $configPath -Encoding utf8NoBOM
 $providerUploadTemp = $null

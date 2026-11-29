@@ -1,0 +1,77 @@
+name: PR 1778 amd64 pressure tiering crossover
+on:
+  push:
+    branches: [codex/pr1778-pressure-tier-crossover]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  crossover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Bind the schedule and identical native publishing inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          python3 -B scripts/performance/phase3/tier-diagnostic/bind.py "$RUNNER_TEMP/tier-sources.json"
+          pwsh -NoProfile -File scripts/performance/phase3/tier-diagnostic/test-driver.ps1
+          python3 -B scripts/performance/phase3/tier-diagnostic/test-score.py
+          pwsh -NoProfile -File scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$RUNNER_TEMP/phase3-input-integrity.json"
+          prior="$(gh api repos/nickna/Conduit/actions/artifacts/15306749011 --jq '.digest')"
+          test "$prior" = "sha256:$(jq -r .sha256 scripts/performance/phase3/tier-diagnostic/prior.json)"
+          gh api repos/nickna/Conduit/actions/artifacts/15288058789/zip > "$RUNNER_TEMP/official.zip"
+          python3 -B scripts/performance/phase3/settle-inputs.py extract "$RUNNER_TEMP/official.zip" "$RUNNER_TEMP/retained" X64
+          if ! perf version; then
+            binary="$(find /usr/lib/linux-tools -type f -name perf -executable 2>/dev/null | sort -V | tail -1)"
+            test -n "$binary"
+            "$binary" version
+            dirname "$binary" >> "$GITHUB_PATH"
+          fi
+      - name: Prove an owned native JIT has identifiable on-CPU compiler frames
+        run: python3 -B scripts/performance/phase3/tier-diagnostic/smoke.py "$RUNNER_TEMP/tier-smoke"
+      - name: Replay the 48 preregistered cold triplets
+        shell: pwsh
+        run: |
+          $env:PR1778_SETTLE_INPUTS=Join-Path $env:RUNNER_TEMP 'retained'
+          $env:PR1778_SETTLE_TIERED_JIT='0'
+          $env:PR1778_TRACE_GATEWAY_THREADS='0'
+          $base='96ffd94da1286becc60404858c948824235bea93'
+          & ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile pressure -Architecture X64 -BaselineRevision $base -CandidateRevision $base -Runs 48 -SameRevisionControl -InterleavedControl -CalibrateControl -CrossPressureArmOrders -CrossPressureTierPolicy -OutputDirectory (Join-Path $env:RUNNER_TEMP 'phase3-gateway')
+      - name: Verify frozen inputs, exact order, financial reconciliation and signed CPU
+        run: python3 -B scripts/performance/phase3/tier-diagnostic/score.py "$RUNNER_TEMP" "$RUNNER_TEMP/tier-crossover.json"
+      - name: Preserve all measured windows and original thresholds
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pressure-X64-tier-crossover
+          path: |
+            ${{ runner.temp }}/tier-sources.json
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/tier-crossover.json
+            ${{ runner.temp }}/retained/source-bindings.json
+            ${{ runner.temp }}/retained/pressure-catalog.json
+            ${{ runner.temp }}/retained/frozen.json
+            ${{ runner.temp }}/retained/summary.json
+            ${{ runner.temp }}/tier-smoke/*.json
+            ${{ runner.temp }}/tier-smoke/*.perf.data
+            ${{ runner.temp }}/tier-smoke/*.perf.log
+            ${{ runner.temp }}/tier-smoke/*.perf-script.txt
+            ${{ runner.temp }}/phase3-gateway
+            !${{ runner.temp }}/phase3-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error

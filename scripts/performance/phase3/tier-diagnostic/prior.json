@@ -1,0 +1,42 @@
+{
+  "archive": "15306749011",
+  "sha256": "29502fb0af3091a90b1d96a29ec7c40c3b1eabdfdbe6ea249f240220125d3579",
+  "observations": [
+    {
+      "nativeRun": 53,
+      "case": "pressure-standard-fast",
+      "left": "fixed",
+      "right": "legacy",
+      "metric": "inclusiveCpuMillisecondsPerValidated",
+      "leftMs": 588.0630000000001,
+      "rightMs": 638.6930000000011
+    },
+    {
+      "nativeRun": 7,
+      "case": "pressure-standard-fast",
+      "left": "fixed",
+      "right": "legacy",
+      "metric": "inclusiveCpuMillisecondsPerValidated",
+      "leftMs": 518.7199999999993,
+      "rightMs": 565.1970000000001
+    },
+    {
+      "nativeRun": 40,
+      "case": "pressure-standard-paced",
+      "left": "legacy",
+      "right": "candidate",
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "leftMs": 5548.317000000001,
+      "rightMs": 5821.275
+    },
+    {
+      "nativeRun": 14,
+      "case": "pressure-standard-paced",
+      "left": "legacy",
+      "right": "candidate",
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "leftMs": 2049.8729999999996,
+      "rightMs": 2160.041000000001
+    }
+  ]
+}

@@ -8,7 +8,15 @@ $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath | ConvertFrom-Js
 $diagnostic=$configuration.diagnostic -eq $true -and $configuration.profile -ceq 'pressure8'
 if($configuration.diagnostic -and !$diagnostic){throw 'Diagnostic exception is restricted to pressure8'}
 $extendedIsolated = $configuration.profile -ceq 'sse-isol' -and $configuration.cpuPlacement -and $configuration.runs -eq 12
-$crossPressure = $configuration.crossPressureArmOrders -eq $true -and $configuration.runs -in @(24,72)
+$tierExperiment = $configuration.crossPressureTierPolicy -eq $true
+if ($tierExperiment) {
+ if ($configuration.runs -ne 48 -or $configuration.architecture -cne 'X64' -or $configuration.profile -cne 'pressure64' -or !$configuration.sameRevisionControl -or !$configuration.crossPressureArmOrders -or !$configuration.cpuPlacement) { throw 'Unexpected tier diagnostic scope' }
+ if (@(Get-ChildItem Env: | Where-Object Name -Match '^(DOTNET|COMPlus)_(Tiered|TC_|PerfMap|ReadyToRun)').Count) { throw 'External compilation override would invalidate the mode comparison' }
+ $tierDir=Join-Path $configuration.workingDirectory 'scripts/performance/phase3/tier-diagnostic'
+ $tierPlan=@(Get-Content -Raw -LiteralPath (Join-Path $tierDir 'schedule.json') | ConvertFrom-Json)
+ if ($tierPlan.Count -ne 48) { throw 'Incomplete frozen crossover plan' }
+}
+$crossPressure = $configuration.crossPressureArmOrders -eq $true -and ($configuration.runs -in @(24,72) -or $tierExperiment)
 $extendedPressure = $configuration.profile -ceq 'pressure64' -and
  $configuration.interleavedControl -and $configuration.cpuPlacement -and ($configuration.runs -eq 12 -or $crossPressure)
 if ($configuration.crossPressureArmOrders -and !($crossPressure -and $extendedPressure)) { throw 'Invalid pressure order crossover' }
@@ -166,8 +174,13 @@ foreach($cohort in $cohorts){
 try{
  for($run=1;$run -le $configuration.runs;$run++){
   $historyRun = if ($crossPressure) { 1 + [int][Math]::Floor((($run - 1) % 24) / 2) } else { $run }
-  $cycle = if ($crossPressure -and $configuration.runs -eq 72) { [int][Math]::Floor(($run - 1) / 24) } else { 0 }
-  if ($cycle -eq 1) { $historyRun = 13 - $historyRun }
+  $tierVisit=if($tierExperiment){$tierPlan[$run-1]}
+  if ($tierExperiment) {
+   if ($tierVisit.run -ne $run -or $tierVisit.mode -notin 'default','single' -or $tierVisit.direction -notin 'original','reversed') { throw 'Unexpected frozen visit' }
+   $historyRun=$tierVisit.history
+  }
+  $cycle = if ($tierExperiment) { $tierVisit.rotation } elseif ($crossPressure -and $configuration.runs -eq 72) { [int][Math]::Floor(($run - 1) / 24) } else { 0 }
+  if (!$tierExperiment -and $cycle -eq 1) { $historyRun = 13 - $historyRun }
   $order=if($run%2 -eq 1){@($cohorts)}else{@($cohorts[($cohorts.Count-1)..0])}
   if ($threeArms) {
    # Each block of six repetitions places each cohort in each position twice.
@@ -180,8 +193,9 @@ try{
    # Rotate all three arms through every slot for each exact history, then run its mirror.
    if ($cycle -gt 0) { $order = @(0..2 | ForEach-Object { $order[($_ + $cycle) % 3] }) }
    # Run each pressure history immediately in both directions on fresh processes.
-   if ($mirrored -or ($crossPressure -and $run % 2 -eq 0)) { [Array]::Reverse($order) }
+   if ($mirrored -or ($tierExperiment -and $tierVisit.direction -ceq 'reversed') -or (!$tierExperiment -and $crossPressure -and $run % 2 -eq 0)) { [Array]::Reverse($order) }
   }
+  if ($tierExperiment -and (($order.id -join ',') -cne ($tierVisit.arms -join ','))) { throw 'Arm order differs from frozen crossover' }
   foreach($cohort in $order){
    # Cohort prefixes identify artifacts/control windows only. User/provider
    # payloads use the shared logical ID defined below.
@@ -197,7 +211,9 @@ try{
    $providerHash=(Get-FileHash -LiteralPath $configuration.provider -Algorithm SHA256).Hash.ToLowerInvariant()
    if($configuration.providerObservationVersion -ne 2 -or $providerIdentity.providerObservationVersion -ne 2 -or $providerIdentity.processId -ne $provider.Process.Id -or $providerIdentity.actualRuntime -cne '10.0.15' -or $providerIdentity.architecture -cne $configuration.architecture -or $providerIdentity.sourceSdk -cne '10.0.404' -or $providerIdentity.assemblySha256 -cne $providerHash){throw 'Fixed ProviderV2 identity/runtime/compiler/binary differs'}
    if ($cpuPlacement) {
-    $hostOwned = Start-Owned "$prefix-gateway" $taskset @('--cpu-list', $cpuPlacement.gateway, $cohort.dotnet, $cohort.gateway) $true
+    $gatewayLaunch=@('--cpu-list', $cpuPlacement.gateway)
+    if ($tierExperiment -and $tierVisit.mode -ceq 'single') { $gatewayLaunch+=@('/usr/bin/env','DOTNET_TieredCompilation=0') }
+    $hostOwned = Start-Owned "$prefix-gateway" $taskset ($gatewayLaunch + @($cohort.dotnet, $cohort.gateway)) $true
    } else {
     $hostOwned=Start-Owned "$prefix-gateway" $cohort.dotnet @($cohort.gateway) $true
    }
@@ -221,12 +237,24 @@ try{
    }
    $identity=Read-Json 'http://127.0.0.1:18084/snapshot' "$out/$prefix-identity.json"
    if($identity.snapshot.runtimeVersion -cne $cohort.expectedRuntime -or $identity.snapshot.architecture -cne $configuration.architecture){throw 'Actual Gateway runtime/architecture differs from requested cohort'}
+   if ($tierExperiment) {
+    $threadStem="$out/$prefix-tier-threads"
+    $perfStem="$out/$prefix-tier-oncpu"
+    $threadSampler=Start-Owned "$prefix-threads" 'python3' @((Join-Path $tierDir 'thread-sampler.py'),[string]$hostOwned.Process.Id,$threadStem,$cohort.gateway,$cpuPlacement.fixture,$cpuPlacement.gateway,$tierVisit.mode,[string]$provider.Process.Id)
+    $perfSampler=Start-Owned "$prefix-perf" 'python3' @((Join-Path $tierDir 'profile.py'),'record',[string]$hostOwned.Process.Id,$perfStem,'--sudo-perf','--timeout','300')
+    $waitForProbes=[Diagnostics.Stopwatch]::StartNew()
+    while (!(Test-Path -LiteralPath "$threadStem.ready") -or !(Test-Path -LiteralPath "$perfStem.ready")) {
+     if($threadSampler.Process.HasExited -or $perfSampler.Process.HasExited -or $waitForProbes.Elapsed.TotalSeconds -gt 45){throw 'Bound Gateway CPU probes failed before measurement'}
+     Start-Sleep -Milliseconds 25
+    }
+   }
    [void](Read-Json 'http://127.0.0.1:18084/snapshot?collect=true' "$out/$prefix-before-idle-gc.json")
    [void](Read-Json "http://127.0.0.1:18084/begin?id=$prefix-idle" "$out/$prefix-idle-begin.json" $true)
    Start-Sleep -Seconds 3
    [void](Read-Json "http://127.0.0.1:18084/end?id=$prefix-idle" "$out/$prefix-idle-end.json" $true)
    for($index=0;$index -lt $cases.Count;$index++){
     $case=$cases[($index+$historyRun-1)%$cases.Count];$id="$prefix-$($case.id)"
+    if ($tierExperiment -and $case.id -cne $tierVisit.cases[$index]) { throw 'Case order differs from frozen crossover' }
     $logicalCaseId="$profileName-r$historyRun-$($case.id)"
     $config=[ordered]@{caseId=$logicalCaseId;baseUrl='http://127.0.0.1:18080';providerUrl='http://127.0.0.1:18083';model='native-aot-model'}
     foreach($property in $case.PSObject.Properties){if($property.Name -ne 'id'){$config[$property.Name]=$property.Value}}
@@ -288,6 +316,12 @@ try{
     if(!$known){$expectedLogs[$cohort.id]+=[int]$config.requests}
     $rows.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/manifest.json" -Encoding utf8NoBOM
     Write-Output "$(if($diagnosticDeadline){'DIAGNOSTIC DEADLINE FAILURE'}elseif($known){'KNOWN LEGACY FAILURE'}else{'PASS'}) $id"
+   }
+   if ($tierExperiment) {
+    [IO.File]::WriteAllText("$threadStem.stop",'stop')
+    [IO.File]::WriteAllText("$perfStem.stop",'stop')
+    Finish-Owned $threadSampler 45
+    Finish-Owned $perfSampler 120
    }
    # RequestLog batching and durable fallback SpendUpdateRequested events can
    # outlive response EOF. Drain known persisted spend while the consumer is
