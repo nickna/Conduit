@@ -54,7 +54,7 @@ $bindings=[ordered]@{schemaVersion=1;stage=$Stage;configurationSha256=(Get-FileH
  gcEnvironment=@(Get-ChildItem Env:|Where-Object{$_.Name -match '^(DOTNET|COMPlus)_(GC|Heap|ServerGC|ConcurrentGC)' }|ForEach-Object{[ordered]@{name=$_.Name;value=$_.Value}});
  scope='Matched JIT diagnostic fixture; provider/client fixed on .NET 10 with a fresh provider per cohort/run and identical logical payload IDs across source pairs; same Linux kernel/monotonic clock and infrastructure; no production capacity or deployment claim'}
 if($bindings.nativeArchitecture -cne $configuration.architecture){throw 'Native architecture does not match requested qualification'}
-if ($cpuPlacement) { $bindings.cpuPlacement = $cpuPlacement }
+if ($cpuPlacement) { $bindings.cpuPlacement = $cpuPlacement; $bindings.observedDriverCpus = Get-LinuxProcessCpus $PID }
 if ($configuration.providerUploadStorage) { $bindings.providerUploadStorage = $configuration.providerUploadStorage }
 $bindings|ConvertTo-Json -Depth 8|Set-Content "$out/bindings.json" -Encoding utf8NoBOM
 if($bindings.gcEnvironment.Count){throw 'Default-GC qualification requires no external GC environment overrides; retained bindings identify the conflicting settings'}
@@ -87,6 +87,23 @@ if($Stage -eq 'prepare'){
  exit 0
 }
 $isolatedStandard = $configuration.profile -ceq 'sse-isol'
+function Start-MixedClient([string]$Label,[string]$ClientConfig) {
+ $proof='while IFS=: read -r key value; do if [ "$key" = Cpus_allowed_list ]; then printf "%s\n" "$value" > "$1"; break; fi; done < "/proc/$$/status"; shift; exec "$@"'
+ $argv=@('--cpu-list',$cpuPlacement.client,'/usr/bin/time','-f','%U %S %e','-o',"$out/$Label-client-rusage.txt",'/bin/sh','-c',$proof,'phase3-client',"$out/$Label-client-cpus.txt",$configuration.clientDotnet,$configuration.workload,'--run',$ClientConfig)
+ Start-Owned $Label $taskset $argv
+}
+function Read-MixedRoleCpu([Diagnostics.Process]$ProviderProcess) {
+ $ticks=[Diagnostics.Stopwatch]::GetTimestamp()
+ $cpus=[ordered]@{}
+ foreach($line in [IO.File]::ReadLines('/proc/stat')) {
+  if ($line -match '^cpu([0-9]+)\s+') {
+   $cpu=$Matches[1]; $fields=$line -split '\s+'
+   $cpus[$cpu]=[long[]]$fields[1..8]
+  }
+ }
+ $ProviderProcess.Refresh()
+ [ordered]@{ticks=$ticks;providerCpuMs=$ProviderProcess.TotalProcessorTime.TotalMilliseconds;cpus=$cpus}
+}
 $threeArms = $isolatedStandard -or $configuration.interleavedControl
 if ($threeArms -and ($cohorts.Count -ne 3 -or ($configuration.runs -ne 6 -and !$extendedPressure -and !$extendedIsolated))) {
  throw 'Invalid interleaved cohort or repetition inventory'
@@ -228,7 +245,8 @@ try{
     if($warmups -gt 0){
      $warm=[ordered]@{};foreach($key in $config.Keys){$warm[$key]=$config[$key]};$warm.caseId="$logicalCaseId-warm";$warm.requests=$warmups;$warm.concurrency=[Math]::Min([int]$warm.concurrency,$warmups)
      $warm|ConvertTo-Json -Depth 8|Set-Content "$out/$id-warm.configuration.json" -Encoding utf8NoBOM
-     Invoke-Owned "$id-warm" $configuration.clientDotnet @($configuration.workload,'--run',"$out/$id-warm.configuration.json")
+     $warmClient=Start-MixedClient "$id-warm" "$out/$id-warm.configuration.json"
+     Finish-Owned $warmClient 300
     }
     $config|ConvertTo-Json -Depth 8|Set-Content "$out/$id.configuration.json" -Encoding utf8NoBOM
     $tcpSampler=$null;$tcpStop="$out/$id-tcp.stop"
@@ -237,13 +255,17 @@ try{
      $tcpSampler=Start-Owned "$id-tcp" '/bin/sh' @('-c',$sampleScript,'pressure-tcp',$tcpStop,$ssExecutable)
     }
     Save-Metrics "$out/$id-before.prometheus"
+    $roleStart=Read-MixedRoleCpu $provider.Process
     [void](Read-Json "http://127.0.0.1:18084/begin?id=$id" "$out/$id-server-begin.json" $true)
-    $client=Start-Owned $id $configuration.clientDotnet @($configuration.workload,'--run',"$out/$id.configuration.json");$clientFailure=$null
+    $client=Start-MixedClient $id "$out/$id.configuration.json";$clientFailure=$null
     try{Finish-Owned $client 600}catch{$clientFailure=$_}finally{
      try{[void](Read-Json "http://127.0.0.1:18084/end?id=$id" "$out/$id-server-end.json" $true)}finally{
       if($tcpSampler){[IO.File]::WriteAllText($tcpStop,'stop');Finish-Owned $tcpSampler 10}
      }
     }
+    $roleEnd=Read-MixedRoleCpu $provider.Process
+    [ordered]@{start=$roleStart;end=$roleEnd;frequency=[Diagnostics.Stopwatch]::Frequency} |
+      ConvertTo-Json -Depth 5 -Compress | Set-Content "$out/$id-role-cpu.json" -Encoding utf8NoBOM
     $report=Get-Content -Raw "$out/$id.stdout.log"|ConvertFrom-Json
     $known=$false;$diagnosticDeadline=$false
     if($clientFailure){

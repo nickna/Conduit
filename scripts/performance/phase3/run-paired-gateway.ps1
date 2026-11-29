@@ -45,6 +45,18 @@ $fixtureCpuArgs = @()
 if ($CalibrateControl) {
  . (Join-Path $qualificationRoot 'gateway-cpu-placement.ps1')
  $cpuPlacement = Get-GatewayCpuPlacement
+ if (!$mixedIdentical -or $Architecture -cne 'Arm64' -or $env:PR1778_MIXED_BLOCK -cnotin @('split','shared')) { throw 'Expected the ARM64 mixed placement diagnostic' }
+ $groups=@($cpuPlacement.siblingGroups)
+ $fixtureCpus=@(ConvertFrom-LinuxCpuList $cpuPlacement.fixture)
+ if ($groups.Count -ne 4 -or @($groups|Where-Object {$_ -notmatch '^[0-9]+$'}).Count -ne 0 -or $fixtureCpus.Count -ne 2) { throw 'Expected four independent ARM64 cores' }
+ $cpuPlacement['originalFixture']=$cpuPlacement.fixture
+ $cpuPlacement['mixedBlock']=$env:PR1778_MIXED_BLOCK
+ if ($env:PR1778_MIXED_BLOCK -ceq 'split') {
+  $cpuPlacement['client']=[string]$fixtureCpus[1]
+  $cpuPlacement.fixture=[string]$fixtureCpus[0]
+ } else {
+  $cpuPlacement['client']=$cpuPlacement.fixture
+ }
  $taskset = (Get-Command taskset -CommandType Application | Select-Object -First 1).Source
  $pwsh = (Get-Process -Id $PID).Path
  $fixtureCpuArgs = @('--cpuset-cpus', $cpuPlacement.fixture)
@@ -128,19 +140,10 @@ function Get-PublishedInputDelta {
  return [pscustomobject]@{passed=(!$added.Count -and !$missing.Count -and !$modified.Count -and !$errors.Count);addedFiles=$added;missingFiles=$missing;modifiedFiles=$modified;errors=$errors.ToArray();expectedFiles=$expected.Count;actualFiles=$actual.Count}
 }
 function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[string]$Log,[string]$ExpectedSdk,[string]$Revision=''){
- $toolchain=Join-Path $work "toolchains/$ExpectedSdk"
- New-Item -ItemType Directory -Force -Path $toolchain|Out-Null
- [ordered]@{sdk=[ordered]@{version=$ExpectedSdk;rollForward='disable';allowPrerelease=$false}}|ConvertTo-Json|Set-Content "$toolchain/global.json" -Encoding utf8NoBOM
- $projectPath=Join-Path $Source $Project
- Push-Location $toolchain
- try{
-  $selected=(& dotnet --version)-join "`n"
-  if($LASTEXITCODE -ne 0 -or $selected.Trim() -cne $ExpectedSdk){throw "Unexpected build SDK; expected $ExpectedSdk, observed $selected"}
-  Invoke-Checked 'dotnet' @('--info') "$Log.toolchain.txt"
-  $arguments=@('publish',$projectPath,'-c','Release','-o',$Destination,'-m:1','-nr:false','-p:UseSharedCompilation=false')
-  if($Revision){$arguments+="-p:ConduitCommitSha=$Revision"}
-  Invoke-Checked 'dotnet' $arguments $Log
- }finally{Pop-Location}
+ $part=Split-Path -Leaf $Destination
+ if ($part -cnotin @('fixed-gateway','fixed-migrator','seed','client','provider','observer','drain') -or (Test-Path -LiteralPath $Destination)) { throw "Unexpected publication replay destination $part" }
+ Copy-Item -LiteralPath (Join-Path $env:PR1778_RETAINED "work/$part") -Destination $Destination -Recurse
+ "Reused $part from the original ARM64 all-identical archive" | Set-Content $Log
 }
 foreach($definition in $cohortDefinitions){
  $source=Join-Path $work $definition.id;New-Item -ItemType Directory -Path $source | Out-Null
@@ -200,6 +203,8 @@ $sourceBindings.Add([ordered]@{id='fixed-tools';sourceSdk='10.0.404';files=@(
  }
 )})
 $sourceBindings.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/source-bindings.json" -Encoding utf8NoBOM
+& python3 (Join-Path $PSScriptRoot 'mixed-placement.py') publications $env:PR1778_RETAINED $out
+if ($LASTEXITCODE -ne 0) { throw 'Published input fingerprints differ from the original archive' }
 $primaryCatalog=Join-Path $qualificationRoot 'pressure-native-catalog.json'
 if ($Profile -eq 'pressure' -and $InterleavedControl) {
  $pressureCatalog = Get-Content -Raw -LiteralPath $primaryCatalog | ConvertFrom-Json
@@ -332,6 +337,16 @@ try{
  while($true){& docker exec $pg pg_isready -h 127.0.0.1 -U phase2 -d phase2_fixed *> $null;if($LASTEXITCODE -eq 0){break};if([DateTime]::UtcNow -gt $deadline){throw 'PostgreSQL readiness failed'};Start-Sleep -Milliseconds 500}
  foreach($database in @($cohortDefinitions | Where-Object id -cne 'fixed' | ForEach-Object { "phase2_$($_.id)" })){[void](Invoke-Docker @('exec',$pg,'createdb','-U','phase2',$database))}
  Invoke-Docker (@('inspect')+$containers.ToArray())|Set-Content "$out/infrastructure.json" -Encoding utf8NoBOM
+  $containerPlacement = foreach ($container in @($pg, $redis)) {
+   $details = (Invoke-Docker @('inspect', $container) | ConvertFrom-Json)[0]
+   $processStatus = Invoke-Docker @('exec', $container, 'cat', '/proc/1/status')
+   $mask = [regex]::Match($processStatus, '(?m)^Cpus_allowed_list:[\t ]*([0-9,-]+)\s*$')
+   if (!$mask.Success) { throw "Missing kernel CPU mask in $container" }
+   $allowed = @(ConvertFrom-LinuxCpuList $mask.Groups[1].Value | Sort-Object -Unique) -join ','
+   if ($allowed -cne $cpuPlacement.fixture -or $details.HostConfig.CpusetCpus -cne $allowed) { throw "Unexpected fixture container CPUs for $container" }
+   [ordered]@{name=$container; configured=$details.HostConfig.CpusetCpus; effective=$allowed}
+  }
+  $containerPlacement | ConvertTo-Json | Set-Content "$out/mixed-container-placement.json" -Encoding utf8NoBOM
  Invoke-MatchedStage $configPath (Join-Path $out 'prepare') 'prepare'
  foreach($database in @($cohortDefinitions | ForEach-Object { "phase2_$($_.id)" })){
   Get-Content -Raw (Join-Path $qualificationRoot 'fixture-controls.sql')|& docker exec -i $pg psql -X -v ON_ERROR_STOP=1 -U phase2 -d $database *> "$out/$database-controls.log"

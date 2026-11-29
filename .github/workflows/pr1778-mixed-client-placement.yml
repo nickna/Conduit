@@ -1,0 +1,103 @@
+name: PR 1778 ARM64 mixed client CPU placement
+on:
+  push:
+    branches: [codex/pr1778-mixed-client-placement]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mixed:
+    name: Two all-identical full mixed suites on the same ARM64 runner
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      REVISION: 96ffd94da1286becc60404858c948824235bea93
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Restore the SHA-verified original all-identical ARM64 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          command -v /usr/bin/time
+          echo "PR1778_RETAINED=$RUNNER_TEMP/original-placement-inputs" >> "$GITHUB_ENV"
+          gh api repos/nickna/Conduit/actions/artifacts/15276429178/zip > "$RUNNER_TEMP/original-placement.zip"
+          python3 scripts/performance/phase3/mixed-placement.py restore "$RUNNER_TEMP/original-placement.zip" "$RUNNER_TEMP/original-placement-inputs"
+      - name: Verify frozen sources for both collections
+        shell: pwsh
+        run: |
+          foreach ($block in 'split','shared') {
+            ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/$block/phase3-input-integrity.json"
+          }
+      - name: Collect all original workloads with a separate client core
+        id: split
+        env: {PR1778_MIXED_BLOCK: split}
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Architecture Arm64 -Profile main -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage -SameRevisionControl
+          -CandidateRevision $env:REVISION -BaselineRevision $env:REVISION
+          -OutputDirectory "$env:RUNNER_TEMP/split/phase3-gateway"
+      - name: Verify split placement, all workload histories and absolute rates
+        run: |
+          python3 scripts/performance/phase3/verify-mixed-identical.py "$RUNNER_TEMP/split/phase3-gateway"
+          python3 scripts/performance/phase3/mixed-placement.py block "$RUNNER_TEMP/split/phase3-gateway" "$PR1778_RETAINED" split
+      - name: Score all six directions with the original budgets, split
+        id: split_budgets
+        if: ${{ !cancelled() && steps.split.outcome == 'success' }}
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main -CalibrateControl
+          -InterleavedControl -AllIdenticalMixed -EvidenceDirectory "$env:RUNNER_TEMP/split/phase3-gateway"
+      - name: Retain split evidence before starting the shared placement
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: mixed-client-Arm64-split
+          path: |
+            ${{ runner.temp }}/split/
+            !${{ runner.temp }}/split/phase3-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error
+      - name: Collect all original workloads with the official shared placement
+        id: shared
+        if: ${{ !cancelled() && steps.split.outcome == 'success' }}
+        env: {PR1778_MIXED_BLOCK: shared}
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Architecture Arm64 -Profile main -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage -SameRevisionControl
+          -CandidateRevision $env:REVISION -BaselineRevision $env:REVISION
+          -OutputDirectory "$env:RUNNER_TEMP/shared/phase3-gateway"
+      - name: Verify shared placement, absolute rates and publication equality with the split block
+        if: ${{ !cancelled() && steps.shared.outcome == 'success' }}
+        run: |
+          python3 scripts/performance/phase3/verify-mixed-identical.py "$RUNNER_TEMP/shared/phase3-gateway"
+          python3 scripts/performance/phase3/mixed-placement.py block "$RUNNER_TEMP/shared/phase3-gateway" "$PR1778_RETAINED" shared
+          python3 scripts/performance/phase3/mixed-placement.py publications "$RUNNER_TEMP/split/phase3-gateway" "$RUNNER_TEMP/shared/phase3-gateway"
+      - name: Score all six directions with the original budgets, shared
+        if: ${{ !cancelled() && steps.shared.outcome == 'success' }}
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main -CalibrateControl
+          -InterleavedControl -AllIdenticalMixed -EvidenceDirectory "$env:RUNNER_TEMP/shared/phase3-gateway"
+      - name: Retain shared evidence
+        if: ${{ !cancelled() && steps.shared.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: mixed-client-Arm64-shared
+          path: |
+            ${{ runner.temp }}/shared/
+            !${{ runner.temp }}/shared/phase3-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error
