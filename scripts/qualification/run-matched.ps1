@@ -271,6 +271,12 @@ try{
     [void](Read-Json "http://127.0.0.1:18083/observations?prefix=$logicalCaseId" "$out/$id-provider.json")
     Start-Sleep -Milliseconds 250;Save-Metrics "$out/$id-after.prometheus"
     [void](Read-Json 'http://127.0.0.1:18084/snapshot?collect=true' "$out/$id-retained-gc.json")
+    if ($env:PR1778_SETTLE_TIERED_JIT -ceq '1') {
+     if (!$env:PR1778_SETTLE_INPUTS -or !$configuration.crossPressureArmOrders -or $configuration.profile -cne 'pressure64') { throw 'Unexpected JIT settling mode' }
+     & $taskset --cpu-list $cpuPlacement.fixture python3 (Join-Path $configuration.workingDirectory 'scripts/performance/phase3/wait-tier.py') $hostOwned.Process.Id "$out/$id-jit-quiet.json"
+     if ($LASTEXITCODE -ne 0) { throw "Tiered compilation failed to settle after $id" }
+     [void](Read-Json 'http://127.0.0.1:18084/snapshot?collect=false' "$out/$id-settled-cpu.json")
+    }
     $rows.Add([ordered]@{cohort=$cohort.id;case=$case.id;caseId=$id;logicalCaseId=$logicalCaseId;providerInstanceId=$prefix;providerProcessId=$provider.Process.Id;run=$run;sourceSha=$cohort.sourceSha;requests=$config.requests;warmups=$warmups;
      diagnostic=$diagnostic;diagnosticDeadlineFailure=$diagnosticDeadline;gatewayProcessId=$hostOwned.Process.Id;readyMilliseconds=$ready;knownProductionFinding=$known;passed=$report.passed;result="$id.stdout.log";
      serverWindowIncludes='Measured client startup, provider-observation/finalization wait, runtime/application background services and observer; excludes warmup; no idle subtraction'})

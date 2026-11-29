@@ -131,6 +131,15 @@ function Get-PublishedInputDelta {
  return [pscustomobject]@{passed=(!$added.Count -and !$missing.Count -and !$modified.Count -and !$errors.Count);addedFiles=$added;missingFiles=$missing;modifiedFiles=$modified;errors=$errors.ToArray();expectedFiles=$expected.Count;actualFiles=$actual.Count}
 }
 function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[string]$Log,[string]$ExpectedSdk,[string]$Revision=''){
+ if ($env:PR1778_SETTLE_INPUTS) {
+  if ($Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or $Runs -ne 24) { throw 'Unexpected pressure settling schedule' }
+  $part = Split-Path -Leaf $Destination
+  if ($part -cnotin 'fixed-gateway','fixed-migrator','candidate-gateway','candidate-migrator','seed','client','observer','provider','drain') { throw "Unknown publication $part" }
+  if (Test-Path -LiteralPath $Destination) { throw "Unexpected existing publication $part" }
+  Copy-Item -Recurse -LiteralPath (Join-Path $env:PR1778_SETTLE_INPUTS "work/$part") -Destination $Destination
+  "Reused exact native pressure publication $part" | Set-Content $Log
+  return
+ }
  $toolchain=Join-Path $work "toolchains/$ExpectedSdk"
  New-Item -ItemType Directory -Force -Path $toolchain|Out-Null
  [ordered]@{sdk=[ordered]@{version=$ExpectedSdk;rollForward='disable';allowPrerelease=$false}}|ConvertTo-Json|Set-Content "$toolchain/global.json" -Encoding utf8NoBOM
@@ -214,6 +223,11 @@ $sourceBindings.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/source-bindi
 if ($env:PR1778_PRESSURE_CALIBRATION) {
  & python3 (Join-Path $PSScriptRoot 'verify-reuse.py') $env:PR1778_PRESSURE_CALIBRATION $out
  if ($LASTEXITCODE -ne 0) { throw 'Calibration publications changed before the three-arm replay' }
+}
+if ($env:PR1778_SETTLE_INPUTS) {
+ $kind = if ($SameRevisionControl) {'same'} else {'candidate'}
+ & python3 (Join-Path $PSScriptRoot 'settle-inputs.py') verify $env:PR1778_SETTLE_INPUTS $out $kind
+ if ($LASTEXITCODE -ne 0) { throw 'Retained ARM64 or X64 pressure publications changed before measurement' }
 }
 $primaryCatalog=Join-Path $qualificationRoot 'pressure-native-catalog.json'
 if ($Profile -eq 'pressure' -and $InterleavedControl) {

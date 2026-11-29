@@ -1,0 +1,83 @@
+name: PR 1778 pressure JIT settling
+on:
+  push:
+    branches: [codex/pr1778-pressure-jit-settling]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pressure:
+    name: ${{ matrix.arch }} pressure and inclusive CPU
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: X64, runner: ubuntu-24.04, aid: '15288058789'}
+          - {arch: Arm64, runner: ubuntu-24.04-arm, aid: '15288821992'}
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify and restore the original native publications
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/nickna/Conduit/actions/artifacts/${{ matrix.aid }}/zip > "$RUNNER_TEMP/official.zip"
+          python3 scripts/performance/phase3/settle-inputs.py extract "$RUNNER_TEMP/official.zip" "$RUNNER_TEMP/retained" '${{ matrix.arch }}'
+      - name: Measure all three identical binaries with the original workload timing
+        id: original
+        shell: pwsh
+        run: ./scripts/performance/phase3/settle-stage.ps1 original '${{ matrix.arch }}'
+      - name: Archive the original measurements
+        if: ${{ !cancelled() && steps.original.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: settling-${{ matrix.arch }}-original
+          path: |
+            ${{ runner.temp }}/original/phase3-input-integrity.json
+            ${{ runner.temp }}/original/phase3-gateway
+            !${{ runner.temp }}/original/phase3-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error
+      - name: Measure the same three binaries after tiered compilation settles
+        id: settled
+        shell: pwsh
+        run: ./scripts/performance/phase3/settle-stage.ps1 settled '${{ matrix.arch }}'
+      - name: Archive the settled measurements
+        if: ${{ !cancelled() && steps.settled.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: settling-${{ matrix.arch }}-settled
+          path: |
+            ${{ runner.temp }}/settled/phase3-input-integrity.json
+            ${{ runner.temp }}/settled/phase3-gateway
+            !${{ runner.temp }}/settled/phase3-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error
+      - name: Compare the PR against both controls after calibration passes
+        id: candidate
+        shell: pwsh
+        run: ./scripts/performance/phase3/settle-stage.ps1 candidate '${{ matrix.arch }}'
+      - name: Archive the candidate measurements
+        if: ${{ !cancelled() && steps.candidate.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: settling-${{ matrix.arch }}-candidate
+          path: |
+            ${{ runner.temp }}/candidate/phase3-input-integrity.json
+            ${{ runner.temp }}/candidate/phase3-gateway
+            !${{ runner.temp }}/candidate/phase3-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error
