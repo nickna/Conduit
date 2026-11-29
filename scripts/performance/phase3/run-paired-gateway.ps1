@@ -127,6 +127,15 @@ function Get-PublishedInputDelta {
  return [pscustomobject]@{passed=(!$added.Count -and !$missing.Count -and !$modified.Count -and !$errors.Count);addedFiles=$added;missingFiles=$missing;modifiedFiles=$modified;errors=$errors.ToArray();expectedFiles=$expected.Count;actualFiles=$actual.Count}
 }
 function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[string]$Log,[string]$ExpectedSdk,[string]$Revision=''){
+ if ($env:PR1778_RETAINED_ARM) {
+  if ($Profile -cne 'pressure' -or $Architecture -cne 'Arm64' -or !$InterleavedControl -or !$CalibrateControl -or $Runs -ne 12 -or $SameRevisionControl) { throw 'Unexpected retained-publication configuration' }
+  $part = Split-Path -Leaf $Destination
+  if ($part -cnotin 'fixed-gateway','fixed-migrator','candidate-gateway','candidate-migrator','seed','client','observer','provider','drain') { throw "Unknown publication $part" }
+  if (Test-Path -LiteralPath $Destination) { throw "Unexpected existing publication $part" }
+  Copy-Item -Recurse -LiteralPath (Join-Path $env:PR1778_RETAINED_ARM "work/$part") -Destination $Destination
+  "Official ARM64 artifact 15288821992, verified $part" | Set-Content $Log
+  return
+ }
  $toolchain=Join-Path $work "toolchains/$ExpectedSdk"
  New-Item -ItemType Directory -Force -Path $toolchain|Out-Null
  [ordered]@{sdk=[ordered]@{version=$ExpectedSdk;rollForward='disable';allowPrerelease=$false}}|ConvertTo-Json|Set-Content "$toolchain/global.json" -Encoding utf8NoBOM
@@ -199,6 +208,10 @@ $sourceBindings.Add([ordered]@{id='fixed-tools';sourceSdk='10.0.404';files=@(
  }
 )})
 $sourceBindings.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/source-bindings.json" -Encoding utf8NoBOM
+if ($env:PR1778_RETAINED_ARM) {
+ & python3 (Join-Path $PSScriptRoot 'arm-replay-inputs.py') publications $env:PR1778_RETAINED_ARM $out
+ if ($LASTEXITCODE -ne 0) { throw 'An official ARM64 publication changed before collection' }
+}
 $primaryCatalog=Join-Path $qualificationRoot 'pressure-native-catalog.json'
 if ($Profile -eq 'pressure' -and $InterleavedControl) {
  $pressureCatalog = Get-Content -Raw -LiteralPath $primaryCatalog | ConvertFrom-Json
