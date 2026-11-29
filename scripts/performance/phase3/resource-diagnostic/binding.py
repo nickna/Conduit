@@ -26,8 +26,10 @@ def examine(config, rep, slot, role, resource, pid, provider_pid, begin_utc):
     db,redis=(urlsplit(env[n]) for n in ("DATABASE_URL","REDIS_URL"))
     assert db.hostname==redis.hostname=="127.0.0.1" and (db.port,redis.port)==(15476,16476)
     stat=(proc/"stat").read_text().rpartition(")")[2].split()
+    hz=os.sysconf("SC_CLK_TCK")
     return {"run":rep,"slot":slot,"role":role,"sourceSha":binary["sourceSha"],"resource":resource,"mode":config["fixtureResourceMode"],
-            "gatewayPid":pid,"providerPid":provider_pid,"gatewayStartTicks":int(stat[19]),"binary":cmd[1],
+            "gatewayPid":pid,"providerPid":provider_pid,"gatewayStartTicks":int(stat[19]),
+            "clockTicksPerSecond":hz,"processUserTicksAfterDrain":int(stat[11]),"processSystemTicksAfterDrain":int(stat[12]),"binary":cmd[1],
             "binarySha256":sha256(Path(cmd[1]).read_bytes()).hexdigest(),"postgresDatabase":db.path.lstrip("/"),
             "redisDatabase":int(redis.path[1:]),"environment":namespace,"messagingBackend":"Wolverine",
             "runtimeOverrides":overrides,"gatewayLaunchUtc":begin_utc}

@@ -89,6 +89,7 @@ def check(root,prior):
             identity_clock=identity["stopwatchTimestamp"]/identity["stopwatchFrequency"]
             rest_seconds=identity_clock-last_retained[res] if res in last_retained else None
             assert rest_seconds is None or rest_seconds > 0
+            first_start=None;prior_cpu=None;inclusive_sum=0.0;measured_sum=0.0
             for r in group:
                 k=r["caseId"];s=comp[k]; logical=f'pressure64-r{target["history"]}-{r["case"]}'
                 assert s["logicalCaseId"]==r["logicalCaseId"]==logical and s["configurationSignature"]==ref["signatures"][logical]
@@ -98,12 +99,21 @@ def check(root,prior):
                 correlation=request["requestBillingId"];assert correlation and correlation not in global_ids; global_ids.add(correlation);ids.append(correlation);amounts.append(settled[res][k])
                 window=read(out/(k+"-server-end.json"))["window"]; retained=read(out/(k+"-retained-gc.json"))["snapshot"]
                 assert all(point["processId"]==b["gatewayPid"] and start<=utc(point["utc"])<=end for point in (window["start"],window["end"],retained))
+                lo,hi,post=(pt["totalCpuMilliseconds"] for pt in (window["start"],window["end"],retained))
+                if first_start is None:first_start=prior_cpu=lo
+                assert prior_cpu<=lo<=hi<=post and abs(hi-lo-s["metrics"]["serverWindowCpuMillisecondsPerValidated"])<1e-5
+                inclusive_sum+=post-prior_cpu;measured_sum+=hi-lo;prior_cpu=post
             drain=read(out/(prefix+"-financial-drain.json")); assert drain["passed"] and not drain["errors"]
             last_retained[res]=retained["stopwatchTimestamp"]/retained["stopwatchFrequency"]
+            end_cpu=retained["totalCpuMilliseconds"];hz=b["clockTicksPerSecond"]
+            post_drain_cpu=(b["processUserTicksAfterDrain"]+b["processSystemTicksAfterDrain"])*1000/hz
+            assert abs(first_start+inclusive_sum-end_cpu)<1e-5 and post_drain_cpu+2000/hz>=end_cpu and measured_sum<=inclusive_sum+1e-5
             rows_owned,cost=charge(account[res]["postgres"]["requests"],account[res],ids,amounts,start,end,prev[res],drain["finalState"],b["postgresDatabase"])
             assert not db_rows[res].intersection(rows_owned);db_rows[res].update(rows_owned);used[res].update(ids);prev[res]=drain["finalState"]
             visits.append({"run":rep,"slot":slot,"role":a,"resource":res,"pid":b["gatewayPid"],"sourceSha":b["sourceSha"],"sqlRequestLogIds":rows_owned,
-                           "wireReservationIds":ids,"chargedAmount":cost,"cumulativeSqlLogs":prev[res]["logCount"],"secondsFromPriorResourceRetainedToIdentity":rest_seconds})
+                           "wireReservationIds":ids,"chargedAmount":cost,"cumulativeSqlLogs":prev[res]["logCount"],"secondsFromPriorResourceRetainedToIdentity":rest_seconds,
+                           "cpuMs":{"atIdentity":identity["totalCpuMilliseconds"],"atFirstObserver":first_start,"fourMeasured":measured_sum,
+                                    "fourContiguous":inclusive_sum,"throughLastRetained":end_cpu,"kernelThroughPostDrainBinding":post_drain_cpu}})
     for res,acct in account.items():
         assert db_rows[res]=={r["id"] for r in acct["postgres"]["requests"]} and used[res]==set(acct["redis"]["groups"][0]["hashes"]["spend_reservations_settled"])
     assert len(global_ids)==len(mf) and len(visits)==3*n
