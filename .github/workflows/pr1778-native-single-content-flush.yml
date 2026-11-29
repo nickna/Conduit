@@ -62,13 +62,7 @@ jobs:
             -p:UseSharedCompilation=false -p:NuGetAudit=false \
             --filter 'FullyQualifiedName~EnhancedSSEResponseWriterTests|FullyQualifiedName~SsePassthroughSocketTests|FullyQualifiedName~ChatStreamingMetricsTests|FullyQualifiedName~ChatFunctionAccountingTests|FullyQualifiedName~StreamingUsage|FullyQualifiedName~RequestAccountingContextTests' \
             --logger 'trx;LogFileName=transport.trx' --results-directory "$RUNNER_TEMP/reversed/probes"
-          python3 - "$RUNNER_TEMP/reversed/probes/transport.trx" <<'PY'
-          import sys, xml.etree.ElementTree as ET
-          results=ET.parse(sys.argv[1]).findall('.//{*}UnitTestResult')
-          assert len(results) == 44 and all(r.attrib['outcome'] == 'Passed' for r in results)
-          for name in ('ContentPipeWrite_KestrelFlushAndErrorBehavior','ContentStreamWrite_PreservesBodyOnlyCustomResponse','ContentStreamWrite_DecoratedBodyIsUsedEvenWhenFeatureProvidesAnotherWriter'):
-              assert any(name in r.attrib['testName'] for r in results)
-          PY
+          python3 "$GITHUB_WORKSPACE/scripts/performance/phase3/verify-transport-probes.py" "$RUNNER_TEMP/reversed/probes/transport.trx"
           cd "$GITHUB_WORKSPACE"
           git worktree remove --force "$RUNNER_TEMP/sse-transport-probes"
       - name: Collect PR head, identical PR copy and single-flush candidate in reversed order
