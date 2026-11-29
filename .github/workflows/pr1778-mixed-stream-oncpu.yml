@@ -30,6 +30,7 @@ jobs:
           set -euo pipefail
           git diff --exit-code "$CANDIDATE_REVISION" HEAD -- Services Libraries Tests
           pwsh -NoProfile -File scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$RUNNER_TEMP/phase3-input-integrity.json"
+          python3 -B scripts/performance/phase3/native-oncpu/test-attach.py
           if ! perf version; then
             binary="$(find /usr/lib/linux-tools -type f -name perf -executable 2>/dev/null | sort -V | tail -1)" || true
             if [[ -z "${binary:-}" ]]; then

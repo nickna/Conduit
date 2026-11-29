@@ -153,7 +153,7 @@ class RecorderExited(RuntimeError):
     pass
 
 
-def control(pid, ctl, ack, command, log, timeout=12):
+def control(pid, ctl, ack, command, log, log_offset, timeout=12):
     request=time.monotonic_ns()
     os.write(ctl, command.encode("ascii")+b"\n")
     reply=b""
@@ -165,7 +165,8 @@ def control(pid, ctl, ack, command, log, timeout=12):
                 require(reply.strip(b"\0\n\r ") == b"ack", "Unexpected perf control acknowledgement")
                 return request,time.monotonic_ns()
         if pid.poll() is not None:
-            raise RecorderExited(f"perf exited ({pid.returncode}) awaiting {command}: {log.read_text(errors='replace')[-1000:]}")
+            reason=log.read_bytes()[log_offset:].decode(errors="replace").strip()
+            raise RecorderExited(f"perf exited ({pid.returncode}) awaiting {command}: {reason[-1000:] or '(no output from this attempt)'}")
     raise RuntimeError("Timed out awaiting perf "+command+" acknowledgement")
 
 
@@ -178,13 +179,16 @@ def collect(args, prefix, suffix, tmp, log_path, log):
     version=subprocess.check_output([perf,"--version"], text=True,timeout=10).strip()
     map_file = Path(f"/tmp/perf-{pid}.map")
     require(map_file.is_file() and map_file.stat().st_size > 0, "Enable DOTNET_PerfMapEnabled=3 on the Gateway before profiling")
-    for elevated in ([False,True] if args.sudo_perf else [False]):
+    # Every attempt ends before .ready. Once the measured window is released it may never be retried.
+    attempts=[]
+    modes=[False,True,True,True] if args.sudo_perf else [False]
+    for attempt,elevated in enumerate(modes):
         require(identity(pid,args.expected_assembly) == birth, "Gateway PID changed before attach")
-        ctlname=tmp/("ctl-"+str(int(elevated))); ackname=tmp/("ack-"+str(int(elevated)))
+        ctlname=tmp/("ctl-"+str(attempt)); ackname=tmp/("ack-"+str(attempt))
         os.mkfifo(ctlname,0o600);os.mkfifo(ackname,0o600)
         ctl=os.open(ctlname,os.O_RDWR|os.O_NONBLOCK)
         ack=os.open(ackname,os.O_RDWR|os.O_NONBLOCK)
-        raw=tmp/("data-"+str(int(elevated)))
+        raw=tmp/("data-"+str(attempt))
         raw.touch(mode=0o600,exist_ok=False)  # Keep ownership for unprivileged decoding even when perf needs CAP_PERFMON.
         rec=[perf,"record","--pid",str(pid),"-e","cpu-clock:uk","-c",str(PERIOD),"-P","-T","--sample-cpu",
              "--clockid","mono","--call-graph","fp","--delay=-1",f"--control=fifo:{ctlname},{ackname}","-o",str(raw)]
@@ -195,25 +199,36 @@ def collect(args, prefix, suffix, tmp, log_path, log):
             rec=[sudo,"-n","--",*rec]
         proc=None
         try:
-            print("Attaching "+("via scoped sudo" if elevated else "as current user"),file=log,flush=True)
+            print(f"Attach attempt {attempt+1} "+("via scoped sudo" if elevated else "as current user"),file=log,flush=True)
             offset=log.tell()
             proc=subprocess.Popen(rec,stdin=subprocess.DEVNULL,stdout=log,stderr=log,env={**os.environ,"LC_ALL":"C"})
             try:
-                enable,enabled=control(proc,ctl,ack,"enable",log_path)
-            except RecorderExited:
-                reasons=log_path.read_bytes()[offset:].lower()
+                enable,enabled=control(proc,ctl,ack,"enable",log_path,offset)
+            except RecorderExited as err:
+                output=log_path.read_bytes()[offset:].strip()
+                reasons=output.lower()
+                failure={"attempt":attempt+1,"sudoPerf":elevated,"exitCode":proc.returncode,"output":output[-1000:].decode(errors="replace")}
+                attempts.append(failure)
+                print(str(err),file=log,flush=True)
                 if not elevated and args.sudo_perf and any(s in reasons for s in (b"permission",b"not permitted",b"perf_event_paranoid",b"access is limited")):
+                    continue
+                # perf 7.0.14 on hosted ARM64 occasionally exited 255 without output before enable.
+                # A disappearing thread can also be reported while attaching to a still-live process.
+                if elevated and proc.returncode==255 and attempt+1<len(modes) and (not output or b"no such process" in reasons):
+                    require(identity(pid,args.expected_assembly)==birth,"Gateway PID changed after failed attach")
+                    time.sleep(.1*attempt)
                     continue
                 raise
             ready={"pid":pid,"processStartTicks":birth,"recorderProcessId":proc.pid,"enableRequestedNs":enable,"enableAckNs":enabled,
-                   "event":"cpu-clock:uk","clock":"CLOCK_MONOTONIC","periodNs":PERIOD,"sudoPerf":elevated}
+                   "event":"cpu-clock:uk","clock":"CLOCK_MONOTONIC","periodNs":PERIOD,"sudoPerf":elevated,
+                   "attachAttempt":attempt+1,"failedPreWindowAttempts":attempts}
             save_json(suffix(".ready"),ready)
             limit=time.monotonic()+args.timeout
             while not suffix(".stop").exists():
                 require(proc.poll() is None and time.monotonic()<limit,"Recorder stopped before release or exceeded deadline")
                 require(identity(pid,args.expected_assembly)==birth,"Gateway changed before observer completed")
                 time.sleep(.05)
-            disable,disabled=control(proc,ctl,ack,"disable",log_path)
+            disable,disabled=control(proc,ctl,ack,"disable",log_path,offset)
             os.write(ctl,b"stop\n")
             require(proc.wait(timeout=35)==0,"perf recording failed while finalizing")
             require(identity(pid,args.expected_assembly)==birth,"Gateway changed before map capture")
