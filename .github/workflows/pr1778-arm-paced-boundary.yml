@@ -1,0 +1,115 @@
+name: PR 1778 ARM64 paced boundary replay
+on:
+  push:
+    branches: [codex/pr1778-arm-paced-boundary]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  boundary:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 185
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify the two true ARM64 source revisions and the signed original histories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          python3 -B scripts/performance/phase3/arm-boundary/bind.py "$RUNNER_TEMP/arm-boundary-sources.json"
+          pwsh -NoProfile -File scripts/performance/phase3/arm-boundary/test-driver.ps1
+          pwsh -NoProfile -File scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$RUNNER_TEMP/phase3-input-integrity.json"
+          gh api repos/nickna/Conduit/actions/artifacts/15316301996/zip > "$RUNNER_TEMP/current.zip"
+          python3 -B scripts/performance/phase3/arm-boundary/test.py "$RUNNER_TEMP/current.zip" "$RUNNER_TEMP/prior-publications.json"
+          gh api repos/nickna/Conduit/actions/artifacts/15288821992/zip > "$RUNNER_TEMP/donor.zip"
+          python3 -B scripts/performance/phase3/settle-inputs.py extract "$RUNNER_TEMP/donor.zip" "$RUNNER_TEMP/retained" Arm64
+          uname -a > "$RUNNER_TEMP/native-machine.txt"
+          lscpu >> "$RUNNER_TEMP/native-machine.txt"
+      - name: Replay both complete histories in all six native orders without probes
+        id: plain
+        shell: pwsh
+        run: |
+          $env:PR1778_SETTLE_INPUTS=Join-Path $env:RUNNER_TEMP 'retained'
+          & ./scripts/performance/phase3/run-paired-gateway.ps1 -ArmBoundaryMode plain -Profile pressure -Architecture Arm64 -BaselineRevision 96ffd94da1286becc60404858c948824235bea93 -CandidateRevision 10d9190d52d764a547841c696e4daa8edaca4b61 -Runs 12 -CalibrateControl -InterleavedControl -CrossPressureArmOrders -OutputDirectory (Join-Path $env:RUNNER_TEMP 'plain-gateway')
+      - name: Reconstruct measured and contiguous CPU, financials and original budgets
+        run: python3 -B scripts/performance/phase3/arm-boundary/score.py "$RUNNER_TEMP" plain "$RUNNER_TEMP/plain-score.json"
+      - name: Preserve the uninstrumented native replay independently
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pressure-Arm64-boundary-plain
+          path: |
+            ${{ runner.temp }}/native-machine.txt
+            ${{ runner.temp }}/prior-publications.json
+            ${{ runner.temp }}/arm-boundary-sources.json
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/plain-score.json
+            ${{ runner.temp }}/retained/source-bindings.json
+            ${{ runner.temp }}/retained/frozen.json
+            ${{ runner.temp }}/retained/pressure-catalog.json
+            ${{ runner.temp }}/retained/summary.json
+            ${{ runner.temp }}/plain-gateway
+            !${{ runner.temp }}/plain-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error
+      - name: Verify perf and build the pinned CLR event reader
+        run: |
+          set -euo pipefail
+          if ! perf version; then
+            binary="$(find /usr/lib/linux-tools -type f -name perf -executable 2>/dev/null | sort -V | tail -1)"
+            test -n "$binary"
+            "$binary" version
+            dirname "$binary" >> "$GITHUB_PATH"
+          fi
+          dotnet tool install dotnet-trace --version 10.0.750501 --tool-path "$RUNNER_TEMP/tier-tools"
+          libs="$RUNNER_TEMP/tier-tools/.store/dotnet-trace/10.0.750501/dotnet-trace/10.0.750501/tools/net8.0/any"
+          (cd "$libs" && sha256sum -c "$GITHUB_WORKSPACE/scripts/performance/phase3/tier-diagnostic/trace-libraries.sha256")
+          dotnet build scripts/performance/phase3/tier-diagnostic/NamedProbe/TierMethods.csproj -c Release --nologo "-p:TraceTools=$libs" --artifacts-path "$RUNNER_TEMP/named-build" --output "$RUNNER_TEMP/named-probe"
+      - name: Confirm actual same-thread compiled names and managed callers on native ARM64
+        id: smoke
+        run: python3 -B scripts/performance/phase3/tier-diagnostic/smoke.py "$RUNNER_TEMP/tier-smoke" "$RUNNER_TEMP/named-probe/TierMethods.dll"
+      - name: Replay both histories on new fixtures and Gateways with independent CPU probes
+        shell: pwsh
+        run: |
+          $env:PR1778_SETTLE_INPUTS=Join-Path $env:RUNNER_TEMP 'retained'
+          $env:PR1778_NAMED_PROBE=Join-Path $env:RUNNER_TEMP 'named-probe/TierMethods.dll'
+          & ./scripts/performance/phase3/run-paired-gateway.ps1 -ArmBoundaryMode trace -Profile pressure -Architecture Arm64 -BaselineRevision 96ffd94da1286becc60404858c948824235bea93 -CandidateRevision 10d9190d52d764a547841c696e4daa8edaca4b61 -Runs 12 -CalibrateControl -InterleavedControl -CrossPressureArmOrders -OutputDirectory (Join-Path $env:RUNNER_TEMP 'trace-gateway')
+      - name: Reconstruct signed CPU, compilers, worker and kernel costs at monotonic boundaries
+        run: python3 -B scripts/performance/phase3/arm-boundary/score.py "$RUNNER_TEMP" trace "$RUNNER_TEMP/trace-score.json"
+      - name: Preserve the independent trace and any partial recordings
+        if: ${{ !cancelled() && (steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pressure-Arm64-boundary-trace
+          path: |
+            ${{ runner.temp }}/native-machine.txt
+            ${{ runner.temp }}/prior-publications.json
+            ${{ runner.temp }}/arm-boundary-sources.json
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/trace-score.json
+            ${{ runner.temp }}/retained/source-bindings.json
+            ${{ runner.temp }}/retained/frozen.json
+            ${{ runner.temp }}/retained/pressure-catalog.json
+            ${{ runner.temp }}/retained/summary.json
+            ${{ runner.temp }}/tier-smoke/*.json
+            ${{ runner.temp }}/tier-smoke/*.perf.data
+            ${{ runner.temp }}/tier-smoke/*.perf.log
+            ${{ runner.temp }}/tier-smoke/*.perf-script.txt
+            ${{ runner.temp }}/tier-smoke/*.nettrace
+            ${{ runner.temp }}/tier-smoke/*.perf.map
+            ${{ runner.temp }}/trace-gateway
+            !${{ runner.temp }}/trace-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error

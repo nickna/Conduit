@@ -13,18 +13,22 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [switch]$CrossPressureArmOrders,
       [switch]$CrossPressureTierPolicy,
       [switch]$TracePressureTierMethods,
+      [ValidateSet('plain','trace')][string]$ArmBoundaryMode,
       [switch]$IsolateProviderUploadStorage,
       [switch]$CalibrateControl)
 $ErrorActionPreference='Stop'
 $isolatedStandard = $IsolatedStandardChunks -ne 0
 $threeArms = $isolatedStandard -or $InterleavedControl
+if ($ArmBoundaryMode -and ($Runs -ne 12 -or $Architecture -cne 'Arm64' -or $Profile -cne 'pressure' -or $SameRevisionControl -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or $CrossPressureTierPolicy -or $TracePressureTierMethods -or !$env:PR1778_SETTLE_INPUTS -or $BaselineRevision -cne '96ffd94da1286becc60404858c948824235bea93' -or $CandidateRevision -cne '10d9190d52d764a547841c696e4daa8edaca4b61')) {
+ throw 'ARM boundary replay requires the two frozen true-candidate histories, publications, and all three cohorts'
+}
 if ($TracePressureTierMethods -and ($Runs -ne 4 -or $Architecture -cne 'X64' -or $Profile -cne 'pressure' -or !$SameRevisionControl -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or $CrossPressureTierPolicy -or $BaselineRevision -cne '96ffd94da1286becc60404858c948824235bea93' -or $CandidateRevision -cne $BaselineRevision)) {
  throw 'Named tier diagnostic requires four independent cold amd64 baseline triplets'
 }
 if ($CrossPressureTierPolicy -and ($Runs -ne 48 -or $Architecture -cne 'X64' -or $Profile -cne 'pressure' -or !$SameRevisionControl -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or $BaselineRevision -cne '96ffd94da1286becc60404858c948824235bea93' -or $CandidateRevision -cne $BaselineRevision)) {
  throw 'Tier-policy diagnostic requires 48 native amd64 triplets of one identical frozen baseline'
 }
-if ($CrossPressureArmOrders -and (($Runs -notin @(24,72) -and !$CrossPressureTierPolicy -and !$TracePressureTierMethods) -or $Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl)) {
+if ($CrossPressureArmOrders -and (($Runs -notin @(24,72) -and !$CrossPressureTierPolicy -and !$TracePressureTierMethods -and !$ArmBoundaryMode) -or $Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl)) {
  throw 'Crossed arm orders require calibrated interleaved pressure'
 }
 $repetitions = if ($CrossPressureArmOrders) { $Runs } elseif (($Profile -eq 'pressure' -or $isolatedStandard) -and $CalibrateControl) { 12 } else { 6 }
@@ -140,7 +144,7 @@ function Get-PublishedInputDelta {
 }
 function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[string]$Log,[string]$ExpectedSdk,[string]$Revision=''){
  if ($env:PR1778_SETTLE_INPUTS) {
-  if ($Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or ($Runs -notin @(24,72) -and !$CrossPressureTierPolicy -and !$TracePressureTierMethods)) { throw 'Unexpected pressure control schedule' }
+  if ($Profile -cne 'pressure' -or !$CalibrateControl -or !$InterleavedControl -or !$CrossPressureArmOrders -or ($Runs -notin @(24,72) -and !$CrossPressureTierPolicy -and !$TracePressureTierMethods -and !$ArmBoundaryMode)) { throw 'Unexpected pressure control schedule' }
   $part = Split-Path -Leaf $Destination
   if ($part -cnotin 'fixed-gateway','fixed-migrator','candidate-gateway','candidate-migrator','seed','client','observer','provider','drain') { throw "Unknown publication $part" }
   if (Test-Path -LiteralPath $Destination) { throw "Unexpected existing publication $part" }
@@ -347,6 +351,7 @@ if ($InterleavedControl) {
 if ($CrossPressureArmOrders) { $config.crossPressureArmOrders = $true }
 if ($CrossPressureTierPolicy) { $config.crossPressureTierPolicy = $true }
 if ($TracePressureTierMethods) { $config.tracePressureTierMethods = $true }
+if ($ArmBoundaryMode) { $config.armBoundaryMode = $ArmBoundaryMode }
 if ($cpuPlacement) { $config.cpuPlacement = $cpuPlacement }
 $configPath=Join-Path $out 'configuration.json';$config|ConvertTo-Json -Depth 8|Set-Content $configPath -Encoding utf8NoBOM
 $providerUploadTemp = $null

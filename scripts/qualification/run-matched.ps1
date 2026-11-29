@@ -8,19 +8,26 @@ $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath | ConvertFrom-Js
 $diagnostic=$configuration.diagnostic -eq $true -and $configuration.profile -ceq 'pressure8'
 if($configuration.diagnostic -and !$diagnostic){throw 'Diagnostic exception is restricted to pressure8'}
 $extendedIsolated = $configuration.profile -ceq 'sse-isol' -and $configuration.cpuPlacement -and $configuration.runs -eq 12
-$methodExperiment = $configuration.tracePressureTierMethods -eq $true
+$armBoundary = $configuration.armBoundaryMode -in 'plain','trace'
+$methodExperiment = $configuration.tracePressureTierMethods -eq $true -or $configuration.armBoundaryMode -ceq 'trace'
 $tierExperiment = $configuration.crossPressureTierPolicy -eq $true -or $methodExperiment
-if ($tierExperiment) {
- $requiredRuns=if($methodExperiment){4}else{48}
- if ($configuration.runs -ne $requiredRuns -or $configuration.architecture -cne 'X64' -or $configuration.profile -cne 'pressure64' -or !$configuration.sameRevisionControl -or !$configuration.crossPressureArmOrders -or !$configuration.cpuPlacement) { throw 'Unexpected tier diagnostic scope' }
+$registeredOrder = $tierExperiment -or $armBoundary
+if ($registeredOrder) {
+ $requiredRuns=if($armBoundary){12}elseif($methodExperiment){4}else{48}
+ if ($armBoundary) {
+  if ($configuration.architecture -cne 'Arm64' -or $configuration.sameRevisionControl -or $configuration.crossPressureTierPolicy -or $configuration.tracePressureTierMethods) { throw 'Unexpected ARM boundary scope' }
+ } elseif ($configuration.architecture -cne 'X64' -or !$configuration.sameRevisionControl) { throw 'Unexpected tier diagnostic scope' }
+ if ($configuration.runs -ne $requiredRuns -or $configuration.profile -cne 'pressure64' -or !$configuration.crossPressureArmOrders -or !$configuration.cpuPlacement) { throw 'Unexpected registered diagnostic scope' }
  if (@(Get-ChildItem Env: | Where-Object Name -Match '^(DOTNET|COMPlus)_(Tiered|TC_|PerfMap|ReadyToRun)').Count) { throw 'External compilation override would invalidate the mode comparison' }
  $tierDir=Join-Path $configuration.workingDirectory 'scripts/performance/phase3/tier-diagnostic'
  $planName=if($methodExperiment){'named-schedule.json'}else{'schedule.json'}
- $tierPlan=@(Get-Content -Raw -LiteralPath (Join-Path $tierDir $planName) | ConvertFrom-Json)
+ $planPath=if($armBoundary){Join-Path $configuration.workingDirectory 'scripts/performance/phase3/arm-boundary/schedule.json'}else{Join-Path $tierDir $planName}
+ $tierPlan=@(Get-Content -Raw -LiteralPath $planPath | ConvertFrom-Json)
+ if ($armBoundary) { foreach ($visit in $tierPlan) { $visit.mode=if($methodExperiment){'named'}else{'default'} } }
  if ($tierPlan.Count -ne $requiredRuns) { throw 'Incomplete frozen diagnostic plan' }
  if ($methodExperiment -and (!(Test-Path -LiteralPath $env:PR1778_NAMED_PROBE -PathType Leaf) -or $configuration.crossPressureTierPolicy)) { throw 'Missing registered CLR method capture probe' }
 }
-$crossPressure = $configuration.crossPressureArmOrders -eq $true -and ($configuration.runs -in @(24,72) -or $tierExperiment)
+$crossPressure = $configuration.crossPressureArmOrders -eq $true -and ($configuration.runs -in @(24,72) -or $registeredOrder)
 $extendedPressure = $configuration.profile -ceq 'pressure64' -and
  $configuration.interleavedControl -and $configuration.cpuPlacement -and ($configuration.runs -eq 12 -or $crossPressure)
 if ($configuration.crossPressureArmOrders -and !($crossPressure -and $extendedPressure)) { throw 'Invalid pressure order crossover' }
@@ -178,13 +185,13 @@ foreach($cohort in $cohorts){
 try{
  for($run=1;$run -le $configuration.runs;$run++){
   $historyRun = if ($crossPressure) { 1 + [int][Math]::Floor((($run - 1) % 24) / 2) } else { $run }
-  $tierVisit=if($tierExperiment){$tierPlan[$run-1]}
-  if ($tierExperiment) {
+  $tierVisit=if($registeredOrder){$tierPlan[$run-1]}
+  if ($registeredOrder) {
    if ($tierVisit.run -ne $run -or (($methodExperiment -and $tierVisit.mode -cne 'named') -or (!$methodExperiment -and $tierVisit.mode -notin 'default','single')) -or $tierVisit.direction -notin 'original','reversed') { throw 'Unexpected frozen visit' }
    $historyRun=$tierVisit.history
   }
-  $cycle = if ($tierExperiment) { $tierVisit.rotation } elseif ($crossPressure -and $configuration.runs -eq 72) { [int][Math]::Floor(($run - 1) / 24) } else { 0 }
-  if (!$tierExperiment -and $cycle -eq 1) { $historyRun = 13 - $historyRun }
+  $cycle = if ($registeredOrder) { $tierVisit.rotation } elseif ($crossPressure -and $configuration.runs -eq 72) { [int][Math]::Floor(($run - 1) / 24) } else { 0 }
+  if (!$registeredOrder -and $cycle -eq 1) { $historyRun = 13 - $historyRun }
   $order=if($run%2 -eq 1){@($cohorts)}else{@($cohorts[($cohorts.Count-1)..0])}
   if ($threeArms) {
    # Each block of six repetitions places each cohort in each position twice.
@@ -197,9 +204,9 @@ try{
    # Rotate all three arms through every slot for each exact history, then run its mirror.
    if ($cycle -gt 0) { $order = @(0..2 | ForEach-Object { $order[($_ + $cycle) % 3] }) }
    # Run each pressure history immediately in both directions on fresh processes.
-   if ($mirrored -or ($tierExperiment -and $tierVisit.direction -ceq 'reversed') -or (!$tierExperiment -and $crossPressure -and $run % 2 -eq 0)) { [Array]::Reverse($order) }
+   if ($mirrored -or ($registeredOrder -and $tierVisit.direction -ceq 'reversed') -or (!$registeredOrder -and $crossPressure -and $run % 2 -eq 0)) { [Array]::Reverse($order) }
   }
-  if ($tierExperiment -and (($order.id -join ',') -cne ($tierVisit.arms -join ','))) { throw 'Arm order differs from frozen crossover' }
+  if ($registeredOrder -and (($order.id -join ',') -cne ($tierVisit.arms -join ','))) { throw 'Arm order differs from frozen crossover' }
   foreach($cohort in $order){
    # Cohort prefixes identify artifacts/control windows only. User/provider
    # payloads use the shared logical ID defined below.
@@ -223,6 +230,10 @@ try{
     $hostOwned=Start-Owned "$prefix-gateway" $cohort.dotnet @($cohort.gateway) $true
    }
    $ready=Await-Ready 'http://127.0.0.1:18080/health/ready' $hostOwned 120
+   if ($armBoundary) {
+    $readyObserved=[Diagnostics.Stopwatch]::GetTimestamp()
+    [ordered]@{gatewayPid=$hostOwned.Process.Id;gateway=$cohort.gateway;sourceSha=$cohort.sourceSha;readyObservedTicks=$readyObserved;stopwatchFrequency=[Diagnostics.Stopwatch]::Frequency;readyMilliseconds=$ready}|ConvertTo-Json|Set-Content -LiteralPath "$out/$prefix-readiness-clock.json" -Encoding utf8NoBOM
+   }
    if ($cpuPlacement) {
     $gatewayCpus = Get-LinuxProcessCpus $hostOwned.Process.Id
     $providerCpus = Get-LinuxProcessCpus $provider.Process.Id
@@ -263,7 +274,7 @@ try{
    [void](Read-Json "http://127.0.0.1:18084/end?id=$prefix-idle" "$out/$prefix-idle-end.json" $true)
    for($index=0;$index -lt $cases.Count;$index++){
     $case=$cases[($index+$historyRun-1)%$cases.Count];$id="$prefix-$($case.id)"
-    if ($tierExperiment -and $case.id -cne $tierVisit.cases[$index]) { throw 'Case order differs from frozen crossover' }
+    if ($registeredOrder -and $case.id -cne $tierVisit.cases[$index]) { throw 'Case order differs from frozen crossover' }
     $logicalCaseId="$profileName-r$historyRun-$($case.id)"
     $config=[ordered]@{caseId=$logicalCaseId;baseUrl='http://127.0.0.1:18080';providerUrl='http://127.0.0.1:18083';model='native-aot-model'}
     foreach($property in $case.PSObject.Properties){if($property.Name -ne 'id'){$config[$property.Name]=$property.Value}}
