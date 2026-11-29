@@ -67,6 +67,9 @@ def summarize_window(events, meta, snapshot, count):
         frames = s["frames"]
         assert frames
         f = frames[0]
+        if s.get("managedLeaf"):
+            f = dict(f,symbol=s["managedLeaf"]["symbol"],dso="managed perf map")
+            frames = [f,*frames[1:]]
         self_ms[family(f)] += weight
         methods[f["symbol"]+" ("+f["dso"]+")"] += weight
         threads[s["comm"]] += weight
@@ -81,7 +84,9 @@ def summarize_window(events, meta, snapshot, count):
 
 
 def analyze(root):
-    parse = runpy.run_path(str(Path(__file__).resolve().parents[3]/"qualification/profile.py"))["samples"]
+    tools = Path(__file__).resolve().parents[3]/"qualification"
+    parse = runpy.run_path(str(tools/"profile.py"))["samples"]
+    resolve = runpy.run_path(str(tools/"perf-managed.py"))["resolved_samples"]
     def read(name):
         return json.loads((root/name).read_bytes())
     q = read("qualification-state.json")
@@ -110,7 +115,8 @@ def analyze(root):
             assert n==r["validated"] and r["failures"]==0
             meta = read(stem+"-oncpu.perf-meta.json")
             assert manifest[r["caseId"]]["gatewayProcessId"]==meta["pid"]
-            events = list(parse((root/(stem+"-oncpu.perf-script.txt")).read_text()))
+            decoded = parse((root/(stem+"-oncpu.perf-script.txt")).read_text())
+            events = list(resolve(root/(stem+"-oncpu.perf.data"),root/(stem+"-oncpu.perf.map"),decoded))
             result = summarize_window(events,meta,snapshot,n)
             assert abs(result["observerCpuMsPerRequest"]-r["metrics"][METRIC])<.00001
             rows[r["run"],r["cohort"]] = result

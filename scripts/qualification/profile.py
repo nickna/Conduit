@@ -20,6 +20,7 @@ HEADER = re.compile(r"^\s*(?P<comm>.*?)\s+(?P<pid>\d+)\s*/\s*(?P<tid>\d+)\s+\[(?
                     r"(?P<sec>\d+)\.(?P<frac>\d{9}):\s+(?P<period>\d+)\s+cpu-clock(?::[a-zA-Z]+)?:\s*(?P<tail>.*)$")
 FRAME = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]+)\s+(.+?)\s*$")
 FIELDS = "comm,pid,tid,cpu,time,period,event,ip,sym,dso"
+MAP_ENTRY = re.compile(rb"\s*(?:0x)?([0-9a-f]+)\s+(?:0x)?([0-9a-f]+)\s+(\S.*)", re.IGNORECASE)
 
 
 def require(value, message):
@@ -135,15 +136,16 @@ def checked_map(pid, prefix, kind):
     st=path.lstat()
     require(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid(), "Unexpected managed map owner/type")
     dest=Path(str(prefix)+(".perf.map" if kind=="perf" else ".perfinfo.map"))
-    # Snapshot the extent at stop; exclude any line still being written by the live JIT.
+    # Preserve the exact extent at stop, even if validation subsequently fails.
     with path.open("rb") as f:
         size=os.fstat(f.fileno()).st_size
         data=f.read(size)
+    with dest.open("xb") as f:
+        f.write(data)
     require(len(data)==size and b"\n" in data, "Empty or incomplete managed map")
-    data=data[:data.rfind(b"\n")+1]
     if kind=="perf":
-        require(any(re.match(rb"^[\da-fA-F]+ [\da-fA-F]+ .+", row) for row in data.splitlines()), "Invalid managed perf map entries")
-    with dest.open("xb") as f:f.write(data)
+        complete=data[:data.rfind(b"\n")+1]
+        require(any(MAP_ENTRY.fullmatch(row) for row in complete.splitlines()), "Invalid managed perf map entries")
     return dest
 
 

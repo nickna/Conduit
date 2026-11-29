@@ -1,7 +1,7 @@
 """Prove the recorder resolves a managed hot method on this hosted kernel before starting the suite."""
 import json
 import os
-import re
+import runpy
 import subprocess
 import sys
 import time
@@ -52,12 +52,14 @@ try:
     wait_file(work/"computed",target,10)
     Path(prefix+".stop").touch()
     assert proc.wait(90)==0
-    decoded = Path(prefix+".perf-script.txt").read_text()
-    names = len(re.findall(r"AccumulateSamples",decoded))
-    assert names >= 10, f"Only {names} lines named the managed hot method"
+    parse = runpy.run_path(str(recorder))["samples"]
+    resolve = runpy.run_path(str(recorder.with_name("perf-managed.py")))["resolved_samples"]
+    rows = list(resolve(Path(prefix+".perf.data"),Path(prefix+".perf.map"),parse(Path(prefix+".perf-script.txt").read_text())))
+    named = sum(x["managedLeaf"] is not None and "AccumulateSamples" in x["managedLeaf"]["symbol"] for x in rows)
+    assert named >= 10, f"Only {named} on-CPU samples landed in the managed hot method"
     (work/"finish").touch()
     assert target.wait(10)==0
-    (work/"smoke-verified.json").write_text(json.dumps({"targetPid":target.pid,"decodedLinesNamingHotMethod":names})+"\n")
+    (work/"smoke-verified.json").write_text(json.dumps({"targetPid":target.pid,"samplesInManagedHotMethod":named,"allSamples":len(rows)})+"\n")
 finally:
     for owned in (proc,target):
         if owned is not None and owned.poll() is None:
