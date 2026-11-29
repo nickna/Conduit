@@ -14,7 +14,7 @@ PARENT = "04be23aaa88f1bddca9c8ffe8d571f11b733f98b"
 def check_sources():
     git = lambda *args: subprocess.check_output(["git", "-C", str(ROOT), *args])
     source = git("rev-parse", "HEAD").decode().strip()
-    assert git("rev-parse", "HEAD^").decode().strip() == PARENT
+    git("merge-base", "--is-ancestor", PARENT, source)
     names = ["scripts/qualification/run-matched.ps1", "scripts/qualification/owned-process.ps1",
              "scripts/performance/phase3/run-paired-gateway.ps1", "scripts/performance/phase3/settle-inputs.py",
              ".github/workflows/pr1778-pressure-tier-crossover.yml"]

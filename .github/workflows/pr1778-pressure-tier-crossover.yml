@@ -42,8 +42,15 @@ jobs:
             "$binary" version
             dirname "$binary" >> "$GITHUB_PATH"
           fi
-      - name: Prove an owned native JIT has identifiable on-CPU compiler frames
-        run: python3 -B scripts/performance/phase3/tier-diagnostic/smoke.py "$RUNNER_TEMP/tier-smoke"
+      - name: Build the named method probe from source with the prior trace libraries
+        run: |
+          set -euo pipefail
+          dotnet tool install dotnet-trace --version 10.0.750501 --tool-path "$RUNNER_TEMP/tier-tools"
+          libs="$RUNNER_TEMP/tier-tools/.store/dotnet-trace/10.0.750501/dotnet-trace/10.0.750501/tools/net8.0/any"
+          (cd "$libs" && sha256sum -c "$GITHUB_WORKSPACE/scripts/performance/phase3/tier-diagnostic/trace-libraries.sha256")
+          dotnet build scripts/performance/phase3/tier-diagnostic/NamedProbe/TierMethods.csproj -c Release --nologo "-p:TraceTools=$libs" --artifacts-path "$RUNNER_TEMP/named-build" --output "$RUNNER_TEMP/named-probe"
+      - name: Verify compiler spans, same-thread CPU samples and an observed managed caller
+        run: python3 -B scripts/performance/phase3/tier-diagnostic/smoke.py "$RUNNER_TEMP/tier-smoke" "$RUNNER_TEMP/named-probe/TierMethods.dll"
       - name: Replay the 48 preregistered cold triplets
         shell: pwsh
         run: |
@@ -71,7 +78,38 @@ jobs:
             ${{ runner.temp }}/tier-smoke/*.perf.data
             ${{ runner.temp }}/tier-smoke/*.perf.log
             ${{ runner.temp }}/tier-smoke/*.perf-script.txt
+            ${{ runner.temp }}/tier-smoke/*.nettrace
+            ${{ runner.temp }}/tier-smoke/*.perf.map
             ${{ runner.temp }}/phase3-gateway
             !${{ runner.temp }}/phase3-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error
+      - name: Collect the four exact default-mode method histories on fresh infrastructure
+        id: named
+        shell: pwsh
+        run: |
+          $env:PR1778_SETTLE_INPUTS=Join-Path $env:RUNNER_TEMP 'retained'
+          $env:PR1778_SETTLE_TIERED_JIT='0'
+          $env:PR1778_TRACE_GATEWAY_THREADS='0'
+          $env:PR1778_NAMED_PROBE=Join-Path $env:RUNNER_TEMP 'named-probe/TierMethods.dll'
+          $base='96ffd94da1286becc60404858c948824235bea93'
+          & ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile pressure -Architecture X64 -BaselineRevision $base -CandidateRevision $base -Runs 4 -SameRevisionControl -InterleavedControl -CalibrateControl -CrossPressureArmOrders -TracePressureTierMethods -OutputDirectory (Join-Path $env:RUNNER_TEMP 'named-gateway')
+      - name: Associate named compilations with true compiler CPU and managed callers
+        run: python3 -B scripts/performance/phase3/tier-diagnostic/named.py score "$RUNNER_TEMP" "$RUNNER_TEMP/tier-methods.json"
+      - name: Preserve the independent named trace even when association is incomplete
+        if: ${{ !cancelled() && (steps.named.outcome == 'success' || steps.named.outcome == 'failure') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: pressure-X64-tier-named
+          path: |
+            ${{ runner.temp }}/tier-sources.json
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/retained/source-bindings.json
+            ${{ runner.temp }}/retained/pressure-catalog.json
+            ${{ runner.temp }}/retained/frozen.json
+            ${{ runner.temp }}/retained/summary.json
+            ${{ runner.temp }}/tier-methods.json
+            ${{ runner.temp }}/named-gateway
+            !${{ runner.temp }}/named-gateway/work/**
           retention-days: 14
           if-no-files-found: error

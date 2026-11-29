@@ -22,12 +22,12 @@ def main():
     mode=sys.argv[6];provider=int(sys.argv[7])
     assert pid>1 and provider>1 and assembly.name=="ConduitLLM.Gateway.dll" and fixture.isdisjoint(gateway)
     assert os.sched_getaffinity(0)==fixture and os.sched_getaffinity(provider)==fixture
-    assert mode in ("default","single")
+    assert mode in ("default","single","named")
     def overrides(who):
         entries=(Path("/proc")/str(who)/"environ").read_bytes().split(b"\0")
         env=dict(x.split(b"=",1) for x in entries if b"=" in x)
         return {k.decode():v.decode() for k,v in env.items() if k.lower().startswith((b"dotnet_tiered",b"complus_tiered",b"dotnet_tc_",b"complus_tc_",b"dotnet_perfmap",b"complus_perfmap",b"dotnet_readytorun",b"complus_readytorun"))}
-    expected={"DOTNET_TieredCompilation":"0"} if mode=="single" else {}
+    expected={"DOTNET_TieredCompilation":"0"} if mode=="single" else {"DOTNET_PerfMapEnabled":"3"} if mode=="named" else {}
     assert overrides(pid)==expected and not overrides(provider) and not overrides(os.getpid())
     assert not any("Tiered" in key for key in json.loads(assembly.with_suffix(".runtimeconfig.json").read_bytes())["runtimeOptions"]["configProperties"])
 

@@ -19,3 +19,9 @@ An off-Gateway sampler reads kernel scheduler CPU for the specific Gateway and i
 * If the original default-mode disagreement disappears on this runner, report the replication failure. If the disagreement remains without corresponding compiler CPU, compare the dominant noncompiler worker/kernel stack, pacing and per-history client counters using the preserved raw evidence. A code correction requires a clean ordinary candidate-versus-both-controls comparison.
 
 The existing native candidate jobs run independently. A green tier-off result grants no release acceptance and leaves all frozen budgets in force.
+
+## Separate named method phase
+
+After the complete primary artifact is uploaded, four default-mode triplets replay native visits 7, 14, 40 and 53 on fresh infrastructure on the same runner. This phase adds CLR JIT and loader event capture after Gateway readiness. Rundown and map snapshots resolve module names and managed frames. Each signed sample requires the same OS thread, a completed CLR compile span enclosing its monotonic timestamp, and a real native compiler frame in the sampled stack. The innermost nested span identifies the method being compiled. Independently recovered managed frames identify observed callers. Elapsed method span time, IL volume, positively attributed CPU, compiler CPU without a matched method and process CPU are reported separately. Short methods can compile between samples.
+
+Before starting the primary 48, a known default-mode managed caller explicitly compiles methods from Smoke.dll. The monitor must identify actual compiler samples in those named spans and resolve the known caller from its raw managed stack. The four named triplets have their own artifact, independent signed comparisons and financial receipts.

@@ -1,70 +1,79 @@
-"""Prove native compiler image identification on this hosted kernel before starting the suite."""
+"""Prove named JIT attribution and the independently observed managed caller on the actual host."""
 import json
 import os
+from pathlib import Path
 import runpy
 import subprocess
 import sys
 import time
-from pathlib import Path
 
-work = Path(sys.argv[1]).resolve()
-recorder = Path(__file__).with_name("profile.py").resolve()
+work, probe=map(lambda p:Path(p).resolve(),sys.argv[1:3])
+folder=Path(__file__).resolve().parent
 work.mkdir()
 (work/"global.json").write_text('{"sdk":{"version":"11.0.100","rollForward":"disable"}}')
 (work/"Smoke.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>')
-(work/"Program.cs").write_text("""
-using System.Diagnostics;
-using System.Reflection.Emit;
+body="""using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 File.WriteAllText("initialized", "");
 var timer = Stopwatch.StartNew();
-while (!File.Exists("begin") && timer.Elapsed.TotalSeconds < 60) Thread.Sleep(10);
+while (!File.Exists("begin") && timer.Elapsed.TotalSeconds < 75) Thread.Sleep(10);
 if (!File.Exists("begin")) throw new TimeoutException();
-var work = Stopwatch.StartNew();
-long value = 0;
-do {
-    var method = new DynamicMethod("CompilerSmoke", typeof(int), new[] { typeof(int) });
-    var body = method.GetILGenerator();
-    body.Emit(OpCodes.Ldarg_0);
-    for (int step = 0; step < 160; step++) {
-        body.Emit(OpCodes.Ldc_I4, step);
-        body.Emit(OpCodes.Add);
-    }
-    body.Emit(OpCodes.Ret);
-    var compiled = (Func<int,int>)method.CreateDelegate(typeof(Func<int,int>));
-    value += compiled(1);
-} while (work.Elapsed.TotalSeconds < 3);
-File.WriteAllText("computed", value.ToString());
-while (!File.Exists("finish") && timer.Elapsed.TotalSeconds < 150) Thread.Sleep(10);
+JitSmoke.ForceNamedCompilerWork();
+File.WriteAllText("computed", "");
+while (!File.Exists("finish") && timer.Elapsed.TotalSeconds < 200) Thread.Sleep(10);
 if (!File.Exists("finish")) throw new TimeoutException();
-""")
+static class JitSmoke {
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+    public static void ForceNamedCompilerWork() {
+        var methods = typeof(SmokeTargets).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+        foreach (var method in methods) RuntimeHelpers.PrepareMethod(method.MethodHandle);
+        GC.KeepAlive(methods);
+    }
+}
+static class SmokeTargets {
+"""
+def method(i):
+    # Register many distinct static methods in Smoke.dll, called by one deliberately identifiable method.
+    return f"public static int CompileTarget{i}(int x) {{ for(int j=0;j<16;j++) x=unchecked((x + j + {i}) * 31 + (x >>> 7)); return x; }}"
+(work/"Program.cs").write_text(body+"\n".join(method(i) for i in range(5000))+"\n}\n")
 subprocess.run(["dotnet","build","Smoke.csproj","-c","Release","--nologo"],cwd=work,check=True)
-prefix = str(work/"smoke")
-env = dict(os.environ,DOTNET_TieredCompilation="0")
-target = subprocess.Popen(["dotnet",str(work/"bin/Release/net11.0/Smoke.dll")],cwd=work,env=env)
-proc = None
-def wait_file(path,process,limit):
-    deadline = time.monotonic()+limit
-    while not path.is_file():
-        if process.poll() is not None or time.monotonic() >= deadline:
-            raise RuntimeError(f"Failed waiting for {path.name}; process exit {process.poll()}")
-        time.sleep(.05)
+assembly=work/"bin/Release/net11.0/Smoke.dll"
+target=subprocess.Popen(["dotnet",str(assembly)],cwd=work,env=dict(os.environ,DOTNET_PerfMapEnabled="3"))
+methods=proc=None
+stem=work/"known"
+m=str(stem)+"-tier-methods"
+p=str(stem)+"-tier-oncpu"
+def wait(path, ctl, seconds):
+    deadline=time.monotonic()+seconds
+    while not Path(path).is_file():
+        if ctl.poll() is not None or time.monotonic()>deadline:raise RuntimeError(f"Timed out waiting for {path}; exit={ctl.poll()}")
+        time.sleep(.025)
 try:
-    wait_file(work/"initialized",target,15)
-    proc = subprocess.Popen([sys.executable,str(recorder),"record",str(target.pid),prefix,"--sudo-perf","--expected-assembly","Smoke.dll"],cwd=work)
-    wait_file(Path(prefix+".ready"),proc,45)
+    wait(work/"initialized",target,25)
+    proc=subprocess.Popen([sys.executable,str(folder/"profile.py"),"record",str(target.pid),p,"--sudo-perf","--expected-assembly","Smoke.dll"],cwd=work)
+    methods=subprocess.Popen(["dotnet",probe,"capture",str(target.pid),m+".nettrace",m+".ready",m+".stop",m+"-clock.json"],cwd=work)
+    wait(p+".ready",proc,50);wait(m+".ready",methods,50)
     (work/"begin").touch()
-    wait_file(work/"computed",target,10)
-    Path(prefix+".stop").touch()
-    assert proc.wait(90)==0
-    parse = runpy.run_path(str(recorder))["samples"]
-    rows = list(parse(Path(prefix+".perf-script.txt").read_text()))
-    named = sum(any(Path(f["dso"]).name == "libclrjit.so" for f in sample["frames"]) for sample in rows)
-    assert named >= 10, f"Only {named} samples have a frame mapped to the known active native compiler"
+    wait(work/"computed",target,50)
+    Path(p+".stop").touch();Path(m+".stop").touch()
+    assert proc.wait(90)==methods.wait(90)==0
+    analysis=runpy.run_path(str(folder/"named.py"))
+    analysis["save_map"](target.pid,assembly,Path(m+".perf.map"))
+    subprocess.run(["dotnet",probe,"decode",m+".nettrace",m+"-clock.json",m+".json"],check=True)
+    rows, decoded=analysis["joined"](stem)
+    known=[r for r in rows if r[2] and r[3] and "Smoke.dll | SmokeTargets.CompileTarget" in r[3]]
+    callers=[r for r in known if any("ForceNamedCompilerWork" in name for name in r[4])]
+    receipt={"pid":target.pid,"knownCompiledMethodSamples":len(known),"knownManagedCallerSamples":len(callers),
+             "allSamples":len(rows),"clockMaxErrorMs":decoded["maxClockErrorMs"],
+             "namedMethodExamples":[r[3] for r in known[:5]],"observedCallerExamples":[r[4] for r in callers[:5]]}
+    (work/"smoke-verified.json").write_text(json.dumps(receipt,indent=2)+"\n")
+    assert len(known)>=10 and len(callers)>=3, receipt
     (work/"finish").touch()
-    assert target.wait(10)==0
-    (work/"smoke-verified.json").write_text(json.dumps({"targetPid":target.pid,"samplesWithNativeCompilerFrame":named,"allSamples":len(rows)})+"\n")
+    assert target.wait(15)==0
 finally:
-    for owned in (proc,target):
-        if owned is not None and owned.poll() is None:
-            owned.terminate()
-            owned.wait(10)
+    for child in (methods,proc,target):
+        if child is not None and child.poll() is None:
+            child.terminate()
+            try:child.wait(10)
+            except subprocess.TimeoutExpired:child.kill();child.wait(10)

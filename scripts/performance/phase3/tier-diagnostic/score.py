@@ -78,13 +78,14 @@ def observation(start, end, bound, clip):
             "boundaryBracketMs": max(lo["bracketMs"], hi["bracketMs"])}
 
 
-def collect(download):
-    stage = download / "phase3-gateway"
+def collect(download, named=False):
+    stage = download / ("named-gateway" if named else "phase3-gateway")
     out = stage / "measure"
     config = read(stage / "configuration.json")
     state = read(stage / "qualification-state.json")
     source = read(download / "tier-sources.json")
-    assert config["crossPressureTierPolicy"] and config["runs"] == 48 and config["architecture"] == "X64"
+    n=4 if named else 48
+    assert config["tracePressureTierMethods" if named else "crossPressureTierPolicy"] and config["runs"]==n and config["architecture"]=="X64"
     assert state["qualificationCheckout"] == source["checkout"] and state["sameRevisionControl"]
     assert state["baselineRevision"] == state["candidateRevision"] == SOURCE
     assert len(state["financial"]) == 3 and all(x["financialInvariantsPassed"] and x["fullyReconciled"] and
@@ -95,13 +96,14 @@ def collect(download):
     assert read(stage / "pressure-catalog.json")["cases"] == read(download / "retained/pressure-catalog.json")["cases"]
     assert read(stage / "phase3-method.json")["driverSha256"] == source["sources"]["scripts/performance/phase3/run-paired-gateway.ps1"]
     assert sha256((out / "run-matched.source.ps1").read_bytes()).hexdigest() == source["sources"]["scripts/qualification/run-matched.ps1"]
-    assert sha256((HERE / "schedule.json").read_bytes().replace(b"\r\n", b"\n")).hexdigest() == source["sources"]["scripts/performance/phase3/tier-diagnostic/schedule.json"]
+    schedule="named-schedule.json" if named else "schedule.json"
+    assert sha256((HERE/schedule).read_bytes().replace(b"\r\n", b"\n")).hexdigest()==source["sources"]["scripts/performance/phase3/tier-diagnostic/"+schedule]
     summary = read(stage / "summary.json")
     manifest = read(out / "manifest.json")
-    assert summary["collectionValidated"] and summary["allWorkloadsPassed"] and len(manifest) == len(summary["runs"]) == 576
+    assert summary["collectionValidated"] and summary["allWorkloadsPassed"] and len(manifest) == len(summary["runs"]) == n*12
     rows = {r["caseId"]: r for r in summary["runs"]}
     signatures = {(r["case"], r["logicalCaseId"]): r["configurationSignature"] for r in read(download / "retained/summary.json")["runs"]}
-    plan = read(HERE / "schedule.json")
+    plan = read(HERE / schedule)
     costs, startup, trace_quality = {}, {}, {}
     for visit in plan:
         subset = [m for m in manifest if m["run"] == visit["run"]]
@@ -114,7 +116,7 @@ def collect(download):
             with gzip.open(str(prefix) + "-tier-threads.json.gz", "rt") as f:
                 trace = json.load(f)
             assert trace["pid"] == pid and trace["gatewayMode"] == visit["mode"] and trace["providerPid"] == group[0]["providerProcessId"]
-            expected_env = {"DOTNET_TieredCompilation":"0"} if visit["mode"] == "single" else {}
+            expected_env = {"DOTNET_TieredCompilation":"0"} if visit["mode"] == "single" else {"DOTNET_PerfMapEnabled":"3"} if named else {}
             assert trace["gatewayOverrides"] == expected_env
             masks = read(Path(str(prefix) + "-cpu-affinity.json"))
             assert set(trace["monitorCpus"]) == set(map(int, masks["provider"].split(",")))
@@ -144,7 +146,7 @@ def collect(download):
             startup[prefix.name] = {"mode":visit["mode"], "history":visit["history"], "direction":visit["direction"], "arm":arm,
                                     "readyMs":group[0]["readyMilliseconds"], "cpuAtReadinessMs":identity["totalCpuMilliseconds"],
                                     "cpuFromProcessStartThroughLastRetainedMs":previous["totalCpuMilliseconds"]}
-    assert len(costs) == 576 and len(startup) == len(trace_quality) == 144
+    assert len(costs) == n*12 and len(startup) == len(trace_quality) == n*3
     return config, costs, startup, trace_quality
 
 

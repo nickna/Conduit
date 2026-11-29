@@ -1,0 +1,78 @@
+[
+  {
+    "run": 1,
+    "history": 4,
+    "nativeRun": 7,
+    "rotation": 0,
+    "mode": "named",
+    "direction": "original",
+    "arms": [
+      "legacy",
+      "fixed",
+      "candidate"
+    ],
+    "cases": [
+      "pressure-enhanced-paced",
+      "pressure-standard-fast",
+      "pressure-standard-paced",
+      "pressure-enhanced-fast"
+    ]
+  },
+  {
+    "run": 2,
+    "history": 7,
+    "nativeRun": 14,
+    "rotation": 0,
+    "mode": "named",
+    "direction": "reversed",
+    "arms": [
+      "candidate",
+      "legacy",
+      "fixed"
+    ],
+    "cases": [
+      "pressure-enhanced-fast",
+      "pressure-enhanced-paced",
+      "pressure-standard-fast",
+      "pressure-standard-paced"
+    ]
+  },
+  {
+    "run": 3,
+    "history": 5,
+    "nativeRun": 40,
+    "rotation": 1,
+    "mode": "named",
+    "direction": "reversed",
+    "arms": [
+      "candidate",
+      "legacy",
+      "fixed"
+    ],
+    "cases": [
+      "pressure-standard-fast",
+      "pressure-standard-paced",
+      "pressure-enhanced-fast",
+      "pressure-enhanced-paced"
+    ]
+  },
+  {
+    "run": 4,
+    "history": 3,
+    "nativeRun": 53,
+    "rotation": 2,
+    "mode": "named",
+    "direction": "original",
+    "arms": [
+      "fixed",
+      "legacy",
+      "candidate"
+    ],
+    "cases": [
+      "pressure-enhanced-fast",
+      "pressure-enhanced-paced",
+      "pressure-standard-fast",
+      "pressure-standard-paced"
+    ]
+  }
+]

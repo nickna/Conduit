@@ -32,4 +32,14 @@ for r in plan:
 result=s["primary"](fake,"case",s["CPU"])
 assert result["all"]["lowerWithSingleTier"]==12 and result["heldOut"]["lowerWithSingleTier"]==8
 assert isclose(result["all"]["medianReductionLogRange"],log(1.2))
+named=json.loads((HERE/"named-schedule.json").read_bytes())
+assert [r["nativeRun"] for r in named]==[7,14,40,53] and all(r["mode"]=="named" for r in named)
+for r in named:
+    original=next(v for v in plan if v["nativeRun"]==r["nativeRun"] and v["mode"]=="default")
+    assert all(original[k]==r[k] for k in ("history","rotation","direction","arms","cases"))
+span=runpy.run_path(str(HERE/"named.py"))["ThreadIntervals"]
+outer={"begin":10,"end":40};inner={"begin":20,"end":30}
+found=span([inner,outer])
+assert found.current(9) is None and found.current(10)==outer and found.current(20)==inner and found.current(30)==outer and found.current(40) is None
+assert span([outer,{"begin":35,"end":60}]).current(36) is None
 print("Verified balanced policy crossover, all four original central native visits, held-out histories and signed dispersion.")

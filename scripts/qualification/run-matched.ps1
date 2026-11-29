@@ -8,13 +8,17 @@ $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath | ConvertFrom-Js
 $diagnostic=$configuration.diagnostic -eq $true -and $configuration.profile -ceq 'pressure8'
 if($configuration.diagnostic -and !$diagnostic){throw 'Diagnostic exception is restricted to pressure8'}
 $extendedIsolated = $configuration.profile -ceq 'sse-isol' -and $configuration.cpuPlacement -and $configuration.runs -eq 12
-$tierExperiment = $configuration.crossPressureTierPolicy -eq $true
+$methodExperiment = $configuration.tracePressureTierMethods -eq $true
+$tierExperiment = $configuration.crossPressureTierPolicy -eq $true -or $methodExperiment
 if ($tierExperiment) {
- if ($configuration.runs -ne 48 -or $configuration.architecture -cne 'X64' -or $configuration.profile -cne 'pressure64' -or !$configuration.sameRevisionControl -or !$configuration.crossPressureArmOrders -or !$configuration.cpuPlacement) { throw 'Unexpected tier diagnostic scope' }
+ $requiredRuns=if($methodExperiment){4}else{48}
+ if ($configuration.runs -ne $requiredRuns -or $configuration.architecture -cne 'X64' -or $configuration.profile -cne 'pressure64' -or !$configuration.sameRevisionControl -or !$configuration.crossPressureArmOrders -or !$configuration.cpuPlacement) { throw 'Unexpected tier diagnostic scope' }
  if (@(Get-ChildItem Env: | Where-Object Name -Match '^(DOTNET|COMPlus)_(Tiered|TC_|PerfMap|ReadyToRun)').Count) { throw 'External compilation override would invalidate the mode comparison' }
  $tierDir=Join-Path $configuration.workingDirectory 'scripts/performance/phase3/tier-diagnostic'
- $tierPlan=@(Get-Content -Raw -LiteralPath (Join-Path $tierDir 'schedule.json') | ConvertFrom-Json)
- if ($tierPlan.Count -ne 48) { throw 'Incomplete frozen crossover plan' }
+ $planName=if($methodExperiment){'named-schedule.json'}else{'schedule.json'}
+ $tierPlan=@(Get-Content -Raw -LiteralPath (Join-Path $tierDir $planName) | ConvertFrom-Json)
+ if ($tierPlan.Count -ne $requiredRuns) { throw 'Incomplete frozen diagnostic plan' }
+ if ($methodExperiment -and (!(Test-Path -LiteralPath $env:PR1778_NAMED_PROBE -PathType Leaf) -or $configuration.crossPressureTierPolicy)) { throw 'Missing registered CLR method capture probe' }
 }
 $crossPressure = $configuration.crossPressureArmOrders -eq $true -and ($configuration.runs -in @(24,72) -or $tierExperiment)
 $extendedPressure = $configuration.profile -ceq 'pressure64' -and
@@ -176,7 +180,7 @@ try{
   $historyRun = if ($crossPressure) { 1 + [int][Math]::Floor((($run - 1) % 24) / 2) } else { $run }
   $tierVisit=if($tierExperiment){$tierPlan[$run-1]}
   if ($tierExperiment) {
-   if ($tierVisit.run -ne $run -or $tierVisit.mode -notin 'default','single' -or $tierVisit.direction -notin 'original','reversed') { throw 'Unexpected frozen visit' }
+   if ($tierVisit.run -ne $run -or (($methodExperiment -and $tierVisit.mode -cne 'named') -or (!$methodExperiment -and $tierVisit.mode -notin 'default','single')) -or $tierVisit.direction -notin 'original','reversed') { throw 'Unexpected frozen visit' }
    $historyRun=$tierVisit.history
   }
   $cycle = if ($tierExperiment) { $tierVisit.rotation } elseif ($crossPressure -and $configuration.runs -eq 72) { [int][Math]::Floor(($run - 1) / 24) } else { 0 }
@@ -213,6 +217,7 @@ try{
    if ($cpuPlacement) {
     $gatewayLaunch=@('--cpu-list', $cpuPlacement.gateway)
     if ($tierExperiment -and $tierVisit.mode -ceq 'single') { $gatewayLaunch+=@('/usr/bin/env','DOTNET_TieredCompilation=0') }
+    if ($methodExperiment) { $gatewayLaunch+=@('/usr/bin/env','DOTNET_PerfMapEnabled=3') }
     $hostOwned = Start-Owned "$prefix-gateway" $taskset ($gatewayLaunch + @($cohort.dotnet, $cohort.gateway)) $true
    } else {
     $hostOwned=Start-Owned "$prefix-gateway" $cohort.dotnet @($cohort.gateway) $true
@@ -242,9 +247,13 @@ try{
     $perfStem="$out/$prefix-tier-oncpu"
     $threadSampler=Start-Owned "$prefix-threads" 'python3' @((Join-Path $tierDir 'thread-sampler.py'),[string]$hostOwned.Process.Id,$threadStem,$cohort.gateway,$cpuPlacement.fixture,$cpuPlacement.gateway,$tierVisit.mode,[string]$provider.Process.Id)
     $perfSampler=Start-Owned "$prefix-perf" 'python3' @((Join-Path $tierDir 'profile.py'),'record',[string]$hostOwned.Process.Id,$perfStem,'--sudo-perf','--timeout','300')
+    if ($methodExperiment) {
+     $methodsStem="$out/$prefix-tier-methods"
+     $methodProbe=Start-Owned "$prefix-method-events" $configuration.clientDotnet @($env:PR1778_NAMED_PROBE,'capture',[string]$hostOwned.Process.Id,"$methodsStem.nettrace","$methodsStem.ready","$methodsStem.stop","$methodsStem-clock.json")
+    }
     $waitForProbes=[Diagnostics.Stopwatch]::StartNew()
-    while (!(Test-Path -LiteralPath "$threadStem.ready") -or !(Test-Path -LiteralPath "$perfStem.ready")) {
-     if($threadSampler.Process.HasExited -or $perfSampler.Process.HasExited -or $waitForProbes.Elapsed.TotalSeconds -gt 45){throw 'Bound Gateway CPU probes failed before measurement'}
+    while (!(Test-Path -LiteralPath "$threadStem.ready") -or !(Test-Path -LiteralPath "$perfStem.ready") -or ($methodExperiment -and !(Test-Path -LiteralPath "$methodsStem.ready"))) {
+     if($threadSampler.Process.HasExited -or $perfSampler.Process.HasExited -or ($methodExperiment -and $methodProbe.Process.HasExited) -or $waitForProbes.Elapsed.TotalSeconds -gt 45){throw 'Bound Gateway CPU probes failed before measurement'}
      Start-Sleep -Milliseconds 25
     }
    }
@@ -320,8 +329,15 @@ try{
    if ($tierExperiment) {
     [IO.File]::WriteAllText("$threadStem.stop",'stop')
     [IO.File]::WriteAllText("$perfStem.stop",'stop')
+    if ($methodExperiment) { [IO.File]::WriteAllText("$methodsStem.stop",'stop') }
     Finish-Owned $threadSampler 45
     Finish-Owned $perfSampler 120
+    if ($methodExperiment) {
+     Finish-Owned $methodProbe 120
+     & python3 (Join-Path $tierDir 'named.py') map $hostOwned.Process.Id $cohort.gateway "$methodsStem.perf.map"
+     if($LASTEXITCODE -ne 0){throw 'Could not preserve the owned Gateway managed map'}
+     Invoke-Owned "$prefix-method-decode" $configuration.clientDotnet @($env:PR1778_NAMED_PROBE,'decode',"$methodsStem.nettrace","$methodsStem-clock.json","$methodsStem.json") 180
+    }
    }
    # RequestLog batching and durable fallback SpendUpdateRequested events can
    # outlive response EOF. Drain known persisted spend while the consumer is
