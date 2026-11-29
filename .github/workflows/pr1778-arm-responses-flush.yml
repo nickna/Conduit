@@ -1,0 +1,158 @@
+name: PR 1778 native ARM Responses request-log flush timing
+on:
+  push:
+    branches: [codex/pr1778-arm-responses-flush]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trace:
+    name: Ordinary and measured EF flushes on one ARM64 runner
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      BASE: 96ffd94da1286becc60404858c948824235bea93
+      PR: 10d9190d52d764a547841c696e4daa8edaca4b61
+      RANKED_CHECKOUT: 7f7b6be876c5fd314ba97462fe019dea4708de41
+      PR1778_MIXED_REVERSED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Retain the scratch driver and restore the original source checkout for tool compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          git worktree add --detach "$RUNNER_TEMP/arm-driver" "$GITHUB_SHA"
+          git checkout --detach "$RANKED_CHECKOUT"
+          test "$(git rev-parse HEAD)" = "$RANKED_CHECKOUT"
+          git diff --exit-code "$GITHUB_SHA" "$RANKED_CHECKOUT" -- scripts/qualification/Workload scripts/qualification/ProviderV2 scripts/qualification/Drain scripts/qualification/ObserverV2
+          echo "PR1778_MIXED_FIRST=$RUNNER_TEMP/pinned" >> "$GITHUB_ENV"
+      - name: Republish the four original fixed tools and bind all 576 files before collection
+        env: {GH_TOKEN: '${{ github.token }}'}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for artifact in 15286379393 15312291714; do
+            gh api "repos/nickna/Conduit/actions/artifacts/$artifact" > "$RUNNER_TEMP/id-$artifact.json"
+            jq -e --argjson id "$artifact" '.id==$id and .expired==false' "$RUNNER_TEMP/id-$artifact.json"
+            gh api "repos/nickna/Conduit/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/$artifact.zip"
+          done
+          jq -e '.workflow_run.id==46190384780 and .name=="phase3-Arm64-main"' "$RUNNER_TEMP/id-15286379393.json"
+          jq -e '.workflow_run.id==46253501456 and .workflow_run.head_sha=="7f7b6be876c5fd314ba97462fe019dea4708de41" and .name=="native-arm64-stream-oncpu"' "$RUNNER_TEMP/id-15312291714.json"
+          mkdir -p "$RUNNER_TEMP/build-ten"
+          echo '{"sdk":{"version":"10.0.404","rollForward":"disable","allowPrerelease":false}}' > "$RUNNER_TEMP/build-ten/global.json"
+          cd "$RUNNER_TEMP/build-ten"
+          test "$(dotnet --version)" = 10.0.404
+          for spec in Workload/Workload.csproj:client ProviderV2/Conduit.ProviderV2.csproj:provider ObserverV2/Conduit.ServerObserver.csproj:observer Drain/DrainProbe.csproj:drain; do
+            dotnet publish "$GITHUB_WORKSPACE/scripts/qualification/${spec%:*}" -c Release -o "$RUNNER_TEMP/rebuilt/${spec#*:}" -m:1 -nr:false -p:UseSharedCompilation=false
+          done
+          cd "$RUNNER_TEMP/arm-driver"
+          probe=scripts/performance/phase3/responses-probe
+          python3 -B "$probe/arm_inputs.py" restore "$RUNNER_TEMP/15286379393.zip" "$RUNNER_TEMP/15312291714.zip" "$RUNNER_TEMP/rebuilt" "$PR1778_MIXED_FIRST"
+          mkdir -p "$RUNNER_TEMP/ordinary" "$RUNNER_TEMP/capture"
+          for block in ordinary capture; do
+            cp "$PR1778_MIXED_FIRST/compatibility.json" "$RUNNER_TEMP/id-15286379393.json" "$RUNNER_TEMP/id-15312291714.json" "$RUNNER_TEMP/$block/"
+          done
+      - name: Build and preflight the two stage-specific native observers
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arm-driver"
+          probe="$PWD/scripts/performance/phase3/responses-probe"
+          mkdir -p "$RUNNER_TEMP/probe-responses" "$RUNNER_TEMP/probe-flush" "$RUNNER_TEMP/probe-scope"
+          for target in probe-responses probe-flush probe-scope; do cp global.json "$RUNNER_TEMP/$target/"; done
+          cp "$probe"/{ResponsesTiming.csproj,ResponsesHook.cs} "$RUNNER_TEMP/probe-responses/"
+          cp "$probe"/{RequestLogFlush.csproj,FlushHook.cs} "$RUNNER_TEMP/probe-flush/"
+          cp "$probe"/{FlushHook.cs,ScopeSmoke.csproj,ScopeSmoke.cs} "$RUNNER_TEMP/probe-scope/"
+          (cd "$RUNNER_TEMP/probe-responses" && dotnet build ResponsesTiming.csproj -c Release --nologo -p:NuGetAudit=false)
+          (cd "$RUNNER_TEMP/probe-flush" && dotnet build RequestLogFlush.csproj -c Release --nologo -p:NuGetAudit=false)
+          (cd "$RUNNER_TEMP/probe-scope" && dotnet run --project ScopeSmoke.csproj -c Release -p:NuGetAudit=false)
+          echo "PR1778_RESPONSES_HOOK=$RUNNER_TEMP/probe-responses/bin/Release/net11.0/ResponsesTiming.dll" >> "$GITHUB_ENV"
+          echo "PR1778_FLUSH_HOOK=$RUNNER_TEMP/probe-flush/bin/Release/net11.0/RequestLogFlush.dll" >> "$GITHUB_ENV"
+          sha256sum "$probe"/{ResponsesHook.cs,FlushHook.cs} "$RUNNER_TEMP/probe-responses/bin/Release/net11.0/ResponsesTiming.dll" "$RUNNER_TEMP/probe-flush/bin/Release/net11.0/RequestLogFlush.dll" > "$RUNNER_TEMP/capture/observer-sha256.txt"
+          python3 -m py_compile "$probe/"*.py
+      - name: Verify native CPU masks and frozen harness for both blocks
+        shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP/arm-driver"
+          . ./scripts/qualification/gateway-cpu-placement.ps1
+          $mask=Get-GatewayCpuPlacement
+          if ($mask.gateway -cne '0,1' -or $mask.fixture -cne '2,3' -or ($mask.siblingGroups -join '-') -cne '0-1-2-3') {throw 'Expected four physical ARM64 cores'}
+          foreach ($block in 'ordinary','capture') {./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/$block/phase3-input-integrity.json"}
+      - name: Collect the uninstrumented native reversed reference
+        id: ordinary
+        shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP/arm-driver"
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Architecture Arm64 -Profile main -Runs 6 -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage -BaselineRevision $env:BASE -CandidateRevision $env:PR -OutputDirectory "$env:RUNNER_TEMP/ordinary/phase3-gateway"
+      - name: Verify ordinary order, publications and absence of both new hooks
+        id: verified
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arm-driver"
+          evidence="$RUNNER_TEMP/ordinary/phase3-gateway"
+          python3 -B scripts/performance/phase3/responses-probe/arm_inputs.py check "$PR1778_MIXED_FIRST" "$evidence"
+          test "$(find "$evidence" \( -name '*-gateway-responses.tsv' -o -name '*-gateway-requestlog-flush.tsv' \) | wc -l)" -eq 0
+      - name: Score ordinary original working budgets
+        id: oscore
+        shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP/arm-driver"
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main -InterleavedControl -CalibrateControl -EvidenceDirectory "$env:RUNNER_TEMP/ordinary/phase3-gateway"
+      - name: Retain the ordinary block before starting instrumentation
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: arm-responses-flush-ordinary
+          path: |
+            ${{ runner.temp }}/ordinary/
+            !${{ runner.temp }}/ordinary/phase3-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error
+      - name: Collect the exact same reverse history with measured Responses flushes
+        if: ${{ !cancelled() && steps.verified.outcome == 'success' }}
+        id: capture
+        env: {PR1778_ARM_FLUSH: '1'}
+        shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP/arm-driver"
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Architecture Arm64 -Profile main -Runs 6 -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage -BaselineRevision $env:BASE -CandidateRevision $env:PR -OutputDirectory "$env:RUNNER_TEMP/capture/phase3-gateway"
+      - name: Match measured request-owned writes, paid client ranks and same-host ordinary ranks
+        if: ${{ !cancelled() && steps.capture.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arm-driver"; probe=scripts/performance/phase3/responses-probe
+          evidence="$RUNNER_TEMP/capture/phase3-gateway"; receipt="$RUNNER_TEMP/capture/responses-timings.json.gz"
+          python3 -B "$probe/arm_inputs.py" check "$PR1778_MIXED_FIRST" "$evidence"
+          test "$(find "$evidence/measure" \( -name '*-gateway-responses.tsv' -o -name '*-gateway-requestlog-flush.tsv' \) | wc -l)" -eq 0
+          for suffix in responses requestlog-flush; do test "$(find "$evidence/core-measure" -name "*-gateway-$suffix.tsv" | wc -l)" -eq 18; done
+          python3 -B "$probe/responses_timing.py" "$evidence" "$receipt"
+          python3 -B "$probe/arm_flush.py" "$receipt" "$evidence" "$RUNNER_TEMP/capture/request-owned-flushes.json.gz"
+          python3 -B "$probe/ordinary_rank_fixture.py" "$RUNNER_TEMP/ordinary/phase3-gateway" "$RUNNER_TEMP/ordinary-rank-lookup.zip"
+          python3 -B "$probe/responses_reference.py" "$receipt" "$RUNNER_TEMP/ordinary-rank-lookup.zip" "$RUNNER_TEMP/capture/same-host-ordinary-ranked-ids.json"
+      - name: Score instrumented original working budgets
+        if: ${{ !cancelled() && steps.capture.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP/arm-driver"
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main -InterleavedControl -CalibrateControl -EvidenceDirectory "$env:RUNNER_TEMP/capture/phase3-gateway"
+      - name: Retain native EF, client, provider, observer, SQL and accounting evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: arm-responses-flush-capture
+          path: |
+            ${{ runner.temp }}/capture/
+            !${{ runner.temp }}/capture/phase3-gateway/work/**
+          retention-days: 14
+          if-no-files-found: error

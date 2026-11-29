@@ -4,9 +4,10 @@ function Start-Owned([string]$Name,[string]$Program,[string[]]$Arguments,[bool]$
  $psi.UseShellExecute=$false;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
  foreach($argument in $Arguments){[void]$psi.ArgumentList.Add($argument)}
  if($Observed){$psi.Environment['DOTNET_STARTUP_HOOKS']=$configuration.observer;$psi.Environment['CONDUIT_OBSERVER_PORT']='18084';$psi.Environment['CONDUIT_OBSERVER_TOKEN']=$observerToken;$psi.Environment['CONDUIT_OBSERVER_SAMPLE_MS']='100'}
- if ($Observed -and $configuration.profile -ceq 'core') {
-  if (!$env:PR1778_RESPONSES_HOOK -or $Name -notlike 'core-*-gateway') { throw 'Unexpected first-wave trace target' }
-  $psi.Environment['DOTNET_STARTUP_HOOKS']=$configuration.observer + [IO.Path]::PathSeparator + $env:PR1778_RESPONSES_HOOK
+ if ($Observed -and $configuration.profile -ceq 'core' -and $env:PR1778_ARM_FLUSH -ceq '1') {
+  if (!$env:PR1778_RESPONSES_HOOK -or !$env:PR1778_FLUSH_HOOK -or $Name -notlike 'core-*-gateway') { throw 'Unexpected first-wave trace target' }
+  $psi.Environment['DOTNET_STARTUP_HOOKS']=$configuration.observer + [IO.Path]::PathSeparator + $env:PR1778_RESPONSES_HOOK + [IO.Path]::PathSeparator + $env:PR1778_FLUSH_HOOK
+  $psi.Environment['CONDUIT_REQUESTLOG_FLUSH']="$out/$Name-requestlog-flush.tsv"
   $psi.Environment['CONDUIT_RESPONSES_TIMING']="$out/$Name-responses.tsv"
  }
  $stdout=[IO.File]::Create("$out/$Name.stdout.log");$stderr=[IO.File]::Create("$out/$Name.stderr.log")
