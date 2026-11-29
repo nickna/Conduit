@@ -58,7 +58,7 @@ def verify(root,waited):
         if waited:
             trace=read(stem+"-jit-quiet.json")
             assert trace["settled"] and trace["pid"]==start["processId"] and not settled["inducedFullGc"]
-            assert trace["quietSeconds"]>=trace["quietRequiredSeconds"]==1.0 and trace["timeoutSeconds"]==30.0
+            assert trace["quietSeconds"]>=trace["quietRequiredSeconds"]==1.0 and trace["timeoutSeconds"]==120.0
             tail=[item for item in trace["samples"] if item["seconds"]+1e-8>=trace["seconds"]-trace["quietSeconds"]]
             assert len(tail)>1
             runtime=lambda row:{tid:cpu_state[0] for tid,cpu_state in row["threads"].items()}

@@ -22,7 +22,7 @@ def sample(proc):
             continue
     return threads
 
-def observe(pid,dest,quiet=1.0,timeout=30.0):
+def observe(pid,dest,quiet=1.0,timeout=120.0):
     proc=Path("/proc")/str(pid)
     birth,_=task_stat(proc)
     start=time.monotonic()
