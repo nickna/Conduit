@@ -1,0 +1,88 @@
+name: PR 1778 stock AMD64 pressure control and comparison
+on:
+  push:
+    branches: [codex/pr1778-stock-full-control]
+permissions:
+  contents: read
+jobs:
+  pressure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      BASE_REV: 96ffd94da1286becc60404858c948824235bea93
+      PR_REV: 10d9190d52d764a547841c696e4daa8edaca4b61
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify frozen workload and compiler inputs
+        shell: pwsh
+        run: ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/phase3-input-integrity.json"
+      - name: Collect twelve ordinary pressure repetitions with three identical publications
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1
+          -Profile pressure -Architecture X64 -Runs 12 -SameRevisionControl -InterleavedControl -CalibrateControl
+          -BaselineRevision $env:BASE_REV -CandidateRevision $env:BASE_REV -OutputDirectory "$env:RUNNER_TEMP/phase3-gateway"
+      - name: Retain the identical-binary measurements
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: stock-x64-pressure-control
+          path: |
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/phase3-gateway
+            !${{ runner.temp }}/phase3-gateway/work/**
+          if-no-files-found: error
+          retention-days: 14
+      - name: Require all six directions to pass the existing stock budgets
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile pressure
+          -InterleavedControl -CalibrateControl -SameRevisionControl -EvidenceDirectory "$env:RUNNER_TEMP/phase3-gateway"
+      - name: Preserve evidence and reuse the same absolute build path
+        shell: pwsh
+        run: |
+          $first = Join-Path $env:RUNNER_TEMP 'phase3-gateway'
+          $old = Join-Path $env:RUNNER_TEMP 'completed-control'
+          Move-Item -LiteralPath $first -Destination $old -ErrorAction Stop
+          $work = Get-Item -LiteralPath (Join-Path $old 'work') -ErrorAction Stop
+          if ($work.FullName -cne [IO.Path]::Combine($env:RUNNER_TEMP,'completed-control','work') -or $work.LinkType) { throw 'Unexpected generated build directory' }
+          Remove-Item -LiteralPath $work.FullName -Recurse -Force -ErrorAction Stop
+      - name: Measure the actual PR against both baseline copies on this runner
+        id: candidate
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1
+          -Profile pressure -Architecture X64 -Runs 12 -InterleavedControl -CalibrateControl
+          -BaselineRevision $env:BASE_REV -CandidateRevision $env:PR_REV -OutputDirectory "$env:RUNNER_TEMP/phase3-gateway"
+      - name: Retain the actual PR measurements
+        if: always() && steps.candidate.outcome != 'skipped'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: stock-x64-pressure-candidate
+          path: |
+            ${{ runner.temp }}/phase3-input-integrity.json
+            ${{ runner.temp }}/phase3-gateway
+            !${{ runner.temp }}/phase3-gateway/work/**
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify the same reference files and all ordinary PR budgets
+        shell: pwsh
+        run: |
+          $previous = Get-Content -Raw "$env:RUNNER_TEMP/completed-control/source-bindings.json" | ConvertFrom-Json
+          $current = Get-Content -Raw "$env:RUNNER_TEMP/phase3-gateway/source-bindings.json" | ConvertFrom-Json
+          foreach ($role in 'fixed','legacy','fixed-tools') {
+            $before = @($previous | Where-Object id -CEQ $role | ForEach-Object files | ForEach-Object { "$($_.path) $($_.bytes) $($_.sha256)" })
+            $after = @($current | Where-Object id -CEQ $role | ForEach-Object files | ForEach-Object { "$($_.path) $($_.bytes) $($_.sha256)" })
+            if (!$before.Count -or $before.Count -ne $after.Count -or (Compare-Object $before $after -CaseSensitive)) { throw "Publication changed for $role" }
+          }
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile pressure -InterleavedControl -CalibrateControl -EvidenceDirectory "$env:RUNNER_TEMP/phase3-gateway"
