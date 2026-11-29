@@ -4,6 +4,9 @@ function Start-Owned([string]$Name,[string]$Program,[string[]]$Arguments,[bool]$
  $psi.UseShellExecute=$false;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
  foreach($argument in $Arguments){[void]$psi.ArgumentList.Add($argument)}
  if($Observed){$psi.Environment['DOTNET_STARTUP_HOOKS']=$configuration.observer;$psi.Environment['CONDUIT_OBSERVER_PORT']='18084';$psi.Environment['CONDUIT_OBSERVER_TOKEN']=$observerToken;$psi.Environment['CONDUIT_OBSERVER_SAMPLE_MS']='100'}
+ if ($Observed -and $configuration.profile -ceq 'phase0') {
+  $psi.Environment['DOTNET_PerfMapEnabled'] = '3'
+ }
  $stdout=[IO.File]::Create("$out/$Name.stdout.log");$stderr=[IO.File]::Create("$out/$Name.stderr.log")
  try{$p=[Diagnostics.Process]::Start($psi)}catch{$stdout.Dispose();$stderr.Dispose();throw}
  $owned=[pscustomobject]@{Process=$p;Out=$stdout;Err=$stderr;OutTask=$p.StandardOutput.BaseStream.CopyToAsync($stdout);ErrTask=$p.StandardError.BaseStream.CopyToAsync($stderr);Name=$Name;Closed=$false}

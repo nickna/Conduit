@@ -1,0 +1,107 @@
+name: PR 1778 native AMD64 mixed 1,000-chunk CPU stacks
+on:
+  push:
+    branches: [codex/pr1778-x64-1000-cpu-stacks]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mixed:
+    name: True base, identical base copy and PR in the complete reversed mixed history
+    runs-on: ubuntu-24.04
+    timeout-minutes: 235
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      BASELINE_REVISION: 96ffd94da1286becc60404858c948824235bea93
+      CANDIDATE_REVISION: 10d9190d52d764a547841c696e4daa8edaca4b61
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify frozen sources and ordinary native AMD64 placement
+        shell: pwsh
+        run: |
+          if (!$IsLinux -or [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne 'X64') { throw 'Expected native Linux AMD64' }
+          . ./scripts/qualification/gateway-cpu-placement.ps1
+          $placement = Get-GatewayCpuPlacement
+          $placement | ConvertTo-Json -Depth 3
+          $groups = @($placement.siblingGroups)
+          if ($groups.Count -ne 2 -or @($groups | Where-Object { $_ -notmatch '^\d+,\d+$' }).Count -or $placement.gateway -cne $groups[0] -or $placement.fixture -cne $groups[1] -or @(($groups -join ',').Split(',') | Sort-Object -Unique).Count -ne 4) { throw 'Expected two complete disjoint native SMT pairs, one each for Gateway and fixture' }
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/original/phase3-input-integrity.json"
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/reversed/phase3-input-integrity.json"
+      - name: Restore the exact measured publications from the official amd64 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/nickna/Conduit/actions/artifacts/15291504070 > "$RUNNER_TEMP/archive-metadata.json"
+          jq -e '.id == 15291504070 and .workflow_run.id == 46190384780 and .name == "phase3-X64-main" and .digest == "sha256:266d671aff6a9a77eda73f7a3ec701277e6eedf203a1635e2f96cffea5c2a74c" and .expired == false' "$RUNNER_TEMP/archive-metadata.json"
+          gh api repos/nickna/Conduit/actions/artifacts/15291504070/zip > "$RUNNER_TEMP/official-x64.zip"
+          python3 scripts/performance/phase3/retained-x64-mixed.py restore "$RUNNER_TEMP/official-x64.zip" "$RUNNER_TEMP/official"
+          for order in reversed original; do cp "$RUNNER_TEMP/archive-metadata.json" "$RUNNER_TEMP/$order/official-artifact.json"; done
+      - name: Verify native CPU sampling
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$CANDIDATE_REVISION" HEAD -- Services Shared Tests
+          python3 -B scripts/performance/phase3/native-oncpu/test-attach.py
+          if ! perf version; then
+            binary="$(find /usr/lib/linux-tools -type f -name perf -executable 2>/dev/null | sort -V | tail -1)" || true
+            if [[ -z "${binary:-}" ]]; then
+              sudo apt-get update -qq
+              sudo apt-get install -y --no-install-recommends "linux-tools-$(uname -r)" || sudo apt-get install -y --no-install-recommends linux-tools-generic
+              binary="$(find /usr/lib/linux-tools -type f -name perf -executable | sort -V | tail -1)"
+            fi
+            test -n "$binary"
+            "$binary" version
+            dirname "$binary" >> "$GITHUB_PATH"
+          fi
+      - name: Verify Gateway-scoped sampler with a known managed hot method
+        run: |
+          python3 scripts/performance/phase3/native-oncpu/smoke.py "$RUNNER_TEMP/oncpu-smoke" scripts/qualification/profile.py
+          cp "$RUNNER_TEMP/oncpu-smoke/smoke-verified.json" "$RUNNER_TEMP/reversed/smoke-verified.json"
+      - name: Collect frozen base, identical base copy and actual PR in reversed order
+        id: reversed
+        env:
+          PR1778_MIXED_REVERSED: '1'
+          PR1778_MIXED_FIRST: ${{ runner.temp }}/official
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture 'X64' -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage
+          -BaselineRevision $env:BASELINE_REVISION -CandidateRevision $env:CANDIDATE_REVISION
+          -OutputDirectory "$env:RUNNER_TEMP/reversed/phase3-gateway"
+      - name: Match the first history to archived ordinary inputs
+        if: ${{ !cancelled() && steps.reversed.outcome == 'success' }}
+        shell: bash
+        run: python3 scripts/performance/phase3/retained-x64-mixed.py compare "$RUNNER_TEMP/official" "$RUNNER_TEMP/reversed/phase3-gateway" reversed
+      - name: Attribute on-CPU samples in all 36 original 1,000-chunk windows
+        run: python3 scripts/performance/phase3/native-oncpu/analyze.py "$RUNNER_TEMP/reversed/phase3-gateway" "$RUNNER_TEMP/reversed/stream-oncpu.json"
+      - name: Score the first complete history with the frozen budgets
+        if: ${{ !cancelled() && steps.reversed.outcome == 'success' }}
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main -InterleavedControl -CalibrateControl
+          -EvidenceDirectory "$env:RUNNER_TEMP/reversed/phase3-gateway"
+      - name: Retain reversed measurements
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: profiled-x64-mixed-1000
+          path: |
+            ${{ runner.temp }}/reversed/
+            !${{ runner.temp }}/reversed/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

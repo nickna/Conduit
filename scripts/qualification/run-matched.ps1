@@ -239,11 +239,26 @@ try{
      $sampleScript='i=0; while [ ! -f "$1" ] && [ "$i" -lt 180 ]; do date -u +%Y-%m-%dT%H:%M:%S.%NZ; "$2" -tinm "( sport = :18080 or dport = :18080 )" || exit 92; i=$((i+1)); sleep 1; done'
      $tcpSampler=Start-Owned "$id-tcp" '/bin/sh' @('-c',$sampleScript,'pressure-tcp',$tcpStop,$ssExecutable)
     }
+    $cpuProfile = $null
+    if ($profileName -ceq 'phase0' -and $case.id -cin @('standard-1000','enhanced-1000')) {
+     $traceStem = Join-Path $out "$id-oncpu"
+     $collector = Join-Path $PSScriptRoot 'profile.py'
+     $cpuProfile = Start-Owned "$id-profiler" 'python3' @($collector,'record',[string]$hostOwned.Process.Id,$traceStem,'--sudo-perf')
+     $watch = [Diagnostics.Stopwatch]::StartNew()
+     while (!(Test-Path -LiteralPath "$traceStem.ready" -PathType Leaf)) {
+      if ($cpuProfile.Process.HasExited -or $watch.Elapsed.TotalSeconds -gt 45) { throw "Profiler did not attach to $id" }
+      Start-Sleep -Milliseconds 50
+     }
+    }
     Save-Metrics "$out/$id-before.prometheus"
     [void](Read-Json "http://127.0.0.1:18084/begin?id=$id" "$out/$id-server-begin.json" $true)
     $client=Start-Owned $id $configuration.clientDotnet @($configuration.workload,'--run',"$out/$id.configuration.json");$clientFailure=$null
     try{Finish-Owned $client 600}catch{$clientFailure=$_}finally{
      try{[void](Read-Json "http://127.0.0.1:18084/end?id=$id" "$out/$id-server-end.json" $true)}finally{
+      if ($cpuProfile) {
+       [IO.File]::WriteAllText("$traceStem.stop",'stop')
+       Finish-Owned $cpuProfile 120
+      }
       if($tcpSampler){[IO.File]::WriteAllText($tcpStop,'stop');Finish-Owned $tcpSampler 10}
      }
     }
