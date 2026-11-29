@@ -172,7 +172,10 @@ try{
    $first = [int][Math]::Floor(($orderRun - 1) / 2)
    $direction = if ($orderRun % 2 -eq 1) { 1 } else { 2 }
    $order = @(0..2 | ForEach-Object { $cohorts[($first + $direction * $_) % 3] })
-   if ($mirrored) { [Array]::Reverse($order) }
+   if ($env:PR1778_MIXED_REVERSED -ceq '1') {
+    if ($configuration.profile -cnotin @('phase0','core') -or !$configuration.interleavedControl -or $configuration.runs -ne 6) { throw 'Unexpected reversed workload profile' }
+    [Array]::Reverse($order)
+   } elseif ($mirrored) { [Array]::Reverse($order) }
   }
   foreach($cohort in $order){
    # Cohort prefixes identify artifacts/control windows only. User/provider

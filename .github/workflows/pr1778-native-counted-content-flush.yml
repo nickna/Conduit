@@ -1,0 +1,137 @@
+name: PR 1778 metrics-aware SSE content flush across both mixed histories
+on:
+  push:
+    branches: [codex/pr1778-counted-content-flush]
+permissions:
+  contents: read
+jobs:
+  mixed:
+    name: Both mixed histories with metrics-aware SSE content flush on ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: X64, runner: ubuntu-24.04}
+          - {arch: Arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      BASELINE_REVISION: 10d9190d52d764a547841c696e4daa8edaca4b61
+      CANDIDATE_REVISION: 43f5ac9e93d4cb7907ef14c4122a1bbbf90ebb71
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Verify the single product change and native transport probe revisions
+        shell: pwsh
+        run: |
+          $file = 'Services/ConduitLLM.Gateway/Services/EnhancedSSEResponseWriter.cs'
+          $counter = 'Shared/ConduitLLM.Core/Middleware/CountingStream.cs'
+          $test = 'Tests/ConduitLLM.Tests/Gateway/Services/EnhancedSSEResponseWriterTests.Transport.cs'
+          $probe = '32eaede998d4cc96cdeb2733e3f88ded7de83ed7'
+          $parent = git rev-parse "$env:CANDIDATE_REVISION^"
+          if ($LASTEXITCODE -or $parent -cne $env:BASELINE_REVISION) { throw 'Unexpected candidate parent' }
+          $delta = @(git diff --name-only $env:BASELINE_REVISION $env:CANDIDATE_REVISION)
+          if ($delta.Count -ne 2 -or $delta[0] -cne $file -or $delta[1] -cne $counter) { throw 'Expected the SSE writer and its byte-counting stream' }
+          $parent = git rev-parse "$probe^"
+          if ($LASTEXITCODE -or $parent -cne $env:CANDIDATE_REVISION) { throw 'Unexpected probe parent' }
+          $delta = @(git diff --name-only $env:CANDIDATE_REVISION $probe)
+          if ($delta.Count -ne 1 -or $delta[0] -cne $test) { throw 'Expected only the native transport probes' }
+          $writerBlob = git rev-parse "${env:CANDIDATE_REVISION}:$file"
+          $counterBlob = git rev-parse "${env:CANDIDATE_REVISION}:$counter"
+          if ($LASTEXITCODE -or $counterBlob -cne 'bd5caf018f4145d8e8d9466bc6ef2c7372310dfa') { throw 'Unexpected byte-counting stream' }
+          $probeBlob = git rev-parse "${probe}:$test"
+          if ($LASTEXITCODE -or $writerBlob -cne 'd0ed297b24afa421854cd556ab84eedefeeebba9' -or $probeBlob -cne '0824926db0ca129c9470464588906ec2bc89319f') { throw 'Unexpected writer or probe source' }
+          $observed = [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
+          if ($observed -cne '${{ matrix.arch }}') { throw "Expected native ${{ matrix.arch }}, observed $observed" }
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/original/phase3-input-integrity.json"
+          ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$env:RUNNER_TEMP/reversed/phase3-input-integrity.json"
+      - name: Exercise the validation revision on real native .NET 11 Kestrel
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/sse-transport-probes" 32eaede998d4cc96cdeb2733e3f88ded7de83ed7
+          cd "$RUNNER_TEMP/sse-transport-probes"
+          test "$(dotnet --version)" = 11.0.100
+          dotnet test Tests/ConduitLLM.Tests/ConduitLLM.Tests.csproj -c Release -m:1 -nr:false \
+            -p:UseSharedCompilation=false -p:NuGetAudit=false \
+            --filter 'FullyQualifiedName~EnhancedSSEResponseWriterTests|FullyQualifiedName~SsePassthroughSocketTests|FullyQualifiedName~ChatStreamingMetricsTests|FullyQualifiedName~ChatFunctionAccountingTests|FullyQualifiedName~StreamingUsage|FullyQualifiedName~RequestAccountingContextTests' \
+            --logger 'trx;LogFileName=transport.trx' --results-directory "$RUNNER_TEMP/reversed/probes"
+          python3 "$GITHUB_WORKSPACE/scripts/performance/phase3/verify-transport-probes.py" "$RUNNER_TEMP/reversed/probes/transport.trx"
+          cd "$GITHUB_WORKSPACE"
+          git worktree remove --force "$RUNNER_TEMP/sse-transport-probes"
+      - name: Collect PR head, identical PR copy and single-flush candidate in reversed order
+        id: reversed
+        env:
+          PR1778_MIXED_REVERSED: '1'
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture '${{ matrix.arch }}' -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage
+          -BaselineRevision $env:BASELINE_REVISION -CandidateRevision $env:CANDIDATE_REVISION
+          -OutputDirectory "$env:RUNNER_TEMP/reversed/phase3-gateway"
+      - name: Score the first complete history with the frozen budgets
+        if: ${{ !cancelled() && steps.reversed.outcome == 'success' }}
+        continue-on-error: true
+        shell: pwsh
+        run: >-
+          ./scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main -InterleavedControl -CalibrateControl
+          -EvidenceDirectory "$env:RUNNER_TEMP/reversed/phase3-gateway"
+      - name: Retain reversed measurements
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: counted-flush-${{ matrix.arch }}-reversed
+          path: |
+            ${{ runner.temp }}/reversed/
+            !${{ runner.temp }}/reversed/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/reversed/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+      - name: Repeat each history in original arm order using the exact same files
+        id: original
+        if: ${{ !cancelled() && steps.reversed.outcome == 'success' }}
+        shell: pwsh
+        env:
+          PR1778_MIXED_FIRST: ${{ runner.temp }}/reversed/phase3-gateway
+        run: >-
+          ./scripts/performance/phase3/run-paired-gateway.ps1 -Profile main -Architecture '${{ matrix.arch }}' -Runs 6
+          -InterleavedControl -CalibrateControl -IsolateProviderUploadStorage
+          -BaselineRevision $env:BASELINE_REVISION -CandidateRevision $env:CANDIDATE_REVISION
+          -OutputDirectory "$env:RUNNER_TEMP/original/phase3-gateway"
+      - name: Check each complete run and the combined evidence with the frozen budgets
+        if: ${{ !cancelled() && steps.original.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($block in 'reversed','original') {
+            & pwsh -NoProfile -File scripts/performance/phase3/check-gateway-budgets.ps1 -Profile main -InterleavedControl -CalibrateControl -EvidenceDirectory "$env:RUNNER_TEMP/$block/phase3-gateway"
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          python3 scripts/performance/phase3/mixed-order-evidence.py score "$env:RUNNER_TEMP/original/phase3-gateway" "$env:RUNNER_TEMP/reversed/phase3-gateway" "$env:RUNNER_TEMP/original/paired-budget-comparisons.json"
+          if ($failed -or $LASTEXITCODE -ne 0) { exit 1 }
+      - name: Retain original measurements and comparison
+        if: ${{ always() && steps.original.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: counted-flush-${{ matrix.arch }}-original
+          path: |
+            ${{ runner.temp }}/original/
+            !${{ runner.temp }}/original/phase3-gateway/work/fixed/**
+            !${{ runner.temp }}/original/phase3-gateway/work/legacy/**
+            !${{ runner.temp }}/original/phase3-gateway/work/candidate/**
+            !${{ runner.temp }}/original/phase3-gateway/work/seed-source/**
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
