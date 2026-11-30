@@ -19,474 +19,369 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal.Mapping;
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-namespace ConduitLLM.Configuration.Data.CompiledModels
+namespace ConduitLLM.Configuration.Data.CompiledModels;
+
+[EntityFrameworkInternal]
+public partial class FunctionCredentialEntityType
 {
-    [EntityFrameworkInternal]
-    public partial class FunctionCredentialEntityType
+    [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "EF Core generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
+    public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
     {
-        [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-            "AOT",
-            "IL3050",
-            Justification = "EF Core 10 generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
-        public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
-        {
-            var runtimeEntityType = model.AddEntityType(
-                "ConduitLLM.Functions.Entities.FunctionCredential",
-                typeof(FunctionCredential),
-                baseEntityType,
-                propertyCount: 12,
-                foreignKeyCount: 1,
-                unnamedIndexCount: 5,
-                keyCount: 1);
+        var runtimeEntityType = model.AddEntityType(
+            "ConduitLLM.Functions.Entities.FunctionCredential",
+            typeof(FunctionCredential),
+            baseEntityType,
+            propertyCount: 12,
+            foreignKeyCount: 1,
+            unnamedIndexCount: 5,
+            keyCount: 1);
 
-            var id = runtimeEntityType.AddProperty(
-                "Id",
-                typeof(int),
-                propertyInfo: typeof(FunctionCredential).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(FunctionCredential).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                valueGenerated: ValueGenerated.OnAdd,
-                afterSaveBehavior: PropertySaveBehavior.Throw,
-                sentinel: 0);
-            id.SetGetter(
-                int (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.Id(instance),
-                bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.Id(instance) == 0);
-            id.SetSetter(
-                FunctionCredential (FunctionCredential instance, int value) =>
-                {
-                    FunctionCredentialUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetMaterializationSetter(
-                FunctionCredential (FunctionCredential instance, int value) =>
-                {
-                    FunctionCredentialUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetAccessors(
-                int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<int>(0) : (entry.FlaggedAsTemporary(0) && FunctionCredentialUnsafeAccessors.Id(((FunctionCredential)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(0) : FunctionCredentialUnsafeAccessors.Id(((FunctionCredential)(entry.Entity))))),
-                int (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.Id(((FunctionCredential)(entry.Entity))),
-                int (IInternalEntry entry) => entry.ReadOriginalValue<int>(id, 0),
-                int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(id, 0));
-            id.SetPropertyIndexes(
-                index: 0,
-                originalValueIndex: 0,
-                shadowIndex: -1,
-                relationshipIndex: 0,
-                storeGenerationIndex: 0);
-            id.TypeMapping = IntTypeMapping.Default.Clone(
-                comparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                keyComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                providerValueComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "integer"));
-            id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
-            id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+        var id = runtimeEntityType.AddProperty(
+            "Id",
+            typeof(int),
+            propertyInfo: typeof(FunctionCredential).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(FunctionCredential).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            valueGenerated: ValueGenerated.OnAdd,
+            afterSaveBehavior: PropertySaveBehavior.Throw,
+            sentinel: 0);
+        id.SetGetter(
+            int (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.Id(instance),
+            bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.Id(instance) == 0);
+        id.SetSetter(
+            FunctionCredential (FunctionCredential instance, int value) =>
+            {
+                FunctionCredentialUnsafeAccessors.Id(instance) = value;
+                return instance;
+            });
+        id.SetMaterializationSetter(
+            FunctionCredential (FunctionCredential instance, int value) =>
+            {
+                FunctionCredentialUnsafeAccessors.Id(instance) = value;
+                return instance;
+            });
+        id.SetAccessors(
+            int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<int>(0) : (entry.FlaggedAsTemporary(0) && FunctionCredentialUnsafeAccessors.Id(((FunctionCredential)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(0) : FunctionCredentialUnsafeAccessors.Id(((FunctionCredential)(entry.Entity))))),
+            int (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.Id(((FunctionCredential)(entry.Entity))),
+            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(id, 0),
+            int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(id, 0));
+        id.SetPropertyIndexes(
+            index: 0,
+            originalValueIndex: 0,
+            shadowIndex: -1,
+            relationshipIndex: 0,
+            storeGenerationIndex: 0);
+        id.TypeMapping = IntTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "integer"));
+        id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
 
-            var apiKey = runtimeEntityType.AddProperty(
-                "ApiKey",
-                typeof(string),
-                propertyInfo: typeof(FunctionCredential).GetProperty("ApiKey", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(FunctionCredential).GetField("<ApiKey>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true,
-                maxLength: 2000);
-            apiKey.SetGetter(
-                string (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.ApiKey(instance),
-                bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.ApiKey(instance) == null);
-            apiKey.SetSetter(
-                FunctionCredential (FunctionCredential instance, string value) =>
-                {
-                    FunctionCredentialUnsafeAccessors.ApiKey(instance) = value;
-                    return instance;
-                });
-            apiKey.SetMaterializationSetter(
-                FunctionCredential (FunctionCredential instance, string value) =>
-                {
-                    FunctionCredentialUnsafeAccessors.ApiKey(instance) = value;
-                    return instance;
-                });
-            apiKey.SetAccessors(
-                string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.ApiKey(((FunctionCredential)(entry.Entity))),
-                string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.ApiKey(((FunctionCredential)(entry.Entity))),
-                string (IInternalEntry entry) => entry.ReadOriginalValue<string>(apiKey, 1),
-                string (IInternalEntry entry) => entry.GetCurrentValue<string>(apiKey));
-            apiKey.SetPropertyIndexes(
-                index: 1,
-                originalValueIndex: 1,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            apiKey.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-                comparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                keyComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                providerValueComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "character varying(2000)",
-                    size: 2000));
-            apiKey.TypeMapping = ((NpgsqlStringTypeMapping)apiKey.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-        apiKey.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(apiKey));
-        apiKey.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var baseUrl = runtimeEntityType.AddProperty(
-            "BaseUrl",
+        var apiKey = runtimeEntityType.AddProperty(
+            "ApiKey",
             typeof(string),
-            propertyInfo: typeof(FunctionCredential).GetProperty("BaseUrl", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(FunctionCredential).GetField("<BaseUrl>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            propertyInfo: typeof(FunctionCredential).GetProperty("ApiKey", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(FunctionCredential).GetField("<ApiKey>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             nullable: true,
-            maxLength: 500);
-        baseUrl.SetGetter(
-            string (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.BaseUrl(instance),
-            bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.BaseUrl(instance) == null);
-        baseUrl.SetSetter(
+            maxLength: 2000);
+        apiKey.SetGetter(
+            string (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.ApiKey(instance),
+            bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.ApiKey(instance) == null);
+        apiKey.SetSetter(
             FunctionCredential (FunctionCredential instance, string value) =>
             {
-                FunctionCredentialUnsafeAccessors.BaseUrl(instance) = value;
+                FunctionCredentialUnsafeAccessors.ApiKey(instance) = value;
                 return instance;
             });
-        baseUrl.SetMaterializationSetter(
+        apiKey.SetMaterializationSetter(
             FunctionCredential (FunctionCredential instance, string value) =>
             {
-                FunctionCredentialUnsafeAccessors.BaseUrl(instance) = value;
+                FunctionCredentialUnsafeAccessors.ApiKey(instance) = value;
                 return instance;
             });
-        baseUrl.SetAccessors(
-            string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.BaseUrl(((FunctionCredential)(entry.Entity))),
-            string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.BaseUrl(((FunctionCredential)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(baseUrl, 2),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(baseUrl));
-        baseUrl.SetPropertyIndexes(
-            index: 2,
-            originalValueIndex: 2,
+        apiKey.SetAccessors(
+            string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.ApiKey(((FunctionCredential)(entry.Entity))),
+            string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.ApiKey(((FunctionCredential)(entry.Entity))),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(apiKey, 1),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(apiKey));
+        apiKey.SetPropertyIndexes(
+            index: 1,
+            originalValueIndex: 1,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        baseUrl.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-            comparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            keyComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            providerValueComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
+        apiKey.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "character varying(500)",
-                size: 500));
-        baseUrl.TypeMapping = ((NpgsqlStringTypeMapping)baseUrl.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-    baseUrl.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                storeTypeName: "character varying(2000)",
+                size: 2000));
+        apiKey.TypeMapping = ((NpgsqlStringTypeMapping)apiKey.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+    apiKey.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(apiKey));
+    apiKey.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var createdAt = runtimeEntityType.AddProperty(
-        "CreatedAt",
-        typeof(DateTime),
-        propertyInfo: typeof(FunctionCredential).GetProperty("CreatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCredential).GetField("<CreatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-    createdAt.SetGetter(
-        DateTime (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.CreatedAt(instance),
-        bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.CreatedAt(instance) == default(DateTime));
-    createdAt.SetSetter(
-        FunctionCredential (FunctionCredential instance, DateTime value) =>
-        {
-            FunctionCredentialUnsafeAccessors.CreatedAt(instance) = value;
-            return instance;
-        });
-    createdAt.SetMaterializationSetter(
-        FunctionCredential (FunctionCredential instance, DateTime value) =>
-        {
-            FunctionCredentialUnsafeAccessors.CreatedAt(instance) = value;
-            return instance;
-        });
-    createdAt.SetAccessors(
-        DateTime (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.CreatedAt(((FunctionCredential)(entry.Entity))),
-        DateTime (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.CreatedAt(((FunctionCredential)(entry.Entity))),
-        DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(createdAt, 3),
-        DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(createdAt));
-    createdAt.SetPropertyIndexes(
-        index: 3,
-        originalValueIndex: 3,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    createdAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-        comparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v),
-        keyComparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v),
-        providerValueComparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v));
-    createdAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var functionAccountGroup = runtimeEntityType.AddProperty(
-        "FunctionAccountGroup",
-        typeof(short),
-        propertyInfo: typeof(FunctionCredential).GetProperty("FunctionAccountGroup", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCredential).GetField("<FunctionAccountGroup>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: (short)0);
-    functionAccountGroup.SetGetter(
-        short (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.FunctionAccountGroup(instance),
-        bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.FunctionAccountGroup(instance) == 0);
-    functionAccountGroup.SetSetter(
-        FunctionCredential (FunctionCredential instance, short value) =>
-        {
-            FunctionCredentialUnsafeAccessors.FunctionAccountGroup(instance) = value;
-            return instance;
-        });
-    functionAccountGroup.SetMaterializationSetter(
-        FunctionCredential (FunctionCredential instance, short value) =>
-        {
-            FunctionCredentialUnsafeAccessors.FunctionAccountGroup(instance) = value;
-            return instance;
-        });
-    functionAccountGroup.SetAccessors(
-        short (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.FunctionAccountGroup(((FunctionCredential)(entry.Entity))),
-        short (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.FunctionAccountGroup(((FunctionCredential)(entry.Entity))),
-        short (IInternalEntry entry) => entry.ReadOriginalValue<short>(functionAccountGroup, 4),
-        short (IInternalEntry entry) => entry.GetCurrentValue<short>(functionAccountGroup));
-    functionAccountGroup.SetPropertyIndexes(
-        index: 4,
-        originalValueIndex: 4,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    functionAccountGroup.TypeMapping = ShortTypeMapping.Default.Clone(
-        comparer: new ValueComparer<short>(
-            bool (short v1, short v2) => v1 == v2,
-            int (short v) => ((int)v),
-            short (short v) => v),
-        keyComparer: new ValueComparer<short>(
-            bool (short v1, short v2) => v1 == v2,
-            int (short v) => ((int)v),
-            short (short v) => v),
-        providerValueComparer: new ValueComparer<short>(
-            bool (short v1, short v2) => v1 == v2,
-            int (short v) => ((int)v),
-            short (short v) => v));
-    functionAccountGroup.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var functionConfigurationId = runtimeEntityType.AddProperty(
-        "FunctionConfigurationId",
-        typeof(int?),
-        propertyInfo: typeof(FunctionCredential).GetProperty("FunctionConfigurationId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCredential).GetField("<FunctionConfigurationId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    functionConfigurationId.SetGetter(
-        int? (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.FunctionConfigurationId(instance),
-        bool (FunctionCredential instance) => !(FunctionCredentialUnsafeAccessors.FunctionConfigurationId(instance).HasValue));
-    functionConfigurationId.SetSetter(
-        FunctionCredential (FunctionCredential instance, int? value) =>
-        {
-            FunctionCredentialUnsafeAccessors.FunctionConfigurationId(instance) = value;
-            return instance;
-        });
-    functionConfigurationId.SetMaterializationSetter(
-        FunctionCredential (FunctionCredential instance, int? value) =>
-        {
-            FunctionCredentialUnsafeAccessors.FunctionConfigurationId(instance) = value;
-            return instance;
-        });
-    functionConfigurationId.SetAccessors(
-        int? (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(5) ? entry.ReadStoreGeneratedValue<int?>(1) : (entry.FlaggedAsTemporary(5) && !(FunctionCredentialUnsafeAccessors.FunctionConfigurationId(((FunctionCredential)(entry.Entity))).HasValue) ? entry.ReadTemporaryValue<int?>(1) : FunctionCredentialUnsafeAccessors.FunctionConfigurationId(((FunctionCredential)(entry.Entity))))),
-        int? (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.FunctionConfigurationId(((FunctionCredential)(entry.Entity))),
-        int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(functionConfigurationId, 5),
-        int? (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int?>(functionConfigurationId, 1));
-    functionConfigurationId.SetPropertyIndexes(
-        index: 5,
-        originalValueIndex: 5,
-        shadowIndex: -1,
-        relationshipIndex: 1,
-        storeGenerationIndex: 1);
-    functionConfigurationId.TypeMapping = IntTypeMapping.Default.Clone(
-        comparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        keyComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        providerValueComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "integer"));
-    functionConfigurationId.SetCurrentValueComparer(new EntryCurrentValueComparer<int?>(functionConfigurationId));
-    functionConfigurationId.SetComparer(new NullableValueComparer<int>(functionConfigurationId.TypeMapping.Comparer));
-    functionConfigurationId.SetKeyComparer(new NullableValueComparer<int>(functionConfigurationId.TypeMapping.KeyComparer));
-    functionConfigurationId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var isEnabled = runtimeEntityType.AddProperty(
-        "IsEnabled",
-        typeof(bool),
-        propertyInfo: typeof(FunctionCredential).GetProperty("IsEnabled", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCredential).GetField("<IsEnabled>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: false);
-    isEnabled.SetGetter(
-        bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.IsEnabled(instance),
-        bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.IsEnabled(instance) == false);
-    isEnabled.SetSetter(
-        FunctionCredential (FunctionCredential instance, bool value) =>
-        {
-            FunctionCredentialUnsafeAccessors.IsEnabled(instance) = value;
-            return instance;
-        });
-    isEnabled.SetMaterializationSetter(
-        FunctionCredential (FunctionCredential instance, bool value) =>
-        {
-            FunctionCredentialUnsafeAccessors.IsEnabled(instance) = value;
-            return instance;
-        });
-    isEnabled.SetAccessors(
-        bool (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.IsEnabled(((FunctionCredential)(entry.Entity))),
-        bool (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.IsEnabled(((FunctionCredential)(entry.Entity))),
-        bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(isEnabled, 6),
-        bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(isEnabled));
-    isEnabled.SetPropertyIndexes(
-        index: 6,
-        originalValueIndex: 6,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    isEnabled.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-        comparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        keyComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        providerValueComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v));
-    isEnabled.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var isPrimary = runtimeEntityType.AddProperty(
-        "IsPrimary",
-        typeof(bool),
-        propertyInfo: typeof(FunctionCredential).GetProperty("IsPrimary", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCredential).GetField("<IsPrimary>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: false);
-    isPrimary.SetGetter(
-        bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.IsPrimary(instance),
-        bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.IsPrimary(instance) == false);
-    isPrimary.SetSetter(
-        FunctionCredential (FunctionCredential instance, bool value) =>
-        {
-            FunctionCredentialUnsafeAccessors.IsPrimary(instance) = value;
-            return instance;
-        });
-    isPrimary.SetMaterializationSetter(
-        FunctionCredential (FunctionCredential instance, bool value) =>
-        {
-            FunctionCredentialUnsafeAccessors.IsPrimary(instance) = value;
-            return instance;
-        });
-    isPrimary.SetAccessors(
-        bool (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.IsPrimary(((FunctionCredential)(entry.Entity))),
-        bool (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.IsPrimary(((FunctionCredential)(entry.Entity))),
-        bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(isPrimary, 7),
-        bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(isPrimary));
-    isPrimary.SetPropertyIndexes(
-        index: 7,
-        originalValueIndex: 7,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    isPrimary.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-        comparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        keyComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        providerValueComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v));
-    isPrimary.SetCurrentValueComparer(new EntryCurrentValueComparer<bool>(isPrimary));
-    isPrimary.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var keyName = runtimeEntityType.AddProperty(
-        "KeyName",
+    var baseUrl = runtimeEntityType.AddProperty(
+        "BaseUrl",
         typeof(string),
-        propertyInfo: typeof(FunctionCredential).GetProperty("KeyName", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCredential).GetField("<KeyName>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        propertyInfo: typeof(FunctionCredential).GetProperty("BaseUrl", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(FunctionCredential).GetField("<BaseUrl>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
         nullable: true,
-        maxLength: 200);
-    keyName.SetGetter(
-        string (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.KeyName(instance),
-        bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.KeyName(instance) == null);
-    keyName.SetSetter(
+        maxLength: 500);
+    baseUrl.SetGetter(
+        string (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.BaseUrl(instance),
+        bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.BaseUrl(instance) == null);
+    baseUrl.SetSetter(
         FunctionCredential (FunctionCredential instance, string value) =>
         {
-            FunctionCredentialUnsafeAccessors.KeyName(instance) = value;
+            FunctionCredentialUnsafeAccessors.BaseUrl(instance) = value;
             return instance;
         });
-    keyName.SetMaterializationSetter(
+    baseUrl.SetMaterializationSetter(
         FunctionCredential (FunctionCredential instance, string value) =>
         {
-            FunctionCredentialUnsafeAccessors.KeyName(instance) = value;
+            FunctionCredentialUnsafeAccessors.BaseUrl(instance) = value;
             return instance;
         });
-    keyName.SetAccessors(
-        string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.KeyName(((FunctionCredential)(entry.Entity))),
-        string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.KeyName(((FunctionCredential)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(keyName, 8),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(keyName));
-    keyName.SetPropertyIndexes(
-        index: 8,
-        originalValueIndex: 8,
+    baseUrl.SetAccessors(
+        string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.BaseUrl(((FunctionCredential)(entry.Entity))),
+        string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.BaseUrl(((FunctionCredential)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(baseUrl, 2),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(baseUrl));
+    baseUrl.SetPropertyIndexes(
+        index: 2,
+        originalValueIndex: 2,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    keyName.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
+    baseUrl.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "character varying(200)",
-            size: 200));
-    keyName.TypeMapping = ((NpgsqlStringTypeMapping)keyName.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+            storeTypeName: "character varying(500)",
+            size: 500));
+    baseUrl.TypeMapping = ((NpgsqlStringTypeMapping)baseUrl.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+baseUrl.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var createdAt = runtimeEntityType.AddProperty(
+    "CreatedAt",
+    typeof(DateTime),
+    propertyInfo: typeof(FunctionCredential).GetProperty("CreatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCredential).GetField("<CreatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
+createdAt.SetGetter(
+    DateTime (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.CreatedAt(instance),
+    bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.CreatedAt(instance) == default(DateTime));
+createdAt.SetSetter(
+    FunctionCredential (FunctionCredential instance, DateTime value) =>
+    {
+        FunctionCredentialUnsafeAccessors.CreatedAt(instance) = value;
+        return instance;
+    });
+createdAt.SetMaterializationSetter(
+    FunctionCredential (FunctionCredential instance, DateTime value) =>
+    {
+        FunctionCredentialUnsafeAccessors.CreatedAt(instance) = value;
+        return instance;
+    });
+createdAt.SetAccessors(
+    DateTime (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.CreatedAt(((FunctionCredential)(entry.Entity))),
+    DateTime (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.CreatedAt(((FunctionCredential)(entry.Entity))),
+    DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(createdAt, 3),
+    DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(createdAt));
+createdAt.SetPropertyIndexes(
+    index: 3,
+    originalValueIndex: 3,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+createdAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<DateTime>.Default);
+createdAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var functionAccountGroup = runtimeEntityType.AddProperty(
+    "FunctionAccountGroup",
+    typeof(short),
+    propertyInfo: typeof(FunctionCredential).GetProperty("FunctionAccountGroup", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCredential).GetField("<FunctionAccountGroup>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: (short)0);
+functionAccountGroup.SetGetter(
+    short (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.FunctionAccountGroup(instance),
+    bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.FunctionAccountGroup(instance) == 0);
+functionAccountGroup.SetSetter(
+    FunctionCredential (FunctionCredential instance, short value) =>
+    {
+        FunctionCredentialUnsafeAccessors.FunctionAccountGroup(instance) = value;
+        return instance;
+    });
+functionAccountGroup.SetMaterializationSetter(
+    FunctionCredential (FunctionCredential instance, short value) =>
+    {
+        FunctionCredentialUnsafeAccessors.FunctionAccountGroup(instance) = value;
+        return instance;
+    });
+functionAccountGroup.SetAccessors(
+    short (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.FunctionAccountGroup(((FunctionCredential)(entry.Entity))),
+    short (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.FunctionAccountGroup(((FunctionCredential)(entry.Entity))),
+    short (IInternalEntry entry) => entry.ReadOriginalValue<short>(functionAccountGroup, 4),
+    short (IInternalEntry entry) => entry.GetCurrentValue<short>(functionAccountGroup));
+functionAccountGroup.SetPropertyIndexes(
+    index: 4,
+    originalValueIndex: 4,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+functionAccountGroup.TypeMapping = ShortTypeMapping.Default.Clone(
+    );
+functionAccountGroup.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var functionConfigurationId = runtimeEntityType.AddProperty(
+    "FunctionConfigurationId",
+    typeof(int?),
+    propertyInfo: typeof(FunctionCredential).GetProperty("FunctionConfigurationId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCredential).GetField("<FunctionConfigurationId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+functionConfigurationId.SetGetter(
+    int? (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.FunctionConfigurationId(instance),
+    bool (FunctionCredential instance) => !(FunctionCredentialUnsafeAccessors.FunctionConfigurationId(instance).HasValue));
+functionConfigurationId.SetSetter(
+    FunctionCredential (FunctionCredential instance, int? value) =>
+    {
+        FunctionCredentialUnsafeAccessors.FunctionConfigurationId(instance) = value;
+        return instance;
+    });
+functionConfigurationId.SetMaterializationSetter(
+    FunctionCredential (FunctionCredential instance, int? value) =>
+    {
+        FunctionCredentialUnsafeAccessors.FunctionConfigurationId(instance) = value;
+        return instance;
+    });
+functionConfigurationId.SetAccessors(
+    int? (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(5) ? entry.ReadStoreGeneratedValue<int?>(1) : (entry.FlaggedAsTemporary(5) && !(FunctionCredentialUnsafeAccessors.FunctionConfigurationId(((FunctionCredential)(entry.Entity))).HasValue) ? entry.ReadTemporaryValue<int?>(1) : FunctionCredentialUnsafeAccessors.FunctionConfigurationId(((FunctionCredential)(entry.Entity))))),
+    int? (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.FunctionConfigurationId(((FunctionCredential)(entry.Entity))),
+    int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(functionConfigurationId, 5),
+    int? (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int?>(functionConfigurationId, 1));
+functionConfigurationId.SetPropertyIndexes(
+    index: 5,
+    originalValueIndex: 5,
+    shadowIndex: -1,
+    relationshipIndex: 1,
+    storeGenerationIndex: 1);
+functionConfigurationId.TypeMapping = IntTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "integer"));
+functionConfigurationId.SetCurrentValueComparer(new EntryCurrentValueComparer<int?>(functionConfigurationId));
+functionConfigurationId.SetComparer(new NullableValueComparer<int>(functionConfigurationId.TypeMapping.Comparer));
+functionConfigurationId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var isEnabled = runtimeEntityType.AddProperty(
+    "IsEnabled",
+    typeof(bool),
+    propertyInfo: typeof(FunctionCredential).GetProperty("IsEnabled", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCredential).GetField("<IsEnabled>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: false);
+isEnabled.SetGetter(
+    bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.IsEnabled(instance),
+    bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.IsEnabled(instance) == false);
+isEnabled.SetSetter(
+    FunctionCredential (FunctionCredential instance, bool value) =>
+    {
+        FunctionCredentialUnsafeAccessors.IsEnabled(instance) = value;
+        return instance;
+    });
+isEnabled.SetMaterializationSetter(
+    FunctionCredential (FunctionCredential instance, bool value) =>
+    {
+        FunctionCredentialUnsafeAccessors.IsEnabled(instance) = value;
+        return instance;
+    });
+isEnabled.SetAccessors(
+    bool (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.IsEnabled(((FunctionCredential)(entry.Entity))),
+    bool (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.IsEnabled(((FunctionCredential)(entry.Entity))),
+    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(isEnabled, 6),
+    bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(isEnabled));
+isEnabled.SetPropertyIndexes(
+    index: 6,
+    originalValueIndex: 6,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+isEnabled.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
+    );
+isEnabled.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var isPrimary = runtimeEntityType.AddProperty(
+    "IsPrimary",
+    typeof(bool),
+    propertyInfo: typeof(FunctionCredential).GetProperty("IsPrimary", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCredential).GetField("<IsPrimary>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: false);
+isPrimary.SetGetter(
+    bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.IsPrimary(instance),
+    bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.IsPrimary(instance) == false);
+isPrimary.SetSetter(
+    FunctionCredential (FunctionCredential instance, bool value) =>
+    {
+        FunctionCredentialUnsafeAccessors.IsPrimary(instance) = value;
+        return instance;
+    });
+isPrimary.SetMaterializationSetter(
+    FunctionCredential (FunctionCredential instance, bool value) =>
+    {
+        FunctionCredentialUnsafeAccessors.IsPrimary(instance) = value;
+        return instance;
+    });
+isPrimary.SetAccessors(
+    bool (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.IsPrimary(((FunctionCredential)(entry.Entity))),
+    bool (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.IsPrimary(((FunctionCredential)(entry.Entity))),
+    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(isPrimary, 7),
+    bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(isPrimary));
+isPrimary.SetPropertyIndexes(
+    index: 7,
+    originalValueIndex: 7,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+isPrimary.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
+    );
+isPrimary.SetCurrentValueComparer(new EntryCurrentValueComparer<bool>(isPrimary));
+isPrimary.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var keyName = runtimeEntityType.AddProperty(
+    "KeyName",
+    typeof(string),
+    propertyInfo: typeof(FunctionCredential).GetProperty("KeyName", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCredential).GetField("<KeyName>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true,
+    maxLength: 200);
+keyName.SetGetter(
+    string (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.KeyName(instance),
+    bool (FunctionCredential instance) => FunctionCredentialUnsafeAccessors.KeyName(instance) == null);
+keyName.SetSetter(
+    FunctionCredential (FunctionCredential instance, string value) =>
+    {
+        FunctionCredentialUnsafeAccessors.KeyName(instance) = value;
+        return instance;
+    });
+keyName.SetMaterializationSetter(
+    FunctionCredential (FunctionCredential instance, string value) =>
+    {
+        FunctionCredentialUnsafeAccessors.KeyName(instance) = value;
+        return instance;
+    });
+keyName.SetAccessors(
+    string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.KeyName(((FunctionCredential)(entry.Entity))),
+    string (IInternalEntry entry) => FunctionCredentialUnsafeAccessors.KeyName(((FunctionCredential)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(keyName, 8),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(keyName));
+keyName.SetPropertyIndexes(
+    index: 8,
+    originalValueIndex: 8,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+keyName.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "character varying(200)",
+        size: 200));
+keyName.TypeMapping = ((NpgsqlStringTypeMapping)keyName.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
 keyName.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var organization = runtimeEntityType.AddProperty(
@@ -523,18 +418,6 @@ organization.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 organization.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(200)",
         size: 200));
@@ -573,28 +456,14 @@ providerType.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 providerType.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<FunctionProviderType>(
-        bool (FunctionProviderType v1, FunctionProviderType v2) => object.Equals(((object)v1), ((object)v2)),
-        int (FunctionProviderType v) => ((object)v).GetHashCode(),
-        FunctionProviderType (FunctionProviderType v) => v),
-    keyComparer: new ValueComparer<FunctionProviderType>(
-        bool (FunctionProviderType v1, FunctionProviderType v2) => object.Equals(((object)v1), ((object)v2)),
-        int (FunctionProviderType v) => ((object)v).GetHashCode(),
-        FunctionProviderType (FunctionProviderType v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
+    comparer: ValueComparer<FunctionProviderType>.Default,
+    providerValueComparer: DefaultValueComparer<int>.Default,
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"),
-    converter: new ValueConverter<FunctionProviderType, int>(
-        int (FunctionProviderType value) => ((int)value),
-        FunctionProviderType (int value) => ((FunctionProviderType)value)),
+    converter: EnumToNumberConverter<FunctionProviderType, int>.Instance,
     jsonValueReaderWriter: new JsonConvertedValueReaderWriter<FunctionProviderType, int>(
         JsonInt32ReaderWriter.Instance,
-        new ValueConverter<FunctionProviderType, int>(
-            int (FunctionProviderType value) => ((int)value),
-            FunctionProviderType (int value) => ((FunctionProviderType)value))));
+        EnumToNumberConverter<FunctionProviderType, int>.Instance));
 providerType.SetCurrentValueComparer(new EntryCurrentValueComparer<FunctionProviderType>(providerType));
 providerType.SetSentinelFromProviderValue(0);
 providerType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
@@ -632,18 +501,7 @@ updatedAt.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 updatedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-    comparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    keyComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    providerValueComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v));
+    comparer: DefaultValueComparer<DateTime>.Default);
 updatedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var key = runtimeEntityType.AddKey(
@@ -746,5 +604,4 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
 }
 
 static partial void Customize(RuntimeEntityType runtimeEntityType);
-}
 }

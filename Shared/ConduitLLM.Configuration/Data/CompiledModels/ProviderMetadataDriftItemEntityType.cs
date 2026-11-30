@@ -13,640 +13,494 @@ using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal.Mapping;
 
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-namespace ConduitLLM.Configuration.Data.CompiledModels
+namespace ConduitLLM.Configuration.Data.CompiledModels;
+
+[EntityFrameworkInternal]
+public partial class ProviderMetadataDriftItemEntityType
 {
-    [EntityFrameworkInternal]
-    public partial class ProviderMetadataDriftItemEntityType
+    [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "EF Core generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
+    public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
     {
-        [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-            "AOT",
-            "IL3050",
-            Justification = "EF Core 10 generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
-        public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
-        {
-            var runtimeEntityType = model.AddEntityType(
-                "ConduitLLM.Configuration.Entities.ProviderMetadataDriftItem",
-                typeof(ProviderMetadataDriftItem),
-                baseEntityType,
-                propertyCount: 13,
-                navigationCount: 1,
-                foreignKeyCount: 1,
-                unnamedIndexCount: 3,
-                keyCount: 1);
+        var runtimeEntityType = model.AddEntityType(
+            "ConduitLLM.Configuration.Entities.ProviderMetadataDriftItem",
+            typeof(ProviderMetadataDriftItem),
+            baseEntityType,
+            propertyCount: 13,
+            navigationCount: 1,
+            foreignKeyCount: 1,
+            unnamedIndexCount: 3,
+            keyCount: 1);
 
-            var id = runtimeEntityType.AddProperty(
-                "Id",
-                typeof(int),
-                propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                valueGenerated: ValueGenerated.OnAdd,
-                afterSaveBehavior: PropertySaveBehavior.Throw,
-                sentinel: 0);
-            id.SetGetter(
-                int (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.Id(instance),
-                bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.Id(instance) == 0);
-            id.SetSetter(
-                ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int value) =>
-                {
-                    ProviderMetadataDriftItemUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetMaterializationSetter(
-                ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int value) =>
-                {
-                    ProviderMetadataDriftItemUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetAccessors(
-                int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<int>(0) : (entry.FlaggedAsTemporary(0) && ProviderMetadataDriftItemUnsafeAccessors.Id(((ProviderMetadataDriftItem)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(0) : ProviderMetadataDriftItemUnsafeAccessors.Id(((ProviderMetadataDriftItem)(entry.Entity))))),
-                int (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.Id(((ProviderMetadataDriftItem)(entry.Entity))),
-                int (IInternalEntry entry) => entry.ReadOriginalValue<int>(id, 0),
-                int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(id, 0));
-            id.SetPropertyIndexes(
-                index: 0,
-                originalValueIndex: 0,
-                shadowIndex: -1,
-                relationshipIndex: 0,
-                storeGenerationIndex: 0);
-            id.TypeMapping = IntTypeMapping.Default.Clone(
-                comparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                keyComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                providerValueComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "integer"));
-            id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
-            id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-
-            var currentValuesJson = runtimeEntityType.AddProperty(
-                "CurrentValuesJson",
-                typeof(string),
-                propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("CurrentValuesJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<CurrentValuesJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-            currentValuesJson.SetGetter(
-                string (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(instance),
-                bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(instance) == null);
-            currentValuesJson.SetSetter(
-                ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
-                {
-                    ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(instance) = value;
-                    return instance;
-                });
-            currentValuesJson.SetMaterializationSetter(
-                ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
-                {
-                    ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(instance) = value;
-                    return instance;
-                });
-            currentValuesJson.SetAccessors(
-                string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(((ProviderMetadataDriftItem)(entry.Entity))),
-                string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(((ProviderMetadataDriftItem)(entry.Entity))),
-                string (IInternalEntry entry) => entry.ReadOriginalValue<string>(currentValuesJson, 1),
-                string (IInternalEntry entry) => entry.GetCurrentValue<string>(currentValuesJson));
-            currentValuesJson.SetPropertyIndexes(
-                index: 1,
-                originalValueIndex: 1,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            currentValuesJson.TypeMapping = StringTypeMapping.Default.Clone(
-                comparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                keyComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                providerValueComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    dbType: System.Data.DbType.String));
-            currentValuesJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            currentValuesJson.AddAnnotation("Relational:ColumnType", "text");
-
-            var driftType = runtimeEntityType.AddProperty(
-                "DriftType",
-                typeof(DriftType),
-                propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("DriftType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<DriftType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                maxLength: 30,
-                providerPropertyType: typeof(string));
-            driftType.SetGetter(
-                DriftType (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.DriftType(instance),
-                bool (ProviderMetadataDriftItem instance) => object.Equals(((object)(ProviderMetadataDriftItemUnsafeAccessors.DriftType(instance))), ((object)(DriftType.Pricing))));
-            driftType.SetSetter(
-                ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DriftType value) =>
-                {
-                    ProviderMetadataDriftItemUnsafeAccessors.DriftType(instance) = value;
-                    return instance;
-                });
-            driftType.SetMaterializationSetter(
-                ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DriftType value) =>
-                {
-                    ProviderMetadataDriftItemUnsafeAccessors.DriftType(instance) = value;
-                    return instance;
-                });
-            driftType.SetAccessors(
-                DriftType (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.DriftType(((ProviderMetadataDriftItem)(entry.Entity))),
-                DriftType (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.DriftType(((ProviderMetadataDriftItem)(entry.Entity))),
-                DriftType (IInternalEntry entry) => entry.ReadOriginalValue<DriftType>(driftType, 2),
-                DriftType (IInternalEntry entry) => entry.GetCurrentValue<DriftType>(driftType));
-            driftType.SetPropertyIndexes(
-                index: 2,
-                originalValueIndex: 2,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            driftType.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-                comparer: new ValueComparer<DriftType>(
-                    bool (DriftType v1, DriftType v2) => object.Equals(((object)v1), ((object)v2)),
-                    int (DriftType v) => ((object)v).GetHashCode(),
-                    DriftType (DriftType v) => v),
-                keyComparer: new ValueComparer<DriftType>(
-                    bool (DriftType v1, DriftType v2) => object.Equals(((object)v1), ((object)v2)),
-                    int (DriftType v) => ((object)v).GetHashCode(),
-                    DriftType (DriftType v) => v),
-                providerValueComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "character varying(30)",
-                    size: 30),
-                converter: new ValueConverter<DriftType, string>(
-                    string (DriftType v) => ((object)v).ToString(),
-                    DriftType (string v) => StringEnumConverter<DriftType, string, DriftType>.ConvertToEnum(v)),
-                jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DriftType, string>(
-                    JsonStringReaderWriter.Instance,
-                    new ValueConverter<DriftType, string>(
-                        string (DriftType v) => ((object)v).ToString(),
-                        DriftType (string v) => StringEnumConverter<DriftType, string, DriftType>.ConvertToEnum(v))));
-            driftType.TypeMapping = ((NpgsqlStringTypeMapping)driftType.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-        driftType.SetCurrentValueComparer(new EntryCurrentValueComparer<DriftType>(driftType));
-        driftType.SetSentinelFromProviderValue("Pricing");
-        driftType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var firstDetectedAt = runtimeEntityType.AddProperty(
-            "FirstDetectedAt",
-            typeof(DateTime),
-            propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("FirstDetectedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<FirstDetectedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-        firstDetectedAt.SetGetter(
-            DateTime (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(instance),
-            bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(instance) == default(DateTime));
-        firstDetectedAt.SetSetter(
-            ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime value) =>
-            {
-                ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(instance) = value;
-                return instance;
-            });
-        firstDetectedAt.SetMaterializationSetter(
-            ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime value) =>
-            {
-                ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(instance) = value;
-                return instance;
-            });
-        firstDetectedAt.SetAccessors(
-            DateTime (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(((ProviderMetadataDriftItem)(entry.Entity))),
-            DateTime (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(((ProviderMetadataDriftItem)(entry.Entity))),
-            DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(firstDetectedAt, 3),
-            DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(firstDetectedAt));
-        firstDetectedAt.SetPropertyIndexes(
-            index: 3,
-            originalValueIndex: 3,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        firstDetectedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-            comparer: new ValueComparer<DateTime>(
-                bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                int (DateTime v) => ((object)v).GetHashCode(),
-                DateTime (DateTime v) => v),
-            keyComparer: new ValueComparer<DateTime>(
-                bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                int (DateTime v) => ((object)v).GetHashCode(),
-                DateTime (DateTime v) => v),
-            providerValueComparer: new ValueComparer<DateTime>(
-                bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                int (DateTime v) => ((object)v).GetHashCode(),
-                DateTime (DateTime v) => v));
-        firstDetectedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var lastDetectedAt = runtimeEntityType.AddProperty(
-            "LastDetectedAt",
-            typeof(DateTime),
-            propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("LastDetectedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<LastDetectedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-        lastDetectedAt.SetGetter(
-            DateTime (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(instance),
-            bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(instance) == default(DateTime));
-        lastDetectedAt.SetSetter(
-            ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime value) =>
-            {
-                ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(instance) = value;
-                return instance;
-            });
-        lastDetectedAt.SetMaterializationSetter(
-            ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime value) =>
-            {
-                ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(instance) = value;
-                return instance;
-            });
-        lastDetectedAt.SetAccessors(
-            DateTime (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(((ProviderMetadataDriftItem)(entry.Entity))),
-            DateTime (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(((ProviderMetadataDriftItem)(entry.Entity))),
-            DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(lastDetectedAt, 4),
-            DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(lastDetectedAt));
-        lastDetectedAt.SetPropertyIndexes(
-            index: 4,
-            originalValueIndex: 4,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        lastDetectedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-            comparer: new ValueComparer<DateTime>(
-                bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                int (DateTime v) => ((object)v).GetHashCode(),
-                DateTime (DateTime v) => v),
-            keyComparer: new ValueComparer<DateTime>(
-                bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                int (DateTime v) => ((object)v).GetHashCode(),
-                DateTime (DateTime v) => v),
-            providerValueComparer: new ValueComparer<DateTime>(
-                bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                int (DateTime v) => ((object)v).GetHashCode(),
-                DateTime (DateTime v) => v));
-        lastDetectedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var lastSyncRunId = runtimeEntityType.AddProperty(
-            "LastSyncRunId",
-            typeof(int?),
-            propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("LastSyncRunId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<LastSyncRunId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        lastSyncRunId.SetGetter(
-            int? (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(instance),
-            bool (ProviderMetadataDriftItem instance) => !(ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(instance).HasValue));
-        lastSyncRunId.SetSetter(
-            ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int? value) =>
-            {
-                ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(instance) = value;
-                return instance;
-            });
-        lastSyncRunId.SetMaterializationSetter(
-            ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int? value) =>
-            {
-                ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(instance) = value;
-                return instance;
-            });
-        lastSyncRunId.SetAccessors(
-            int? (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(((ProviderMetadataDriftItem)(entry.Entity))),
-            int? (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(((ProviderMetadataDriftItem)(entry.Entity))),
-            int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(lastSyncRunId, 5),
-            int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(lastSyncRunId));
-        lastSyncRunId.SetPropertyIndexes(
-            index: 5,
-            originalValueIndex: 5,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        lastSyncRunId.TypeMapping = IntTypeMapping.Default.Clone(
-            comparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
-            keyComparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
-            providerValueComparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"));
-        lastSyncRunId.SetComparer(new NullableValueComparer<int>(lastSyncRunId.TypeMapping.Comparer));
-        lastSyncRunId.SetKeyComparer(new NullableValueComparer<int>(lastSyncRunId.TypeMapping.KeyComparer));
-        lastSyncRunId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var modelProviderMappingId = runtimeEntityType.AddProperty(
-            "ModelProviderMappingId",
+        var id = runtimeEntityType.AddProperty(
+            "Id",
             typeof(int),
-            propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("ModelProviderMappingId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<ModelProviderMappingId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            valueGenerated: ValueGenerated.OnAdd,
+            afterSaveBehavior: PropertySaveBehavior.Throw,
             sentinel: 0);
-        modelProviderMappingId.SetGetter(
-            int (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(instance),
-            bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(instance) == 0);
-        modelProviderMappingId.SetSetter(
+        id.SetGetter(
+            int (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.Id(instance),
+            bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.Id(instance) == 0);
+        id.SetSetter(
             ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int value) =>
             {
-                ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(instance) = value;
+                ProviderMetadataDriftItemUnsafeAccessors.Id(instance) = value;
                 return instance;
             });
-        modelProviderMappingId.SetMaterializationSetter(
+        id.SetMaterializationSetter(
             ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int value) =>
             {
-                ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(instance) = value;
+                ProviderMetadataDriftItemUnsafeAccessors.Id(instance) = value;
                 return instance;
             });
-        modelProviderMappingId.SetAccessors(
-            int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(6) ? entry.ReadStoreGeneratedValue<int>(1) : (entry.FlaggedAsTemporary(6) && ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(((ProviderMetadataDriftItem)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(1) : ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(((ProviderMetadataDriftItem)(entry.Entity))))),
-            int (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(((ProviderMetadataDriftItem)(entry.Entity))),
-            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(modelProviderMappingId, 6),
-            int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(modelProviderMappingId, 1));
-        modelProviderMappingId.SetPropertyIndexes(
-            index: 6,
-            originalValueIndex: 6,
+        id.SetAccessors(
+            int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<int>(0) : (entry.FlaggedAsTemporary(0) && ProviderMetadataDriftItemUnsafeAccessors.Id(((ProviderMetadataDriftItem)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(0) : ProviderMetadataDriftItemUnsafeAccessors.Id(((ProviderMetadataDriftItem)(entry.Entity))))),
+            int (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.Id(((ProviderMetadataDriftItem)(entry.Entity))),
+            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(id, 0),
+            int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(id, 0));
+        id.SetPropertyIndexes(
+            index: 0,
+            originalValueIndex: 0,
             shadowIndex: -1,
-            relationshipIndex: 1,
-            storeGenerationIndex: 1);
-        modelProviderMappingId.TypeMapping = IntTypeMapping.Default.Clone(
-            comparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
-            keyComparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
-            providerValueComparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
+            relationshipIndex: 0,
+            storeGenerationIndex: 0);
+        id.TypeMapping = IntTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "integer"));
-        modelProviderMappingId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(modelProviderMappingId));
-        modelProviderMappingId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
 
-        var openRouterModelId = runtimeEntityType.AddProperty(
-            "OpenRouterModelId",
+        var currentValuesJson = runtimeEntityType.AddProperty(
+            "CurrentValuesJson",
             typeof(string),
-            propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("OpenRouterModelId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<OpenRouterModelId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            maxLength: 200);
-        openRouterModelId.SetGetter(
-            string (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(instance),
-            bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(instance) == null);
-        openRouterModelId.SetSetter(
+            propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("CurrentValuesJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<CurrentValuesJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+        currentValuesJson.SetGetter(
+            string (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(instance),
+            bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(instance) == null);
+        currentValuesJson.SetSetter(
             ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
             {
-                ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(instance) = value;
+                ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(instance) = value;
                 return instance;
             });
-        openRouterModelId.SetMaterializationSetter(
+        currentValuesJson.SetMaterializationSetter(
             ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
             {
-                ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(instance) = value;
+                ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(instance) = value;
                 return instance;
             });
-        openRouterModelId.SetAccessors(
-            string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(((ProviderMetadataDriftItem)(entry.Entity))),
-            string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(((ProviderMetadataDriftItem)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(openRouterModelId, 7),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(openRouterModelId));
-        openRouterModelId.SetPropertyIndexes(
-            index: 7,
-            originalValueIndex: 7,
+        currentValuesJson.SetAccessors(
+            string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(((ProviderMetadataDriftItem)(entry.Entity))),
+            string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.CurrentValuesJson(((ProviderMetadataDriftItem)(entry.Entity))),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(currentValuesJson, 1),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(currentValuesJson));
+        currentValuesJson.SetPropertyIndexes(
+            index: 1,
+            originalValueIndex: 1,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        openRouterModelId.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-            comparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            keyComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            providerValueComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
+        currentValuesJson.TypeMapping = StringTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "character varying(200)",
-                size: 200));
-        openRouterModelId.TypeMapping = ((NpgsqlStringTypeMapping)openRouterModelId.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-    openRouterModelId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                dbType: System.Data.DbType.String));
+        currentValuesJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        currentValuesJson.AddAnnotation("Relational:ColumnType", "text");
 
-    var proposedValuesJson = runtimeEntityType.AddProperty(
-        "ProposedValuesJson",
-        typeof(string),
-        propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("ProposedValuesJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<ProposedValuesJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-    proposedValuesJson.SetGetter(
-        string (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(instance),
-        bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(instance) == null);
-    proposedValuesJson.SetSetter(
-        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
+        var driftType = runtimeEntityType.AddProperty(
+            "DriftType",
+            typeof(DriftType),
+            propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("DriftType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<DriftType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            maxLength: 30,
+            providerPropertyType: typeof(string));
+        driftType.SetGetter(
+            DriftType (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.DriftType(instance),
+            bool (ProviderMetadataDriftItem instance) => object.Equals(((object)(ProviderMetadataDriftItemUnsafeAccessors.DriftType(instance))), ((object)(DriftType.Pricing))));
+        driftType.SetSetter(
+            ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DriftType value) =>
+            {
+                ProviderMetadataDriftItemUnsafeAccessors.DriftType(instance) = value;
+                return instance;
+            });
+        driftType.SetMaterializationSetter(
+            ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DriftType value) =>
+            {
+                ProviderMetadataDriftItemUnsafeAccessors.DriftType(instance) = value;
+                return instance;
+            });
+        driftType.SetAccessors(
+            DriftType (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.DriftType(((ProviderMetadataDriftItem)(entry.Entity))),
+            DriftType (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.DriftType(((ProviderMetadataDriftItem)(entry.Entity))),
+            DriftType (IInternalEntry entry) => entry.ReadOriginalValue<DriftType>(driftType, 2),
+            DriftType (IInternalEntry entry) => entry.GetCurrentValue<DriftType>(driftType));
+        driftType.SetPropertyIndexes(
+            index: 2,
+            originalValueIndex: 2,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        driftType.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+            comparer: ValueComparer<DriftType>.Default,
+            providerValueComparer: DefaultValueComparer<string>.Default,
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "character varying(30)",
+                size: 30),
+            converter: EnumToStringConverter<DriftType>.Instance,
+            jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DriftType, string>(
+                JsonStringReaderWriter.Instance,
+                EnumToStringConverter<DriftType>.Instance));
+        driftType.TypeMapping = ((NpgsqlStringTypeMapping)driftType.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+    driftType.SetCurrentValueComparer(new EntryCurrentValueComparer<DriftType>(driftType));
+    driftType.SetSentinelFromProviderValue("Pricing");
+    driftType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var firstDetectedAt = runtimeEntityType.AddProperty(
+        "FirstDetectedAt",
+        typeof(DateTime),
+        propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("FirstDetectedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<FirstDetectedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
+    firstDetectedAt.SetGetter(
+        DateTime (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(instance),
+        bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(instance) == default(DateTime));
+    firstDetectedAt.SetSetter(
+        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime value) =>
         {
-            ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(instance) = value;
+            ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(instance) = value;
             return instance;
         });
-    proposedValuesJson.SetMaterializationSetter(
-        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
+    firstDetectedAt.SetMaterializationSetter(
+        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime value) =>
         {
-            ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(instance) = value;
+            ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(instance) = value;
             return instance;
         });
-    proposedValuesJson.SetAccessors(
-        string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(((ProviderMetadataDriftItem)(entry.Entity))),
-        string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(((ProviderMetadataDriftItem)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(proposedValuesJson, 8),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(proposedValuesJson));
-    proposedValuesJson.SetPropertyIndexes(
-        index: 8,
-        originalValueIndex: 8,
+    firstDetectedAt.SetAccessors(
+        DateTime (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(((ProviderMetadataDriftItem)(entry.Entity))),
+        DateTime (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.FirstDetectedAt(((ProviderMetadataDriftItem)(entry.Entity))),
+        DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(firstDetectedAt, 3),
+        DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(firstDetectedAt));
+    firstDetectedAt.SetPropertyIndexes(
+        index: 3,
+        originalValueIndex: 3,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    proposedValuesJson.TypeMapping = StringTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            dbType: System.Data.DbType.String));
-    proposedValuesJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-    proposedValuesJson.AddAnnotation("Relational:ColumnType", "text");
+    firstDetectedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<DateTime>.Default);
+    firstDetectedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var providerId = runtimeEntityType.AddProperty(
-        "ProviderId",
-        typeof(int),
-        propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("ProviderId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<ProviderId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: 0);
-    providerId.SetGetter(
-        int (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ProviderId(instance),
-        bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ProviderId(instance) == 0);
-    providerId.SetSetter(
-        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int value) =>
+    var lastDetectedAt = runtimeEntityType.AddProperty(
+        "LastDetectedAt",
+        typeof(DateTime),
+        propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("LastDetectedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<LastDetectedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
+    lastDetectedAt.SetGetter(
+        DateTime (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(instance),
+        bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(instance) == default(DateTime));
+    lastDetectedAt.SetSetter(
+        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime value) =>
         {
-            ProviderMetadataDriftItemUnsafeAccessors.ProviderId(instance) = value;
+            ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(instance) = value;
             return instance;
         });
-    providerId.SetMaterializationSetter(
-        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int value) =>
+    lastDetectedAt.SetMaterializationSetter(
+        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime value) =>
         {
-            ProviderMetadataDriftItemUnsafeAccessors.ProviderId(instance) = value;
+            ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(instance) = value;
             return instance;
         });
-    providerId.SetAccessors(
-        int (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ProviderId(((ProviderMetadataDriftItem)(entry.Entity))),
-        int (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ProviderId(((ProviderMetadataDriftItem)(entry.Entity))),
-        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(providerId, 9),
-        int (IInternalEntry entry) => entry.GetCurrentValue<int>(providerId));
-    providerId.SetPropertyIndexes(
-        index: 9,
-        originalValueIndex: 9,
+    lastDetectedAt.SetAccessors(
+        DateTime (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(((ProviderMetadataDriftItem)(entry.Entity))),
+        DateTime (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.LastDetectedAt(((ProviderMetadataDriftItem)(entry.Entity))),
+        DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(lastDetectedAt, 4),
+        DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(lastDetectedAt));
+    lastDetectedAt.SetPropertyIndexes(
+        index: 4,
+        originalValueIndex: 4,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    providerId.TypeMapping = IntTypeMapping.Default.Clone(
-        comparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        keyComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        providerValueComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
+    lastDetectedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<DateTime>.Default);
+    lastDetectedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var lastSyncRunId = runtimeEntityType.AddProperty(
+        "LastSyncRunId",
+        typeof(int?),
+        propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("LastSyncRunId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<LastSyncRunId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    lastSyncRunId.SetGetter(
+        int? (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(instance),
+        bool (ProviderMetadataDriftItem instance) => !(ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(instance).HasValue));
+    lastSyncRunId.SetSetter(
+        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int? value) =>
+        {
+            ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(instance) = value;
+            return instance;
+        });
+    lastSyncRunId.SetMaterializationSetter(
+        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int? value) =>
+        {
+            ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(instance) = value;
+            return instance;
+        });
+    lastSyncRunId.SetAccessors(
+        int? (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(((ProviderMetadataDriftItem)(entry.Entity))),
+        int? (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.LastSyncRunId(((ProviderMetadataDriftItem)(entry.Entity))),
+        int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(lastSyncRunId, 5),
+        int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(lastSyncRunId));
+    lastSyncRunId.SetPropertyIndexes(
+        index: 5,
+        originalValueIndex: 5,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    lastSyncRunId.TypeMapping = IntTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
             storeTypeName: "integer"));
-    providerId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    lastSyncRunId.SetComparer(new NullableValueComparer<int>(lastSyncRunId.TypeMapping.Comparer));
+    lastSyncRunId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var resolvedAt = runtimeEntityType.AddProperty(
-        "ResolvedAt",
-        typeof(DateTime?),
-        propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("ResolvedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<ResolvedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    resolvedAt.SetGetter(
-        DateTime? (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(instance),
-        bool (ProviderMetadataDriftItem instance) => !(ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(instance).HasValue));
-    resolvedAt.SetSetter(
-        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime? value) =>
+    var modelProviderMappingId = runtimeEntityType.AddProperty(
+        "ModelProviderMappingId",
+        typeof(int),
+        propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("ModelProviderMappingId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<ModelProviderMappingId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0);
+    modelProviderMappingId.SetGetter(
+        int (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(instance),
+        bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(instance) == 0);
+    modelProviderMappingId.SetSetter(
+        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int value) =>
         {
-            ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(instance) = value;
+            ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(instance) = value;
             return instance;
         });
-    resolvedAt.SetMaterializationSetter(
-        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime? value) =>
+    modelProviderMappingId.SetMaterializationSetter(
+        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int value) =>
         {
-            ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(instance) = value;
+            ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(instance) = value;
             return instance;
         });
-    resolvedAt.SetAccessors(
-        DateTime? (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(((ProviderMetadataDriftItem)(entry.Entity))),
-        DateTime? (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(((ProviderMetadataDriftItem)(entry.Entity))),
-        DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(resolvedAt, 10),
-        DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(resolvedAt));
-    resolvedAt.SetPropertyIndexes(
-        index: 10,
-        originalValueIndex: 10,
+    modelProviderMappingId.SetAccessors(
+        int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(6) ? entry.ReadStoreGeneratedValue<int>(1) : (entry.FlaggedAsTemporary(6) && ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(((ProviderMetadataDriftItem)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(1) : ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(((ProviderMetadataDriftItem)(entry.Entity))))),
+        int (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ModelProviderMappingId(((ProviderMetadataDriftItem)(entry.Entity))),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(modelProviderMappingId, 6),
+        int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(modelProviderMappingId, 1));
+    modelProviderMappingId.SetPropertyIndexes(
+        index: 6,
+        originalValueIndex: 6,
         shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    resolvedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-        comparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v),
-        keyComparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v),
-        providerValueComparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v));
-    resolvedAt.SetComparer(new NullableValueComparer<DateTime>(resolvedAt.TypeMapping.Comparer));
-    resolvedAt.SetKeyComparer(new NullableValueComparer<DateTime>(resolvedAt.TypeMapping.KeyComparer));
-    resolvedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var resolvedBy = runtimeEntityType.AddProperty(
-        "ResolvedBy",
-        typeof(string),
-        propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("ResolvedBy", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<ResolvedBy>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true,
-        maxLength: 100);
-    resolvedBy.SetGetter(
-        string (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(instance),
-        bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(instance) == null);
-    resolvedBy.SetSetter(
-        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
-        {
-            ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(instance) = value;
-            return instance;
-        });
-    resolvedBy.SetMaterializationSetter(
-        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
-        {
-            ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(instance) = value;
-            return instance;
-        });
-    resolvedBy.SetAccessors(
-        string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(((ProviderMetadataDriftItem)(entry.Entity))),
-        string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(((ProviderMetadataDriftItem)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(resolvedBy, 11),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(resolvedBy));
-    resolvedBy.SetPropertyIndexes(
-        index: 11,
-        originalValueIndex: 11,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    resolvedBy.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
+        relationshipIndex: 1,
+        storeGenerationIndex: 1);
+    modelProviderMappingId.TypeMapping = IntTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "character varying(100)",
-            size: 100));
-    resolvedBy.TypeMapping = ((NpgsqlStringTypeMapping)resolvedBy.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+            storeTypeName: "integer"));
+    modelProviderMappingId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(modelProviderMappingId));
+    modelProviderMappingId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var openRouterModelId = runtimeEntityType.AddProperty(
+        "OpenRouterModelId",
+        typeof(string),
+        propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("OpenRouterModelId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<OpenRouterModelId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        maxLength: 200);
+    openRouterModelId.SetGetter(
+        string (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(instance),
+        bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(instance) == null);
+    openRouterModelId.SetSetter(
+        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
+        {
+            ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(instance) = value;
+            return instance;
+        });
+    openRouterModelId.SetMaterializationSetter(
+        ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
+        {
+            ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(instance) = value;
+            return instance;
+        });
+    openRouterModelId.SetAccessors(
+        string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(((ProviderMetadataDriftItem)(entry.Entity))),
+        string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.OpenRouterModelId(((ProviderMetadataDriftItem)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(openRouterModelId, 7),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(openRouterModelId));
+    openRouterModelId.SetPropertyIndexes(
+        index: 7,
+        originalValueIndex: 7,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    openRouterModelId.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "character varying(200)",
+            size: 200));
+    openRouterModelId.TypeMapping = ((NpgsqlStringTypeMapping)openRouterModelId.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+openRouterModelId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var proposedValuesJson = runtimeEntityType.AddProperty(
+    "ProposedValuesJson",
+    typeof(string),
+    propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("ProposedValuesJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<ProposedValuesJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+proposedValuesJson.SetGetter(
+    string (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(instance),
+    bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(instance) == null);
+proposedValuesJson.SetSetter(
+    ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
+    {
+        ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(instance) = value;
+        return instance;
+    });
+proposedValuesJson.SetMaterializationSetter(
+    ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
+    {
+        ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(instance) = value;
+        return instance;
+    });
+proposedValuesJson.SetAccessors(
+    string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(((ProviderMetadataDriftItem)(entry.Entity))),
+    string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ProposedValuesJson(((ProviderMetadataDriftItem)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(proposedValuesJson, 8),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(proposedValuesJson));
+proposedValuesJson.SetPropertyIndexes(
+    index: 8,
+    originalValueIndex: 8,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+proposedValuesJson.TypeMapping = StringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        dbType: System.Data.DbType.String));
+proposedValuesJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+proposedValuesJson.AddAnnotation("Relational:ColumnType", "text");
+
+var providerId = runtimeEntityType.AddProperty(
+    "ProviderId",
+    typeof(int),
+    propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("ProviderId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<ProviderId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: 0);
+providerId.SetGetter(
+    int (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ProviderId(instance),
+    bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ProviderId(instance) == 0);
+providerId.SetSetter(
+    ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int value) =>
+    {
+        ProviderMetadataDriftItemUnsafeAccessors.ProviderId(instance) = value;
+        return instance;
+    });
+providerId.SetMaterializationSetter(
+    ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, int value) =>
+    {
+        ProviderMetadataDriftItemUnsafeAccessors.ProviderId(instance) = value;
+        return instance;
+    });
+providerId.SetAccessors(
+    int (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ProviderId(((ProviderMetadataDriftItem)(entry.Entity))),
+    int (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ProviderId(((ProviderMetadataDriftItem)(entry.Entity))),
+    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(providerId, 9),
+    int (IInternalEntry entry) => entry.GetCurrentValue<int>(providerId));
+providerId.SetPropertyIndexes(
+    index: 9,
+    originalValueIndex: 9,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+providerId.TypeMapping = IntTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "integer"));
+providerId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var resolvedAt = runtimeEntityType.AddProperty(
+    "ResolvedAt",
+    typeof(DateTime?),
+    propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("ResolvedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<ResolvedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+resolvedAt.SetGetter(
+    DateTime? (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(instance),
+    bool (ProviderMetadataDriftItem instance) => !(ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(instance).HasValue));
+resolvedAt.SetSetter(
+    ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime? value) =>
+    {
+        ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(instance) = value;
+        return instance;
+    });
+resolvedAt.SetMaterializationSetter(
+    ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, DateTime? value) =>
+    {
+        ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(instance) = value;
+        return instance;
+    });
+resolvedAt.SetAccessors(
+    DateTime? (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(((ProviderMetadataDriftItem)(entry.Entity))),
+    DateTime? (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedAt(((ProviderMetadataDriftItem)(entry.Entity))),
+    DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(resolvedAt, 10),
+    DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(resolvedAt));
+resolvedAt.SetPropertyIndexes(
+    index: 10,
+    originalValueIndex: 10,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+resolvedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<DateTime>.Default);
+resolvedAt.SetComparer(new NullableValueComparer<DateTime>(resolvedAt.TypeMapping.Comparer));
+resolvedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var resolvedBy = runtimeEntityType.AddProperty(
+    "ResolvedBy",
+    typeof(string),
+    propertyInfo: typeof(ProviderMetadataDriftItem).GetProperty("ResolvedBy", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ProviderMetadataDriftItem).GetField("<ResolvedBy>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true,
+    maxLength: 100);
+resolvedBy.SetGetter(
+    string (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(instance),
+    bool (ProviderMetadataDriftItem instance) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(instance) == null);
+resolvedBy.SetSetter(
+    ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
+    {
+        ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(instance) = value;
+        return instance;
+    });
+resolvedBy.SetMaterializationSetter(
+    ProviderMetadataDriftItem (ProviderMetadataDriftItem instance, string value) =>
+    {
+        ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(instance) = value;
+        return instance;
+    });
+resolvedBy.SetAccessors(
+    string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(((ProviderMetadataDriftItem)(entry.Entity))),
+    string (IInternalEntry entry) => ProviderMetadataDriftItemUnsafeAccessors.ResolvedBy(((ProviderMetadataDriftItem)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(resolvedBy, 11),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(resolvedBy));
+resolvedBy.SetPropertyIndexes(
+    index: 11,
+    originalValueIndex: 11,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+resolvedBy.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "character varying(100)",
+        size: 100));
+resolvedBy.TypeMapping = ((NpgsqlStringTypeMapping)resolvedBy.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
 resolvedBy.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var status = runtimeEntityType.AddProperty(
@@ -683,29 +537,15 @@ status.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 status.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<DriftStatus>(
-        bool (DriftStatus v1, DriftStatus v2) => object.Equals(((object)v1), ((object)v2)),
-        int (DriftStatus v) => ((object)v).GetHashCode(),
-        DriftStatus (DriftStatus v) => v),
-    keyComparer: new ValueComparer<DriftStatus>(
-        bool (DriftStatus v1, DriftStatus v2) => object.Equals(((object)v1), ((object)v2)),
-        int (DriftStatus v) => ((object)v).GetHashCode(),
-        DriftStatus (DriftStatus v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
+    comparer: ValueComparer<DriftStatus>.Default,
+    providerValueComparer: DefaultValueComparer<string>.Default,
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(20)",
         size: 20),
-    converter: new ValueConverter<DriftStatus, string>(
-        string (DriftStatus v) => ((object)v).ToString(),
-        DriftStatus (string v) => StringEnumConverter<DriftStatus, string, DriftStatus>.ConvertToEnum(v)),
+    converter: EnumToStringConverter<DriftStatus>.Instance,
     jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DriftStatus, string>(
         JsonStringReaderWriter.Instance,
-        new ValueConverter<DriftStatus, string>(
-            string (DriftStatus v) => ((object)v).ToString(),
-            DriftStatus (string v) => StringEnumConverter<DriftStatus, string, DriftStatus>.ConvertToEnum(v))));
+        EnumToStringConverter<DriftStatus>.Instance));
 status.TypeMapping = ((NpgsqlStringTypeMapping)status.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
 status.SetSentinelFromProviderValue("Pending");
 status.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
@@ -834,5 +674,4 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
 }
 
 static partial void Customize(RuntimeEntityType runtimeEntityType);
-}
 }

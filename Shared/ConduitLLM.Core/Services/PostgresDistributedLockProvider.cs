@@ -21,7 +21,7 @@ public sealed class PostgresDistributedLockProvider : IDistributedLockProvider
         {
             ApplicationName = "conduit-distributed-lock", Pooling = true, MinPoolSize = 0,
             MaxPoolSize = 32, Timeout = 5, CommandTimeout = 5, KeepAlive = 1,
-            Enlist = false, Multiplexing = false, NoResetOnClose = false,
+            Enlist = false, NoResetOnClose = false,
         }.ConnectionString;
     }
 

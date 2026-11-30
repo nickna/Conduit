@@ -222,7 +222,7 @@ public sealed class GlobalSettingUpsertPersistenceParityTests(
             var sourceString = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
             {
                 SearchPath = schema, ApplicationName = schema, Pooling = true,
-                MinPoolSize = 0, MaxPoolSize = 1, Multiplexing = false,
+                MinPoolSize = 0, MaxPoolSize = 1,
                 Timeout = 10, CommandTimeout = 20, CancellationTimeout = 1000
             }.ConnectionString;
             listener = new ActivityListener

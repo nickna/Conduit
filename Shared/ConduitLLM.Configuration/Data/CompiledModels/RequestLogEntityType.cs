@@ -19,1050 +19,808 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal.Mapping;
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-namespace ConduitLLM.Configuration.Data.CompiledModels
+namespace ConduitLLM.Configuration.Data.CompiledModels;
+
+[EntityFrameworkInternal]
+public partial class RequestLogEntityType
 {
-    [EntityFrameworkInternal]
-    public partial class RequestLogEntityType
+    [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "EF Core generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
+    public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
     {
-        [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-            "AOT",
-            "IL3050",
-            Justification = "EF Core 10 generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
-        public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
-        {
-            var runtimeEntityType = model.AddEntityType(
-                "ConduitLLM.Configuration.Entities.RequestLog",
-                typeof(RequestLog),
-                baseEntityType,
-                propertyCount: 30,
-                navigationCount: 1,
-                foreignKeyCount: 1,
-                unnamedIndexCount: 3,
-                keyCount: 1);
+        var runtimeEntityType = model.AddEntityType(
+            "ConduitLLM.Configuration.Entities.RequestLog",
+            typeof(RequestLog),
+            baseEntityType,
+            propertyCount: 30,
+            navigationCount: 1,
+            foreignKeyCount: 1,
+            unnamedIndexCount: 3,
+            keyCount: 1);
 
-            var id = runtimeEntityType.AddProperty(
-                "Id",
-                typeof(int),
-                propertyInfo: typeof(RequestLog).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(RequestLog).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                valueGenerated: ValueGenerated.OnAdd,
-                afterSaveBehavior: PropertySaveBehavior.Throw,
-                sentinel: 0);
-            id.SetGetter(
-                int (RequestLog instance) => RequestLogUnsafeAccessors.Id(instance),
-                bool (RequestLog instance) => RequestLogUnsafeAccessors.Id(instance) == 0);
-            id.SetSetter(
-                RequestLog (RequestLog instance, int value) =>
-                {
-                    RequestLogUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetMaterializationSetter(
-                RequestLog (RequestLog instance, int value) =>
-                {
-                    RequestLogUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetAccessors(
-                int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<int>(0) : (entry.FlaggedAsTemporary(0) && RequestLogUnsafeAccessors.Id(((RequestLog)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(0) : RequestLogUnsafeAccessors.Id(((RequestLog)(entry.Entity))))),
-                int (IInternalEntry entry) => RequestLogUnsafeAccessors.Id(((RequestLog)(entry.Entity))),
-                int (IInternalEntry entry) => entry.ReadOriginalValue<int>(id, 0),
-                int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(id, 0));
-            id.SetPropertyIndexes(
-                index: 0,
-                originalValueIndex: 0,
-                shadowIndex: -1,
-                relationshipIndex: 0,
-                storeGenerationIndex: 0);
-            id.TypeMapping = IntTypeMapping.Default.Clone(
-                comparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                keyComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                providerValueComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "integer"));
-            id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
-            id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-
-            var billedAtUtc = runtimeEntityType.AddProperty(
-                "BilledAtUtc",
-                typeof(DateTime?),
-                propertyInfo: typeof(RequestLog).GetProperty("BilledAtUtc", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(RequestLog).GetField("<BilledAtUtc>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            billedAtUtc.SetGetter(
-                DateTime? (RequestLog instance) => RequestLogUnsafeAccessors.BilledAtUtc(instance),
-                bool (RequestLog instance) => !(RequestLogUnsafeAccessors.BilledAtUtc(instance).HasValue));
-            billedAtUtc.SetSetter(
-                RequestLog (RequestLog instance, DateTime? value) =>
-                {
-                    RequestLogUnsafeAccessors.BilledAtUtc(instance) = value;
-                    return instance;
-                });
-            billedAtUtc.SetMaterializationSetter(
-                RequestLog (RequestLog instance, DateTime? value) =>
-                {
-                    RequestLogUnsafeAccessors.BilledAtUtc(instance) = value;
-                    return instance;
-                });
-            billedAtUtc.SetAccessors(
-                DateTime? (IInternalEntry entry) => RequestLogUnsafeAccessors.BilledAtUtc(((RequestLog)(entry.Entity))),
-                DateTime? (IInternalEntry entry) => RequestLogUnsafeAccessors.BilledAtUtc(((RequestLog)(entry.Entity))),
-                DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(billedAtUtc, 1),
-                DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(billedAtUtc));
-            billedAtUtc.SetPropertyIndexes(
-                index: 1,
-                originalValueIndex: 1,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            billedAtUtc.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-                comparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v),
-                keyComparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v),
-                providerValueComparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v));
-            billedAtUtc.SetComparer(new NullableValueComparer<DateTime>(billedAtUtc.TypeMapping.Comparer));
-            billedAtUtc.SetKeyComparer(new NullableValueComparer<DateTime>(billedAtUtc.TypeMapping.KeyComparer));
-            billedAtUtc.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-            var billingMethod = runtimeEntityType.AddProperty(
-                "BillingMethod",
-                typeof(RequestBillingMethod?),
-                propertyInfo: typeof(RequestLog).GetProperty("BillingMethod", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(RequestLog).GetField("<BillingMethod>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            billingMethod.SetGetter(
-                RequestBillingMethod? (RequestLog instance) => RequestLogUnsafeAccessors.BillingMethod(instance),
-                bool (RequestLog instance) => !(RequestLogUnsafeAccessors.BillingMethod(instance).HasValue));
-            billingMethod.SetSetter(
-                RequestLog (RequestLog instance, RequestBillingMethod? value) =>
-                {
-                    RequestLogUnsafeAccessors.BillingMethod(instance) = (value == null ? value : ((RequestBillingMethod? )(((RequestBillingMethod)value))));
-                    return instance;
-                });
-            billingMethod.SetMaterializationSetter(
-                RequestLog (RequestLog instance, RequestBillingMethod? value) =>
-                {
-                    RequestLogUnsafeAccessors.BillingMethod(instance) = (value == null ? value : ((RequestBillingMethod? )(((RequestBillingMethod)value))));
-                    return instance;
-                });
-            billingMethod.SetAccessors(
-                RequestBillingMethod? (IInternalEntry entry) => RequestLogUnsafeAccessors.BillingMethod(((RequestLog)(entry.Entity))),
-                RequestBillingMethod? (IInternalEntry entry) => RequestLogUnsafeAccessors.BillingMethod(((RequestLog)(entry.Entity))),
-                RequestBillingMethod? (IInternalEntry entry) => entry.ReadOriginalValue<RequestBillingMethod?>(billingMethod, 2),
-                RequestBillingMethod? (IInternalEntry entry) => entry.GetCurrentValue<RequestBillingMethod?>(billingMethod));
-            billingMethod.SetPropertyIndexes(
-                index: 2,
-                originalValueIndex: 2,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            billingMethod.TypeMapping = IntTypeMapping.Default.Clone(
-                comparer: new ValueComparer<RequestBillingMethod>(
-                    bool (RequestBillingMethod v1, RequestBillingMethod v2) => object.Equals(((object)v1), ((object)v2)),
-                    int (RequestBillingMethod v) => ((object)v).GetHashCode(),
-                    RequestBillingMethod (RequestBillingMethod v) => v),
-                keyComparer: new ValueComparer<RequestBillingMethod>(
-                    bool (RequestBillingMethod v1, RequestBillingMethod v2) => object.Equals(((object)v1), ((object)v2)),
-                    int (RequestBillingMethod v) => ((object)v).GetHashCode(),
-                    RequestBillingMethod (RequestBillingMethod v) => v),
-                providerValueComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "integer"),
-                converter: new ValueConverter<RequestBillingMethod, int>(
-                    int (RequestBillingMethod value) => ((int)value),
-                    RequestBillingMethod (int value) => ((RequestBillingMethod)value)),
-                jsonValueReaderWriter: new JsonConvertedValueReaderWriter<RequestBillingMethod, int>(
-                    JsonInt32ReaderWriter.Instance,
-                    new ValueConverter<RequestBillingMethod, int>(
-                        int (RequestBillingMethod value) => ((int)value),
-                        RequestBillingMethod (int value) => ((RequestBillingMethod)value))));
-            billingMethod.SetComparer(new NullableValueComparer<RequestBillingMethod>(billingMethod.TypeMapping.Comparer));
-            billingMethod.SetKeyComparer(new NullableValueComparer<RequestBillingMethod>(billingMethod.TypeMapping.KeyComparer));
-            billingMethod.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-            var cacheWritePremium = runtimeEntityType.AddProperty(
-                "CacheWritePremium",
-                typeof(decimal),
-                propertyInfo: typeof(RequestLog).GetProperty("CacheWritePremium", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(RequestLog).GetField("<CacheWritePremium>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                sentinel: 0m);
-            cacheWritePremium.SetGetter(
-                decimal (RequestLog instance) => RequestLogUnsafeAccessors.CacheWritePremium(instance),
-                bool (RequestLog instance) => RequestLogUnsafeAccessors.CacheWritePremium(instance) == 0M);
-            cacheWritePremium.SetSetter(
-                RequestLog (RequestLog instance, decimal value) =>
-                {
-                    RequestLogUnsafeAccessors.CacheWritePremium(instance) = value;
-                    return instance;
-                });
-            cacheWritePremium.SetMaterializationSetter(
-                RequestLog (RequestLog instance, decimal value) =>
-                {
-                    RequestLogUnsafeAccessors.CacheWritePremium(instance) = value;
-                    return instance;
-                });
-            cacheWritePremium.SetAccessors(
-                decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CacheWritePremium(((RequestLog)(entry.Entity))),
-                decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CacheWritePremium(((RequestLog)(entry.Entity))),
-                decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cacheWritePremium, 3),
-                decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(cacheWritePremium));
-            cacheWritePremium.SetPropertyIndexes(
-                index: 3,
-                originalValueIndex: 3,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            cacheWritePremium.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(18,8)",
-                    precision: 18,
-                    scale: 8));
-            cacheWritePremium.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            cacheWritePremium.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
-
-            var cachedInputTokens = runtimeEntityType.AddProperty(
-                "CachedInputTokens",
-                typeof(int?),
-                propertyInfo: typeof(RequestLog).GetProperty("CachedInputTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(RequestLog).GetField("<CachedInputTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            cachedInputTokens.SetGetter(
-                int? (RequestLog instance) => RequestLogUnsafeAccessors.CachedInputTokens(instance),
-                bool (RequestLog instance) => !(RequestLogUnsafeAccessors.CachedInputTokens(instance).HasValue));
-            cachedInputTokens.SetSetter(
-                RequestLog (RequestLog instance, int? value) =>
-                {
-                    RequestLogUnsafeAccessors.CachedInputTokens(instance) = value;
-                    return instance;
-                });
-            cachedInputTokens.SetMaterializationSetter(
-                RequestLog (RequestLog instance, int? value) =>
-                {
-                    RequestLogUnsafeAccessors.CachedInputTokens(instance) = value;
-                    return instance;
-                });
-            cachedInputTokens.SetAccessors(
-                int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedInputTokens(((RequestLog)(entry.Entity))),
-                int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedInputTokens(((RequestLog)(entry.Entity))),
-                int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(cachedInputTokens, 4),
-                int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(cachedInputTokens));
-            cachedInputTokens.SetPropertyIndexes(
-                index: 4,
-                originalValueIndex: 4,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            cachedInputTokens.TypeMapping = IntTypeMapping.Default.Clone(
-                comparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                keyComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                providerValueComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "integer"));
-            cachedInputTokens.SetComparer(new NullableValueComparer<int>(cachedInputTokens.TypeMapping.Comparer));
-            cachedInputTokens.SetKeyComparer(new NullableValueComparer<int>(cachedInputTokens.TypeMapping.KeyComparer));
-            cachedInputTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-            var cachedReadSavings = runtimeEntityType.AddProperty(
-                "CachedReadSavings",
-                typeof(decimal),
-                propertyInfo: typeof(RequestLog).GetProperty("CachedReadSavings", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(RequestLog).GetField("<CachedReadSavings>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                sentinel: 0m);
-            cachedReadSavings.SetGetter(
-                decimal (RequestLog instance) => RequestLogUnsafeAccessors.CachedReadSavings(instance),
-                bool (RequestLog instance) => RequestLogUnsafeAccessors.CachedReadSavings(instance) == 0M);
-            cachedReadSavings.SetSetter(
-                RequestLog (RequestLog instance, decimal value) =>
-                {
-                    RequestLogUnsafeAccessors.CachedReadSavings(instance) = value;
-                    return instance;
-                });
-            cachedReadSavings.SetMaterializationSetter(
-                RequestLog (RequestLog instance, decimal value) =>
-                {
-                    RequestLogUnsafeAccessors.CachedReadSavings(instance) = value;
-                    return instance;
-                });
-            cachedReadSavings.SetAccessors(
-                decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedReadSavings(((RequestLog)(entry.Entity))),
-                decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedReadSavings(((RequestLog)(entry.Entity))),
-                decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cachedReadSavings, 5),
-                decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(cachedReadSavings));
-            cachedReadSavings.SetPropertyIndexes(
-                index: 5,
-                originalValueIndex: 5,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            cachedReadSavings.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(18,8)",
-                    precision: 18,
-                    scale: 8));
-            cachedReadSavings.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            cachedReadSavings.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
-
-            var cachedWriteTokens = runtimeEntityType.AddProperty(
-                "CachedWriteTokens",
-                typeof(int?),
-                propertyInfo: typeof(RequestLog).GetProperty("CachedWriteTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(RequestLog).GetField("<CachedWriteTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            cachedWriteTokens.SetGetter(
-                int? (RequestLog instance) => RequestLogUnsafeAccessors.CachedWriteTokens(instance),
-                bool (RequestLog instance) => !(RequestLogUnsafeAccessors.CachedWriteTokens(instance).HasValue));
-            cachedWriteTokens.SetSetter(
-                RequestLog (RequestLog instance, int? value) =>
-                {
-                    RequestLogUnsafeAccessors.CachedWriteTokens(instance) = value;
-                    return instance;
-                });
-            cachedWriteTokens.SetMaterializationSetter(
-                RequestLog (RequestLog instance, int? value) =>
-                {
-                    RequestLogUnsafeAccessors.CachedWriteTokens(instance) = value;
-                    return instance;
-                });
-            cachedWriteTokens.SetAccessors(
-                int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedWriteTokens(((RequestLog)(entry.Entity))),
-                int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedWriteTokens(((RequestLog)(entry.Entity))),
-                int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(cachedWriteTokens, 6),
-                int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(cachedWriteTokens));
-            cachedWriteTokens.SetPropertyIndexes(
-                index: 6,
-                originalValueIndex: 6,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            cachedWriteTokens.TypeMapping = IntTypeMapping.Default.Clone(
-                comparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                keyComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                providerValueComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "integer"));
-            cachedWriteTokens.SetComparer(new NullableValueComparer<int>(cachedWriteTokens.TypeMapping.Comparer));
-            cachedWriteTokens.SetKeyComparer(new NullableValueComparer<int>(cachedWriteTokens.TypeMapping.KeyComparer));
-            cachedWriteTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-            var clientIp = runtimeEntityType.AddProperty(
-                "ClientIp",
-                typeof(string),
-                propertyInfo: typeof(RequestLog).GetProperty("ClientIp", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(RequestLog).GetField("<ClientIp>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true,
-                maxLength: 50);
-            clientIp.SetGetter(
-                string (RequestLog instance) => RequestLogUnsafeAccessors.ClientIp(instance),
-                bool (RequestLog instance) => RequestLogUnsafeAccessors.ClientIp(instance) == null);
-            clientIp.SetSetter(
-                RequestLog (RequestLog instance, string value) =>
-                {
-                    RequestLogUnsafeAccessors.ClientIp(instance) = value;
-                    return instance;
-                });
-            clientIp.SetMaterializationSetter(
-                RequestLog (RequestLog instance, string value) =>
-                {
-                    RequestLogUnsafeAccessors.ClientIp(instance) = value;
-                    return instance;
-                });
-            clientIp.SetAccessors(
-                string (IInternalEntry entry) => RequestLogUnsafeAccessors.ClientIp(((RequestLog)(entry.Entity))),
-                string (IInternalEntry entry) => RequestLogUnsafeAccessors.ClientIp(((RequestLog)(entry.Entity))),
-                string (IInternalEntry entry) => entry.ReadOriginalValue<string>(clientIp, 7),
-                string (IInternalEntry entry) => entry.GetCurrentValue<string>(clientIp));
-            clientIp.SetPropertyIndexes(
-                index: 7,
-                originalValueIndex: 7,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            clientIp.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-                comparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                keyComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                providerValueComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "character varying(50)",
-                    size: 50));
-            clientIp.TypeMapping = ((NpgsqlStringTypeMapping)clientIp.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-        clientIp.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var cost = runtimeEntityType.AddProperty(
-            "Cost",
-            typeof(decimal),
-            propertyInfo: typeof(RequestLog).GetProperty("Cost", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(RequestLog).GetField("<Cost>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: 0m);
-        cost.SetGetter(
-            decimal (RequestLog instance) => RequestLogUnsafeAccessors.Cost(instance),
-            bool (RequestLog instance) => RequestLogUnsafeAccessors.Cost(instance) == 0M);
-        cost.SetSetter(
-            RequestLog (RequestLog instance, decimal value) =>
-            {
-                RequestLogUnsafeAccessors.Cost(instance) = value;
-                return instance;
-            });
-        cost.SetMaterializationSetter(
-            RequestLog (RequestLog instance, decimal value) =>
-            {
-                RequestLogUnsafeAccessors.Cost(instance) = value;
-                return instance;
-            });
-        cost.SetAccessors(
-            decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.Cost(((RequestLog)(entry.Entity))),
-            decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.Cost(((RequestLog)(entry.Entity))),
-            decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cost, 8),
-            decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(cost));
-        cost.SetPropertyIndexes(
-            index: 8,
-            originalValueIndex: 8,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        cost.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-            comparer: new ValueComparer<decimal>(
-                bool (decimal v1, decimal v2) => v1 == v2,
-                int (decimal v) => ((object)v).GetHashCode(),
-                decimal (decimal v) => v),
-            keyComparer: new ValueComparer<decimal>(
-                bool (decimal v1, decimal v2) => v1 == v2,
-                int (decimal v) => ((object)v).GetHashCode(),
-                decimal (decimal v) => v),
-            providerValueComparer: new ValueComparer<decimal>(
-                bool (decimal v1, decimal v2) => v1 == v2,
-                int (decimal v) => ((object)v).GetHashCode(),
-                decimal (decimal v) => v),
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "numeric(12,8)",
-                precision: 12,
-                scale: 8));
-        cost.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-        cost.AddAnnotation("Relational:ColumnType", "decimal(12, 8)");
-
-        var inputTokens = runtimeEntityType.AddProperty(
-            "InputTokens",
+        var id = runtimeEntityType.AddProperty(
+            "Id",
             typeof(int),
-            propertyInfo: typeof(RequestLog).GetProperty("InputTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(RequestLog).GetField("<InputTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            propertyInfo: typeof(RequestLog).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(RequestLog).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            valueGenerated: ValueGenerated.OnAdd,
+            afterSaveBehavior: PropertySaveBehavior.Throw,
             sentinel: 0);
-        inputTokens.SetGetter(
-            int (RequestLog instance) => RequestLogUnsafeAccessors.InputTokens(instance),
-            bool (RequestLog instance) => RequestLogUnsafeAccessors.InputTokens(instance) == 0);
-        inputTokens.SetSetter(
+        id.SetGetter(
+            int (RequestLog instance) => RequestLogUnsafeAccessors.Id(instance),
+            bool (RequestLog instance) => RequestLogUnsafeAccessors.Id(instance) == 0);
+        id.SetSetter(
             RequestLog (RequestLog instance, int value) =>
             {
-                RequestLogUnsafeAccessors.InputTokens(instance) = value;
+                RequestLogUnsafeAccessors.Id(instance) = value;
                 return instance;
             });
-        inputTokens.SetMaterializationSetter(
+        id.SetMaterializationSetter(
             RequestLog (RequestLog instance, int value) =>
             {
-                RequestLogUnsafeAccessors.InputTokens(instance) = value;
+                RequestLogUnsafeAccessors.Id(instance) = value;
                 return instance;
             });
-        inputTokens.SetAccessors(
-            int (IInternalEntry entry) => RequestLogUnsafeAccessors.InputTokens(((RequestLog)(entry.Entity))),
-            int (IInternalEntry entry) => RequestLogUnsafeAccessors.InputTokens(((RequestLog)(entry.Entity))),
-            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(inputTokens, 9),
-            int (IInternalEntry entry) => entry.GetCurrentValue<int>(inputTokens));
-        inputTokens.SetPropertyIndexes(
-            index: 9,
-            originalValueIndex: 9,
+        id.SetAccessors(
+            int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<int>(0) : (entry.FlaggedAsTemporary(0) && RequestLogUnsafeAccessors.Id(((RequestLog)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(0) : RequestLogUnsafeAccessors.Id(((RequestLog)(entry.Entity))))),
+            int (IInternalEntry entry) => RequestLogUnsafeAccessors.Id(((RequestLog)(entry.Entity))),
+            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(id, 0),
+            int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(id, 0));
+        id.SetPropertyIndexes(
+            index: 0,
+            originalValueIndex: 0,
             shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        inputTokens.TypeMapping = IntTypeMapping.Default.Clone(
-            comparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
-            keyComparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
-            providerValueComparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
+            relationshipIndex: 0,
+            storeGenerationIndex: 0);
+        id.TypeMapping = IntTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "integer"));
-        inputTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
 
-        var metadata = runtimeEntityType.AddProperty(
-            "Metadata",
-            typeof(string),
-            propertyInfo: typeof(RequestLog).GetProperty("Metadata", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(RequestLog).GetField("<Metadata>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        var billedAtUtc = runtimeEntityType.AddProperty(
+            "BilledAtUtc",
+            typeof(DateTime?),
+            propertyInfo: typeof(RequestLog).GetProperty("BilledAtUtc", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(RequestLog).GetField("<BilledAtUtc>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             nullable: true);
-        metadata.SetGetter(
-            string (RequestLog instance) => RequestLogUnsafeAccessors.Metadata(instance),
-            bool (RequestLog instance) => RequestLogUnsafeAccessors.Metadata(instance) == null);
-        metadata.SetSetter(
-            RequestLog (RequestLog instance, string value) =>
+        billedAtUtc.SetGetter(
+            DateTime? (RequestLog instance) => RequestLogUnsafeAccessors.BilledAtUtc(instance),
+            bool (RequestLog instance) => !(RequestLogUnsafeAccessors.BilledAtUtc(instance).HasValue));
+        billedAtUtc.SetSetter(
+            RequestLog (RequestLog instance, DateTime? value) =>
             {
-                RequestLogUnsafeAccessors.Metadata(instance) = value;
+                RequestLogUnsafeAccessors.BilledAtUtc(instance) = value;
                 return instance;
             });
-        metadata.SetMaterializationSetter(
-            RequestLog (RequestLog instance, string value) =>
+        billedAtUtc.SetMaterializationSetter(
+            RequestLog (RequestLog instance, DateTime? value) =>
             {
-                RequestLogUnsafeAccessors.Metadata(instance) = value;
+                RequestLogUnsafeAccessors.BilledAtUtc(instance) = value;
                 return instance;
             });
-        metadata.SetAccessors(
-            string (IInternalEntry entry) => RequestLogUnsafeAccessors.Metadata(((RequestLog)(entry.Entity))),
-            string (IInternalEntry entry) => RequestLogUnsafeAccessors.Metadata(((RequestLog)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(metadata, 10),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(metadata));
-        metadata.SetPropertyIndexes(
-            index: 10,
-            originalValueIndex: 10,
+        billedAtUtc.SetAccessors(
+            DateTime? (IInternalEntry entry) => RequestLogUnsafeAccessors.BilledAtUtc(((RequestLog)(entry.Entity))),
+            DateTime? (IInternalEntry entry) => RequestLogUnsafeAccessors.BilledAtUtc(((RequestLog)(entry.Entity))),
+            DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(billedAtUtc, 1),
+            DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(billedAtUtc));
+        billedAtUtc.SetPropertyIndexes(
+            index: 1,
+            originalValueIndex: 1,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        metadata.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
-            comparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            keyComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            providerValueComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            clrType: typeof(string),
-            jsonValueReaderWriter: JsonStringReaderWriter.Instance);
-        metadata.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-        metadata.AddAnnotation("Relational:ColumnType", "jsonb");
+        billedAtUtc.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<DateTime>.Default);
+        billedAtUtc.SetComparer(new NullableValueComparer<DateTime>(billedAtUtc.TypeMapping.Comparer));
+        billedAtUtc.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var modelName = runtimeEntityType.AddProperty(
-            "ModelName",
-            typeof(string),
-            propertyInfo: typeof(RequestLog).GetProperty("ModelName", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(RequestLog).GetField("<ModelName>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            maxLength: 100);
-        modelName.SetGetter(
-            string (RequestLog instance) => RequestLogUnsafeAccessors.ModelName(instance),
-            bool (RequestLog instance) => RequestLogUnsafeAccessors.ModelName(instance) == null);
-        modelName.SetSetter(
-            RequestLog (RequestLog instance, string value) =>
+        var billingMethod = runtimeEntityType.AddProperty(
+            "BillingMethod",
+            typeof(RequestBillingMethod?),
+            propertyInfo: typeof(RequestLog).GetProperty("BillingMethod", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(RequestLog).GetField("<BillingMethod>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        billingMethod.SetGetter(
+            RequestBillingMethod? (RequestLog instance) => RequestLogUnsafeAccessors.BillingMethod(instance),
+            bool (RequestLog instance) => !(RequestLogUnsafeAccessors.BillingMethod(instance).HasValue));
+        billingMethod.SetSetter(
+            RequestLog (RequestLog instance, RequestBillingMethod? value) =>
             {
-                RequestLogUnsafeAccessors.ModelName(instance) = value;
+                RequestLogUnsafeAccessors.BillingMethod(instance) = (value == null ? value : ((RequestBillingMethod? )(((RequestBillingMethod)value))));
                 return instance;
             });
-        modelName.SetMaterializationSetter(
-            RequestLog (RequestLog instance, string value) =>
+        billingMethod.SetMaterializationSetter(
+            RequestLog (RequestLog instance, RequestBillingMethod? value) =>
             {
-                RequestLogUnsafeAccessors.ModelName(instance) = value;
+                RequestLogUnsafeAccessors.BillingMethod(instance) = (value == null ? value : ((RequestBillingMethod? )(((RequestBillingMethod)value))));
                 return instance;
             });
-        modelName.SetAccessors(
-            string (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelName(((RequestLog)(entry.Entity))),
-            string (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelName(((RequestLog)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(modelName, 11),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(modelName));
-        modelName.SetPropertyIndexes(
-            index: 11,
-            originalValueIndex: 11,
+        billingMethod.SetAccessors(
+            RequestBillingMethod? (IInternalEntry entry) => RequestLogUnsafeAccessors.BillingMethod(((RequestLog)(entry.Entity))),
+            RequestBillingMethod? (IInternalEntry entry) => RequestLogUnsafeAccessors.BillingMethod(((RequestLog)(entry.Entity))),
+            RequestBillingMethod? (IInternalEntry entry) => entry.ReadOriginalValue<RequestBillingMethod?>(billingMethod, 2),
+            RequestBillingMethod? (IInternalEntry entry) => entry.GetCurrentValue<RequestBillingMethod?>(billingMethod));
+        billingMethod.SetPropertyIndexes(
+            index: 2,
+            originalValueIndex: 2,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        modelName.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-            comparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            keyComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            providerValueComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
+        billingMethod.TypeMapping = IntTypeMapping.Default.Clone(
+            comparer: ValueComparer<RequestBillingMethod>.Default,
+            providerValueComparer: DefaultValueComparer<int>.Default,
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "character varying(100)",
-                size: 100));
-        modelName.TypeMapping = ((NpgsqlStringTypeMapping)modelName.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-    modelName.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                storeTypeName: "integer"),
+            converter: EnumToNumberConverter<RequestBillingMethod, int>.Instance,
+            jsonValueReaderWriter: new JsonConvertedValueReaderWriter<RequestBillingMethod, int>(
+                JsonInt32ReaderWriter.Instance,
+                EnumToNumberConverter<RequestBillingMethod, int>.Instance));
+        billingMethod.SetComparer(new NullableValueComparer<RequestBillingMethod>(billingMethod.TypeMapping.Comparer));
+        billingMethod.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var modelProviderMappingId = runtimeEntityType.AddProperty(
-        "ModelProviderMappingId",
-        typeof(int?),
-        propertyInfo: typeof(RequestLog).GetProperty("ModelProviderMappingId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(RequestLog).GetField("<ModelProviderMappingId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    modelProviderMappingId.SetGetter(
-        int? (RequestLog instance) => RequestLogUnsafeAccessors.ModelProviderMappingId(instance),
-        bool (RequestLog instance) => !(RequestLogUnsafeAccessors.ModelProviderMappingId(instance).HasValue));
-    modelProviderMappingId.SetSetter(
-        RequestLog (RequestLog instance, int? value) =>
+        var cacheWritePremium = runtimeEntityType.AddProperty(
+            "CacheWritePremium",
+            typeof(decimal),
+            propertyInfo: typeof(RequestLog).GetProperty("CacheWritePremium", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(RequestLog).GetField("<CacheWritePremium>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            sentinel: 0m);
+        cacheWritePremium.SetGetter(
+            decimal (RequestLog instance) => RequestLogUnsafeAccessors.CacheWritePremium(instance),
+            bool (RequestLog instance) => RequestLogUnsafeAccessors.CacheWritePremium(instance) == 0M);
+        cacheWritePremium.SetSetter(
+            RequestLog (RequestLog instance, decimal value) =>
+            {
+                RequestLogUnsafeAccessors.CacheWritePremium(instance) = value;
+                return instance;
+            });
+        cacheWritePremium.SetMaterializationSetter(
+            RequestLog (RequestLog instance, decimal value) =>
+            {
+                RequestLogUnsafeAccessors.CacheWritePremium(instance) = value;
+                return instance;
+            });
+        cacheWritePremium.SetAccessors(
+            decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CacheWritePremium(((RequestLog)(entry.Entity))),
+            decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CacheWritePremium(((RequestLog)(entry.Entity))),
+            decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cacheWritePremium, 3),
+            decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(cacheWritePremium));
+        cacheWritePremium.SetPropertyIndexes(
+            index: 3,
+            originalValueIndex: 3,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        cacheWritePremium.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "numeric(18,8)",
+                precision: 18,
+                scale: 8));
+        cacheWritePremium.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        cacheWritePremium.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
+
+        var cachedInputTokens = runtimeEntityType.AddProperty(
+            "CachedInputTokens",
+            typeof(int?),
+            propertyInfo: typeof(RequestLog).GetProperty("CachedInputTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(RequestLog).GetField("<CachedInputTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        cachedInputTokens.SetGetter(
+            int? (RequestLog instance) => RequestLogUnsafeAccessors.CachedInputTokens(instance),
+            bool (RequestLog instance) => !(RequestLogUnsafeAccessors.CachedInputTokens(instance).HasValue));
+        cachedInputTokens.SetSetter(
+            RequestLog (RequestLog instance, int? value) =>
+            {
+                RequestLogUnsafeAccessors.CachedInputTokens(instance) = value;
+                return instance;
+            });
+        cachedInputTokens.SetMaterializationSetter(
+            RequestLog (RequestLog instance, int? value) =>
+            {
+                RequestLogUnsafeAccessors.CachedInputTokens(instance) = value;
+                return instance;
+            });
+        cachedInputTokens.SetAccessors(
+            int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedInputTokens(((RequestLog)(entry.Entity))),
+            int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedInputTokens(((RequestLog)(entry.Entity))),
+            int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(cachedInputTokens, 4),
+            int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(cachedInputTokens));
+        cachedInputTokens.SetPropertyIndexes(
+            index: 4,
+            originalValueIndex: 4,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        cachedInputTokens.TypeMapping = IntTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "integer"));
+        cachedInputTokens.SetComparer(new NullableValueComparer<int>(cachedInputTokens.TypeMapping.Comparer));
+        cachedInputTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+        var cachedReadSavings = runtimeEntityType.AddProperty(
+            "CachedReadSavings",
+            typeof(decimal),
+            propertyInfo: typeof(RequestLog).GetProperty("CachedReadSavings", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(RequestLog).GetField("<CachedReadSavings>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            sentinel: 0m);
+        cachedReadSavings.SetGetter(
+            decimal (RequestLog instance) => RequestLogUnsafeAccessors.CachedReadSavings(instance),
+            bool (RequestLog instance) => RequestLogUnsafeAccessors.CachedReadSavings(instance) == 0M);
+        cachedReadSavings.SetSetter(
+            RequestLog (RequestLog instance, decimal value) =>
+            {
+                RequestLogUnsafeAccessors.CachedReadSavings(instance) = value;
+                return instance;
+            });
+        cachedReadSavings.SetMaterializationSetter(
+            RequestLog (RequestLog instance, decimal value) =>
+            {
+                RequestLogUnsafeAccessors.CachedReadSavings(instance) = value;
+                return instance;
+            });
+        cachedReadSavings.SetAccessors(
+            decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedReadSavings(((RequestLog)(entry.Entity))),
+            decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedReadSavings(((RequestLog)(entry.Entity))),
+            decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cachedReadSavings, 5),
+            decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(cachedReadSavings));
+        cachedReadSavings.SetPropertyIndexes(
+            index: 5,
+            originalValueIndex: 5,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        cachedReadSavings.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "numeric(18,8)",
+                precision: 18,
+                scale: 8));
+        cachedReadSavings.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        cachedReadSavings.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
+
+        var cachedWriteTokens = runtimeEntityType.AddProperty(
+            "CachedWriteTokens",
+            typeof(int?),
+            propertyInfo: typeof(RequestLog).GetProperty("CachedWriteTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(RequestLog).GetField("<CachedWriteTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        cachedWriteTokens.SetGetter(
+            int? (RequestLog instance) => RequestLogUnsafeAccessors.CachedWriteTokens(instance),
+            bool (RequestLog instance) => !(RequestLogUnsafeAccessors.CachedWriteTokens(instance).HasValue));
+        cachedWriteTokens.SetSetter(
+            RequestLog (RequestLog instance, int? value) =>
+            {
+                RequestLogUnsafeAccessors.CachedWriteTokens(instance) = value;
+                return instance;
+            });
+        cachedWriteTokens.SetMaterializationSetter(
+            RequestLog (RequestLog instance, int? value) =>
+            {
+                RequestLogUnsafeAccessors.CachedWriteTokens(instance) = value;
+                return instance;
+            });
+        cachedWriteTokens.SetAccessors(
+            int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedWriteTokens(((RequestLog)(entry.Entity))),
+            int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedWriteTokens(((RequestLog)(entry.Entity))),
+            int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(cachedWriteTokens, 6),
+            int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(cachedWriteTokens));
+        cachedWriteTokens.SetPropertyIndexes(
+            index: 6,
+            originalValueIndex: 6,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        cachedWriteTokens.TypeMapping = IntTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "integer"));
+        cachedWriteTokens.SetComparer(new NullableValueComparer<int>(cachedWriteTokens.TypeMapping.Comparer));
+        cachedWriteTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+        var clientIp = runtimeEntityType.AddProperty(
+            "ClientIp",
+            typeof(string),
+            propertyInfo: typeof(RequestLog).GetProperty("ClientIp", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(RequestLog).GetField("<ClientIp>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true,
+            maxLength: 50);
+        clientIp.SetGetter(
+            string (RequestLog instance) => RequestLogUnsafeAccessors.ClientIp(instance),
+            bool (RequestLog instance) => RequestLogUnsafeAccessors.ClientIp(instance) == null);
+        clientIp.SetSetter(
+            RequestLog (RequestLog instance, string value) =>
+            {
+                RequestLogUnsafeAccessors.ClientIp(instance) = value;
+                return instance;
+            });
+        clientIp.SetMaterializationSetter(
+            RequestLog (RequestLog instance, string value) =>
+            {
+                RequestLogUnsafeAccessors.ClientIp(instance) = value;
+                return instance;
+            });
+        clientIp.SetAccessors(
+            string (IInternalEntry entry) => RequestLogUnsafeAccessors.ClientIp(((RequestLog)(entry.Entity))),
+            string (IInternalEntry entry) => RequestLogUnsafeAccessors.ClientIp(((RequestLog)(entry.Entity))),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(clientIp, 7),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(clientIp));
+        clientIp.SetPropertyIndexes(
+            index: 7,
+            originalValueIndex: 7,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        clientIp.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "character varying(50)",
+                size: 50));
+        clientIp.TypeMapping = ((NpgsqlStringTypeMapping)clientIp.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+    clientIp.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var cost = runtimeEntityType.AddProperty(
+        "Cost",
+        typeof(decimal),
+        propertyInfo: typeof(RequestLog).GetProperty("Cost", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(RequestLog).GetField("<Cost>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0m);
+    cost.SetGetter(
+        decimal (RequestLog instance) => RequestLogUnsafeAccessors.Cost(instance),
+        bool (RequestLog instance) => RequestLogUnsafeAccessors.Cost(instance) == 0M);
+    cost.SetSetter(
+        RequestLog (RequestLog instance, decimal value) =>
         {
-            RequestLogUnsafeAccessors.ModelProviderMappingId(instance) = value;
+            RequestLogUnsafeAccessors.Cost(instance) = value;
             return instance;
         });
-    modelProviderMappingId.SetMaterializationSetter(
-        RequestLog (RequestLog instance, int? value) =>
+    cost.SetMaterializationSetter(
+        RequestLog (RequestLog instance, decimal value) =>
         {
-            RequestLogUnsafeAccessors.ModelProviderMappingId(instance) = value;
+            RequestLogUnsafeAccessors.Cost(instance) = value;
             return instance;
         });
-    modelProviderMappingId.SetAccessors(
-        int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelProviderMappingId(((RequestLog)(entry.Entity))),
-        int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelProviderMappingId(((RequestLog)(entry.Entity))),
-        int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(modelProviderMappingId, 12),
-        int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(modelProviderMappingId));
-    modelProviderMappingId.SetPropertyIndexes(
-        index: 12,
-        originalValueIndex: 12,
+    cost.SetAccessors(
+        decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.Cost(((RequestLog)(entry.Entity))),
+        decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.Cost(((RequestLog)(entry.Entity))),
+        decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cost, 8),
+        decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(cost));
+    cost.SetPropertyIndexes(
+        index: 8,
+        originalValueIndex: 8,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    modelProviderMappingId.TypeMapping = IntTypeMapping.Default.Clone(
-        comparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        keyComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        providerValueComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
+    cost.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<decimal>.Default,
         mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "integer"));
-    modelProviderMappingId.SetComparer(new NullableValueComparer<int>(modelProviderMappingId.TypeMapping.Comparer));
-    modelProviderMappingId.SetKeyComparer(new NullableValueComparer<int>(modelProviderMappingId.TypeMapping.KeyComparer));
-    modelProviderMappingId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+            storeTypeName: "numeric(12,8)",
+            precision: 12,
+            scale: 8));
+    cost.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    cost.AddAnnotation("Relational:ColumnType", "decimal(12, 8)");
 
-    var outputTokens = runtimeEntityType.AddProperty(
-        "OutputTokens",
+    var inputTokens = runtimeEntityType.AddProperty(
+        "InputTokens",
         typeof(int),
-        propertyInfo: typeof(RequestLog).GetProperty("OutputTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(RequestLog).GetField("<OutputTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        propertyInfo: typeof(RequestLog).GetProperty("InputTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(RequestLog).GetField("<InputTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
         sentinel: 0);
-    outputTokens.SetGetter(
-        int (RequestLog instance) => RequestLogUnsafeAccessors.OutputTokens(instance),
-        bool (RequestLog instance) => RequestLogUnsafeAccessors.OutputTokens(instance) == 0);
-    outputTokens.SetSetter(
+    inputTokens.SetGetter(
+        int (RequestLog instance) => RequestLogUnsafeAccessors.InputTokens(instance),
+        bool (RequestLog instance) => RequestLogUnsafeAccessors.InputTokens(instance) == 0);
+    inputTokens.SetSetter(
         RequestLog (RequestLog instance, int value) =>
         {
-            RequestLogUnsafeAccessors.OutputTokens(instance) = value;
+            RequestLogUnsafeAccessors.InputTokens(instance) = value;
             return instance;
         });
-    outputTokens.SetMaterializationSetter(
+    inputTokens.SetMaterializationSetter(
         RequestLog (RequestLog instance, int value) =>
         {
-            RequestLogUnsafeAccessors.OutputTokens(instance) = value;
+            RequestLogUnsafeAccessors.InputTokens(instance) = value;
             return instance;
         });
-    outputTokens.SetAccessors(
-        int (IInternalEntry entry) => RequestLogUnsafeAccessors.OutputTokens(((RequestLog)(entry.Entity))),
-        int (IInternalEntry entry) => RequestLogUnsafeAccessors.OutputTokens(((RequestLog)(entry.Entity))),
-        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(outputTokens, 13),
-        int (IInternalEntry entry) => entry.GetCurrentValue<int>(outputTokens));
-    outputTokens.SetPropertyIndexes(
-        index: 13,
-        originalValueIndex: 13,
+    inputTokens.SetAccessors(
+        int (IInternalEntry entry) => RequestLogUnsafeAccessors.InputTokens(((RequestLog)(entry.Entity))),
+        int (IInternalEntry entry) => RequestLogUnsafeAccessors.InputTokens(((RequestLog)(entry.Entity))),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(inputTokens, 9),
+        int (IInternalEntry entry) => entry.GetCurrentValue<int>(inputTokens));
+    inputTokens.SetPropertyIndexes(
+        index: 9,
+        originalValueIndex: 9,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    outputTokens.TypeMapping = IntTypeMapping.Default.Clone(
-        comparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        keyComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        providerValueComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
+    inputTokens.TypeMapping = IntTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
             storeTypeName: "integer"));
-    outputTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    inputTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var promptCachingEligible = runtimeEntityType.AddProperty(
-        "PromptCachingEligible",
-        typeof(bool),
-        propertyInfo: typeof(RequestLog).GetProperty("PromptCachingEligible", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(RequestLog).GetField("<PromptCachingEligible>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: false);
-    promptCachingEligible.SetGetter(
-        bool (RequestLog instance) => RequestLogUnsafeAccessors.PromptCachingEligible(instance),
-        bool (RequestLog instance) => RequestLogUnsafeAccessors.PromptCachingEligible(instance) == false);
-    promptCachingEligible.SetSetter(
-        RequestLog (RequestLog instance, bool value) =>
-        {
-            RequestLogUnsafeAccessors.PromptCachingEligible(instance) = value;
-            return instance;
-        });
-    promptCachingEligible.SetMaterializationSetter(
-        RequestLog (RequestLog instance, bool value) =>
-        {
-            RequestLogUnsafeAccessors.PromptCachingEligible(instance) = value;
-            return instance;
-        });
-    promptCachingEligible.SetAccessors(
-        bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingEligible(((RequestLog)(entry.Entity))),
-        bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingEligible(((RequestLog)(entry.Entity))),
-        bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(promptCachingEligible, 14),
-        bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(promptCachingEligible));
-    promptCachingEligible.SetPropertyIndexes(
-        index: 14,
-        originalValueIndex: 14,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    promptCachingEligible.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-        comparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        keyComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        providerValueComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v));
-    promptCachingEligible.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var promptCachingPolicyApplied = runtimeEntityType.AddProperty(
-        "PromptCachingPolicyApplied",
-        typeof(bool),
-        propertyInfo: typeof(RequestLog).GetProperty("PromptCachingPolicyApplied", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(RequestLog).GetField("<PromptCachingPolicyApplied>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: false);
-    promptCachingPolicyApplied.SetGetter(
-        bool (RequestLog instance) => RequestLogUnsafeAccessors.PromptCachingPolicyApplied(instance),
-        bool (RequestLog instance) => RequestLogUnsafeAccessors.PromptCachingPolicyApplied(instance) == false);
-    promptCachingPolicyApplied.SetSetter(
-        RequestLog (RequestLog instance, bool value) =>
-        {
-            RequestLogUnsafeAccessors.PromptCachingPolicyApplied(instance) = value;
-            return instance;
-        });
-    promptCachingPolicyApplied.SetMaterializationSetter(
-        RequestLog (RequestLog instance, bool value) =>
-        {
-            RequestLogUnsafeAccessors.PromptCachingPolicyApplied(instance) = value;
-            return instance;
-        });
-    promptCachingPolicyApplied.SetAccessors(
-        bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingPolicyApplied(((RequestLog)(entry.Entity))),
-        bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingPolicyApplied(((RequestLog)(entry.Entity))),
-        bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(promptCachingPolicyApplied, 15),
-        bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(promptCachingPolicyApplied));
-    promptCachingPolicyApplied.SetPropertyIndexes(
-        index: 15,
-        originalValueIndex: 15,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    promptCachingPolicyApplied.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-        comparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        keyComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        providerValueComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v));
-    promptCachingPolicyApplied.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var providerCostMarkupMultiplier = runtimeEntityType.AddProperty(
-        "ProviderCostMarkupMultiplier",
-        typeof(decimal?),
-        propertyInfo: typeof(RequestLog).GetProperty("ProviderCostMarkupMultiplier", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(RequestLog).GetField("<ProviderCostMarkupMultiplier>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    providerCostMarkupMultiplier.SetGetter(
-        decimal? (RequestLog instance) => RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(instance),
-        bool (RequestLog instance) => !(RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(instance).HasValue));
-    providerCostMarkupMultiplier.SetSetter(
-        RequestLog (RequestLog instance, decimal? value) =>
-        {
-            RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(instance) = value;
-            return instance;
-        });
-    providerCostMarkupMultiplier.SetMaterializationSetter(
-        RequestLog (RequestLog instance, decimal? value) =>
-        {
-            RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(instance) = value;
-            return instance;
-        });
-    providerCostMarkupMultiplier.SetAccessors(
-        decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(((RequestLog)(entry.Entity))),
-        decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(((RequestLog)(entry.Entity))),
-        decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(providerCostMarkupMultiplier, 16),
-        decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(providerCostMarkupMultiplier));
-    providerCostMarkupMultiplier.SetPropertyIndexes(
-        index: 16,
-        originalValueIndex: 16,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    providerCostMarkupMultiplier.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-        comparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        keyComparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        providerValueComparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "numeric(18,8)",
-            precision: 18,
-            scale: 8));
-    providerCostMarkupMultiplier.SetComparer(new NullableValueComparer<decimal>(providerCostMarkupMultiplier.TypeMapping.Comparer));
-    providerCostMarkupMultiplier.SetKeyComparer(new NullableValueComparer<decimal>(providerCostMarkupMultiplier.TypeMapping.KeyComparer));
-    providerCostMarkupMultiplier.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-    providerCostMarkupMultiplier.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
-
-    var providerId = runtimeEntityType.AddProperty(
-        "ProviderId",
-        typeof(int?),
-        propertyInfo: typeof(RequestLog).GetProperty("ProviderId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(RequestLog).GetField("<ProviderId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    providerId.SetGetter(
-        int? (RequestLog instance) => RequestLogUnsafeAccessors.ProviderId(instance),
-        bool (RequestLog instance) => !(RequestLogUnsafeAccessors.ProviderId(instance).HasValue));
-    providerId.SetSetter(
-        RequestLog (RequestLog instance, int? value) =>
-        {
-            RequestLogUnsafeAccessors.ProviderId(instance) = value;
-            return instance;
-        });
-    providerId.SetMaterializationSetter(
-        RequestLog (RequestLog instance, int? value) =>
-        {
-            RequestLogUnsafeAccessors.ProviderId(instance) = value;
-            return instance;
-        });
-    providerId.SetAccessors(
-        int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderId(((RequestLog)(entry.Entity))),
-        int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderId(((RequestLog)(entry.Entity))),
-        int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(providerId, 17),
-        int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(providerId));
-    providerId.SetPropertyIndexes(
-        index: 17,
-        originalValueIndex: 17,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    providerId.TypeMapping = IntTypeMapping.Default.Clone(
-        comparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        keyComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        providerValueComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "integer"));
-    providerId.SetComparer(new NullableValueComparer<int>(providerId.TypeMapping.Comparer));
-    providerId.SetKeyComparer(new NullableValueComparer<int>(providerId.TypeMapping.KeyComparer));
-    providerId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var providerReportedCostUsd = runtimeEntityType.AddProperty(
-        "ProviderReportedCostUsd",
-        typeof(decimal?),
-        propertyInfo: typeof(RequestLog).GetProperty("ProviderReportedCostUsd", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(RequestLog).GetField("<ProviderReportedCostUsd>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    providerReportedCostUsd.SetGetter(
-        decimal? (RequestLog instance) => RequestLogUnsafeAccessors.ProviderReportedCostUsd(instance),
-        bool (RequestLog instance) => !(RequestLogUnsafeAccessors.ProviderReportedCostUsd(instance).HasValue));
-    providerReportedCostUsd.SetSetter(
-        RequestLog (RequestLog instance, decimal? value) =>
-        {
-            RequestLogUnsafeAccessors.ProviderReportedCostUsd(instance) = value;
-            return instance;
-        });
-    providerReportedCostUsd.SetMaterializationSetter(
-        RequestLog (RequestLog instance, decimal? value) =>
-        {
-            RequestLogUnsafeAccessors.ProviderReportedCostUsd(instance) = value;
-            return instance;
-        });
-    providerReportedCostUsd.SetAccessors(
-        decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderReportedCostUsd(((RequestLog)(entry.Entity))),
-        decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderReportedCostUsd(((RequestLog)(entry.Entity))),
-        decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(providerReportedCostUsd, 18),
-        decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(providerReportedCostUsd));
-    providerReportedCostUsd.SetPropertyIndexes(
-        index: 18,
-        originalValueIndex: 18,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    providerReportedCostUsd.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-        comparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        keyComparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        providerValueComparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "numeric(18,8)",
-            precision: 18,
-            scale: 8));
-    providerReportedCostUsd.SetComparer(new NullableValueComparer<decimal>(providerReportedCostUsd.TypeMapping.Comparer));
-    providerReportedCostUsd.SetKeyComparer(new NullableValueComparer<decimal>(providerReportedCostUsd.TypeMapping.KeyComparer));
-    providerReportedCostUsd.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-    providerReportedCostUsd.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
-
-    var providerType = runtimeEntityType.AddProperty(
-        "ProviderType",
+    var metadata = runtimeEntityType.AddProperty(
+        "Metadata",
         typeof(string),
-        propertyInfo: typeof(RequestLog).GetProperty("ProviderType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(RequestLog).GetField("<ProviderType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true,
-        maxLength: 50);
-    providerType.SetGetter(
-        string (RequestLog instance) => RequestLogUnsafeAccessors.ProviderType(instance),
-        bool (RequestLog instance) => RequestLogUnsafeAccessors.ProviderType(instance) == null);
-    providerType.SetSetter(
+        propertyInfo: typeof(RequestLog).GetProperty("Metadata", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(RequestLog).GetField("<Metadata>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    metadata.SetGetter(
+        string (RequestLog instance) => RequestLogUnsafeAccessors.Metadata(instance),
+        bool (RequestLog instance) => RequestLogUnsafeAccessors.Metadata(instance) == null);
+    metadata.SetSetter(
         RequestLog (RequestLog instance, string value) =>
         {
-            RequestLogUnsafeAccessors.ProviderType(instance) = value;
+            RequestLogUnsafeAccessors.Metadata(instance) = value;
             return instance;
         });
-    providerType.SetMaterializationSetter(
+    metadata.SetMaterializationSetter(
         RequestLog (RequestLog instance, string value) =>
         {
-            RequestLogUnsafeAccessors.ProviderType(instance) = value;
+            RequestLogUnsafeAccessors.Metadata(instance) = value;
             return instance;
         });
-    providerType.SetAccessors(
-        string (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderType(((RequestLog)(entry.Entity))),
-        string (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderType(((RequestLog)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerType, 19),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerType));
-    providerType.SetPropertyIndexes(
-        index: 19,
-        originalValueIndex: 19,
+    metadata.SetAccessors(
+        string (IInternalEntry entry) => RequestLogUnsafeAccessors.Metadata(((RequestLog)(entry.Entity))),
+        string (IInternalEntry entry) => RequestLogUnsafeAccessors.Metadata(((RequestLog)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(metadata, 10),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(metadata));
+    metadata.SetPropertyIndexes(
+        index: 10,
+        originalValueIndex: 10,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    providerType.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
+    metadata.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<string>.Default,
+        jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+    metadata.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    metadata.AddAnnotation("Relational:ColumnType", "jsonb");
+
+    var modelName = runtimeEntityType.AddProperty(
+        "ModelName",
+        typeof(string),
+        propertyInfo: typeof(RequestLog).GetProperty("ModelName", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(RequestLog).GetField("<ModelName>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        maxLength: 100);
+    modelName.SetGetter(
+        string (RequestLog instance) => RequestLogUnsafeAccessors.ModelName(instance),
+        bool (RequestLog instance) => RequestLogUnsafeAccessors.ModelName(instance) == null);
+    modelName.SetSetter(
+        RequestLog (RequestLog instance, string value) =>
+        {
+            RequestLogUnsafeAccessors.ModelName(instance) = value;
+            return instance;
+        });
+    modelName.SetMaterializationSetter(
+        RequestLog (RequestLog instance, string value) =>
+        {
+            RequestLogUnsafeAccessors.ModelName(instance) = value;
+            return instance;
+        });
+    modelName.SetAccessors(
+        string (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelName(((RequestLog)(entry.Entity))),
+        string (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelName(((RequestLog)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(modelName, 11),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(modelName));
+    modelName.SetPropertyIndexes(
+        index: 11,
+        originalValueIndex: 11,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    modelName.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "character varying(50)",
-            size: 50));
-    providerType.TypeMapping = ((NpgsqlStringTypeMapping)providerType.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+            storeTypeName: "character varying(100)",
+            size: 100));
+    modelName.TypeMapping = ((NpgsqlStringTypeMapping)modelName.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+modelName.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var modelProviderMappingId = runtimeEntityType.AddProperty(
+    "ModelProviderMappingId",
+    typeof(int?),
+    propertyInfo: typeof(RequestLog).GetProperty("ModelProviderMappingId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(RequestLog).GetField("<ModelProviderMappingId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+modelProviderMappingId.SetGetter(
+    int? (RequestLog instance) => RequestLogUnsafeAccessors.ModelProviderMappingId(instance),
+    bool (RequestLog instance) => !(RequestLogUnsafeAccessors.ModelProviderMappingId(instance).HasValue));
+modelProviderMappingId.SetSetter(
+    RequestLog (RequestLog instance, int? value) =>
+    {
+        RequestLogUnsafeAccessors.ModelProviderMappingId(instance) = value;
+        return instance;
+    });
+modelProviderMappingId.SetMaterializationSetter(
+    RequestLog (RequestLog instance, int? value) =>
+    {
+        RequestLogUnsafeAccessors.ModelProviderMappingId(instance) = value;
+        return instance;
+    });
+modelProviderMappingId.SetAccessors(
+    int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelProviderMappingId(((RequestLog)(entry.Entity))),
+    int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelProviderMappingId(((RequestLog)(entry.Entity))),
+    int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(modelProviderMappingId, 12),
+    int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(modelProviderMappingId));
+modelProviderMappingId.SetPropertyIndexes(
+    index: 12,
+    originalValueIndex: 12,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+modelProviderMappingId.TypeMapping = IntTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "integer"));
+modelProviderMappingId.SetComparer(new NullableValueComparer<int>(modelProviderMappingId.TypeMapping.Comparer));
+modelProviderMappingId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var outputTokens = runtimeEntityType.AddProperty(
+    "OutputTokens",
+    typeof(int),
+    propertyInfo: typeof(RequestLog).GetProperty("OutputTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(RequestLog).GetField("<OutputTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: 0);
+outputTokens.SetGetter(
+    int (RequestLog instance) => RequestLogUnsafeAccessors.OutputTokens(instance),
+    bool (RequestLog instance) => RequestLogUnsafeAccessors.OutputTokens(instance) == 0);
+outputTokens.SetSetter(
+    RequestLog (RequestLog instance, int value) =>
+    {
+        RequestLogUnsafeAccessors.OutputTokens(instance) = value;
+        return instance;
+    });
+outputTokens.SetMaterializationSetter(
+    RequestLog (RequestLog instance, int value) =>
+    {
+        RequestLogUnsafeAccessors.OutputTokens(instance) = value;
+        return instance;
+    });
+outputTokens.SetAccessors(
+    int (IInternalEntry entry) => RequestLogUnsafeAccessors.OutputTokens(((RequestLog)(entry.Entity))),
+    int (IInternalEntry entry) => RequestLogUnsafeAccessors.OutputTokens(((RequestLog)(entry.Entity))),
+    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(outputTokens, 13),
+    int (IInternalEntry entry) => entry.GetCurrentValue<int>(outputTokens));
+outputTokens.SetPropertyIndexes(
+    index: 13,
+    originalValueIndex: 13,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+outputTokens.TypeMapping = IntTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "integer"));
+outputTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var promptCachingEligible = runtimeEntityType.AddProperty(
+    "PromptCachingEligible",
+    typeof(bool),
+    propertyInfo: typeof(RequestLog).GetProperty("PromptCachingEligible", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(RequestLog).GetField("<PromptCachingEligible>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: false);
+promptCachingEligible.SetGetter(
+    bool (RequestLog instance) => RequestLogUnsafeAccessors.PromptCachingEligible(instance),
+    bool (RequestLog instance) => RequestLogUnsafeAccessors.PromptCachingEligible(instance) == false);
+promptCachingEligible.SetSetter(
+    RequestLog (RequestLog instance, bool value) =>
+    {
+        RequestLogUnsafeAccessors.PromptCachingEligible(instance) = value;
+        return instance;
+    });
+promptCachingEligible.SetMaterializationSetter(
+    RequestLog (RequestLog instance, bool value) =>
+    {
+        RequestLogUnsafeAccessors.PromptCachingEligible(instance) = value;
+        return instance;
+    });
+promptCachingEligible.SetAccessors(
+    bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingEligible(((RequestLog)(entry.Entity))),
+    bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingEligible(((RequestLog)(entry.Entity))),
+    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(promptCachingEligible, 14),
+    bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(promptCachingEligible));
+promptCachingEligible.SetPropertyIndexes(
+    index: 14,
+    originalValueIndex: 14,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+promptCachingEligible.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
+    );
+promptCachingEligible.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var promptCachingPolicyApplied = runtimeEntityType.AddProperty(
+    "PromptCachingPolicyApplied",
+    typeof(bool),
+    propertyInfo: typeof(RequestLog).GetProperty("PromptCachingPolicyApplied", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(RequestLog).GetField("<PromptCachingPolicyApplied>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: false);
+promptCachingPolicyApplied.SetGetter(
+    bool (RequestLog instance) => RequestLogUnsafeAccessors.PromptCachingPolicyApplied(instance),
+    bool (RequestLog instance) => RequestLogUnsafeAccessors.PromptCachingPolicyApplied(instance) == false);
+promptCachingPolicyApplied.SetSetter(
+    RequestLog (RequestLog instance, bool value) =>
+    {
+        RequestLogUnsafeAccessors.PromptCachingPolicyApplied(instance) = value;
+        return instance;
+    });
+promptCachingPolicyApplied.SetMaterializationSetter(
+    RequestLog (RequestLog instance, bool value) =>
+    {
+        RequestLogUnsafeAccessors.PromptCachingPolicyApplied(instance) = value;
+        return instance;
+    });
+promptCachingPolicyApplied.SetAccessors(
+    bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingPolicyApplied(((RequestLog)(entry.Entity))),
+    bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingPolicyApplied(((RequestLog)(entry.Entity))),
+    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(promptCachingPolicyApplied, 15),
+    bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(promptCachingPolicyApplied));
+promptCachingPolicyApplied.SetPropertyIndexes(
+    index: 15,
+    originalValueIndex: 15,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+promptCachingPolicyApplied.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
+    );
+promptCachingPolicyApplied.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var providerCostMarkupMultiplier = runtimeEntityType.AddProperty(
+    "ProviderCostMarkupMultiplier",
+    typeof(decimal?),
+    propertyInfo: typeof(RequestLog).GetProperty("ProviderCostMarkupMultiplier", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(RequestLog).GetField("<ProviderCostMarkupMultiplier>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+providerCostMarkupMultiplier.SetGetter(
+    decimal? (RequestLog instance) => RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(instance),
+    bool (RequestLog instance) => !(RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(instance).HasValue));
+providerCostMarkupMultiplier.SetSetter(
+    RequestLog (RequestLog instance, decimal? value) =>
+    {
+        RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(instance) = value;
+        return instance;
+    });
+providerCostMarkupMultiplier.SetMaterializationSetter(
+    RequestLog (RequestLog instance, decimal? value) =>
+    {
+        RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(instance) = value;
+        return instance;
+    });
+providerCostMarkupMultiplier.SetAccessors(
+    decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(((RequestLog)(entry.Entity))),
+    decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(((RequestLog)(entry.Entity))),
+    decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(providerCostMarkupMultiplier, 16),
+    decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(providerCostMarkupMultiplier));
+providerCostMarkupMultiplier.SetPropertyIndexes(
+    index: 16,
+    originalValueIndex: 16,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+providerCostMarkupMultiplier.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<decimal>.Default,
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "numeric(18,8)",
+        precision: 18,
+        scale: 8));
+providerCostMarkupMultiplier.SetComparer(new NullableValueComparer<decimal>(providerCostMarkupMultiplier.TypeMapping.Comparer));
+providerCostMarkupMultiplier.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+providerCostMarkupMultiplier.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
+
+var providerId = runtimeEntityType.AddProperty(
+    "ProviderId",
+    typeof(int?),
+    propertyInfo: typeof(RequestLog).GetProperty("ProviderId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(RequestLog).GetField("<ProviderId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+providerId.SetGetter(
+    int? (RequestLog instance) => RequestLogUnsafeAccessors.ProviderId(instance),
+    bool (RequestLog instance) => !(RequestLogUnsafeAccessors.ProviderId(instance).HasValue));
+providerId.SetSetter(
+    RequestLog (RequestLog instance, int? value) =>
+    {
+        RequestLogUnsafeAccessors.ProviderId(instance) = value;
+        return instance;
+    });
+providerId.SetMaterializationSetter(
+    RequestLog (RequestLog instance, int? value) =>
+    {
+        RequestLogUnsafeAccessors.ProviderId(instance) = value;
+        return instance;
+    });
+providerId.SetAccessors(
+    int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderId(((RequestLog)(entry.Entity))),
+    int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderId(((RequestLog)(entry.Entity))),
+    int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(providerId, 17),
+    int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(providerId));
+providerId.SetPropertyIndexes(
+    index: 17,
+    originalValueIndex: 17,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+providerId.TypeMapping = IntTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "integer"));
+providerId.SetComparer(new NullableValueComparer<int>(providerId.TypeMapping.Comparer));
+providerId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var providerReportedCostUsd = runtimeEntityType.AddProperty(
+    "ProviderReportedCostUsd",
+    typeof(decimal?),
+    propertyInfo: typeof(RequestLog).GetProperty("ProviderReportedCostUsd", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(RequestLog).GetField("<ProviderReportedCostUsd>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+providerReportedCostUsd.SetGetter(
+    decimal? (RequestLog instance) => RequestLogUnsafeAccessors.ProviderReportedCostUsd(instance),
+    bool (RequestLog instance) => !(RequestLogUnsafeAccessors.ProviderReportedCostUsd(instance).HasValue));
+providerReportedCostUsd.SetSetter(
+    RequestLog (RequestLog instance, decimal? value) =>
+    {
+        RequestLogUnsafeAccessors.ProviderReportedCostUsd(instance) = value;
+        return instance;
+    });
+providerReportedCostUsd.SetMaterializationSetter(
+    RequestLog (RequestLog instance, decimal? value) =>
+    {
+        RequestLogUnsafeAccessors.ProviderReportedCostUsd(instance) = value;
+        return instance;
+    });
+providerReportedCostUsd.SetAccessors(
+    decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderReportedCostUsd(((RequestLog)(entry.Entity))),
+    decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderReportedCostUsd(((RequestLog)(entry.Entity))),
+    decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(providerReportedCostUsd, 18),
+    decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(providerReportedCostUsd));
+providerReportedCostUsd.SetPropertyIndexes(
+    index: 18,
+    originalValueIndex: 18,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+providerReportedCostUsd.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<decimal>.Default,
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "numeric(18,8)",
+        precision: 18,
+        scale: 8));
+providerReportedCostUsd.SetComparer(new NullableValueComparer<decimal>(providerReportedCostUsd.TypeMapping.Comparer));
+providerReportedCostUsd.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+providerReportedCostUsd.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
+
+var providerType = runtimeEntityType.AddProperty(
+    "ProviderType",
+    typeof(string),
+    propertyInfo: typeof(RequestLog).GetProperty("ProviderType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(RequestLog).GetField("<ProviderType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true,
+    maxLength: 50);
+providerType.SetGetter(
+    string (RequestLog instance) => RequestLogUnsafeAccessors.ProviderType(instance),
+    bool (RequestLog instance) => RequestLogUnsafeAccessors.ProviderType(instance) == null);
+providerType.SetSetter(
+    RequestLog (RequestLog instance, string value) =>
+    {
+        RequestLogUnsafeAccessors.ProviderType(instance) = value;
+        return instance;
+    });
+providerType.SetMaterializationSetter(
+    RequestLog (RequestLog instance, string value) =>
+    {
+        RequestLogUnsafeAccessors.ProviderType(instance) = value;
+        return instance;
+    });
+providerType.SetAccessors(
+    string (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderType(((RequestLog)(entry.Entity))),
+    string (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderType(((RequestLog)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerType, 19),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerType));
+providerType.SetPropertyIndexes(
+    index: 19,
+    originalValueIndex: 19,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+providerType.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "character varying(50)",
+        size: 50));
+providerType.TypeMapping = ((NpgsqlStringTypeMapping)providerType.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
 providerType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var requestPath = runtimeEntityType.AddProperty(
@@ -1099,18 +857,6 @@ requestPath.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 requestPath.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(256)",
         size: 256));
@@ -1150,18 +896,6 @@ requestType.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 requestType.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(50)",
         size: 50));
@@ -1201,18 +935,7 @@ responseTimeMs.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 responseTimeMs.TypeMapping = NpgsqlDoubleTypeMapping.Default.Clone(
-    comparer: new ValueComparer<double>(
-        bool (double v1, double v2) => v1.Equals(v2),
-        int (double v) => ((object)v).GetHashCode(),
-        double (double v) => v),
-    keyComparer: new ValueComparer<double>(
-        bool (double v1, double v2) => v1.Equals(v2),
-        int (double v) => ((object)v).GetHashCode(),
-        double (double v) => v),
-    providerValueComparer: new ValueComparer<double>(
-        bool (double v1, double v2) => v1.Equals(v2),
-        int (double v) => ((object)v).GetHashCode(),
-        double (double v) => v));
+    );
 responseTimeMs.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var routingAffinityUsed = runtimeEntityType.AddProperty(
@@ -1248,18 +971,7 @@ routingAffinityUsed.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 routingAffinityUsed.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-    comparer: new ValueComparer<bool>(
-        bool (bool v1, bool v2) => v1 == v2,
-        int (bool v) => ((object)v).GetHashCode(),
-        bool (bool v) => v),
-    keyComparer: new ValueComparer<bool>(
-        bool (bool v1, bool v2) => v1 == v2,
-        int (bool v) => ((object)v).GetHashCode(),
-        bool (bool v) => v),
-    providerValueComparer: new ValueComparer<bool>(
-        bool (bool v1, bool v2) => v1 == v2,
-        int (bool v) => ((object)v).GetHashCode(),
-        bool (bool v) => v));
+    );
 routingAffinityUsed.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var routingDecisionReason = runtimeEntityType.AddProperty(
@@ -1296,18 +1008,6 @@ routingDecisionReason.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 routingDecisionReason.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(50)",
         size: 50));
@@ -1347,18 +1047,6 @@ routingFailoverCount.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 routingFailoverCount.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    keyComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"));
 routingFailoverCount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
@@ -1396,22 +1084,9 @@ statusCode.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 statusCode.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    keyComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"));
 statusCode.SetComparer(new NullableValueComparer<int>(statusCode.TypeMapping.Comparer));
-statusCode.SetKeyComparer(new NullableValueComparer<int>(statusCode.TypeMapping.KeyComparer));
 statusCode.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var timestamp = runtimeEntityType.AddProperty(
@@ -1447,18 +1122,7 @@ timestamp.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 timestamp.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-    comparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    keyComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    providerValueComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v));
+    comparer: DefaultValueComparer<DateTime>.Default);
 timestamp.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var userId = runtimeEntityType.AddProperty(
@@ -1495,18 +1159,6 @@ userId.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 userId.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(100)",
         size: 100));
@@ -1546,18 +1198,6 @@ virtualKeyId.SetPropertyIndexes(
     relationshipIndex: 1,
     storeGenerationIndex: 1);
 virtualKeyId.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    keyComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"));
 virtualKeyId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(virtualKeyId));
@@ -1738,5 +1378,4 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
 }
 
 static partial void Customize(RuntimeEntityType runtimeEntityType);
-}
 }

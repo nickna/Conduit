@@ -58,10 +58,9 @@ For a source checkout:
 dotnet run --project tools/ConduitLLM.Migrator
 ```
 
-Source builds use the .NET 11 SDK selected by `global.json`. EF Core and Npgsql
-remain on 10.x; invoking the retained `dotnet-ef` 10 CLI additionally requires a
-.NET 10 runtime. The packaged standalone migrator runs with the candidate's
-.NET 11 runtime and does not require installing the EF CLI in production. See
+Source builds use the .NET 11 SDK selected by `global.json`. EF Core, Npgsql,
+and `dotnet-ef` use version 11. Run the packaged standalone migrator directly
+with its .NET 11 runtime. See
 [EF migration tools](../../../scripts/migrations/README.md) for developer setup.
 
 Both normal services should use `CONDUIT_MIGRATION_MODE=Wait` (the default) and

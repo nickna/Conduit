@@ -27,7 +27,7 @@ internal static class GatewayMetricsPersistenceProbe
         var settings = new NpgsqlConnectionStringBuilder(connectionString)
         {
             SearchPath = schema, ApplicationName = "native_metrics_" + Guid.NewGuid().ToString("N"),
-            MaxPoolSize = 1, MinPoolSize = 0, Multiplexing = false, LogParameters = false,
+            MaxPoolSize = 1, MinPoolSize = 0, LogParameters = false,
             Timeout = 20, CommandTimeout = 15, CancellationTimeout = 1000
         };
         var failures = new List<Exception>();

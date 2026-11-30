@@ -30,9 +30,9 @@ $entityTypes = @(
     'VirtualKeyGroupTransactionEntityType'
 )
 
-$marker = '        public static RuntimeEntityType Create('
-$attributeStart = '        [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage('
-$justification = 'EF Core 10 generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.'
+$marker = '    public static RuntimeEntityType Create('
+$attributeStart = '    [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage('
+$justification = 'EF Core generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.'
 $changed = [Collections.Generic.List[string]]::new()
 
 foreach ($entityType in $entityTypes) {
@@ -50,9 +50,9 @@ foreach ($entityType in $entityTypes) {
     $newLine = if ($content.Contains("`r`n", [StringComparison]::Ordinal)) { "`r`n" } else { "`n" }
     $attribute = @(
         $attributeStart
-        '            "AOT",'
-        '            "IL3050",'
-        "            Justification = `"$justification`")]"
+        '        "AOT",'
+        '        "IL3050",'
+        "        Justification = `"$justification`")]"
     ) -join $newLine
     if ($content.Contains($attributeStart, [StringComparison]::Ordinal)) {
         $attributeCount = ([regex]::Matches($content, [regex]::Escape($attributeStart))).Count

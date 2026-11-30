@@ -103,7 +103,7 @@ internal static class GlobalSettingMutationPersistenceProbe
         {
         var builder = new NpgsqlDataSourceBuilder(new NpgsqlConnectionStringBuilder(connectionString)
         {
-            MaxPoolSize = 1, MinPoolSize = 0, Multiplexing = false, Timeout = 20,
+            MaxPoolSize = 1, MinPoolSize = 0, Timeout = 20,
             CommandTimeout = 20, CancellationTimeout = 1000, ApplicationName = "native_global_mutation_" + Guid.NewGuid().ToString("N")
         }.ConnectionString);
         builder.UseLoggerFactory(gate).EnableParameterLogging(false);

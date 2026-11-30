@@ -19,647 +19,498 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal.Mapping;
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-namespace ConduitLLM.Configuration.Data.CompiledModels
+namespace ConduitLLM.Configuration.Data.CompiledModels;
+
+[EntityFrameworkInternal]
+public partial class FunctionCallAuditEntityType
 {
-    [EntityFrameworkInternal]
-    public partial class FunctionCallAuditEntityType
+    [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "EF Core generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
+    public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
     {
-        [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-            "AOT",
-            "IL3050",
-            Justification = "EF Core 10 generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
-        public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
-        {
-            var runtimeEntityType = model.AddEntityType(
-                "ConduitLLM.Functions.Entities.FunctionCallAudit",
-                typeof(FunctionCallAudit),
-                baseEntityType,
-                propertyCount: 15,
-                navigationCount: 2,
-                foreignKeyCount: 2,
-                unnamedIndexCount: 7,
-                keyCount: 1);
+        var runtimeEntityType = model.AddEntityType(
+            "ConduitLLM.Functions.Entities.FunctionCallAudit",
+            typeof(FunctionCallAudit),
+            baseEntityType,
+            propertyCount: 15,
+            navigationCount: 2,
+            foreignKeyCount: 2,
+            unnamedIndexCount: 7,
+            keyCount: 1);
 
-            var id = runtimeEntityType.AddProperty(
-                "Id",
-                typeof(Guid),
-                propertyInfo: typeof(FunctionCallAudit).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(FunctionCallAudit).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                valueGenerated: ValueGenerated.OnAdd,
-                afterSaveBehavior: PropertySaveBehavior.Throw,
-                sentinel: new Guid("00000000-0000-0000-0000-000000000000"));
-            id.SetGetter(
-                Guid (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.Id(instance),
-                bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.Id(instance) == new Guid("00000000-0000-0000-0000-000000000000"));
-            id.SetSetter(
-                FunctionCallAudit (FunctionCallAudit instance, Guid value) =>
-                {
-                    FunctionCallAuditUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetMaterializationSetter(
-                FunctionCallAudit (FunctionCallAudit instance, Guid value) =>
-                {
-                    FunctionCallAuditUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetAccessors(
-                Guid (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<Guid>(0) : (entry.FlaggedAsTemporary(0) && FunctionCallAuditUnsafeAccessors.Id(((FunctionCallAudit)(entry.Entity))) == new Guid("00000000-0000-0000-0000-000000000000") ? entry.ReadTemporaryValue<Guid>(0) : FunctionCallAuditUnsafeAccessors.Id(((FunctionCallAudit)(entry.Entity))))),
-                Guid (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.Id(((FunctionCallAudit)(entry.Entity))),
-                Guid (IInternalEntry entry) => entry.ReadOriginalValue<Guid>(id, 0),
-                Guid (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<Guid>(id, 0));
-            id.SetPropertyIndexes(
-                index: 0,
-                originalValueIndex: 0,
-                shadowIndex: -1,
-                relationshipIndex: 0,
-                storeGenerationIndex: 0);
-            id.TypeMapping = GuidTypeMapping.Default.Clone(
-                comparer: new ValueComparer<Guid>(
-                    bool (Guid v1, Guid v2) => v1 == v2,
-                    int (Guid v) => ((object)v).GetHashCode(),
-                    Guid (Guid v) => v),
-                keyComparer: new ValueComparer<Guid>(
-                    bool (Guid v1, Guid v2) => v1 == v2,
-                    int (Guid v) => ((object)v).GetHashCode(),
-                    Guid (Guid v) => v),
-                providerValueComparer: new ValueComparer<Guid>(
-                    bool (Guid v1, Guid v2) => v1 == v2,
-                    int (Guid v) => ((object)v).GetHashCode(),
-                    Guid (Guid v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "uuid"));
-            id.SetCurrentValueComparer(new EntryCurrentValueComparer<Guid>(id));
-            id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-            var chatCompletionId = runtimeEntityType.AddProperty(
-                "ChatCompletionId",
-                typeof(Guid?),
-                propertyInfo: typeof(FunctionCallAudit).GetProperty("ChatCompletionId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(FunctionCallAudit).GetField("<ChatCompletionId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            chatCompletionId.SetGetter(
-                Guid? (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.ChatCompletionId(instance),
-                bool (FunctionCallAudit instance) => !(FunctionCallAuditUnsafeAccessors.ChatCompletionId(instance).HasValue));
-            chatCompletionId.SetSetter(
-                FunctionCallAudit (FunctionCallAudit instance, Guid? value) =>
-                {
-                    FunctionCallAuditUnsafeAccessors.ChatCompletionId(instance) = value;
-                    return instance;
-                });
-            chatCompletionId.SetMaterializationSetter(
-                FunctionCallAudit (FunctionCallAudit instance, Guid? value) =>
-                {
-                    FunctionCallAuditUnsafeAccessors.ChatCompletionId(instance) = value;
-                    return instance;
-                });
-            chatCompletionId.SetAccessors(
-                Guid? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.ChatCompletionId(((FunctionCallAudit)(entry.Entity))),
-                Guid? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.ChatCompletionId(((FunctionCallAudit)(entry.Entity))),
-                Guid? (IInternalEntry entry) => entry.ReadOriginalValue<Guid?>(chatCompletionId, 1),
-                Guid? (IInternalEntry entry) => entry.GetCurrentValue<Guid?>(chatCompletionId));
-            chatCompletionId.SetPropertyIndexes(
-                index: 1,
-                originalValueIndex: 1,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            chatCompletionId.TypeMapping = GuidTypeMapping.Default.Clone(
-                comparer: new ValueComparer<Guid>(
-                    bool (Guid v1, Guid v2) => v1 == v2,
-                    int (Guid v) => ((object)v).GetHashCode(),
-                    Guid (Guid v) => v),
-                keyComparer: new ValueComparer<Guid>(
-                    bool (Guid v1, Guid v2) => v1 == v2,
-                    int (Guid v) => ((object)v).GetHashCode(),
-                    Guid (Guid v) => v),
-                providerValueComparer: new ValueComparer<Guid>(
-                    bool (Guid v1, Guid v2) => v1 == v2,
-                    int (Guid v) => ((object)v).GetHashCode(),
-                    Guid (Guid v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "uuid"));
-            chatCompletionId.SetComparer(new NullableValueComparer<Guid>(chatCompletionId.TypeMapping.Comparer));
-            chatCompletionId.SetKeyComparer(new NullableValueComparer<Guid>(chatCompletionId.TypeMapping.KeyComparer));
-            chatCompletionId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-            var cost = runtimeEntityType.AddProperty(
-                "Cost",
-                typeof(decimal?),
-                propertyInfo: typeof(FunctionCallAudit).GetProperty("Cost", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(FunctionCallAudit).GetField("<Cost>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            cost.SetGetter(
-                decimal? (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.Cost(instance),
-                bool (FunctionCallAudit instance) => !(FunctionCallAuditUnsafeAccessors.Cost(instance).HasValue));
-            cost.SetSetter(
-                FunctionCallAudit (FunctionCallAudit instance, decimal? value) =>
-                {
-                    FunctionCallAuditUnsafeAccessors.Cost(instance) = value;
-                    return instance;
-                });
-            cost.SetMaterializationSetter(
-                FunctionCallAudit (FunctionCallAudit instance, decimal? value) =>
-                {
-                    FunctionCallAuditUnsafeAccessors.Cost(instance) = value;
-                    return instance;
-                });
-            cost.SetAccessors(
-                decimal? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.Cost(((FunctionCallAudit)(entry.Entity))),
-                decimal? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.Cost(((FunctionCallAudit)(entry.Entity))),
-                decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(cost, 2),
-                decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(cost));
-            cost.SetPropertyIndexes(
-                index: 2,
-                originalValueIndex: 2,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            cost.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(18,8)",
-                    precision: 18,
-                    scale: 8));
-            cost.SetComparer(new NullableValueComparer<decimal>(cost.TypeMapping.Comparer));
-            cost.SetKeyComparer(new NullableValueComparer<decimal>(cost.TypeMapping.KeyComparer));
-            cost.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            cost.AddAnnotation("Relational:ColumnType", "decimal(18,8)");
-
-            var errorMessage = runtimeEntityType.AddProperty(
-                "ErrorMessage",
-                typeof(string),
-                propertyInfo: typeof(FunctionCallAudit).GetProperty("ErrorMessage", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(FunctionCallAudit).GetField("<ErrorMessage>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true,
-                maxLength: 500);
-            errorMessage.SetGetter(
-                string (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.ErrorMessage(instance),
-                bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.ErrorMessage(instance) == null);
-            errorMessage.SetSetter(
-                FunctionCallAudit (FunctionCallAudit instance, string value) =>
-                {
-                    FunctionCallAuditUnsafeAccessors.ErrorMessage(instance) = value;
-                    return instance;
-                });
-            errorMessage.SetMaterializationSetter(
-                FunctionCallAudit (FunctionCallAudit instance, string value) =>
-                {
-                    FunctionCallAuditUnsafeAccessors.ErrorMessage(instance) = value;
-                    return instance;
-                });
-            errorMessage.SetAccessors(
-                string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.ErrorMessage(((FunctionCallAudit)(entry.Entity))),
-                string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.ErrorMessage(((FunctionCallAudit)(entry.Entity))),
-                string (IInternalEntry entry) => entry.ReadOriginalValue<string>(errorMessage, 3),
-                string (IInternalEntry entry) => entry.GetCurrentValue<string>(errorMessage));
-            errorMessage.SetPropertyIndexes(
-                index: 3,
-                originalValueIndex: 3,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            errorMessage.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-                comparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                keyComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                providerValueComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "character varying(500)",
-                    size: 500));
-            errorMessage.TypeMapping = ((NpgsqlStringTypeMapping)errorMessage.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-        errorMessage.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var eventType = runtimeEntityType.AddProperty(
-            "EventType",
-            typeof(FunctionCallAuditEventType),
-            propertyInfo: typeof(FunctionCallAudit).GetProperty("EventType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(FunctionCallAudit).GetField("<EventType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        eventType.SetGetter(
-            FunctionCallAuditEventType (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.EventType(instance),
-            bool (FunctionCallAudit instance) => object.Equals(((object)(FunctionCallAuditUnsafeAccessors.EventType(instance))), ((object)((FunctionCallAuditEventType)0L))));
-        eventType.SetSetter(
-            FunctionCallAudit (FunctionCallAudit instance, FunctionCallAuditEventType value) =>
+        var id = runtimeEntityType.AddProperty(
+            "Id",
+            typeof(Guid),
+            propertyInfo: typeof(FunctionCallAudit).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(FunctionCallAudit).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            valueGenerated: ValueGenerated.OnAdd,
+            afterSaveBehavior: PropertySaveBehavior.Throw,
+            sentinel: new Guid("00000000-0000-0000-0000-000000000000"));
+        id.SetGetter(
+            Guid (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.Id(instance),
+            bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.Id(instance) == new Guid("00000000-0000-0000-0000-000000000000"));
+        id.SetSetter(
+            FunctionCallAudit (FunctionCallAudit instance, Guid value) =>
             {
-                FunctionCallAuditUnsafeAccessors.EventType(instance) = value;
+                FunctionCallAuditUnsafeAccessors.Id(instance) = value;
                 return instance;
             });
-        eventType.SetMaterializationSetter(
-            FunctionCallAudit (FunctionCallAudit instance, FunctionCallAuditEventType value) =>
+        id.SetMaterializationSetter(
+            FunctionCallAudit (FunctionCallAudit instance, Guid value) =>
             {
-                FunctionCallAuditUnsafeAccessors.EventType(instance) = value;
+                FunctionCallAuditUnsafeAccessors.Id(instance) = value;
                 return instance;
             });
-        eventType.SetAccessors(
-            FunctionCallAuditEventType (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.EventType(((FunctionCallAudit)(entry.Entity))),
-            FunctionCallAuditEventType (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.EventType(((FunctionCallAudit)(entry.Entity))),
-            FunctionCallAuditEventType (IInternalEntry entry) => entry.ReadOriginalValue<FunctionCallAuditEventType>(eventType, 4),
-            FunctionCallAuditEventType (IInternalEntry entry) => entry.GetCurrentValue<FunctionCallAuditEventType>(eventType));
-        eventType.SetPropertyIndexes(
-            index: 4,
-            originalValueIndex: 4,
+        id.SetAccessors(
+            Guid (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<Guid>(0) : (entry.FlaggedAsTemporary(0) && FunctionCallAuditUnsafeAccessors.Id(((FunctionCallAudit)(entry.Entity))) == new Guid("00000000-0000-0000-0000-000000000000") ? entry.ReadTemporaryValue<Guid>(0) : FunctionCallAuditUnsafeAccessors.Id(((FunctionCallAudit)(entry.Entity))))),
+            Guid (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.Id(((FunctionCallAudit)(entry.Entity))),
+            Guid (IInternalEntry entry) => entry.ReadOriginalValue<Guid>(id, 0),
+            Guid (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<Guid>(id, 0));
+        id.SetPropertyIndexes(
+            index: 0,
+            originalValueIndex: 0,
+            shadowIndex: -1,
+            relationshipIndex: 0,
+            storeGenerationIndex: 0);
+        id.TypeMapping = GuidTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "uuid"));
+        id.SetCurrentValueComparer(new EntryCurrentValueComparer<Guid>(id));
+        id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+        var chatCompletionId = runtimeEntityType.AddProperty(
+            "ChatCompletionId",
+            typeof(Guid?),
+            propertyInfo: typeof(FunctionCallAudit).GetProperty("ChatCompletionId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(FunctionCallAudit).GetField("<ChatCompletionId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        chatCompletionId.SetGetter(
+            Guid? (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.ChatCompletionId(instance),
+            bool (FunctionCallAudit instance) => !(FunctionCallAuditUnsafeAccessors.ChatCompletionId(instance).HasValue));
+        chatCompletionId.SetSetter(
+            FunctionCallAudit (FunctionCallAudit instance, Guid? value) =>
+            {
+                FunctionCallAuditUnsafeAccessors.ChatCompletionId(instance) = value;
+                return instance;
+            });
+        chatCompletionId.SetMaterializationSetter(
+            FunctionCallAudit (FunctionCallAudit instance, Guid? value) =>
+            {
+                FunctionCallAuditUnsafeAccessors.ChatCompletionId(instance) = value;
+                return instance;
+            });
+        chatCompletionId.SetAccessors(
+            Guid? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.ChatCompletionId(((FunctionCallAudit)(entry.Entity))),
+            Guid? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.ChatCompletionId(((FunctionCallAudit)(entry.Entity))),
+            Guid? (IInternalEntry entry) => entry.ReadOriginalValue<Guid?>(chatCompletionId, 1),
+            Guid? (IInternalEntry entry) => entry.GetCurrentValue<Guid?>(chatCompletionId));
+        chatCompletionId.SetPropertyIndexes(
+            index: 1,
+            originalValueIndex: 1,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        eventType.TypeMapping = IntTypeMapping.Default.Clone(
-            comparer: new ValueComparer<FunctionCallAuditEventType>(
-                bool (FunctionCallAuditEventType v1, FunctionCallAuditEventType v2) => object.Equals(((object)v1), ((object)v2)),
-                int (FunctionCallAuditEventType v) => ((object)v).GetHashCode(),
-                FunctionCallAuditEventType (FunctionCallAuditEventType v) => v),
-            keyComparer: new ValueComparer<FunctionCallAuditEventType>(
-                bool (FunctionCallAuditEventType v1, FunctionCallAuditEventType v2) => object.Equals(((object)v1), ((object)v2)),
-                int (FunctionCallAuditEventType v) => ((object)v).GetHashCode(),
-                FunctionCallAuditEventType (FunctionCallAuditEventType v) => v),
-            providerValueComparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
+        chatCompletionId.TypeMapping = GuidTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"),
-            converter: new ValueConverter<FunctionCallAuditEventType, int>(
-                int (FunctionCallAuditEventType value) => ((int)value),
-                FunctionCallAuditEventType (int value) => ((FunctionCallAuditEventType)value)),
-            jsonValueReaderWriter: new JsonConvertedValueReaderWriter<FunctionCallAuditEventType, int>(
-                JsonInt32ReaderWriter.Instance,
-                new ValueConverter<FunctionCallAuditEventType, int>(
-                    int (FunctionCallAuditEventType value) => ((int)value),
-                    FunctionCallAuditEventType (int value) => ((FunctionCallAuditEventType)value))));
-        eventType.SetSentinelFromProviderValue(0);
-        eventType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                storeTypeName: "uuid"));
+        chatCompletionId.SetComparer(new NullableValueComparer<Guid>(chatCompletionId.TypeMapping.Comparer));
+        chatCompletionId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var failureReason = runtimeEntityType.AddProperty(
-            "FailureReason",
+        var cost = runtimeEntityType.AddProperty(
+            "Cost",
+            typeof(decimal?),
+            propertyInfo: typeof(FunctionCallAudit).GetProperty("Cost", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(FunctionCallAudit).GetField("<Cost>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        cost.SetGetter(
+            decimal? (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.Cost(instance),
+            bool (FunctionCallAudit instance) => !(FunctionCallAuditUnsafeAccessors.Cost(instance).HasValue));
+        cost.SetSetter(
+            FunctionCallAudit (FunctionCallAudit instance, decimal? value) =>
+            {
+                FunctionCallAuditUnsafeAccessors.Cost(instance) = value;
+                return instance;
+            });
+        cost.SetMaterializationSetter(
+            FunctionCallAudit (FunctionCallAudit instance, decimal? value) =>
+            {
+                FunctionCallAuditUnsafeAccessors.Cost(instance) = value;
+                return instance;
+            });
+        cost.SetAccessors(
+            decimal? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.Cost(((FunctionCallAudit)(entry.Entity))),
+            decimal? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.Cost(((FunctionCallAudit)(entry.Entity))),
+            decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(cost, 2),
+            decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(cost));
+        cost.SetPropertyIndexes(
+            index: 2,
+            originalValueIndex: 2,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        cost.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "numeric(18,8)",
+                precision: 18,
+                scale: 8));
+        cost.SetComparer(new NullableValueComparer<decimal>(cost.TypeMapping.Comparer));
+        cost.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        cost.AddAnnotation("Relational:ColumnType", "decimal(18,8)");
+
+        var errorMessage = runtimeEntityType.AddProperty(
+            "ErrorMessage",
             typeof(string),
-            propertyInfo: typeof(FunctionCallAudit).GetProperty("FailureReason", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(FunctionCallAudit).GetField("<FailureReason>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            propertyInfo: typeof(FunctionCallAudit).GetProperty("ErrorMessage", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(FunctionCallAudit).GetField("<ErrorMessage>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             nullable: true,
-            maxLength: 2000);
-        failureReason.SetGetter(
-            string (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FailureReason(instance),
-            bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FailureReason(instance) == null);
-        failureReason.SetSetter(
+            maxLength: 500);
+        errorMessage.SetGetter(
+            string (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.ErrorMessage(instance),
+            bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.ErrorMessage(instance) == null);
+        errorMessage.SetSetter(
             FunctionCallAudit (FunctionCallAudit instance, string value) =>
             {
-                FunctionCallAuditUnsafeAccessors.FailureReason(instance) = value;
+                FunctionCallAuditUnsafeAccessors.ErrorMessage(instance) = value;
                 return instance;
             });
-        failureReason.SetMaterializationSetter(
+        errorMessage.SetMaterializationSetter(
             FunctionCallAudit (FunctionCallAudit instance, string value) =>
             {
-                FunctionCallAuditUnsafeAccessors.FailureReason(instance) = value;
+                FunctionCallAuditUnsafeAccessors.ErrorMessage(instance) = value;
                 return instance;
             });
-        failureReason.SetAccessors(
-            string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FailureReason(((FunctionCallAudit)(entry.Entity))),
-            string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FailureReason(((FunctionCallAudit)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(failureReason, 5),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(failureReason));
-        failureReason.SetPropertyIndexes(
-            index: 5,
-            originalValueIndex: 5,
+        errorMessage.SetAccessors(
+            string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.ErrorMessage(((FunctionCallAudit)(entry.Entity))),
+            string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.ErrorMessage(((FunctionCallAudit)(entry.Entity))),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(errorMessage, 3),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(errorMessage));
+        errorMessage.SetPropertyIndexes(
+            index: 3,
+            originalValueIndex: 3,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        failureReason.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-            comparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            keyComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            providerValueComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
+        errorMessage.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "character varying(2000)",
-                size: 2000));
-        failureReason.TypeMapping = ((NpgsqlStringTypeMapping)failureReason.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-    failureReason.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                storeTypeName: "character varying(500)",
+                size: 500));
+        errorMessage.TypeMapping = ((NpgsqlStringTypeMapping)errorMessage.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+    errorMessage.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var functionCallJson = runtimeEntityType.AddProperty(
-        "FunctionCallJson",
+    var eventType = runtimeEntityType.AddProperty(
+        "EventType",
+        typeof(FunctionCallAuditEventType),
+        propertyInfo: typeof(FunctionCallAudit).GetProperty("EventType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(FunctionCallAudit).GetField("<EventType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    eventType.SetGetter(
+        FunctionCallAuditEventType (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.EventType(instance),
+        bool (FunctionCallAudit instance) => object.Equals(((object)(FunctionCallAuditUnsafeAccessors.EventType(instance))), ((object)((FunctionCallAuditEventType)0L))));
+    eventType.SetSetter(
+        FunctionCallAudit (FunctionCallAudit instance, FunctionCallAuditEventType value) =>
+        {
+            FunctionCallAuditUnsafeAccessors.EventType(instance) = value;
+            return instance;
+        });
+    eventType.SetMaterializationSetter(
+        FunctionCallAudit (FunctionCallAudit instance, FunctionCallAuditEventType value) =>
+        {
+            FunctionCallAuditUnsafeAccessors.EventType(instance) = value;
+            return instance;
+        });
+    eventType.SetAccessors(
+        FunctionCallAuditEventType (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.EventType(((FunctionCallAudit)(entry.Entity))),
+        FunctionCallAuditEventType (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.EventType(((FunctionCallAudit)(entry.Entity))),
+        FunctionCallAuditEventType (IInternalEntry entry) => entry.ReadOriginalValue<FunctionCallAuditEventType>(eventType, 4),
+        FunctionCallAuditEventType (IInternalEntry entry) => entry.GetCurrentValue<FunctionCallAuditEventType>(eventType));
+    eventType.SetPropertyIndexes(
+        index: 4,
+        originalValueIndex: 4,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    eventType.TypeMapping = IntTypeMapping.Default.Clone(
+        comparer: ValueComparer<FunctionCallAuditEventType>.Default,
+        providerValueComparer: DefaultValueComparer<int>.Default,
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"),
+        converter: EnumToNumberConverter<FunctionCallAuditEventType, int>.Instance,
+        jsonValueReaderWriter: new JsonConvertedValueReaderWriter<FunctionCallAuditEventType, int>(
+            JsonInt32ReaderWriter.Instance,
+            EnumToNumberConverter<FunctionCallAuditEventType, int>.Instance));
+    eventType.SetSentinelFromProviderValue(0);
+    eventType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var failureReason = runtimeEntityType.AddProperty(
+        "FailureReason",
         typeof(string),
-        propertyInfo: typeof(FunctionCallAudit).GetProperty("FunctionCallJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCallAudit).GetField("<FunctionCallJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    functionCallJson.SetGetter(
-        string (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FunctionCallJson(instance),
-        bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FunctionCallJson(instance) == null);
-    functionCallJson.SetSetter(
-        FunctionCallAudit (FunctionCallAudit instance, string value) =>
-        {
-            FunctionCallAuditUnsafeAccessors.FunctionCallJson(instance) = value;
-            return instance;
-        });
-    functionCallJson.SetMaterializationSetter(
-        FunctionCallAudit (FunctionCallAudit instance, string value) =>
-        {
-            FunctionCallAuditUnsafeAccessors.FunctionCallJson(instance) = value;
-            return instance;
-        });
-    functionCallJson.SetAccessors(
-        string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FunctionCallJson(((FunctionCallAudit)(entry.Entity))),
-        string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FunctionCallJson(((FunctionCallAudit)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(functionCallJson, 6),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(functionCallJson));
-    functionCallJson.SetPropertyIndexes(
-        index: 6,
-        originalValueIndex: 6,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    functionCallJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        clrType: typeof(string),
-        jsonValueReaderWriter: JsonStringReaderWriter.Instance);
-    functionCallJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-    functionCallJson.AddAnnotation("Relational:ColumnType", "jsonb");
-
-    var functionConfigurationId = runtimeEntityType.AddProperty(
-        "FunctionConfigurationId",
-        typeof(int),
-        propertyInfo: typeof(FunctionCallAudit).GetProperty("FunctionConfigurationId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCallAudit).GetField("<FunctionConfigurationId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: 0);
-    functionConfigurationId.SetGetter(
-        int (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(instance),
-        bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(instance) == 0);
-    functionConfigurationId.SetSetter(
-        FunctionCallAudit (FunctionCallAudit instance, int value) =>
-        {
-            FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(instance) = value;
-            return instance;
-        });
-    functionConfigurationId.SetMaterializationSetter(
-        FunctionCallAudit (FunctionCallAudit instance, int value) =>
-        {
-            FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(instance) = value;
-            return instance;
-        });
-    functionConfigurationId.SetAccessors(
-        int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(7) ? entry.ReadStoreGeneratedValue<int>(1) : (entry.FlaggedAsTemporary(7) && FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(((FunctionCallAudit)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(1) : FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(((FunctionCallAudit)(entry.Entity))))),
-        int (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(((FunctionCallAudit)(entry.Entity))),
-        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(functionConfigurationId, 7),
-        int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(functionConfigurationId, 1));
-    functionConfigurationId.SetPropertyIndexes(
-        index: 7,
-        originalValueIndex: 7,
-        shadowIndex: -1,
-        relationshipIndex: 1,
-        storeGenerationIndex: 1);
-    functionConfigurationId.TypeMapping = IntTypeMapping.Default.Clone(
-        comparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        keyComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        providerValueComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "integer"));
-    functionConfigurationId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(functionConfigurationId));
-    functionConfigurationId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var functionExecutionId = runtimeEntityType.AddProperty(
-        "FunctionExecutionId",
-        typeof(Guid?),
-        propertyInfo: typeof(FunctionCallAudit).GetProperty("FunctionExecutionId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCallAudit).GetField("<FunctionExecutionId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    functionExecutionId.SetGetter(
-        Guid? (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FunctionExecutionId(instance),
-        bool (FunctionCallAudit instance) => !(FunctionCallAuditUnsafeAccessors.FunctionExecutionId(instance).HasValue));
-    functionExecutionId.SetSetter(
-        FunctionCallAudit (FunctionCallAudit instance, Guid? value) =>
-        {
-            FunctionCallAuditUnsafeAccessors.FunctionExecutionId(instance) = value;
-            return instance;
-        });
-    functionExecutionId.SetMaterializationSetter(
-        FunctionCallAudit (FunctionCallAudit instance, Guid? value) =>
-        {
-            FunctionCallAuditUnsafeAccessors.FunctionExecutionId(instance) = value;
-            return instance;
-        });
-    functionExecutionId.SetAccessors(
-        Guid? (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(8) ? entry.ReadStoreGeneratedValue<Guid?>(2) : (entry.FlaggedAsTemporary(8) && !(FunctionCallAuditUnsafeAccessors.FunctionExecutionId(((FunctionCallAudit)(entry.Entity))).HasValue) ? entry.ReadTemporaryValue<Guid?>(2) : FunctionCallAuditUnsafeAccessors.FunctionExecutionId(((FunctionCallAudit)(entry.Entity))))),
-        Guid? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FunctionExecutionId(((FunctionCallAudit)(entry.Entity))),
-        Guid? (IInternalEntry entry) => entry.ReadOriginalValue<Guid?>(functionExecutionId, 8),
-        Guid? (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<Guid?>(functionExecutionId, 2));
-    functionExecutionId.SetPropertyIndexes(
-        index: 8,
-        originalValueIndex: 8,
-        shadowIndex: -1,
-        relationshipIndex: 2,
-        storeGenerationIndex: 2);
-    functionExecutionId.TypeMapping = GuidTypeMapping.Default.Clone(
-        comparer: new ValueComparer<Guid>(
-            bool (Guid v1, Guid v2) => v1 == v2,
-            int (Guid v) => ((object)v).GetHashCode(),
-            Guid (Guid v) => v),
-        keyComparer: new ValueComparer<Guid>(
-            bool (Guid v1, Guid v2) => v1 == v2,
-            int (Guid v) => ((object)v).GetHashCode(),
-            Guid (Guid v) => v),
-        providerValueComparer: new ValueComparer<Guid>(
-            bool (Guid v1, Guid v2) => v1 == v2,
-            int (Guid v) => ((object)v).GetHashCode(),
-            Guid (Guid v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "uuid"));
-    functionExecutionId.SetCurrentValueComparer(new EntryCurrentValueComparer<Guid?>(functionExecutionId));
-    functionExecutionId.SetComparer(new NullableValueComparer<Guid>(functionExecutionId.TypeMapping.Comparer));
-    functionExecutionId.SetKeyComparer(new NullableValueComparer<Guid>(functionExecutionId.TypeMapping.KeyComparer));
-    functionExecutionId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var isEstimated = runtimeEntityType.AddProperty(
-        "IsEstimated",
-        typeof(bool?),
-        propertyInfo: typeof(FunctionCallAudit).GetProperty("IsEstimated", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCallAudit).GetField("<IsEstimated>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    isEstimated.SetGetter(
-        bool? (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.IsEstimated(instance),
-        bool (FunctionCallAudit instance) => !(FunctionCallAuditUnsafeAccessors.IsEstimated(instance).HasValue));
-    isEstimated.SetSetter(
-        FunctionCallAudit (FunctionCallAudit instance, bool? value) =>
-        {
-            FunctionCallAuditUnsafeAccessors.IsEstimated(instance) = value;
-            return instance;
-        });
-    isEstimated.SetMaterializationSetter(
-        FunctionCallAudit (FunctionCallAudit instance, bool? value) =>
-        {
-            FunctionCallAuditUnsafeAccessors.IsEstimated(instance) = value;
-            return instance;
-        });
-    isEstimated.SetAccessors(
-        bool? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.IsEstimated(((FunctionCallAudit)(entry.Entity))),
-        bool? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.IsEstimated(((FunctionCallAudit)(entry.Entity))),
-        bool? (IInternalEntry entry) => entry.ReadOriginalValue<bool?>(isEstimated, 9),
-        bool? (IInternalEntry entry) => entry.GetCurrentValue<bool?>(isEstimated));
-    isEstimated.SetPropertyIndexes(
-        index: 9,
-        originalValueIndex: 9,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    isEstimated.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-        comparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        keyComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        providerValueComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v));
-    isEstimated.SetComparer(new NullableValueComparer<bool>(isEstimated.TypeMapping.Comparer));
-    isEstimated.SetKeyComparer(new NullableValueComparer<bool>(isEstimated.TypeMapping.KeyComparer));
-    isEstimated.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var iterationNumber = runtimeEntityType.AddProperty(
-        "IterationNumber",
-        typeof(int?),
-        propertyInfo: typeof(FunctionCallAudit).GetProperty("IterationNumber", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCallAudit).GetField("<IterationNumber>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    iterationNumber.SetGetter(
-        int? (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.IterationNumber(instance),
-        bool (FunctionCallAudit instance) => !(FunctionCallAuditUnsafeAccessors.IterationNumber(instance).HasValue));
-    iterationNumber.SetSetter(
-        FunctionCallAudit (FunctionCallAudit instance, int? value) =>
-        {
-            FunctionCallAuditUnsafeAccessors.IterationNumber(instance) = value;
-            return instance;
-        });
-    iterationNumber.SetMaterializationSetter(
-        FunctionCallAudit (FunctionCallAudit instance, int? value) =>
-        {
-            FunctionCallAuditUnsafeAccessors.IterationNumber(instance) = value;
-            return instance;
-        });
-    iterationNumber.SetAccessors(
-        int? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.IterationNumber(((FunctionCallAudit)(entry.Entity))),
-        int? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.IterationNumber(((FunctionCallAudit)(entry.Entity))),
-        int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(iterationNumber, 10),
-        int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(iterationNumber));
-    iterationNumber.SetPropertyIndexes(
-        index: 10,
-        originalValueIndex: 10,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    iterationNumber.TypeMapping = IntTypeMapping.Default.Clone(
-        comparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        keyComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        providerValueComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "integer"));
-    iterationNumber.SetComparer(new NullableValueComparer<int>(iterationNumber.TypeMapping.Comparer));
-    iterationNumber.SetKeyComparer(new NullableValueComparer<int>(iterationNumber.TypeMapping.KeyComparer));
-    iterationNumber.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var requestId = runtimeEntityType.AddProperty(
-        "RequestId",
-        typeof(string),
-        propertyInfo: typeof(FunctionCallAudit).GetProperty("RequestId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(FunctionCallAudit).GetField("<RequestId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        propertyInfo: typeof(FunctionCallAudit).GetProperty("FailureReason", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(FunctionCallAudit).GetField("<FailureReason>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
         nullable: true,
-        maxLength: 100);
-    requestId.SetGetter(
-        string (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.RequestId(instance),
-        bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.RequestId(instance) == null);
-    requestId.SetSetter(
+        maxLength: 2000);
+    failureReason.SetGetter(
+        string (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FailureReason(instance),
+        bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FailureReason(instance) == null);
+    failureReason.SetSetter(
         FunctionCallAudit (FunctionCallAudit instance, string value) =>
         {
-            FunctionCallAuditUnsafeAccessors.RequestId(instance) = value;
+            FunctionCallAuditUnsafeAccessors.FailureReason(instance) = value;
             return instance;
         });
-    requestId.SetMaterializationSetter(
+    failureReason.SetMaterializationSetter(
         FunctionCallAudit (FunctionCallAudit instance, string value) =>
         {
-            FunctionCallAuditUnsafeAccessors.RequestId(instance) = value;
+            FunctionCallAuditUnsafeAccessors.FailureReason(instance) = value;
             return instance;
         });
-    requestId.SetAccessors(
-        string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.RequestId(((FunctionCallAudit)(entry.Entity))),
-        string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.RequestId(((FunctionCallAudit)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(requestId, 11),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(requestId));
-    requestId.SetPropertyIndexes(
-        index: 11,
-        originalValueIndex: 11,
+    failureReason.SetAccessors(
+        string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FailureReason(((FunctionCallAudit)(entry.Entity))),
+        string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FailureReason(((FunctionCallAudit)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(failureReason, 5),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(failureReason));
+    failureReason.SetPropertyIndexes(
+        index: 5,
+        originalValueIndex: 5,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    requestId.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
+    failureReason.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "character varying(100)",
-            size: 100));
-    requestId.TypeMapping = ((NpgsqlStringTypeMapping)requestId.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+            storeTypeName: "character varying(2000)",
+            size: 2000));
+    failureReason.TypeMapping = ((NpgsqlStringTypeMapping)failureReason.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+failureReason.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var functionCallJson = runtimeEntityType.AddProperty(
+    "FunctionCallJson",
+    typeof(string),
+    propertyInfo: typeof(FunctionCallAudit).GetProperty("FunctionCallJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCallAudit).GetField("<FunctionCallJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+functionCallJson.SetGetter(
+    string (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FunctionCallJson(instance),
+    bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FunctionCallJson(instance) == null);
+functionCallJson.SetSetter(
+    FunctionCallAudit (FunctionCallAudit instance, string value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.FunctionCallJson(instance) = value;
+        return instance;
+    });
+functionCallJson.SetMaterializationSetter(
+    FunctionCallAudit (FunctionCallAudit instance, string value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.FunctionCallJson(instance) = value;
+        return instance;
+    });
+functionCallJson.SetAccessors(
+    string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FunctionCallJson(((FunctionCallAudit)(entry.Entity))),
+    string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FunctionCallJson(((FunctionCallAudit)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(functionCallJson, 6),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(functionCallJson));
+functionCallJson.SetPropertyIndexes(
+    index: 6,
+    originalValueIndex: 6,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+functionCallJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<string>.Default,
+    jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+functionCallJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+functionCallJson.AddAnnotation("Relational:ColumnType", "jsonb");
+
+var functionConfigurationId = runtimeEntityType.AddProperty(
+    "FunctionConfigurationId",
+    typeof(int),
+    propertyInfo: typeof(FunctionCallAudit).GetProperty("FunctionConfigurationId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCallAudit).GetField("<FunctionConfigurationId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: 0);
+functionConfigurationId.SetGetter(
+    int (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(instance),
+    bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(instance) == 0);
+functionConfigurationId.SetSetter(
+    FunctionCallAudit (FunctionCallAudit instance, int value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(instance) = value;
+        return instance;
+    });
+functionConfigurationId.SetMaterializationSetter(
+    FunctionCallAudit (FunctionCallAudit instance, int value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(instance) = value;
+        return instance;
+    });
+functionConfigurationId.SetAccessors(
+    int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(7) ? entry.ReadStoreGeneratedValue<int>(1) : (entry.FlaggedAsTemporary(7) && FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(((FunctionCallAudit)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(1) : FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(((FunctionCallAudit)(entry.Entity))))),
+    int (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FunctionConfigurationId(((FunctionCallAudit)(entry.Entity))),
+    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(functionConfigurationId, 7),
+    int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(functionConfigurationId, 1));
+functionConfigurationId.SetPropertyIndexes(
+    index: 7,
+    originalValueIndex: 7,
+    shadowIndex: -1,
+    relationshipIndex: 1,
+    storeGenerationIndex: 1);
+functionConfigurationId.TypeMapping = IntTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "integer"));
+functionConfigurationId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(functionConfigurationId));
+functionConfigurationId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var functionExecutionId = runtimeEntityType.AddProperty(
+    "FunctionExecutionId",
+    typeof(Guid?),
+    propertyInfo: typeof(FunctionCallAudit).GetProperty("FunctionExecutionId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCallAudit).GetField("<FunctionExecutionId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+functionExecutionId.SetGetter(
+    Guid? (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.FunctionExecutionId(instance),
+    bool (FunctionCallAudit instance) => !(FunctionCallAuditUnsafeAccessors.FunctionExecutionId(instance).HasValue));
+functionExecutionId.SetSetter(
+    FunctionCallAudit (FunctionCallAudit instance, Guid? value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.FunctionExecutionId(instance) = value;
+        return instance;
+    });
+functionExecutionId.SetMaterializationSetter(
+    FunctionCallAudit (FunctionCallAudit instance, Guid? value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.FunctionExecutionId(instance) = value;
+        return instance;
+    });
+functionExecutionId.SetAccessors(
+    Guid? (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(8) ? entry.ReadStoreGeneratedValue<Guid?>(2) : (entry.FlaggedAsTemporary(8) && !(FunctionCallAuditUnsafeAccessors.FunctionExecutionId(((FunctionCallAudit)(entry.Entity))).HasValue) ? entry.ReadTemporaryValue<Guid?>(2) : FunctionCallAuditUnsafeAccessors.FunctionExecutionId(((FunctionCallAudit)(entry.Entity))))),
+    Guid? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.FunctionExecutionId(((FunctionCallAudit)(entry.Entity))),
+    Guid? (IInternalEntry entry) => entry.ReadOriginalValue<Guid?>(functionExecutionId, 8),
+    Guid? (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<Guid?>(functionExecutionId, 2));
+functionExecutionId.SetPropertyIndexes(
+    index: 8,
+    originalValueIndex: 8,
+    shadowIndex: -1,
+    relationshipIndex: 2,
+    storeGenerationIndex: 2);
+functionExecutionId.TypeMapping = GuidTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "uuid"));
+functionExecutionId.SetCurrentValueComparer(new EntryCurrentValueComparer<Guid?>(functionExecutionId));
+functionExecutionId.SetComparer(new NullableValueComparer<Guid>(functionExecutionId.TypeMapping.Comparer));
+functionExecutionId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var isEstimated = runtimeEntityType.AddProperty(
+    "IsEstimated",
+    typeof(bool?),
+    propertyInfo: typeof(FunctionCallAudit).GetProperty("IsEstimated", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCallAudit).GetField("<IsEstimated>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+isEstimated.SetGetter(
+    bool? (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.IsEstimated(instance),
+    bool (FunctionCallAudit instance) => !(FunctionCallAuditUnsafeAccessors.IsEstimated(instance).HasValue));
+isEstimated.SetSetter(
+    FunctionCallAudit (FunctionCallAudit instance, bool? value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.IsEstimated(instance) = value;
+        return instance;
+    });
+isEstimated.SetMaterializationSetter(
+    FunctionCallAudit (FunctionCallAudit instance, bool? value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.IsEstimated(instance) = value;
+        return instance;
+    });
+isEstimated.SetAccessors(
+    bool? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.IsEstimated(((FunctionCallAudit)(entry.Entity))),
+    bool? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.IsEstimated(((FunctionCallAudit)(entry.Entity))),
+    bool? (IInternalEntry entry) => entry.ReadOriginalValue<bool?>(isEstimated, 9),
+    bool? (IInternalEntry entry) => entry.GetCurrentValue<bool?>(isEstimated));
+isEstimated.SetPropertyIndexes(
+    index: 9,
+    originalValueIndex: 9,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+isEstimated.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
+    );
+isEstimated.SetComparer(new NullableValueComparer<bool>(isEstimated.TypeMapping.Comparer));
+isEstimated.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var iterationNumber = runtimeEntityType.AddProperty(
+    "IterationNumber",
+    typeof(int?),
+    propertyInfo: typeof(FunctionCallAudit).GetProperty("IterationNumber", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCallAudit).GetField("<IterationNumber>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+iterationNumber.SetGetter(
+    int? (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.IterationNumber(instance),
+    bool (FunctionCallAudit instance) => !(FunctionCallAuditUnsafeAccessors.IterationNumber(instance).HasValue));
+iterationNumber.SetSetter(
+    FunctionCallAudit (FunctionCallAudit instance, int? value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.IterationNumber(instance) = value;
+        return instance;
+    });
+iterationNumber.SetMaterializationSetter(
+    FunctionCallAudit (FunctionCallAudit instance, int? value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.IterationNumber(instance) = value;
+        return instance;
+    });
+iterationNumber.SetAccessors(
+    int? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.IterationNumber(((FunctionCallAudit)(entry.Entity))),
+    int? (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.IterationNumber(((FunctionCallAudit)(entry.Entity))),
+    int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(iterationNumber, 10),
+    int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(iterationNumber));
+iterationNumber.SetPropertyIndexes(
+    index: 10,
+    originalValueIndex: 10,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+iterationNumber.TypeMapping = IntTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "integer"));
+iterationNumber.SetComparer(new NullableValueComparer<int>(iterationNumber.TypeMapping.Comparer));
+iterationNumber.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var requestId = runtimeEntityType.AddProperty(
+    "RequestId",
+    typeof(string),
+    propertyInfo: typeof(FunctionCallAudit).GetProperty("RequestId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(FunctionCallAudit).GetField("<RequestId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true,
+    maxLength: 100);
+requestId.SetGetter(
+    string (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.RequestId(instance),
+    bool (FunctionCallAudit instance) => FunctionCallAuditUnsafeAccessors.RequestId(instance) == null);
+requestId.SetSetter(
+    FunctionCallAudit (FunctionCallAudit instance, string value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.RequestId(instance) = value;
+        return instance;
+    });
+requestId.SetMaterializationSetter(
+    FunctionCallAudit (FunctionCallAudit instance, string value) =>
+    {
+        FunctionCallAuditUnsafeAccessors.RequestId(instance) = value;
+        return instance;
+    });
+requestId.SetAccessors(
+    string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.RequestId(((FunctionCallAudit)(entry.Entity))),
+    string (IInternalEntry entry) => FunctionCallAuditUnsafeAccessors.RequestId(((FunctionCallAudit)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(requestId, 11),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(requestId));
+requestId.SetPropertyIndexes(
+    index: 11,
+    originalValueIndex: 11,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+requestId.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "character varying(100)",
+        size: 100));
+requestId.TypeMapping = ((NpgsqlStringTypeMapping)requestId.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
 requestId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var resultJson = runtimeEntityType.AddProperty(
@@ -695,19 +546,7 @@ resultJson.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 resultJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    clrType: typeof(string),
+    comparer: DefaultValueComparer<string>.Default,
     jsonValueReaderWriter: JsonStringReaderWriter.Instance);
 resultJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 resultJson.AddAnnotation("Relational:ColumnType", "jsonb");
@@ -745,18 +584,7 @@ timestamp.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 timestamp.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-    comparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    keyComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    providerValueComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v));
+    comparer: DefaultValueComparer<DateTime>.Default);
 timestamp.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var virtualKeyId = runtimeEntityType.AddProperty(
@@ -792,18 +620,6 @@ virtualKeyId.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 virtualKeyId.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    keyComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"));
 virtualKeyId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
@@ -992,5 +808,4 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
 }
 
 static partial void Customize(RuntimeEntityType runtimeEntityType);
-}
 }
