@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { Button, type ButtonProps } from '@mantine/core';
 import { IconDownload } from '@tabler/icons-react';
 import { downloadMedia, type MediaDownloadOptions } from '../utils/download';
