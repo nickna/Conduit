@@ -34,6 +34,12 @@ speech-to-text and `/v1/audio/speech` for text-to-speech. A model must advertise
 `SupportsSpeechToText` or `SupportsTextToSpeech` capability; discovery exposes those flags and
 the Gateway rejects an unsupported model before invoking a provider.
 
+To stream an uploaded recording, send `stream=true` with the `file` and `model`
+multipart fields. A streaming transcription model returns `text/event-stream`.
+Read `transcript.text.delta` events for incremental text and `transcript.text.done`
+for the final transcript. The `whisper-1` model ignores `stream` and returns its
+ordinary transcription response.
+
 WebAdmin deliberately treats audio as API-only. Its chat page does not record, request browser
 microphone permission, or upload audio. Administrators can still view and configure the model
 capabilities used by API clients.

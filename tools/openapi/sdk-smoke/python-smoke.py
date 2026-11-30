@@ -168,6 +168,16 @@ check(not image.data[0].url, "Base64 image response also exposed a URL.")
 speech = client.audio.speech.create(model=speech_model, input="SDK smoke test", voice="alloy", response_format="mp3")
 check(speech.response.headers.get("content-type") == "audio/mpeg", "Speech content type was incorrect.")
 check(speech.read() == b"ID3\x04\x00\x00", "Speech audio bytes were incorrect.")
+
+with client.audio.transcriptions.create(
+    file=("sample.wav", b"RIFF", "audio/wav"),
+    model="transcription-model",
+    stream=True,
+) as transcription:
+    transcript_events = list(transcription)
+check([event.type for event in transcript_events] == ["transcript.text.delta", "transcript.text.done"], "Unexpected transcription events.")
+check(transcript_events[0].delta == "hello" and transcript_events[1].text == "hello", "Transcription text was incorrect.")
+check(transcript_events[1].usage.total_tokens == 3, "Transcription usage was incorrect.")
 client.close()
 
 print("Official Python SDK smoke test passed.")

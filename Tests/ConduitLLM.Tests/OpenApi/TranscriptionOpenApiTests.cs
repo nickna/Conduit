@@ -10,7 +10,7 @@ namespace ConduitLLM.Tests.OpenApi;
 public sealed class TranscriptionOpenApiTests
 {
     [Fact]
-    public async Task FreshGatewayDocument_PreservesNamedMultipartFieldsAndRequiredValues()
+    public async Task FreshGatewayDocument_DescribesMultipartRequestAndSupportedResponses()
     {
         await using var host = await GatewayEndpointTestHost.StartAsync(services =>
         {
@@ -22,8 +22,9 @@ public sealed class TranscriptionOpenApiTests
         using var response = await host.Client.GetAsync("/openapi/v1.json");
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var schema = document.RootElement.GetProperty("paths")
-            .GetProperty("/v1/audio/transcriptions").GetProperty("post")
+        var operation = document.RootElement.GetProperty("paths")
+            .GetProperty("/v1/audio/transcriptions").GetProperty("post");
+        var schema = operation
             .GetProperty("requestBody").GetProperty("content")
             .GetProperty("multipart/form-data").GetProperty("schema");
 
@@ -43,5 +44,11 @@ public sealed class TranscriptionOpenApiTests
         Assert.Equal("double", properties.GetProperty("temperature").GetProperty("format").GetString());
         Assert.Equal("binary", properties.GetProperty("known_speaker_references")
             .GetProperty("items").GetProperty("format").GetString());
+
+        var content = operation.GetProperty("responses").GetProperty("200").GetProperty("content");
+        Assert.Equal("#/components/schemas/AudioTranscriptionResponse",
+            content.GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
+        foreach (var mediaType in new[] { "text/event-stream", "text/plain" })
+            Assert.Equal("string", content.GetProperty(mediaType).GetProperty("schema").GetProperty("type").GetString());
     }
 }

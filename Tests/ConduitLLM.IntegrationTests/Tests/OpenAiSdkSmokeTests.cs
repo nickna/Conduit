@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -12,6 +11,7 @@ using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Models.Audio;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Providers.OpenAI;
 using ConduitLLM.Security.Interfaces;
 using ConduitLLM.Security.Models;
 
@@ -25,81 +25,51 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 using Moq;
-using Testcontainers.Redis;
 
 namespace ConduitLLM.IntegrationTests.Tests;
 
 [Collection("OpenAiSdkSmoke")]
-public sealed class OpenAiSdkSmokeTests
+public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
 {
     private static readonly TimeSpan ProcessTimeout = TimeSpan.FromSeconds(60);
     private static readonly string[] ExpectedOperations =
     [
         "models.list", "models.retrieve", "chat.create", "chat.stream",
-        "responses.create", "responses.stream", "embeddings", "images", "speech"
+        "responses.create", "responses.stream", "embeddings", "images", "speech", "transcriptions.stream"
     ];
 
     [Fact]
     [Trait("Component", "OpenAiSdkSmoke")]
     public async Task Official_sdks_complete_against_the_real_gateway()
     {
-        var redisConnectionString = Environment.GetEnvironmentVariable("TEST_REDIS_CONNECTION");
-        await using var redis = string.IsNullOrWhiteSpace(redisConnectionString)
-            ? new RedisBuilder("redis:7.4-alpine").Build()
-            : null;
-        if (redis is not null)
+        gateway.Transcribe = async context =>
         {
-            await redis.StartAsync();
-            redisConnectionString = redis.GetConnectionString();
-        }
+            gateway.Counters.Increment("transcriptions.stream");
+            await SmokeGatewayFixture.WriteDeltaAsync(context);
+            await SmokeGatewayFixture.WriteDoneAsync(context);
+        };
+        var baseUrl = new Uri(gateway.Client.BaseAddress!, "/v1").AbsoluteUri;
+        var smokeDirectory = Path.Combine(FindRepositoryRoot(), "tools", "openapi", "sdk-smoke");
 
-        using var environment = new EnvironmentScope(new Dictionary<string, string?>
-        {
-            ["ASPNETCORE_ENVIRONMENT"] = "Test",
-            ["CONDUIT_MIGRATION_MODE"] = "Skip",
-            ["ConduitLLM__Messaging__Backend"] = "Wolverine",
-            ["ConduitLLM__Messaging__Wolverine__Transport"] = "InMemory",
-            ["BillingAdmission__Mode"] = "Off",
-            ["UsageTracking__GracefulShutdownSeconds"] = "5",
-            ["Logging__EventLog__LogLevel__Default"] = "None",
-            ["DATABASE_URL"] = "postgresql://smoke:smoke@127.0.0.1:1/conduit_sdk_smoke",
-            ["REDIS_URL"] = null,
-            ["CONDUIT_REDIS_CONNECTION_STRING"] = redisConnectionString
-        });
+        gateway.Counters.Reset();
+        await RunSdkAsync(
+            "Node",
+            Environment.GetEnvironmentVariable("CONDUIT_SMOKE_NODE") ?? "node",
+            "node-smoke.mjs",
+            smokeDirectory,
+            baseUrl);
+        AssertOperations(gateway.Counters, "Node");
 
-        var counters = new GatewayInvocationCounters();
-        var factory = new SmokeGatewayFactory(counters);
-        try
-        {
-            factory.UseKestrel(0);
-            using var client = factory.CreateClient();
-            var baseUrl = new Uri(client.BaseAddress!, "/v1").AbsoluteUri.TrimEnd('/');
-            var smokeDirectory = Path.Combine(FindRepositoryRoot(), "tools", "openapi", "sdk-smoke");
+        gateway.Counters.Reset();
+        await RunSdkAsync(
+            "Python",
+            Environment.GetEnvironmentVariable("CONDUIT_SMOKE_PYTHON") ?? "python",
+            "python-smoke.py",
+            smokeDirectory,
+            baseUrl);
+        AssertOperations(gateway.Counters, "Python");
 
-            await RunSdkAsync(
-                "Node",
-                Environment.GetEnvironmentVariable("CONDUIT_SMOKE_NODE") ?? "node",
-                "node-smoke.mjs",
-                smokeDirectory,
-                baseUrl);
-            AssertOperations(counters, "Node");
-
-            counters.Reset();
-            await RunSdkAsync(
-                "Python",
-                Environment.GetEnvironmentVariable("CONDUIT_SMOKE_PYTHON") ?? "python",
-                "python-smoke.py",
-                smokeDirectory,
-                baseUrl);
-            AssertOperations(counters, "Python");
-
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "smoke-key");
-            await AssertStreamDialectsAsync(client);
-        }
-        finally
-        {
-            await factory.DisposeAsync();
-        }
+        await AssertStreamDialectsAsync(gateway.Client);
     }
 
     private static async Task RunSdkAsync(
@@ -249,7 +219,7 @@ public sealed class OpenAiSdkSmokeTests
     }
 }
 
-internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : WebApplicationFactory<Program>
+internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, string transcriptionBaseUrl) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -259,10 +229,10 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : 
             logging.ClearProviders();
             logging.AddConsole();
         });
-        builder.ConfigureTestServices(services => ConfigureSmokeServices(services, counters));
+        builder.ConfigureTestServices(services => ConfigureSmokeServices(services, counters, transcriptionBaseUrl));
     }
 
-    private static void ConfigureSmokeServices(IServiceCollection services, GatewayInvocationCounters counters)
+    private static void ConfigureSmokeServices(IServiceCollection services, GatewayInvocationCounters counters, string transcriptionBaseUrl)
     {
         services.RemoveAll<IHostedService>();
         services.AddHealthChecks();
@@ -331,9 +301,14 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : 
 
         services.RemoveAll<ILLMClientFactory>();
         services.AddSingleton<ILLMClientFactory>(provider =>
-            new SmokeClientFactory(new SmokeProviderClient(
-                counters,
-                provider.GetRequiredService<IHttpContextAccessor>())));
+            new SmokeClientFactory(
+                new SmokeProviderClient(counters, provider.GetRequiredService<IHttpContextAccessor>()),
+                new OpenAIClient(
+                    mappings[0].Provider!,
+                    new ProviderKeyCredential { ApiKey = "upstream-smoke-key", BaseUrl = transcriptionBaseUrl },
+                    "gpt-4o-transcribe",
+                    provider.GetRequiredService<ILogger<OpenAIClient>>(),
+                    provider.GetRequiredService<IHttpClientFactory>())));
 
         var settings = new Mock<IGlobalSettingsCacheService>();
         settings.Setup(service => service.GetMaxAgenticIterationsAsync()).ReturnsAsync(1);
@@ -422,29 +397,31 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : 
             IsEnabled = true
         };
 
-        return new[]
+        return new[] { "chat-model", "embedding-model", "image-model", "speech-model", "transcription-model", "whisper-alias" }
+        .Select((alias, index) =>
         {
-            (Alias: "chat-model", Image: false, Embedding: false, Speech: false, Chat: true),
-            (Alias: "embedding-model", Image: false, Embedding: true, Speech: false, Chat: false),
-            (Alias: "image-model", Image: true, Embedding: false, Speech: false, Chat: false),
-            (Alias: "speech-model", Image: false, Embedding: false, Speech: true, Chat: false)
-        }.Select((definition, index) =>
-        {
+            var providerModelId = alias switch
+            {
+                "transcription-model" => "gpt-4o-transcribe",
+                "whisper-alias" => "whisper-1",
+                _ => alias
+            };
             var model = new Model
             {
                 Id = index + 1,
-                Name = definition.Alias,
-                SupportsChat = definition.Chat,
-                SupportsStreaming = definition.Chat,
-                SupportsEmbeddings = definition.Embedding,
-                SupportsImageGeneration = definition.Image,
-                SupportsTextToSpeech = definition.Speech
+                Name = alias,
+                SupportsChat = alias == "chat-model",
+                SupportsStreaming = alias is "chat-model" or "transcription-model",
+                SupportsEmbeddings = alias == "embedding-model",
+                SupportsImageGeneration = alias == "image-model",
+                SupportsTextToSpeech = alias == "speech-model",
+                SupportsSpeechToText = alias is "transcription-model" or "whisper-alias"
             };
             var association = new ModelProviderTypeAssociation
             {
                 Id = index + 1,
                 ModelId = model.Id,
-                Identifier = definition.Alias,
+                Identifier = providerModelId,
                 Provider = ProviderType.OpenAI,
                 Model = model,
                 IsEnabled = true
@@ -452,8 +429,8 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : 
             return new ModelProviderMapping
             {
                 Id = index + 1,
-                ModelAlias = definition.Alias,
-                ProviderModelId = definition.Alias,
+                ModelAlias = alias,
+                ProviderModelId = providerModelId,
                 ProviderId = provider.Id,
                 Provider = provider,
                 ModelProviderTypeAssociationId = association.Id,
@@ -474,12 +451,12 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : 
 }
 
 [CollectionDefinition("OpenAiSdkSmoke", DisableParallelization = true)]
-public sealed class OpenAiSdkSmokeCollection;
+public sealed class OpenAiSdkSmokeCollection : ICollectionFixture<SmokeGatewayFixture>;
 
-internal sealed class SmokeClientFactory(ILLMClient client) : ILLMClientFactory
+internal sealed class SmokeClientFactory(ILLMClient client, OpenAIClient transcriptionClient) : ILLMClientFactory
 {
     public Task<ILLMClient> GetClientAsync(string modelAlias, CancellationToken cancellationToken = default) =>
-        Task.FromResult(client);
+        Task.FromResult(modelAlias is "transcription-model" or "whisper-alias" ? transcriptionClient : client);
 
     public Task<ILLMClient> GetClientForChatAsync(ChatCompletionRequest request, CancellationToken cancellationToken = default) =>
         Task.FromResult(client);

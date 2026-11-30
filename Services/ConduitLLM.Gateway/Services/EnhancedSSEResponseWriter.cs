@@ -63,13 +63,16 @@ namespace ConduitLLM.Gateway.Services
         public async Task WriteContentEventAsync<T>(T data, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            
-            await EnsureHeadersWrittenAsync(cancellationToken);
-            
-            // OpenAI format uses just "data:" without event type
             var json = JsonSerializer.Serialize(data, GatewayJsonTypeInfo.Require<T>(_jsonOptions));
-            var eventData = $"data: {json}\n\n";
-            var bytes = Encoding.UTF8.GetBytes(eventData);
+            await WriteFrameAsync($"data: {json}\n\n", cancellationToken);
+        }
+
+        /// <summary>Flushes one complete SSE frame, including its terminating blank line.</summary>
+        internal async Task WriteFrameAsync(string frame, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await EnsureHeadersWrittenAsync(cancellationToken);
+            var bytes = Encoding.UTF8.GetBytes(frame);
             await _response.Body.WriteAsync(bytes, cancellationToken);
             await _response.Body.FlushAsync(cancellationToken);
             RecordSuccessfulEvent(bytes.Length);

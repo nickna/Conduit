@@ -214,7 +214,7 @@ public static class GatewayApiEndpoints
                     chunkingStrategy, stream, cancellationToken))
             .WithName("Audio_CreateTranscription")
             .WithSummary("Transcribes uploaded audio to text (OpenAI /audio/transcriptions compatible).")
-            .WithDescription("Accepts multipart audio with required file and model fields. The request body limit is 25 MiB. Response format, streaming, and diarization support depend on the model/provider.").DisableAntiforgery()
+            .WithDescription("Upload a multipart request of up to 25 MiB with file and model fields. Set stream=true to receive transcript events as text/event-stream on a streaming model. The whisper-1 model ignores stream. A non-streaming request returns application/json by default or text/plain for response_format=text. Response formats and diarization support depend on the provider and model.").DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitMetadata(26_214_400))
             .Produces<AudioTranscriptionResponse>()
             .Produces<OpenAIErrorResponse>(402);

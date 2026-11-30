@@ -19,7 +19,7 @@ namespace ConduitLLM.Providers.OpenAICompatible
     /// Every OpenAI-compatible provider (including OpenRouter by inheritance) gains these; whether a
     /// given model actually serves them is gated at the controller by the DB capability flags.
     /// </summary>
-    public abstract partial class OpenAICompatibleClient : IAudioTranscriptionClient, ITextToSpeechClient
+    public abstract partial class OpenAICompatibleClient : IStreamingAudioTranscriptionClient, ITextToSpeechClient
     {
         /// <inheritdoc />
         public async Task<AudioTranscriptionResponse> TranscribeAudioAsync(
@@ -31,47 +31,7 @@ namespace ConduitLLM.Providers.OpenAICompatible
             {
                 using var client = CreateHttpClient(apiKey);
 
-                using var form = new MultipartFormDataContent();
-                var fileContent = new ByteArrayContent(request.AudioData);
-                fileContent.Headers.ContentType = new MediaTypeHeaderValue(request.ContentType ?? "application/octet-stream");
-                form.Add(fileContent, "file", request.FileName);
-                form.Add(new StringContent(string.IsNullOrEmpty(request.Model) ? ProviderModelId : request.Model), "model");
-                if (!string.IsNullOrEmpty(request.Language))
-                    form.Add(new StringContent(request.Language), "language");
-                if (!string.IsNullOrEmpty(request.Prompt))
-                    form.Add(new StringContent(request.Prompt), "prompt");
-                if (request.Temperature.HasValue)
-                    form.Add(new StringContent(request.Temperature.Value.ToString(CultureInfo.InvariantCulture)), "temperature");
-                form.Add(new StringContent(request.ResponseFormat ?? "json"), "response_format");
-                if (request.ChunkingStrategy.HasValue)
-                    form.Add(new StringContent(request.ChunkingStrategy.Value.GetRawText()), "chunking_strategy");
-                AddFormValues(form, "include[]", request.Include);
-                AddFormValues(form, "known_speaker_names[]", request.KnownSpeakerNames);
-                if (request.KnownSpeakerReferences != null)
-                {
-                    foreach (var reference in request.KnownSpeakerReferences)
-                    {
-                        var referenceContent = new ByteArrayContent(reference.AudioData);
-                        referenceContent.Headers.ContentType = new MediaTypeHeaderValue(
-                            reference.ContentType ?? "application/octet-stream");
-                        form.Add(referenceContent, "known_speaker_references[]", reference.FileName);
-                    }
-                }
-                if (request.Stream.HasValue)
-                    form.Add(new StringContent(request.Stream.Value ? "true" : "false"), "stream");
-                AddFormValues(form, "timestamp_granularities[]", request.TimestampGranularities);
-                if (request.ExtensionData != null)
-                {
-                    foreach (var kvp in request.ExtensionData)
-                        form.Add(new StringContent(kvp.Value.ToString()), kvp.Key);
-                }
-
-                using var httpRequest = new HttpRequestMessage(HttpMethod.Post, GetAudioTranscriptionEndpoint())
-                {
-                    Content = form
-                };
-                foreach (var header in CreateStandardHeaders(apiKey))
-                    httpRequest.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                using var httpRequest = CreateTranscriptionRequest(request, apiKey, request.Stream);
 
                 using var httpResponse = await client.SendAsync(httpRequest, cancellationToken);
                 var responseText = await httpResponse.Content.ReadAsStringAsync(cancellationToken);
@@ -181,6 +141,52 @@ namespace ConduitLLM.Providers.OpenAICompatible
                 result.Usage ??= new CoreModels.Usage();
                 (result.Usage.Metadata ??= new Dictionary<string, object>())["generation_id"] = genIds.FirstOrDefault() ?? string.Empty;
             }
+        }
+
+        private HttpRequestMessage CreateTranscriptionRequest(AudioTranscriptionRequest request, string? apiKey, bool? stream)
+        {
+            var form = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(request.AudioData);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(request.ContentType ?? "application/octet-stream");
+            form.Add(fileContent, "file", request.FileName);
+            form.Add(new StringContent(string.IsNullOrEmpty(request.Model) ? ProviderModelId : request.Model), "model");
+            if (!string.IsNullOrEmpty(request.Language))
+                form.Add(new StringContent(request.Language), "language");
+            if (!string.IsNullOrEmpty(request.Prompt))
+                form.Add(new StringContent(request.Prompt), "prompt");
+            if (request.Temperature.HasValue)
+                form.Add(new StringContent(request.Temperature.Value.ToString(CultureInfo.InvariantCulture)), "temperature");
+            form.Add(new StringContent(request.ResponseFormat ?? "json"), "response_format");
+            if (request.ChunkingStrategy.HasValue)
+                form.Add(new StringContent(request.ChunkingStrategy.Value.GetRawText()), "chunking_strategy");
+            AddFormValues(form, "include[]", request.Include);
+            AddFormValues(form, "known_speaker_names[]", request.KnownSpeakerNames);
+            if (request.KnownSpeakerReferences != null)
+            {
+                foreach (var reference in request.KnownSpeakerReferences)
+                {
+                    var referenceContent = new ByteArrayContent(reference.AudioData);
+                    referenceContent.Headers.ContentType = new MediaTypeHeaderValue(
+                        reference.ContentType ?? "application/octet-stream");
+                    form.Add(referenceContent, "known_speaker_references[]", reference.FileName);
+                }
+            }
+            if (stream.HasValue)
+                form.Add(new StringContent(stream.Value ? "true" : "false"), "stream");
+            AddFormValues(form, "timestamp_granularities[]", request.TimestampGranularities);
+            if (request.ExtensionData != null)
+            {
+                foreach (var kvp in request.ExtensionData)
+                    form.Add(new StringContent(kvp.Value.ToString()), kvp.Key);
+            }
+
+            var httpRequest = new HttpRequestMessage(HttpMethod.Post, GetAudioTranscriptionEndpoint())
+            {
+                Content = form
+            };
+            foreach (var header in CreateStandardHeaders(apiKey))
+                httpRequest.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            return httpRequest;
         }
 
         private static void AddFormValues(
