@@ -9,6 +9,7 @@
       Condition="'$(PublishAot)' != 'true' and '$(ConduitAotAudit)' != 'true'" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.StackExchangeRedis" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Polly" />
   </ItemGroup>
 
