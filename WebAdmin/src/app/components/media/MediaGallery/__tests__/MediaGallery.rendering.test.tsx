@@ -2,7 +2,6 @@
  * Correctness tests for MediaGallery component
  * Tests rendering behavior with various item counts and virtualization settings
  */
-import React from 'react';
 import { render, screen } from '@/app/test-utils';
 import '@testing-library/jest-dom';
 import { MediaGallery } from '../MediaGallery';

@@ -1,4 +1,3 @@
-import React from 'react';
 import { render, screen } from '@/app/test-utils';
 import '@testing-library/jest-dom';
 import ImageGallery from '../ImageGallery';
