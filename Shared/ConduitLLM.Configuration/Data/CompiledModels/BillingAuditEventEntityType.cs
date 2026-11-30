@@ -18,495 +18,385 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal.Mapping;
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-namespace ConduitLLM.Configuration.Data.CompiledModels
+namespace ConduitLLM.Configuration.Data.CompiledModels;
+
+[EntityFrameworkInternal]
+public partial class BillingAuditEventEntityType
 {
-    [EntityFrameworkInternal]
-    public partial class BillingAuditEventEntityType
+    [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "EF Core generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
+    public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
     {
-        [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-            "AOT",
-            "IL3050",
-            Justification = "EF Core 10 generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
-        public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
-        {
-            var runtimeEntityType = model.AddEntityType(
-                "ConduitLLM.Configuration.Entities.BillingAuditEvent",
-                typeof(BillingAuditEvent),
-                baseEntityType,
-                propertyCount: 17,
-                navigationCount: 1,
-                foreignKeyCount: 1,
-                unnamedIndexCount: 8,
-                keyCount: 1);
+        var runtimeEntityType = model.AddEntityType(
+            "ConduitLLM.Configuration.Entities.BillingAuditEvent",
+            typeof(BillingAuditEvent),
+            baseEntityType,
+            propertyCount: 17,
+            navigationCount: 1,
+            foreignKeyCount: 1,
+            unnamedIndexCount: 8,
+            keyCount: 1);
 
-            var id = runtimeEntityType.AddProperty(
-                "Id",
-                typeof(Guid),
-                propertyInfo: typeof(BillingAuditEvent).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(BillingAuditEvent).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                valueGenerated: ValueGenerated.OnAdd,
-                afterSaveBehavior: PropertySaveBehavior.Throw,
-                sentinel: new Guid("00000000-0000-0000-0000-000000000000"));
-            id.SetGetter(
-                Guid (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.Id(instance),
-                bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.Id(instance) == new Guid("00000000-0000-0000-0000-000000000000"));
-            id.SetSetter(
-                BillingAuditEvent (BillingAuditEvent instance, Guid value) =>
-                {
-                    BillingAuditEventUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetMaterializationSetter(
-                BillingAuditEvent (BillingAuditEvent instance, Guid value) =>
-                {
-                    BillingAuditEventUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetAccessors(
-                Guid (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<Guid>(0) : (entry.FlaggedAsTemporary(0) && BillingAuditEventUnsafeAccessors.Id(((BillingAuditEvent)(entry.Entity))) == new Guid("00000000-0000-0000-0000-000000000000") ? entry.ReadTemporaryValue<Guid>(0) : BillingAuditEventUnsafeAccessors.Id(((BillingAuditEvent)(entry.Entity))))),
-                Guid (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.Id(((BillingAuditEvent)(entry.Entity))),
-                Guid (IInternalEntry entry) => entry.ReadOriginalValue<Guid>(id, 0),
-                Guid (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<Guid>(id, 0));
-            id.SetPropertyIndexes(
-                index: 0,
-                originalValueIndex: 0,
-                shadowIndex: -1,
-                relationshipIndex: 0,
-                storeGenerationIndex: 0);
-            id.TypeMapping = GuidTypeMapping.Default.Clone(
-                comparer: new ValueComparer<Guid>(
-                    bool (Guid v1, Guid v2) => v1 == v2,
-                    int (Guid v) => ((object)v).GetHashCode(),
-                    Guid (Guid v) => v),
-                keyComparer: new ValueComparer<Guid>(
-                    bool (Guid v1, Guid v2) => v1 == v2,
-                    int (Guid v) => ((object)v).GetHashCode(),
-                    Guid (Guid v) => v),
-                providerValueComparer: new ValueComparer<Guid>(
-                    bool (Guid v1, Guid v2) => v1 == v2,
-                    int (Guid v) => ((object)v).GetHashCode(),
-                    Guid (Guid v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "uuid"));
-            id.SetCurrentValueComparer(new EntryCurrentValueComparer<Guid>(id));
-            id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            id.AddAnnotation("Relational:DefaultValueSql", "gen_random_uuid()");
-
-            var calculatedCost = runtimeEntityType.AddProperty(
-                "CalculatedCost",
-                typeof(decimal?),
-                propertyInfo: typeof(BillingAuditEvent).GetProperty("CalculatedCost", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(BillingAuditEvent).GetField("<CalculatedCost>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            calculatedCost.SetGetter(
-                decimal? (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.CalculatedCost(instance),
-                bool (BillingAuditEvent instance) => !(BillingAuditEventUnsafeAccessors.CalculatedCost(instance).HasValue));
-            calculatedCost.SetSetter(
-                BillingAuditEvent (BillingAuditEvent instance, decimal? value) =>
-                {
-                    BillingAuditEventUnsafeAccessors.CalculatedCost(instance) = value;
-                    return instance;
-                });
-            calculatedCost.SetMaterializationSetter(
-                BillingAuditEvent (BillingAuditEvent instance, decimal? value) =>
-                {
-                    BillingAuditEventUnsafeAccessors.CalculatedCost(instance) = value;
-                    return instance;
-                });
-            calculatedCost.SetAccessors(
-                decimal? (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.CalculatedCost(((BillingAuditEvent)(entry.Entity))),
-                decimal? (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.CalculatedCost(((BillingAuditEvent)(entry.Entity))),
-                decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(calculatedCost, 1),
-                decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(calculatedCost));
-            calculatedCost.SetPropertyIndexes(
-                index: 1,
-                originalValueIndex: 1,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            calculatedCost.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(12,8)",
-                    precision: 12,
-                    scale: 8));
-            calculatedCost.SetComparer(new NullableValueComparer<decimal>(calculatedCost.TypeMapping.Comparer));
-            calculatedCost.SetKeyComparer(new NullableValueComparer<decimal>(calculatedCost.TypeMapping.KeyComparer));
-            calculatedCost.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            calculatedCost.AddAnnotation("Relational:ColumnType", "decimal(12, 8)");
-
-            var eventType = runtimeEntityType.AddProperty(
-                "EventType",
-                typeof(BillingAuditEventType),
-                propertyInfo: typeof(BillingAuditEvent).GetProperty("EventType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(BillingAuditEvent).GetField("<EventType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                providerPropertyType: typeof(int));
-            eventType.SetGetter(
-                BillingAuditEventType (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.EventType(instance),
-                bool (BillingAuditEvent instance) => object.Equals(((object)(BillingAuditEventUnsafeAccessors.EventType(instance))), ((object)((BillingAuditEventType)0L))));
-            eventType.SetSetter(
-                BillingAuditEvent (BillingAuditEvent instance, BillingAuditEventType value) =>
-                {
-                    BillingAuditEventUnsafeAccessors.EventType(instance) = value;
-                    return instance;
-                });
-            eventType.SetMaterializationSetter(
-                BillingAuditEvent (BillingAuditEvent instance, BillingAuditEventType value) =>
-                {
-                    BillingAuditEventUnsafeAccessors.EventType(instance) = value;
-                    return instance;
-                });
-            eventType.SetAccessors(
-                BillingAuditEventType (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.EventType(((BillingAuditEvent)(entry.Entity))),
-                BillingAuditEventType (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.EventType(((BillingAuditEvent)(entry.Entity))),
-                BillingAuditEventType (IInternalEntry entry) => entry.ReadOriginalValue<BillingAuditEventType>(eventType, 2),
-                BillingAuditEventType (IInternalEntry entry) => entry.GetCurrentValue<BillingAuditEventType>(eventType));
-            eventType.SetPropertyIndexes(
-                index: 2,
-                originalValueIndex: 2,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            eventType.TypeMapping = IntTypeMapping.Default.Clone(
-                comparer: new ValueComparer<BillingAuditEventType>(
-                    bool (BillingAuditEventType v1, BillingAuditEventType v2) => object.Equals(((object)v1), ((object)v2)),
-                    int (BillingAuditEventType v) => ((object)v).GetHashCode(),
-                    BillingAuditEventType (BillingAuditEventType v) => v),
-                keyComparer: new ValueComparer<BillingAuditEventType>(
-                    bool (BillingAuditEventType v1, BillingAuditEventType v2) => object.Equals(((object)v1), ((object)v2)),
-                    int (BillingAuditEventType v) => ((object)v).GetHashCode(),
-                    BillingAuditEventType (BillingAuditEventType v) => v),
-                providerValueComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "integer"),
-                converter: new ValueConverter<BillingAuditEventType, int>(
-                    int (BillingAuditEventType value) => ((int)value),
-                    BillingAuditEventType (int value) => ((BillingAuditEventType)value)),
-                jsonValueReaderWriter: new JsonConvertedValueReaderWriter<BillingAuditEventType, int>(
-                    JsonInt32ReaderWriter.Instance,
-                    new ValueConverter<BillingAuditEventType, int>(
-                        int (BillingAuditEventType value) => ((int)value),
-                        BillingAuditEventType (int value) => ((BillingAuditEventType)value))));
-            eventType.SetCurrentValueComparer(new EntryCurrentValueComparer<BillingAuditEventType>(eventType));
-            eventType.SetSentinelFromProviderValue(0);
-            eventType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-            var failureReason = runtimeEntityType.AddProperty(
-                "FailureReason",
-                typeof(string),
-                propertyInfo: typeof(BillingAuditEvent).GetProperty("FailureReason", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(BillingAuditEvent).GetField("<FailureReason>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true,
-                maxLength: 500);
-            failureReason.SetGetter(
-                string (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.FailureReason(instance),
-                bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.FailureReason(instance) == null);
-            failureReason.SetSetter(
-                BillingAuditEvent (BillingAuditEvent instance, string value) =>
-                {
-                    BillingAuditEventUnsafeAccessors.FailureReason(instance) = value;
-                    return instance;
-                });
-            failureReason.SetMaterializationSetter(
-                BillingAuditEvent (BillingAuditEvent instance, string value) =>
-                {
-                    BillingAuditEventUnsafeAccessors.FailureReason(instance) = value;
-                    return instance;
-                });
-            failureReason.SetAccessors(
-                string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.FailureReason(((BillingAuditEvent)(entry.Entity))),
-                string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.FailureReason(((BillingAuditEvent)(entry.Entity))),
-                string (IInternalEntry entry) => entry.ReadOriginalValue<string>(failureReason, 3),
-                string (IInternalEntry entry) => entry.GetCurrentValue<string>(failureReason));
-            failureReason.SetPropertyIndexes(
-                index: 3,
-                originalValueIndex: 3,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            failureReason.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-                comparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                keyComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                providerValueComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "character varying(500)",
-                    size: 500));
-            failureReason.TypeMapping = ((NpgsqlStringTypeMapping)failureReason.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-        failureReason.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var httpStatusCode = runtimeEntityType.AddProperty(
-            "HttpStatusCode",
-            typeof(int?),
-            propertyInfo: typeof(BillingAuditEvent).GetProperty("HttpStatusCode", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BillingAuditEvent).GetField("<HttpStatusCode>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        httpStatusCode.SetGetter(
-            int? (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.HttpStatusCode(instance),
-            bool (BillingAuditEvent instance) => !(BillingAuditEventUnsafeAccessors.HttpStatusCode(instance).HasValue));
-        httpStatusCode.SetSetter(
-            BillingAuditEvent (BillingAuditEvent instance, int? value) =>
+        var id = runtimeEntityType.AddProperty(
+            "Id",
+            typeof(Guid),
+            propertyInfo: typeof(BillingAuditEvent).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(BillingAuditEvent).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            valueGenerated: ValueGenerated.OnAdd,
+            afterSaveBehavior: PropertySaveBehavior.Throw,
+            sentinel: new Guid("00000000-0000-0000-0000-000000000000"));
+        id.SetGetter(
+            Guid (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.Id(instance),
+            bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.Id(instance) == new Guid("00000000-0000-0000-0000-000000000000"));
+        id.SetSetter(
+            BillingAuditEvent (BillingAuditEvent instance, Guid value) =>
             {
-                BillingAuditEventUnsafeAccessors.HttpStatusCode(instance) = value;
+                BillingAuditEventUnsafeAccessors.Id(instance) = value;
                 return instance;
             });
-        httpStatusCode.SetMaterializationSetter(
-            BillingAuditEvent (BillingAuditEvent instance, int? value) =>
+        id.SetMaterializationSetter(
+            BillingAuditEvent (BillingAuditEvent instance, Guid value) =>
             {
-                BillingAuditEventUnsafeAccessors.HttpStatusCode(instance) = value;
+                BillingAuditEventUnsafeAccessors.Id(instance) = value;
                 return instance;
             });
-        httpStatusCode.SetAccessors(
-            int? (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.HttpStatusCode(((BillingAuditEvent)(entry.Entity))),
-            int? (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.HttpStatusCode(((BillingAuditEvent)(entry.Entity))),
-            int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(httpStatusCode, 4),
-            int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(httpStatusCode));
-        httpStatusCode.SetPropertyIndexes(
-            index: 4,
-            originalValueIndex: 4,
+        id.SetAccessors(
+            Guid (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<Guid>(0) : (entry.FlaggedAsTemporary(0) && BillingAuditEventUnsafeAccessors.Id(((BillingAuditEvent)(entry.Entity))) == new Guid("00000000-0000-0000-0000-000000000000") ? entry.ReadTemporaryValue<Guid>(0) : BillingAuditEventUnsafeAccessors.Id(((BillingAuditEvent)(entry.Entity))))),
+            Guid (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.Id(((BillingAuditEvent)(entry.Entity))),
+            Guid (IInternalEntry entry) => entry.ReadOriginalValue<Guid>(id, 0),
+            Guid (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<Guid>(id, 0));
+        id.SetPropertyIndexes(
+            index: 0,
+            originalValueIndex: 0,
             shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        httpStatusCode.TypeMapping = IntTypeMapping.Default.Clone(
-            comparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
-            keyComparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
-            providerValueComparer: new ValueComparer<int>(
-                bool (int v1, int v2) => v1 == v2,
-                int (int v) => v,
-                int (int v) => v),
+            relationshipIndex: 0,
+            storeGenerationIndex: 0);
+        id.TypeMapping = GuidTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"));
-        httpStatusCode.SetComparer(new NullableValueComparer<int>(httpStatusCode.TypeMapping.Comparer));
-        httpStatusCode.SetKeyComparer(new NullableValueComparer<int>(httpStatusCode.TypeMapping.KeyComparer));
-        httpStatusCode.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                storeTypeName: "uuid"));
+        id.SetCurrentValueComparer(new EntryCurrentValueComparer<Guid>(id));
+        id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        id.AddAnnotation("Relational:DefaultValueSql", "gen_random_uuid()");
 
-        var isEstimated = runtimeEntityType.AddProperty(
-            "IsEstimated",
-            typeof(bool),
-            propertyInfo: typeof(BillingAuditEvent).GetProperty("IsEstimated", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BillingAuditEvent).GetField("<IsEstimated>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: false);
-        isEstimated.SetGetter(
-            bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.IsEstimated(instance),
-            bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.IsEstimated(instance) == false);
-        isEstimated.SetSetter(
-            BillingAuditEvent (BillingAuditEvent instance, bool value) =>
-            {
-                BillingAuditEventUnsafeAccessors.IsEstimated(instance) = value;
-                return instance;
-            });
-        isEstimated.SetMaterializationSetter(
-            BillingAuditEvent (BillingAuditEvent instance, bool value) =>
-            {
-                BillingAuditEventUnsafeAccessors.IsEstimated(instance) = value;
-                return instance;
-            });
-        isEstimated.SetAccessors(
-            bool (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.IsEstimated(((BillingAuditEvent)(entry.Entity))),
-            bool (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.IsEstimated(((BillingAuditEvent)(entry.Entity))),
-            bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(isEstimated, 5),
-            bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(isEstimated));
-        isEstimated.SetPropertyIndexes(
-            index: 5,
-            originalValueIndex: 5,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        isEstimated.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-            comparer: new ValueComparer<bool>(
-                bool (bool v1, bool v2) => v1 == v2,
-                int (bool v) => ((object)v).GetHashCode(),
-                bool (bool v) => v),
-            keyComparer: new ValueComparer<bool>(
-                bool (bool v1, bool v2) => v1 == v2,
-                int (bool v) => ((object)v).GetHashCode(),
-                bool (bool v) => v),
-            providerValueComparer: new ValueComparer<bool>(
-                bool (bool v1, bool v2) => v1 == v2,
-                int (bool v) => ((object)v).GetHashCode(),
-                bool (bool v) => v));
-        isEstimated.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var metadataJson = runtimeEntityType.AddProperty(
-            "MetadataJson",
-            typeof(string),
-            propertyInfo: typeof(BillingAuditEvent).GetProperty("MetadataJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BillingAuditEvent).GetField("<MetadataJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        var calculatedCost = runtimeEntityType.AddProperty(
+            "CalculatedCost",
+            typeof(decimal?),
+            propertyInfo: typeof(BillingAuditEvent).GetProperty("CalculatedCost", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(BillingAuditEvent).GetField("<CalculatedCost>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             nullable: true);
-        metadataJson.SetGetter(
-            string (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.MetadataJson(instance),
-            bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.MetadataJson(instance) == null);
-        metadataJson.SetSetter(
-            BillingAuditEvent (BillingAuditEvent instance, string value) =>
+        calculatedCost.SetGetter(
+            decimal? (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.CalculatedCost(instance),
+            bool (BillingAuditEvent instance) => !(BillingAuditEventUnsafeAccessors.CalculatedCost(instance).HasValue));
+        calculatedCost.SetSetter(
+            BillingAuditEvent (BillingAuditEvent instance, decimal? value) =>
             {
-                BillingAuditEventUnsafeAccessors.MetadataJson(instance) = value;
+                BillingAuditEventUnsafeAccessors.CalculatedCost(instance) = value;
                 return instance;
             });
-        metadataJson.SetMaterializationSetter(
-            BillingAuditEvent (BillingAuditEvent instance, string value) =>
+        calculatedCost.SetMaterializationSetter(
+            BillingAuditEvent (BillingAuditEvent instance, decimal? value) =>
             {
-                BillingAuditEventUnsafeAccessors.MetadataJson(instance) = value;
+                BillingAuditEventUnsafeAccessors.CalculatedCost(instance) = value;
                 return instance;
             });
-        metadataJson.SetAccessors(
-            string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.MetadataJson(((BillingAuditEvent)(entry.Entity))),
-            string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.MetadataJson(((BillingAuditEvent)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(metadataJson, 6),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(metadataJson));
-        metadataJson.SetPropertyIndexes(
-            index: 6,
-            originalValueIndex: 6,
+        calculatedCost.SetAccessors(
+            decimal? (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.CalculatedCost(((BillingAuditEvent)(entry.Entity))),
+            decimal? (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.CalculatedCost(((BillingAuditEvent)(entry.Entity))),
+            decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(calculatedCost, 1),
+            decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(calculatedCost));
+        calculatedCost.SetPropertyIndexes(
+            index: 1,
+            originalValueIndex: 1,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        metadataJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
-            comparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            keyComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            providerValueComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            clrType: typeof(string),
-            jsonValueReaderWriter: JsonStringReaderWriter.Instance);
-        metadataJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-        metadataJson.AddAnnotation("Relational:ColumnType", "jsonb");
+        calculatedCost.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "numeric(12,8)",
+                precision: 12,
+                scale: 8));
+        calculatedCost.SetComparer(new NullableValueComparer<decimal>(calculatedCost.TypeMapping.Comparer));
+        calculatedCost.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        calculatedCost.AddAnnotation("Relational:ColumnType", "decimal(12, 8)");
 
-        var model0 = runtimeEntityType.AddProperty(
-            "Model",
+        var eventType = runtimeEntityType.AddProperty(
+            "EventType",
+            typeof(BillingAuditEventType),
+            propertyInfo: typeof(BillingAuditEvent).GetProperty("EventType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(BillingAuditEvent).GetField("<EventType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            providerPropertyType: typeof(int));
+        eventType.SetGetter(
+            BillingAuditEventType (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.EventType(instance),
+            bool (BillingAuditEvent instance) => object.Equals(((object)(BillingAuditEventUnsafeAccessors.EventType(instance))), ((object)((BillingAuditEventType)0L))));
+        eventType.SetSetter(
+            BillingAuditEvent (BillingAuditEvent instance, BillingAuditEventType value) =>
+            {
+                BillingAuditEventUnsafeAccessors.EventType(instance) = value;
+                return instance;
+            });
+        eventType.SetMaterializationSetter(
+            BillingAuditEvent (BillingAuditEvent instance, BillingAuditEventType value) =>
+            {
+                BillingAuditEventUnsafeAccessors.EventType(instance) = value;
+                return instance;
+            });
+        eventType.SetAccessors(
+            BillingAuditEventType (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.EventType(((BillingAuditEvent)(entry.Entity))),
+            BillingAuditEventType (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.EventType(((BillingAuditEvent)(entry.Entity))),
+            BillingAuditEventType (IInternalEntry entry) => entry.ReadOriginalValue<BillingAuditEventType>(eventType, 2),
+            BillingAuditEventType (IInternalEntry entry) => entry.GetCurrentValue<BillingAuditEventType>(eventType));
+        eventType.SetPropertyIndexes(
+            index: 2,
+            originalValueIndex: 2,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        eventType.TypeMapping = IntTypeMapping.Default.Clone(
+            comparer: ValueComparer<BillingAuditEventType>.Default,
+            providerValueComparer: DefaultValueComparer<int>.Default,
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "integer"),
+            converter: EnumToNumberConverter<BillingAuditEventType, int>.Instance,
+            jsonValueReaderWriter: new JsonConvertedValueReaderWriter<BillingAuditEventType, int>(
+                JsonInt32ReaderWriter.Instance,
+                EnumToNumberConverter<BillingAuditEventType, int>.Instance));
+        eventType.SetCurrentValueComparer(new EntryCurrentValueComparer<BillingAuditEventType>(eventType));
+        eventType.SetSentinelFromProviderValue(0);
+        eventType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+        var failureReason = runtimeEntityType.AddProperty(
+            "FailureReason",
             typeof(string),
-            propertyInfo: typeof(BillingAuditEvent).GetProperty("Model", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BillingAuditEvent).GetField("<Model>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            propertyInfo: typeof(BillingAuditEvent).GetProperty("FailureReason", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(BillingAuditEvent).GetField("<FailureReason>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             nullable: true,
-            maxLength: 100);
-        model0.SetGetter(
-            string (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.Model(instance),
-            bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.Model(instance) == null);
-        model0.SetSetter(
+            maxLength: 500);
+        failureReason.SetGetter(
+            string (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.FailureReason(instance),
+            bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.FailureReason(instance) == null);
+        failureReason.SetSetter(
             BillingAuditEvent (BillingAuditEvent instance, string value) =>
             {
-                BillingAuditEventUnsafeAccessors.Model(instance) = value;
+                BillingAuditEventUnsafeAccessors.FailureReason(instance) = value;
                 return instance;
             });
-        model0.SetMaterializationSetter(
+        failureReason.SetMaterializationSetter(
             BillingAuditEvent (BillingAuditEvent instance, string value) =>
             {
-                BillingAuditEventUnsafeAccessors.Model(instance) = value;
+                BillingAuditEventUnsafeAccessors.FailureReason(instance) = value;
                 return instance;
             });
-        model0.SetAccessors(
-            string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.Model(((BillingAuditEvent)(entry.Entity))),
-            string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.Model(((BillingAuditEvent)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(model0, 7),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(model0));
-        model0.SetPropertyIndexes(
-            index: 7,
-            originalValueIndex: 7,
+        failureReason.SetAccessors(
+            string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.FailureReason(((BillingAuditEvent)(entry.Entity))),
+            string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.FailureReason(((BillingAuditEvent)(entry.Entity))),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(failureReason, 3),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(failureReason));
+        failureReason.SetPropertyIndexes(
+            index: 3,
+            originalValueIndex: 3,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        model0.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-            comparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            keyComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            providerValueComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
+        failureReason.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "character varying(100)",
-                size: 100));
-        model0.TypeMapping = ((NpgsqlStringTypeMapping)model0.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-    model0.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                storeTypeName: "character varying(500)",
+                size: 500));
+        failureReason.TypeMapping = ((NpgsqlStringTypeMapping)failureReason.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+    failureReason.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var providerType = runtimeEntityType.AddProperty(
-        "ProviderType",
-        typeof(string),
-        propertyInfo: typeof(BillingAuditEvent).GetProperty("ProviderType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(BillingAuditEvent).GetField("<ProviderType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true,
-        maxLength: 50);
-    providerType.SetGetter(
-        string (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.ProviderType(instance),
-        bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.ProviderType(instance) == null);
-    providerType.SetSetter(
-        BillingAuditEvent (BillingAuditEvent instance, string value) =>
+    var httpStatusCode = runtimeEntityType.AddProperty(
+        "HttpStatusCode",
+        typeof(int?),
+        propertyInfo: typeof(BillingAuditEvent).GetProperty("HttpStatusCode", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BillingAuditEvent).GetField("<HttpStatusCode>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    httpStatusCode.SetGetter(
+        int? (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.HttpStatusCode(instance),
+        bool (BillingAuditEvent instance) => !(BillingAuditEventUnsafeAccessors.HttpStatusCode(instance).HasValue));
+    httpStatusCode.SetSetter(
+        BillingAuditEvent (BillingAuditEvent instance, int? value) =>
         {
-            BillingAuditEventUnsafeAccessors.ProviderType(instance) = value;
+            BillingAuditEventUnsafeAccessors.HttpStatusCode(instance) = value;
             return instance;
         });
-    providerType.SetMaterializationSetter(
-        BillingAuditEvent (BillingAuditEvent instance, string value) =>
+    httpStatusCode.SetMaterializationSetter(
+        BillingAuditEvent (BillingAuditEvent instance, int? value) =>
         {
-            BillingAuditEventUnsafeAccessors.ProviderType(instance) = value;
+            BillingAuditEventUnsafeAccessors.HttpStatusCode(instance) = value;
             return instance;
         });
-    providerType.SetAccessors(
-        string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.ProviderType(((BillingAuditEvent)(entry.Entity))),
-        string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.ProviderType(((BillingAuditEvent)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerType, 8),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerType));
-    providerType.SetPropertyIndexes(
-        index: 8,
-        originalValueIndex: 8,
+    httpStatusCode.SetAccessors(
+        int? (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.HttpStatusCode(((BillingAuditEvent)(entry.Entity))),
+        int? (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.HttpStatusCode(((BillingAuditEvent)(entry.Entity))),
+        int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(httpStatusCode, 4),
+        int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(httpStatusCode));
+    httpStatusCode.SetPropertyIndexes(
+        index: 4,
+        originalValueIndex: 4,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    providerType.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
+    httpStatusCode.TypeMapping = IntTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "character varying(50)",
-            size: 50));
-    providerType.TypeMapping = ((NpgsqlStringTypeMapping)providerType.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+            storeTypeName: "integer"));
+    httpStatusCode.SetComparer(new NullableValueComparer<int>(httpStatusCode.TypeMapping.Comparer));
+    httpStatusCode.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var isEstimated = runtimeEntityType.AddProperty(
+        "IsEstimated",
+        typeof(bool),
+        propertyInfo: typeof(BillingAuditEvent).GetProperty("IsEstimated", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BillingAuditEvent).GetField("<IsEstimated>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: false);
+    isEstimated.SetGetter(
+        bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.IsEstimated(instance),
+        bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.IsEstimated(instance) == false);
+    isEstimated.SetSetter(
+        BillingAuditEvent (BillingAuditEvent instance, bool value) =>
+        {
+            BillingAuditEventUnsafeAccessors.IsEstimated(instance) = value;
+            return instance;
+        });
+    isEstimated.SetMaterializationSetter(
+        BillingAuditEvent (BillingAuditEvent instance, bool value) =>
+        {
+            BillingAuditEventUnsafeAccessors.IsEstimated(instance) = value;
+            return instance;
+        });
+    isEstimated.SetAccessors(
+        bool (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.IsEstimated(((BillingAuditEvent)(entry.Entity))),
+        bool (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.IsEstimated(((BillingAuditEvent)(entry.Entity))),
+        bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(isEstimated, 5),
+        bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(isEstimated));
+    isEstimated.SetPropertyIndexes(
+        index: 5,
+        originalValueIndex: 5,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    isEstimated.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
+        );
+    isEstimated.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var metadataJson = runtimeEntityType.AddProperty(
+        "MetadataJson",
+        typeof(string),
+        propertyInfo: typeof(BillingAuditEvent).GetProperty("MetadataJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BillingAuditEvent).GetField("<MetadataJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    metadataJson.SetGetter(
+        string (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.MetadataJson(instance),
+        bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.MetadataJson(instance) == null);
+    metadataJson.SetSetter(
+        BillingAuditEvent (BillingAuditEvent instance, string value) =>
+        {
+            BillingAuditEventUnsafeAccessors.MetadataJson(instance) = value;
+            return instance;
+        });
+    metadataJson.SetMaterializationSetter(
+        BillingAuditEvent (BillingAuditEvent instance, string value) =>
+        {
+            BillingAuditEventUnsafeAccessors.MetadataJson(instance) = value;
+            return instance;
+        });
+    metadataJson.SetAccessors(
+        string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.MetadataJson(((BillingAuditEvent)(entry.Entity))),
+        string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.MetadataJson(((BillingAuditEvent)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(metadataJson, 6),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(metadataJson));
+    metadataJson.SetPropertyIndexes(
+        index: 6,
+        originalValueIndex: 6,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    metadataJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<string>.Default,
+        jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+    metadataJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    metadataJson.AddAnnotation("Relational:ColumnType", "jsonb");
+
+    var model0 = runtimeEntityType.AddProperty(
+        "Model",
+        typeof(string),
+        propertyInfo: typeof(BillingAuditEvent).GetProperty("Model", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BillingAuditEvent).GetField("<Model>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true,
+        maxLength: 100);
+    model0.SetGetter(
+        string (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.Model(instance),
+        bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.Model(instance) == null);
+    model0.SetSetter(
+        BillingAuditEvent (BillingAuditEvent instance, string value) =>
+        {
+            BillingAuditEventUnsafeAccessors.Model(instance) = value;
+            return instance;
+        });
+    model0.SetMaterializationSetter(
+        BillingAuditEvent (BillingAuditEvent instance, string value) =>
+        {
+            BillingAuditEventUnsafeAccessors.Model(instance) = value;
+            return instance;
+        });
+    model0.SetAccessors(
+        string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.Model(((BillingAuditEvent)(entry.Entity))),
+        string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.Model(((BillingAuditEvent)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(model0, 7),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(model0));
+    model0.SetPropertyIndexes(
+        index: 7,
+        originalValueIndex: 7,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    model0.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "character varying(100)",
+            size: 100));
+    model0.TypeMapping = ((NpgsqlStringTypeMapping)model0.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+model0.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var providerType = runtimeEntityType.AddProperty(
+    "ProviderType",
+    typeof(string),
+    propertyInfo: typeof(BillingAuditEvent).GetProperty("ProviderType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(BillingAuditEvent).GetField("<ProviderType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true,
+    maxLength: 50);
+providerType.SetGetter(
+    string (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.ProviderType(instance),
+    bool (BillingAuditEvent instance) => BillingAuditEventUnsafeAccessors.ProviderType(instance) == null);
+providerType.SetSetter(
+    BillingAuditEvent (BillingAuditEvent instance, string value) =>
+    {
+        BillingAuditEventUnsafeAccessors.ProviderType(instance) = value;
+        return instance;
+    });
+providerType.SetMaterializationSetter(
+    BillingAuditEvent (BillingAuditEvent instance, string value) =>
+    {
+        BillingAuditEventUnsafeAccessors.ProviderType(instance) = value;
+        return instance;
+    });
+providerType.SetAccessors(
+    string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.ProviderType(((BillingAuditEvent)(entry.Entity))),
+    string (IInternalEntry entry) => BillingAuditEventUnsafeAccessors.ProviderType(((BillingAuditEvent)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerType, 8),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerType));
+providerType.SetPropertyIndexes(
+    index: 8,
+    originalValueIndex: 8,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+providerType.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "character varying(50)",
+        size: 50));
+providerType.TypeMapping = ((NpgsqlStringTypeMapping)providerType.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
 providerType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var requestId = runtimeEntityType.AddProperty(
@@ -543,18 +433,6 @@ requestId.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 requestId.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(100)",
         size: 100));
@@ -596,18 +474,6 @@ requestPath.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 requestPath.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(256)",
         size: 256));
@@ -648,18 +514,7 @@ timestamp.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: 1);
 timestamp.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-    comparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    keyComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    providerValueComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v));
+    comparer: DefaultValueComparer<DateTime>.Default);
 timestamp.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 timestamp.AddAnnotation("Relational:DefaultValueSql", "CURRENT_TIMESTAMP");
 
@@ -696,24 +551,12 @@ toolUsageCost.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 toolUsageCost.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-    comparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
-    keyComparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
-    providerValueComparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
+    comparer: DefaultValueComparer<decimal>.Default,
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "numeric(12,8)",
         precision: 12,
         scale: 8));
 toolUsageCost.SetComparer(new NullableValueComparer<decimal>(toolUsageCost.TypeMapping.Comparer));
-toolUsageCost.SetKeyComparer(new NullableValueComparer<decimal>(toolUsageCost.TypeMapping.KeyComparer));
 toolUsageCost.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 toolUsageCost.AddAnnotation("Relational:ColumnType", "decimal(12, 8)");
 
@@ -750,19 +593,7 @@ toolUsageJson.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 toolUsageJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    clrType: typeof(string),
+    comparer: DefaultValueComparer<string>.Default,
     jsonValueReaderWriter: JsonStringReaderWriter.Instance);
 toolUsageJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 toolUsageJson.AddAnnotation("Relational:ColumnType", "jsonb");
@@ -800,19 +631,7 @@ usageJson.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 usageJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    clrType: typeof(string),
+    comparer: DefaultValueComparer<string>.Default,
     jsonValueReaderWriter: JsonStringReaderWriter.Instance);
 usageJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 usageJson.AddAnnotation("Relational:ColumnType", "jsonb");
@@ -850,22 +669,9 @@ virtualKeyGroupId.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 virtualKeyGroupId.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    keyComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"));
 virtualKeyGroupId.SetComparer(new NullableValueComparer<int>(virtualKeyGroupId.TypeMapping.Comparer));
-virtualKeyGroupId.SetKeyComparer(new NullableValueComparer<int>(virtualKeyGroupId.TypeMapping.KeyComparer));
 virtualKeyGroupId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var virtualKeyId = runtimeEntityType.AddProperty(
@@ -901,23 +707,10 @@ virtualKeyId.SetPropertyIndexes(
     relationshipIndex: 1,
     storeGenerationIndex: 2);
 virtualKeyId.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    keyComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"));
 virtualKeyId.SetCurrentValueComparer(new EntryCurrentValueComparer<int?>(virtualKeyId));
 virtualKeyId.SetComparer(new NullableValueComparer<int>(virtualKeyId.TypeMapping.Comparer));
-virtualKeyId.SetKeyComparer(new NullableValueComparer<int>(virtualKeyId.TypeMapping.KeyComparer));
 virtualKeyId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var key = runtimeEntityType.AddKey(
@@ -1067,5 +860,4 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
 }
 
 static partial void Customize(RuntimeEntityType runtimeEntityType);
-}
 }

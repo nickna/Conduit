@@ -17,501 +17,392 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal.Mapping;
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-namespace ConduitLLM.Configuration.Data.CompiledModels
+namespace ConduitLLM.Configuration.Data.CompiledModels;
+
+[EntityFrameworkInternal]
+public partial class ProviderToolEntityType
 {
-    [EntityFrameworkInternal]
-    public partial class ProviderToolEntityType
+    [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "EF Core generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
+    public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
     {
-        [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-            "AOT",
-            "IL3050",
-            Justification = "EF Core 10 generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
-        public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
-        {
-            var runtimeEntityType = model.AddEntityType(
-                "ConduitLLM.Configuration.Entities.ProviderTool",
-                typeof(ProviderTool),
-                baseEntityType,
-                propertyCount: 9,
-                unnamedIndexCount: 2,
-                keyCount: 1);
+        var runtimeEntityType = model.AddEntityType(
+            "ConduitLLM.Configuration.Entities.ProviderTool",
+            typeof(ProviderTool),
+            baseEntityType,
+            propertyCount: 9,
+            unnamedIndexCount: 2,
+            keyCount: 1);
 
-            var id = runtimeEntityType.AddProperty(
-                "Id",
-                typeof(int),
-                propertyInfo: typeof(ProviderTool).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ProviderTool).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                valueGenerated: ValueGenerated.OnAdd,
-                afterSaveBehavior: PropertySaveBehavior.Throw,
-                sentinel: 0);
-            id.SetGetter(
-                int (ProviderTool instance) => ProviderToolUnsafeAccessors.Id(instance),
-                bool (ProviderTool instance) => ProviderToolUnsafeAccessors.Id(instance) == 0);
-            id.SetSetter(
-                ProviderTool (ProviderTool instance, int value) =>
-                {
-                    ProviderToolUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetMaterializationSetter(
-                ProviderTool (ProviderTool instance, int value) =>
-                {
-                    ProviderToolUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetAccessors(
-                int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<int>(0) : (entry.FlaggedAsTemporary(0) && ProviderToolUnsafeAccessors.Id(((ProviderTool)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(0) : ProviderToolUnsafeAccessors.Id(((ProviderTool)(entry.Entity))))),
-                int (IInternalEntry entry) => ProviderToolUnsafeAccessors.Id(((ProviderTool)(entry.Entity))),
-                int (IInternalEntry entry) => entry.ReadOriginalValue<int>(id, 0),
-                int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(id, 0));
-            id.SetPropertyIndexes(
-                index: 0,
-                originalValueIndex: 0,
-                shadowIndex: -1,
-                relationshipIndex: 0,
-                storeGenerationIndex: 0);
-            id.TypeMapping = IntTypeMapping.Default.Clone(
-                comparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                keyComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                providerValueComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "integer"));
-            id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
-            id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+        var id = runtimeEntityType.AddProperty(
+            "Id",
+            typeof(int),
+            propertyInfo: typeof(ProviderTool).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ProviderTool).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            valueGenerated: ValueGenerated.OnAdd,
+            afterSaveBehavior: PropertySaveBehavior.Throw,
+            sentinel: 0);
+        id.SetGetter(
+            int (ProviderTool instance) => ProviderToolUnsafeAccessors.Id(instance),
+            bool (ProviderTool instance) => ProviderToolUnsafeAccessors.Id(instance) == 0);
+        id.SetSetter(
+            ProviderTool (ProviderTool instance, int value) =>
+            {
+                ProviderToolUnsafeAccessors.Id(instance) = value;
+                return instance;
+            });
+        id.SetMaterializationSetter(
+            ProviderTool (ProviderTool instance, int value) =>
+            {
+                ProviderToolUnsafeAccessors.Id(instance) = value;
+                return instance;
+            });
+        id.SetAccessors(
+            int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<int>(0) : (entry.FlaggedAsTemporary(0) && ProviderToolUnsafeAccessors.Id(((ProviderTool)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(0) : ProviderToolUnsafeAccessors.Id(((ProviderTool)(entry.Entity))))),
+            int (IInternalEntry entry) => ProviderToolUnsafeAccessors.Id(((ProviderTool)(entry.Entity))),
+            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(id, 0),
+            int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(id, 0));
+        id.SetPropertyIndexes(
+            index: 0,
+            originalValueIndex: 0,
+            shadowIndex: -1,
+            relationshipIndex: 0,
+            storeGenerationIndex: 0);
+        id.TypeMapping = IntTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "integer"));
+        id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
 
-            var billingUnit = runtimeEntityType.AddProperty(
-                "BillingUnit",
-                typeof(string),
-                propertyInfo: typeof(ProviderTool).GetProperty("BillingUnit", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ProviderTool).GetField("<BillingUnit>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true,
-                maxLength: 50);
-            billingUnit.SetGetter(
-                string (ProviderTool instance) => ProviderToolUnsafeAccessors.BillingUnit(instance),
-                bool (ProviderTool instance) => ProviderToolUnsafeAccessors.BillingUnit(instance) == null);
-            billingUnit.SetSetter(
-                ProviderTool (ProviderTool instance, string value) =>
-                {
-                    ProviderToolUnsafeAccessors.BillingUnit(instance) = value;
-                    return instance;
-                });
-            billingUnit.SetMaterializationSetter(
-                ProviderTool (ProviderTool instance, string value) =>
-                {
-                    ProviderToolUnsafeAccessors.BillingUnit(instance) = value;
-                    return instance;
-                });
-            billingUnit.SetAccessors(
-                string (IInternalEntry entry) => ProviderToolUnsafeAccessors.BillingUnit(((ProviderTool)(entry.Entity))),
-                string (IInternalEntry entry) => ProviderToolUnsafeAccessors.BillingUnit(((ProviderTool)(entry.Entity))),
-                string (IInternalEntry entry) => entry.ReadOriginalValue<string>(billingUnit, 1),
-                string (IInternalEntry entry) => entry.GetCurrentValue<string>(billingUnit));
-            billingUnit.SetPropertyIndexes(
-                index: 1,
-                originalValueIndex: 1,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            billingUnit.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-                comparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                keyComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                providerValueComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "character varying(50)",
-                    size: 50));
-            billingUnit.TypeMapping = ((NpgsqlStringTypeMapping)billingUnit.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-        billingUnit.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var costDescription = runtimeEntityType.AddProperty(
-            "CostDescription",
+        var billingUnit = runtimeEntityType.AddProperty(
+            "BillingUnit",
             typeof(string),
-            propertyInfo: typeof(ProviderTool).GetProperty("CostDescription", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(ProviderTool).GetField("<CostDescription>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            propertyInfo: typeof(ProviderTool).GetProperty("BillingUnit", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ProviderTool).GetField("<BillingUnit>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             nullable: true,
-            maxLength: 200);
-        costDescription.SetGetter(
-            string (ProviderTool instance) => ProviderToolUnsafeAccessors.CostDescription(instance),
-            bool (ProviderTool instance) => ProviderToolUnsafeAccessors.CostDescription(instance) == null);
-        costDescription.SetSetter(
+            maxLength: 50);
+        billingUnit.SetGetter(
+            string (ProviderTool instance) => ProviderToolUnsafeAccessors.BillingUnit(instance),
+            bool (ProviderTool instance) => ProviderToolUnsafeAccessors.BillingUnit(instance) == null);
+        billingUnit.SetSetter(
             ProviderTool (ProviderTool instance, string value) =>
             {
-                ProviderToolUnsafeAccessors.CostDescription(instance) = value;
+                ProviderToolUnsafeAccessors.BillingUnit(instance) = value;
                 return instance;
             });
-        costDescription.SetMaterializationSetter(
+        billingUnit.SetMaterializationSetter(
             ProviderTool (ProviderTool instance, string value) =>
             {
-                ProviderToolUnsafeAccessors.CostDescription(instance) = value;
+                ProviderToolUnsafeAccessors.BillingUnit(instance) = value;
                 return instance;
             });
-        costDescription.SetAccessors(
-            string (IInternalEntry entry) => ProviderToolUnsafeAccessors.CostDescription(((ProviderTool)(entry.Entity))),
-            string (IInternalEntry entry) => ProviderToolUnsafeAccessors.CostDescription(((ProviderTool)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(costDescription, 2),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(costDescription));
-        costDescription.SetPropertyIndexes(
-            index: 2,
-            originalValueIndex: 2,
+        billingUnit.SetAccessors(
+            string (IInternalEntry entry) => ProviderToolUnsafeAccessors.BillingUnit(((ProviderTool)(entry.Entity))),
+            string (IInternalEntry entry) => ProviderToolUnsafeAccessors.BillingUnit(((ProviderTool)(entry.Entity))),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(billingUnit, 1),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(billingUnit));
+        billingUnit.SetPropertyIndexes(
+            index: 1,
+            originalValueIndex: 1,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        costDescription.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-            comparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            keyComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            providerValueComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
+        billingUnit.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "character varying(200)",
-                size: 200));
-        costDescription.TypeMapping = ((NpgsqlStringTypeMapping)costDescription.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-    costDescription.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                storeTypeName: "character varying(50)",
+                size: 50));
+        billingUnit.TypeMapping = ((NpgsqlStringTypeMapping)billingUnit.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+    billingUnit.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var costPerUnit = runtimeEntityType.AddProperty(
-        "CostPerUnit",
-        typeof(decimal?),
-        propertyInfo: typeof(ProviderTool).GetProperty("CostPerUnit", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ProviderTool).GetField("<CostPerUnit>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    costPerUnit.SetGetter(
-        decimal? (ProviderTool instance) => ProviderToolUnsafeAccessors.CostPerUnit(instance),
-        bool (ProviderTool instance) => !(ProviderToolUnsafeAccessors.CostPerUnit(instance).HasValue));
-    costPerUnit.SetSetter(
-        ProviderTool (ProviderTool instance, decimal? value) =>
-        {
-            ProviderToolUnsafeAccessors.CostPerUnit(instance) = value;
-            return instance;
-        });
-    costPerUnit.SetMaterializationSetter(
-        ProviderTool (ProviderTool instance, decimal? value) =>
-        {
-            ProviderToolUnsafeAccessors.CostPerUnit(instance) = value;
-            return instance;
-        });
-    costPerUnit.SetAccessors(
-        decimal? (IInternalEntry entry) => ProviderToolUnsafeAccessors.CostPerUnit(((ProviderTool)(entry.Entity))),
-        decimal? (IInternalEntry entry) => ProviderToolUnsafeAccessors.CostPerUnit(((ProviderTool)(entry.Entity))),
-        decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(costPerUnit, 3),
-        decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(costPerUnit));
-    costPerUnit.SetPropertyIndexes(
-        index: 3,
-        originalValueIndex: 3,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    costPerUnit.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-        comparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        keyComparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        providerValueComparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "numeric(10,6)",
-            precision: 10,
-            scale: 6));
-    costPerUnit.SetComparer(new NullableValueComparer<decimal>(costPerUnit.TypeMapping.Comparer));
-    costPerUnit.SetKeyComparer(new NullableValueComparer<decimal>(costPerUnit.TypeMapping.KeyComparer));
-    costPerUnit.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-    costPerUnit.AddAnnotation("Relational:ColumnType", "decimal(10, 6)");
-
-    var isActive = runtimeEntityType.AddProperty(
-        "IsActive",
-        typeof(bool),
-        propertyInfo: typeof(ProviderTool).GetProperty("IsActive", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ProviderTool).GetField("<IsActive>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: false);
-    isActive.SetGetter(
-        bool (ProviderTool instance) => ProviderToolUnsafeAccessors.IsActive(instance),
-        bool (ProviderTool instance) => ProviderToolUnsafeAccessors.IsActive(instance) == false);
-    isActive.SetSetter(
-        ProviderTool (ProviderTool instance, bool value) =>
-        {
-            ProviderToolUnsafeAccessors.IsActive(instance) = value;
-            return instance;
-        });
-    isActive.SetMaterializationSetter(
-        ProviderTool (ProviderTool instance, bool value) =>
-        {
-            ProviderToolUnsafeAccessors.IsActive(instance) = value;
-            return instance;
-        });
-    isActive.SetAccessors(
-        bool (IInternalEntry entry) => ProviderToolUnsafeAccessors.IsActive(((ProviderTool)(entry.Entity))),
-        bool (IInternalEntry entry) => ProviderToolUnsafeAccessors.IsActive(((ProviderTool)(entry.Entity))),
-        bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(isActive, 4),
-        bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(isActive));
-    isActive.SetPropertyIndexes(
-        index: 4,
-        originalValueIndex: 4,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    isActive.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-        comparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        keyComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        providerValueComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v));
-    isActive.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var provider = runtimeEntityType.AddProperty(
-        "Provider",
-        typeof(ProviderType?),
-        propertyInfo: typeof(ProviderTool).GetProperty("Provider", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ProviderTool).GetField("<Provider>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        providerPropertyType: typeof(int));
-    provider.SetGetter(
-        ProviderType? (ProviderTool instance) => ProviderToolUnsafeAccessors.Provider(instance),
-        bool (ProviderTool instance) => !(ProviderToolUnsafeAccessors.Provider(instance).HasValue));
-    provider.SetSetter(
-        ProviderTool (ProviderTool instance, ProviderType? value) =>
-        {
-            ProviderToolUnsafeAccessors.Provider(instance) = (value == null ? value : ((ProviderType? )(((ProviderType)value))));
-            return instance;
-        });
-    provider.SetMaterializationSetter(
-        ProviderTool (ProviderTool instance, ProviderType? value) =>
-        {
-            ProviderToolUnsafeAccessors.Provider(instance) = (value == null ? value : ((ProviderType? )(((ProviderType)value))));
-            return instance;
-        });
-    provider.SetAccessors(
-        ProviderType? (IInternalEntry entry) => ProviderToolUnsafeAccessors.Provider(((ProviderTool)(entry.Entity))),
-        ProviderType? (IInternalEntry entry) => ProviderToolUnsafeAccessors.Provider(((ProviderTool)(entry.Entity))),
-        ProviderType? (IInternalEntry entry) => entry.ReadOriginalValue<ProviderType?>(provider, 5),
-        ProviderType? (IInternalEntry entry) => entry.GetCurrentValue<ProviderType?>(provider));
-    provider.SetPropertyIndexes(
-        index: 5,
-        originalValueIndex: 5,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    provider.TypeMapping = IntTypeMapping.Default.Clone(
-        comparer: new ValueComparer<ProviderType>(
-            bool (ProviderType v1, ProviderType v2) => object.Equals(((object)v1), ((object)v2)),
-            int (ProviderType v) => ((object)v).GetHashCode(),
-            ProviderType (ProviderType v) => v),
-        keyComparer: new ValueComparer<ProviderType>(
-            bool (ProviderType v1, ProviderType v2) => object.Equals(((object)v1), ((object)v2)),
-            int (ProviderType v) => ((object)v).GetHashCode(),
-            ProviderType (ProviderType v) => v),
-        providerValueComparer: new ValueComparer<int>(
-            bool (int v1, int v2) => v1 == v2,
-            int (int v) => v,
-            int (int v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "integer"),
-        converter: new ValueConverter<ProviderType, int>(
-            int (ProviderType value) => ((int)value),
-            ProviderType (int value) => ((ProviderType)value)),
-        jsonValueReaderWriter: new JsonConvertedValueReaderWriter<ProviderType, int>(
-            JsonInt32ReaderWriter.Instance,
-            new ValueConverter<ProviderType, int>(
-                int (ProviderType value) => ((int)value),
-                ProviderType (int value) => ((ProviderType)value))));
-    provider.SetCurrentValueComparer(new EntryCurrentValueComparer<ProviderType?>(provider));
-    provider.SetComparer(new NullableValueComparer<ProviderType>(provider.TypeMapping.Comparer));
-    provider.SetKeyComparer(new NullableValueComparer<ProviderType>(provider.TypeMapping.KeyComparer));
-    provider.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var toolName = runtimeEntityType.AddProperty(
-        "ToolName",
+    var costDescription = runtimeEntityType.AddProperty(
+        "CostDescription",
         typeof(string),
-        propertyInfo: typeof(ProviderTool).GetProperty("ToolName", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ProviderTool).GetField("<ToolName>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-    toolName.SetGetter(
-        string (ProviderTool instance) => ProviderToolUnsafeAccessors.ToolName(instance),
-        bool (ProviderTool instance) => ProviderToolUnsafeAccessors.ToolName(instance) == null);
-    toolName.SetSetter(
+        propertyInfo: typeof(ProviderTool).GetProperty("CostDescription", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(ProviderTool).GetField("<CostDescription>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true,
+        maxLength: 200);
+    costDescription.SetGetter(
+        string (ProviderTool instance) => ProviderToolUnsafeAccessors.CostDescription(instance),
+        bool (ProviderTool instance) => ProviderToolUnsafeAccessors.CostDescription(instance) == null);
+    costDescription.SetSetter(
         ProviderTool (ProviderTool instance, string value) =>
         {
-            ProviderToolUnsafeAccessors.ToolName(instance) = value;
+            ProviderToolUnsafeAccessors.CostDescription(instance) = value;
             return instance;
         });
-    toolName.SetMaterializationSetter(
+    costDescription.SetMaterializationSetter(
         ProviderTool (ProviderTool instance, string value) =>
         {
-            ProviderToolUnsafeAccessors.ToolName(instance) = value;
+            ProviderToolUnsafeAccessors.CostDescription(instance) = value;
             return instance;
         });
-    toolName.SetAccessors(
-        string (IInternalEntry entry) => ProviderToolUnsafeAccessors.ToolName(((ProviderTool)(entry.Entity))),
-        string (IInternalEntry entry) => ProviderToolUnsafeAccessors.ToolName(((ProviderTool)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(toolName, 6),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(toolName));
-    toolName.SetPropertyIndexes(
-        index: 6,
-        originalValueIndex: 6,
+    costDescription.SetAccessors(
+        string (IInternalEntry entry) => ProviderToolUnsafeAccessors.CostDescription(((ProviderTool)(entry.Entity))),
+        string (IInternalEntry entry) => ProviderToolUnsafeAccessors.CostDescription(((ProviderTool)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(costDescription, 2),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(costDescription));
+    costDescription.SetPropertyIndexes(
+        index: 2,
+        originalValueIndex: 2,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    toolName.TypeMapping = StringTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
+    costDescription.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
-            dbType: System.Data.DbType.String));
-    toolName.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(toolName));
-    toolName.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+            storeTypeName: "character varying(200)",
+            size: 200));
+    costDescription.TypeMapping = ((NpgsqlStringTypeMapping)costDescription.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+costDescription.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var toolParameters = runtimeEntityType.AddProperty(
-        "ToolParameters",
-        typeof(string),
-        propertyInfo: typeof(ProviderTool).GetProperty("ToolParameters", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ProviderTool).GetField("<ToolParameters>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    toolParameters.SetGetter(
-        string (ProviderTool instance) => ProviderToolUnsafeAccessors.ToolParameters(instance),
-        bool (ProviderTool instance) => ProviderToolUnsafeAccessors.ToolParameters(instance) == null);
-    toolParameters.SetSetter(
-        ProviderTool (ProviderTool instance, string value) =>
-        {
-            ProviderToolUnsafeAccessors.ToolParameters(instance) = value;
-            return instance;
-        });
-    toolParameters.SetMaterializationSetter(
-        ProviderTool (ProviderTool instance, string value) =>
-        {
-            ProviderToolUnsafeAccessors.ToolParameters(instance) = value;
-            return instance;
-        });
-    toolParameters.SetAccessors(
-        string (IInternalEntry entry) => ProviderToolUnsafeAccessors.ToolParameters(((ProviderTool)(entry.Entity))),
-        string (IInternalEntry entry) => ProviderToolUnsafeAccessors.ToolParameters(((ProviderTool)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(toolParameters, 7),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(toolParameters));
-    toolParameters.SetPropertyIndexes(
-        index: 7,
-        originalValueIndex: 7,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    toolParameters.TypeMapping = StringTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            dbType: System.Data.DbType.String));
-    toolParameters.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+var costPerUnit = runtimeEntityType.AddProperty(
+    "CostPerUnit",
+    typeof(decimal?),
+    propertyInfo: typeof(ProviderTool).GetProperty("CostPerUnit", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ProviderTool).GetField("<CostPerUnit>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+costPerUnit.SetGetter(
+    decimal? (ProviderTool instance) => ProviderToolUnsafeAccessors.CostPerUnit(instance),
+    bool (ProviderTool instance) => !(ProviderToolUnsafeAccessors.CostPerUnit(instance).HasValue));
+costPerUnit.SetSetter(
+    ProviderTool (ProviderTool instance, decimal? value) =>
+    {
+        ProviderToolUnsafeAccessors.CostPerUnit(instance) = value;
+        return instance;
+    });
+costPerUnit.SetMaterializationSetter(
+    ProviderTool (ProviderTool instance, decimal? value) =>
+    {
+        ProviderToolUnsafeAccessors.CostPerUnit(instance) = value;
+        return instance;
+    });
+costPerUnit.SetAccessors(
+    decimal? (IInternalEntry entry) => ProviderToolUnsafeAccessors.CostPerUnit(((ProviderTool)(entry.Entity))),
+    decimal? (IInternalEntry entry) => ProviderToolUnsafeAccessors.CostPerUnit(((ProviderTool)(entry.Entity))),
+    decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(costPerUnit, 3),
+    decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(costPerUnit));
+costPerUnit.SetPropertyIndexes(
+    index: 3,
+    originalValueIndex: 3,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+costPerUnit.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<decimal>.Default,
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "numeric(10,6)",
+        precision: 10,
+        scale: 6));
+costPerUnit.SetComparer(new NullableValueComparer<decimal>(costPerUnit.TypeMapping.Comparer));
+costPerUnit.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+costPerUnit.AddAnnotation("Relational:ColumnType", "decimal(10, 6)");
 
-    var updatedAt = runtimeEntityType.AddProperty(
-        "UpdatedAt",
-        typeof(DateTime),
-        propertyInfo: typeof(ProviderTool).GetProperty("UpdatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ProviderTool).GetField("<UpdatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-    updatedAt.SetGetter(
-        DateTime (ProviderTool instance) => ProviderToolUnsafeAccessors.UpdatedAt(instance),
-        bool (ProviderTool instance) => ProviderToolUnsafeAccessors.UpdatedAt(instance) == default(DateTime));
-    updatedAt.SetSetter(
-        ProviderTool (ProviderTool instance, DateTime value) =>
-        {
-            ProviderToolUnsafeAccessors.UpdatedAt(instance) = value;
-            return instance;
-        });
-    updatedAt.SetMaterializationSetter(
-        ProviderTool (ProviderTool instance, DateTime value) =>
-        {
-            ProviderToolUnsafeAccessors.UpdatedAt(instance) = value;
-            return instance;
-        });
-    updatedAt.SetAccessors(
-        DateTime (IInternalEntry entry) => ProviderToolUnsafeAccessors.UpdatedAt(((ProviderTool)(entry.Entity))),
-        DateTime (IInternalEntry entry) => ProviderToolUnsafeAccessors.UpdatedAt(((ProviderTool)(entry.Entity))),
-        DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(updatedAt, 8),
-        DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(updatedAt));
-    updatedAt.SetPropertyIndexes(
-        index: 8,
-        originalValueIndex: 8,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    updatedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-        comparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v),
-        keyComparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v),
-        providerValueComparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v));
-    updatedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+var isActive = runtimeEntityType.AddProperty(
+    "IsActive",
+    typeof(bool),
+    propertyInfo: typeof(ProviderTool).GetProperty("IsActive", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ProviderTool).GetField("<IsActive>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: false);
+isActive.SetGetter(
+    bool (ProviderTool instance) => ProviderToolUnsafeAccessors.IsActive(instance),
+    bool (ProviderTool instance) => ProviderToolUnsafeAccessors.IsActive(instance) == false);
+isActive.SetSetter(
+    ProviderTool (ProviderTool instance, bool value) =>
+    {
+        ProviderToolUnsafeAccessors.IsActive(instance) = value;
+        return instance;
+    });
+isActive.SetMaterializationSetter(
+    ProviderTool (ProviderTool instance, bool value) =>
+    {
+        ProviderToolUnsafeAccessors.IsActive(instance) = value;
+        return instance;
+    });
+isActive.SetAccessors(
+    bool (IInternalEntry entry) => ProviderToolUnsafeAccessors.IsActive(((ProviderTool)(entry.Entity))),
+    bool (IInternalEntry entry) => ProviderToolUnsafeAccessors.IsActive(((ProviderTool)(entry.Entity))),
+    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(isActive, 4),
+    bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(isActive));
+isActive.SetPropertyIndexes(
+    index: 4,
+    originalValueIndex: 4,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+isActive.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
+    );
+isActive.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var key = runtimeEntityType.AddKey(
-        new[] { id });
-    runtimeEntityType.SetPrimaryKey(key);
+var provider = runtimeEntityType.AddProperty(
+    "Provider",
+    typeof(ProviderType?),
+    propertyInfo: typeof(ProviderTool).GetProperty("Provider", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ProviderTool).GetField("<Provider>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    providerPropertyType: typeof(int));
+provider.SetGetter(
+    ProviderType? (ProviderTool instance) => ProviderToolUnsafeAccessors.Provider(instance),
+    bool (ProviderTool instance) => !(ProviderToolUnsafeAccessors.Provider(instance).HasValue));
+provider.SetSetter(
+    ProviderTool (ProviderTool instance, ProviderType? value) =>
+    {
+        ProviderToolUnsafeAccessors.Provider(instance) = (value == null ? value : ((ProviderType? )(((ProviderType)value))));
+        return instance;
+    });
+provider.SetMaterializationSetter(
+    ProviderTool (ProviderTool instance, ProviderType? value) =>
+    {
+        ProviderToolUnsafeAccessors.Provider(instance) = (value == null ? value : ((ProviderType? )(((ProviderType)value))));
+        return instance;
+    });
+provider.SetAccessors(
+    ProviderType? (IInternalEntry entry) => ProviderToolUnsafeAccessors.Provider(((ProviderTool)(entry.Entity))),
+    ProviderType? (IInternalEntry entry) => ProviderToolUnsafeAccessors.Provider(((ProviderTool)(entry.Entity))),
+    ProviderType? (IInternalEntry entry) => entry.ReadOriginalValue<ProviderType?>(provider, 5),
+    ProviderType? (IInternalEntry entry) => entry.GetCurrentValue<ProviderType?>(provider));
+provider.SetPropertyIndexes(
+    index: 5,
+    originalValueIndex: 5,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+provider.TypeMapping = IntTypeMapping.Default.Clone(
+    comparer: ValueComparer<ProviderType>.Default,
+    providerValueComparer: DefaultValueComparer<int>.Default,
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "integer"),
+    converter: EnumToNumberConverter<ProviderType, int>.Instance,
+    jsonValueReaderWriter: new JsonConvertedValueReaderWriter<ProviderType, int>(
+        JsonInt32ReaderWriter.Instance,
+        EnumToNumberConverter<ProviderType, int>.Instance));
+provider.SetCurrentValueComparer(new EntryCurrentValueComparer<ProviderType?>(provider));
+provider.SetComparer(new NullableValueComparer<ProviderType>(provider.TypeMapping.Comparer));
+provider.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var index = runtimeEntityType.AddIndex(
-        new[] { isActive });
-    index.AddAnnotation("Relational:Name", "IX_ProviderTool_IsActive");
+var toolName = runtimeEntityType.AddProperty(
+    "ToolName",
+    typeof(string),
+    propertyInfo: typeof(ProviderTool).GetProperty("ToolName", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ProviderTool).GetField("<ToolName>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+toolName.SetGetter(
+    string (ProviderTool instance) => ProviderToolUnsafeAccessors.ToolName(instance),
+    bool (ProviderTool instance) => ProviderToolUnsafeAccessors.ToolName(instance) == null);
+toolName.SetSetter(
+    ProviderTool (ProviderTool instance, string value) =>
+    {
+        ProviderToolUnsafeAccessors.ToolName(instance) = value;
+        return instance;
+    });
+toolName.SetMaterializationSetter(
+    ProviderTool (ProviderTool instance, string value) =>
+    {
+        ProviderToolUnsafeAccessors.ToolName(instance) = value;
+        return instance;
+    });
+toolName.SetAccessors(
+    string (IInternalEntry entry) => ProviderToolUnsafeAccessors.ToolName(((ProviderTool)(entry.Entity))),
+    string (IInternalEntry entry) => ProviderToolUnsafeAccessors.ToolName(((ProviderTool)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(toolName, 6),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(toolName));
+toolName.SetPropertyIndexes(
+    index: 6,
+    originalValueIndex: 6,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+toolName.TypeMapping = StringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        dbType: System.Data.DbType.String));
+toolName.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(toolName));
+toolName.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var index0 = runtimeEntityType.AddIndex(
-        new[] { provider, toolName },
-        unique: true);
-    index0.AddAnnotation("Relational:Name", "IX_ProviderTool_Provider_ToolName");
+var toolParameters = runtimeEntityType.AddProperty(
+    "ToolParameters",
+    typeof(string),
+    propertyInfo: typeof(ProviderTool).GetProperty("ToolParameters", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ProviderTool).GetField("<ToolParameters>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+toolParameters.SetGetter(
+    string (ProviderTool instance) => ProviderToolUnsafeAccessors.ToolParameters(instance),
+    bool (ProviderTool instance) => ProviderToolUnsafeAccessors.ToolParameters(instance) == null);
+toolParameters.SetSetter(
+    ProviderTool (ProviderTool instance, string value) =>
+    {
+        ProviderToolUnsafeAccessors.ToolParameters(instance) = value;
+        return instance;
+    });
+toolParameters.SetMaterializationSetter(
+    ProviderTool (ProviderTool instance, string value) =>
+    {
+        ProviderToolUnsafeAccessors.ToolParameters(instance) = value;
+        return instance;
+    });
+toolParameters.SetAccessors(
+    string (IInternalEntry entry) => ProviderToolUnsafeAccessors.ToolParameters(((ProviderTool)(entry.Entity))),
+    string (IInternalEntry entry) => ProviderToolUnsafeAccessors.ToolParameters(((ProviderTool)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(toolParameters, 7),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(toolParameters));
+toolParameters.SetPropertyIndexes(
+    index: 7,
+    originalValueIndex: 7,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+toolParameters.TypeMapping = StringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        dbType: System.Data.DbType.String));
+toolParameters.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    return runtimeEntityType;
+var updatedAt = runtimeEntityType.AddProperty(
+    "UpdatedAt",
+    typeof(DateTime),
+    propertyInfo: typeof(ProviderTool).GetProperty("UpdatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ProviderTool).GetField("<UpdatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
+updatedAt.SetGetter(
+    DateTime (ProviderTool instance) => ProviderToolUnsafeAccessors.UpdatedAt(instance),
+    bool (ProviderTool instance) => ProviderToolUnsafeAccessors.UpdatedAt(instance) == default(DateTime));
+updatedAt.SetSetter(
+    ProviderTool (ProviderTool instance, DateTime value) =>
+    {
+        ProviderToolUnsafeAccessors.UpdatedAt(instance) = value;
+        return instance;
+    });
+updatedAt.SetMaterializationSetter(
+    ProviderTool (ProviderTool instance, DateTime value) =>
+    {
+        ProviderToolUnsafeAccessors.UpdatedAt(instance) = value;
+        return instance;
+    });
+updatedAt.SetAccessors(
+    DateTime (IInternalEntry entry) => ProviderToolUnsafeAccessors.UpdatedAt(((ProviderTool)(entry.Entity))),
+    DateTime (IInternalEntry entry) => ProviderToolUnsafeAccessors.UpdatedAt(((ProviderTool)(entry.Entity))),
+    DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(updatedAt, 8),
+    DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(updatedAt));
+updatedAt.SetPropertyIndexes(
+    index: 8,
+    originalValueIndex: 8,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+updatedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<DateTime>.Default);
+updatedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var key = runtimeEntityType.AddKey(
+    new[] { id });
+runtimeEntityType.SetPrimaryKey(key);
+
+var index = runtimeEntityType.AddIndex(
+    new[] { isActive });
+index.AddAnnotation("Relational:Name", "IX_ProviderTool_IsActive");
+
+var index0 = runtimeEntityType.AddIndex(
+    new[] { provider, toolName },
+    unique: true);
+index0.AddAnnotation("Relational:Name", "IX_ProviderTool_Provider_ToolName");
+
+return runtimeEntityType;
 }
 
 public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
@@ -568,5 +459,4 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
 }
 
 static partial void Customize(RuntimeEntityType runtimeEntityType);
-}
 }

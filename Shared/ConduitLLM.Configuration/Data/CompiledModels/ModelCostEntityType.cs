@@ -17,850 +17,662 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal.Mapping;
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-namespace ConduitLLM.Configuration.Data.CompiledModels
+namespace ConduitLLM.Configuration.Data.CompiledModels;
+
+[EntityFrameworkInternal]
+public partial class ModelCostEntityType
 {
-    [EntityFrameworkInternal]
-    public partial class ModelCostEntityType
+    [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "EF Core generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
+    public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
     {
-        [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-            "AOT",
-            "IL3050",
-            Justification = "EF Core 10 generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
-        public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
-        {
-            var runtimeEntityType = model.AddEntityType(
-                "ConduitLLM.Configuration.Entities.ModelCost",
-                typeof(ModelCost),
-                baseEntityType,
-                propertyCount: 23,
-                navigationCount: 1,
-                unnamedIndexCount: 1,
-                keyCount: 1);
+        var runtimeEntityType = model.AddEntityType(
+            "ConduitLLM.Configuration.Entities.ModelCost",
+            typeof(ModelCost),
+            baseEntityType,
+            propertyCount: 23,
+            navigationCount: 1,
+            unnamedIndexCount: 1,
+            keyCount: 1);
 
-            var id = runtimeEntityType.AddProperty(
-                "Id",
-                typeof(int),
-                propertyInfo: typeof(ModelCost).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ModelCost).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                valueGenerated: ValueGenerated.OnAdd,
-                afterSaveBehavior: PropertySaveBehavior.Throw,
-                sentinel: 0);
-            id.SetGetter(
-                int (ModelCost instance) => ModelCostUnsafeAccessors.Id(instance),
-                bool (ModelCost instance) => ModelCostUnsafeAccessors.Id(instance) == 0);
-            id.SetSetter(
-                ModelCost (ModelCost instance, int value) =>
-                {
-                    ModelCostUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetMaterializationSetter(
-                ModelCost (ModelCost instance, int value) =>
-                {
-                    ModelCostUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetAccessors(
-                int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<int>(0) : (entry.FlaggedAsTemporary(0) && ModelCostUnsafeAccessors.Id(((ModelCost)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(0) : ModelCostUnsafeAccessors.Id(((ModelCost)(entry.Entity))))),
-                int (IInternalEntry entry) => ModelCostUnsafeAccessors.Id(((ModelCost)(entry.Entity))),
-                int (IInternalEntry entry) => entry.ReadOriginalValue<int>(id, 0),
-                int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(id, 0));
-            id.SetPropertyIndexes(
-                index: 0,
-                originalValueIndex: 0,
-                shadowIndex: -1,
-                relationshipIndex: 0,
-                storeGenerationIndex: 0);
-            id.TypeMapping = IntTypeMapping.Default.Clone(
-                comparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                keyComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                providerValueComparer: new ValueComparer<int>(
-                    bool (int v1, int v2) => v1 == v2,
-                    int (int v) => v,
-                    int (int v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "integer"));
-            id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
-            id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+        var id = runtimeEntityType.AddProperty(
+            "Id",
+            typeof(int),
+            propertyInfo: typeof(ModelCost).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ModelCost).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            valueGenerated: ValueGenerated.OnAdd,
+            afterSaveBehavior: PropertySaveBehavior.Throw,
+            sentinel: 0);
+        id.SetGetter(
+            int (ModelCost instance) => ModelCostUnsafeAccessors.Id(instance),
+            bool (ModelCost instance) => ModelCostUnsafeAccessors.Id(instance) == 0);
+        id.SetSetter(
+            ModelCost (ModelCost instance, int value) =>
+            {
+                ModelCostUnsafeAccessors.Id(instance) = value;
+                return instance;
+            });
+        id.SetMaterializationSetter(
+            ModelCost (ModelCost instance, int value) =>
+            {
+                ModelCostUnsafeAccessors.Id(instance) = value;
+                return instance;
+            });
+        id.SetAccessors(
+            int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<int>(0) : (entry.FlaggedAsTemporary(0) && ModelCostUnsafeAccessors.Id(((ModelCost)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(0) : ModelCostUnsafeAccessors.Id(((ModelCost)(entry.Entity))))),
+            int (IInternalEntry entry) => ModelCostUnsafeAccessors.Id(((ModelCost)(entry.Entity))),
+            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(id, 0),
+            int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(id, 0));
+        id.SetPropertyIndexes(
+            index: 0,
+            originalValueIndex: 0,
+            shadowIndex: -1,
+            relationshipIndex: 0,
+            storeGenerationIndex: 0);
+        id.TypeMapping = IntTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "integer"));
+        id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
 
-            var audioCostPerMinute = runtimeEntityType.AddProperty(
-                "AudioCostPerMinute",
-                typeof(decimal?),
-                propertyInfo: typeof(ModelCost).GetProperty("AudioCostPerMinute", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ModelCost).GetField("<AudioCostPerMinute>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            audioCostPerMinute.SetGetter(
-                decimal? (ModelCost instance) => ModelCostUnsafeAccessors.AudioCostPerMinute(instance),
-                bool (ModelCost instance) => !(ModelCostUnsafeAccessors.AudioCostPerMinute(instance).HasValue));
-            audioCostPerMinute.SetSetter(
-                ModelCost (ModelCost instance, decimal? value) =>
-                {
-                    ModelCostUnsafeAccessors.AudioCostPerMinute(instance) = value;
-                    return instance;
-                });
-            audioCostPerMinute.SetMaterializationSetter(
-                ModelCost (ModelCost instance, decimal? value) =>
-                {
-                    ModelCostUnsafeAccessors.AudioCostPerMinute(instance) = value;
-                    return instance;
-                });
-            audioCostPerMinute.SetAccessors(
-                decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.AudioCostPerMinute(((ModelCost)(entry.Entity))),
-                decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.AudioCostPerMinute(((ModelCost)(entry.Entity))),
-                decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(audioCostPerMinute, 1),
-                decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(audioCostPerMinute));
-            audioCostPerMinute.SetPropertyIndexes(
-                index: 1,
-                originalValueIndex: 1,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            audioCostPerMinute.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(18,8)",
-                    precision: 18,
-                    scale: 8));
-            audioCostPerMinute.SetComparer(new NullableValueComparer<decimal>(audioCostPerMinute.TypeMapping.Comparer));
-            audioCostPerMinute.SetKeyComparer(new NullableValueComparer<decimal>(audioCostPerMinute.TypeMapping.KeyComparer));
-            audioCostPerMinute.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            audioCostPerMinute.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
-
-            var audioCostPerThousandCharacters = runtimeEntityType.AddProperty(
-                "AudioCostPerThousandCharacters",
-                typeof(decimal?),
-                propertyInfo: typeof(ModelCost).GetProperty("AudioCostPerThousandCharacters", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ModelCost).GetField("<AudioCostPerThousandCharacters>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            audioCostPerThousandCharacters.SetGetter(
-                decimal? (ModelCost instance) => ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(instance),
-                bool (ModelCost instance) => !(ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(instance).HasValue));
-            audioCostPerThousandCharacters.SetSetter(
-                ModelCost (ModelCost instance, decimal? value) =>
-                {
-                    ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(instance) = value;
-                    return instance;
-                });
-            audioCostPerThousandCharacters.SetMaterializationSetter(
-                ModelCost (ModelCost instance, decimal? value) =>
-                {
-                    ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(instance) = value;
-                    return instance;
-                });
-            audioCostPerThousandCharacters.SetAccessors(
-                decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(((ModelCost)(entry.Entity))),
-                decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(((ModelCost)(entry.Entity))),
-                decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(audioCostPerThousandCharacters, 2),
-                decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(audioCostPerThousandCharacters));
-            audioCostPerThousandCharacters.SetPropertyIndexes(
-                index: 2,
-                originalValueIndex: 2,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            audioCostPerThousandCharacters.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(18,8)",
-                    precision: 18,
-                    scale: 8));
-            audioCostPerThousandCharacters.SetComparer(new NullableValueComparer<decimal>(audioCostPerThousandCharacters.TypeMapping.Comparer));
-            audioCostPerThousandCharacters.SetKeyComparer(new NullableValueComparer<decimal>(audioCostPerThousandCharacters.TypeMapping.KeyComparer));
-            audioCostPerThousandCharacters.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            audioCostPerThousandCharacters.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
-
-            var batchProcessingMultiplier = runtimeEntityType.AddProperty(
-                "BatchProcessingMultiplier",
-                typeof(decimal?),
-                propertyInfo: typeof(ModelCost).GetProperty("BatchProcessingMultiplier", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ModelCost).GetField("<BatchProcessingMultiplier>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            batchProcessingMultiplier.SetGetter(
-                decimal? (ModelCost instance) => ModelCostUnsafeAccessors.BatchProcessingMultiplier(instance),
-                bool (ModelCost instance) => !(ModelCostUnsafeAccessors.BatchProcessingMultiplier(instance).HasValue));
-            batchProcessingMultiplier.SetSetter(
-                ModelCost (ModelCost instance, decimal? value) =>
-                {
-                    ModelCostUnsafeAccessors.BatchProcessingMultiplier(instance) = value;
-                    return instance;
-                });
-            batchProcessingMultiplier.SetMaterializationSetter(
-                ModelCost (ModelCost instance, decimal? value) =>
-                {
-                    ModelCostUnsafeAccessors.BatchProcessingMultiplier(instance) = value;
-                    return instance;
-                });
-            batchProcessingMultiplier.SetAccessors(
-                decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.BatchProcessingMultiplier(((ModelCost)(entry.Entity))),
-                decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.BatchProcessingMultiplier(((ModelCost)(entry.Entity))),
-                decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(batchProcessingMultiplier, 3),
-                decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(batchProcessingMultiplier));
-            batchProcessingMultiplier.SetPropertyIndexes(
-                index: 3,
-                originalValueIndex: 3,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            batchProcessingMultiplier.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(18,4)",
-                    precision: 18,
-                    scale: 4));
-            batchProcessingMultiplier.SetComparer(new NullableValueComparer<decimal>(batchProcessingMultiplier.TypeMapping.Comparer));
-            batchProcessingMultiplier.SetKeyComparer(new NullableValueComparer<decimal>(batchProcessingMultiplier.TypeMapping.KeyComparer));
-            batchProcessingMultiplier.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            batchProcessingMultiplier.AddAnnotation("Relational:ColumnType", "decimal(18, 4)");
-
-            var cachedInputCostPerMillionTokens = runtimeEntityType.AddProperty(
-                "CachedInputCostPerMillionTokens",
-                typeof(decimal?),
-                propertyInfo: typeof(ModelCost).GetProperty("CachedInputCostPerMillionTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ModelCost).GetField("<CachedInputCostPerMillionTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            cachedInputCostPerMillionTokens.SetGetter(
-                decimal? (ModelCost instance) => ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(instance),
-                bool (ModelCost instance) => !(ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(instance).HasValue));
-            cachedInputCostPerMillionTokens.SetSetter(
-                ModelCost (ModelCost instance, decimal? value) =>
-                {
-                    ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(instance) = value;
-                    return instance;
-                });
-            cachedInputCostPerMillionTokens.SetMaterializationSetter(
-                ModelCost (ModelCost instance, decimal? value) =>
-                {
-                    ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(instance) = value;
-                    return instance;
-                });
-            cachedInputCostPerMillionTokens.SetAccessors(
-                decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(((ModelCost)(entry.Entity))),
-                decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(((ModelCost)(entry.Entity))),
-                decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(cachedInputCostPerMillionTokens, 4),
-                decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(cachedInputCostPerMillionTokens));
-            cachedInputCostPerMillionTokens.SetPropertyIndexes(
-                index: 4,
-                originalValueIndex: 4,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            cachedInputCostPerMillionTokens.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(18,10)",
-                    precision: 18,
-                    scale: 10));
-            cachedInputCostPerMillionTokens.SetComparer(new NullableValueComparer<decimal>(cachedInputCostPerMillionTokens.TypeMapping.Comparer));
-            cachedInputCostPerMillionTokens.SetKeyComparer(new NullableValueComparer<decimal>(cachedInputCostPerMillionTokens.TypeMapping.KeyComparer));
-            cachedInputCostPerMillionTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            cachedInputCostPerMillionTokens.AddAnnotation("Relational:ColumnType", "decimal(18, 10)");
-
-            var cachedInputWriteCostPerMillionTokens = runtimeEntityType.AddProperty(
-                "CachedInputWriteCostPerMillionTokens",
-                typeof(decimal?),
-                propertyInfo: typeof(ModelCost).GetProperty("CachedInputWriteCostPerMillionTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ModelCost).GetField("<CachedInputWriteCostPerMillionTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            cachedInputWriteCostPerMillionTokens.SetGetter(
-                decimal? (ModelCost instance) => ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(instance),
-                bool (ModelCost instance) => !(ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(instance).HasValue));
-            cachedInputWriteCostPerMillionTokens.SetSetter(
-                ModelCost (ModelCost instance, decimal? value) =>
-                {
-                    ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(instance) = value;
-                    return instance;
-                });
-            cachedInputWriteCostPerMillionTokens.SetMaterializationSetter(
-                ModelCost (ModelCost instance, decimal? value) =>
-                {
-                    ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(instance) = value;
-                    return instance;
-                });
-            cachedInputWriteCostPerMillionTokens.SetAccessors(
-                decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(((ModelCost)(entry.Entity))),
-                decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(((ModelCost)(entry.Entity))),
-                decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(cachedInputWriteCostPerMillionTokens, 5),
-                decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(cachedInputWriteCostPerMillionTokens));
-            cachedInputWriteCostPerMillionTokens.SetPropertyIndexes(
-                index: 5,
-                originalValueIndex: 5,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            cachedInputWriteCostPerMillionTokens.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(18,10)",
-                    precision: 18,
-                    scale: 10));
-            cachedInputWriteCostPerMillionTokens.SetComparer(new NullableValueComparer<decimal>(cachedInputWriteCostPerMillionTokens.TypeMapping.Comparer));
-            cachedInputWriteCostPerMillionTokens.SetKeyComparer(new NullableValueComparer<decimal>(cachedInputWriteCostPerMillionTokens.TypeMapping.KeyComparer));
-            cachedInputWriteCostPerMillionTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            cachedInputWriteCostPerMillionTokens.AddAnnotation("Relational:ColumnType", "decimal(18, 10)");
-
-            var costName = runtimeEntityType.AddProperty(
-                "CostName",
-                typeof(string),
-                propertyInfo: typeof(ModelCost).GetProperty("CostName", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(ModelCost).GetField("<CostName>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                maxLength: 255);
-            costName.SetGetter(
-                string (ModelCost instance) => ModelCostUnsafeAccessors.CostName(instance),
-                bool (ModelCost instance) => ModelCostUnsafeAccessors.CostName(instance) == null);
-            costName.SetSetter(
-                ModelCost (ModelCost instance, string value) =>
-                {
-                    ModelCostUnsafeAccessors.CostName(instance) = value;
-                    return instance;
-                });
-            costName.SetMaterializationSetter(
-                ModelCost (ModelCost instance, string value) =>
-                {
-                    ModelCostUnsafeAccessors.CostName(instance) = value;
-                    return instance;
-                });
-            costName.SetAccessors(
-                string (IInternalEntry entry) => ModelCostUnsafeAccessors.CostName(((ModelCost)(entry.Entity))),
-                string (IInternalEntry entry) => ModelCostUnsafeAccessors.CostName(((ModelCost)(entry.Entity))),
-                string (IInternalEntry entry) => entry.ReadOriginalValue<string>(costName, 6),
-                string (IInternalEntry entry) => entry.GetCurrentValue<string>(costName));
-            costName.SetPropertyIndexes(
-                index: 6,
-                originalValueIndex: 6,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            costName.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-                comparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                keyComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                providerValueComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "character varying(255)",
-                    size: 255));
-            costName.TypeMapping = ((NpgsqlStringTypeMapping)costName.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-        costName.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var costPerSearchUnit = runtimeEntityType.AddProperty(
-            "CostPerSearchUnit",
+        var audioCostPerMinute = runtimeEntityType.AddProperty(
+            "AudioCostPerMinute",
             typeof(decimal?),
-            propertyInfo: typeof(ModelCost).GetProperty("CostPerSearchUnit", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(ModelCost).GetField("<CostPerSearchUnit>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            propertyInfo: typeof(ModelCost).GetProperty("AudioCostPerMinute", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ModelCost).GetField("<AudioCostPerMinute>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             nullable: true);
-        costPerSearchUnit.SetGetter(
-            decimal? (ModelCost instance) => ModelCostUnsafeAccessors.CostPerSearchUnit(instance),
-            bool (ModelCost instance) => !(ModelCostUnsafeAccessors.CostPerSearchUnit(instance).HasValue));
-        costPerSearchUnit.SetSetter(
+        audioCostPerMinute.SetGetter(
+            decimal? (ModelCost instance) => ModelCostUnsafeAccessors.AudioCostPerMinute(instance),
+            bool (ModelCost instance) => !(ModelCostUnsafeAccessors.AudioCostPerMinute(instance).HasValue));
+        audioCostPerMinute.SetSetter(
             ModelCost (ModelCost instance, decimal? value) =>
             {
-                ModelCostUnsafeAccessors.CostPerSearchUnit(instance) = value;
+                ModelCostUnsafeAccessors.AudioCostPerMinute(instance) = value;
                 return instance;
             });
-        costPerSearchUnit.SetMaterializationSetter(
+        audioCostPerMinute.SetMaterializationSetter(
             ModelCost (ModelCost instance, decimal? value) =>
             {
-                ModelCostUnsafeAccessors.CostPerSearchUnit(instance) = value;
+                ModelCostUnsafeAccessors.AudioCostPerMinute(instance) = value;
                 return instance;
             });
-        costPerSearchUnit.SetAccessors(
-            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CostPerSearchUnit(((ModelCost)(entry.Entity))),
-            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CostPerSearchUnit(((ModelCost)(entry.Entity))),
-            decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(costPerSearchUnit, 7),
-            decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(costPerSearchUnit));
-        costPerSearchUnit.SetPropertyIndexes(
-            index: 7,
-            originalValueIndex: 7,
+        audioCostPerMinute.SetAccessors(
+            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.AudioCostPerMinute(((ModelCost)(entry.Entity))),
+            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.AudioCostPerMinute(((ModelCost)(entry.Entity))),
+            decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(audioCostPerMinute, 1),
+            decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(audioCostPerMinute));
+        audioCostPerMinute.SetPropertyIndexes(
+            index: 1,
+            originalValueIndex: 1,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        costPerSearchUnit.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-            comparer: new ValueComparer<decimal>(
-                bool (decimal v1, decimal v2) => v1 == v2,
-                int (decimal v) => ((object)v).GetHashCode(),
-                decimal (decimal v) => v),
-            keyComparer: new ValueComparer<decimal>(
-                bool (decimal v1, decimal v2) => v1 == v2,
-                int (decimal v) => ((object)v).GetHashCode(),
-                decimal (decimal v) => v),
-            providerValueComparer: new ValueComparer<decimal>(
-                bool (decimal v1, decimal v2) => v1 == v2,
-                int (decimal v) => ((object)v).GetHashCode(),
-                decimal (decimal v) => v),
+        audioCostPerMinute.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "numeric(18,8)",
                 precision: 18,
                 scale: 8));
-        costPerSearchUnit.SetComparer(new NullableValueComparer<decimal>(costPerSearchUnit.TypeMapping.Comparer));
-        costPerSearchUnit.SetKeyComparer(new NullableValueComparer<decimal>(costPerSearchUnit.TypeMapping.KeyComparer));
-        costPerSearchUnit.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-        costPerSearchUnit.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
+        audioCostPerMinute.SetComparer(new NullableValueComparer<decimal>(audioCostPerMinute.TypeMapping.Comparer));
+        audioCostPerMinute.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        audioCostPerMinute.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
 
-        var createdAt = runtimeEntityType.AddProperty(
-            "CreatedAt",
-            typeof(DateTime),
-            propertyInfo: typeof(ModelCost).GetProperty("CreatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(ModelCost).GetField("<CreatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-        createdAt.SetGetter(
-            DateTime (ModelCost instance) => ModelCostUnsafeAccessors.CreatedAt(instance),
-            bool (ModelCost instance) => ModelCostUnsafeAccessors.CreatedAt(instance) == default(DateTime));
-        createdAt.SetSetter(
-            ModelCost (ModelCost instance, DateTime value) =>
+        var audioCostPerThousandCharacters = runtimeEntityType.AddProperty(
+            "AudioCostPerThousandCharacters",
+            typeof(decimal?),
+            propertyInfo: typeof(ModelCost).GetProperty("AudioCostPerThousandCharacters", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ModelCost).GetField("<AudioCostPerThousandCharacters>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        audioCostPerThousandCharacters.SetGetter(
+            decimal? (ModelCost instance) => ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(instance),
+            bool (ModelCost instance) => !(ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(instance).HasValue));
+        audioCostPerThousandCharacters.SetSetter(
+            ModelCost (ModelCost instance, decimal? value) =>
             {
-                ModelCostUnsafeAccessors.CreatedAt(instance) = value;
+                ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(instance) = value;
                 return instance;
             });
-        createdAt.SetMaterializationSetter(
-            ModelCost (ModelCost instance, DateTime value) =>
+        audioCostPerThousandCharacters.SetMaterializationSetter(
+            ModelCost (ModelCost instance, decimal? value) =>
             {
-                ModelCostUnsafeAccessors.CreatedAt(instance) = value;
+                ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(instance) = value;
                 return instance;
             });
-        createdAt.SetAccessors(
-            DateTime (IInternalEntry entry) => ModelCostUnsafeAccessors.CreatedAt(((ModelCost)(entry.Entity))),
-            DateTime (IInternalEntry entry) => ModelCostUnsafeAccessors.CreatedAt(((ModelCost)(entry.Entity))),
-            DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(createdAt, 8),
-            DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(createdAt));
-        createdAt.SetPropertyIndexes(
-            index: 8,
-            originalValueIndex: 8,
+        audioCostPerThousandCharacters.SetAccessors(
+            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(((ModelCost)(entry.Entity))),
+            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.AudioCostPerThousandCharacters(((ModelCost)(entry.Entity))),
+            decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(audioCostPerThousandCharacters, 2),
+            decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(audioCostPerThousandCharacters));
+        audioCostPerThousandCharacters.SetPropertyIndexes(
+            index: 2,
+            originalValueIndex: 2,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        createdAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-            comparer: new ValueComparer<DateTime>(
-                bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                int (DateTime v) => ((object)v).GetHashCode(),
-                DateTime (DateTime v) => v),
-            keyComparer: new ValueComparer<DateTime>(
-                bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                int (DateTime v) => ((object)v).GetHashCode(),
-                DateTime (DateTime v) => v),
-            providerValueComparer: new ValueComparer<DateTime>(
-                bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                int (DateTime v) => ((object)v).GetHashCode(),
-                DateTime (DateTime v) => v));
-        createdAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var description = runtimeEntityType.AddProperty(
-            "Description",
-            typeof(string),
-            propertyInfo: typeof(ModelCost).GetProperty("Description", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(ModelCost).GetField("<Description>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true,
-            maxLength: 500);
-        description.SetGetter(
-            string (ModelCost instance) => ModelCostUnsafeAccessors.Description(instance),
-            bool (ModelCost instance) => ModelCostUnsafeAccessors.Description(instance) == null);
-        description.SetSetter(
-            ModelCost (ModelCost instance, string value) =>
-            {
-                ModelCostUnsafeAccessors.Description(instance) = value;
-                return instance;
-            });
-        description.SetMaterializationSetter(
-            ModelCost (ModelCost instance, string value) =>
-            {
-                ModelCostUnsafeAccessors.Description(instance) = value;
-                return instance;
-            });
-        description.SetAccessors(
-            string (IInternalEntry entry) => ModelCostUnsafeAccessors.Description(((ModelCost)(entry.Entity))),
-            string (IInternalEntry entry) => ModelCostUnsafeAccessors.Description(((ModelCost)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(description, 9),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(description));
-        description.SetPropertyIndexes(
-            index: 9,
-            originalValueIndex: 9,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        description.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-            comparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            keyComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            providerValueComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
+        audioCostPerThousandCharacters.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "character varying(500)",
-                size: 500));
-        description.TypeMapping = ((NpgsqlStringTypeMapping)description.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-    description.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                storeTypeName: "numeric(18,8)",
+                precision: 18,
+                scale: 8));
+        audioCostPerThousandCharacters.SetComparer(new NullableValueComparer<decimal>(audioCostPerThousandCharacters.TypeMapping.Comparer));
+        audioCostPerThousandCharacters.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        audioCostPerThousandCharacters.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
 
-    var effectiveDate = runtimeEntityType.AddProperty(
-        "EffectiveDate",
-        typeof(DateTime),
-        propertyInfo: typeof(ModelCost).GetProperty("EffectiveDate", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ModelCost).GetField("<EffectiveDate>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-    effectiveDate.SetGetter(
-        DateTime (ModelCost instance) => ModelCostUnsafeAccessors.EffectiveDate(instance),
-        bool (ModelCost instance) => ModelCostUnsafeAccessors.EffectiveDate(instance) == default(DateTime));
-    effectiveDate.SetSetter(
-        ModelCost (ModelCost instance, DateTime value) =>
-        {
-            ModelCostUnsafeAccessors.EffectiveDate(instance) = value;
-            return instance;
-        });
-    effectiveDate.SetMaterializationSetter(
-        ModelCost (ModelCost instance, DateTime value) =>
-        {
-            ModelCostUnsafeAccessors.EffectiveDate(instance) = value;
-            return instance;
-        });
-    effectiveDate.SetAccessors(
-        DateTime (IInternalEntry entry) => ModelCostUnsafeAccessors.EffectiveDate(((ModelCost)(entry.Entity))),
-        DateTime (IInternalEntry entry) => ModelCostUnsafeAccessors.EffectiveDate(((ModelCost)(entry.Entity))),
-        DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(effectiveDate, 10),
-        DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(effectiveDate));
-    effectiveDate.SetPropertyIndexes(
-        index: 10,
-        originalValueIndex: 10,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    effectiveDate.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-        comparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v),
-        keyComparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v),
-        providerValueComparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v));
-    effectiveDate.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        var batchProcessingMultiplier = runtimeEntityType.AddProperty(
+            "BatchProcessingMultiplier",
+            typeof(decimal?),
+            propertyInfo: typeof(ModelCost).GetProperty("BatchProcessingMultiplier", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ModelCost).GetField("<BatchProcessingMultiplier>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        batchProcessingMultiplier.SetGetter(
+            decimal? (ModelCost instance) => ModelCostUnsafeAccessors.BatchProcessingMultiplier(instance),
+            bool (ModelCost instance) => !(ModelCostUnsafeAccessors.BatchProcessingMultiplier(instance).HasValue));
+        batchProcessingMultiplier.SetSetter(
+            ModelCost (ModelCost instance, decimal? value) =>
+            {
+                ModelCostUnsafeAccessors.BatchProcessingMultiplier(instance) = value;
+                return instance;
+            });
+        batchProcessingMultiplier.SetMaterializationSetter(
+            ModelCost (ModelCost instance, decimal? value) =>
+            {
+                ModelCostUnsafeAccessors.BatchProcessingMultiplier(instance) = value;
+                return instance;
+            });
+        batchProcessingMultiplier.SetAccessors(
+            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.BatchProcessingMultiplier(((ModelCost)(entry.Entity))),
+            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.BatchProcessingMultiplier(((ModelCost)(entry.Entity))),
+            decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(batchProcessingMultiplier, 3),
+            decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(batchProcessingMultiplier));
+        batchProcessingMultiplier.SetPropertyIndexes(
+            index: 3,
+            originalValueIndex: 3,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        batchProcessingMultiplier.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "numeric(18,4)",
+                precision: 18,
+                scale: 4));
+        batchProcessingMultiplier.SetComparer(new NullableValueComparer<decimal>(batchProcessingMultiplier.TypeMapping.Comparer));
+        batchProcessingMultiplier.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        batchProcessingMultiplier.AddAnnotation("Relational:ColumnType", "decimal(18, 4)");
 
-    var embeddingCostPerMillionTokens = runtimeEntityType.AddProperty(
-        "EmbeddingCostPerMillionTokens",
+        var cachedInputCostPerMillionTokens = runtimeEntityType.AddProperty(
+            "CachedInputCostPerMillionTokens",
+            typeof(decimal?),
+            propertyInfo: typeof(ModelCost).GetProperty("CachedInputCostPerMillionTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ModelCost).GetField("<CachedInputCostPerMillionTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        cachedInputCostPerMillionTokens.SetGetter(
+            decimal? (ModelCost instance) => ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(instance),
+            bool (ModelCost instance) => !(ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(instance).HasValue));
+        cachedInputCostPerMillionTokens.SetSetter(
+            ModelCost (ModelCost instance, decimal? value) =>
+            {
+                ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(instance) = value;
+                return instance;
+            });
+        cachedInputCostPerMillionTokens.SetMaterializationSetter(
+            ModelCost (ModelCost instance, decimal? value) =>
+            {
+                ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(instance) = value;
+                return instance;
+            });
+        cachedInputCostPerMillionTokens.SetAccessors(
+            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(((ModelCost)(entry.Entity))),
+            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CachedInputCostPerMillionTokens(((ModelCost)(entry.Entity))),
+            decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(cachedInputCostPerMillionTokens, 4),
+            decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(cachedInputCostPerMillionTokens));
+        cachedInputCostPerMillionTokens.SetPropertyIndexes(
+            index: 4,
+            originalValueIndex: 4,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        cachedInputCostPerMillionTokens.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "numeric(18,10)",
+                precision: 18,
+                scale: 10));
+        cachedInputCostPerMillionTokens.SetComparer(new NullableValueComparer<decimal>(cachedInputCostPerMillionTokens.TypeMapping.Comparer));
+        cachedInputCostPerMillionTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        cachedInputCostPerMillionTokens.AddAnnotation("Relational:ColumnType", "decimal(18, 10)");
+
+        var cachedInputWriteCostPerMillionTokens = runtimeEntityType.AddProperty(
+            "CachedInputWriteCostPerMillionTokens",
+            typeof(decimal?),
+            propertyInfo: typeof(ModelCost).GetProperty("CachedInputWriteCostPerMillionTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ModelCost).GetField("<CachedInputWriteCostPerMillionTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        cachedInputWriteCostPerMillionTokens.SetGetter(
+            decimal? (ModelCost instance) => ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(instance),
+            bool (ModelCost instance) => !(ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(instance).HasValue));
+        cachedInputWriteCostPerMillionTokens.SetSetter(
+            ModelCost (ModelCost instance, decimal? value) =>
+            {
+                ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(instance) = value;
+                return instance;
+            });
+        cachedInputWriteCostPerMillionTokens.SetMaterializationSetter(
+            ModelCost (ModelCost instance, decimal? value) =>
+            {
+                ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(instance) = value;
+                return instance;
+            });
+        cachedInputWriteCostPerMillionTokens.SetAccessors(
+            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(((ModelCost)(entry.Entity))),
+            decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CachedInputWriteCostPerMillionTokens(((ModelCost)(entry.Entity))),
+            decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(cachedInputWriteCostPerMillionTokens, 5),
+            decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(cachedInputWriteCostPerMillionTokens));
+        cachedInputWriteCostPerMillionTokens.SetPropertyIndexes(
+            index: 5,
+            originalValueIndex: 5,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        cachedInputWriteCostPerMillionTokens.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "numeric(18,10)",
+                precision: 18,
+                scale: 10));
+        cachedInputWriteCostPerMillionTokens.SetComparer(new NullableValueComparer<decimal>(cachedInputWriteCostPerMillionTokens.TypeMapping.Comparer));
+        cachedInputWriteCostPerMillionTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        cachedInputWriteCostPerMillionTokens.AddAnnotation("Relational:ColumnType", "decimal(18, 10)");
+
+        var costName = runtimeEntityType.AddProperty(
+            "CostName",
+            typeof(string),
+            propertyInfo: typeof(ModelCost).GetProperty("CostName", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(ModelCost).GetField("<CostName>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            maxLength: 255);
+        costName.SetGetter(
+            string (ModelCost instance) => ModelCostUnsafeAccessors.CostName(instance),
+            bool (ModelCost instance) => ModelCostUnsafeAccessors.CostName(instance) == null);
+        costName.SetSetter(
+            ModelCost (ModelCost instance, string value) =>
+            {
+                ModelCostUnsafeAccessors.CostName(instance) = value;
+                return instance;
+            });
+        costName.SetMaterializationSetter(
+            ModelCost (ModelCost instance, string value) =>
+            {
+                ModelCostUnsafeAccessors.CostName(instance) = value;
+                return instance;
+            });
+        costName.SetAccessors(
+            string (IInternalEntry entry) => ModelCostUnsafeAccessors.CostName(((ModelCost)(entry.Entity))),
+            string (IInternalEntry entry) => ModelCostUnsafeAccessors.CostName(((ModelCost)(entry.Entity))),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(costName, 6),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(costName));
+        costName.SetPropertyIndexes(
+            index: 6,
+            originalValueIndex: 6,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        costName.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "character varying(255)",
+                size: 255));
+        costName.TypeMapping = ((NpgsqlStringTypeMapping)costName.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+    costName.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var costPerSearchUnit = runtimeEntityType.AddProperty(
+        "CostPerSearchUnit",
         typeof(decimal?),
-        propertyInfo: typeof(ModelCost).GetProperty("EmbeddingCostPerMillionTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ModelCost).GetField("<EmbeddingCostPerMillionTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        propertyInfo: typeof(ModelCost).GetProperty("CostPerSearchUnit", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(ModelCost).GetField("<CostPerSearchUnit>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
         nullable: true);
-    embeddingCostPerMillionTokens.SetGetter(
-        decimal? (ModelCost instance) => ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(instance),
-        bool (ModelCost instance) => !(ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(instance).HasValue));
-    embeddingCostPerMillionTokens.SetSetter(
+    costPerSearchUnit.SetGetter(
+        decimal? (ModelCost instance) => ModelCostUnsafeAccessors.CostPerSearchUnit(instance),
+        bool (ModelCost instance) => !(ModelCostUnsafeAccessors.CostPerSearchUnit(instance).HasValue));
+    costPerSearchUnit.SetSetter(
         ModelCost (ModelCost instance, decimal? value) =>
         {
-            ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(instance) = value;
+            ModelCostUnsafeAccessors.CostPerSearchUnit(instance) = value;
             return instance;
         });
-    embeddingCostPerMillionTokens.SetMaterializationSetter(
+    costPerSearchUnit.SetMaterializationSetter(
         ModelCost (ModelCost instance, decimal? value) =>
         {
-            ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(instance) = value;
+            ModelCostUnsafeAccessors.CostPerSearchUnit(instance) = value;
             return instance;
         });
-    embeddingCostPerMillionTokens.SetAccessors(
-        decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(((ModelCost)(entry.Entity))),
-        decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(((ModelCost)(entry.Entity))),
-        decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(embeddingCostPerMillionTokens, 11),
-        decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(embeddingCostPerMillionTokens));
-    embeddingCostPerMillionTokens.SetPropertyIndexes(
-        index: 11,
-        originalValueIndex: 11,
+    costPerSearchUnit.SetAccessors(
+        decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CostPerSearchUnit(((ModelCost)(entry.Entity))),
+        decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.CostPerSearchUnit(((ModelCost)(entry.Entity))),
+        decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(costPerSearchUnit, 7),
+        decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(costPerSearchUnit));
+    costPerSearchUnit.SetPropertyIndexes(
+        index: 7,
+        originalValueIndex: 7,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    embeddingCostPerMillionTokens.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-        comparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        keyComparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        providerValueComparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
+    costPerSearchUnit.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<decimal>.Default,
         mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "numeric(18,10)",
+            storeTypeName: "numeric(18,8)",
             precision: 18,
-            scale: 10));
-    embeddingCostPerMillionTokens.SetComparer(new NullableValueComparer<decimal>(embeddingCostPerMillionTokens.TypeMapping.Comparer));
-    embeddingCostPerMillionTokens.SetKeyComparer(new NullableValueComparer<decimal>(embeddingCostPerMillionTokens.TypeMapping.KeyComparer));
-    embeddingCostPerMillionTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-    embeddingCostPerMillionTokens.AddAnnotation("Relational:ColumnType", "decimal(18, 10)");
+            scale: 8));
+    costPerSearchUnit.SetComparer(new NullableValueComparer<decimal>(costPerSearchUnit.TypeMapping.Comparer));
+    costPerSearchUnit.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    costPerSearchUnit.AddAnnotation("Relational:ColumnType", "decimal(18, 8)");
 
-    var expiryDate = runtimeEntityType.AddProperty(
-        "ExpiryDate",
-        typeof(DateTime?),
-        propertyInfo: typeof(ModelCost).GetProperty("ExpiryDate", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ModelCost).GetField("<ExpiryDate>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        nullable: true);
-    expiryDate.SetGetter(
-        DateTime? (ModelCost instance) => ModelCostUnsafeAccessors.ExpiryDate(instance),
-        bool (ModelCost instance) => !(ModelCostUnsafeAccessors.ExpiryDate(instance).HasValue));
-    expiryDate.SetSetter(
-        ModelCost (ModelCost instance, DateTime? value) =>
+    var createdAt = runtimeEntityType.AddProperty(
+        "CreatedAt",
+        typeof(DateTime),
+        propertyInfo: typeof(ModelCost).GetProperty("CreatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(ModelCost).GetField("<CreatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
+    createdAt.SetGetter(
+        DateTime (ModelCost instance) => ModelCostUnsafeAccessors.CreatedAt(instance),
+        bool (ModelCost instance) => ModelCostUnsafeAccessors.CreatedAt(instance) == default(DateTime));
+    createdAt.SetSetter(
+        ModelCost (ModelCost instance, DateTime value) =>
         {
-            ModelCostUnsafeAccessors.ExpiryDate(instance) = value;
+            ModelCostUnsafeAccessors.CreatedAt(instance) = value;
             return instance;
         });
-    expiryDate.SetMaterializationSetter(
-        ModelCost (ModelCost instance, DateTime? value) =>
+    createdAt.SetMaterializationSetter(
+        ModelCost (ModelCost instance, DateTime value) =>
         {
-            ModelCostUnsafeAccessors.ExpiryDate(instance) = value;
+            ModelCostUnsafeAccessors.CreatedAt(instance) = value;
             return instance;
         });
-    expiryDate.SetAccessors(
-        DateTime? (IInternalEntry entry) => ModelCostUnsafeAccessors.ExpiryDate(((ModelCost)(entry.Entity))),
-        DateTime? (IInternalEntry entry) => ModelCostUnsafeAccessors.ExpiryDate(((ModelCost)(entry.Entity))),
-        DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(expiryDate, 12),
-        DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(expiryDate));
-    expiryDate.SetPropertyIndexes(
-        index: 12,
-        originalValueIndex: 12,
+    createdAt.SetAccessors(
+        DateTime (IInternalEntry entry) => ModelCostUnsafeAccessors.CreatedAt(((ModelCost)(entry.Entity))),
+        DateTime (IInternalEntry entry) => ModelCostUnsafeAccessors.CreatedAt(((ModelCost)(entry.Entity))),
+        DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(createdAt, 8),
+        DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(createdAt));
+    createdAt.SetPropertyIndexes(
+        index: 8,
+        originalValueIndex: 8,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    expiryDate.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-        comparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v),
-        keyComparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v),
-        providerValueComparer: new ValueComparer<DateTime>(
-            bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-            int (DateTime v) => ((object)v).GetHashCode(),
-            DateTime (DateTime v) => v));
-    expiryDate.SetComparer(new NullableValueComparer<DateTime>(expiryDate.TypeMapping.Comparer));
-    expiryDate.SetKeyComparer(new NullableValueComparer<DateTime>(expiryDate.TypeMapping.KeyComparer));
-    expiryDate.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    createdAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<DateTime>.Default);
+    createdAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-    var inputCostPerMillionTokens = runtimeEntityType.AddProperty(
-        "InputCostPerMillionTokens",
-        typeof(decimal),
-        propertyInfo: typeof(ModelCost).GetProperty("InputCostPerMillionTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ModelCost).GetField("<InputCostPerMillionTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: 0m);
-    inputCostPerMillionTokens.SetGetter(
-        decimal (ModelCost instance) => ModelCostUnsafeAccessors.InputCostPerMillionTokens(instance),
-        bool (ModelCost instance) => ModelCostUnsafeAccessors.InputCostPerMillionTokens(instance) == 0M);
-    inputCostPerMillionTokens.SetSetter(
-        ModelCost (ModelCost instance, decimal value) =>
-        {
-            ModelCostUnsafeAccessors.InputCostPerMillionTokens(instance) = value;
-            return instance;
-        });
-    inputCostPerMillionTokens.SetMaterializationSetter(
-        ModelCost (ModelCost instance, decimal value) =>
-        {
-            ModelCostUnsafeAccessors.InputCostPerMillionTokens(instance) = value;
-            return instance;
-        });
-    inputCostPerMillionTokens.SetAccessors(
-        decimal (IInternalEntry entry) => ModelCostUnsafeAccessors.InputCostPerMillionTokens(((ModelCost)(entry.Entity))),
-        decimal (IInternalEntry entry) => ModelCostUnsafeAccessors.InputCostPerMillionTokens(((ModelCost)(entry.Entity))),
-        decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(inputCostPerMillionTokens, 13),
-        decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(inputCostPerMillionTokens));
-    inputCostPerMillionTokens.SetPropertyIndexes(
-        index: 13,
-        originalValueIndex: 13,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    inputCostPerMillionTokens.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-        comparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        keyComparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        providerValueComparer: new ValueComparer<decimal>(
-            bool (decimal v1, decimal v2) => v1 == v2,
-            int (decimal v) => ((object)v).GetHashCode(),
-            decimal (decimal v) => v),
-        mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "numeric(18,10)",
-            precision: 18,
-            scale: 10));
-    inputCostPerMillionTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-    inputCostPerMillionTokens.AddAnnotation("Relational:ColumnType", "decimal(18, 10)");
-
-    var isActive = runtimeEntityType.AddProperty(
-        "IsActive",
-        typeof(bool),
-        propertyInfo: typeof(ModelCost).GetProperty("IsActive", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ModelCost).GetField("<IsActive>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        sentinel: false);
-    isActive.SetGetter(
-        bool (ModelCost instance) => ModelCostUnsafeAccessors.IsActive(instance),
-        bool (ModelCost instance) => ModelCostUnsafeAccessors.IsActive(instance) == false);
-    isActive.SetSetter(
-        ModelCost (ModelCost instance, bool value) =>
-        {
-            ModelCostUnsafeAccessors.IsActive(instance) = value;
-            return instance;
-        });
-    isActive.SetMaterializationSetter(
-        ModelCost (ModelCost instance, bool value) =>
-        {
-            ModelCostUnsafeAccessors.IsActive(instance) = value;
-            return instance;
-        });
-    isActive.SetAccessors(
-        bool (IInternalEntry entry) => ModelCostUnsafeAccessors.IsActive(((ModelCost)(entry.Entity))),
-        bool (IInternalEntry entry) => ModelCostUnsafeAccessors.IsActive(((ModelCost)(entry.Entity))),
-        bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(isActive, 14),
-        bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(isActive));
-    isActive.SetPropertyIndexes(
-        index: 14,
-        originalValueIndex: 14,
-        shadowIndex: -1,
-        relationshipIndex: -1,
-        storeGenerationIndex: -1);
-    isActive.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-        comparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        keyComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v),
-        providerValueComparer: new ValueComparer<bool>(
-            bool (bool v1, bool v2) => v1 == v2,
-            int (bool v) => ((object)v).GetHashCode(),
-            bool (bool v) => v));
-    isActive.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-    var modelType = runtimeEntityType.AddProperty(
-        "ModelType",
+    var description = runtimeEntityType.AddProperty(
+        "Description",
         typeof(string),
-        propertyInfo: typeof(ModelCost).GetProperty("ModelType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(ModelCost).GetField("<ModelType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        maxLength: 50);
-    modelType.SetGetter(
-        string (ModelCost instance) => ModelCostUnsafeAccessors.ModelType(instance),
-        bool (ModelCost instance) => ModelCostUnsafeAccessors.ModelType(instance) == null);
-    modelType.SetSetter(
+        propertyInfo: typeof(ModelCost).GetProperty("Description", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(ModelCost).GetField("<Description>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true,
+        maxLength: 500);
+    description.SetGetter(
+        string (ModelCost instance) => ModelCostUnsafeAccessors.Description(instance),
+        bool (ModelCost instance) => ModelCostUnsafeAccessors.Description(instance) == null);
+    description.SetSetter(
         ModelCost (ModelCost instance, string value) =>
         {
-            ModelCostUnsafeAccessors.ModelType(instance) = value;
+            ModelCostUnsafeAccessors.Description(instance) = value;
             return instance;
         });
-    modelType.SetMaterializationSetter(
+    description.SetMaterializationSetter(
         ModelCost (ModelCost instance, string value) =>
         {
-            ModelCostUnsafeAccessors.ModelType(instance) = value;
+            ModelCostUnsafeAccessors.Description(instance) = value;
             return instance;
         });
-    modelType.SetAccessors(
-        string (IInternalEntry entry) => ModelCostUnsafeAccessors.ModelType(((ModelCost)(entry.Entity))),
-        string (IInternalEntry entry) => ModelCostUnsafeAccessors.ModelType(((ModelCost)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(modelType, 15),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(modelType));
-    modelType.SetPropertyIndexes(
-        index: 15,
-        originalValueIndex: 15,
+    description.SetAccessors(
+        string (IInternalEntry entry) => ModelCostUnsafeAccessors.Description(((ModelCost)(entry.Entity))),
+        string (IInternalEntry entry) => ModelCostUnsafeAccessors.Description(((ModelCost)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(description, 9),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(description));
+    description.SetPropertyIndexes(
+        index: 9,
+        originalValueIndex: 9,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    modelType.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
+    description.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "character varying(50)",
-            size: 50));
-    modelType.TypeMapping = ((NpgsqlStringTypeMapping)modelType.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+            storeTypeName: "character varying(500)",
+            size: 500));
+    description.TypeMapping = ((NpgsqlStringTypeMapping)description.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+description.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var effectiveDate = runtimeEntityType.AddProperty(
+    "EffectiveDate",
+    typeof(DateTime),
+    propertyInfo: typeof(ModelCost).GetProperty("EffectiveDate", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ModelCost).GetField("<EffectiveDate>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
+effectiveDate.SetGetter(
+    DateTime (ModelCost instance) => ModelCostUnsafeAccessors.EffectiveDate(instance),
+    bool (ModelCost instance) => ModelCostUnsafeAccessors.EffectiveDate(instance) == default(DateTime));
+effectiveDate.SetSetter(
+    ModelCost (ModelCost instance, DateTime value) =>
+    {
+        ModelCostUnsafeAccessors.EffectiveDate(instance) = value;
+        return instance;
+    });
+effectiveDate.SetMaterializationSetter(
+    ModelCost (ModelCost instance, DateTime value) =>
+    {
+        ModelCostUnsafeAccessors.EffectiveDate(instance) = value;
+        return instance;
+    });
+effectiveDate.SetAccessors(
+    DateTime (IInternalEntry entry) => ModelCostUnsafeAccessors.EffectiveDate(((ModelCost)(entry.Entity))),
+    DateTime (IInternalEntry entry) => ModelCostUnsafeAccessors.EffectiveDate(((ModelCost)(entry.Entity))),
+    DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(effectiveDate, 10),
+    DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(effectiveDate));
+effectiveDate.SetPropertyIndexes(
+    index: 10,
+    originalValueIndex: 10,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+effectiveDate.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<DateTime>.Default);
+effectiveDate.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var embeddingCostPerMillionTokens = runtimeEntityType.AddProperty(
+    "EmbeddingCostPerMillionTokens",
+    typeof(decimal?),
+    propertyInfo: typeof(ModelCost).GetProperty("EmbeddingCostPerMillionTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ModelCost).GetField("<EmbeddingCostPerMillionTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+embeddingCostPerMillionTokens.SetGetter(
+    decimal? (ModelCost instance) => ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(instance),
+    bool (ModelCost instance) => !(ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(instance).HasValue));
+embeddingCostPerMillionTokens.SetSetter(
+    ModelCost (ModelCost instance, decimal? value) =>
+    {
+        ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(instance) = value;
+        return instance;
+    });
+embeddingCostPerMillionTokens.SetMaterializationSetter(
+    ModelCost (ModelCost instance, decimal? value) =>
+    {
+        ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(instance) = value;
+        return instance;
+    });
+embeddingCostPerMillionTokens.SetAccessors(
+    decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(((ModelCost)(entry.Entity))),
+    decimal? (IInternalEntry entry) => ModelCostUnsafeAccessors.EmbeddingCostPerMillionTokens(((ModelCost)(entry.Entity))),
+    decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(embeddingCostPerMillionTokens, 11),
+    decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(embeddingCostPerMillionTokens));
+embeddingCostPerMillionTokens.SetPropertyIndexes(
+    index: 11,
+    originalValueIndex: 11,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+embeddingCostPerMillionTokens.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<decimal>.Default,
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "numeric(18,10)",
+        precision: 18,
+        scale: 10));
+embeddingCostPerMillionTokens.SetComparer(new NullableValueComparer<decimal>(embeddingCostPerMillionTokens.TypeMapping.Comparer));
+embeddingCostPerMillionTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+embeddingCostPerMillionTokens.AddAnnotation("Relational:ColumnType", "decimal(18, 10)");
+
+var expiryDate = runtimeEntityType.AddProperty(
+    "ExpiryDate",
+    typeof(DateTime?),
+    propertyInfo: typeof(ModelCost).GetProperty("ExpiryDate", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ModelCost).GetField("<ExpiryDate>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+expiryDate.SetGetter(
+    DateTime? (ModelCost instance) => ModelCostUnsafeAccessors.ExpiryDate(instance),
+    bool (ModelCost instance) => !(ModelCostUnsafeAccessors.ExpiryDate(instance).HasValue));
+expiryDate.SetSetter(
+    ModelCost (ModelCost instance, DateTime? value) =>
+    {
+        ModelCostUnsafeAccessors.ExpiryDate(instance) = value;
+        return instance;
+    });
+expiryDate.SetMaterializationSetter(
+    ModelCost (ModelCost instance, DateTime? value) =>
+    {
+        ModelCostUnsafeAccessors.ExpiryDate(instance) = value;
+        return instance;
+    });
+expiryDate.SetAccessors(
+    DateTime? (IInternalEntry entry) => ModelCostUnsafeAccessors.ExpiryDate(((ModelCost)(entry.Entity))),
+    DateTime? (IInternalEntry entry) => ModelCostUnsafeAccessors.ExpiryDate(((ModelCost)(entry.Entity))),
+    DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(expiryDate, 12),
+    DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(expiryDate));
+expiryDate.SetPropertyIndexes(
+    index: 12,
+    originalValueIndex: 12,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+expiryDate.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<DateTime>.Default);
+expiryDate.SetComparer(new NullableValueComparer<DateTime>(expiryDate.TypeMapping.Comparer));
+expiryDate.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var inputCostPerMillionTokens = runtimeEntityType.AddProperty(
+    "InputCostPerMillionTokens",
+    typeof(decimal),
+    propertyInfo: typeof(ModelCost).GetProperty("InputCostPerMillionTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ModelCost).GetField("<InputCostPerMillionTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: 0m);
+inputCostPerMillionTokens.SetGetter(
+    decimal (ModelCost instance) => ModelCostUnsafeAccessors.InputCostPerMillionTokens(instance),
+    bool (ModelCost instance) => ModelCostUnsafeAccessors.InputCostPerMillionTokens(instance) == 0M);
+inputCostPerMillionTokens.SetSetter(
+    ModelCost (ModelCost instance, decimal value) =>
+    {
+        ModelCostUnsafeAccessors.InputCostPerMillionTokens(instance) = value;
+        return instance;
+    });
+inputCostPerMillionTokens.SetMaterializationSetter(
+    ModelCost (ModelCost instance, decimal value) =>
+    {
+        ModelCostUnsafeAccessors.InputCostPerMillionTokens(instance) = value;
+        return instance;
+    });
+inputCostPerMillionTokens.SetAccessors(
+    decimal (IInternalEntry entry) => ModelCostUnsafeAccessors.InputCostPerMillionTokens(((ModelCost)(entry.Entity))),
+    decimal (IInternalEntry entry) => ModelCostUnsafeAccessors.InputCostPerMillionTokens(((ModelCost)(entry.Entity))),
+    decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(inputCostPerMillionTokens, 13),
+    decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(inputCostPerMillionTokens));
+inputCostPerMillionTokens.SetPropertyIndexes(
+    index: 13,
+    originalValueIndex: 13,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+inputCostPerMillionTokens.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+    comparer: DefaultValueComparer<decimal>.Default,
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "numeric(18,10)",
+        precision: 18,
+        scale: 10));
+inputCostPerMillionTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+inputCostPerMillionTokens.AddAnnotation("Relational:ColumnType", "decimal(18, 10)");
+
+var isActive = runtimeEntityType.AddProperty(
+    "IsActive",
+    typeof(bool),
+    propertyInfo: typeof(ModelCost).GetProperty("IsActive", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ModelCost).GetField("<IsActive>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    sentinel: false);
+isActive.SetGetter(
+    bool (ModelCost instance) => ModelCostUnsafeAccessors.IsActive(instance),
+    bool (ModelCost instance) => ModelCostUnsafeAccessors.IsActive(instance) == false);
+isActive.SetSetter(
+    ModelCost (ModelCost instance, bool value) =>
+    {
+        ModelCostUnsafeAccessors.IsActive(instance) = value;
+        return instance;
+    });
+isActive.SetMaterializationSetter(
+    ModelCost (ModelCost instance, bool value) =>
+    {
+        ModelCostUnsafeAccessors.IsActive(instance) = value;
+        return instance;
+    });
+isActive.SetAccessors(
+    bool (IInternalEntry entry) => ModelCostUnsafeAccessors.IsActive(((ModelCost)(entry.Entity))),
+    bool (IInternalEntry entry) => ModelCostUnsafeAccessors.IsActive(((ModelCost)(entry.Entity))),
+    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(isActive, 14),
+    bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(isActive));
+isActive.SetPropertyIndexes(
+    index: 14,
+    originalValueIndex: 14,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+isActive.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
+    );
+isActive.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var modelType = runtimeEntityType.AddProperty(
+    "ModelType",
+    typeof(string),
+    propertyInfo: typeof(ModelCost).GetProperty("ModelType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(ModelCost).GetField("<ModelType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    maxLength: 50);
+modelType.SetGetter(
+    string (ModelCost instance) => ModelCostUnsafeAccessors.ModelType(instance),
+    bool (ModelCost instance) => ModelCostUnsafeAccessors.ModelType(instance) == null);
+modelType.SetSetter(
+    ModelCost (ModelCost instance, string value) =>
+    {
+        ModelCostUnsafeAccessors.ModelType(instance) = value;
+        return instance;
+    });
+modelType.SetMaterializationSetter(
+    ModelCost (ModelCost instance, string value) =>
+    {
+        ModelCostUnsafeAccessors.ModelType(instance) = value;
+        return instance;
+    });
+modelType.SetAccessors(
+    string (IInternalEntry entry) => ModelCostUnsafeAccessors.ModelType(((ModelCost)(entry.Entity))),
+    string (IInternalEntry entry) => ModelCostUnsafeAccessors.ModelType(((ModelCost)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(modelType, 15),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(modelType));
+modelType.SetPropertyIndexes(
+    index: 15,
+    originalValueIndex: 15,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+modelType.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "character varying(50)",
+        size: 50));
+modelType.TypeMapping = ((NpgsqlStringTypeMapping)modelType.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
 modelType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var outputCostPerMillionTokens = runtimeEntityType.AddProperty(
@@ -896,18 +708,7 @@ outputCostPerMillionTokens.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 outputCostPerMillionTokens.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-    comparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
-    keyComparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
-    providerValueComparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
+    comparer: DefaultValueComparer<decimal>.Default,
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "numeric(18,10)",
         precision: 18,
@@ -948,18 +749,6 @@ pricingConfiguration.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 pricingConfiguration.TypeMapping = StringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         dbType: System.Data.DbType.String));
 pricingConfiguration.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
@@ -997,28 +786,14 @@ pricingModel.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 pricingModel.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<PricingModel>(
-        bool (PricingModel v1, PricingModel v2) => object.Equals(((object)v1), ((object)v2)),
-        int (PricingModel v) => ((object)v).GetHashCode(),
-        PricingModel (PricingModel v) => v),
-    keyComparer: new ValueComparer<PricingModel>(
-        bool (PricingModel v1, PricingModel v2) => object.Equals(((object)v1), ((object)v2)),
-        int (PricingModel v) => ((object)v).GetHashCode(),
-        PricingModel (PricingModel v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
+    comparer: ValueComparer<PricingModel>.Default,
+    providerValueComparer: DefaultValueComparer<int>.Default,
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"),
-    converter: new ValueConverter<PricingModel, int>(
-        int (PricingModel value) => ((int)value),
-        PricingModel (int value) => ((PricingModel)value)),
+    converter: EnumToNumberConverter<PricingModel, int>.Instance,
     jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PricingModel, int>(
         JsonInt32ReaderWriter.Instance,
-        new ValueConverter<PricingModel, int>(
-            int (PricingModel value) => ((int)value),
-            PricingModel (int value) => ((PricingModel)value))));
+        EnumToNumberConverter<PricingModel, int>.Instance));
 pricingModel.SetSentinelFromProviderValue(0);
 pricingModel.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
@@ -1055,18 +830,6 @@ priority.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 priority.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    keyComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"));
 priority.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
@@ -1104,24 +867,12 @@ reasoningCostPerMillionTokens.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 reasoningCostPerMillionTokens.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-    comparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
-    keyComparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
-    providerValueComparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
+    comparer: DefaultValueComparer<decimal>.Default,
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "numeric(18,10)",
         precision: 18,
         scale: 10));
 reasoningCostPerMillionTokens.SetComparer(new NullableValueComparer<decimal>(reasoningCostPerMillionTokens.TypeMapping.Comparer));
-reasoningCostPerMillionTokens.SetKeyComparer(new NullableValueComparer<decimal>(reasoningCostPerMillionTokens.TypeMapping.KeyComparer));
 reasoningCostPerMillionTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 reasoningCostPerMillionTokens.AddAnnotation("Relational:ColumnType", "decimal(18, 10)");
 
@@ -1158,18 +909,7 @@ supportsBatchProcessing.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 supportsBatchProcessing.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-    comparer: new ValueComparer<bool>(
-        bool (bool v1, bool v2) => v1 == v2,
-        int (bool v) => ((object)v).GetHashCode(),
-        bool (bool v) => v),
-    keyComparer: new ValueComparer<bool>(
-        bool (bool v1, bool v2) => v1 == v2,
-        int (bool v) => ((object)v).GetHashCode(),
-        bool (bool v) => v),
-    providerValueComparer: new ValueComparer<bool>(
-        bool (bool v1, bool v2) => v1 == v2,
-        int (bool v) => ((object)v).GetHashCode(),
-        bool (bool v) => v));
+    );
 supportsBatchProcessing.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var updatedAt = runtimeEntityType.AddProperty(
@@ -1205,18 +945,7 @@ updatedAt.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 updatedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-    comparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    keyComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    providerValueComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v));
+    comparer: DefaultValueComparer<DateTime>.Default);
 updatedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var key = runtimeEntityType.AddKey(
@@ -1298,5 +1027,4 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
 }
 
 static partial void Customize(RuntimeEntityType runtimeEntityType);
-}
 }

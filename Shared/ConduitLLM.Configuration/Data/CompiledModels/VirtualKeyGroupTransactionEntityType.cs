@@ -19,480 +19,376 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal.Mapping;
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-namespace ConduitLLM.Configuration.Data.CompiledModels
+namespace ConduitLLM.Configuration.Data.CompiledModels;
+
+[EntityFrameworkInternal]
+public partial class VirtualKeyGroupTransactionEntityType
 {
-    [EntityFrameworkInternal]
-    public partial class VirtualKeyGroupTransactionEntityType
+    [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",
+        Justification = "EF Core generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
+    public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
     {
-        [global::System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
-            "AOT",
-            "IL3050",
-            Justification = "EF Core 10 generates closed enum/array mapping setup through APIs annotated for arbitrary runtime types. Every concrete type is statically named and rooted by this compiled model. Owner: database/runtime maintainers; upstream: dotnet/efcore#29754; remove when the generator emits warning-free mappings.")]
-        public static RuntimeEntityType Create(RuntimeModel model, RuntimeEntityType baseEntityType = null)
-        {
-            var runtimeEntityType = model.AddEntityType(
-                "ConduitLLM.Configuration.Entities.VirtualKeyGroupTransaction",
-                typeof(VirtualKeyGroupTransaction),
-                baseEntityType,
-                propertyCount: 19,
-                navigationCount: 1,
-                foreignKeyCount: 1,
-                unnamedIndexCount: 8,
-                keyCount: 1);
+        var runtimeEntityType = model.AddEntityType(
+            "ConduitLLM.Configuration.Entities.VirtualKeyGroupTransaction",
+            typeof(VirtualKeyGroupTransaction),
+            baseEntityType,
+            propertyCount: 19,
+            navigationCount: 1,
+            foreignKeyCount: 1,
+            unnamedIndexCount: 8,
+            keyCount: 1);
 
-            var id = runtimeEntityType.AddProperty(
-                "Id",
-                typeof(long),
-                propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                valueGenerated: ValueGenerated.OnAdd,
-                afterSaveBehavior: PropertySaveBehavior.Throw,
-                sentinel: 0L);
-            id.SetGetter(
-                long (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Id(instance),
-                bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Id(instance) == 0L);
-            id.SetSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, long value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetMaterializationSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, long value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.Id(instance) = value;
-                    return instance;
-                });
-            id.SetAccessors(
-                long (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<long>(0) : (entry.FlaggedAsTemporary(0) && VirtualKeyGroupTransactionUnsafeAccessors.Id(((VirtualKeyGroupTransaction)(entry.Entity))) == 0L ? entry.ReadTemporaryValue<long>(0) : VirtualKeyGroupTransactionUnsafeAccessors.Id(((VirtualKeyGroupTransaction)(entry.Entity))))),
-                long (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.Id(((VirtualKeyGroupTransaction)(entry.Entity))),
-                long (IInternalEntry entry) => entry.ReadOriginalValue<long>(id, 0),
-                long (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<long>(id, 0));
-            id.SetPropertyIndexes(
-                index: 0,
-                originalValueIndex: 0,
-                shadowIndex: -1,
-                relationshipIndex: 0,
-                storeGenerationIndex: 0);
-            id.TypeMapping = LongTypeMapping.Default.Clone(
-                comparer: new ValueComparer<long>(
-                    bool (long v1, long v2) => v1 == v2,
-                    int (long v) => ((object)v).GetHashCode(),
-                    long (long v) => v),
-                keyComparer: new ValueComparer<long>(
-                    bool (long v1, long v2) => v1 == v2,
-                    int (long v) => ((object)v).GetHashCode(),
-                    long (long v) => v),
-                providerValueComparer: new ValueComparer<long>(
-                    bool (long v1, long v2) => v1 == v2,
-                    int (long v) => ((object)v).GetHashCode(),
-                    long (long v) => v));
-            id.SetCurrentValueComparer(new EntryCurrentValueComparer<long>(id));
-            id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-
-            var amount = runtimeEntityType.AddProperty(
-                "Amount",
-                typeof(decimal),
-                propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("Amount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<Amount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                sentinel: 0m);
-            amount.SetGetter(
-                decimal (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Amount(instance),
-                bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Amount(instance) == 0M);
-            amount.SetSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, decimal value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.Amount(instance) = value;
-                    return instance;
-                });
-            amount.SetMaterializationSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, decimal value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.Amount(instance) = value;
-                    return instance;
-                });
-            amount.SetAccessors(
-                decimal (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.Amount(((VirtualKeyGroupTransaction)(entry.Entity))),
-                decimal (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.Amount(((VirtualKeyGroupTransaction)(entry.Entity))),
-                decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(amount, 1),
-                decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(amount));
-            amount.SetPropertyIndexes(
-                index: 1,
-                originalValueIndex: 1,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            amount.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(20,8)",
-                    precision: 20,
-                    scale: 8));
-            amount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            amount.AddAnnotation("Relational:ColumnType", "decimal(20, 8)");
-
-            var balanceAfter = runtimeEntityType.AddProperty(
-                "BalanceAfter",
-                typeof(decimal),
-                propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("BalanceAfter", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<BalanceAfter>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                sentinel: 0m);
-            balanceAfter.SetGetter(
-                decimal (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(instance),
-                bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(instance) == 0M);
-            balanceAfter.SetSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, decimal value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(instance) = value;
-                    return instance;
-                });
-            balanceAfter.SetMaterializationSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, decimal value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(instance) = value;
-                    return instance;
-                });
-            balanceAfter.SetAccessors(
-                decimal (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(((VirtualKeyGroupTransaction)(entry.Entity))),
-                decimal (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(((VirtualKeyGroupTransaction)(entry.Entity))),
-                decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(balanceAfter, 2),
-                decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(balanceAfter));
-            balanceAfter.SetPropertyIndexes(
-                index: 2,
-                originalValueIndex: 2,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            balanceAfter.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-                comparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                keyComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                providerValueComparer: new ValueComparer<decimal>(
-                    bool (decimal v1, decimal v2) => v1 == v2,
-                    int (decimal v) => ((object)v).GetHashCode(),
-                    decimal (decimal v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "numeric(20,8)",
-                    precision: 20,
-                    scale: 8));
-            balanceAfter.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-            balanceAfter.AddAnnotation("Relational:ColumnType", "decimal(20, 8)");
-
-            var billingWindowStartUtc = runtimeEntityType.AddProperty(
-                "BillingWindowStartUtc",
-                typeof(DateTime?),
-                propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("BillingWindowStartUtc", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<BillingWindowStartUtc>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            billingWindowStartUtc.SetGetter(
-                DateTime? (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(instance),
-                bool (VirtualKeyGroupTransaction instance) => !(VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(instance).HasValue));
-            billingWindowStartUtc.SetSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime? value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(instance) = value;
-                    return instance;
-                });
-            billingWindowStartUtc.SetMaterializationSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime? value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(instance) = value;
-                    return instance;
-                });
-            billingWindowStartUtc.SetAccessors(
-                DateTime? (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(((VirtualKeyGroupTransaction)(entry.Entity))),
-                DateTime? (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(((VirtualKeyGroupTransaction)(entry.Entity))),
-                DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(billingWindowStartUtc, 3),
-                DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(billingWindowStartUtc));
-            billingWindowStartUtc.SetPropertyIndexes(
-                index: 3,
-                originalValueIndex: 3,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            billingWindowStartUtc.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-                comparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v),
-                keyComparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v),
-                providerValueComparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v));
-            billingWindowStartUtc.SetComparer(new NullableValueComparer<DateTime>(billingWindowStartUtc.TypeMapping.Comparer));
-            billingWindowStartUtc.SetKeyComparer(new NullableValueComparer<DateTime>(billingWindowStartUtc.TypeMapping.KeyComparer));
-            billingWindowStartUtc.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-            var createdAt = runtimeEntityType.AddProperty(
-                "CreatedAt",
-                typeof(DateTime),
-                propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("CreatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<CreatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-            createdAt.SetGetter(
-                DateTime (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(instance),
-                bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(instance) == default(DateTime));
-            createdAt.SetSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(instance) = value;
-                    return instance;
-                });
-            createdAt.SetMaterializationSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(instance) = value;
-                    return instance;
-                });
-            createdAt.SetAccessors(
-                DateTime (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(((VirtualKeyGroupTransaction)(entry.Entity))),
-                DateTime (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(((VirtualKeyGroupTransaction)(entry.Entity))),
-                DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(createdAt, 4),
-                DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(createdAt));
-            createdAt.SetPropertyIndexes(
-                index: 4,
-                originalValueIndex: 4,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            createdAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-                comparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v),
-                keyComparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v),
-                providerValueComparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v));
-            createdAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-            var deletedAt = runtimeEntityType.AddProperty(
-                "DeletedAt",
-                typeof(DateTime?),
-                propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("DeletedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<DeletedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true);
-            deletedAt.SetGetter(
-                DateTime? (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(instance),
-                bool (VirtualKeyGroupTransaction instance) => !(VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(instance).HasValue));
-            deletedAt.SetSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime? value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(instance) = value;
-                    return instance;
-                });
-            deletedAt.SetMaterializationSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime? value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(instance) = value;
-                    return instance;
-                });
-            deletedAt.SetAccessors(
-                DateTime? (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(((VirtualKeyGroupTransaction)(entry.Entity))),
-                DateTime? (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(((VirtualKeyGroupTransaction)(entry.Entity))),
-                DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(deletedAt, 5),
-                DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(deletedAt));
-            deletedAt.SetPropertyIndexes(
-                index: 5,
-                originalValueIndex: 5,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            deletedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-                comparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v),
-                keyComparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v),
-                providerValueComparer: new ValueComparer<DateTime>(
-                    bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-                    int (DateTime v) => ((object)v).GetHashCode(),
-                    DateTime (DateTime v) => v));
-            deletedAt.SetComparer(new NullableValueComparer<DateTime>(deletedAt.TypeMapping.Comparer));
-            deletedAt.SetKeyComparer(new NullableValueComparer<DateTime>(deletedAt.TypeMapping.KeyComparer));
-            deletedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-            var description = runtimeEntityType.AddProperty(
-                "Description",
-                typeof(string),
-                propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("Description", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<Description>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-                nullable: true,
-                maxLength: 500);
-            description.SetGetter(
-                string (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Description(instance),
-                bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Description(instance) == null);
-            description.SetSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, string value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.Description(instance) = value;
-                    return instance;
-                });
-            description.SetMaterializationSetter(
-                VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, string value) =>
-                {
-                    VirtualKeyGroupTransactionUnsafeAccessors.Description(instance) = value;
-                    return instance;
-                });
-            description.SetAccessors(
-                string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.Description(((VirtualKeyGroupTransaction)(entry.Entity))),
-                string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.Description(((VirtualKeyGroupTransaction)(entry.Entity))),
-                string (IInternalEntry entry) => entry.ReadOriginalValue<string>(description, 6),
-                string (IInternalEntry entry) => entry.GetCurrentValue<string>(description));
-            description.SetPropertyIndexes(
-                index: 6,
-                originalValueIndex: 6,
-                shadowIndex: -1,
-                relationshipIndex: -1,
-                storeGenerationIndex: -1);
-            description.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-                comparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                keyComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                providerValueComparer: new ValueComparer<string>(
-                    bool (string v1, string v2) => v1 == v2,
-                    int (string v) => ((object)v).GetHashCode(),
-                    string (string v) => v),
-                mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "character varying(500)",
-                    size: 500));
-            description.TypeMapping = ((NpgsqlStringTypeMapping)description.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-        description.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var idempotencyKey = runtimeEntityType.AddProperty(
-            "IdempotencyKey",
-            typeof(string),
-            propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("IdempotencyKey", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<IdempotencyKey>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true,
-            maxLength: 100);
-        idempotencyKey.SetGetter(
-            string (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(instance),
-            bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(instance) == null);
-        idempotencyKey.SetSetter(
-            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, string value) =>
+        var id = runtimeEntityType.AddProperty(
+            "Id",
+            typeof(long),
+            propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<Id>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            valueGenerated: ValueGenerated.OnAdd,
+            afterSaveBehavior: PropertySaveBehavior.Throw,
+            sentinel: 0L);
+        id.SetGetter(
+            long (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Id(instance),
+            bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Id(instance) == 0L);
+        id.SetSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, long value) =>
             {
-                VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(instance) = value;
+                VirtualKeyGroupTransactionUnsafeAccessors.Id(instance) = value;
                 return instance;
             });
-        idempotencyKey.SetMaterializationSetter(
-            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, string value) =>
+        id.SetMaterializationSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, long value) =>
             {
-                VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(instance) = value;
+                VirtualKeyGroupTransactionUnsafeAccessors.Id(instance) = value;
                 return instance;
             });
-        idempotencyKey.SetAccessors(
-            string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(((VirtualKeyGroupTransaction)(entry.Entity))),
-            string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(((VirtualKeyGroupTransaction)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(idempotencyKey, 7),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(idempotencyKey));
-        idempotencyKey.SetPropertyIndexes(
-            index: 7,
-            originalValueIndex: 7,
+        id.SetAccessors(
+            long (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(0) ? entry.ReadStoreGeneratedValue<long>(0) : (entry.FlaggedAsTemporary(0) && VirtualKeyGroupTransactionUnsafeAccessors.Id(((VirtualKeyGroupTransaction)(entry.Entity))) == 0L ? entry.ReadTemporaryValue<long>(0) : VirtualKeyGroupTransactionUnsafeAccessors.Id(((VirtualKeyGroupTransaction)(entry.Entity))))),
+            long (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.Id(((VirtualKeyGroupTransaction)(entry.Entity))),
+            long (IInternalEntry entry) => entry.ReadOriginalValue<long>(id, 0),
+            long (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<long>(id, 0));
+        id.SetPropertyIndexes(
+            index: 0,
+            originalValueIndex: 0,
+            shadowIndex: -1,
+            relationshipIndex: 0,
+            storeGenerationIndex: 0);
+        id.TypeMapping = LongTypeMapping.Default.Clone(
+            );
+        id.SetCurrentValueComparer(new EntryCurrentValueComparer<long>(id));
+        id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+
+        var amount = runtimeEntityType.AddProperty(
+            "Amount",
+            typeof(decimal),
+            propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("Amount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<Amount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            sentinel: 0m);
+        amount.SetGetter(
+            decimal (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Amount(instance),
+            bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Amount(instance) == 0M);
+        amount.SetSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, decimal value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.Amount(instance) = value;
+                return instance;
+            });
+        amount.SetMaterializationSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, decimal value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.Amount(instance) = value;
+                return instance;
+            });
+        amount.SetAccessors(
+            decimal (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.Amount(((VirtualKeyGroupTransaction)(entry.Entity))),
+            decimal (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.Amount(((VirtualKeyGroupTransaction)(entry.Entity))),
+            decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(amount, 1),
+            decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(amount));
+        amount.SetPropertyIndexes(
+            index: 1,
+            originalValueIndex: 1,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        idempotencyKey.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-            comparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            keyComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
-            providerValueComparer: new ValueComparer<string>(
-                bool (string v1, string v2) => v1 == v2,
-                int (string v) => ((object)v).GetHashCode(),
-                string (string v) => v),
+        amount.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "character varying(100)",
-                size: 100));
-        idempotencyKey.TypeMapping = ((NpgsqlStringTypeMapping)idempotencyKey.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-    idempotencyKey.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(idempotencyKey));
-    idempotencyKey.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                storeTypeName: "numeric(20,8)",
+                precision: 20,
+                scale: 8));
+        amount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        amount.AddAnnotation("Relational:ColumnType", "decimal(20, 8)");
 
-    var initiatedBy = runtimeEntityType.AddProperty(
-        "InitiatedBy",
+        var balanceAfter = runtimeEntityType.AddProperty(
+            "BalanceAfter",
+            typeof(decimal),
+            propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("BalanceAfter", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<BalanceAfter>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            sentinel: 0m);
+        balanceAfter.SetGetter(
+            decimal (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(instance),
+            bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(instance) == 0M);
+        balanceAfter.SetSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, decimal value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(instance) = value;
+                return instance;
+            });
+        balanceAfter.SetMaterializationSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, decimal value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(instance) = value;
+                return instance;
+            });
+        balanceAfter.SetAccessors(
+            decimal (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(((VirtualKeyGroupTransaction)(entry.Entity))),
+            decimal (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.BalanceAfter(((VirtualKeyGroupTransaction)(entry.Entity))),
+            decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(balanceAfter, 2),
+            decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(balanceAfter));
+        balanceAfter.SetPropertyIndexes(
+            index: 2,
+            originalValueIndex: 2,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        balanceAfter.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<decimal>.Default,
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "numeric(20,8)",
+                precision: 20,
+                scale: 8));
+        balanceAfter.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+        balanceAfter.AddAnnotation("Relational:ColumnType", "decimal(20, 8)");
+
+        var billingWindowStartUtc = runtimeEntityType.AddProperty(
+            "BillingWindowStartUtc",
+            typeof(DateTime?),
+            propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("BillingWindowStartUtc", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<BillingWindowStartUtc>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        billingWindowStartUtc.SetGetter(
+            DateTime? (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(instance),
+            bool (VirtualKeyGroupTransaction instance) => !(VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(instance).HasValue));
+        billingWindowStartUtc.SetSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime? value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(instance) = value;
+                return instance;
+            });
+        billingWindowStartUtc.SetMaterializationSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime? value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(instance) = value;
+                return instance;
+            });
+        billingWindowStartUtc.SetAccessors(
+            DateTime? (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(((VirtualKeyGroupTransaction)(entry.Entity))),
+            DateTime? (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.BillingWindowStartUtc(((VirtualKeyGroupTransaction)(entry.Entity))),
+            DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(billingWindowStartUtc, 3),
+            DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(billingWindowStartUtc));
+        billingWindowStartUtc.SetPropertyIndexes(
+            index: 3,
+            originalValueIndex: 3,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        billingWindowStartUtc.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<DateTime>.Default);
+        billingWindowStartUtc.SetComparer(new NullableValueComparer<DateTime>(billingWindowStartUtc.TypeMapping.Comparer));
+        billingWindowStartUtc.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+        var createdAt = runtimeEntityType.AddProperty(
+            "CreatedAt",
+            typeof(DateTime),
+            propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("CreatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<CreatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
+        createdAt.SetGetter(
+            DateTime (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(instance),
+            bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(instance) == default(DateTime));
+        createdAt.SetSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(instance) = value;
+                return instance;
+            });
+        createdAt.SetMaterializationSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(instance) = value;
+                return instance;
+            });
+        createdAt.SetAccessors(
+            DateTime (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(((VirtualKeyGroupTransaction)(entry.Entity))),
+            DateTime (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.CreatedAt(((VirtualKeyGroupTransaction)(entry.Entity))),
+            DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(createdAt, 4),
+            DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(createdAt));
+        createdAt.SetPropertyIndexes(
+            index: 4,
+            originalValueIndex: 4,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        createdAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<DateTime>.Default);
+        createdAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+        var deletedAt = runtimeEntityType.AddProperty(
+            "DeletedAt",
+            typeof(DateTime?),
+            propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("DeletedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<DeletedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        deletedAt.SetGetter(
+            DateTime? (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(instance),
+            bool (VirtualKeyGroupTransaction instance) => !(VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(instance).HasValue));
+        deletedAt.SetSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime? value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(instance) = value;
+                return instance;
+            });
+        deletedAt.SetMaterializationSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, DateTime? value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(instance) = value;
+                return instance;
+            });
+        deletedAt.SetAccessors(
+            DateTime? (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(((VirtualKeyGroupTransaction)(entry.Entity))),
+            DateTime? (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.DeletedAt(((VirtualKeyGroupTransaction)(entry.Entity))),
+            DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(deletedAt, 5),
+            DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(deletedAt));
+        deletedAt.SetPropertyIndexes(
+            index: 5,
+            originalValueIndex: 5,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        deletedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+            comparer: DefaultValueComparer<DateTime>.Default);
+        deletedAt.SetComparer(new NullableValueComparer<DateTime>(deletedAt.TypeMapping.Comparer));
+        deletedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+        var description = runtimeEntityType.AddProperty(
+            "Description",
+            typeof(string),
+            propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("Description", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<Description>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true,
+            maxLength: 500);
+        description.SetGetter(
+            string (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Description(instance),
+            bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.Description(instance) == null);
+        description.SetSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, string value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.Description(instance) = value;
+                return instance;
+            });
+        description.SetMaterializationSetter(
+            VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, string value) =>
+            {
+                VirtualKeyGroupTransactionUnsafeAccessors.Description(instance) = value;
+                return instance;
+            });
+        description.SetAccessors(
+            string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.Description(((VirtualKeyGroupTransaction)(entry.Entity))),
+            string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.Description(((VirtualKeyGroupTransaction)(entry.Entity))),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(description, 6),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(description));
+        description.SetPropertyIndexes(
+            index: 6,
+            originalValueIndex: 6,
+            shadowIndex: -1,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        description.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "character varying(500)",
+                size: 500));
+        description.TypeMapping = ((NpgsqlStringTypeMapping)description.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+    description.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var idempotencyKey = runtimeEntityType.AddProperty(
+        "IdempotencyKey",
         typeof(string),
-        propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("InitiatedBy", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<InitiatedBy>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-        maxLength: 50);
-    initiatedBy.SetGetter(
-        string (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(instance),
-        bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(instance) == null);
-    initiatedBy.SetSetter(
+        propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("IdempotencyKey", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<IdempotencyKey>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true,
+        maxLength: 100);
+    idempotencyKey.SetGetter(
+        string (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(instance),
+        bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(instance) == null);
+    idempotencyKey.SetSetter(
         VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, string value) =>
         {
-            VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(instance) = value;
+            VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(instance) = value;
             return instance;
         });
-    initiatedBy.SetMaterializationSetter(
+    idempotencyKey.SetMaterializationSetter(
         VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, string value) =>
         {
-            VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(instance) = value;
+            VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(instance) = value;
             return instance;
         });
-    initiatedBy.SetAccessors(
-        string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(((VirtualKeyGroupTransaction)(entry.Entity))),
-        string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(((VirtualKeyGroupTransaction)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(initiatedBy, 8),
-        string (IInternalEntry entry) => entry.GetCurrentValue<string>(initiatedBy));
-    initiatedBy.SetPropertyIndexes(
-        index: 8,
-        originalValueIndex: 8,
+    idempotencyKey.SetAccessors(
+        string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(((VirtualKeyGroupTransaction)(entry.Entity))),
+        string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.IdempotencyKey(((VirtualKeyGroupTransaction)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(idempotencyKey, 7),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(idempotencyKey));
+    idempotencyKey.SetPropertyIndexes(
+        index: 7,
+        originalValueIndex: 7,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
-    initiatedBy.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-        comparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        keyComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
-        providerValueComparer: new ValueComparer<string>(
-            bool (string v1, string v2) => v1 == v2,
-            int (string v) => ((object)v).GetHashCode(),
-            string (string v) => v),
+    idempotencyKey.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
-            storeTypeName: "character varying(50)",
-            size: 50));
-    initiatedBy.TypeMapping = ((NpgsqlStringTypeMapping)initiatedBy.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+            storeTypeName: "character varying(100)",
+            size: 100));
+    idempotencyKey.TypeMapping = ((NpgsqlStringTypeMapping)idempotencyKey.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+idempotencyKey.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(idempotencyKey));
+idempotencyKey.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+var initiatedBy = runtimeEntityType.AddProperty(
+    "InitiatedBy",
+    typeof(string),
+    propertyInfo: typeof(VirtualKeyGroupTransaction).GetProperty("InitiatedBy", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(VirtualKeyGroupTransaction).GetField("<InitiatedBy>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    maxLength: 50);
+initiatedBy.SetGetter(
+    string (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(instance),
+    bool (VirtualKeyGroupTransaction instance) => VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(instance) == null);
+initiatedBy.SetSetter(
+    VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, string value) =>
+    {
+        VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(instance) = value;
+        return instance;
+    });
+initiatedBy.SetMaterializationSetter(
+    VirtualKeyGroupTransaction (VirtualKeyGroupTransaction instance, string value) =>
+    {
+        VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(instance) = value;
+        return instance;
+    });
+initiatedBy.SetAccessors(
+    string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(((VirtualKeyGroupTransaction)(entry.Entity))),
+    string (IInternalEntry entry) => VirtualKeyGroupTransactionUnsafeAccessors.InitiatedBy(((VirtualKeyGroupTransaction)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(initiatedBy, 8),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(initiatedBy));
+initiatedBy.SetPropertyIndexes(
+    index: 8,
+    originalValueIndex: 8,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+initiatedBy.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        storeTypeName: "character varying(50)",
+        size: 50));
+initiatedBy.TypeMapping = ((NpgsqlStringTypeMapping)initiatedBy.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
 initiatedBy.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var initiatedByUserId = runtimeEntityType.AddProperty(
@@ -529,18 +425,6 @@ initiatedByUserId.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 initiatedByUserId.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(100)",
         size: 100));
@@ -580,18 +464,7 @@ isDeleted.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 isDeleted.TypeMapping = NpgsqlBoolTypeMapping.Default.Clone(
-    comparer: new ValueComparer<bool>(
-        bool (bool v1, bool v2) => v1 == v2,
-        int (bool v) => ((object)v).GetHashCode(),
-        bool (bool v) => v),
-    keyComparer: new ValueComparer<bool>(
-        bool (bool v1, bool v2) => v1 == v2,
-        int (bool v) => ((object)v).GetHashCode(),
-        bool (bool v) => v),
-    providerValueComparer: new ValueComparer<bool>(
-        bool (bool v1, bool v2) => v1 == v2,
-        int (bool v) => ((object)v).GetHashCode(),
-        bool (bool v) => v));
+    );
 isDeleted.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var originalAmount = runtimeEntityType.AddProperty(
@@ -627,24 +500,12 @@ originalAmount.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 originalAmount.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-    comparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
-    keyComparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
-    providerValueComparer: new ValueComparer<decimal>(
-        bool (decimal v1, decimal v2) => v1 == v2,
-        int (decimal v) => ((object)v).GetHashCode(),
-        decimal (decimal v) => v),
+    comparer: DefaultValueComparer<decimal>.Default,
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "numeric(20,8)",
         precision: 20,
         scale: 8));
 originalAmount.SetComparer(new NullableValueComparer<decimal>(originalAmount.TypeMapping.Comparer));
-originalAmount.SetKeyComparer(new NullableValueComparer<decimal>(originalAmount.TypeMapping.KeyComparer));
 originalAmount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 originalAmount.AddAnnotation("Relational:ColumnType", "decimal(20, 8)");
 
@@ -682,18 +543,6 @@ originalAmountEvidence.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 originalAmountEvidence.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(500)",
         size: 500));
@@ -733,20 +582,8 @@ originalAmountVerifiedAtUtc.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 originalAmountVerifiedAtUtc.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-    comparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    keyComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v),
-    providerValueComparer: new ValueComparer<DateTime>(
-        bool (DateTime v1, DateTime v2) => v1.Equals(v2),
-        int (DateTime v) => ((object)v).GetHashCode(),
-        DateTime (DateTime v) => v));
+    comparer: DefaultValueComparer<DateTime>.Default);
 originalAmountVerifiedAtUtc.SetComparer(new NullableValueComparer<DateTime>(originalAmountVerifiedAtUtc.TypeMapping.Comparer));
-originalAmountVerifiedAtUtc.SetKeyComparer(new NullableValueComparer<DateTime>(originalAmountVerifiedAtUtc.TypeMapping.KeyComparer));
 originalAmountVerifiedAtUtc.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
 var originalAmountVerifiedBy = runtimeEntityType.AddProperty(
@@ -783,18 +620,6 @@ originalAmountVerifiedBy.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 originalAmountVerifiedBy.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(100)",
         size: 100));
@@ -835,18 +660,6 @@ referenceId.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 referenceId.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
-    comparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    keyComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
-    providerValueComparer: new ValueComparer<string>(
-        bool (string v1, string v2) => v1 == v2,
-        int (string v) => ((object)v).GetHashCode(),
-        string (string v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "character varying(100)",
         size: 100));
@@ -886,28 +699,14 @@ referenceType.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 referenceType.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<ReferenceType>(
-        bool (ReferenceType v1, ReferenceType v2) => object.Equals(((object)v1), ((object)v2)),
-        int (ReferenceType v) => ((object)v).GetHashCode(),
-        ReferenceType (ReferenceType v) => v),
-    keyComparer: new ValueComparer<ReferenceType>(
-        bool (ReferenceType v1, ReferenceType v2) => object.Equals(((object)v1), ((object)v2)),
-        int (ReferenceType v) => ((object)v).GetHashCode(),
-        ReferenceType (ReferenceType v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
+    comparer: ValueComparer<ReferenceType>.Default,
+    providerValueComparer: DefaultValueComparer<int>.Default,
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"),
-    converter: new ValueConverter<ReferenceType, int>(
-        int (ReferenceType value) => ((int)value),
-        ReferenceType (int value) => ((ReferenceType)value)),
+    converter: EnumToNumberConverter<ReferenceType, int>.Instance,
     jsonValueReaderWriter: new JsonConvertedValueReaderWriter<ReferenceType, int>(
         JsonInt32ReaderWriter.Instance,
-        new ValueConverter<ReferenceType, int>(
-            int (ReferenceType value) => ((int)value),
-            ReferenceType (int value) => ((ReferenceType)value))));
+        EnumToNumberConverter<ReferenceType, int>.Instance));
 referenceType.SetSentinelFromProviderValue(0);
 referenceType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
@@ -944,28 +743,14 @@ transactionType.SetPropertyIndexes(
     relationshipIndex: -1,
     storeGenerationIndex: -1);
 transactionType.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<TransactionType>(
-        bool (TransactionType v1, TransactionType v2) => object.Equals(((object)v1), ((object)v2)),
-        int (TransactionType v) => ((object)v).GetHashCode(),
-        TransactionType (TransactionType v) => v),
-    keyComparer: new ValueComparer<TransactionType>(
-        bool (TransactionType v1, TransactionType v2) => object.Equals(((object)v1), ((object)v2)),
-        int (TransactionType v) => ((object)v).GetHashCode(),
-        TransactionType (TransactionType v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
+    comparer: ValueComparer<TransactionType>.Default,
+    providerValueComparer: DefaultValueComparer<int>.Default,
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"),
-    converter: new ValueConverter<TransactionType, int>(
-        int (TransactionType value) => ((int)value),
-        TransactionType (int value) => ((TransactionType)value)),
+    converter: EnumToNumberConverter<TransactionType, int>.Instance,
     jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TransactionType, int>(
         JsonInt32ReaderWriter.Instance,
-        new ValueConverter<TransactionType, int>(
-            int (TransactionType value) => ((int)value),
-            TransactionType (int value) => ((TransactionType)value))));
+        EnumToNumberConverter<TransactionType, int>.Instance));
 transactionType.SetSentinelFromProviderValue(0);
 transactionType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
@@ -1002,18 +787,6 @@ virtualKeyGroupId.SetPropertyIndexes(
     relationshipIndex: 1,
     storeGenerationIndex: 1);
 virtualKeyGroupId.TypeMapping = IntTypeMapping.Default.Clone(
-    comparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    keyComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
-    providerValueComparer: new ValueComparer<int>(
-        bool (int v1, int v2) => v1 == v2,
-        int (int v) => v,
-        int (int v) => v),
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"));
 virtualKeyGroupId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(virtualKeyGroupId));
@@ -1200,5 +973,4 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
 }
 
 static partial void Customize(RuntimeEntityType runtimeEntityType);
-}
 }
