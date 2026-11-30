@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Core.Interfaces;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -19,6 +20,7 @@ public sealed class SmokeGatewayFixture : IAsyncLifetime
     internal GatewayInvocationCounters Counters { get; } = new();
     internal HttpClient Client { get; private set; } = null!;
     internal IRequestLogService RequestLogs => _factory!.Services.GetRequiredService<IRequestLogService>();
+    internal ICostCalculationService Costs => _factory!.Services.GetRequiredService<ICostCalculationService>();
     // Tests in this collection run serially. Each transcription test supplies its upstream response.
     internal RequestDelegate Transcribe { get; set; } = _ => throw new InvalidOperationException("Unexpected transcription request.");
 

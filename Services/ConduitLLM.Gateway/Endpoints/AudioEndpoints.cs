@@ -160,6 +160,7 @@ namespace ConduitLLM.Gateway.Endpoints
             HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
             var writer = Response.CreateEnhancedSSEWriter(_jsonOptions, enhancedEvents: false);
             var outcome = StreamTransportOutcome.ProviderFailed;
+            var reportedUsage = new ConduitLLM.Core.Models.Usage();
             long received = 0;
             DateTimeOffset? firstEventAt = null;
             try
@@ -170,12 +171,13 @@ namespace ConduitLLM.Gateway.Endpoints
                     firstEventAt ??= DateTimeOffset.UtcNow;
                     if (item.Usage is { } usage)
                     {
-                        // Keep final usage even if the caller disconnects while receiving the event.
-                        accounting.RecordProviderUsage(usage, model, UsageEvidenceSource.Provider);
+                        // Record partial provider reports before flushing in case the caller disconnects.
+                        reportedUsage = reportedUsage.WithStreamingUpdate(usage);
+                        accounting.RecordProviderUsage(reportedUsage, model, UsageEvidenceSource.Provider);
                         HttpContext.SetUsageContext(new AudioUsageContext
                         {
                             Model = model,
-                            AudioDurationSeconds = usage.AudioDurationSeconds
+                            AudioDurationSeconds = reportedUsage.AudioDurationSeconds
                         });
                     }
                     if (item.ErrorData is { } errorData)

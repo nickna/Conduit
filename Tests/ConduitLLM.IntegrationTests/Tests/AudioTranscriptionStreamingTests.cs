@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using ConduitLLM.Configuration.DTOs;
+using ConduitLLM.Core.Models;
 using Microsoft.AspNetCore.Http;
 using Moq;
 
@@ -17,14 +18,7 @@ public sealed class AudioTranscriptionStreamingTests(SmokeGatewayFixture gateway
     public async Task Delivers_delta_before_provider_can_send_done()
     {
         var deltaRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var logged = new TaskCompletionSource<LogRequestDto>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Mock.Get(gateway.RequestLogs)
-            .Setup(service => service.LogRequestAsync(It.Is<LogRequestDto>(row => row.ModelName == "transcription-model")))
-            .Returns((LogRequestDto row) =>
-            {
-                logged.TrySetResult(row);
-                return Task.CompletedTask;
-            });
+        var logged = CaptureTranscriptionLog();
         gateway.Transcribe = async context =>
         {
             await SmokeGatewayFixture.WriteDeltaAsync(context);
@@ -51,7 +45,7 @@ public sealed class AudioTranscriptionStreamingTests(SmokeGatewayFixture gateway
             Assert.Equal(3, done.GetProperty("usage").GetProperty("total_tokens").GetInt32());
             Assert.Null(await reader.ReadLineAsync(deadline.Token));
 
-            var billingRow = await logged.Task.WaitAsync(deadline.Token);
+            var billingRow = await logged.WaitAsync(deadline.Token);
             Assert.Equal(2, billingRow.InputTokens);
             Assert.Equal(1, billingRow.OutputTokens);
             Assert.Equal("transcription", billingRow.RequestType);
@@ -62,6 +56,49 @@ public sealed class AudioTranscriptionStreamingTests(SmokeGatewayFixture gateway
             // Release the upstream even if an assertion fails before acknowledging the delta.
             deltaRead.TrySetResult();
         }
+    }
+
+    [Theory]
+    [InlineData("""{"type":"transcript.text.done","text":"hello"}""", 12.5, 7, 3)]
+    [InlineData("""{"type":"transcript.text.done","text":"hello","usage":{"seconds":5.5,"input_tokens":2}}""", 5.5, 2, 3)]
+    [InlineData("""{"type":"transcript.text.done","text":"hello","usage":{"seconds":0,"output_tokens":0}}""", 0.0, 7, 0)]
+    public async Task Bills_transcription_using_latest_supplied_usage_fields(
+        string doneEvent, double expectedSeconds, int expectedInput, int expectedOutput)
+    {
+        var logged = CaptureTranscriptionLog();
+        var priced = new TaskCompletionSource<Usage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Mock.Get(gateway.Costs)
+            .Setup(service => service.CalculateCostAsync("transcription-model", It.IsAny<Usage>(), It.IsAny<CancellationToken>()))
+            .Returns((string _, Usage usage, CancellationToken _) =>
+            {
+                priced.TrySetResult(usage);
+                return Task.FromResult(0m);
+            });
+        gateway.Transcribe = async context =>
+        {
+            context.Response.ContentType = "text/event-stream";
+            context.Response.Headers["X-Generation-Id"] = "gen-sparse-transcription";
+            const string delta = """{"type":"transcript.text.delta","delta":"hello","usage":{"seconds":12.5,"input_tokens":7,"output_tokens":3,"cost":0.025,"metadata":{"source":"audio"}}}""";
+            await context.Response.WriteAsync($"data: {delta}\n\ndata: {doneEvent}\n\n", context.RequestAborted);
+        };
+
+        using var deadline = new CancellationTokenSource(Timeout);
+        using var request = CreateStreamingRequest();
+        using var response = await gateway.Client.SendAsync(request, deadline.Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(deadline.Token));
+        Assert.Equal("transcript.text.delta", (await ReadEventAsync(reader, deadline.Token)).GetProperty("type").GetString());
+        Assert.Equal("transcript.text.done", (await ReadEventAsync(reader, deadline.Token)).GetProperty("type").GetString());
+
+        var usage = await priced.Task.WaitAsync(deadline.Token);
+        Assert.Equal(expectedSeconds, usage.AudioDurationSeconds);
+        Assert.Equal(expectedInput, usage.PromptTokens);
+        Assert.Equal(expectedOutput, usage.CompletionTokens);
+        Assert.Equal(0.025m, usage.ProviderReportedCostUsd);
+        Assert.Equal("audio", usage.Metadata!["source"].ToString());
+        Assert.Equal("gen-sparse-transcription", usage.Metadata["generation_id"]);
+        var billingRow = await logged.WaitAsync(deadline.Token);
+        Assert.Equal(expectedSeconds, billingRow.Metadata!["audioDurationSeconds"].GetDouble());
     }
 
     [Theory]
@@ -156,6 +193,19 @@ public sealed class AudioTranscriptionStreamingTests(SmokeGatewayFixture gateway
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
         Assert.Equal("buffered transcript", body.RootElement.GetProperty("text").GetString());
+    }
+
+    private Task<LogRequestDto> CaptureTranscriptionLog()
+    {
+        var logged = new TaskCompletionSource<LogRequestDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Mock.Get(gateway.RequestLogs)
+            .Setup(service => service.LogRequestAsync(It.Is<LogRequestDto>(row => row.ModelName == "transcription-model")))
+            .Returns((LogRequestDto row) =>
+            {
+                logged.TrySetResult(row);
+                return Task.CompletedTask;
+            });
+        return logged.Task;
     }
 
     private static HttpRequestMessage CreateStreamingRequest(string model = "transcription-model")
