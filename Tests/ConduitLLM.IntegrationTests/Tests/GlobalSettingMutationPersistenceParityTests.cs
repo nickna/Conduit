@@ -252,7 +252,7 @@ public sealed partial class GlobalSettingMutationPersistenceParityTests(
             var rawConnection = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
             {
                 SearchPath = schema, ApplicationName = schema, Pooling = true,
-                MaxPoolSize = 1, MinPoolSize = 0, Multiplexing = false, Timeout = 5, CommandTimeout = 15
+                MaxPoolSize = 1, MinPoolSize = 0, Timeout = 5, CommandTimeout = 15
             }.ConnectionString;
             source = new NpgsqlDataSourceBuilder(rawConnection).UseLoggerFactory(counter)
                 .EnableParameterLogging(false).Build();

@@ -605,7 +605,7 @@ public sealed class GlobalSettingRepositoryParityTests
         var connection = new NpgsqlConnectionStringBuilder(WithSearchPath(schema))
         {
             ApplicationName = $"gs_{(typed ? "t" : "e")}_{Guid.NewGuid():N}",
-            MaxPoolSize = capacity, MinPoolSize = 0, Multiplexing = false,
+            MaxPoolSize = capacity, MinPoolSize = 0,
             Timeout = 5, CommandTimeout = 15
         };
         Assert.InRange(connection.ApplicationName.Length, 1, 63);

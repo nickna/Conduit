@@ -507,7 +507,7 @@ public sealed class ProviderKeyCredentialValidatorPersistenceParityTests(Postgre
         var builder = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
         {
             SearchPath = schema, ApplicationName = $"pc_e_{Guid.NewGuid():N}",
-            MaxPoolSize = capacity, MinPoolSize = 0, Multiplexing = false,
+            MaxPoolSize = capacity, MinPoolSize = 0,
             Timeout = 5, CommandTimeout = 15
         };
         Assert.InRange(builder.ApplicationName.Length, 1, 63);

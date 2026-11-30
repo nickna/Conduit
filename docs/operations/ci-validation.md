@@ -96,8 +96,7 @@ older regressions. The current native SDK image is pinned to
 then both native Docker SDK pins to that version or a newer patch/feature band of
 the same major/minor. Keep stable `latestFeature` roll-forward. Setup-dotnet selects
 the stable 11.0 SDK family; global.json enforces the minimum on runners and in images.
-Migration/EF tooling lanes also install .NET 10 for the retained `dotnet-ef` 10
-runtime requirement. The compiler remains SDK 11; see
+The migration validation lane runs the pinned `dotnet-ef` 11 tool. See
 [EF migration tools](../../scripts/migrations/README.md).
 Native linking and both image builds run on master pushes, weekly/manual runs, and
 PRs changing backend/shared code, native Dockerfiles, SDK/build policy, native

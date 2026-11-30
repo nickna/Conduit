@@ -27,7 +27,7 @@ internal static class AsyncTaskGuardPersistenceProbe
         var settings = new NpgsqlConnectionStringBuilder(connectionString)
         {
             SearchPath = schema, ApplicationName = "native_task_guard_" + Guid.NewGuid().ToString("N"),
-            Pooling = true, MinPoolSize = 0, MaxPoolSize = 2, Multiplexing = false,
+            Pooling = true, MinPoolSize = 0, MaxPoolSize = 2,
             LogParameters = false, Timeout = 20, CommandTimeout = 20, CancellationTimeout = 1000
         };
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
