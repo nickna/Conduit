@@ -117,7 +117,6 @@ single origin.
 
 - Docker Desktop (or a compatible engine) for the containerized stack
 - The .NET 11 SDK selected by [`global.json`](global.json) if you want to build or run the services directly
-- A .NET 10 runtime alongside .NET 11 when using the retained `dotnet-ef` 10 tool; see [EF migration tools](scripts/migrations/README.md)
 
 ### Run with Docker Compose
 

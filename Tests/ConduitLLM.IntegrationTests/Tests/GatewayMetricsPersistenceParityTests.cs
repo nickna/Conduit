@@ -391,7 +391,7 @@ public sealed partial class GatewayMetricsPersistenceParityTests
         new NpgsqlConnectionStringBuilder(WithSearchPath(schema))
         {
             ApplicationName = application, MaxPoolSize = 1, MinPoolSize = 0,
-            Multiplexing = false, LogParameters = false
+            LogParameters = false
         }.ConnectionString;
 
     private static Task InvokeMetricsReadAsync(IGatewayMetricsStore store, MetricsRead operation,
