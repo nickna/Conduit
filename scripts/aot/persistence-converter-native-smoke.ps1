@@ -91,14 +91,14 @@ $runStarted = [DateTimeOffset]::UtcNow
 & $executable 1> (Join-Path $reports 'probe.stdout.log') 2> (Join-Path $reports 'probe.stderr.log')
 $runExit = $LASTEXITCODE
 $stdout = [IO.File]::ReadAllText((Join-Path $reports 'probe.stdout.log'))
-$nativeFlags = $stdout -cmatch '(?m)^PASS: 31 persisted converter properties; model=compiled; dynamicCodeSupported=false; dynamicCodeCompiled=false;'
-$markers = [regex]::Matches($stdout, '(?m)^PASS: 31 persisted converter properties; model=compiled; dynamicCodeSupported=false; dynamicCodeCompiled=false; PostgreSQLChecks=126; dictionaryComparers=2; ownedSchemaRemoved=true; EFQueryExecution=false\.\r?$')
+$nativeFlags = $stdout -cmatch '(?m)^PASS: 36 persisted converter properties; model=compiled; dynamicCodeSupported=false; dynamicCodeCompiled=false;'
+$markers = [regex]::Matches($stdout, '(?m)^PASS: 36 persisted converter properties; model=compiled; dynamicCodeSupported=false; dynamicCodeCompiled=false; PostgreSQLChecks=146; dictionaryComparers=2; ownedSchemaRemoved=true; EFQueryExecution=false\.\r?$')
 $pass = $runExit -eq 0 -and $nativeFlags -and $markers.Count -eq 1
 $execution = [ordered]@{
     schemaVersion=1;kind='native-persisted-converter-proof';result=$(if($pass){'PASS'}else{'FAIL'})
-    source=$source;buildId=$buildId;rid='linux-x64';converterProperties=31
+    source=$source;buildId=$buildId;rid='linux-x64';converterProperties=36
     actualNativeRuntimeFlags=$nativeFlags;processExitCode=$runExit;processJoined=$true
-    postgreSQLChecks=$(if($markers.Count -eq 1){126}else{$null})
+    postgreSQLChecks=$(if($markers.Count -eq 1){146}else{$null})
     dictionaryComparers=$(if($markers.Count -eq 1){2}else{$null});ownedSchemaRemoved=$pass
     startedAtUtc=$runStarted.ToString('O');completedAtUtc=[DateTimeOffset]::UtcNow.ToString('O')
     publishDurationMilliseconds=$timer.ElapsedMilliseconds;publishManifestSha256=$manifest.sha256

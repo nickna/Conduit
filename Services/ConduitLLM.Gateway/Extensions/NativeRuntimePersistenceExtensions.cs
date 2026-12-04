@@ -35,6 +35,7 @@ public static class NativeRuntimePersistenceExtensions
         services.Replace(ServiceDescriptor.Singleton<IFunctionExecutionRuntimeReader, NpgsqlFunctionExecutionRuntimeReader>());
         services.Replace(ServiceDescriptor.Singleton<IFunctionPricingRuntimeStore, NpgsqlFunctionPricingRuntimeStore>());
         services.Replace(ServiceDescriptor.Singleton<IAsyncTaskRuntimeStore, NpgsqlAsyncTaskRuntimeStore>());
+        services.Replace(ServiceDescriptor.Singleton<IBatchRuntimeStore, NpgsqlBatchRuntimeStore>());
         services.Replace(ServiceDescriptor.Singleton<IMediaRuntimeStore, NpgsqlMediaRuntimeStore>());
         services.Replace(ServiceDescriptor.Singleton<IModelProviderMappingRuntimeStore, NpgsqlModelProviderMappingRuntimeStore>());
         services.Replace(ServiceDescriptor.Singleton<IModelProviderMappingRepository, StoreBackedModelProviderMappingRepository>());

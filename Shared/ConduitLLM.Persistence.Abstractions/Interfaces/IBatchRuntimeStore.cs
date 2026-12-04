@@ -1,0 +1,54 @@
+using ConduitLLM.Configuration.Entities;
+
+namespace ConduitLLM.Persistence.Interfaces;
+
+public readonly record struct BatchCursor(DateTime CreatedAt, string Id);
+public readonly record struct BatchLease(string JobId, Guid Token);
+public enum BatchWriteResult { Applied, AlreadyApplied, Conflict, LeaseLost, Missing }
+
+/// <summary>
+/// Changes permitted at a worker checkpoint. Null provider/file IDs preserve existing values.
+/// NextActionAt is the durable dispatch schedule. A checkpoint releases the claim except
+/// when entering Submitting. Only the worker that successfully commits that transition may
+/// create a remote job, using the retained lease to record the response. A reclaimed
+/// Submitting job must recover the remote identity or suspend for reconciliation.
+/// Set CancellationObserved only after handling a pending cancellation request.
+/// </summary>
+public sealed record BatchCheckpoint(
+    BatchJobState State, DateTime? NextActionAt,
+    string? ProviderInputFileId = null, string? ProviderJobId = null,
+    string? ProviderOutputFileId = null, string? ProviderErrorFileId = null,
+    string? OutputFileId = null, string? ErrorFileId = null,
+    BatchSettlementState? Settlement = null, decimal? ReservedAmount = null,
+    decimal? SettledAmount = null, DateTime? BilledAt = null, bool CancellationObserved = false);
+
+/// <summary>Owner-scoped reads and fenced worker operations for native inference batches.</summary>
+public interface IBatchRuntimeStore
+{
+    Task CreateFileAsync(BatchFile file, CancellationToken cancellationToken = default);
+    Task<BatchFile?> GetFileAsync(int owner, string id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BatchFile>> ListFilesAsync(int owner, BatchCursor? after, int limit, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BatchFile>> ListExpiredFilesAsync(int limit, CancellationToken cancellationToken = default);
+    /// <summary>Commit a tombstone before deleting the private object. Active jobs block deletion.</summary>
+    Task<bool> TryDeleteFileAsync(int owner, string id, CancellationToken cancellationToken = default);
+    /// <summary>Storage cleanup can retry a failed purge by checking a listed object's permanent tombstone.</summary>
+    Task<bool> IsObjectDeletedAsync(string objectKey, CancellationToken cancellationToken = default);
+
+    /// <summary>Atomically admit a ready job with its pending manifest and schedule its first claim.</summary>
+    Task CreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, CancellationToken cancellationToken = default);
+    Task<BatchJob?> GetJobAsync(int owner, string id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BatchJob>> ListJobsAsync(int owner, BatchCursor? after, int limit, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<BatchItem>> ListItemsAsync(int owner, string jobId, int afterLine, int limit, CancellationToken cancellationToken = default);
+    Task<bool> RequestCancellationAsync(int owner, string id, CancellationToken cancellationToken = default);
+
+    /// <summary>Claim one due job using database time. Every acquisition issues a fresh token, including recovery by the same worker.</summary>
+    Task<BatchJob?> TryClaimAsync(string worker, TimeSpan duration, CancellationToken cancellationToken = default);
+    /// <summary>Operator recovery for suspended jobs. Reuses the same fencing rules as scheduled work.</summary>
+    Task<IReadOnlyList<BatchJob>> ListReconciliationAsync(int limit, CancellationToken cancellationToken = default);
+    Task<BatchJob?> TryClaimReconciliationAsync(string id, string worker, TimeSpan duration, CancellationToken cancellationToken = default);
+    /// <summary>Read a file pinned by this live claim, even after the public retention window expires.</summary>
+    Task<BatchFile?> GetLeasedFileAsync(BatchLease lease, string id, CancellationToken cancellationToken = default);
+    Task<bool> RenewAsync(BatchLease lease, TimeSpan duration, CancellationToken cancellationToken = default);
+    Task<bool> CheckpointAsync(BatchLease lease, BatchCheckpoint update, CancellationToken cancellationToken = default);
+    Task<BatchWriteResult> RecordItemAsync(BatchLease lease, BatchItem result, CancellationToken cancellationToken = default);
+}

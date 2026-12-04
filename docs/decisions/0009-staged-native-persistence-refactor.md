@@ -433,6 +433,44 @@ packages out of Configuration, EF/Npgsql/build tooling out of Functions, and the
 optional MessagePack client protocol out of the native SignalR adapter. No wholesale
 removal of a required consumer is authorized by this ADR.
 
+## Inference batch persistence
+
+The first phase of [batch inference](https://github.com/nickna/Conduit/issues/1796)
+adds storage only. `IBatchRuntimeStore` uses EF Core on JIT and typed Npgsql in the
+native Gateway. Both adapters share PostgreSQL commands for operations that must
+serialize against each other during a rolling deployment. The migration adds
+`BatchJobs`, `BatchFiles` and `BatchItems`. Existing synchronous requests do not
+write these tables.
+
+Admission commits the job, its manifest and its first due time together.
+`NextActionAt` serves as the durable work queue. Workers claim due rows with
+`FOR UPDATE SKIP LOCKED`. Each claim gets a new token, even when the same worker
+recovers an expired lease. PostgreSQL checks the token and deadline before
+committing progress. A message can wake a worker, but losing that message cannot
+lose the job.
+
+Only the worker that commits the transition from `Ready` to `Submitting` may
+create the remote batch. It retains its claim to record the response. A worker
+that recovers a job already in `Submitting` must recover the upstream identity
+or suspend the job for reconciliation. Other checkpoints release the claim.
+A pending cancellation wakes polling until the worker acknowledges it.
+
+The job keeps the original owner, billing group, route, credential reference and
+token rates. Each manifest entry can receive one final accounting result. Leave
+uncertain rows pending for reconciliation. Settlement requires a terminal job,
+all rows accounted for and an exact match with the sum of recorded costs. The
+store records settlement evidence. The billing worker will own the actual debit.
+
+File expiry hides a file from public reads. A live claim can still read its
+attached files until the job finishes and settles. Storage cleanup must commit
+the tombstone before deleting the private object. If deletion fails, a later
+storage scan can check `IsObjectDeletedAsync` by unique object key and retry.
+An unknown key alone does not establish that deletion is safe.
+
+The managed PostgreSQL suite and published NativeAOT probe run the same
+`BatchStoreContract` against the production schema. The managed upgrade test
+also writes synchronous request logs on both sides of the migration.
+
 ## Controlled performance checkpoint
 
 The controlled [Admin](../operations/native-aot-admin-controlled-benchmark.md) and

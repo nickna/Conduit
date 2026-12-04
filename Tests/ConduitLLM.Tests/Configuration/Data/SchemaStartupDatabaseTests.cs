@@ -43,11 +43,11 @@ public sealed class SchemaStartupDatabaseTests
             Assert.Equal(fixture.AppliedVersion, previousHistory[^1]);
             Assert.DoesNotContain(ConduitSchemaVersion.Current, previousHistory);
             // The fixture applies the immediately preceding migration's real DDL.
-            // Shadow-relationship upgrades have their own explicitly targeted tests;
-            // this release adds durable function claims to the already paired schema.
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "WebhookReplayAudits"));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "VirtualKeyGroupTransactions"));
-            Assert.False(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
+            Assert.True(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
+            foreach (var table in new[] { "BatchFiles", "BatchJobs", "BatchItems" })
+                Assert.False(await TableExistsAsync(fixture.ConnectionString, table));
             Environment.SetEnvironmentVariable(variables[0], fixture.ConnectionString);
             Environment.SetEnvironmentVariable(variables[1], "Wolverine");
             Environment.SetEnvironmentVariable(variables[2], "InMemory");
@@ -57,6 +57,8 @@ public sealed class SchemaStartupDatabaseTests
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "WebhookReplayAudits"));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "VirtualKeyGroupTransactions"));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
+            foreach (var table in new[] { "BatchFiles", "BatchJobs", "BatchItems" })
+                Assert.True(await TableExistsAsync(fixture.ConnectionString, table));
             var upgradedHistory = await ReadAppliedMigrationsAsync(fixture.ConnectionString);
             Assert.Equal(previousHistory.Append(ConduitSchemaVersion.Current), upgradedHistory);
             Assert.Equal(0, await MigrationRunner.RunAsync());
