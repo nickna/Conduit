@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import OpenAI, { AuthenticationError, BadRequestError, NotFoundError } from 'openai';
+import OpenAI, { AuthenticationError, BadRequestError, NotFoundError, toFile } from 'openai';
 
 const baseURL = process.env.CONDUIT_SMOKE_BASE_URL;
 if (!baseURL) throw new Error('CONDUIT_SMOKE_BASE_URL is required.');
@@ -188,5 +188,17 @@ const speech = await client.audio.speech.create({
 });
 assert.equal(speech.headers.get('content-type'), 'audio/mpeg');
 assert.deepEqual(Buffer.from(await speech.arrayBuffer()), Buffer.from([0x49, 0x44, 0x33, 0x04, 0x00, 0x00]));
+
+const transcriptEvents = [];
+const transcription = await client.audio.transcriptions.create({
+  file: await toFile(Buffer.from('RIFF'), 'sample.wav', { type: 'audio/wav' }),
+  model: 'transcription-model',
+  stream: true,
+});
+for await (const event of transcription) transcriptEvents.push(event);
+assert.deepEqual(transcriptEvents.map(event => event.type), ['transcript.text.delta', 'transcript.text.done']);
+assert.equal(transcriptEvents[0].delta, 'hello');
+assert.equal(transcriptEvents[1].text, 'hello');
+assert.equal(transcriptEvents[1].usage.total_tokens, 3);
 
 console.log('Official Node SDK smoke test passed.');

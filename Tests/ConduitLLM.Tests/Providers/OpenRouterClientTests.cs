@@ -1,3 +1,4 @@
+using System.IO.Pipelines;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -36,6 +37,8 @@ namespace ConduitLLM.Tests.Providers
         private string _videoSubmitJson = "{\"id\":\"vid_1\"}";
         private string _videoStatusJson = "{\"status\":\"completed\",\"unsigned_urls\":[\"https://openrouter.ai/videos/vid_1.mp4\"]}";
         private string _transcriptionJson = "{\"text\":\"hello\"}";
+        private HttpContent? _transcriptionStream;
+        private HttpStatusCode _transcriptionStatus = HttpStatusCode.OK;
         private string _rerankJson = "{\"results\":[]}";
         private string _chatJson = "{\"id\":\"c\",\"object\":\"chat.completion\",\"created\":1,\"model\":\"openai/gpt-4o\"," +
             "\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"hi\"},\"finish_reason\":\"stop\"}]," +
@@ -63,6 +66,9 @@ namespace ConduitLLM.Tests.Providers
                     var reqBody = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? string.Empty;
                     var path = req.RequestUri!.AbsolutePath;
                     _capturedRequests.Add((req.Method.Method, path, reqBody));
+
+                    if (path.EndsWith("/audio/transcriptions") && _transcriptionStream != null)
+                        return Task.FromResult(new HttpResponseMessage(_transcriptionStatus) { Content = _transcriptionStream });
 
                     // TTS returns raw audio bytes, not JSON.
                     if (path.EndsWith("/audio/speech"))
@@ -595,6 +601,68 @@ namespace ConduitLLM.Tests.Providers
             result.Text.Should().Be("hello world");
             result.DurationSeconds.Should().Be(12.5);
             result.Usage!.ProviderReportedCostUsd.Should().Be(0.02m);
+        }
+
+        [Fact]
+        public async Task StreamTranscriptionAsync_DeliversFramesBeforeCompletion_AndSeparatesProviderAccounting()
+        {
+            var pipe = new Pipe(new PipeOptions(pauseWriterThreshold: 1, resumeWriterThreshold: 1));
+            _transcriptionStream = new StreamContent(pipe.Reader.AsStream());
+            _transcriptionStream.Headers.ContentType = new("text/event-stream");
+            var request = new AudioTranscriptionRequest { Model = "transcribe", AudioData = [1], FileName = "audio.wav" };
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await using var events = CreateClient().StreamTranscriptionAsync(request, cancellationToken: timeout.Token)
+                .GetAsyncEnumerator();
+            const string delta = "id: 1\nevent: transcript.text.delta\ndata: {\"type\":\"transcript.text.delta\",\ndata: \"delta\":\"hello\"}\n\n";
+            var first = events.MoveNextAsync().AsTask();
+            // Backpressure ensures the provider has read the partial frame before the rest arrives.
+            await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(delta[..^8]), timeout.Token);
+            Assert.False(first.IsCompleted);
+            await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(delta[^8..]), timeout.Token);
+            Assert.True(await first);
+            Assert.Equal(delta, events.Current.Frame);
+            Assert.Null(events.Current.Usage);
+            Assert.Contains("name=stream\r\n\r\ntrue", _capturedRequests.Single().Body);
+
+            const string done = "event: transcript.text.done\ndata: {\"type\":\"transcript.text.done\",\"text\":\"hello\",\"usage\":{\"type\":\"duration\",\"seconds\":12.5,\"cost\":0.02}}\n\n";
+            var last = events.MoveNextAsync().AsTask();
+            await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(done), timeout.Token);
+            await pipe.Writer.CompleteAsync();
+            Assert.True(await last);
+            Assert.Contains("event: transcript.text.done", events.Current.Frame);
+            Assert.DoesNotContain("\"cost\"", events.Current.Frame);
+            Assert.Contains("\"seconds\":12.5", events.Current.Frame);
+            Assert.Equal(12.5, events.Current.Usage!.AudioDurationSeconds);
+            Assert.Equal(0.02m, events.Current.Usage.ProviderReportedCostUsd);
+            Assert.False(await events.MoveNextAsync());
+        }
+
+        [Theory]
+        [InlineData("application/json", "{\"text\":\"ignored stream\"}")]
+        [InlineData("text/event-stream", "data: {\"type\":\"transcript.text.delta\",\"delta\":\"hello\"}\n\n")]
+        [InlineData("text/event-stream", "data: [DONE]\n\n")]
+        public async Task StreamTranscriptionAsync_RejectsNonStreamingOrIncompleteResponse(string mediaType, string body)
+        {
+            _transcriptionStream = new StringContent(body, Encoding.UTF8, mediaType);
+            var request = new AudioTranscriptionRequest { Model = "transcribe", AudioData = [1], FileName = "audio.wav" };
+            await Assert.ThrowsAsync<LLMCommunicationException>(async () =>
+            {
+                await foreach (var _ in CreateClient().StreamTranscriptionAsync(request)) { }
+            });
+        }
+
+        [Fact]
+        public async Task StreamTranscriptionAsync_ReportsHttpErrorMetadataWithoutRawBodyInMessage()
+        {
+            const string body = "{\"error\":{\"message\":\"upstream credentials expired\"}}";
+            _transcriptionStatus = HttpStatusCode.Unauthorized;
+            _transcriptionStream = new StringContent(body, Encoding.UTF8, "application/json");
+            var request = new AudioTranscriptionRequest { Model = "transcribe", AudioData = [1], FileName = "audio.wav" };
+            await using var events = CreateClient().StreamTranscriptionAsync(request).GetAsyncEnumerator();
+            var failure = await Assert.ThrowsAsync<LLMCommunicationException>(() => events.MoveNextAsync().AsTask());
+            Assert.Equal(HttpStatusCode.Unauthorized, failure.StatusCode);
+            Assert.Equal(body, failure.ResponseBody);
+            Assert.DoesNotContain(body, failure.Message);
         }
 
         [Fact]
