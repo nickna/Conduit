@@ -1,5 +1,6 @@
 using ConduitLLM.Configuration.Security;
 using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Providers.Batches;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,6 +25,7 @@ namespace ConduitLLM.Providers.Extensions
 
             // Register LLM client factory
             services.AddScoped<ILLMClientFactory, DatabaseAwareLLMClientFactory>();
+            services.AddScoped<IBatchProviderClientFactory, BatchProviderClientFactory>();
             services.AddSingleton<IProviderSecretProtector, ProviderSecretProtector>();
 
             // Ensure memory cache is registered

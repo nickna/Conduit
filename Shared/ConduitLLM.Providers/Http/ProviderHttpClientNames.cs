@@ -28,6 +28,9 @@ namespace ConduitLLM.Providers.Http;
 /// </remarks>
 public static class ProviderHttpClientNames
 {
+    /// <summary>Single-attempt batch transport. Account headers are attached per request.</summary>
+    public const string Batch = "ConduitBatchProvider";
+
     private static readonly IReadOnlyDictionary<ProviderType, string> Prefixes =
         new Dictionary<ProviderType, string>
         {
