@@ -2,13 +2,15 @@
 import argparse
 import hashlib
 import json
+from decimal import Decimal
 from pathlib import Path
+from statistics import median
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from qualification import EvidenceError, load_clients, loads, read, require, sha256
 from reconcile import reconcile
-from stream_control import evaluate, verify_copies
+from stream_control import CPU, LIMIT, PEAK, PEAK_LIMIT, RATE, READY, evaluate, verify_copies
 from summarize import summarize
 
 INDEX = Path(__file__).resolve().parents[2] / "evidence/dotnet11-qualification/dotnet11-streaming-results.json"
@@ -18,6 +20,52 @@ def compare(actual, recorded, label):
     # The fixture writes Decimal as exact strings.
     for key, value in loads(json.dumps(actual, default=str)).items():
         require(key in recorded and recorded[key] == value, f"{label} differs at {key}")
+
+
+def stream_review(summary, block):
+    """Rebuild the per-metric decisions in the focused stream evidence index.
+
+    A candidate flag tests only the numerical budget. Acceptance also needs
+    valid controls across independent blocks. Round only the displayed ratios.
+    """
+    def record(ratios, passed):
+        return dict(controlsPassed=passed["fixed/copy"] and passed["copy/fixed"],
+                    ratios={k: round(float(v), 8) for k, v in ratios.items()}, passed=passed)
+
+    if block["metric"] == "preciseManagedBytesPerValidated":
+        ratios = block["medianPairedRatios"]
+        return {"allocation": record(ratios, {k: Decimal(v) <= LIMIT for k, v in ratios.items()})}
+
+    review = {}
+    for label, metric in (("cpu", CPU), ("rate", RATE), ("peak", PEAK),
+                          ("p50", "p50Milliseconds"), ("ready", READY)):
+        rows = summary["lifecycle" if metric == READY else "runs"]
+        values = {}
+        for row in rows:
+            series = values.setdefault(row["cohort"], {})
+            value = Decimal(str(row[metric] if metric == READY else row["metrics"][metric]))
+            require(value > 0 and row["run"] not in series, "Invalid stream observation")
+            series[row["run"]] = value
+        ratios, passed, budgets = {}, {}, {}
+        for pair in block["medianPairedRatios"]:
+            after, before = (values[arm] for arm in pair.split("/"))
+            require(after.keys() == before.keys(), "Unpaired stream observations")
+            ratios[pair] = median(after[i] / before[i] for i in before)
+            if not pair.startswith("candidate/"):
+                passed[pair] = ratios[pair] <= LIMIT
+            elif label in ("p50", "ready"):
+                factor, slack = (PEAK_LIMIT, 50) if metric == READY else (LIMIT, 2)
+                budget = median(after[i] / max(before[i] * factor, before[i] + slack) for i in before)
+                passed[pair] = budget <= 1
+                budgets[pair] = round(float(budget), 8)
+            elif metric == RATE:
+                passed[pair] = ratios[pair] >= Decimal("0.95")
+            else:
+                passed[pair] = ratios[pair] <= (PEAK_LIMIT if metric == PEAK else LIMIT)
+        review[label] = record(ratios, passed)
+        if label in ("p50", "ready"):
+            review[label]["medianPairedBudgetRatio"] = budgets
+    return review
 
 
 def replay(root, expected):
@@ -65,6 +113,8 @@ def replay(root, expected):
         raise EvidenceError("Expected a failed callback cross-check")
 
     block = evaluate(root, copies)
+    if "review" in expected:
+        compare({"review": stream_review(summary, block)}, expected, "Stream limits")
     if "outerCpuDiagnostics" in block:
         from thread_cpu import analyze
 

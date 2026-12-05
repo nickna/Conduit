@@ -5,10 +5,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from qualification import EvidenceError, read
+from replay_stream import stream_review
 from retired_heaps import HASHES, precise_delta, validate_calibration
 from stream_control import (CPU, FIXED, LATENCY, PEAK, PEAK_LIMIT, RATE, READY, allocation_delta, check_order,
-                            checked_case, core_checks, cpu_checks, decision, resource_checks, verify_copies)
-from stream_control import mixed_cases
+                            checked_case, core_checks, cpu_checks, decision, mixed_cases, resource_checks, verify_copies)
 from summarize import pressure_contrasts
 from thread_cpu import delta, stat
 
@@ -43,6 +43,31 @@ class StreamControls(unittest.TestCase):
                 mixed_cases(catalog, [rows[0], dict(rows[1], **change), *rows[2:]], arms)
         with self.assertRaises(EvidenceError):
             mixed_cases(catalog, rows[:-1], arms)
+
+    def test_review_keeps_control_failures_separate_and_decides_before_rounding(self):
+        block = dict(metric=CPU, medianPairedRatios=dict.fromkeys(
+            ("fixed/copy", "copy/fixed", "candidate/fixed", "candidate/copy")))
+        rows = []
+        for arm, cpu, rate, ready, latency in (
+                ("fixed", 100, 100, 100, 10), ("copy", 110, 100, 100, 10),
+                ("candidate", 105, 94.99999999, 150, 12)):
+            rows.append(dict(cohort=arm, run=1, readyMilliseconds=ready, metrics={
+                CPU: cpu, RATE: rate, PEAK: 100, "p50Milliseconds": latency}))
+        review = stream_review(dict(runs=rows, lifecycle=list(reversed(rows))), block)
+        self.assertFalse(review["cpu"]["controlsPassed"])
+        self.assertTrue(review["cpu"]["passed"]["candidate/fixed"])
+        self.assertEqual(review["rate"]["ratios"]["candidate/copy"], 0.95)
+        self.assertFalse(review["rate"]["passed"]["candidate/copy"])
+        for key in ("p50", "ready"):
+            self.assertTrue(review[key]["passed"]["candidate/fixed"])
+            self.assertEqual(review[key]["medianPairedBudgetRatio"]["candidate/fixed"], 1)
+
+    def test_review_uses_only_calibrated_bytes_in_instrumented_blocks(self):
+        block = dict(metric="preciseManagedBytesPerValidated",
+                     medianPairedRatios={"fixed/copy": "1.05", "copy/fixed": "0.96"})
+        review = stream_review({}, block)
+        self.assertEqual(set(review), {"allocation"})
+        self.assertTrue(review["allocation"]["controlsPassed"])
 
     def test_isolated_pair_keeps_original_slow_reader_inputs(self):
         original = read(Path(__file__).with_name("phase0-catalog.json"))

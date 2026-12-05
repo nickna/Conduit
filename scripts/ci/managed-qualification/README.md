@@ -27,6 +27,10 @@ Three independent groups make accounting errors visible.
   in Chromium so the Admin preflight goes over the network. Require its
   successful response. The report keeps selected paths, statuses and browser
   network errors without headers, bodies or query strings.
+  If navigation stalls, inspect `incompleteNavigations` in the WebAdmin
+  progress report. It distinguishes unfinished scripts, outstanding credential
+  requests, interception failures and page errors without recording URL or
+  exception text. A timeout fails the rehearsal even if earlier visits passed.
 * Cancelling an enhanced stream after usage must settle the known 0.00040000
   and preserve an unresolved hold. Compare its original bytes, owner and amount
   across restarts. This group deliberately remains unresolved.

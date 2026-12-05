@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { chromium } from '../../../tools/ci/node_modules/playwright/index.mjs';
+import { observeNavigation } from './browser-progress.mjs';
 
 export function createWebAdminQualification({ output, report }) {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -153,19 +154,25 @@ export function createWebAdminQualification({ output, report }) {
       });
       const browserPage = await context.newPage();
       const errors = [];
-      browserPage.on('pageerror', (error) => errors.push(error.message));
+      const navigation = observeNavigation(browserPage, origin);
+      browserPage.on('pageerror', () => errors.push('WebAdmin page error'));
       // Playwright routing can answer OPTIONS itself. Intercept only the exact
       // WebAdmin origin so Chromium must perform real CORS requests to Admin.
       const network = await context.newCDPSession(browserPage);
       network.on('Fetch.requestPaused', ({ requestId, request }) => {
+        const complete = navigation.paused();
         const headers = Object.entries(request.headers)
           .filter(([name]) => name.toLowerCase() !== 'authorization')
           .map(([name, value]) => ({ name, value }));
         if (new URL(request.url).origin === origin)
           headers.push({ name: 'Authorization', value: `Bearer ${session}` });
-        network.send('Fetch.continueRequest', { requestId, headers }).catch(() => {
-          errors.push('Could not continue the WebAdmin request');
-        });
+        network.send('Fetch.continueRequest', { requestId, headers }).then(
+          () => complete(true),
+          () => {
+            complete(false);
+            errors.push('Could not continue the WebAdmin request');
+          },
+        );
       });
       await network.send('Fetch.enable', { patterns: [{ urlPattern: `${origin}/*` }] });
       // Record only known paths and status codes. Never persist tokens, response
@@ -219,6 +226,7 @@ export function createWebAdminQualification({ output, report }) {
         // Require both the initial navigation and subsequent loads. A failure on
         // any attempt fails the rehearsal even if a later load might succeed.
         for (let visit = 0; visit < 3; visit++) {
+          navigation.begin();
           const first = stage.requests.length;
           // The page starts both reads concurrently. Let the group response
           // finish before navigating away so the test cannot cancel it.
@@ -298,6 +306,7 @@ export function createWebAdminQualification({ output, report }) {
         );
         await browserPage.screenshot({ path: join(output, `${stageName}-webadmin.png`), fullPage: true });
       } finally {
+        if (!stage.browser) stage.incompleteNavigations = navigation.visits;
         console.log('Admin browser network', JSON.stringify(stage.adminNetwork));
         save();
         await browser.close();
