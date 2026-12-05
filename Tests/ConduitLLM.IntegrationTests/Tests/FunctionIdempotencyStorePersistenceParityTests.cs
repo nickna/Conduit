@@ -30,7 +30,6 @@ public sealed class FunctionIdempotencyStorePersistenceParityTests(PostgresLockT
     public async Task UpgradeRollbackAndReupgradeKeepExistingVirtualKeysAndApplyClaimConstraints()
     {
         await using var database = await Database.CreateAsync(postgres.ConnectionString, previous: true);
-        Assert.Equal(PreviousMigration, database.Schema.AppliedVersion);
         Assert.False(await database.HasClaimsTableAsync());
         await database.MigrateAsync(ConduitSchemaVersion.Current);
         Assert.True(await database.HasClaimsTableAsync());
@@ -191,7 +190,6 @@ public sealed class FunctionIdempotencyStorePersistenceParityTests(PostgresLockT
     private sealed class Database(string management, SchemaStartupDatabase schema) : IAsyncDisposable
     {
         private readonly CancellationTokenSource _deadline = new(TimeSpan.FromMinutes(3));
-        internal SchemaStartupDatabase Schema => schema;
         internal NpgsqlDataSource Source { get; } = NpgsqlDataSource.Create(schema.ConnectionString);
         internal CancellationToken Token => _deadline.Token;
         internal int KeyId { get; private set; }
@@ -202,11 +200,12 @@ public sealed class FunctionIdempotencyStorePersistenceParityTests(PostgresLockT
 
         internal static async Task<Database> CreateAsync(string management, bool previous = false)
         {
-            var schema = await SchemaStartupDatabase.CreateAsync(management, previousSchema: previous);
+            var schema = await SchemaStartupDatabase.CreateAsync(management, previousSchema: false);
             var database = new Database(management, schema);
             try
             {
-                if (!previous) await database.MigrateAsync(ConduitSchemaVersion.Current);
+                // This test needs the migration before function claims, even as newer migrations land.
+                await database.MigrateAsync(previous ? PreviousMigration : ConduitSchemaVersion.Current);
                 await using var context = database.Context();
                 var original = new VirtualKeyGroup { GroupName = "original-claim-group", Balance = 100, LifetimeCreditsAdded = 100 };
                 var other = new VirtualKeyGroup { GroupName = "changed-key-group", Balance = 100, LifetimeCreditsAdded = 100 };

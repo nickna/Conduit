@@ -240,6 +240,9 @@ public sealed class AotDependencyBoundaryTests
             candidate => candidate.ServiceType == typeof(IAsyncTaskRuntimeStore));
         Assert.Equal(ServiceLifetime.Scoped, asyncTaskDescriptor.Lifetime);
         Assert.Equal(typeof(EfAsyncTaskRuntimeStore), asyncTaskDescriptor.ImplementationType);
+        var batch = Assert.Single(services, candidate => candidate.ServiceType == typeof(IBatchRuntimeStore));
+        Assert.Equal(ServiceLifetime.Scoped, batch.Lifetime);
+        Assert.Equal(typeof(EfBatchRuntimeStore), batch.ImplementationType);
 
         var mediaDescriptor = Assert.Single(
             services,
@@ -307,6 +310,7 @@ public sealed class AotDependencyBoundaryTests
         AssertNativeSingleton<IVirtualKeyRuntimeStore, NpgsqlVirtualKeyRuntimeStore>(services);
         AssertNativeSingleton<IGatewayMetricsStore, NpgsqlGatewayMetricsStore>(services);
         AssertNativeSingleton<IAsyncTaskRuntimeStore, NpgsqlAsyncTaskRuntimeStore>(services);
+        AssertNativeSingleton<IBatchRuntimeStore, NpgsqlBatchRuntimeStore>(services);
         AssertNativeSingleton<IMediaRuntimeStore, NpgsqlMediaRuntimeStore>(services);
         AssertNativeSingleton<IRequestLogRuntimeStore, NpgsqlBatchingRequestLogRuntimeStore>(services);
         AssertNativeSingleton<IRequestLogRuntimeWriter, StoreBackedRequestLogRuntimeWriter>(services);

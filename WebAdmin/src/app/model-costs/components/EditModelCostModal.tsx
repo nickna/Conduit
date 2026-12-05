@@ -5,7 +5,7 @@ import { useForm } from '@mantine/form';
 import type { ModelCostDto } from '@/lib/admin-api';
 import { useUpdateModelCost } from '../hooks/useModelCostsApi';
 import {
-  modelCostFormValidation,
+  modelCostEditValidation,
   modelCostToFormValues,
   toUpdateModelCostDto,
   type ModelCostFormValues,
@@ -23,13 +23,13 @@ export function EditModelCostModal({ isOpen, modelCost, onClose, onSuccess }: Ed
   const updateMutation = useUpdateModelCost();
   const form = useForm<ModelCostFormValues>({
     initialValues: modelCostToFormValues(modelCost),
-    validate: modelCostFormValidation,
+    validate: modelCostEditValidation(modelCost),
   });
 
   return (
     <Modal opened={isOpen} onClose={onClose} title="Edit Model Pricing" size="xl">
       <form onSubmit={form.onSubmit(values => updateMutation.mutate(
-        { id: modelCost.id, data: toUpdateModelCostDto(values) },
+        { id: modelCost.id, data: toUpdateModelCostDto(values, modelCost) },
         { onSuccess: () => { onSuccess?.(); onClose(); } },
       ))}>
         <Stack gap="md">

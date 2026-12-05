@@ -19,6 +19,7 @@ param(
     [string]$S3AccessKeyId = $env:CONDUIT_S3_ACCESS_KEY_ID,
     [string]$S3SecretAccessKey = $env:CONDUIT_S3_SECRET_ACCESS_KEY,
     [string]$S3BucketName = $env:CONDUIT_S3_BUCKET_NAME,
+    [string]$BatchBucketName = $env:BatchFiles__BucketName,
     [string]$S3Region = 'us-east-1',
     [string]$MasterKey = 'native-aot-parity-master-key-32-bytes',
     [int]$GatewayPort = 15100,
@@ -50,6 +51,7 @@ if (-not $S3Endpoint) { throw 'S3Endpoint not set.' }
 if (-not $S3AccessKeyId) { throw 'S3AccessKeyId not set.' }
 if (-not $S3SecretAccessKey) { throw 'S3SecretAccessKey not set.' }
 if (-not $S3BucketName) { throw 'S3BucketName not set.' }
+if (-not $BatchBucketName -or $BatchBucketName -eq $S3BucketName) { throw 'Supply a separate, pre-created private BatchBucketName.' }
 if (-not $IsLinux) { throw 'The native BillingAudit process lifecycle proof requires Linux SIGTERM.' }
 
 function Get-ProjectTargetPath([string]$Project) {
@@ -337,6 +339,8 @@ try {
     Set-GateEnvironment 'CONDUIT_S3_ACCESS_KEY_ID' $S3AccessKeyId
     Set-GateEnvironment 'CONDUIT_S3_SECRET_ACCESS_KEY' $S3SecretAccessKey
     Set-GateEnvironment 'CONDUIT_S3_BUCKET_NAME' $S3BucketName
+    Set-GateEnvironment 'BatchFiles__BucketName' $BatchBucketName
+    Set-GateEnvironment 'BatchFiles__S3__ForcePathStyle' 'true'
     Set-GateEnvironment 'CONDUIT_S3_REGION' $S3Region
     Set-GateEnvironment 'CONDUIT_MASTER_KEY' $MasterKey
     Set-GateEnvironment 'CONDUIT_CUSTOMER_MODE' 'External'

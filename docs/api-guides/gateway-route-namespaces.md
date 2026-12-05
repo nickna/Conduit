@@ -9,6 +9,8 @@ OpenAI API contract. Conduit-specific extensions live below `/v1/conduit/...`.
 - `/v1/chat/completions`
 - `/v1/responses` (stateless)
 - `/v1/embeddings`
+- [`/v1/files` for private batch files](batch-files.md)
+- [`/v1/batches` for private batch jobs](batch-jobs.md)
 - `/v1/audio/...`
 - `/v1/images/generations`
 

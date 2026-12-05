@@ -10,7 +10,7 @@ import {
 } from '../models/modelCost';
 import { PagedResult } from '../models/common-types';
 import { ValidationError } from '../utils/errors';
-import { validateRequired, validateStringLength, validateNonEmptyArray, validateNumberRange } from '../utils/validation';
+import { validateRequired, validateStringLength, validateNonEmptyArray } from '../utils/validation';
 
 // Type aliases for better readability
 interface ModelCostListParams {
@@ -78,9 +78,12 @@ function validateCreateModelCostRequest(data: CreateModelCostDto): void {
     }
   }
 
-  // Validate batch processing multiplier is between 0 and 1
-  if (data.batchProcessingMultiplier !== undefined && data.batchProcessingMultiplier !== null) {
-    validateNumberRange(data.batchProcessingMultiplier, 0, 1, 'batchProcessingMultiplier');
+  validateBatchMultiplier(data.batchProcessingMultiplier);
+}
+
+function validateBatchMultiplier(value: number | undefined | null): void {
+  if (typeof value === 'number' && (!Number.isFinite(value) || value <= 0 || value >= 1 || Number(value.toFixed(4)) !== value)) {
+    throw new ValidationError('batchProcessingMultiplier must be strictly between 0 and 1 with at most four decimals');
   }
 }
 
@@ -151,6 +154,7 @@ export class FetchModelCostService {
     data: UpdateModelCostDto,
     config?: RequestConfig
   ): Promise<ModelCostDto> {
+    validateBatchMultiplier(data.batchProcessingMultiplier);
     const body = {
       ...data,
       pricingConfiguration: parsePricingConfiguration(data.pricingConfiguration),

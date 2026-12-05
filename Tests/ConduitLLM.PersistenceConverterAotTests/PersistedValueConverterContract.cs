@@ -21,7 +21,7 @@ namespace ConduitLLM.PersistenceConverterTests;
 // the actual property's type-mapping converter, never by these fixture factories.
 internal static class PersistedValueConverterContract
 {
-    internal const int DescriptorCount = 31;
+    internal const int DescriptorCount = 36;
     internal const string SchemaPrefix = "converter_contract_";
 
     internal sealed record ConversionCase(string Name, object? Model, object? Provider);
@@ -35,6 +35,9 @@ internal static class PersistedValueConverterContract
 
         internal string Table => EntityType.Name switch
         {
+            "BatchFile" => "BatchFiles",
+            "BatchItem" => "BatchItems",
+            "BatchJob" => "BatchJobs",
             "BillingAuditEvent" => "BillingAuditEvents",
             "FunctionCallAudit" => "FunctionCallAudits",
             "FunctionConfiguration" => "FunctionConfigurations",
@@ -61,6 +64,11 @@ internal static class PersistedValueConverterContract
 
     internal static IReadOnlyList<Descriptor> Descriptors { get; } =
     [
+        Int(typeof(BatchFile), "Purpose", typeof(BatchFilePurpose), BatchFilePurpose.Error, 2, (BatchFilePurpose)(-197), (BatchFilePurpose)int.MaxValue),
+        Int(typeof(BatchItem), "Outcome", typeof(BatchItemOutcome), BatchItemOutcome.Expired, 4, (BatchItemOutcome)(-197), (BatchItemOutcome)int.MaxValue),
+        Int(typeof(BatchJob), "ProviderType", typeof(ProviderType), ProviderType.OpenAI, 1, (ProviderType)(-197), (ProviderType)int.MaxValue),
+        Int(typeof(BatchJob), "Settlement", typeof(BatchSettlementState), BatchSettlementState.Settled, 2, (BatchSettlementState)(-197), (BatchSettlementState)int.MaxValue),
+        Int(typeof(BatchJob), "State", typeof(BatchJobState), BatchJobState.NeedsReconciliation, 8, (BatchJobState)(-197), (BatchJobState)int.MaxValue),
         Int(typeof(BillingAuditEvent), "EventType", typeof(BillingAuditEventType), BillingAuditEventType.ErrorResponseSkipped, 7, (BillingAuditEventType)(-197), (BillingAuditEventType)int.MaxValue),
         Int(typeof(FunctionCallAudit), "EventType", typeof(FunctionCallAuditEventType), FunctionCallAuditEventType.FunctionCallExecutionCompleted, 3, (FunctionCallAuditEventType)(-197), (FunctionCallAuditEventType)int.MaxValue),
         Int(typeof(FunctionConfiguration), "DefaultExecutionMode", typeof(ExecutionMode), ExecutionMode.Asynchronous, 2, (ExecutionMode)(-197), (ExecutionMode)int.MaxValue),

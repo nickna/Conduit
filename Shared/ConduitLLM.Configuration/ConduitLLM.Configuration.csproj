@@ -53,6 +53,9 @@
 
   <ItemGroup>
     <Compile Remove="Messaging\*.cs" />
+    <!-- Both PostgreSQL adapters must use identical claim and settlement fencing. -->
+    <Compile Include="..\ConduitLLM.Persistence.Npgsql\Batches\BatchOperations.cs;..\ConduitLLM.Persistence.Npgsql\Batches\BatchRows.cs;..\ConduitLLM.Persistence.Npgsql\Batches\BatchAdmission.cs;..\ConduitLLM.Persistence.Npgsql\Batches\BatchBilling.cs"
+             Link="Repositories\Batches\%(Filename)%(Extension)" />
     <Compile Remove="Messaging\Wolverine\*.cs" />
     <Compile Remove="Data\SimpleMigrationService.cs" />
     <Compile Remove="Events\*.cs;DTOs\**\*.cs;Entities\**\*.cs;Interfaces\*.cs;Repositories\IModelRepository.cs;Repositories\IModelSeriesRepository.cs;Models\*.cs;Enums\*.cs;Constants\*.cs;Exceptions\*.cs;Validation\*.cs;Options\*.cs;Utilities\*.cs" />

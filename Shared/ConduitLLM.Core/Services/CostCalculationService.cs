@@ -146,7 +146,7 @@ public partial class CostCalculationService : ICostCalculationService
         }
 
         // Apply batch processing discount if applicable (works across all pricing models)
-        if (usage.IsBatch == true && modelCost.SupportsBatchProcessing && modelCost.BatchProcessingMultiplier.HasValue)
+        if (usage.BatchDiscountEligible && modelCost.SupportsBatchProcessing && modelCost.BatchProcessingMultiplier.HasValue)
         {
             var originalCost = calculatedCost;
             calculatedCost *= modelCost.BatchProcessingMultiplier!.Value;
@@ -242,7 +242,7 @@ public partial class CostCalculationService : ICostCalculationService
         }
 
         // Apply batch processing discount if applicable
-        if (usage.IsBatch == true && modelCost.SupportsBatchProcessing && modelCost.BatchProcessingMultiplier.HasValue)
+        if (usage.BatchDiscountEligible && modelCost.SupportsBatchProcessing && modelCost.BatchProcessingMultiplier.HasValue)
         {
             var originalCost = calculatedCost;
             calculatedCost *= modelCost.BatchProcessingMultiplier!.Value;
@@ -283,6 +283,10 @@ public partial class CostCalculationService : ICostCalculationService
     /// top would double-discount. A trusted cost of 0 (e.g. free model variants) bills as 0.
     /// </remarks>
     private bool TryBillProviderReportedCost(Usage usage, string modelIdentifier, out decimal billedCost)
+        => TryBillProviderReportedCost(usage, modelIdentifier, _logger, out billedCost);
+
+    private static bool TryBillProviderReportedCost(Usage usage, string modelIdentifier,
+        ILogger? logger, out decimal billedCost)
     {
         billedCost = 0m;
 
@@ -296,7 +300,7 @@ public partial class CostCalculationService : ICostCalculationService
         var markup = policy.MarkupMultiplier > 0m ? policy.MarkupMultiplier : 1.0m;
         billedCost = providerCost * markup;
 
-        _logger.LogInformation(
+        logger?.LogInformation(
             "Billing provider-reported cost for {ModelIdentifier}: provider cost {ProviderCost}, " +
             "markup {Markup}, billed {BilledCost}. ModelCost calculation bypassed.",
             modelIdentifier, providerCost, markup, billedCost);

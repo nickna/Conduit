@@ -22,6 +22,7 @@ import {
   IconSettings,
   IconActivity,
   IconListDetails,
+  IconStack2,
   IconBolt,
   IconRefresh
 } from '@tabler/icons-react';
@@ -35,6 +36,7 @@ const navigationSections = [
       { id: 'virtualkeys', label: 'Virtual Keys', href: '/virtualkeys', icon: IconKey },
       { id: 'virtualkeys-groups', label: 'Virtual Key Groups', href: '/virtualkeys/groups', icon: IconUsers },
       { id: 'request-logs', label: 'Request Logs', href: '/request-logs', icon: IconListDetails },
+      { id: 'batches', label: 'Batch Jobs', href: '/batches', icon: IconStack2 },
       { id: 'usage-analytics', label: 'Usage Analytics', href: '/usage-analytics', icon: IconChartBar },
     ]
   },

@@ -123,7 +123,7 @@ public partial class CostCalculationService
         // configuration using the same rules engine as the original cost.
 
         // Apply batch processing discount if applicable
-        if (refundUsage.IsBatch == true && modelCost.SupportsBatchProcessing && modelCost.BatchProcessingMultiplier.HasValue)
+        if (refundUsage.BatchDiscountEligible && modelCost.SupportsBatchProcessing && modelCost.BatchProcessingMultiplier.HasValue)
         {
             var originalRefund = totalRefund;
             totalRefund *= modelCost.BatchProcessingMultiplier!.Value;

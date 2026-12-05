@@ -321,7 +321,7 @@ The 25 allowlisted unsupported query-method exceptions are still current: 15 are
 in Admin, three in `MediaRecordRepository`, and seven in `RequestLogRepository`.
 `Tests/ConduitLLM.Tests/Architecture/AotDependencyBoundaryTests.cs` names every method
 and rejects broad or changed exceptions. Generated compiled-model code has a
-separate bounded set of 22 `IL3050` exceptions. Both sets are warning-management
+separate bounded set of 25 `IL3050` exceptions. Both sets are warning-management
 evidence, not runtime support evidence.
 
 ## Readiness checkpoint and remaining runtime gaps

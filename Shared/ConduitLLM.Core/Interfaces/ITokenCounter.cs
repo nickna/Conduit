@@ -2,6 +2,24 @@ using ConduitLLM.Core.Models;
 
 namespace ConduitLLM.Core.Interfaces
 {
+    /// <summary>Counts independent prompts using the same model for a single operation.</summary>
+    public delegate Task<TokenCount> MessageTokenEstimator(List<Message> messages, IReadOnlyList<Tool>? tools = null);
+
+    /// <summary>Optional model binding for counters that resolve vocabulary metadata.</summary>
+    public interface IMessageTokenEstimatorFactory
+    {
+        MessageTokenEstimator BindMessages(string modelName, TokenizerType tokenizerType);
+    }
+
+    public static class TokenCounterExtensions
+    {
+        /// <summary>Bind once per file so counters can reuse model metadata across its rows.</summary>
+        public static MessageTokenEstimator BindMessages(this ITokenCounter counter, string modelName, TokenizerType tokenizerType) =>
+            counter is IMessageTokenEstimatorFactory factory
+                ? factory.BindMessages(modelName, tokenizerType)
+                : (messages, tools) => counter.EstimateTokenCountAsync(modelName, messages, tools);
+    }
+
     /// <summary>
     /// Interface for estimating token counts in LLM messages.
     /// </summary>

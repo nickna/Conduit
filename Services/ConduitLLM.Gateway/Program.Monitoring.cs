@@ -88,6 +88,9 @@ public partial class Program
         // Unlike leader election, ALL instances warm their pools, but in a staggered manner
         builder.Services.AddCoordinatedConnectionPoolWarming(builder.Configuration, "CoreAPI");
 
+        ConduitLLM.Gateway.Services.Batches.BatchWorkerMetrics.Initialize();
+        builder.Services.AddLeaderElectedHostedService<ConduitLLM.Gateway.Services.Batches.BatchOperationsMonitor>();
+
         // Add business metrics service for Prometheus/Grafana dashboards
         // Uses leader election to avoid duplicate metrics collection in scaled-out deployments
         builder.Services.AddLeaderElectedHostedService<ConduitLLM.Gateway.Services.BusinessMetricsService>(

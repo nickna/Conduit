@@ -49,6 +49,27 @@ namespace ConduitLLM.Admin.Services
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
+        private static bool UsesNativeBatchPrices(bool enabled, PricingModel pricingModel, string modelType) =>
+            enabled && pricingModel == PricingModel.Standard && ModelCost.IsChatPriceType(modelType);
+
+        internal static void ValidateBatchPrice(bool enabled, decimal? multiplier, PricingModel pricingModel,
+            string modelType, decimal input, decimal output, decimal? cached, decimal? write, decimal? reasoning)
+        {
+            if (multiplier is { } value && (value <= 0 || value >= 1 || decimal.Round(value, 4) != value))
+                throw new ArgumentException("Batch multiplier must be greater than zero and less than one with at most four decimal places.");
+            // Older non-chat cost records can carry batch metadata. They remain importable
+            // and editable but cannot be selected by the native chat batch resolver.
+            static bool Storable(decimal? n) => n is null || n >= 0m && n < 100_000_000m && decimal.Round(n.Value, 10) == n;
+            if (UsesNativeBatchPrices(enabled, pricingModel, modelType) &&
+                (input <= 0 || output <= 0 || !Storable(input) || !Storable(output) || !Storable(cached) || !Storable(write) || !Storable(reasoning)))
+                throw new ArgumentException("Native chat batches require positive input and output rates. All token rates must be nonnegative, below 100000000 and have at most ten decimal places.");
+        }
+
+        private static void ValidateBatchPrice(CreateModelCostDto dto) =>
+            ValidateBatchPrice(dto.SupportsBatchProcessing, dto.BatchProcessingMultiplier, dto.PricingModel, dto.ModelType,
+                dto.InputCostPerMillionTokens, dto.OutputCostPerMillionTokens, dto.CachedInputCostPerMillionTokens,
+                dto.CachedInputWriteCostPerMillionTokens, dto.ReasoningCostPerMillionTokens);
+
         /// <inheritdoc />
         public async Task<ModelCostDto> CreateModelCostAsync(CreateModelCostDto modelCost)
         {
@@ -57,6 +78,7 @@ namespace ConduitLLM.Admin.Services
                 throw new ArgumentNullException(nameof(modelCost));
             }
 
+            ValidateBatchPrice(modelCost);
             ModelPricingConfigurationValidator.Validate(
                 modelCost.PricingModel,
                 StructuredJson.SerializeObject(modelCost.PricingConfiguration));
@@ -274,6 +296,26 @@ namespace ConduitLLM.Admin.Services
                     throw new InvalidOperationException($"Another model cost with name '{effectiveCostName}' already exists");
                 }
             }
+
+            T Effective<T>(string property, T current)
+            {
+                JsonMergePatchState.TryGetPatchedProperty(modelCost, property, current, out var value);
+                return value;
+            }
+            var batchEnabled = Effective(nameof(modelCost.SupportsBatchProcessing), existingModelCost.SupportsBatchProcessing);
+            var multiplier = Effective(nameof(modelCost.BatchProcessingMultiplier), existingModelCost.BatchProcessingMultiplier);
+            // Older Admin versions accepted unused overrides outside the native range.
+            // Allow unrelated edits to a record that remains ineligible without changing that stored value.
+            var validateOverride = JsonMergePatchState.IsDefined(modelCost, nameof(modelCost.BatchProcessingMultiplier)) ||
+                UsesNativeBatchPrices(existingModelCost.SupportsBatchProcessing, existingModelCost.PricingModel, existingModelCost.ModelType) ||
+                UsesNativeBatchPrices(batchEnabled, effectivePricingModel, effectiveModelType);
+            ValidateBatchPrice(batchEnabled, validateOverride ? multiplier : null,
+                effectivePricingModel, effectiveModelType,
+                Effective(nameof(modelCost.InputCostPerMillionTokens), existingModelCost.InputCostPerMillionTokens),
+                Effective(nameof(modelCost.OutputCostPerMillionTokens), existingModelCost.OutputCostPerMillionTokens),
+                Effective(nameof(modelCost.CachedInputCostPerMillionTokens), existingModelCost.CachedInputCostPerMillionTokens),
+                Effective(nameof(modelCost.CachedInputWriteCostPerMillionTokens), existingModelCost.CachedInputWriteCostPerMillionTokens),
+                Effective(nameof(modelCost.ReasoningCostPerMillionTokens), existingModelCost.ReasoningCostPerMillionTokens));
 
             var changedProperties = new List<string>();
             ApplyPatch(modelCost, nameof(modelCost.CostName), existingModelCost.CostName,

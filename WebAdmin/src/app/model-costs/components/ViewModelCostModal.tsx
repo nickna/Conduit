@@ -1,5 +1,7 @@
 'use client';
 
+import { isChatPriceType } from '@/app/model-costs/utils/batchTokenRate';
+import { BatchPricePreview } from '@/components/models/BatchPricePreview';
 import {
   Modal,
   Stack,
@@ -22,7 +24,7 @@ import {
   IconDatabase,
 } from '@tabler/icons-react';
 import { ModelCost } from '../types/modelCost';
-import { ModelType } from '@/lib/admin-api';
+import { ModelType, PricingModel } from '@/lib/admin-api';
 import { formatters } from '@/lib/utils/formatters';
 import { useEnrichedModelCosts } from '../hooks/useEnrichedModelCosts';
 
@@ -333,14 +335,12 @@ export function ViewModelCostModal({ isOpen, modelCost, onClose }: ViewModelCost
           <>
             <Divider label="Batch Processing" labelPosition="center" />
             <Card withBorder>
-              <Group justify="space-between">
-                <Text size="sm">Batch Discount</Text>
-                <Badge color="green" size="lg">
-                  {modelCost.batchProcessingMultiplier
-                    ? `${((1 - modelCost.batchProcessingMultiplier) * 100).toFixed(0)}% off`
-                    : 'Enabled'}
-                </Badge>
-              </Group>
+              {isChatPriceType(modelCost.modelType) && modelCost.pricingModel === PricingModel.Standard ? (
+              <BatchPricePreview associationIds={modelCost.modelProviderTypeAssociationIds}
+                input={modelCost.inputCostPerMillionTokens} output={modelCost.outputCostPerMillionTokens}
+                reasoning={modelCost.reasoningCostPerMillionTokens} cached={modelCost.cachedInputCostPerMillionTokens}
+                write={modelCost.cachedInputWriteCostPerMillionTokens} override={modelCost.batchProcessingMultiplier} />
+              ) : <Text size="sm">Native batches require standard chat pricing.</Text>}
             </Card>
           </>
         )}

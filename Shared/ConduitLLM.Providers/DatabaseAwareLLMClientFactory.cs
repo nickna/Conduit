@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
@@ -38,9 +36,8 @@ namespace ConduitLLM.Providers
         private readonly ILogger<DatabaseAwareLLMClientFactory> _logger;
         private readonly IPerformanceMetricsService? _performanceMetricsService;
         private readonly IServiceProvider _serviceProvider;
-        private readonly IModelRoutePolicyReader? _routePolicyReader;
+        private readonly ChatRouteSelection _routeSelection;
         private readonly IDistributedCache? _distributedCache;
-        private readonly IModelProviderMappingRuntimeStore? _runtimeMappingStore;
         private readonly IProviderRuntimeSelectionReader? _runtimeProviderSelectionReader;
 
         /// <summary>
@@ -66,9 +63,9 @@ namespace ConduitLLM.Providers
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
             _performanceMetricsService = performanceMetricsService;
-            _routePolicyReader = routePolicyReader;
+            _routeSelection = new(mappingService, () => _serviceProvider.GetService<IGlobalSettingsCacheService>(),
+                routePolicyReader, runtimeMappingStore, logger);
             _distributedCache = distributedCache;
-            _runtimeMappingStore = runtimeMappingStore;
             _runtimeProviderSelectionReader = runtimeProviderSelectionReader
                 ?? (credentialService as IProviderRuntimeSelectionSource)?.SelectionReader;
         }
@@ -78,37 +75,12 @@ namespace ConduitLLM.Providers
             ConduitLLM.Core.Models.ChatCompletionRequest request,
             CancellationToken cancellationToken = default)
         {
-            var mappings = await _mappingService.GetMappingsByModelAliasAsync(request.Model);
-            if (mappings.Count == 0)
-                throw new ModelNotFoundException(request.Model, ModelUnavailableMessage(request.Model));
-
-            // Administratively disabled routes make the alias unavailable to the client — that is a 404,
-            // not a retryable 503. Only route *health* exhaustion (open circuit below, or no usable
-            // credential further down) is 503. Collapsing both into one 503 was part of #1191.
-            var configured = mappings.Where(mapping => mapping.IsEnabled
-                && mapping.Provider?.IsEnabled == true
-                && mapping.ModelProviderTypeAssociation?.IsEnabled == true).ToList();
+            // An unknown or administratively disabled alias is a 404. Exhausted healthy routes are a 503.
+            var configured = await _routeSelection.GetMappingsAsync(request.Model);
             if (configured.Count == 0)
                 throw new ModelNotFoundException(request.Model, ModelUnavailableMessage(request.Model));
 
-            var settings = _serviceProvider.GetService<IGlobalSettingsCacheService>();
-            var switchValue = settings is null ? null : await settings.GetSettingValueAsync("Routing.Chat.Enabled");
-            var routingEnabled = !bool.TryParse(switchValue, out var enabled) || enabled;
-            var policy = await GetRoutePolicyAsync(request.Model, cancellationToken);
-            if (routingEnabled && _logger.IsEnabled(LogLevel.Debug))
-            {
-                foreach (var mapping in configured.Where(mapping => !RouteCircuitRegistry.IsAvailable(mapping.Id)))
-                {
-                    _logger.LogDebug(
-                        "Excluding provider mapping {MappingId} for model {ModelAlias} because its route circuit is open or a recovery probe is already in progress",
-                        mapping.Id,
-                        request.Model);
-                }
-            }
-            // Both branches route over `configured` so that turning routing off never selects a
-            // mapping an operator has disabled.
-            var scored = routingEnabled ? BalancedRouteScorer.Score(configured, policy) :
-                configured.OrderBy(mapping => mapping.Id).Take(1).Select(mapping => new ScoredRoute(mapping, 0.5m)).ToArray();
+            var (routingEnabled, policy, scored) = await _routeSelection.RankAsync(request.Model, configured, cancellationToken);
             if (scored.Count == 0)
                 throw new ServiceUnavailableException($"No healthy provider route for model '{request.Model}'.", "Routing");
 
@@ -158,58 +130,6 @@ namespace ConduitLLM.Providers
         /// </summary>
         private static string ModelUnavailableMessage(string modelAlias) =>
             $"The model '{modelAlias}' does not exist or is not available.";
-
-        private async Task<ModelRoutePolicy> GetRoutePolicyAsync(string alias, CancellationToken cancellationToken)
-        {
-            if (_runtimeMappingStore is not null)
-            {
-                var persisted = await _runtimeMappingStore.GetRoutePolicyAsync(alias, cancellationToken);
-                if (persisted is not null && persisted.IsEnabled)
-                {
-                    return new ModelRoutePolicy
-                    {
-                        Id = persisted.Id,
-                        ModelAlias = persisted.ModelAlias,
-                        Strategy = persisted.Strategy,
-                        CostWeight = persisted.CostWeight,
-                        SpeedWeight = persisted.SpeedWeight,
-                        QualityWeight = persisted.QualityWeight,
-                        CacheAffinityEnabled = persisted.CacheAffinityEnabled,
-                        AffinityTtlSeconds = persisted.AffinityTtlSeconds,
-                        MaxAffinityScorePenalty = persisted.MaxAffinityScorePenalty,
-                        IsEnabled = persisted.IsEnabled,
-                        CreatedAt = persisted.CreatedAt,
-                        UpdatedAt = persisted.UpdatedAt
-                    };
-                }
-            }
-            else if (_routePolicyReader is not null)
-            {
-                var persisted = await _routePolicyReader.GetByAliasAsync(alias, cancellationToken);
-                if (persisted is not null && persisted.IsEnabled) return persisted;
-            }
-            var result = new ModelRoutePolicy { ModelAlias = alias };
-            var settings = _serviceProvider.GetService<IGlobalSettingsCacheService>();
-            var json = settings is null ? null : await settings.GetSettingValueAsync("Routing.Defaults");
-            if (string.IsNullOrWhiteSpace(json)) return result;
-
-            try
-            {
-                using var document = JsonDocument.Parse(json);
-                var root = document.RootElement;
-                if (root.TryGetProperty("costWeight", out var cost)) result.CostWeight = cost.GetDecimal();
-                if (root.TryGetProperty("speedWeight", out var speed)) result.SpeedWeight = speed.GetDecimal();
-                if (root.TryGetProperty("qualityWeight", out var quality)) result.QualityWeight = quality.GetDecimal();
-                if (root.TryGetProperty("cacheAffinityEnabled", out var affinity)) result.CacheAffinityEnabled = affinity.GetBoolean();
-                if (root.TryGetProperty("affinityTtlSeconds", out var ttl)) result.AffinityTtlSeconds = ttl.GetInt32();
-                if (root.TryGetProperty("maxAffinityScorePenalty", out var penalty)) result.MaxAffinityScorePenalty = penalty.GetDecimal();
-            }
-            catch (JsonException exception)
-            {
-                _logger.LogError(exception, "Invalid Routing.Defaults configuration; using built-in defaults");
-            }
-            return result;
-        }
 
         /// <inheritdoc />
         public async Task<ILLMClient> GetClientAsync(string modelName, CancellationToken cancellationToken = default)
@@ -391,13 +311,8 @@ namespace ConduitLLM.Providers
             Provider provider,
             IEnumerable<ProviderKeyCredential> keyCredentials)
         {
-            var enabledKeys = keyCredentials
-                .Where(key => key.IsEnabled)
-                .OrderByDescending(key => key.IsPrimary)
-                .ThenBy(key => key.Id)
-                .ToArray();
-
-            if (enabledKeys.Length == 0)
+            var enabledKeys = ChatRouteSelection.EnabledCredentials(keyCredentials);
+            if (enabledKeys.Count == 0)
             {
                 _logger.LogWarning("No enabled API key found for provider {ProviderId}", provider.Id);
                 throw new ConfigurationException($"No API key configured for provider '{provider.ProviderName}'.");

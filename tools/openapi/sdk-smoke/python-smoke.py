@@ -1,9 +1,10 @@
 import base64
+import json
 import math
 import os
 import struct
 
-from openai import AuthenticationError, BadRequestError, NotFoundError, OpenAI
+from openai import AuthenticationError, BadRequestError, ConflictError, NotFoundError, OpenAI
 
 
 base_url = os.environ.get("CONDUIT_SMOKE_BASE_URL")
@@ -73,6 +74,12 @@ with OpenAI(api_key="invalid-smoke-key", **options) as invalid_client:
         check(error.status_code == 401, "Invalid key HTTP status was incorrect.")
     else:
         raise RuntimeError("Invalid key did not raise the SDK AuthenticationError.")
+    try:
+        invalid_client.files.retrieve("file-missing")
+    except AuthenticationError as error:
+        check((error.type, error.code) == ("authentication_error", "invalid_api_key"), "File authentication error was incorrect.")
+    else:
+        raise RuntimeError("Invalid key could retrieve file metadata.")
 
 chat_request = {
     "model": chat_model,
@@ -168,6 +175,46 @@ check(not image.data[0].url, "Base64 image response also exposed a URL.")
 speech = client.audio.speech.create(model=speech_model, input="SDK smoke test", voice="alloy", response_format="mp3")
 check(speech.response.headers.get("content-type") == "audio/mpeg", "Speech content type was incorrect.")
 check(speech.read() == b"ID3\x04\x00\x00", "Speech audio bytes were incorrect.")
+
+batch_input = (json.dumps({
+    "custom_id": "python", "method": "POST", "url": "/v1/chat/completions",
+    "body": {"model": chat_model, "messages": [{"role": "user", "content": "hello"}], "max_completion_tokens": 16},
+}) + "\n").encode()
+uploaded = []
+for _ in range(2):
+    file = client.files.create(file=("python.jsonl", batch_input), purpose="batch")
+    check((file.object, file.purpose, file.bytes) == ("file", "batch", len(batch_input)), "File metadata was incorrect.")
+    check(client.files.retrieve(file.id).filename == "python.jsonl", "File name was incorrect.")
+    check(client.files.content(file.id).read() == batch_input, "Downloaded file bytes were incorrect.")
+    uploaded.append(file.id)
+listed = [file.id for file in client.files.list(limit=1, purpose="batch")]
+check(sorted(listed) == sorted(uploaded), "File pagination was incorrect.")
+submission = dict(input_file_id=uploaded[0], endpoint="/v1/chat/completions", completion_window="24h")
+complete = dict(**submission, metadata={"fixture": "complete"}, extra_headers={"Idempotency-Key": "python-batch"})
+batch = client.batches.create(**complete)
+check((batch.object, batch.status) == ("batch", "validating"), "Batch creation was incorrect.")
+check(client.batches.create(**complete).id == batch.id, "Replaying a batch created a second job.")
+result = client.batches.retrieve(batch.id)
+check(result.status == "completed" and result.metadata["fixture"] == "complete", "Batch metadata was incorrect.")
+check((result.request_counts.total, result.request_counts.completed, result.request_counts.failed) == (1, 1, 0),
+      "Batch counts were incorrect.")
+output = json.loads(client.files.content(result.output_file_id).read())
+check(output["custom_id"] == "python" and output["response"]["body"]["model"] == chat_model, "Batch output was incorrect.")
+submission["input_file_id"] = uploaded[1]
+pending = client.batches.create(**submission)
+try:
+    client.files.delete(uploaded[1])
+except ConflictError:
+    pass
+else:
+    raise RuntimeError("An active batch lost its input file.")
+check(client.batches.cancel(pending.id).status == "cancelling", "Batch cancellation was incorrect.")
+check(client.batches.retrieve(pending.id).status == "cancelled", "Batch cancellation was not confirmed.")
+jobs = [job.id for job in client.batches.list(limit=1) if job.input_file_id in uploaded]
+check(sorted(jobs) == sorted([batch.id, pending.id]), "Batch pagination was incorrect.")
+check(client.files.delete(result.output_file_id).deleted, "Output deletion failed.")
+for file_id in uploaded:
+    check(client.files.delete(file_id).deleted, "File deletion failed.")
 
 with client.audio.transcriptions.create(
     file=("sample.wav", b"RIFF", "audio/wav"),

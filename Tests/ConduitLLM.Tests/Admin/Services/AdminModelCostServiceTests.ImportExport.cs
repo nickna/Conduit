@@ -84,6 +84,40 @@ public partial class AdminModelCostServiceTests
         imported.CachedInputWriteCostPerMillionTokens.Should().Be(0.875m);
     }
 
+    [Theory]
+    [InlineData("csv")]
+    [InlineData("json")]
+    public async Task FileSnapshotPreservesEveryBatchTokenRateAndClearsOldOverrides(string format)
+    {
+        var source = new ModelCost { CostName = "precise", SupportsBatchProcessing = true,
+            InputCostPerMillionTokens = 99999999.9999999999m, OutputCostPerMillionTokens = .0000000001m,
+            CachedInputCostPerMillionTokens = .9999999999m, CachedInputWriteCostPerMillionTokens = 0m,
+            ReasoningCostPerMillionTokens = 1.2345678901m };
+        var target = new ModelCost { Id = 7, CostName = "precise", SupportsBatchProcessing = true, BatchProcessingMultiplier = .53m };
+        _mockModelCostRepository.Setup(x => x.GetPaginatedAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new List<ModelCost> { source }, 1));
+        _mockModelCostRepository.Setup(x => x.GetByCostNameAsync(source.CostName, It.IsAny<CancellationToken>())).ReturnsAsync(target);
+        _mockModelCostRepository.Setup(x => x.UpdateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var file = await _service.ExportModelCostsAsync(format);
+        Assert.Equal(1, (await _service.ImportModelCostsAsync(file, format)).SuccessCount);
+        Assert.Null(target.BatchProcessingMultiplier);
+        Assert.Equal(source.InputCostPerMillionTokens, target.InputCostPerMillionTokens);
+        Assert.Equal(source.OutputCostPerMillionTokens, target.OutputCostPerMillionTokens);
+        Assert.Equal(source.CachedInputCostPerMillionTokens, target.CachedInputCostPerMillionTokens);
+        Assert.Equal(source.CachedInputWriteCostPerMillionTokens, target.CachedInputWriteCostPerMillionTokens);
+        Assert.Equal(source.ReasoningCostPerMillionTokens, target.ReasoningCostPerMillionTokens);
+
+        source.CachedInputCostPerMillionTokens = null;
+        source.CachedInputWriteCostPerMillionTokens = null;
+        source.ReasoningCostPerMillionTokens = null;
+        var inherited = await _service.ExportModelCostsAsync(format);
+        Assert.Equal(1, (await _service.ImportModelCostsAsync(inherited, format)).SuccessCount);
+        Assert.Null(target.CachedInputCostPerMillionTokens);
+        Assert.Null(target.CachedInputWriteCostPerMillionTokens);
+        Assert.Null(target.ReasoningCostPerMillionTokens);
+    }
+
     [Fact]
     public async Task CsvImport_WithInvalidRequiredDecimal_FailsInsteadOfSubstitutingZero()
     {
@@ -115,6 +149,7 @@ public partial class AdminModelCostServiceTests
             Id = 42,
             CostName = costName,
             PricingModel = PricingModel.Standard,
+            ReasoningCostPerMillionTokens = 4.5678901234m,
             InputCostPerMillionTokens = 0.5m,
             OutputCostPerMillionTokens = 1m
         };
@@ -148,6 +183,7 @@ public partial class AdminModelCostServiceTests
 
         result.SuccessCount.Should().Be(1);
         result.FailureCount.Should().Be(0);
+        if (updatesExisting && format == "csv") Assert.Equal(4.5678901234m, existing.ReasoningCostPerMillionTokens);
         _mockPublishEndpoint.Verify(
             x => x.PublishAsync(
                 It.Is<ModelCostChanged>(e =>

@@ -24,9 +24,10 @@ public sealed class S3StorageFixture : IAsyncLifetime
 
     public async Task InitializeAsync() => await _container.StartAsync();
     public async Task DisposeAsync() => await _container.DisposeAsync();
+    public string Endpoint => $"http://{_container.Hostname}:{_container.GetMappedPublicPort(9090)}";
     public S3MediaStorageService CreateService()
     {
-        var endpoint = $"http://{_container.Hostname}:{_container.GetMappedPublicPort(9090)}";
+        var endpoint = Endpoint;
         var options = new S3StorageOptions
         {
             AccessKey = "conduitci", SecretKey = "conduit-ci-storage-only",

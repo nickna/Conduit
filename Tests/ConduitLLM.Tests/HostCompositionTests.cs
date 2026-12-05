@@ -336,9 +336,11 @@ public sealed class HostCompositionTests
         var policyReader = Assert.IsType<EfModelRoutePolicyReader>(
             provider.GetRequiredService<IModelRoutePolicyReader>());
         Assert.Single(descriptors, descriptor => descriptor.ServiceType == typeof(IModelRoutePolicyReader));
-        Assert.Same(policyReader, typeof(ConduitLLM.Providers.DatabaseAwareLLMClientFactory).GetField(
-            "_routePolicyReader",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(factory));
+        // Chat and batch routing share the selector, which now owns the injected policy reader.
+        const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var selector = Assert.Single(factory.GetType().GetFields(fields), f => f.FieldType == typeof(ConduitLLM.Providers.ChatRouteSelection)).GetValue(factory);
+        Assert.NotNull(selector);
+        Assert.Same(policyReader, Assert.Single(selector.GetType().GetFields(fields), f => f.FieldType == typeof(IModelRoutePolicyReader)).GetValue(selector));
         var reader = provider.GetService<IProviderRuntimeSelectionReader>();
         var field = typeof(ConduitLLM.Providers.DatabaseAwareLLMClientFactory).GetField(
             "_runtimeProviderSelectionReader",

@@ -83,6 +83,7 @@ public partial class Program
             PricingEndpoints.MapPricingEndpoints(openApiApp);
             ModelProviderMappingEndpoints.MapModelProviderMappingEndpoints(openApiApp);
             ModelCostsEndpoints.MapModelCostsEndpoints(openApiApp);
+            openApiApp.MapAdminBatchEndpoints();
 
             var outputPath = Environment.GetEnvironmentVariable("CONDUIT_OPENAPI_OUTPUT");
             if (!string.IsNullOrWhiteSpace(outputPath))
@@ -229,6 +230,7 @@ public partial class Program
 #endif
         ModelProviderMappingEndpoints.MapModelProviderMappingEndpoints(app);
         ModelCostsEndpoints.MapModelCostsEndpoints(app);
+        app.MapAdminBatchEndpoints();
 
         // Map monitoring endpoints (health, metrics, Prometheus)
         MapMonitoringEndpoints(app);

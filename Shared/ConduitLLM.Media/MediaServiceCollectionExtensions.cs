@@ -5,12 +5,31 @@ using ConduitLLM.Core.Services;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace ConduitLLM.Core.Extensions;
 
 /// <summary>Registers media lifecycle services and the selected storage implementation.</summary>
 public static class MediaServiceCollectionExtensions
 {
+    /// <summary>Registers the same private batch bucket in the Gateway and Admin hosts.</summary>
+    public static IServiceCollection AddBatchObjectStorage(this IServiceCollection services, IConfiguration configuration)
+    {
+        var files = configuration.GetSection("BatchFiles");
+        return services.AddSingleton<IBatchObjectStore>(sp =>
+        {
+            var media = sp.GetRequiredService<IOptions<S3StorageOptions>>().Value;
+            var storage = new S3StorageOptions
+            {
+                ServiceUrl = media.ServiceUrl, Region = media.Region, ForcePathStyle = media.ForcePathStyle,
+                AccessKey = media.AccessKey, SecretKey = media.SecretKey
+            };
+            files.GetSection("S3").Bind(storage);
+            storage.BucketName = files["BucketName"] ?? string.Empty;
+            return new ConduitLLM.Media.S3BatchObjectStore(storage, media.BucketName);
+        });
+    }
+
     public static IServiceCollection AddMediaServices(
         this IServiceCollection services,
         IConfiguration configuration)

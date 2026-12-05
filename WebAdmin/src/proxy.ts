@@ -1,24 +1,21 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 import { NextResponse, type NextRequest, type NextFetchEvent } from 'next/server';
+import { isLocalAdminAccess } from '@/lib/server/site-admin-auth';
 
-// Public routes that don't require authentication
 const isPublicRoute = createRouteMatcher([
   '/access-denied',
   '/api/auth/grafana', // Returns explicit status codes for the Nginx auth subrequest
 ]);
+const isBatchApi = createRouteMatcher(['/api/batches', '/api/batches/(.*)']);
 
 const authenticatedProxy = clerkMiddleware(async (auth, req) => {
-  // Skip all auth in development when explicitly disabled
-  if (process.env.CLERK_AUTH_ENABLED !== 'true' && process.env.NODE_ENV === 'development') {
-    return NextResponse.next();
-  }
-
   if (!isPublicRoute(req)) {
     // Get auth state
     const { userId, sessionClaims, redirectToSignIn } = await auth();
     
     // If not authenticated, redirect to sign-in
     if (!userId) {
+      if (isBatchApi(req)) return new NextResponse(null, { status: 401 });
       return redirectToSignIn();
     }
     
@@ -28,6 +25,7 @@ const authenticatedProxy = clerkMiddleware(async (auth, req) => {
     
     // If not admin, redirect to access-denied
     if (!isAdmin) {
+      if (isBatchApi(req)) return new NextResponse(null, { status: 403 });
       return NextResponse.redirect(new URL('/access-denied', req.url));
     }
   }
@@ -35,7 +33,7 @@ const authenticatedProxy = clerkMiddleware(async (auth, req) => {
 
 export default function proxy(req: NextRequest, event: NextFetchEvent) {
   // Container liveness must work independently of identity-provider availability.
-  if (req.nextUrl.pathname === '/api/health') return NextResponse.next();
+  if (req.nextUrl.pathname === '/api/health' || isLocalAdminAccess()) return NextResponse.next();
   return authenticatedProxy(req, event);
 }
 

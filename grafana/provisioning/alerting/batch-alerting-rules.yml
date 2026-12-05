@@ -1,0 +1,168 @@
+# Process counters sum across replicas. For fleet gauges, select the newest healthy leader sample.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: Conduit Batch Operations
+    folder: Conduit Alerts
+    interval: 1m
+    rules:
+      - uid: conduit-batch-queue
+        title: Batch admission queue is aging
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: 'max(conduit_batch_queue_oldest_seconds and on(job, instance) topk(1, conduit_batch_snapshot_timestamp_seconds{source="jobs"} > time() - 180)) > bool 900'
+              instant: true
+              refId: A
+          - &positive
+            refId: B
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: A
+              refId: B
+              type: threshold
+              conditions:
+                - evaluator: { params: [0], type: gt }
+                  operator: { type: and }
+                  query: { params: [B] }
+                  reducer: { params: [], type: last }
+                  type: query
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: Batch admission queue is aging
+          description: "The oldest ready batch has waited over 15 minutes. Check worker leases and provider submission capacity."
+          runbook_url: "https://github.com/nickna/Conduit/blob/master/docs/operations/batch-rollout.md"
+        labels: { severity: warning, service: conduit-batch }
+
+      - uid: conduit-batch-poll
+        title: Batch polling is overdue
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: 'max(conduit_batch_stalled_polls and on(job, instance) topk(1, conduit_batch_snapshot_timestamp_seconds{source="jobs"} > time() - 180)) > bool 0'
+              instant: true
+              refId: A
+          - *positive
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: Batch polling is overdue
+          description: "A poll is over five minutes past its scheduled time and no worker holds a live lease."
+          runbook_url: "https://github.com/nickna/Conduit/blob/master/docs/operations/batch-rollout.md"
+        labels: { severity: warning, service: conduit-batch }
+
+      - uid: conduit-batch-provider
+        title: Batch provider failures
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: 'sum by (provider) (increase(conduit_batch_provider_failures_total[10m])) > bool 2'
+              instant: true
+              refId: A
+          - *positive
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: Batch provider failures
+          description: "Multiple upstream operations or jobs failed in the last ten minutes. Inspect the failure kinds and any unconfirmed submissions."
+          runbook_url: "https://github.com/nickna/Conduit/blob/master/docs/operations/batch-rollout.md"
+        labels: { severity: warning, service: conduit-batch }
+
+      - uid: conduit-batch-items
+        title: Batch item failures or expirations
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: 'sum by (provider) (increase(conduit_batch_item_outcomes_total{outcome=~"failed|expired"}[10m])) > bool 9'
+              instant: true
+              refId: A
+          - *positive
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: Batch item failures or expirations
+          description: "At least ten failed or expired row outcomes were observed in ten minutes. Review the private result and error files through authorized tooling."
+          runbook_url: "https://github.com/nickna/Conduit/blob/master/docs/operations/batch-rollout.md"
+        labels: { severity: warning, service: conduit-batch }
+
+      - uid: conduit-batch-holds
+        title: Elevated batch funds on hold
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: 'max(conduit_batch_held_dollars and on(job, instance) topk(1, conduit_batch_snapshot_timestamp_seconds{source="funds"} > time() - 180)) > bool 1000'
+              instant: true
+              refId: A
+          - *positive
+        noDataState: OK
+        execErrState: Error
+        for: 30m
+        annotations:
+          summary: Elevated batch funds on hold
+          description: "Live batch holds have exceeded $1,000 for 30 minutes. Review exposure against your usual volume and inspect unresolved jobs before releasing any funds."
+          runbook_url: "https://github.com/nickna/Conduit/blob/master/docs/operations/batch-rollout.md"
+        labels: { severity: warning, service: conduit-batch }
+
+      - uid: conduit-batch-settlement
+        title: Unresolved batch settlement
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: 'max(conduit_batch_unresolved_settlements and on(job, instance) topk(1, conduit_batch_snapshot_timestamp_seconds{source="jobs"} > time() - 180)) > bool 0'
+              instant: true
+              refId: A
+          - *positive
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: Unresolved batch settlement
+          description: "A batch requires reconciliation or remains unsettled after completion. Inspect its receipt, row charges and ledger before taking action."
+          runbook_url: "https://github.com/nickna/Conduit/blob/master/docs/operations/batch-rollout.md"
+        labels: { severity: critical, service: conduit-batch }
+
+      - uid: conduit-batch-stale
+        title: Batch monitoring has no fresh snapshot
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              expr: '(time() - (max(conduit_batch_snapshot_timestamp_seconds{source="jobs"}) or vector(0)) > bool 180) + (time() - (max(conduit_batch_snapshot_timestamp_seconds{source="funds"}) or vector(0)) > bool 180)'
+              instant: true
+              refId: A
+          - *positive
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: Batch monitoring has no fresh snapshot
+          description: "No fresh job or funds snapshot is available. Check Gateway leadership, PostgreSQL, Redis and scraping before interpreting the gauges."
+          runbook_url: "https://github.com/nickna/Conduit/blob/master/docs/operations/batch-rollout.md"
+        labels: { severity: warning, service: conduit-batch }

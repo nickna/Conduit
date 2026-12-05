@@ -35,6 +35,9 @@ function collectSettings(
     const raw = values.settings?.[field.key]?.trim() ?? '';
     if (raw) {
       result[field.key] = raw;
+    } else if (field.key === 'batch_models' && mode === 'edit' && values.settings[field.key] !== undefined) {
+      // An omitted dictionary member survives a JSON merge patch. Persist an empty list.
+      result[field.key] = '';
     } else {
       delete result[field.key];
     }
@@ -61,6 +64,13 @@ function validateSettings(
   mode: 'add' | 'edit'
 ): Record<string, string> {
   const errors: Record<string, string> = {};
+  if (fields.some(f => f.key === 'batch_admission')) {
+    const models = (values.settings.batch_models ?? '').split(/[,\n\r]/).map(v => v.trim()).filter(Boolean);
+    if (values.settings.batch_admission === 'enabled' && models.length === 0)
+      errors['settings.batch_models'] = 'List at least one exact upstream model ID to enable new batches.';
+    else if (models.some(id => /[\s*]/.test(id)))
+      errors['settings.batch_models'] = 'Use exact model IDs without whitespace or wildcards.';
+  }
   for (const field of fields) {
     const raw = values.settings?.[field.key]?.trim() ?? '';
     if (!raw) {

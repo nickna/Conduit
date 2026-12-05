@@ -58,6 +58,11 @@ public sealed class PersistedValueConverterParityTests(PostgresLockTestContainer
     [InlineData(28)]
     [InlineData(29)]
     [InlineData(30)]
+    [InlineData(31)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(34)]
+    [InlineData(35)]
     public async Task ActualConverterDelegatesPreservePostgreSqlScalarsAndNulls(int descriptorIndex)
     {
         var schema = NewSchema();

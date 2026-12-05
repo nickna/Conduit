@@ -501,6 +501,7 @@ async Task RunProbeAsync()
         await ModelRoutingPaginationPersistenceProbe.RunAsync(storeConnectionString);
         await ModelRoutingEligibilityClockPersistenceProbe.RunAsync(storeConnectionString);
         await GatewayMetricsPersistenceProbe.RunAsync(connectionString);
+        await BatchPersistenceProbe.RunAsync(connectionString);
         await ExerciseVirtualKeyRuntimeStoreAsync(dataSource, new NpgsqlVirtualKeyRuntimeStore(dataSource));
         await ExerciseMediaRuntimeStoreAsync(new NpgsqlMediaRuntimeStore(dataSource));
         await ExerciseAsyncTaskRuntimeStoreAsync(new NpgsqlAsyncTaskRuntimeStore(dataSource));

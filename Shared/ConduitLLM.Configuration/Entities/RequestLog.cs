@@ -22,6 +22,9 @@ public class RequestLog : IEntity<int>, IAuditEvent
     /// </summary>
     public int VirtualKeyId { get; set; }
 
+    /// <summary>Original billing group for deferred charges, independent of later key reassignment.</summary>
+    public int? BillingVirtualKeyGroupId { get; set; }
+
     /// <summary>
     /// Foreign key relationship to the virtual key
     /// </summary>

@@ -15,6 +15,12 @@ public sealed class ChatContentValidationFilter : IEndpointFilter
         var request = context.Arguments.OfType<ChatCompletionRequest>().Single();
         var providerExtensions = context.HttpContext.GetEndpoint()?.Metadata
             .GetMetadata<IEndpointNameMetadata>()?.EndpointName == "Chat_CreateEnhancedCompletion";
+        Validate(request, providerExtensions);
+        return next(context);
+    }
+
+    internal static void Validate(ChatCompletionRequest request, bool providerExtensions = false)
+    {
         if (request.Messages is null)
             throw new InvalidRequestException("Messages must be an array.", "invalid_chat_content", "messages");
         for (var index = 0; index < request.Messages.Count; index++)
@@ -29,7 +35,6 @@ public sealed class ChatContentValidationFilter : IEndpointFilter
                 : JsonSerializer.SerializeToElement(message.Content, CoreHttpJsonContext.Default.Object);
             ValidateContent(content, message.Role, $"messages[{index}].content", providerExtensions);
         }
-        return next(context);
     }
 
     private static void ValidateContent(JsonElement content, string role, string path, bool providerExtensions)

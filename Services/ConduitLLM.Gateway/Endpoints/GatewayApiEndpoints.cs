@@ -85,6 +85,9 @@ public static class GatewayApiEndpoints
 
     public static IEndpointRouteBuilder MapGatewayApiEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapBatchFileEndpoints();
+        app.MapBatchEndpoints();
+
         app.MapPost("/v1/conduit/auth/ephemeral-key", ([FromServices] AuthEndpoints endpoints, GenerateEphemeralKeyRequest? request) => endpoints.GenerateEphemeralKey(request))
             .RequireAuthorization("VirtualKeyAuthentication")
             .AddEndpointFilter<OperationLoggingEndpointFilter>()

@@ -33,6 +33,15 @@ public static class HttpClientExtensions
         services.AddOptions<ProviderRetryOptions>()
             .BindConfiguration(ProviderRetryOptions.SectionName);
 
+        // A lost create response can represent a billable job. Workers schedule reads
+        // and reconcile ambiguous creates. Never attach the interactive retry policy.
+        services.AddHttpClient(ProviderHttpClientNames.Batch)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false
+            });
+
         foreach (var providerType in ProviderHttpClientNames.RegisteredTypes)
         {
             services.AddHttpClient(ProviderHttpClientNames.Chat(providerType))

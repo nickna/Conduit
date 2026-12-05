@@ -17,6 +17,7 @@
     "format": "prettier --write ../../WebAdmin/src/generated/*.ts",
     "validate:ratchet:self-test": "node validate-openapi.mjs --self-test",
     "test:sdk-smoke": "dotnet test ../../Tests/ConduitLLM.IntegrationTests/ConduitLLM.IntegrationTests.csproj --no-build --no-restore --filter Component=OpenAiSdkSmoke",
+    "test:batch-sdk": "dotnet test ../../Tests/ConduitLLM.IntegrationTests/ConduitLLM.IntegrationTests.csproj --filter Component=BatchProviderSdkSmoke",
     "validate:invariants": "node validate-openapi.mjs",
     "lint:openapi": "node lint-openapi.mjs",
     "validate:openapi": "node --test ../../scripts/ci/redocly-warning.test.mjs lint-openapi.test.mjs chat-unions.test.mjs live-generation.test.mjs legacy-generator.test.mjs && npm run validate:ratchet:self-test && npm run lint:openapi && npm run validate:invariants",

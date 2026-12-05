@@ -48,6 +48,9 @@ namespace ConduitLLM.Configuration
         public virtual DbSet<RefundIdempotencyRecord> RefundIdempotencyRecords { get; set; } = null!;
         public virtual DbSet<WebhookDeliveryRecord> WebhookDeliveries { get; set; } = null!;
         public virtual DbSet<WebhookReplayAudit> WebhookReplayAudits { get; set; } = null!;
+        public virtual DbSet<BatchFile> BatchFiles { get; set; } = null!;
+        public virtual DbSet<BatchJob> BatchJobs { get; set; } = null!;
+        public virtual DbSet<BatchItem> BatchItems { get; set; } = null!;
 
         /// <summary>
         /// Database set for request logs
@@ -287,6 +290,8 @@ namespace ConduitLLM.Configuration
             // Configure RequestLog entity
             modelBuilder.Entity<RequestLog>(entity =>
             {
+                entity.HasOne<VirtualKeyGroup>().WithMany().HasForeignKey(e => e.BillingVirtualKeyGroupId)
+                    .HasConstraintName("FK_RequestLogs_BillingGroup").OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(e => e.VirtualKey)
                       .WithMany(e => e.RequestLogs)
                       .HasForeignKey(e => e.VirtualKeyId)
@@ -504,6 +509,7 @@ namespace ConduitLLM.Configuration
 
             modelBuilder.ApplyConfigurationEntityConfigurations(IsTestEnvironment);
             modelBuilder.ApplyStorageEntityShapes();
+            modelBuilder.ApplyBatchConfigurations(Database.IsNpgsql());
 
             // Apply Model entity configurations with all indexes and relationships
             modelBuilder.ApplyModelConfigurations();
