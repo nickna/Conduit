@@ -12,6 +12,13 @@ internal static class BatchEntityConfiguration
         // the database locale. SQLite's default BINARY collation already does this.
         var ordinal = postgres ? "C" : null;
 
+        model.Entity<BatchProviderThrottle>(throttle =>
+        {
+            throttle.ToTable("BatchProviderThrottles");
+            throttle.HasKey(t => t.ProviderId);
+            throttle.Property(t => t.ProviderId).ValueGeneratedNever();
+        });
+
         model.Entity<BatchFile>(file =>
         {
             file.ToTable("BatchFiles", table =>
@@ -34,6 +41,7 @@ internal static class BatchEntityConfiguration
                 table.HasCheckConstraint("CK_BatchJobs_State", "\"State\" BETWEEN 0 AND 8");
                 table.HasCheckConstraint("CK_BatchJobs_Settlement", "\"Settlement\" BETWEEN 0 AND 3");
                 table.HasCheckConstraint("CK_BatchJobs_AccountGroup", "\"ProviderAccountGroup\" BETWEEN 0 AND 32");
+                table.HasCheckConstraint("CK_BatchJobs_Idempotency", "\"IdempotencyKeyHash\" IS NULL OR \"PayloadHash\" IS NOT NULL");
                 var fingerprint = postgres
                     ? "\"AccountFingerprint\" ~ '^[0-9A-Fa-f]{64}$'"
                     : "length(\"AccountFingerprint\") = 64 AND \"AccountFingerprint\" NOT GLOB '*[^0-9A-Fa-f]*'";
@@ -58,9 +66,16 @@ internal static class BatchEntityConfiguration
             job.Property(j => j.ErrorFileId).UseCollation(ordinal);
             job.Property(j => j.PricingJson).HasColumnType("jsonb");
             job.Property(j => j.AccountFingerprint).HasMaxLength(64);
+            job.Property(j => j.IdempotencyKeyHash).HasMaxLength(64).UseCollation(ordinal);
+            job.Property(j => j.PayloadHash).HasMaxLength(64);
+            job.Property(j => j.MetadataJson).HasColumnType("jsonb");
+            job.Property(j => j.ProgressJson).HasColumnType("jsonb");
             // Reservation replay compares the original decimal bound exactly.
             job.Property(j => j.SettledAmount).HasPrecision(20, 8);
             job.HasIndex(j => j.BillingRequestId).IsUnique();
+            job.HasIndex(j => new { j.VirtualKeyId, j.IdempotencyKeyHash })
+                .IsUnique().HasFilter("\"IdempotencyKeyHash\" IS NOT NULL");
+            job.HasIndex(j => new { j.ProviderId, j.State }).HasFilter("\"State\" IN (1, 2, 8)");
             job.HasIndex(j => new { j.ProviderId, j.ProviderKeyCredentialId, j.ProviderJobId })
                 .IsUnique().HasFilter("\"ProviderJobId\" IS NOT NULL");
             job.HasIndex(j => new { j.VirtualKeyId, j.CreatedAt, j.Id });
@@ -94,6 +109,7 @@ internal static class BatchEntityConfiguration
             item.Property(i => i.JobId).UseCollation(ordinal);
             item.Property(i => i.CustomId).UseCollation(ordinal);
             item.Property(i => i.UsageJson).HasColumnType("jsonb");
+            item.Property(i => i.ResultDigest).HasMaxLength(64);
             item.Property(i => i.Cost).HasPrecision(20, 8);
             item.HasOne<BatchJob>().WithMany().HasForeignKey(i => i.JobId).OnDelete(DeleteBehavior.Cascade);
             item.HasIndex(i => new { i.JobId, i.LineNumber }).IsUnique();

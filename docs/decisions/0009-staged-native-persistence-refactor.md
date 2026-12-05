@@ -462,8 +462,16 @@ The `FreezeBatchRoute` migration leaves these three fields null on older jobs.
 Such jobs need reconciliation because current settings cannot establish the
 account or token limits used at admission.
 
-Each manifest entry can receive one final accounting result. Leave
-uncertain rows pending for reconciliation. Settlement requires a terminal job,
+An optional idempotency key is unique per virtual key. Admission stores hashes
+of the key and payload so the caller can distinguish retries from changed requests.
+Provider cooldowns and submission capacity are shared across Gateway replicas.
+A worker publishes uploaded result files and their job references in the same
+lease-protected transaction. A failed checkpoint leaves the objects private.
+
+Each manifest entry can receive one final outcome. Its digest detects changes
+to a replayed result even when usage is identical. A separate fenced write can
+fill missing cost and request log evidence without counting the item again.
+Leave uncertain rows pending for reconciliation. Settlement requires a terminal job,
 all rows accounted for and an exact match with the sum of recorded costs. The
 store records settlement evidence. The billing worker will own the actual debit.
 

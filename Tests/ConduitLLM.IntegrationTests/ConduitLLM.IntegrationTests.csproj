@@ -49,6 +49,7 @@
     <Compile Include="../ConduitLLM.PersistenceAotTests/PersistenceProbeLifecycle.cs" Link="Infrastructure/PersistenceProbeLifecycle.cs" />
     <Compile Include="../ConduitLLM.PersistenceAotTests/BatchStoreContract.cs" Link="Infrastructure/BatchStoreContract.cs" />
     <Compile Include="../ConduitLLM.PersistenceAotTests/BatchStoreContract.Admission.cs" Link="Infrastructure/BatchStoreContract.Admission.cs" />
+    <Compile Include="../ConduitLLM.PersistenceAotTests/BatchStoreContract.Execution.cs" Link="Infrastructure/BatchStoreContract.Execution.cs" />
     <Compile Include="../ConduitLLM.PersistenceConverterAotTests/PersistedValueConverterContract.cs" Link="Infrastructure/PersistedValueConverterContract.cs" />
     <Compile Include="../ConduitLLM.GatewayNativeAotTests/NativeFunctionFixture.cs" Link="Infrastructure/NativeFunctionFixture.cs" />
     <Compile Include="../ConduitLLM.GatewayNativeAotTests/NativeFunctionFixtureRedisCleanup.cs" Link="Infrastructure/NativeFunctionFixtureRedisCleanup.cs" />

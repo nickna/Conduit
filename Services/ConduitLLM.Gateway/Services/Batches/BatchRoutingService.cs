@@ -28,7 +28,8 @@ internal sealed class BatchRoutingService(
 {
     public async Task<BatchJob> AdmitAsync(int owner, string inputFileId,
         string endpoint = BatchProviderCapabilities.ChatEndpoint,
-        string completionWindow = BatchProviderCapabilities.DefaultCompletionWindow, CancellationToken ct = default)
+        string completionWindow = BatchProviderCapabilities.DefaultCompletionWindow, CancellationToken ct = default,
+        BatchAdmission? submission = null)
     {
         if (endpoint != BatchProviderCapabilities.ChatEndpoint)
             throw new BatchRoutingException(400, "Only chat completions are supported for batches.", "endpoint");
@@ -73,6 +74,7 @@ internal sealed class BatchRoutingService(
         var job = new BatchJob
         {
             Id = id, BillingRequestId = $"bill-{id}", InputFileId = inputFileId,
+            IdempotencyKeyHash = submission?.KeyHash, PayloadHash = submission?.PayloadHash, MetadataJson = submission?.MetadataJson,
             VirtualKeyId = owner, VirtualKeyGroupId = group, ModelAlias = model,
             MappingId = selected.Mapping.Id, ProviderId = account.ProviderId, ProviderType = account.ProviderType,
             ProviderAccountGroup = account.ProviderAccountGroup, ProviderKeyCredentialId = account.ProviderKeyCredentialId,

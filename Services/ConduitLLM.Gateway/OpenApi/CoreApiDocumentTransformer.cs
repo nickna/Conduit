@@ -24,6 +24,7 @@ public sealed class CoreApiDocumentTransformer : ApiDocumentTransformer
             ["Audio"] = "Audio transcription and text-to-speech generation.",
             ["Media"] = "Media uploads, metadata, and retrieval by storage key.",
             ["Files"] = "Private JSONL inputs, outputs, and error files for batch inference.",
+            ["Batches"] = "Submit, inspect, list, and cancel private chat batches.",
             ["Downloads"] = "File downloads, metadata, and download URL generation.",
             ["Images"] = "Synchronous and asynchronous image generation and task management.",
             ["Videos"] = "Asynchronous video generation, status, retries, and cancellation."

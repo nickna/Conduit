@@ -25,6 +25,10 @@ public sealed class ResponseContractOperationTransformer : IOpenApiOperationTran
         "Files_Retrieve",
         "Files_Content",
         "Files_Delete",
+        "Batches_Create",
+        "Batches_List",
+        "Batches_Retrieve",
+        "Batches_Cancel",
         "Audio_CreateTranscription",
         "Audio_CreateSpeech",
         "Images_Create"
@@ -78,13 +82,35 @@ public sealed class ResponseContractOperationTransformer : IOpenApiOperationTran
                 }
             };
         }
-        if (operation.OperationId == "Files_List")
+        if (operation.OperationId == "Batches_Create")
         {
+            var request = await context.GetOrCreateSchemaAsync(typeof(Endpoints.BatchCreateRequest), null, cancellationToken);
+            operation.RequestBody = new OpenApiRequestBody
+            {
+                Required = true,
+                Description = "Supply a local batch input file, endpoint and completion window. Optional metadata accepts up to 16 string pairs with keys up to 64 characters and values up to 512.",
+                Content = new Dictionary<string, IOpenApiMediaType>
+                {
+                    ["application/json"] = new OpenApiMediaType { Schema = request }
+                }
+            };
+            operation.Parameters ??= [];
+            operation.Parameters.Add(new OpenApiParameter
+            {
+                Name = "Idempotency-Key", In = ParameterLocation.Header,
+                Description = "Optional replay key scoped to this virtual key. Reusing it with different parameters returns 409.",
+                Schema = new OpenApiSchema { Type = JsonSchemaType.String, MinLength = 1, MaxLength = 255, Pattern = "^[!-~]+$" }
+            });
+        }
+        if (operation.OperationId is "Files_List" or "Batches_List")
+        {
+            var files = operation.OperationId == "Files_List";
             foreach (var parameter in operation.Parameters?.OfType<OpenApiParameter>() ?? [])
                 if (parameter.Name == "limit")
                     parameter.Schema = new OpenApiSchema
                     {
-                        Type = JsonSchemaType.Integer, Minimum = "1", Maximum = "10000", Default = JsonValue.Create(10000)
+                        Type = JsonSchemaType.Integer, Minimum = "1", Maximum = files ? "10000" : "100",
+                        Default = JsonValue.Create(files ? 10000 : 20)
                     };
         }
         if (operation.RequestBody?.Content?.TryGetValue("application/json", out var requestMedia) == true)

@@ -212,6 +212,28 @@ for (let i = 0; i < 2; i++) {
 const listed = [];
 for await (const file of client.files.list({ limit: 1, purpose: 'batch' })) listed.push(file.id);
 assert.deepEqual(listed.sort(), uploaded.sort());
+const submission = { input_file_id: uploaded[0], endpoint: '/v1/chat/completions', completion_window: '24h' };
+const complete = { ...submission, metadata: { fixture: 'complete' } };
+const replay = { headers: { 'Idempotency-Key': 'node-batch' } };
+const batch = await client.batches.create(complete, replay);
+assert.equal(batch.object, 'batch');
+assert.equal(batch.status, 'validating');
+assert.equal((await client.batches.create(complete, replay)).id, batch.id);
+const result = await client.batches.retrieve(batch.id);
+assert.equal(result.status, 'completed');
+assert.equal(result.metadata.fixture, 'complete');
+assert.deepEqual(result.request_counts, { total: 1, completed: 1, failed: 0 });
+const output = JSON.parse(await (await client.files.content(result.output_file_id)).text());
+assert.equal(output.custom_id, 'node');
+assert.equal(output.response.body.model, chatModel);
+const pending = await client.batches.create({ ...submission, input_file_id: uploaded[1] });
+await assert.rejects(client.files.delete(uploaded[1]), { status: 409 });
+assert.equal((await client.batches.cancel(pending.id)).status, 'cancelling');
+assert.equal((await client.batches.retrieve(pending.id)).status, 'cancelled');
+const jobs = [];
+for await (const job of client.batches.list({ limit: 1 })) jobs.push(job.id);
+assert.deepEqual(jobs.sort(), [batch.id, pending.id].sort());
+assert.equal((await client.files.delete(result.output_file_id)).deleted, true);
 for (const id of uploaded) assert.equal((await client.files.delete(id)).deleted, true);
 
 console.log('Official Node SDK smoke test passed.');

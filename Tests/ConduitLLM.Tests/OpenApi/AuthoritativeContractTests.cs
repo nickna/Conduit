@@ -156,6 +156,21 @@ public sealed class AuthoritativeContractTests : IDisposable
     }
 
     [Fact]
+    public void Gateway_BatchesDocumentReplayAndTheRequiredSubmissionFields()
+    {
+        var create = Operation(_gateway, "/v1/batches", "post");
+        var replay = create.GetProperty("parameters").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "Idempotency-Key");
+        replay.GetProperty("in").GetString().Should().Be("header");
+        var schema = ResolveSchema(_gateway, create.GetProperty("requestBody").GetProperty("content")
+            .GetProperty("application/json").GetProperty("schema"));
+        schema.GetProperty("required").EnumerateArray().Select(p => p.GetString())
+            .Should().BeEquivalentTo("input_file_id", "endpoint", "completion_window");
+        schema.GetProperty("properties").TryGetProperty("metadata", out _).Should().BeTrue();
+        foreach (var status in new[] { "402", "409", "503" })
+            create.GetProperty("responses").TryGetProperty(status, out _).Should().BeTrue();
+    }
+
+    [Fact]
     public void Gateway_PublishesBinaryAndStreamingResponses()
     {
         var fileSchema = Operation(_gateway, "/v1/files/{file_id}/content", "get")
@@ -194,6 +209,10 @@ public sealed class AuthoritativeContractTests : IDisposable
             ("/v1/files/{file_id}", "get"),
             ("/v1/files/{file_id}", "delete"),
             ("/v1/files/{file_id}/content", "get"),
+            ("/v1/batches", "post"),
+            ("/v1/batches", "get"),
+            ("/v1/batches/{batch_id}", "get"),
+            ("/v1/batches/{batch_id}/cancel", "post"),
             ("/v1/chat/completions", "post"),
             ("/v1/audio/transcriptions", "post"),
             ("/v1/audio/speech", "post"),
@@ -394,6 +413,9 @@ public sealed class AuthoritativeContractTests : IDisposable
         {
             "/v1/audio/speech",
             "/v1/audio/transcriptions",
+            "/v1/batches",
+            "/v1/batches/{batch_id}",
+            "/v1/batches/{batch_id}/cancel",
             "/v1/chat/completions",
             "/v1/embeddings",
             "/v1/files",

@@ -10,6 +10,7 @@ public sealed class BatchItem
     public int LineNumber { get; init; }
     public BatchItemOutcome Outcome { get; set; }
     public string? UsageJson { get; set; }
+    public string? ResultDigest { get; set; }
     public decimal? Cost { get; set; }
     public int? RequestLogId { get; set; }
 }

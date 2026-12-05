@@ -12,6 +12,16 @@ public interface IBatchProviderClientFactory
 }
 
 /// <summary>
+/// A terminal file can contain valid billable results after a damaged row. Report each
+/// skipped physical line for reconciliation. Transport errors still interrupt enumeration.
+/// </summary>
+public interface IRecoverableBatchResults
+{
+    IAsyncEnumerable<BatchProviderRow> ReadAvailableResultsAsync(string fileId, Action<int> invalidLine,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Provider operations for one account. IDs belong to the upstream service. The caller
 /// owns input and destination streams and schedules retries using the reported failure kind.
 /// </summary>

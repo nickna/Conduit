@@ -23,7 +23,7 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
     public async Task CreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, CancellationToken cancellationToken = default)
     {
         if (!await TryCreateJobAsync(job, items, int.MaxValue, cancellationToken))
-            throw new InvalidOperationException("Outstanding batch job quota exceeded.");
+            throw new InvalidOperationException("Outstanding batch job quota exceeded or idempotency key already used.");
     }
 
     public async Task<bool> TryCreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, int maxOutstandingJobs,
@@ -32,7 +32,7 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
         BatchOperations.ValidateAdmission(job, items);
         await using var connection = await source.OpenConnectionAsync(cancellationToken);
         await using var tx = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
-        if (!await _admission.HasJobCapacityAsync(connection, job.VirtualKeyId, maxOutstandingJobs, cancellationToken))
+        if (!await _admission.CanAdmitJobAsync(connection, job, maxOutstandingJobs, cancellationToken))
             return false;
         if (!await BatchOperations.LockFileAsync(connection, job.VirtualKeyId, job.InputFileId, BatchFilePurpose.Input, cancellationToken))
             throw new InvalidOperationException("Batch input file is unavailable.");
@@ -42,11 +42,13 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
                 "ProviderId", "ProviderType", "ProviderAccountGroup", "ProviderKeyCredentialId",
                 "AccountFingerprint", "MaximumOutputTokens", "DefaultOutputTokens",
                 "ProviderModel", "Endpoint", "CompletionWindow", "PricingJson", "BillingRequestId",
+                "IdempotencyKeyHash", "PayloadHash", "MetadataJson", "ProgressJson",
                 "State", "Settlement", "ReservedAmount", "TotalCount", "CompletedCount", "FailedCount",
                 "CreatedAt", "UpdatedAt", "NextActionAt")
             VALUES (@id, @owner, @group, @input, @alias, @mapping, @provider, @type, @account, @credential,
                 @fingerprint, @maximum, @fallback,
-                @model, @endpoint, @window, @pricing, @billing, 0, 0, 0, @count, 0, 0, @created, @created, @due)
+                @model, @endpoint, @window, @pricing, @billing, @key, @payload, @metadata, @progress,
+                0, 0, 0, @count, 0, 0, @created, @created, @due)
             """, connection);
         cmd.Parameters.AddWithValue("id", job.Id);
         cmd.Parameters.AddWithValue("owner", job.VirtualKeyId);
@@ -66,6 +68,10 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
         cmd.Parameters.AddWithValue("window", job.CompletionWindow);
         cmd.Parameters.AddWithValue("pricing", NpgsqlDbType.Jsonb, job.PricingJson);
         cmd.Parameters.AddWithValue("billing", job.BillingRequestId);
+        BatchOperations.Add(cmd, "key", NpgsqlDbType.Text, job.IdempotencyKeyHash);
+        BatchOperations.Add(cmd, "payload", NpgsqlDbType.Text, job.PayloadHash);
+        BatchOperations.Add(cmd, "metadata", NpgsqlDbType.Jsonb, job.MetadataJson);
+        BatchOperations.Add(cmd, "progress", NpgsqlDbType.Jsonb, job.ProgressJson);
         cmd.Parameters.AddWithValue("count", items.Count);
         cmd.Parameters.AddWithValue("created", job.CreatedAt);
         cmd.Parameters.AddWithValue("due", job.NextActionAt!.Value);
@@ -85,6 +91,20 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
 
     public Task<BatchJob?> GetJobAsync(int owner, string id, CancellationToken cancellationToken = default) =>
         GetAsync(OwnedJobs, owner, id, BatchRows.Job, cancellationToken);
+
+    public async Task<BatchJob?> GetByIdempotencyKeyAsync(int owner, string hash, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hash);
+        await using var cmd = source.CreateCommand(OwnedJobs + " AND \"IdempotencyKeyHash\" = @hash");
+        cmd.Parameters.AddWithValue("owner", owner);
+        cmd.Parameters.AddWithValue("hash", hash);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? BatchRows.Job(reader) : null;
+    }
+
+    public Task<bool> TryAcquireProviderSlotAsync(int providerId, DateTime? blockedUntil, int minimumIntervalMilliseconds,
+        CancellationToken ct = default) =>
+        RunAsync(c => BatchAdmission.TryAcquireProviderSlotAsync(c, providerId, blockedUntil, minimumIntervalMilliseconds, ct), ct);
 
     private async Task<T?> GetAsync<T>(string query, int owner, string id, Func<NpgsqlDataReader, T> map, CancellationToken ct) where T : class
     {
@@ -218,4 +238,8 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
 
     public Task<BatchWriteResult> RecordItemAsync(BatchLease lease, BatchItem result, CancellationToken cancellationToken = default) =>
         RunAsync(c => BatchOperations.RecordAsync(c, lease, result, cancellationToken), cancellationToken);
+
+    public Task<BatchWriteResult> RecordItemAccountingAsync(BatchLease lease, string customId, decimal cost, int? requestLogId,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(c => BatchOperations.RecordAccountingAsync(c, lease, customId, cost, requestLogId, cancellationToken), cancellationToken);
 }

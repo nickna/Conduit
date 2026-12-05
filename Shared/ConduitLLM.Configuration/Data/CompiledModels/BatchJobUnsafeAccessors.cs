@@ -49,6 +49,9 @@ public static class BatchJobUnsafeAccessors
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<FailedCount>k__BackingField")]
     public static extern ref int FailedCount(BatchJob @this);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<IdempotencyKeyHash>k__BackingField")]
+    public static extern ref string IdempotencyKeyHash(BatchJob @this);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<InputFileId>k__BackingField")]
     public static extern ref string InputFileId(BatchJob @this);
 
@@ -67,6 +70,9 @@ public static class BatchJobUnsafeAccessors
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<MaximumOutputTokens>k__BackingField")]
     public static extern ref int? MaximumOutputTokens(BatchJob @this);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<MetadataJson>k__BackingField")]
+    public static extern ref string MetadataJson(BatchJob @this);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<ModelAlias>k__BackingField")]
     public static extern ref string ModelAlias(BatchJob @this);
 
@@ -76,8 +82,14 @@ public static class BatchJobUnsafeAccessors
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<OutputFileId>k__BackingField")]
     public static extern ref string OutputFileId(BatchJob @this);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<PayloadHash>k__BackingField")]
+    public static extern ref string PayloadHash(BatchJob @this);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<PricingJson>k__BackingField")]
     public static extern ref string PricingJson(BatchJob @this);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<ProgressJson>k__BackingField")]
+    public static extern ref string ProgressJson(BatchJob @this);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<ProviderAccountGroup>k__BackingField")]
     public static extern ref short ProviderAccountGroup(BatchJob @this);

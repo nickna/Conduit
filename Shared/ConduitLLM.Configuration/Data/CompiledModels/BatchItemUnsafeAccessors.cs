@@ -28,6 +28,9 @@ public static class BatchItemUnsafeAccessors
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<RequestLogId>k__BackingField")]
     public static extern ref int? RequestLogId(BatchItem @this);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<ResultDigest>k__BackingField")]
+    public static extern ref string ResultDigest(BatchItem @this);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<UsageJson>k__BackingField")]
     public static extern ref string UsageJson(BatchItem @this);
 }

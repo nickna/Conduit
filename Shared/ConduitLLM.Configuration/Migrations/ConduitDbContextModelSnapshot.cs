@@ -16,7 +16,7 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205034759_FreezeBatchRoute";
+    public override string LastMigrationId => "20261205040558_DurableBatchExecution";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -212,6 +212,10 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("RequestLogId")
                     .HasColumnType("integer");
 
+                b.Property<string>("ResultDigest")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
                 b.Property<string>("UsageJson")
                     .HasColumnType("jsonb");
 
@@ -283,6 +287,11 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("FailedCount")
                     .HasColumnType("integer");
 
+                b.Property<string>("IdempotencyKeyHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .UseCollation("C");
+
                 b.Property<string>("InputFileId")
                     .IsRequired()
                     .HasColumnType("text")
@@ -303,6 +312,9 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("MaximumOutputTokens")
                     .HasColumnType("integer");
 
+                b.Property<string>("MetadataJson")
+                    .HasColumnType("jsonb");
+
                 b.Property<string>("ModelAlias")
                     .IsRequired()
                     .HasColumnType("text");
@@ -314,8 +326,15 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .UseCollation("C");
 
+                b.Property<string>("PayloadHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
                 b.Property<string>("PricingJson")
                     .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("ProgressJson")
                     .HasColumnType("jsonb");
 
                 b.Property<short>("ProviderAccountGroup")
@@ -379,10 +398,17 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("NextActionAt", "Id")
                     .HasFilter("\"NextActionAt\" IS NOT NULL");
 
+                b.HasIndex("ProviderId", "State")
+                    .HasFilter("\"State\" IN (1, 2, 8)");
+
                 b.HasIndex("UpdatedAt", "Id")
                     .HasFilter("\"State\" = 8 OR \"Settlement\" = 3");
 
                 b.HasIndex("VirtualKeyId", "ErrorFileId");
+
+                b.HasIndex("VirtualKeyId", "IdempotencyKeyHash")
+                    .IsUnique()
+                    .HasFilter("\"IdempotencyKeyHash\" IS NOT NULL");
 
                 b.HasIndex("VirtualKeyId", "InputFileId");
 
@@ -401,6 +427,8 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("CK_BatchJobs_Amounts", "\"ReservedAmount\" >= 0 AND \"SettledAmount\" >= 0");
 
                         t.HasCheckConstraint("CK_BatchJobs_Counts", "\"CompletedCount\" >= 0 AND \"FailedCount\" >= 0 AND \"CompletedCount\" + \"FailedCount\" <= \"TotalCount\"");
+
+                        t.HasCheckConstraint("CK_BatchJobs_Idempotency", "\"IdempotencyKeyHash\" IS NULL OR \"PayloadHash\" IS NOT NULL");
 
                         t.HasCheckConstraint("CK_BatchJobs_Lease", "(\"LeaseOwner\" IS NULL AND \"LeaseToken\" IS NULL AND \"LeaseExpiresAt\" IS NULL) OR (\"LeaseOwner\" IS NOT NULL AND \"LeaseToken\" IS NOT NULL AND \"LeaseExpiresAt\" IS NOT NULL)");
 
@@ -493,6 +521,19 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("OperationType", "Status", "StartedAt");
 
                 b.ToTable("BatchOperationHistory");
+            });
+
+        modelBuilder.Entity("ConduitLLM.Configuration.Entities.BatchProviderThrottle", b =>
+            {
+                b.Property<int>("ProviderId")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("NextAllowedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("ProviderId");
+
+                b.ToTable("BatchProviderThrottles");
             });
 
         modelBuilder.Entity("ConduitLLM.Configuration.Entities.BillingAuditEvent", b =>

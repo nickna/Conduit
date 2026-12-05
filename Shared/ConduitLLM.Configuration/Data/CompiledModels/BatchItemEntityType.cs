@@ -33,7 +33,7 @@ public partial class BatchItemEntityType
             "ConduitLLM.Configuration.Entities.BatchItem",
             typeof(BatchItem),
             baseEntityType,
-            propertyCount: 7,
+            propertyCount: 8,
             foreignKeyCount: 1,
             unnamedIndexCount: 2,
             keyCount: 1);
@@ -277,121 +277,162 @@ public partial class BatchItemEntityType
         requestLogId.SetComparer(new NullableValueComparer<int>(requestLogId.TypeMapping.Comparer));
         requestLogId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var usageJson = runtimeEntityType.AddProperty(
-            "UsageJson",
+        var resultDigest = runtimeEntityType.AddProperty(
+            "ResultDigest",
             typeof(string),
-            propertyInfo: typeof(BatchItem).GetProperty("UsageJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchItem).GetField("<UsageJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        usageJson.SetGetter(
-            string (BatchItem instance) => BatchItemUnsafeAccessors.UsageJson(instance),
-            bool (BatchItem instance) => BatchItemUnsafeAccessors.UsageJson(instance) == null);
-        usageJson.SetSetter(
+            propertyInfo: typeof(BatchItem).GetProperty("ResultDigest", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(BatchItem).GetField("<ResultDigest>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true,
+            maxLength: 64);
+        resultDigest.SetGetter(
+            string (BatchItem instance) => BatchItemUnsafeAccessors.ResultDigest(instance),
+            bool (BatchItem instance) => BatchItemUnsafeAccessors.ResultDigest(instance) == null);
+        resultDigest.SetSetter(
             BatchItem (BatchItem instance, string value) =>
             {
-                BatchItemUnsafeAccessors.UsageJson(instance) = value;
+                BatchItemUnsafeAccessors.ResultDigest(instance) = value;
                 return instance;
             });
-        usageJson.SetMaterializationSetter(
+        resultDigest.SetMaterializationSetter(
             BatchItem (BatchItem instance, string value) =>
             {
-                BatchItemUnsafeAccessors.UsageJson(instance) = value;
+                BatchItemUnsafeAccessors.ResultDigest(instance) = value;
                 return instance;
             });
-        usageJson.SetAccessors(
-            string (IInternalEntry entry) => BatchItemUnsafeAccessors.UsageJson(((BatchItem)(entry.Entity))),
-            string (IInternalEntry entry) => BatchItemUnsafeAccessors.UsageJson(((BatchItem)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(usageJson, 6),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(usageJson));
-        usageJson.SetPropertyIndexes(
+        resultDigest.SetAccessors(
+            string (IInternalEntry entry) => BatchItemUnsafeAccessors.ResultDigest(((BatchItem)(entry.Entity))),
+            string (IInternalEntry entry) => BatchItemUnsafeAccessors.ResultDigest(((BatchItem)(entry.Entity))),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(resultDigest, 6),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(resultDigest));
+        resultDigest.SetPropertyIndexes(
             index: 6,
             originalValueIndex: 6,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        usageJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<string>.Default,
-            jsonValueReaderWriter: JsonStringReaderWriter.Instance);
-        usageJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-        usageJson.AddAnnotation("Relational:ColumnType", "jsonb");
+        resultDigest.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "character varying(64)",
+                size: 64));
+        resultDigest.TypeMapping = ((NpgsqlStringTypeMapping)resultDigest.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+    resultDigest.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var key = runtimeEntityType.AddKey(
-            new[] { jobId, customId });
-        runtimeEntityType.SetPrimaryKey(key);
+    var usageJson = runtimeEntityType.AddProperty(
+        "UsageJson",
+        typeof(string),
+        propertyInfo: typeof(BatchItem).GetProperty("UsageJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchItem).GetField("<UsageJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    usageJson.SetGetter(
+        string (BatchItem instance) => BatchItemUnsafeAccessors.UsageJson(instance),
+        bool (BatchItem instance) => BatchItemUnsafeAccessors.UsageJson(instance) == null);
+    usageJson.SetSetter(
+        BatchItem (BatchItem instance, string value) =>
+        {
+            BatchItemUnsafeAccessors.UsageJson(instance) = value;
+            return instance;
+        });
+    usageJson.SetMaterializationSetter(
+        BatchItem (BatchItem instance, string value) =>
+        {
+            BatchItemUnsafeAccessors.UsageJson(instance) = value;
+            return instance;
+        });
+    usageJson.SetAccessors(
+        string (IInternalEntry entry) => BatchItemUnsafeAccessors.UsageJson(((BatchItem)(entry.Entity))),
+        string (IInternalEntry entry) => BatchItemUnsafeAccessors.UsageJson(((BatchItem)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(usageJson, 7),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(usageJson));
+    usageJson.SetPropertyIndexes(
+        index: 7,
+        originalValueIndex: 7,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    usageJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<string>.Default,
+        jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+    usageJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    usageJson.AddAnnotation("Relational:ColumnType", "jsonb");
 
-        var index = runtimeEntityType.AddIndex(
-            new[] { requestLogId },
-            unique: true);
-        index.AddAnnotation("Relational:Filter", "\"RequestLogId\" IS NOT NULL");
+    var key = runtimeEntityType.AddKey(
+        new[] { jobId, customId });
+    runtimeEntityType.SetPrimaryKey(key);
 
-        var index0 = runtimeEntityType.AddIndex(
-            new[] { jobId, lineNumber },
-            unique: true);
+    var index = runtimeEntityType.AddIndex(
+        new[] { requestLogId },
+        unique: true);
+    index.AddAnnotation("Relational:Filter", "\"RequestLogId\" IS NOT NULL");
 
-        return runtimeEntityType;
-    }
+    var index0 = runtimeEntityType.AddIndex(
+        new[] { jobId, lineNumber },
+        unique: true);
 
-    public static RuntimeForeignKey CreateForeignKey1(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
-    {
-        var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("JobId") },
-            principalEntityType.FindKey(new[] { principalEntityType.FindProperty("Id") }),
-            principalEntityType,
-            deleteBehavior: DeleteBehavior.Cascade,
-            required: true);
+    return runtimeEntityType;
+}
 
-        return runtimeForeignKey;
-    }
+public static RuntimeForeignKey CreateForeignKey1(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
+{
+    var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("JobId") },
+        principalEntityType.FindKey(new[] { principalEntityType.FindProperty("Id") }),
+        principalEntityType,
+        deleteBehavior: DeleteBehavior.Cascade,
+        required: true);
 
-    public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
-    {
-        var jobId = runtimeEntityType.FindProperty("JobId");
-        var customId = runtimeEntityType.FindProperty("CustomId");
-        var cost = runtimeEntityType.FindProperty("Cost");
-        var lineNumber = runtimeEntityType.FindProperty("LineNumber");
-        var outcome = runtimeEntityType.FindProperty("Outcome");
-        var requestLogId = runtimeEntityType.FindProperty("RequestLogId");
-        var usageJson = runtimeEntityType.FindProperty("UsageJson");
-        var key = runtimeEntityType.FindKey(new[] { jobId, customId });
-        key.SetPrincipalKeyValueFactory(KeyValueFactoryFactory.CreateCompositeFactory(key));
-        key.SetIdentityMapFactory(IdentityMapFactoryFactory.CreateFactory<IReadOnlyList<object>>(key));
-        runtimeEntityType.SetOriginalValuesFactory(
-            ISnapshot (IInternalEntry source) =>
-            {
-                var structuralType = ((BatchItem)(source.Entity));
-                return ((ISnapshot)(new Snapshot<string, string, decimal?, int, BatchItemOutcome, int?, string>((source.GetCurrentValue<string>(jobId) == null ? null : ((ValueComparer<string>)(((IProperty)jobId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(jobId))), (source.GetCurrentValue<string>(customId) == null ? null : ((ValueComparer<string>)(((IProperty)customId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(customId))), (source.GetCurrentValue<decimal?>(cost) == null ? null : ((ValueComparer<decimal?>)(((IProperty)cost).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal?>(cost))), ((ValueComparer<int>)(((IProperty)lineNumber).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(lineNumber)), ((ValueComparer<BatchItemOutcome>)(((IProperty)outcome).GetValueComparer())).Snapshot(source.GetCurrentValue<BatchItemOutcome>(outcome)), (source.GetCurrentValue<int?>(requestLogId) == null ? null : ((ValueComparer<int?>)(((IProperty)requestLogId).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(requestLogId))), (source.GetCurrentValue<string>(usageJson) == null ? null : ((ValueComparer<string>)(((IProperty)usageJson).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(usageJson))))));
-            });
-        runtimeEntityType.SetStoreGeneratedValuesFactory(
-            ISnapshot () => ((ISnapshot)(new Snapshot<string>((default(string) == null ? null : ((ValueComparer<string>)(((IProperty)jobId).GetValueComparer())).Snapshot(default(string)))))));
-        runtimeEntityType.SetTemporaryValuesFactory(
-            ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<string>(default(string)))));
-        runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => Snapshot.Empty);
-        runtimeEntityType.SetEmptyShadowValuesFactory(
-            ISnapshot () => Snapshot.Empty);
-        runtimeEntityType.SetRelationshipSnapshotFactory(
-            ISnapshot (IInternalEntry source) =>
-            {
-                var structuralType = ((BatchItem)(source.Entity));
-                return ((ISnapshot)(new Snapshot<string, string>((source.GetCurrentValue<string>(jobId) == null ? null : ((ValueComparer<string>)(((IProperty)jobId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(jobId))), (source.GetCurrentValue<string>(customId) == null ? null : ((ValueComparer<string>)(((IProperty)customId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(customId))))));
-            });
-        runtimeEntityType.SetCounts(new PropertyCounts(
-            propertyCount: 7,
-            navigationCount: 0,
-            complexPropertyCount: 0,
-            complexCollectionCount: 0,
-            originalValueCount: 7,
-            shadowCount: 0,
-            relationshipCount: 2,
-            storeGeneratedCount: 1));
-        runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
-        runtimeEntityType.AddAnnotation("Relational:Schema", null);
-        runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);
-        runtimeEntityType.AddAnnotation("Relational:TableName", "BatchItems");
-        runtimeEntityType.AddAnnotation("Relational:ViewName", null);
-        runtimeEntityType.AddAnnotation("Relational:ViewSchema", null);
+    return runtimeForeignKey;
+}
 
-        Customize(runtimeEntityType);
-    }
+public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
+{
+    var jobId = runtimeEntityType.FindProperty("JobId");
+    var customId = runtimeEntityType.FindProperty("CustomId");
+    var cost = runtimeEntityType.FindProperty("Cost");
+    var lineNumber = runtimeEntityType.FindProperty("LineNumber");
+    var outcome = runtimeEntityType.FindProperty("Outcome");
+    var requestLogId = runtimeEntityType.FindProperty("RequestLogId");
+    var resultDigest = runtimeEntityType.FindProperty("ResultDigest");
+    var usageJson = runtimeEntityType.FindProperty("UsageJson");
+    var key = runtimeEntityType.FindKey(new[] { jobId, customId });
+    key.SetPrincipalKeyValueFactory(KeyValueFactoryFactory.CreateCompositeFactory(key));
+    key.SetIdentityMapFactory(IdentityMapFactoryFactory.CreateFactory<IReadOnlyList<object>>(key));
+    runtimeEntityType.SetOriginalValuesFactory(
+        ISnapshot (IInternalEntry source) =>
+        {
+            var structuralType = ((BatchItem)(source.Entity));
+            return ((ISnapshot)(new Snapshot<string, string, decimal?, int, BatchItemOutcome, int?, string, string>((source.GetCurrentValue<string>(jobId) == null ? null : ((ValueComparer<string>)(((IProperty)jobId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(jobId))), (source.GetCurrentValue<string>(customId) == null ? null : ((ValueComparer<string>)(((IProperty)customId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(customId))), (source.GetCurrentValue<decimal?>(cost) == null ? null : ((ValueComparer<decimal?>)(((IProperty)cost).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal?>(cost))), ((ValueComparer<int>)(((IProperty)lineNumber).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(lineNumber)), ((ValueComparer<BatchItemOutcome>)(((IProperty)outcome).GetValueComparer())).Snapshot(source.GetCurrentValue<BatchItemOutcome>(outcome)), (source.GetCurrentValue<int?>(requestLogId) == null ? null : ((ValueComparer<int?>)(((IProperty)requestLogId).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(requestLogId))), (source.GetCurrentValue<string>(resultDigest) == null ? null : ((ValueComparer<string>)(((IProperty)resultDigest).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(resultDigest))), (source.GetCurrentValue<string>(usageJson) == null ? null : ((ValueComparer<string>)(((IProperty)usageJson).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(usageJson))))));
+        });
+    runtimeEntityType.SetStoreGeneratedValuesFactory(
+        ISnapshot () => ((ISnapshot)(new Snapshot<string>((default(string) == null ? null : ((ValueComparer<string>)(((IProperty)jobId).GetValueComparer())).Snapshot(default(string)))))));
+    runtimeEntityType.SetTemporaryValuesFactory(
+        ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<string>(default(string)))));
+    runtimeEntityType.SetShadowValuesFactory(
+        ISnapshot (IDictionary<string, object> source) => Snapshot.Empty);
+    runtimeEntityType.SetEmptyShadowValuesFactory(
+        ISnapshot () => Snapshot.Empty);
+    runtimeEntityType.SetRelationshipSnapshotFactory(
+        ISnapshot (IInternalEntry source) =>
+        {
+            var structuralType = ((BatchItem)(source.Entity));
+            return ((ISnapshot)(new Snapshot<string, string>((source.GetCurrentValue<string>(jobId) == null ? null : ((ValueComparer<string>)(((IProperty)jobId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(jobId))), (source.GetCurrentValue<string>(customId) == null ? null : ((ValueComparer<string>)(((IProperty)customId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(customId))))));
+        });
+    runtimeEntityType.SetCounts(new PropertyCounts(
+        propertyCount: 8,
+        navigationCount: 0,
+        complexPropertyCount: 0,
+        complexCollectionCount: 0,
+        originalValueCount: 8,
+        shadowCount: 0,
+        relationshipCount: 2,
+        storeGeneratedCount: 1));
+    runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
+    runtimeEntityType.AddAnnotation("Relational:Schema", null);
+    runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);
+    runtimeEntityType.AddAnnotation("Relational:TableName", "BatchItems");
+    runtimeEntityType.AddAnnotation("Relational:ViewName", null);
+    runtimeEntityType.AddAnnotation("Relational:ViewSchema", null);
 
-    static partial void Customize(RuntimeEntityType runtimeEntityType);
+    Customize(runtimeEntityType);
+}
+
+static partial void Customize(RuntimeEntityType runtimeEntityType);
 }

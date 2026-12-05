@@ -225,6 +225,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/batches": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List this virtual key's batches, newest first. */
+    get: operations["Batches_List"];
+    put?: never;
+    /** Create a private batch from a previously uploaded input file. */
+    post: operations["Batches_Create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/batches/{batch_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a private batch's status and result file IDs. */
+    get: operations["Batches_Retrieve"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/batches/{batch_id}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Request cancellation of a private batch. */
+    post: operations["Batches_Cancel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/conduit/discovery/models": {
     parameters: {
       query?: never;
@@ -797,6 +849,17 @@ export interface components {
       /** Format: double */
       end?: number;
     };
+    BatchErrorDetail: {
+      message: string;
+      code: null | string;
+      param: null | string;
+      /** Format: int32 */
+      line: null | number;
+    };
+    BatchErrors: {
+      data: components["schemas"]["BatchErrorDetail"][];
+      object?: string;
+    };
     BatchFileObject: {
       id: string;
       /** Format: int64 */
@@ -816,6 +879,56 @@ export interface components {
       first_id: null | string;
       last_id: null | string;
       object?: string;
+    };
+    /** @description Only local identifiers, caller metadata and sanitized progress cross the public boundary. */
+    BatchObject: {
+      id: string;
+      input_file_id: string;
+      model: string;
+      endpoint: string;
+      completion_window: string;
+      status: string;
+      /** Format: int64 */
+      created_at: number;
+      /** Format: int64 */
+      in_progress_at: null | number;
+      /** Format: int64 */
+      finalizing_at: null | number;
+      /** Format: int64 */
+      expires_at: null | number;
+      /** Format: int64 */
+      cancelling_at: null | number;
+      /** Format: int64 */
+      completed_at: null | number;
+      /** Format: int64 */
+      failed_at: null | number;
+      /** Format: int64 */
+      expired_at: null | number;
+      /** Format: int64 */
+      cancelled_at: null | number;
+      output_file_id: null | string;
+      error_file_id: null | string;
+      request_counts: components["schemas"]["BatchRequestCounts"];
+      metadata: null | {
+        [key: string]: string;
+      };
+      errors: null | components["schemas"]["BatchErrors"];
+      object?: string;
+    };
+    BatchPage: {
+      data: components["schemas"]["BatchObject"][];
+      has_more: boolean;
+      first_id: null | string;
+      last_id: null | string;
+      object?: string;
+    };
+    BatchRequestCounts: {
+      /** Format: int32 */
+      total: number;
+      /** Format: int32 */
+      completed: number;
+      /** Format: int32 */
+      failed: number;
     };
     ChatAudioContentPart: {
       /**
@@ -3838,6 +3951,616 @@ export interface operations {
       };
       /** @description The request timed out. */
       408: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request payload is too large. */
+      413: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request exceeded an applicable request, token, or concurrency limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Delay in seconds before retrying the request. */
+          "Retry-After"?: number;
+          /** @description Maximum requests or tokens in the applicable window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests or tokens remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (key, group, model, token, concurrency, or IP). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description An unexpected error occurred. */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Required infrastructure is temporarily unavailable. */
+      503: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Delay in seconds before retrying the request. */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+    };
+  };
+  Batches_List: {
+    parameters: {
+      query?: {
+        /** @description Return batches after this local batch ID. */
+        after?: string;
+        /** @description Page size from 1 to 100. Defaults to 20. */
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BatchPage"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The virtual key is missing, invalid, disabled, or expired. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Access was denied by an applicable virtual-key or IP access policy. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["OpenAIErrorResponse"]
+            | components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request timed out. */
+      408: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request payload is too large. */
+      413: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request exceeded an applicable request, token, or concurrency limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Delay in seconds before retrying the request. */
+          "Retry-After"?: number;
+          /** @description Maximum requests or tokens in the applicable window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests or tokens remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (key, group, model, token, concurrency, or IP). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description An unexpected error occurred. */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Required infrastructure is temporarily unavailable. */
+      503: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Delay in seconds before retrying the request. */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+    };
+  };
+  Batches_Create: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional replay key scoped to this virtual key. Reusing it with different parameters returns 409. */
+        "Idempotency-Key"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Supply a local batch input file, endpoint and completion window. Optional metadata accepts up to 16 string pairs with keys up to 64 characters and values up to 512. */
+    requestBody: {
+      content: {
+        "application/json": {
+          input_file_id: string;
+          endpoint: string;
+          completion_window: string;
+          metadata?: null | {
+            [key: string]: string;
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BatchObject"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The virtual key is missing, invalid, disabled, or expired. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Payment Required */
+      402: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Access was denied by an applicable virtual-key or IP access policy. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["OpenAIErrorResponse"]
+            | components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request timed out. */
+      408: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request payload is too large. */
+      413: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request Content-Type is not supported. */
+      415: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request exceeded an applicable request, token, or concurrency limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Delay in seconds before retrying the request. */
+          "Retry-After"?: number;
+          /** @description Maximum requests or tokens in the applicable window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests or tokens remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (key, group, model, token, concurrency, or IP). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description An unexpected error occurred. */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Required infrastructure is temporarily unavailable. */
+      503: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Delay in seconds before retrying the request. */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+    };
+  };
+  Batches_Retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Local batch ID. */
+        batch_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BatchObject"];
+        };
+      };
+      /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The virtual key is missing, invalid, disabled, or expired. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Access was denied by an applicable virtual-key or IP access policy. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["OpenAIErrorResponse"]
+            | components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request timed out. */
+      408: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request payload is too large. */
+      413: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request exceeded an applicable request, token, or concurrency limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Delay in seconds before retrying the request. */
+          "Retry-After"?: number;
+          /** @description Maximum requests or tokens in the applicable window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests or tokens remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (key, group, model, token, concurrency, or IP). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description An unexpected error occurred. */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Required infrastructure is temporarily unavailable. */
+      503: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Delay in seconds before retrying the request. */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+    };
+  };
+  Batches_Cancel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Local batch ID. */
+        batch_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BatchObject"];
+        };
+      };
+      /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The virtual key is missing, invalid, disabled, or expired. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Access was denied by an applicable virtual-key or IP access policy. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["OpenAIErrorResponse"]
+            | components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The request timed out. */
+      408: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;

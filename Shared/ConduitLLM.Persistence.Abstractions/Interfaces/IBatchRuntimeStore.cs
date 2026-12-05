@@ -21,6 +21,10 @@ public sealed class BatchAdmissionLimits
 /// create a remote job, using the retained lease to record the response. A reclaimed
 /// Submitting job must recover the remote identity or suspend for reconciliation.
 /// Set CancellationObserved only after handling a pending cancellation request.
+/// Null progress preserves the previous snapshot. New output and error files become
+/// visible with their job references only if this checkpoint commits under the lease.
+/// MaxConcurrentSubmissions limits the transition into Submitting across replicas.
+/// Settled terminal jobs can remain scheduled until upstream cleanup finishes.
 /// </summary>
 public sealed record BatchCheckpoint(
     BatchJobState State, DateTime? NextActionAt,
@@ -28,7 +32,9 @@ public sealed record BatchCheckpoint(
     string? ProviderOutputFileId = null, string? ProviderErrorFileId = null,
     string? OutputFileId = null, string? ErrorFileId = null,
     BatchSettlementState? Settlement = null, decimal? ReservedAmount = null,
-    decimal? SettledAmount = null, DateTime? BilledAt = null, bool CancellationObserved = false);
+    decimal? SettledAmount = null, DateTime? BilledAt = null, bool CancellationObserved = false,
+    string? ProgressJson = null, BatchFile? OutputFile = null, BatchFile? ErrorFile = null,
+    int? MaxConcurrentSubmissions = null);
 
 /// <summary>Owner-scoped reads and fenced worker operations for native inference batches.</summary>
 public interface IBatchRuntimeStore
@@ -59,10 +65,14 @@ public interface IBatchRuntimeStore
 
     /// <summary>Atomically admit a ready job with its pending manifest and schedule its first claim.</summary>
     Task CreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, CancellationToken cancellationToken = default);
-    /// <summary>Return false if this owner has reached the supplied or configured outstanding job limit.</summary>
+    /// <summary>Return false at the job limit or on a duplicate owner-scoped key. Re-read the key to compare payloads.</summary>
     Task<bool> TryCreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, int maxOutstandingJobs,
         CancellationToken cancellationToken = default);
     Task<BatchJob?> GetJobAsync(int owner, string id, CancellationToken cancellationToken = default);
+    Task<BatchJob?> GetByIdempotencyKeyAsync(int owner, string hash, CancellationToken ct = default);
+    /// <summary>Acquire a due provider slot, or extend its cooldown without acquiring when blockedUntil is supplied.</summary>
+    Task<bool> TryAcquireProviderSlotAsync(int providerId, DateTime? blockedUntil, int minimumIntervalMilliseconds,
+        CancellationToken ct = default);
     Task<IReadOnlyList<BatchJob>> ListJobsAsync(int owner, BatchCursor? after, int limit, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BatchItem>> ListItemsAsync(int owner, string jobId, int afterLine, int limit, CancellationToken cancellationToken = default);
     Task<bool> RequestCancellationAsync(int owner, string id, CancellationToken cancellationToken = default);
@@ -77,4 +87,7 @@ public interface IBatchRuntimeStore
     Task<bool> RenewAsync(BatchLease lease, TimeSpan duration, CancellationToken cancellationToken = default);
     Task<bool> CheckpointAsync(BatchLease lease, BatchCheckpoint update, CancellationToken cancellationToken = default);
     Task<BatchWriteResult> RecordItemAsync(BatchLease lease, BatchItem result, CancellationToken cancellationToken = default);
+    /// <summary>Fill missing accounting evidence for a final item without replacing values or counting the item again.</summary>
+    Task<BatchWriteResult> RecordItemAccountingAsync(BatchLease lease, string customId, decimal cost, int? requestLogId,
+        CancellationToken cancellationToken = default);
 }

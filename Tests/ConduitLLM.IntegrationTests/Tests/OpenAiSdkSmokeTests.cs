@@ -38,7 +38,8 @@ public sealed class OpenAiSdkSmokeTests
     [
         "models.list", "models.retrieve", "chat.create", "chat.stream",
         "responses.create", "responses.stream", "embeddings", "images", "speech",
-        "files.create", "files.list", "files.content", "files.delete"
+        "files.create", "files.list", "files.content", "files.delete",
+        "batches.create", "batches.list", "batches.retrieve", "batches.cancel"
     ];
 
     [Fact]
@@ -268,7 +269,7 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : 
     {
         services.RemoveAll<IHostedService>();
         services.AddHealthChecks();
-        new BatchFileTestStorage().Register(services, counters.Increment);
+        new BatchJobTestStorage().Register(services, observe: counters.Increment);
 
         var key = new VirtualKey
         {

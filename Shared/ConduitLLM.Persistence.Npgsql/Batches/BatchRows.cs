@@ -22,6 +22,10 @@ internal static class BatchRows
         CompletionWindow = row.GetFieldValue<string>(row.GetOrdinal("CompletionWindow")),
         PricingJson = row.GetFieldValue<string>(row.GetOrdinal("PricingJson")),
         BillingRequestId = row.GetFieldValue<string>(row.GetOrdinal("BillingRequestId")),
+        IdempotencyKeyHash = Text(row, "IdempotencyKeyHash"),
+        PayloadHash = Text(row, "PayloadHash"),
+        MetadataJson = Text(row, "MetadataJson"),
+        ProgressJson = Text(row, "ProgressJson"),
         OutputFileId = Text(row, "OutputFileId"),
         ErrorFileId = Text(row, "ErrorFileId"),
         ProviderInputFileId = Text(row, "ProviderInputFileId"),
@@ -76,6 +80,7 @@ internal static class BatchRows
         LineNumber = row.GetFieldValue<int>(row.GetOrdinal("LineNumber")),
         Outcome = (BatchItemOutcome)row.GetInt32(row.GetOrdinal("Outcome")),
         UsageJson = Text(row, "UsageJson"),
+        ResultDigest = Text(row, "ResultDigest"),
         Cost = Optional<decimal>(row, "Cost"),
         RequestLogId = Optional<int>(row, "RequestLogId"),
     };

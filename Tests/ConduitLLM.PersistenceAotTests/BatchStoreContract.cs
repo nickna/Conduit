@@ -22,6 +22,7 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
         var lease = await ClaimsAsync();
         await FinalizeAsync(lease);
         await PaginationAndCancellationAsync();
+        await ExecutionAsync();
         await QuotasAsync();
         await OrphansAsync();
         await LegacyRouteAsync();
@@ -216,8 +217,14 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
             "foreign output rejected");
         Check(!await store.CheckpointAsync(resumed, complete with { OutputFileId = "error" }, token),
             "wrong output purpose rejected");
-        Check(await store.CheckpointAsync(resumed, complete, token), "terminal transition and settlement");
+        Check(await store.CheckpointAsync(resumed, complete with { NextActionAt = Created }, token),
+            "settled job can schedule upstream cleanup");
         Check(!await store.CheckpointAsync(resumed, complete with { SettledAmount = 1m }, token), "settlement replay fenced");
+        var cleanup = await ClaimAsync();
+        Check(!await store.CheckpointAsync(cleanup, complete with { SettledAmount = 1m }, token),
+            "cleanup cannot replace committed settlement");
+        Check(await store.CheckpointAsync(cleanup, new(BatchJobState.Completed, null), token),
+            "cleanup can finish without repeating billing evidence");
         var job = await ReadAsync();
         Check(job is { State: BatchJobState.Completed, Settlement: BatchSettlementState.Settled,
             ReservedAmount: 1.25m, SettledAmount: Cost, CompletedCount: 1, FailedCount: 1, TotalCount: 2,
@@ -299,10 +306,14 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
         store.CreateFileAsync(File(id, owner, purpose), token);
 
     private static BatchJob Job(string id, string input, int owner = Owner,
-        string? fingerprint = Fingerprint, int? maximum = 4096, int? fallback = 512) => new()
+        string? fingerprint = Fingerprint, int? maximum = 4096, int? fallback = 512,
+        string? key = null, string? payload = null, int provider = 4) => new()
     {
         Id = id, VirtualKeyId = owner, VirtualKeyGroupId = 9, InputFileId = input,
-        ModelAlias = "alias", MappingId = 3, ProviderId = 4, ProviderType = ProviderType.OpenAI,
+        ModelAlias = "alias", MappingId = 3, ProviderId = provider, ProviderType = ProviderType.OpenAI,
+        IdempotencyKeyHash = key, PayloadHash = payload,
+        MetadataJson = key == null ? null : """{"admitted":1}""",
+        ProgressJson = key == null ? null : """{"step":0}""",
         ProviderAccountGroup = 2, ProviderKeyCredentialId = 5, ProviderModel = "up-model",
         AccountFingerprint = fingerprint, MaximumOutputTokens = maximum, DefaultOutputTokens = fallback,
         Endpoint = "/v1/chat/completions", CompletionWindow = "24h",
@@ -386,7 +397,7 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
         Check(await command.ExecuteNonQueryAsync(token) == 1, "update exactly one fixture row");
     }
 
-    private async Task<T[]> RaceAsync<T>(Func<int, Task<T>> action, bool files = false)
+    private async Task<T[]> RaceAsync<T>(Func<int, Task<T>> action, bool files = false, bool throttle = false)
     {
         // A task barrier alone can pass with entirely serial database traffic. Hold the
         // isolated fixture table until at least two different backends are waiting for it.
@@ -394,7 +405,8 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
         await using var gate = await connection.BeginTransactionAsync(token);
         await using var command = connection.CreateCommand();
         command.Transaction = gate;
-        command.CommandText = files ? """LOCK TABLE "BatchFiles" IN ACCESS EXCLUSIVE MODE"""
+        command.CommandText = throttle ? """LOCK TABLE "BatchProviderThrottles" IN ACCESS EXCLUSIVE MODE"""
+            : files ? """LOCK TABLE "BatchFiles" IN ACCESS EXCLUSIVE MODE"""
             : """LOCK TABLE "BatchJobs" IN ACCESS EXCLUSIVE MODE""";
         await command.ExecuteNonQueryAsync(token);
         // Admission serializes on an owner lock before touching the table. Count

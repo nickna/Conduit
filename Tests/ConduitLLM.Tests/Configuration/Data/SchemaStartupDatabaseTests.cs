@@ -48,6 +48,7 @@ public sealed class SchemaStartupDatabaseTests
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
             foreach (var table in new[] { "BatchFiles", "BatchJobs", "BatchItems" })
                 Assert.True(await TableExistsAsync(fixture.ConnectionString, table));
+            Assert.False(await TableExistsAsync(fixture.ConnectionString, "BatchProviderThrottles"));
             await SeedLegacyBatchAsync(fixture.ConnectionString);
             Environment.SetEnvironmentVariable(variables[0], fixture.ConnectionString);
             Environment.SetEnvironmentVariable(variables[1], "Wolverine");
@@ -60,9 +61,12 @@ public sealed class SchemaStartupDatabaseTests
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
             foreach (var table in new[] { "BatchFiles", "BatchJobs", "BatchItems" })
                 Assert.True(await TableExistsAsync(fixture.ConnectionString, table));
+            Assert.True(await TableExistsAsync(fixture.ConnectionString, "BatchProviderThrottles"));
             await using (var preserved = dataSource.CreateCommand("""
                 SELECT count(*) FROM "BatchJobs" WHERE "Id" = 'legacy' AND "ProviderJobId" = 'remote'
                     AND "AccountFingerprint" IS NULL AND "MaximumOutputTokens" IS NULL AND "DefaultOutputTokens" IS NULL
+                    AND "IdempotencyKeyHash" IS NULL AND "PayloadHash" IS NULL
+                    AND "MetadataJson" IS NULL AND "ProgressJson" IS NULL
                 """))
                 Assert.Equal(1L, await preserved.ExecuteScalarAsync());
             var upgradedHistory = await ReadAppliedMigrationsAsync(fixture.ConnectionString);

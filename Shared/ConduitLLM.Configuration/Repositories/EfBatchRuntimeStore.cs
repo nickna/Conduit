@@ -25,7 +25,7 @@ public sealed class EfBatchRuntimeStore(IDbContextFactory<ConduitDbContext> fact
     public async Task CreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, CancellationToken cancellationToken = default)
     {
         if (!await TryCreateJobAsync(job, items, int.MaxValue, cancellationToken))
-            throw new InvalidOperationException("Outstanding batch job quota exceeded.");
+            throw new InvalidOperationException("Outstanding batch job quota exceeded or idempotency key already used.");
     }
 
     public async Task<bool> TryCreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, int maxOutstandingJobs,
@@ -37,7 +37,7 @@ public sealed class EfBatchRuntimeStore(IDbContextFactory<ConduitDbContext> fact
         {
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
             var connection = (NpgsqlConnection)db.Database.GetDbConnection();
-            if (!await _admission.HasJobCapacityAsync(connection, job.VirtualKeyId, maxOutstandingJobs, cancellationToken))
+            if (!await _admission.CanAdmitJobAsync(connection, job, maxOutstandingJobs, cancellationToken))
                 return false;
             if (!await BatchOperations.LockFileAsync(connection, job.VirtualKeyId, job.InputFileId, BatchFilePurpose.Input, cancellationToken))
                 throw new InvalidOperationException("Batch input file is unavailable.");
@@ -63,6 +63,17 @@ public sealed class EfBatchRuntimeStore(IDbContextFactory<ConduitDbContext> fact
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         return await db.Set<BatchJob>().AsNoTracking().SingleOrDefaultAsync(j => j.VirtualKeyId == owner && j.Id == id, cancellationToken);
     }
+
+    public async Task<BatchJob?> GetByIdempotencyKeyAsync(int owner, string hash, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hash);
+        await using var db = await factory.CreateDbContextAsync(ct);
+        return await db.BatchJobs.AsNoTracking().SingleOrDefaultAsync(j => j.VirtualKeyId == owner && j.IdempotencyKeyHash == hash, ct);
+    }
+
+    public Task<bool> TryAcquireProviderSlotAsync(int providerId, DateTime? blockedUntil, int minimumIntervalMilliseconds,
+        CancellationToken ct = default) =>
+        RunAsync(c => BatchAdmission.TryAcquireProviderSlotAsync(c, providerId, blockedUntil, minimumIntervalMilliseconds, ct), ct);
 
     public Task<IReadOnlyList<BatchFile>> ListFilesAsync(int owner, BatchCursor? after, int limit, CancellationToken cancellationToken = default) =>
         ListFilesAsync(owner, after, limit, false, null, cancellationToken);
@@ -164,4 +175,8 @@ public sealed class EfBatchRuntimeStore(IDbContextFactory<ConduitDbContext> fact
 
     public Task<BatchWriteResult> RecordItemAsync(BatchLease lease, BatchItem result, CancellationToken cancellationToken = default) =>
         RunAsync(c => BatchOperations.RecordAsync(c, lease, result, cancellationToken), cancellationToken);
+
+    public Task<BatchWriteResult> RecordItemAccountingAsync(BatchLease lease, string customId, decimal cost, int? requestLogId,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(c => BatchOperations.RecordAccountingAsync(c, lease, customId, cost, requestLogId, cancellationToken), cancellationToken);
 }

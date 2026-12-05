@@ -54,6 +54,9 @@ namespace ConduitLLM.Tests.Http.Middleware
         [InlineData("/v1/conduit/videos/generations/tasks/task_xyz789")]
         [InlineData("/v1/images/generations/tasks/task_def456")]
         [InlineData("/v1/images/status/task_ghi789")]
+        [InlineData("/v1/batches")]
+        [InlineData("/v1/batches/completions/cancel")]
+        [InlineData("/v1/files/responses/content")]
         [InlineData("/v1/conduit/tasks/some-task-id")]
         [InlineData("/v1/conduit/videos/status")]
         public async Task ShouldTrackUsage_ForPollingEndpoints_ReturnsFalse(string path)

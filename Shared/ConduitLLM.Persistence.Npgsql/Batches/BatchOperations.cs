@@ -17,9 +17,14 @@ internal static class BatchOperations
     internal static int FilePageSize(int limit) => limit is >= 1 and <= 10_001
         ? limit : throw new ArgumentOutOfRangeException(nameof(limit));
 
+    private static bool IsDigest(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
+
     internal static void ValidateAdmission(BatchJob job, IReadOnlyList<BatchItem> items)
     {
-        if (job.AccountFingerprint is not { Length: 64 } fingerprint || !fingerprint.All(char.IsAsciiHexDigit) ||
+        if (job.IdempotencyKeyHash != null && (!IsDigest(job.IdempotencyKeyHash) || job.PayloadHash == null) ||
+            job.PayloadHash != null && !IsDigest(job.PayloadHash))
+            throw new ArgumentException("Expected a SHA-256 payload hash for keyed submissions.", nameof(job));
+        if (!IsDigest(job.AccountFingerprint) ||
             job.MaximumOutputTokens is not > 0 || job.DefaultOutputTokens is not > 0 ||
             job.DefaultOutputTokens > job.MaximumOutputTokens)
             throw new ArgumentException("A new batch requires a SHA-256 account fingerprint and valid output token limits.", nameof(job));
@@ -44,7 +49,7 @@ internal static class BatchOperations
         {
             if (item.JobId != job.Id || string.IsNullOrWhiteSpace(item.CustomId) || !ids.Add(item.CustomId) ||
                 item.LineNumber <= 0 || !lines.Add(item.LineNumber) || item.Outcome != BatchItemOutcome.Pending ||
-                item.UsageJson != null || item.Cost != null || item.RequestLogId != null)
+                item.UsageJson != null || item.ResultDigest != null || item.Cost != null || item.RequestLogId != null)
                 throw new ArgumentException("Expected distinct pending manifest entries for this job.", nameof(items));
         }
         job.TotalCount = items.Count;
@@ -208,8 +213,10 @@ internal static class BatchOperations
              settlement != BatchSettlementState.Reserved || (job.ProviderInputFileId ?? change.ProviderInputFileId) == null ||
              job.ProviderJobId != null || change.ProviderJobId != null)) return false;
         if (next == BatchJobState.Polling && (job.ProviderJobId ?? change.ProviderJobId) == null) return false;
-        if (next == BatchJobState.Completed && job.CompletedCount + job.FailedCount != job.TotalCount) return false;
-        if (job.Settlement == BatchSettlementState.Settled && settlement != job.Settlement) return false;
+        if (next == BatchJobState.Completed && settlement != BatchSettlementState.NeedsReconciliation &&
+            job.CompletedCount + job.FailedCount != job.TotalCount) return false;
+        if (job.Settlement == BatchSettlementState.Settled && (settlement != job.Settlement ||
+            change.SettledAmount != null && change.SettledAmount != job.SettledAmount)) return false;
         if (job.Settlement == BatchSettlementState.Reserved && settlement == BatchSettlementState.Pending) return false;
         if (change.ReservedAmount is { } amount && (amount < 0 ||
             (job.Settlement != BatchSettlementState.Pending && amount != job.ReservedAmount))) return false;
@@ -223,7 +230,7 @@ internal static class BatchOperations
 
         var suspended = next == BatchJobState.NeedsReconciliation || settlement == BatchSettlementState.NeedsReconciliation;
         var finished = Terminal(next) && settlement == BatchSettlementState.Settled;
-        if (change.NextActionAt.HasValue != (!suspended && !finished)) return false;
+        if (!finished && change.NextActionAt.HasValue != !suspended) return false;
 
         return Compatible(job.ProviderInputFileId, change.ProviderInputFileId) &&
             Compatible(job.ProviderJobId, change.ProviderJobId) &&
@@ -255,6 +262,13 @@ internal static class BatchOperations
 
     internal static async Task<bool> CheckpointAsync(NpgsqlConnection connection, BatchLease lease, BatchCheckpoint change, CancellationToken ct)
     {
+        if (!Compatible(change.OutputFileId, change.OutputFile?.Id) ||
+            !Compatible(change.ErrorFileId, change.ErrorFile?.Id)) return false;
+        change = change with
+        {
+            OutputFileId = change.OutputFile?.Id ?? change.OutputFileId,
+            ErrorFileId = change.ErrorFile?.Id ?? change.ErrorFileId
+        };
         await using var tx = await connection.BeginTransactionAsync(ct);
         await using var cmd = Fenced(connection, lease, $"SELECT * FROM \"BatchJobs\" WHERE {Fence} FOR UPDATE");
         BatchJob job;
@@ -264,7 +278,9 @@ internal static class BatchOperations
             job = BatchRows.Job(reader);
         }
         if (!CanAdvance(job, change)) return false;
-        if (change.Settlement == BatchSettlementState.Settled)
+        if (change.State == BatchJobState.Submitting && change.MaxConcurrentSubmissions is { } limit &&
+            !await BatchAdmission.HasSubmissionCapacityAsync(connection, job.ProviderId, limit, ct)) return false;
+        if (change.Settlement == BatchSettlementState.Settled && job.Settlement != BatchSettlementState.Settled)
         {
             // The job row lock serializes this sum with every item write. Unknown
             // costs on successful rows require reconciliation before settlement.
@@ -275,6 +291,8 @@ internal static class BatchOperations
             Add(cmd, "total", NpgsqlDbType.Numeric, change.SettledAmount);
             if (await cmd.ExecuteScalarAsync(ct) is not true) return false;
         }
+        if (!await BatchAdmission.RegisterResultsAsync(connection, job.VirtualKeyId, change.OutputFile, change.ErrorFile, ct))
+            return false;
         if (change.OutputFileId is { } output && job.OutputFileId == null &&
             !await LockFileAsync(connection, job.VirtualKeyId, output, BatchFilePurpose.Output, ct)) return false;
         if (change.ErrorFileId is { } error && job.ErrorFileId == null &&
@@ -282,6 +300,7 @@ internal static class BatchOperations
 
         cmd.CommandText = $"""
             UPDATE "BatchJobs" SET "State" = @state, "Settlement" = COALESCE(@settlement, "Settlement"),
+                "ProgressJson" = COALESCE(@progress, "ProgressJson"),
                 "ReservedAmount" = COALESCE(@reserved, "ReservedAmount"), "SettledAmount" = COALESCE(@settled, "SettledAmount"),
                 "BilledAt" = COALESCE("BilledAt", @billed), "UpdatedAt" = clock_timestamp(),
                 "CompletedAt" = CASE WHEN @terminal THEN COALESCE("CompletedAt", clock_timestamp()) END,
@@ -299,6 +318,7 @@ internal static class BatchOperations
             WHERE {Fence}
             """;
         cmd.Parameters.AddWithValue("state", (int)change.State);
+        Add(cmd, "progress", NpgsqlDbType.Jsonb, change.ProgressJson);
         cmd.Parameters.AddWithValue("terminal", Terminal(change.State));
         cmd.Parameters.AddWithValue("observed", change.CancellationObserved);
         cmd.Parameters.AddWithValue("submitting", change.State == BatchJobState.Submitting);
@@ -331,7 +351,7 @@ internal static class BatchOperations
                 throw new ArgumentException("Invalid normalized batch usage.", nameof(result));
         }
         if (result.JobId != lease.JobId || result.Outcome == BatchItemOutcome.Pending || !Enum.IsDefined(result.Outcome) ||
-            (result.Outcome == BatchItemOutcome.Succeeded && result.Cost == null) ||
+            (result.ResultDigest != null && !IsDigest(result.ResultDigest)) ||
             result.Cost is < 0 || (result.Cost is decimal cost && decimal.Round(cost, 8) != cost))
             throw new ArgumentException("Expected a final item for the claimed job with cost at ledger precision.", nameof(result));
 
@@ -345,10 +365,12 @@ internal static class BatchOperations
         cmd.Parameters.AddWithValue("line", result.LineNumber);
         cmd.Parameters.AddWithValue("outcome", (int)result.Outcome);
         Add(cmd, "usage", NpgsqlDbType.Jsonb, result.UsageJson);
+        Add(cmd, "digest", NpgsqlDbType.Text, result.ResultDigest);
         Add(cmd, "cost", NpgsqlDbType.Numeric, result.Cost);
         Add(cmd, "log", NpgsqlDbType.Integer, result.RequestLogId);
         cmd.CommandText = """
-            UPDATE "BatchItems" SET "Outcome" = @outcome, "UsageJson" = @usage, "Cost" = @cost, "RequestLogId" = @log
+            UPDATE "BatchItems" SET "Outcome" = @outcome, "UsageJson" = @usage, "ResultDigest" = @digest,
+                "Cost" = @cost, "RequestLogId" = @log
             WHERE "JobId" = @id AND "CustomId" = @custom AND "LineNumber" = @line AND "Outcome" = 0
             """;
         int written;
@@ -363,10 +385,13 @@ internal static class BatchOperations
         }
         if (written == 0)
         {
-            // Compare JSONB structurally. A conflicting replay must never replace accounting evidence.
+            // Accounting may have filled fields that were absent at ingestion.
+            // Compare supplied evidence and the original JSONB and result digest.
             cmd.CommandText = """
                 SELECT "LineNumber" = @line AND "Outcome" = @outcome AND "UsageJson" IS NOT DISTINCT FROM @usage
-                    AND "Cost" IS NOT DISTINCT FROM @cost AND "RequestLogId" IS NOT DISTINCT FROM @log
+                    AND "ResultDigest" IS NOT DISTINCT FROM @digest
+                    AND (@cost IS NULL OR "Cost" IS NOT DISTINCT FROM @cost)
+                    AND (@log IS NULL OR "RequestLogId" IS NOT DISTINCT FROM @log)
                 FROM "BatchItems" WHERE "JobId" = @id AND "CustomId" = @custom
                 """;
             return await cmd.ExecuteScalarAsync(ct) switch
@@ -382,6 +407,51 @@ internal static class BatchOperations
             UPDATE "BatchJobs" SET "UpdatedAt" = clock_timestamp(), "CompletedCount" = "CompletedCount" + @success,
                 "FailedCount" = "FailedCount" + (1 - @success) WHERE {Fence}
             """;
+        if (await cmd.ExecuteNonQueryAsync(ct) != 1) return BatchWriteResult.LeaseLost;
+        await tx.CommitAsync(ct);
+        return BatchWriteResult.Applied;
+    }
+
+    internal static async Task<BatchWriteResult> RecordAccountingAsync(NpgsqlConnection connection, BatchLease lease,
+        string customId, decimal cost, int? requestLogId, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(customId);
+        if (cost < 0 || decimal.Round(cost, 8) != cost) throw new ArgumentOutOfRangeException(nameof(cost));
+
+        // The job lock serializes ingestion, settlement and all accounting changes.
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await using var cmd = Fenced(connection, lease, $"SELECT \"Settlement\" FROM \"BatchJobs\" WHERE {Fence} FOR UPDATE");
+        if (await cmd.ExecuteScalarAsync(ct) is not int settlement) return BatchWriteResult.LeaseLost;
+        cmd.Parameters.AddWithValue("custom", customId);
+        cmd.CommandText = """
+            SELECT "Outcome", "Cost", "RequestLogId" FROM "BatchItems" WHERE "JobId" = @id AND "CustomId" = @custom
+            """;
+        await using (var row = await cmd.ExecuteReaderAsync(ct))
+        {
+            if (!await row.ReadAsync(ct)) return BatchWriteResult.Missing;
+            if (row.GetInt32(0) == (int)BatchItemOutcome.Pending ||
+                !row.IsDBNull(1) && row.GetDecimal(1) != cost ||
+                requestLogId != null && !row.IsDBNull(2) && row.GetInt32(2) != requestLogId)
+                return BatchWriteResult.Conflict;
+            if (!row.IsDBNull(1) && (requestLogId == null || !row.IsDBNull(2))) return BatchWriteResult.AlreadyApplied;
+        }
+        if (settlement == (int)BatchSettlementState.Settled) return BatchWriteResult.Conflict;
+        Add(cmd, "cost", NpgsqlDbType.Numeric, cost);
+        Add(cmd, "log", NpgsqlDbType.Integer, requestLogId);
+        cmd.CommandText = """
+            UPDATE "BatchItems" SET "Cost" = COALESCE("Cost", @cost), "RequestLogId" = COALESCE("RequestLogId", @log)
+            WHERE "JobId" = @id AND "CustomId" = @custom
+            """;
+        try
+        {
+            if (await cmd.ExecuteNonQueryAsync(ct) != 1) return BatchWriteResult.Missing;
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation &&
+            ex.ConstraintName == "IX_BatchItems_RequestLogId")
+        {
+            return BatchWriteResult.Conflict;
+        }
+        cmd.CommandText = $"UPDATE \"BatchJobs\" SET \"UpdatedAt\" = clock_timestamp() WHERE {Fence}";
         if (await cmd.ExecuteNonQueryAsync(ct) != 1) return BatchWriteResult.LeaseLost;
         await tx.CommitAsync(ct);
         return BatchWriteResult.Applied;

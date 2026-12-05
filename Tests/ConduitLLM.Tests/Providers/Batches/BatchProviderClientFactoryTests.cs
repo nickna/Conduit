@@ -249,6 +249,25 @@ public sealed class BatchProviderClientFactoryTests
     }
 
     [Fact]
+    public async Task RecoveryReaderReportsDamagedLinesAndRetainsLaterAliasedRows()
+    {
+        const string good = """{"custom_id":"a","response":{"body":{"model":"upstream","choices":[]}}}""";
+        string data = good + "\n{invalid\n{}\n" + new string('x', BatchResponseParser.MaxRowBytes + 1) +
+            "\n" + good.Replace("\"a\"", "\"b\"");
+        using var handler = new RecordingHandler(() => new StringContent(data));
+        var client = await Factory(ConfiguredProvider(), handler).CreateForJobAsync(Job());
+        var invalid = new List<int>();
+        var recovery = Assert.IsAssignableFrom<IRecoverableBatchResults>(client);
+        var rows = await recovery.ReadAvailableResultsAsync("out", invalid.Add).ToListAsync();
+        Assert.Equal(new[] { 2, 3, 4 }, invalid);
+        Assert.Equal(new[] { "a", "b" }, rows.Select(r => r.CustomId));
+        Assert.All(rows, row => Assert.Equal("caller-alias", row.Body!.Value.GetProperty("model").GetString()));
+        var error = await Assert.ThrowsAsync<BatchProviderException>(async () =>
+            await client.ReadResultsAsync("out").ToListAsync());
+        Assert.Equal(BatchFailureKind.InvalidResponse, error.Kind);
+    }
+
+    [Fact]
     public async Task AliasedDownloadWritesEachRowBeforeReadingTheNextAndHonorsCancellation()
     {
         using var output = new MemoryStream();

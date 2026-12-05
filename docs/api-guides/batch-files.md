@@ -1,6 +1,6 @@
 # Private batch files
 
-The Gateway Files API accepts chat batch inputs under a Conduit virtual key. Upload validates and stores the original bytes. It makes no inference calls. [Batch routing](batch-routing.md) is available internally. Public job submission and billing are later steps in [the batch rollout](https://github.com/nickna/Conduit/issues/1795).
+The Gateway Files API accepts chat batch inputs under a Conduit virtual key. Upload validates and stores the original bytes. It makes no inference calls. See [batch routing](batch-routing.md) and the [Batches API](batch-jobs.md) for the execution lifecycle and current rollout restrictions.
 
 ## Use the OpenAI SDK
 

@@ -17,10 +17,12 @@ internal sealed class BatchFileTestStorage
     public ConcurrentDictionary<string, BatchFile> Files { get; } = new();
     public ConcurrentDictionary<string, byte[]> Objects { get; } = new();
     public string? InUse { get; set; }
+    public Func<string, bool>? HasActiveJob { get; set; }
+    public Mock<IBatchRuntimeStore> Store { get; } = new(MockBehavior.Strict);
 
     public void Register(IServiceCollection services, Action<string>? observe = null)
     {
-        var store = new Mock<IBatchRuntimeStore>(MockBehavior.Strict);
+        var store = Store;
         store.Setup(s => s.ListExpiredFilesAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<BatchFile>());
         store.Setup(s => s.TryCreateFileAsync(It.IsAny<BatchFile>(), It.IsAny<long>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
@@ -49,7 +51,8 @@ internal sealed class BatchFileTestStorage
             .ReturnsAsync((int owner, string id, CancellationToken token) =>
             {
                 observe?.Invoke("files.delete");
-                return id != InUse && Files.TryGetValue(id, out var file) && file.VirtualKeyId == owner &&
+                return id != InUse && HasActiveJob?.Invoke(id) != true &&
+                    Files.TryGetValue(id, out var file) && file.VirtualKeyId == owner &&
                     Files.TryRemove(id, out _);
             });
 

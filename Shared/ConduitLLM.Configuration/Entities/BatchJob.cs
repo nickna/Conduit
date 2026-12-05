@@ -35,6 +35,10 @@ public sealed class BatchJob
     public required string CompletionWindow { get; init; }
     public required string PricingJson { get; init; }
     public required string BillingRequestId { get; init; }
+    public string? IdempotencyKeyHash { get; init; }
+    public string? PayloadHash { get; init; }
+    public string? MetadataJson { get; init; }
+    public string? ProgressJson { get; set; }
     public string? ProviderInputFileId { get; set; }
     public string? ProviderJobId { get; set; }
     public string? ProviderOutputFileId { get; set; }

@@ -19,19 +19,8 @@ internal sealed class BatchFileService(
     public async Task<BatchFile> UploadAsync(int owner, string fileName, Stream input, CancellationToken ct)
     {
         RequireStorage();
-        // Keep the original bytes on private temporary disk. The OS releases the file
-        // on disconnect or process termination. Never use the supplied name as a path.
-        var settings = new FileStreamOptions
-        {
-            Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None,
-            Options = FileOptions.Asynchronous | FileOptions.SequentialScan
-        };
-        if (OperatingSystem.IsWindows())
-            settings.Options |= FileOptions.DeleteOnClose;
-        else
-            settings.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        await using var staged = new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), settings);
-        if (!OperatingSystem.IsWindows()) File.Delete(staged.Name); // Unlink now, even a crash closes the last handle.
+        // Spool once so the original bytes survive validation unchanged.
+        await using var staged = BatchTemporaryFile.Open();
         await StageAsync(input, staged, ct);
         staged.Position = 0;
         try

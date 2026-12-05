@@ -28,7 +28,7 @@ public sealed class BatchProviderClientFactory(
         return account.Job is null ? client : new JobClient(this, account);
     }
 
-    private async Task<IBatchProviderClient> ResolveAsync(BatchProviderAccount account, CancellationToken cancellationToken)
+    private async Task<OpenAICompatibleBatchClient> ResolveAsync(BatchProviderAccount account, CancellationToken cancellationToken)
     {
         // Both repositories return a fresh provider graph. Never select a replacement
         // primary key when a job's files belong to a different credential or account.
@@ -62,7 +62,8 @@ public sealed class BatchProviderClientFactory(
 
     // Workers can reuse a client across polls. Resolve again immediately before each operation
     // so a stale key, deleted account or changed endpoint cannot silently carry over.
-    private sealed class JobClient(BatchProviderClientFactory factory, BatchProviderAccount account) : IBatchProviderClient
+    private sealed class JobClient(BatchProviderClientFactory factory, BatchProviderAccount account)
+        : IBatchProviderClient, IRecoverableBatchResults
     {
         public BatchProviderCapabilities Capabilities => BatchProviderCatalog.Get(account.ProviderType);
 
@@ -114,6 +115,14 @@ public sealed class BatchProviderClientFactory(
         {
             var client = await factory.ResolveAsync(account, cancellationToken);
             await client.DeleteFileAsync(fileId, cancellationToken);
+        }
+
+        public async IAsyncEnumerable<BatchProviderRow> ReadAvailableResultsAsync(string fileId, Action<int> invalidLine,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            var client = await factory.ResolveAsync(account, cancellationToken);
+            await foreach (var row in client.ReadAvailableResultsAsync(fileId, invalidLine, cancellationToken))
+                yield return row;
         }
     }
 }

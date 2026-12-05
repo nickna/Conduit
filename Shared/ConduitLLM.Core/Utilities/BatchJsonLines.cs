@@ -14,13 +14,14 @@ public static class BatchJsonLines
     /// </summary>
     public static async IAsyncEnumerable<BatchJsonLine> ReadAsync(
         Stream stream, int maxLineBytes, Func<int, Exception> lineTooLong,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default, Action<int>? skipOversize = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLineBytes);
         var buffer = new byte[16 * 1024];
         var line = new ArrayBufferWriter<byte>();
         int number = 1;
         long offset = 0;
+        bool skipping = false;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -32,13 +33,19 @@ public static class BatchJsonLines
                 cancellationToken.ThrowIfCancellationRequested();
                 int newline = Array.IndexOf(buffer, (byte)'\n', start, read - start);
                 int length = (newline < 0 ? read : newline) - start;
-                if (length > maxLineBytes - line.WrittenCount)
-                    throw lineTooLong(number);
-                line.Write(buffer.AsSpan(start, length));
+                if (!skipping && length > maxLineBytes - line.WrittenCount)
+                {
+                    if (skipOversize is null) throw lineTooLong(number);
+                    skipOversize(number);
+                    skipping = true;
+                    line.ResetWrittenCount();
+                }
+                if (!skipping) line.Write(buffer.AsSpan(start, length));
                 offset += length;
                 if (newline < 0) break;
                 offset++; // Include the LF in the original file offset.
-                yield return new(number, line.WrittenMemory, offset);
+                if (!skipping) yield return new(number, line.WrittenMemory, offset);
+                skipping = false;
                 number++;
                 line.ResetWrittenCount();
                 start = newline + 1;

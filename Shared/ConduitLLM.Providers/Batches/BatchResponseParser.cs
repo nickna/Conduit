@@ -77,17 +77,23 @@ internal static class BatchResponseParser
 
     /// <summary>Reads one JSONL row at a time. The caller owns the stream and any transport retries.</summary>
     internal static async IAsyncEnumerable<BatchProviderRow> ParseRowsAsync(
-        Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken = default, string? modelAlias = null)
+        Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken = default, string? modelAlias = null,
+        Action<int>? invalidLine = null)
     {
-        await foreach (var (number, row) in ReadDocumentsAsync(stream, cancellationToken))
+        await foreach (var (number, row) in ReadDocumentsAsync(stream, cancellationToken, invalidLine))
         {
             BatchProviderRow result;
             try
             {
                 result = ParseRow(row, modelAlias);
             }
-            catch (InvalidDataException ex)
+            catch (Exception ex) when (ex is InvalidDataException or JsonException or InvalidOperationException or ArgumentException)
             {
+                if (invalidLine != null)
+                {
+                    invalidLine(number);
+                    continue;
+                }
                 throw new InvalidDataException($"Invalid batch result line {number}. {ex.Message}", ex);
             }
             yield return result;
@@ -109,12 +115,19 @@ internal static class BatchResponseParser
 
     // Each document is borrowed until the next read. Normalized rows own their returned body.
     private static async IAsyncEnumerable<(int Number, JsonElement Row)> ReadDocumentsAsync(
-        Stream stream, [EnumeratorCancellation] CancellationToken ct)
+        Stream stream, [EnumeratorCancellation] CancellationToken ct, Action<int>? invalidLine = null)
     {
         await foreach (var line in BatchJsonLines.ReadAsync(stream, MaxRowBytes,
-            static number => new InvalidDataException($"Batch result line {number} exceeds {MaxRowBytes} bytes."), ct))
+            static number => new InvalidDataException($"Batch result line {number} exceeds {MaxRowBytes} bytes."), ct, invalidLine))
         {
-            using var document = ParseLine(line.Bytes, line.Number);
+            JsonDocument? document;
+            try { document = ParseLine(line.Bytes, line.Number); }
+            catch (InvalidDataException) when (invalidLine != null)
+            {
+                invalidLine(line.Number);
+                continue;
+            }
+            using var ownedDocument = document;
             if (document != null)
                 yield return (line.Number, document.RootElement);
         }

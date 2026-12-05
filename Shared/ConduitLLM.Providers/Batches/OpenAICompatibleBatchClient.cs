@@ -12,7 +12,7 @@ using ConduitLLM.Providers.Http;
 namespace ConduitLLM.Providers.Batches;
 
 /// <summary>One immutable account binding for the file-based OpenAI, Groq and DeepInfra protocols.</summary>
-internal sealed class OpenAICompatibleBatchClient : IBatchProviderClient
+internal sealed class OpenAICompatibleBatchClient : IBatchProviderClient, IRecoverableBatchResults
 {
     private readonly IHttpClientFactory _clients;
     private readonly Uri _baseUri;
@@ -127,7 +127,13 @@ internal sealed class OpenAICompatibleBatchClient : IBatchProviderClient
         }
     }
 
-    public async IAsyncEnumerable<BatchProviderRow> ReadResultsAsync(string fileId,
+    public IAsyncEnumerable<BatchProviderRow> ReadResultsAsync(string fileId, CancellationToken cancellationToken = default) =>
+        ReadRowsAsync(fileId, null, cancellationToken);
+
+    public IAsyncEnumerable<BatchProviderRow> ReadAvailableResultsAsync(string fileId, Action<int> invalidLine,
+        CancellationToken cancellationToken = default) => ReadRowsAsync(fileId, invalidLine, cancellationToken);
+
+    private async IAsyncEnumerable<BatchProviderRow> ReadRowsAsync(string fileId, Action<int>? invalidLine,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         using var request = Request(HttpMethod.Get, $"files/{Segment(fileId)}/content");
@@ -142,7 +148,8 @@ internal sealed class OpenAICompatibleBatchClient : IBatchProviderClient
         {
             throw TransportError(ex, false);
         }
-        await using var rows = BatchResponseParser.ParseRowsAsync(stream, cancellationToken, _modelAlias).GetAsyncEnumerator(cancellationToken);
+        await using var rows = BatchResponseParser.ParseRowsAsync(stream, cancellationToken, _modelAlias, invalidLine)
+            .GetAsyncEnumerator(cancellationToken);
         while (true)
         {
             try

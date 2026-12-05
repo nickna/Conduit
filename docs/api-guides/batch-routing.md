@@ -1,6 +1,6 @@
 # Batch routing
 
-Conduit selects one upstream account for a whole [chat input file](batch-files.md). Upload alone never starts a job. The internal admission service is available for OpenAI, Groq and DeepInfra. Public submission and workers follow in [Phase 5](https://github.com/nickna/Conduit/issues/1800), with reservation and settlement in [Phase 6](https://github.com/nickna/Conduit/issues/1801).
+Conduit selects one upstream account for a whole [chat input file](batch-files.md). Upload alone never starts a job. The [Batches API and worker](batch-jobs.md) support OpenAI, Groq and DeepInfra. New production submissions remain disabled pending [reservation and settlement](https://github.com/nickna/Conduit/issues/1801).
 
 ## Enable an instance
 

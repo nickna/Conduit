@@ -13,12 +13,14 @@ internal sealed class BatchAdmission(BatchAdmissionLimits limits)
     // The two-int advisory namespace is separate from the session locks used for
     // distributed leadership. Hold this transaction lock through commit, including
     // for the first admission when there is no owner row to lock in the batch tables.
-    private static async Task LockOwnerAsync(NpgsqlConnection connection, int owner, CancellationToken ct)
+    private const int OwnerScope = 0x42415443; // BATC
+    private const int ProviderScope = 0x42415450; // BATP
+
+    private static async Task LockAsync(NpgsqlConnection connection, int scope, int id, CancellationToken ct)
     {
-        const int batchNamespace = 0x42415443; // BATC
-        await using var cmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@scope, @owner)", connection);
-        cmd.Parameters.AddWithValue("scope", batchNamespace);
-        cmd.Parameters.AddWithValue("owner", owner);
+        await using var cmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@scope, @id)", connection);
+        cmd.Parameters.AddWithValue("scope", scope);
+        cmd.Parameters.AddWithValue("id", id);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -35,7 +37,7 @@ internal sealed class BatchAdmission(BatchAdmissionLimits limits)
         ArgumentOutOfRangeException.ThrowIfNegative(files);
 
         await using var tx = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        await LockOwnerAsync(connection, file.VirtualKeyId, ct);
+        await LockAsync(connection, OwnerScope, file.VirtualKeyId, ct);
         // Use a new statement snapshot after acquiring the lock. PostgreSQL sums
         // bigint sizes as numeric, so this comparison cannot overflow a CLR long.
         await using var cmd = new NpgsqlCommand("""
@@ -57,37 +59,103 @@ internal sealed class BatchAdmission(BatchAdmissionLimits limits)
             if (!row.GetBoolean(1)) return false;
         }
 
-        // Another owner or the orphan collector can race on either unique identity.
-        cmd.CommandText = """
+        if (!await InsertFileAsync(connection, file, ct)) throw DuplicateFile();
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    // Another owner or the orphan collector can race on either unique identity.
+    private static async Task<bool> InsertFileAsync(NpgsqlConnection connection, BatchFile file, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("""
             INSERT INTO "BatchFiles" ("Id", "VirtualKeyId", "Purpose", "ObjectKey", "FileName", "SizeBytes", "CreatedAt", "ExpiresAt")
             VALUES (@id, @owner, @purpose, @key, @name, @size, @created, @expires)
             ON CONFLICT DO NOTHING
-            """;
+            """, connection);
+        cmd.Parameters.AddWithValue("id", file.Id);
+        cmd.Parameters.AddWithValue("key", file.ObjectKey);
+        cmd.Parameters.AddWithValue("owner", file.VirtualKeyId);
+        cmd.Parameters.AddWithValue("size", file.SizeBytes);
         cmd.Parameters.AddWithValue("purpose", (int)file.Purpose);
         cmd.Parameters.AddWithValue("name", file.FileName);
         cmd.Parameters.AddWithValue("created", file.CreatedAt);
         cmd.Parameters.AddWithValue("expires", file.ExpiresAt);
-        if (await cmd.ExecuteNonQueryAsync(ct) != 1) throw DuplicateFile();
-        await tx.CommitAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    // The checkpoint transaction owns both these inserts and the final fenced update.
+    // Serialize retained-byte changes with input admission, even though results bypass quotas.
+    internal static async Task<bool> RegisterResultsAsync(NpgsqlConnection connection, int owner,
+        BatchFile? output, BatchFile? error, CancellationToken ct)
+    {
+        if (output == null && error == null) return true;
+        if (output is { Purpose: not BatchFilePurpose.Output } || error is { Purpose: not BatchFilePurpose.Error }) return false;
+        await LockAsync(connection, OwnerScope, owner, ct);
+        foreach (var file in new[] { output, error }.OfType<BatchFile>().OrderBy(f => f.ObjectKey, StringComparer.Ordinal))
+        {
+            if (file.VirtualKeyId != owner || file.DeletedAt != null || file.SizeBytes < 0 ||
+                string.IsNullOrWhiteSpace(file.Id) || string.IsNullOrWhiteSpace(file.ObjectKey) ||
+                !await InsertFileAsync(connection, file, ct)) return false;
+        }
         return true;
     }
 
     private static InvalidOperationException DuplicateFile() => new("Batch file ID or private object key already used.");
 
     // The caller holds the READ COMMITTED transaction through the job and manifest inserts.
-    internal async Task<bool> HasJobCapacityAsync(NpgsqlConnection connection, int owner, int maxOutstandingJobs, CancellationToken ct)
+    internal async Task<bool> CanAdmitJobAsync(NpgsqlConnection connection, BatchJob job, int maxOutstandingJobs, CancellationToken ct)
     {
         var jobs = Math.Min(maxOutstandingJobs, limits.MaxOutstandingJobsPerKey);
         ArgumentOutOfRangeException.ThrowIfNegative(jobs);
-        await LockOwnerAsync(connection, owner, ct);
+        await LockAsync(connection, OwnerScope, job.VirtualKeyId, ct);
         await using var cmd = new NpgsqlCommand("""
-            SELECT count(*) < @jobs FROM "BatchJobs"
-            WHERE "VirtualKeyId" = @owner AND ("CompletedAt" IS NULL OR "Settlement" <> @settled)
+            SELECT NOT EXISTS (SELECT 1 FROM "BatchJobs" WHERE "VirtualKeyId" = @owner AND "IdempotencyKeyHash" = @key)
+                AND (SELECT count(*) < @jobs FROM "BatchJobs"
+                     WHERE "VirtualKeyId" = @owner AND ("CompletedAt" IS NULL OR "Settlement" <> @settled))
             """, connection);
-        cmd.Parameters.AddWithValue("owner", owner);
+        cmd.Parameters.AddWithValue("owner", job.VirtualKeyId);
+        BatchOperations.Add(cmd, "key", NpgsqlDbType.Text, job.IdempotencyKeyHash);
         cmd.Parameters.AddWithValue("jobs", jobs);
         cmd.Parameters.AddWithValue("settled", (int)BatchSettlementState.Settled);
         return await cmd.ExecuteScalarAsync(ct) is true;
+    }
+
+    internal static async Task<bool> HasSubmissionCapacityAsync(NpgsqlConnection connection, int providerId, int limit,
+        CancellationToken ct)
+    {
+        // Hold the provider lock through the Ready -> Submitting commit. Include
+        // ambiguous submissions until reconciliation proves their remote outcome.
+        await LockAsync(connection, ProviderScope, providerId, ct);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT count(*) < @limit FROM "BatchJobs" WHERE "ProviderId" = @provider AND "State" IN (1, 2, 8)
+            """, connection);
+        cmd.Parameters.AddWithValue("provider", providerId);
+        cmd.Parameters.AddWithValue("limit", limit);
+        return await cmd.ExecuteScalarAsync(ct) is true;
+    }
+
+    internal static async Task<bool> TryAcquireProviderSlotAsync(NpgsqlConnection connection, int providerId,
+        DateTime? blockedUntil, int minimumIntervalMilliseconds, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(providerId);
+        ArgumentOutOfRangeException.ThrowIfNegative(minimumIntervalMilliseconds);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        // Sample the database clock only after competing callers have committed.
+        await LockAsync(connection, ProviderScope, providerId, ct);
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO "BatchProviderThrottles" AS t ("ProviderId", "NextAllowedAt")
+            VALUES (@provider, COALESCE(@until, clock_timestamp() + @spacing))
+            ON CONFLICT ("ProviderId") DO UPDATE SET "NextAllowedAt" =
+                CASE WHEN @until IS NULL THEN clock_timestamp() + @spacing
+                     ELSE GREATEST(t."NextAllowedAt", @until) END
+            WHERE @until IS NOT NULL OR t."NextAllowedAt" <= clock_timestamp()
+            """, connection);
+        cmd.Parameters.AddWithValue("provider", providerId);
+        BatchOperations.Add(cmd, "until", NpgsqlDbType.TimestampTz, blockedUntil);
+        cmd.Parameters.AddWithValue("spacing", NpgsqlDbType.Interval, TimeSpan.FromMilliseconds(minimumIntervalMilliseconds));
+        var written = await cmd.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return blockedUntil == null && written == 1;
     }
 
     internal static async Task<IReadOnlyList<string>> TombstoneOrphansAsync(NpgsqlConnection connection,
