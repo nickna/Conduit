@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 from qualification import EvidenceError, read
 from retired_heaps import HASHES, precise_delta, validate_calibration
-from stream_control import (CPU, FIXED, PEAK, PEAK_LIMIT, allocation_delta, check_order,
-                            checked_case, cpu_checks, decision, resource_checks, verify_copies)
+from stream_control import (CPU, FIXED, LATENCY, PEAK, PEAK_LIMIT, RATE, READY, allocation_delta, check_order,
+                            checked_case, core_checks, cpu_checks, decision, resource_checks, verify_copies)
 from summarize import pressure_contrasts
 from thread_cpu import delta, stat
 
@@ -27,6 +27,37 @@ def pair(left, right, ratio="1"):
 
 
 class StreamControls(unittest.TestCase):
+    def test_core_profiles_keep_expanded_counts_and_original_inputs(self):
+        catalog = read(Path(__file__).with_name("phase0-catalog.json"))
+        for profile, name in (("resp", "responses-json"), ("tool", "standard-tools")):
+            original = next(c for c in catalog["cases"] if c["id"] == name)
+            case = dict(original, requests=1000, warmupRequests=100)
+            focused = dict(schemaVersion=1, profile=profile, cases=[case])
+            self.assertEqual(checked_case(focused, None, profile, "rate"), case)
+            with self.assertRaises(EvidenceError):
+                checked_case(focused, None, profile, "cpu")
+            focused["cases"] = [original]
+            with self.assertRaises(EvidenceError):
+                checked_case(focused, None, profile, "rate")
+
+    def test_core_secondary_control_failure_does_not_mask_a_rate_miss(self):
+        arms = {"fixed", "copy", "candidate"}
+        rows = []
+        for arm in arms:
+            for run in range(6, 0, -1):
+                values = {key: 100 for key in (RATE, CPU, PEAK, *LATENCY)}
+                values[RATE] = 94 if arm == "candidate" else 100
+                rows.append(dict(cohort=arm, run=run, validated=1000, externalWarmups=100,
+                                 metrics=values, readyMilliseconds=120 if arm == "copy" else 100))
+        summary = dict(runs=rows, lifecycle=rows)
+        result = core_checks(summary, arms)
+        self.assertTrue(result["controlsPassed"])
+        self.assertFalse(any(result["metrics"][RATE]["candidateWithinBudgetInThisBlock"].values()))
+        self.assertIsNone(result["metrics"][READY]["candidateWithinBudgetInThisBlock"])
+        rows[0]["validated"] = 999
+        with self.assertRaises(EvidenceError):
+            core_checks(summary, arms)
+
     def test_pressure_profiles_keep_the_exact_case_and_metric(self):
         catalog = read(Path(__file__).with_name("pressure-native-catalog.json"))
         for profile, selected, name in (("standard64", "cpu", "pressure-standard-paced"),

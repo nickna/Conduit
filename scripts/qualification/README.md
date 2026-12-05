@@ -73,6 +73,29 @@ increase the amount of server work in each window. Include time spent waiting
 for clients. Report this workload separately from the original two-client
 case and the small receive-buffer pressure tests.
 
+For isolated expanded core cases dispatch `workload=resp` (Responses JSON)
+or `workload=tool` (standard SSE tool calls) with `metric=rate`. Select
+the target explicitly. Keep the matching phase-0 case with four callers,
+100 warmups and 1,000 measured requests on each fresh Gateway process.
+Each arm must reconcile all 6,600 requests including warmups, with exact
+logs, ledger and live spend drain. These cases omit the earlier traffic
+in the broad profile. Keep both observations.
+
+Use validated requests per second as the primary metric. Require the
+identical copies to agree within 1.05 both ways on two independent control
+VMs before running two comparison VMs. Use six balanced repetitions per
+VM. Check the same control bound again in both comparisons. The candidate
+floor is 0.95 against each copy. Apply identical-copy checks separately to
+each secondary metric. Require CPU at most 1.05 and sampled peak working
+set at most 1.10. For completion p50/p95/p99 allow the larger of 5% or
+2 ms, and for readiness the larger of 10% or 50 ms. Apply each allowance
+within a pair before taking the median ratio to the bound. Preserve first
+content as descriptive and leave uncalibrated process allocations open.
+For each metric require all four valid comparisons within bounds to
+support that case, or all four outside to call a miss repeatable. Mixed
+results or failed controls stay unresolved. Retain failures and replay
+the archives with the same index as the pressure cases below.
+
 For the separate 64 KiB comparisons dispatch `workload=standard64`,
 `metric=cpu`, `target=both` and `workload=enhanced64`, `metric=peak`,
 `target=X64`. Use the exact paced case from `pressure-native-catalog.json`

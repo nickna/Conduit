@@ -5,15 +5,42 @@ from decimal import Decimal
 from pathlib import Path
 from statistics import median
 
-from qualification import integer, money, read, require, sha256, write
+from qualification import integer, money, number, read, require, sha256, write
 from retired_heaps import precise_delta, validate_calibration
 from thread_cpu import analyze as thread_diagnostics
 
 FIXED = "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097"
 CPU = "serverWindowCpuMillisecondsPerValidated"
 PEAK = "serverWindowSampledPeakWorkingSetBytes"
+RATE = "validatedRatePerSecond"
+READY = "readyMilliseconds"
+LATENCY = ("p50Milliseconds", "p95Milliseconds", "p99Milliseconds")
 LIMIT = Decimal("1.05")
 PEAK_LIMIT = Decimal("1.10")
+
+
+def compare(metric, values):
+    """Controls must agree both ways even where the service budget has absolute slack."""
+    pairs = [("copy", "fixed"), ("fixed", "copy")]
+    if "candidate" in values:
+        pairs += [("candidate", "fixed"), ("candidate", "copy")]
+    ratios, budget = {}, {}
+    for after, before in pairs:
+        left, right = values[before], values[after]
+        require(len(left) == len(right) == 6 and all(number(x) > 0 for x in left + right),
+                "Need six complete positive pairs")
+        key = after + "/" + before
+        ratios[key] = median(y / x for x, y in zip(left, right))
+        if after == "candidate":
+            if metric == RATE:
+                budget[key] = ratios[key] >= .95
+            else:
+                limit = 1.10 if metric in (READY, PEAK) else 1.05
+                slack = 50 if metric == READY else 2 if metric in LATENCY else 0
+                budget[key] = median(y / max(x * limit, x + slack) for x, y in zip(left, right)) <= 1
+    controls = max(ratios["copy/fixed"], ratios["fixed/copy"]) <= 1.05
+    return {"valuesInRunOrder": values, "medianPairedRatios": ratios, "controlsPassed": controls,
+            "candidateWithinBudgetInThisBlock": budget if controls and budget else None}
 
 
 def verify_copies(bindings, service="Gateway"):
@@ -116,7 +143,15 @@ def allocation_checks(root, manifest, pairs):
 
 def checked_case(catalog, digest, profile, selected):
     require((selected == "peak") == (profile == "enhanced64"), "Use peak only for enhanced64")
-    if profile in ("standard64", "enhanced64"):
+    core = {"resp": "responses-json", "tool": "standard-tools"}
+    require((selected == "rate") == (profile in core), "Use rate only for resp and tool")
+    if profile in core:
+        source = read(Path(__file__).with_name("phase0-catalog.json"))
+        expected = [dict(case, requests=1000, warmupRequests=100) for case in source["cases"]
+                    if case["id"] == core[profile]]
+        require(len(expected) == 1 and catalog == dict(schemaVersion=1, profile=profile, cases=expected),
+                "Changed expanded core workload")
+    elif profile in ("standard64", "enhanced64"):
         require(selected == ("peak" if profile == "enhanced64" else "cpu"), "Unexpected pressure metric")
         source = read(Path(__file__).with_name("pressure-native-catalog.json"))
         name = "pressure-" + profile.removesuffix("64") + "-paced"
@@ -134,6 +169,26 @@ def decision(ratios, candidate, limit):
                 if candidate and controls else None)
     return {"maximumRatio": limit, "medianPairedRatios": ratios, "controlsPassed": controls,
             "candidateExceededBothInThisBlock": exceeded}
+
+
+def core_checks(summary, arms):
+    def series(rows, key):
+        values = {}
+        for arm in sorted(arms):
+            ordered = sorted((r for r in rows if r["cohort"] == arm), key=lambda r: r["run"])
+            require([r["run"] for r in ordered] == list(range(1, 7)), "Incomplete core series")
+            values[arm] = [number(r[key] if key == READY else r["metrics"][key]) for r in ordered]
+        return compare(key, values)
+
+    runs = summary["runs"]
+    require(len(runs) == 6 * len(arms) and all(r["validated"] == 1000 and r["externalWarmups"] == 100
+                                             for r in runs), "Unexpected expanded core counts")
+    metrics = {key: series(runs, key) for key in (RATE, CPU, PEAK, *LATENCY)}
+    metrics[READY] = series(summary["lifecycle"], READY)
+    primary = metrics[RATE]
+    return {"metric": RATE, "minimumRatio": Decimal("0.95"), "maximumControlRatio": LIMIT,
+            "controlsPassed": primary["controlsPassed"], "medianPairedRatios": primary["medianPairedRatios"],
+            "metrics": metrics}
 
 
 def evaluate(root, files):
@@ -162,6 +217,13 @@ def evaluate(root, files):
                 money(receipt["loggedCost"]) == money(receipt["ledgerDebit"]) == count * Decimal("0.000075"),
                 "Financial mismatch")
         totals[arm] = receipt["ledgerDebit"]
+    result = {"architecture": state["architecture"], "profile": state["profile"], "case": case,
+              "candidateRevision": state["candidateRevision"] if candidate else None,
+              "controlRevision": FIXED, "identicalPublishedFiles": files, "ledgerDebitIncludingWarmups": totals,
+              "summarySha256": sha256(root / "summary.json"), "allocationGateSatisfied": False,
+              "performanceAcceptanceGranted": False}
+    if selected == "rate":
+        return {**result, **core_checks(summary, arms)}
     require(selected in ("cpu", "peak", "threads", "allocation", "precise"), "Unknown focused metric")
     metric, allocations = PEAK if selected == "peak" else CPU, None
     limit = PEAK_LIMIT if metric == PEAK else LIMIT
@@ -174,14 +236,10 @@ def evaluate(root, files):
     if selected in ("allocation", "precise"):
         metric = "preciseManagedBytesPerValidated" if selected == "precise" else "profiledManagedBytesPerValidated"
         ratios, allocations = allocation_checks(root, manifest, ratios)
-    return {"architecture": state["architecture"], "profile": state["profile"], "case": case,
-            "candidateRevision": state["candidateRevision"] if candidate else None,
-            "controlRevision": FIXED, "identicalPublishedFiles": files, "ledgerDebitIncludingWarmups": totals,
-            "metric": metric, **decision(ratios, candidate, limit),
+    return {**result, "metric": metric, **decision(ratios, candidate, limit),
             "profiledManagedBytesPerValidated": allocations if selected == "allocation" else None,
             "preciseManagedBytesPerValidated": allocations if selected == "precise" else None,
-            **diagnostics, "summarySha256": sha256(root / "summary.json"), "allocationGateSatisfied": False,
-            "performanceAcceptanceGranted": False}
+            **diagnostics}
 
 
 if __name__ == "__main__":

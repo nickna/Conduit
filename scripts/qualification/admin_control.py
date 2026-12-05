@@ -1,44 +1,14 @@
 """Evaluate one independent, balanced block of authenticated Admin reads."""
 import argparse
 from pathlib import Path
-from statistics import median
 
-from AdminCache.summarize import admin_run, number, read
+from AdminCache.summarize import admin_run, read
 from qualification import require, sha256, write
 from retired_heaps import precise_delta, validate_calibration
-from stream_control import FIXED, allocation_delta, check_order, verify_copies
+from stream_control import CPU, FIXED, LATENCY, PEAK, RATE, READY, allocation_delta, check_order, compare, verify_copies
 
-RATE = "validatedRatePerSecond"
 BYTES = "profiledManagedBytesPerValidated"
 PRECISE = "correctedManagedBytesPerValidated"
-CPU = "serverWindowCpuMillisecondsPerValidated"
-PEAK = "serverWindowSampledPeakWorkingSetBytes"
-READY = "readyMilliseconds"
-LATENCY = ("p50Milliseconds", "p95Milliseconds", "p99Milliseconds")
-
-
-def compare(metric, values):
-    """Controls must agree both ways even where the service budget has absolute slack."""
-    pairs = [("copy", "fixed"), ("fixed", "copy")]
-    if "candidate" in values:
-        pairs += [("candidate", "fixed"), ("candidate", "copy")]
-    ratios, budget = {}, {}
-    for after, before in pairs:
-        left, right = values[before], values[after]
-        require(len(left) == len(right) == 6 and all(number(x) > 0 for x in left + right),
-                "Need six complete positive pairs")
-        key = after + "/" + before
-        ratios[key] = median(y / x for x, y in zip(left, right))
-        if after == "candidate":
-            if metric == RATE:
-                budget[key] = ratios[key] >= .95
-            else:
-                limit = 1.10 if metric in (READY, PEAK) else 1.05
-                slack = 50 if metric == READY else 2 if metric in LATENCY else 0
-                budget[key] = median(y / max(x * limit, x + slack) for x, y in zip(left, right)) <= 1
-    controls = max(ratios["copy/fixed"], ratios["fixed/copy"]) <= 1.05
-    return {"valuesInRunOrder": values, "medianPairedRatios": ratios, "controlsPassed": controls,
-            "candidateWithinBudgetInThisBlock": budget if controls and budget else None}
 
 
 def evaluate(root, bindings):

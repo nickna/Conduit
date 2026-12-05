@@ -3,8 +3,8 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][ValidateSet('X64','Arm64')][string]$Architecture,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison','stream-sample')][string]$Profile='main',
-      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','standard64','enhanced64')][string]$StreamCase='paced1000',
-      [ValidateSet('cpu','peak','threads','allocation','precise')][string]$Metric='cpu',
+      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','standard64','enhanced64','resp','tool')][string]$StreamCase='paced1000',
+      [ValidateSet('cpu','peak','rate','threads','allocation','precise')][string]$Metric='cpu',
       [ValidateRange(3,6)][int]$Runs=5)
 $ErrorActionPreference='Stop'
 if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $Architecture){throw 'Require matching native Linux hardware'}
@@ -45,8 +45,10 @@ if($Profile -eq 'stream-sample'){
   ConvertTo-Json|Set-Content "$sampleOutput/scope.json"
 }
 $focusedPressure=$focused -and $StreamCase -in 'standard64','enhanced64'
+$focusedCore=$focused -and $StreamCase -in 'resp','tool'
 if($Metric -ne 'cpu' -and !$focused){throw 'Additional diagnostics require a focused workload'}
 if($focused){
+ if($focusedCore -ne ($Metric -eq 'rate')){throw 'Use rate only for resp and tool'}
  if(($StreamCase -eq 'enhanced64') -ne ($Metric -eq 'peak') -or ($StreamCase -eq 'standard64' -and $Metric -ne 'cpu')){
   throw 'Use peak only for enhanced64 and cpu for standard64'
  }
@@ -179,11 +181,13 @@ if($focused){
   $config.scope='Instrumented allocation only. Ignore CPU, throughput, latency and memory for release comparisons in this block.'
  }
  $config.catalog=Join-Path $PSScriptRoot "$StreamCase.json"
- if($focusedPressure){
-  $catalog=Get-Content -Raw (Join-Path $PSScriptRoot 'pressure-native-catalog.json')|ConvertFrom-Json
-  $id='pressure-'+($StreamCase -replace '64$','')+'-paced'
+ if($focusedPressure -or $focusedCore){
+  $catalogName=if($focusedPressure){'pressure-native-catalog.json'}else{'phase0-catalog.json'}
+  $catalog=Get-Content -Raw (Join-Path $PSScriptRoot $catalogName)|ConvertFrom-Json
+  $id=if($focusedPressure){'pressure-'+($StreamCase -replace '64$','')+'-paced'}elseif($StreamCase -eq 'resp'){'responses-json'}else{'standard-tools'}
   $cases=@($catalog.cases|Where-Object{$_.id -ceq $id})
-  if($cases.Count -ne 1){throw "Expected one pressure case: $id"}
+  if($cases.Count -ne 1){throw "Expected one focused case: $id"}
+  if($focusedCore){$cases[0].requests=1000;$cases[0].warmupRequests=100}
   $config.catalog=Join-Path $out "$StreamCase.json"
   [ordered]@{schemaVersion=1;profile=$StreamCase;cases=$cases}|ConvertTo-Json -Depth 8|Set-Content $config.catalog -Encoding utf8NoBOM
  }
