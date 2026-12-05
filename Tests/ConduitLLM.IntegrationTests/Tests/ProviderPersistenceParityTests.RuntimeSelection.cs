@@ -1,7 +1,10 @@
 using AwesomeAssertions;
 
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Persistence.Npgsql;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Npgsql;
 using NpgsqlTypes;
@@ -15,8 +18,10 @@ public sealed partial class ProviderPersistenceParityTests
     /// <summary>
     /// Checks one-command complete snapshots, fresh rotation and owned graphs beyond a management page.
     /// </summary>
-    [Fact]
-    public async Task RuntimeSelection_ReadsFreshCompleteProviderGraphInOneCommand()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RuntimeSelection_ReadsFreshCompleteProviderGraphInOneCommand(bool useEf)
     {
         var schema = $"provider_selection_{Guid.NewGuid():N}";
         try
@@ -24,7 +29,13 @@ public sealed partial class ProviderPersistenceParityTests
             await CreateSchemaAsync(schema);
             await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
             var providers = new NpgsqlProviderRepository(source);
-            IProviderRuntimeSelectionReader reader = providers;
+            // Exercise a host configured to split includes. The runtime read must still
+            // observe the provider and all credentials in the same statement.
+            IProviderRuntimeSelectionReader reader = useEf
+                ? new ProviderRepository(
+                    new TestDbContextFactory(source, splitQueries: true),
+                    NullLogger<ProviderRepository>.Instance)
+                : providers;
             var provider = await CreateJoinedReadProviderAsync(providers);
             using var commands = new ProviderReadCommandCounter();
 
@@ -90,6 +101,11 @@ public sealed partial class ProviderPersistenceParityTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(
                 () => reader.GetByIdAsync(provider.Id, cancelled.Token));
             (await reader.GetByIdAsync(provider.Id))!.ProviderKeyCredentials.Should().HaveCount(105);
+
+            (await providers.DeleteAsync(provider.Id)).Should().BeTrue();
+            commands.TakeCount();
+            (await reader.GetByIdAsync(provider.Id)).Should().BeNull();
+            commands.TakeCount().Should().Be(1);
         }
         finally
         {

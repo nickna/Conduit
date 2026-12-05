@@ -328,7 +328,7 @@ public sealed class HostCompositionTests
         }
     }
 
-    /// <summary>Verifies the actual factory receives the fresh Native provider reader and JIT retains its fallback.</summary>
+    /// <summary>Verifies the actual factory uses the Native reader or its scoped EF service's reader.</summary>
     private static void AssertProviderSelectionComposition(IServiceCollection descriptors, IServiceProvider provider)
     {
         var factory = Assert.IsType<ConduitLLM.Providers.DatabaseAwareLLMClientFactory>(
@@ -354,7 +354,11 @@ public sealed class HostCompositionTests
         else
         {
             Assert.Null(reader);
-            Assert.Null(field.GetValue(factory));
+            var service = Assert.IsAssignableFrom<IProviderRuntimeSelectionSource>(
+                provider.GetRequiredService<IProviderService>());
+            var repository = Assert.IsType<ProviderRepository>(provider.GetRequiredService<IProviderRepository>());
+            Assert.Same(repository, service.SelectionReader);
+            Assert.Same(repository, field.GetValue(factory));
         }
     }
 

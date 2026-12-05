@@ -4,10 +4,14 @@ using System.Text;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Messaging;
+using ConduitLLM.Configuration.Repositories;
+using ConduitLLM.Configuration.Services;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Providers;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Moq;
@@ -19,23 +23,32 @@ public sealed class ProviderRuntimeSelectionTests
     /// <summary>
     /// Exercises fresh provider/secret rotation and primary selection beyond the management page size.
     /// </summary>
-    [Fact]
-    public async Task ChatRuntimeSelection_UsesFreshCompleteSnapshotOnEveryInvocation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChatRuntimeSelection_UsesFreshCompleteSnapshotOnEveryInvocation(bool explicitReader)
     {
         var service = new Mock<IProviderService>(MockBehavior.Strict);
         var reader = new Mock<IProviderRuntimeSelectionReader>(MockBehavior.Strict);
+        var source = service.As<IProviderRuntimeSelectionSource>();
+        // With an explicit reader even asking the service for its reader would fail this strict mock.
+        if (!explicitReader)
+            source.SetupGet(value => value.SelectionReader).Returns(reader.Object);
         var first = Snapshot("first.invalid", Enumerable.Range(1, 105).Select(id => new ProviderKeyCredential
         {
             Id = id, ProviderId = 7, ApiKey = "key-" + id, IsEnabled = id != 1, IsPrimary = id == 105
         }));
-        var second = Snapshot("second.invalid", [new ProviderKeyCredential
-        {
-            Id = 200, ProviderId = 7, ApiKey = "rotated", IsEnabled = true, IsPrimary = true
-        }]);
+        // With the primary revoked, the first enabled key by ID wins regardless of read order.
+        var second = Snapshot("second.invalid",
+        [
+            new ProviderKeyCredential { Id = 105, ProviderId = 7, ApiKey = "revoked", IsEnabled = false, IsPrimary = true },
+            new ProviderKeyCredential { Id = 201, ProviderId = 7, ApiKey = "backup", IsEnabled = true },
+            new ProviderKeyCredential { Id = 200, ProviderId = 7, ApiKey = "rotated", IsEnabled = true }
+        ]);
         reader.SetupSequence(value => value.GetByIdAsync(7, default))
             .ReturnsAsync(first).ReturnsAsync(second);
         using var handler = new SelectionHandler();
-        var factory = Factory(service.Object, reader.Object, handler);
+        var factory = Factory(service.Object, explicitReader ? reader.Object : null, handler);
 
         foreach (var request in new[] { Request(), Request() })
         {
@@ -46,6 +59,7 @@ public sealed class ProviderRuntimeSelectionTests
         Assert.Equal(new[] { "key-105", "rotated" }, handler.Credentials);
         Assert.Equal(new[] { "first.invalid", "second.invalid" }, handler.Hosts);
         reader.Verify(value => value.GetByIdAsync(7, default), Times.Exactly(2));
+        source.VerifyGet(value => value.SelectionReader, explicitReader ? Times.Never() : Times.Once());
         service.VerifyNoOtherCalls();
         Assert.Equal(105, first.ProviderKeyCredentials.Count);
     }
@@ -112,10 +126,15 @@ public sealed class ProviderRuntimeSelectionTests
     /// <summary>
     /// Keeps the service's provider and credential reads when no runtime capability is registered.
     /// </summary>
-    [Fact]
-    public async Task ChatWithoutRuntimeCapability_RetainsServiceReadPath()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChatWithoutRuntimeCapability_RetainsServiceReadPath(bool declinesSnapshot)
     {
         var service = new Mock<IProviderService>(MockBehavior.Strict);
+        if (declinesSnapshot)
+            service.As<IProviderRuntimeSelectionSource>().SetupGet(value => value.SelectionReader)
+                .Returns((IProviderRuntimeSelectionReader?)null);
         var provider = Snapshot("fallback.invalid", []);
         service.Setup(value => value.GetProviderByIdAsync(7)).ReturnsAsync(provider);
         service.Setup(value => value.GetKeyCredentialsByProviderIdAsync(7))
@@ -124,6 +143,31 @@ public sealed class ProviderRuntimeSelectionTests
         await Factory(service.Object, null).GetClientForChatAsync(Request());
 
         service.VerifyAll();
+    }
+
+    /// <summary>Never bypass a service override or assume two repositories share a credential store.</summary>
+    [Fact]
+    public void ProviderService_OffersSnapshotOnlyForItsOwnMatchedEfRepositories()
+    {
+        var factory = Mock.Of<IDbContextFactory<ConduitDbContext>>();
+        var providers = new ProviderRepository(factory, NullLogger<ProviderRepository>.Instance);
+        var credentials = new ProviderKeyCredentialRepository(factory, NullLogger<ProviderKeyCredentialRepository>.Instance);
+        var otherStore = new ProviderKeyCredentialRepository(
+            Mock.Of<IDbContextFactory<ConduitDbContext>>(), NullLogger<ProviderKeyCredentialRepository>.Instance);
+        var validator = new ProviderKeyCredentialValidator(factory, NullLogger<ProviderKeyCredentialValidator>.Instance);
+        var logger = NullLogger<ProviderService>.Instance;
+        var events = Mock.Of<IEventBus>();
+
+        IProviderRuntimeSelectionSource Service(IProviderRepository repository, IProviderKeyCredentialRepository keys) =>
+            new ProviderService(logger, repository, keys, validator, events);
+
+        Assert.Same(providers, Service(providers, credentials).SelectionReader);
+        Assert.Null(Service(providers, otherStore).SelectionReader);
+        Assert.Null(Service(Mock.Of<IProviderRepository>(), credentials).SelectionReader);
+        Assert.Null(Service(providers, Mock.Of<IProviderKeyCredentialRepository>()).SelectionReader);
+        IProviderRuntimeSelectionSource derived =
+            new Mock<ProviderService>(logger, providers, credentials, validator, events).Object;
+        Assert.Null(derived.SelectionReader);
     }
 
     /// <summary>Creates an eligible cached mapping whose graph must not supply runtime credentials.</summary>
