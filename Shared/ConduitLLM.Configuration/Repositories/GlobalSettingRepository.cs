@@ -7,8 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Configuration.Repositories;
 
-/// <summary>Optional factory for detached global-setting reads. The host owns the factory.</summary>
-public sealed record GlobalSettingReadFactory(IDbContextFactory<ConduitDbContext> Factory);
+/// <summary>Selects a factory for detached reads using the repository's actual write factory.</summary>
+public delegate IDbContextFactory<ConduitDbContext> SelectGlobalSettingReadFactory(
+    IDbContextFactory<ConduitDbContext> ordinary);
 
 /// <summary>
 /// EF Core implementation of the explicit global-setting persistence contract.
@@ -42,10 +43,11 @@ public sealed class GlobalSettingRepository : IGlobalSettingRepository
     public GlobalSettingRepository(
         IDbContextFactory<ConduitDbContext> dbContextFactory,
         ILogger<GlobalSettingRepository> logger,
-        GlobalSettingReadFactory readFactory)
+        SelectGlobalSettingReadFactory selectReadFactory)
         : this(dbContextFactory, logger)
     {
-        _readFactory = readFactory?.Factory ?? throw new ArgumentNullException(nameof(readFactory));
+        ArgumentNullException.ThrowIfNull(selectReadFactory);
+        _readFactory = selectReadFactory(dbContextFactory);
     }
 
     /// <inheritdoc />

@@ -49,7 +49,7 @@ public sealed class GlobalSettingRepositoryParityTests
                 .Options;
             var pool = new PooledDbContextFactory<ConduitDbContext>(options, poolSize: 1);
             var repository = new GlobalSettingRepository(
-                new TestDbContextFactory(source), NullLogger<GlobalSettingRepository>.Instance, new GlobalSettingReadFactory(pool));
+                new TestDbContextFactory(source), NullLogger<GlobalSettingRepository>.Instance, _ => pool);
 
             var id = await repository.CreateAsync(new GlobalSetting { Key = "first", Value = "original" });
             var first = await repository.GetByKeyAsync("first");

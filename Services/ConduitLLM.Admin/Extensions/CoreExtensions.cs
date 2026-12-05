@@ -127,6 +127,11 @@ namespace ConduitLLM.Admin.Extensions
         }
 
 #if !CONDUIT_NATIVE_AOT
+        private sealed class SettingsFactoryRegistration
+        {
+            public IDbContextFactory<SettingsContext>? Original { get; set; }
+        }
+
         private static void AddSettingReadPool(IServiceCollection services)
         {
             var contract = typeof(IDbContextFactory<SettingsContext>);
@@ -134,25 +139,29 @@ namespace ConduitLLM.Admin.Extensions
             if (original.Lifetime != ServiceLifetime.Singleton || original.ImplementationType is not { } implementation)
                 return;
 
-            // Preserve the original singleton under a private key. A later replacement can
-            // have the very same CLR type and point to a different database.
-            var key = new object();
+            // Record the instance only if the original registration is activated. A
+            // replacement can have the same CLR type, use another database or remove
+            // the original options entirely. Keep the identity local to each provider.
             services.Remove(original);
-            services.AddKeyedSingleton(implementation, key, implementation);
-            services.AddSingleton(sp => (IDbContextFactory<SettingsContext>)sp.GetRequiredKeyedService(implementation, key));
+            services.AddSingleton<SettingsFactoryRegistration>();
+            services.AddSingleton<IDbContextFactory<SettingsContext>>(sp =>
+            {
+                var factory = (IDbContextFactory<SettingsContext>)ActivatorUtilities.CreateInstance(sp, implementation);
+                sp.GetRequiredService<SettingsFactoryRegistration>().Original = factory;
+                return factory;
+            });
 
             // Retain at most the eight contexts exercised concurrently by the Admin read
             // workload. Extra leases can run immediately. Each detached query disposes
             // its lease and returns the connection to the host-owned data source.
             services.AddSingleton(sp => new PooledDbContextFactory<SettingsContext>(
                 sp.GetRequiredService<DbContextOptions<SettingsContext>>(), poolSize: 8));
-            services.AddScoped(sp =>
+            services.AddSingleton<SelectGlobalSettingReadFactory>(sp =>
             {
-                var ordinary = sp.GetRequiredService<IDbContextFactory<SettingsContext>>();
-                var originalFactory = sp.GetRequiredKeyedService(implementation, key);
-                return new GlobalSettingReadFactory(ReferenceEquals(ordinary, originalFactory)
+                var registration = sp.GetRequiredService<SettingsFactoryRegistration>();
+                return ordinary => ReferenceEquals(ordinary, registration.Original)
                     ? sp.GetRequiredService<PooledDbContextFactory<SettingsContext>>()
-                    : ordinary);
+                    : ordinary;
             });
         }
 #endif
