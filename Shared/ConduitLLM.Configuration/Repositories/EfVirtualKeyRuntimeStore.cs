@@ -11,13 +11,27 @@ namespace ConduitLLM.Configuration.Repositories;
 /// <summary>
 /// Fixed-query EF reference adapter for Gateway virtual-key authentication and billing.
 /// </summary>
-public sealed class EfVirtualKeyRuntimeStore : IVirtualKeyRuntimeStore
+public sealed class EfVirtualKeyRuntimeStore : IVirtualKeyRuntimeStore, IVirtualKeySpendSnapshotStore
 {
     private readonly IDbContextFactory<ConduitDbContext> _dbContextFactory;
 
     public EfVirtualKeyRuntimeStore(IDbContextFactory<ConduitDbContext> dbContextFactory)
     {
         _dbContextFactory = dbContextFactory ?? throw new ArgumentNullException(nameof(dbContextFactory));
+    }
+
+    /// <inheritdoc />
+    public async Task<VirtualKeySpendSnapshot?> GetSpendSnapshotAsync(
+        int virtualKeyId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var context = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var snapshot = await context.VirtualKeys
+            .AsNoTracking()
+            .Where(key => key.Id == virtualKeyId)
+            .Select(key => new { key.VirtualKeyGroupId, key.VirtualKeyGroup.Balance })
+            .SingleOrDefaultAsync(cancellationToken);
+        return snapshot is null ? null : new VirtualKeySpendSnapshot(snapshot.VirtualKeyGroupId, snapshot.Balance);
     }
 
     /// <inheritdoc />
