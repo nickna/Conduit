@@ -4,6 +4,12 @@ function Start-Owned([string]$Name,[string]$Program,[string[]]$Arguments,[bool]$
  $psi.UseShellExecute=$false;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
  foreach($argument in $Arguments){[void]$psi.ArgumentList.Add($argument)}
  if($Observed){$psi.Environment['DOTNET_STARTUP_HOOKS']=$configuration.observer;$psi.Environment['CONDUIT_OBSERVER_PORT']='18084';$psi.Environment['CONDUIT_OBSERVER_TOKEN']=$observerToken;$psi.Environment['CONDUIT_OBSERVER_SAMPLE_MS']='100'}
+ if($Observed -and $configuration.allocationProfiler){
+  if((Get-FileHash $configuration.allocationProfiler).Hash.ToLowerInvariant() -cne $configuration.allocationProfilerSha256){throw 'Allocation profiler changed'}
+  $psi.Environment['CORECLR_ENABLE_PROFILING']='1'
+  $psi.Environment['CORECLR_PROFILER']='{a9d42c2f-e128-4762-91c0-d8bd369fc64a}'
+  $psi.Environment['CORECLR_PROFILER_PATH']=$configuration.allocationProfiler
+ }
  $stdout=[IO.File]::Create("$out/$Name.stdout.log");$stderr=[IO.File]::Create("$out/$Name.stderr.log")
  try{$p=[Diagnostics.Process]::Start($psi)}catch{$stdout.Dispose();$stderr.Dispose();throw}
  $owned=[pscustomobject]@{Process=$p;Out=$stdout;Err=$stderr;OutTask=$p.StandardOutput.BaseStream.CopyToAsync($stdout);ErrTask=$p.StandardError.BaseStream.CopyToAsync($stderr);Name=$Name;Closed=$false}

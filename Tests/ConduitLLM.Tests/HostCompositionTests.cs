@@ -37,6 +37,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -78,6 +79,86 @@ public sealed class HostCompositionTests
         Assert.Null(typeof(DatabaseConnectionFactory).GetField("_dataSource",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(factory));
     }
+
+#if !CONDUIT_NATIVE_AOT
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AdminSettingsHonorCustomContextFactory(bool registerBeforeCore)
+    {
+        using var variables = new CompositionEnvironment(null);
+        var builder = CreateBuilder(false, "Production");
+        var custom = new Moq.Mock<IDbContextFactory<ConduitDbContext>>();
+        var failure = new InvalidOperationException("custom read factory");
+        custom.Setup(f => f.CreateDbContextAsync(Moq.It.IsAny<CancellationToken>()))
+            .Returns(Task.FromException<ConduitDbContext>(failure));
+        if (registerBeforeCore)
+            builder.Services.AddSingleton(custom.Object);
+        ConduitLLM.Admin.Program.ConfigureHttpServices(builder);
+        ConduitLLM.Admin.Program.ConfigureRuntimeServices(builder, NullLogger.Instance);
+        if (!registerBeforeCore)
+            builder.Services.AddSingleton(custom.Object);
+
+        await using var app = builder.Build();
+        await using var scope = app.Services.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IGlobalSettingRepository>();
+        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => repository.GetByKeyAsync("setting"));
+        Assert.Same(failure, actual);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AdminSettingsUseOneTransientReplacementWithoutActivatingDefaultOptions(bool removeOptions)
+    {
+        using var variables = new CompositionEnvironment(null);
+        var builder = ConfigureHost(false, "Production");
+        builder.Services.RemoveAll<IDbContextFactory<ConduitDbContext>>();
+        if (removeOptions)
+            builder.Services.RemoveAll<DbContextOptions<ConduitDbContext>>();
+
+        var created = 0;
+        var failure = new InvalidOperationException("replacement read");
+        builder.Services.AddTransient<IDbContextFactory<ConduitDbContext>>(_ =>
+        {
+            created++;
+            var replacement = new Moq.Mock<IDbContextFactory<ConduitDbContext>>();
+            replacement.Setup(f => f.CreateDbContextAsync(Moq.It.IsAny<CancellationToken>()))
+                .Returns(Task.FromException<ConduitDbContext>(failure));
+            return replacement.Object;
+        });
+
+        await using var app = builder.Build();
+        await using var scope = app.Services.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IGlobalSettingRepository>();
+        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => repository.GetByKeyAsync("setting"));
+        Assert.Same(failure, actual);
+        Assert.Equal(1, created);
+    }
+
+    [Fact]
+    public async Task AdminSettingsHonorSameTypeFactoryPointingAtAnotherDatabase()
+    {
+        using var variables = new CompositionEnvironment(null);
+        var builder = ConfigureHost(false, "Production");
+        var alternate = new ServiceCollection();
+        alternate.AddDbContextFactory<ConduitDbContext>(options => options.UseNpgsql(
+            "Host=localhost;Database=alternate;Username=test;Password=test"));
+        await using var otherProvider = alternate.BuildServiceProvider();
+        var replacement = otherProvider.GetRequiredService<IDbContextFactory<ConduitDbContext>>();
+        builder.Services.AddSingleton(replacement);
+
+        await using var app = builder.Build();
+        await using var scope = app.Services.CreateAsyncScope();
+        var factories = scope.ServiceProvider.GetServices<IDbContextFactory<ConduitDbContext>>().ToArray();
+        Assert.Equal(2, factories.Length);
+        Assert.Equal(factories[0].GetType(), replacement.GetType());
+        Assert.NotSame(factories[0], replacement);
+        Assert.Same(replacement, scope.ServiceProvider.GetRequiredService<SelectGlobalSettingReadFactory>()(replacement));
+        await using var context = await replacement.CreateDbContextAsync();
+        Assert.Equal("alternate", context.Database.GetDbConnection().Database);
+    }
+#endif
 
     [Theory]
     [InlineData("Development")]
@@ -699,6 +780,10 @@ public sealed class HostCompositionTests
 #else
         Assert.Equal(ServiceLifetime.Scoped, repositoryDescriptor.Lifetime);
         Assert.Equal(typeof(GlobalSettingRepository), repositoryDescriptor.ImplementationType);
+        var readPool = provider.GetRequiredService<PooledDbContextFactory<ConduitDbContext>>();
+        Assert.NotSame(readPool, provider.GetRequiredService<IDbContextFactory<ConduitDbContext>>());
+        var ordinary = first.ServiceProvider.GetRequiredService<IDbContextFactory<ConduitDbContext>>();
+        Assert.Same(readPool, first.ServiceProvider.GetRequiredService<SelectGlobalSettingReadFactory>()(ordinary));
         Assert.IsType<GlobalSettingRepository>(firstRepository);
         Assert.IsType<GlobalSettingRepository>(secondRepository);
         Assert.NotSame(firstRepository, secondRepository);

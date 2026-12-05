@@ -7,6 +7,21 @@ on:
         description: 'Full reviewed candidate commit SHA (ancestor of this checkout)'
         required: true
         type: string
+      workload:
+        description: 'Full matrix or one stream or Admin workload with independent controls'
+        type: choice
+        default: full
+        options: [full, paced1000, paced48, burst10000, burst48, burstWarm, slowReader, slowPair, standard64, enhanced64, resp, tool, admin, userSamples]
+      target:
+        description: 'Focused workloads only. The full matrix always uses both architectures.'
+        type: choice
+        default: both
+        options: [both, X64, Arm64]
+      metric:
+        description: 'Use rate for resp and tool, cpu for standard64 and peak for enhanced64. Otherwise cpu selects stream CPU or Admin throughput. threads adds CPU diagnostics. precise measures bytes. allocation reproduces the callback diagnostic.'
+        type: choice
+        default: cpu
+        options: [cpu, peak, rate, threads, precise, allocation]
   pull_request:
     branches: [master]
     paths:
@@ -17,11 +32,98 @@ permissions:
   contents: read
 
 concurrency:
-  group: runtime-qualification-${{ github.ref }}-${{ github.sha }}
+  group: runtime-qualification-${{ github.ref }}-${{ github.sha }}-${{ inputs.candidate_revision }}-${{ inputs.target }}-${{ inputs.workload || 'full' }}-${{ inputs.metric || 'cpu' }}
   cancel-in-progress: false
 
 jobs:
+  sample-x64:
+    if: inputs.workload == 'userSamples' && inputs.target != 'Arm64'
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: X64
+      profile: stream-sample
+      workload: paced1000
+      metric: cpu
+      candidate: ${{ inputs.candidate_revision }}
+  sample-arm64:
+    if: inputs.workload == 'userSamples' && inputs.target != 'X64'
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: Arm64
+      profile: stream-sample
+      workload: slowReader
+      metric: cpu
+      candidate: ${{ inputs.candidate_revision }}
+  admin-control-x64:
+    if: inputs.workload == 'admin' && inputs.target != 'Arm64'
+    uses: ./.github/workflows/admin-qualification.yml
+    with:
+      architecture: X64
+      block: control
+      metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
+      candidate: ${{ inputs.candidate_revision }}
+  admin-control-arm64:
+    if: inputs.workload == 'admin' && inputs.target != 'X64'
+    uses: ./.github/workflows/admin-qualification.yml
+    with:
+      architecture: Arm64
+      block: control
+      metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
+      candidate: ${{ inputs.candidate_revision }}
+  admin-compare-x64:
+    needs: admin-control-x64
+    uses: ./.github/workflows/admin-qualification.yml
+    with:
+      architecture: X64
+      block: comparison
+      metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
+      candidate: ${{ inputs.candidate_revision }}
+  admin-compare-arm64:
+    needs: admin-control-arm64
+    uses: ./.github/workflows/admin-qualification.yml
+    with:
+      architecture: Arm64
+      block: comparison
+      metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
+      candidate: ${{ inputs.candidate_revision }}
+  control-x64:
+    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.workload != 'userSamples' && inputs.target != 'Arm64'
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: X64
+      profile: stream-control
+      workload: ${{ inputs.workload }}
+      metric: ${{ inputs.metric }}
+      candidate: ${{ inputs.candidate_revision }}
+  control-arm64:
+    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.workload != 'userSamples' && inputs.target != 'X64'
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: Arm64
+      profile: stream-control
+      workload: ${{ inputs.workload }}
+      metric: ${{ inputs.metric }}
+      candidate: ${{ inputs.candidate_revision }}
+  compare-x64:
+    needs: control-x64
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: X64
+      profile: stream-comparison
+      workload: ${{ inputs.workload }}
+      metric: ${{ inputs.metric }}
+      candidate: ${{ inputs.candidate_revision }}
+  compare-arm64:
+    needs: control-arm64
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: Arm64
+      profile: stream-comparison
+      workload: ${{ inputs.workload }}
+      metric: ${{ inputs.metric }}
+      candidate: ${{ inputs.candidate_revision }}
   matched:
+    if: github.event_name == 'pull_request' || inputs.workload == 'full'
     name: Matched JIT runtime (${{ matrix.arch }}, ${{ matrix.profile }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -57,7 +159,7 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
       # This qualification never accesses production environments or secrets.
-      CANDIDATE_REVISION: ${{ inputs.candidate_revision || github.event.pull_request.base.sha }}
+      CANDIDATE_REVISION: ${{ inputs.candidate_revision || github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,7 +172,7 @@ jobs:
             11.0.100
       - name: Verify evidence-analysis failure boundaries
         working-directory: scripts/qualification
-        run: python -m unittest -q test_qualification.py
+        run: python -m unittest -q test_qualification.py test_stream_control.py
       - name: Verify frozen fixture bytes across checkouts
         shell: pwsh
         run: ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath '${{ runner.temp }}/runtime-input-integrity.json'

@@ -2,7 +2,8 @@
 
 Gateway and Admin share the application cache composition. Discovery, Functions, Mappings,
 Costs and PricingRules use FusionCache directly; Admin's discovery service remains optional.
-See [the design and validation record](../decisions/0007-fusion-cache.md).
+See [the design and validation record](../decisions/0007-fusion-cache.md)
+and [why the managed Gateway returns owned pricing graphs](../decisions/0010-gateway-pricing-ownership.md).
 Authentication, tasks, spending, provider credentials, Data Protection and other Redis
 stores retain their existing registrations and namespaces.
 

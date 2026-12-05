@@ -1,0 +1,812 @@
+{
+  "revision": "cf34a1824bccec6baacd11f8319ab8ab1a0cec90",
+  "url": "https://github.com/nickna/Conduit/actions/runs/47494048480",
+  "event": "workflow_dispatch",
+  "attempt": 1,
+  "status": "completed",
+  "conclusion": "success",
+  "jobs": [
+    {
+      "name": "Source ignore guard",
+      "conclusion": "success",
+      "id": 145593018264
+    },
+    {
+      "name": "Dependency security policy",
+      "conclusion": "success",
+      "id": 145593018568
+    },
+    {
+      "name": "Select PR validation",
+      "conclusion": "success",
+      "id": 145593018717
+    },
+    {
+      "name": "Billing invariants",
+      "conclusion": "success",
+      "id": 145593069600
+    },
+    {
+      "name": "Validate",
+      "conclusion": "success",
+      "id": 145593069601
+    },
+    {
+      "name": "Contracts and official SDK clients",
+      "conclusion": "success",
+      "id": 145593069642
+    },
+    {
+      "name": "SignalR integration",
+      "conclusion": "success",
+      "id": 145593069644
+    },
+    {
+      "name": "Media dispatch and function transport",
+      "conclusion": "success",
+      "id": 145593069650
+    },
+    {
+      "name": "NativeAOT analyzer ratchet",
+      "conclusion": "success",
+      "id": 145593069688
+    },
+    {
+      "name": "WebAdmin correctness and coverage",
+      "conclusion": "success",
+      "id": 145593069690
+    },
+    {
+      "name": "S3 video operations",
+      "conclusion": "success",
+      "id": 145593069695
+    },
+    {
+      "name": "Packaged application business flows (amd64)",
+      "conclusion": "success",
+      "id": 145593069698
+    },
+    {
+      "name": "Wolverine Two-Host Smoke",
+      "conclusion": "success",
+      "id": 145593069709
+    },
+    {
+      "name": "Billing fault injection",
+      "conclusion": "success",
+      "id": 145593069751
+    },
+    {
+      "name": "Packaged application business flows (arm64)",
+      "conclusion": "success",
+      "id": 145593069761
+    },
+    {
+      "name": "Distributed lock validation / PostgreSQL 17 JIT and linux-x64 native",
+      "conclusion": "success",
+      "id": 145593070033
+    },
+    {
+      "name": "Distributed lock validation / PostgreSQL 16 JIT and linux-x64 native",
+      "conclusion": "success",
+      "id": 145593070040
+    },
+    {
+      "name": "Migration validation / Validate migrations",
+      "conclusion": "success",
+      "id": 145593070108
+    },
+    {
+      "name": "Security analysis / Analyze (javascript)",
+      "conclusion": "success",
+      "id": 145593070136
+    },
+    {
+      "name": "Security analysis / Analyze (csharp)",
+      "conclusion": "success",
+      "id": 145593070194
+    },
+    {
+      "name": "CI required",
+      "conclusion": "success",
+      "id": 145599370768
+    }
+  ],
+  "platforms": {
+    "amd64": {
+      "artifacts": {
+        "packaged-application-evidence-amd64": {
+          "id": 15923010614,
+          "digest": "sha256:dc67b0c4a99d791f0cc6e958954558e1ea3cb4bdca6fac45b1ccff8c350a64dc",
+          "size_in_bytes": 4481561,
+          "expires_at": "2027-01-04T07:44:33Z"
+        },
+        "packaged-image-archives-amd64": {
+          "id": 15922471835,
+          "digest": "sha256:17de98825d0fe7a6c9b8d80976a7c3b632cf53889ae1f3f59079fe43b4e8d4b8",
+          "size_in_bytes": 1127208804,
+          "expires_at": "2027-01-04T07:44:35Z"
+        },
+        "managed-rollback-amd64": {
+          "id": 15922536651,
+          "digest": "sha256:73b5e67d5506f81775d977866d75a18dcc00c69ee26def910a63c557fc89d347",
+          "size_in_bytes": 331389811,
+          "expires_at": "2027-01-04T07:44:10Z"
+        }
+      },
+      "images": {
+        "admin": {
+          "manifest": "sha256:7c79bd56382c19bae2f69553e48d2362d2bc9f13756b9ea6b7b79b9494ca6455",
+          "config": "sha256:8074337e4fdc555750a9dbcf4d044ec333c30496e9b8c5fa6582892bc27cda73",
+          "archive": "sha256:aed9be26a104b59f1a5a74adae737e11753b0f89f4784df22f8d04843a40aeee",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": [],
+          "scan": "sha256:545656305e651ae3e8db34ce0d8cce98d8fadc94a298d3ce5f71ba1635bc96e1"
+        },
+        "http": {
+          "manifest": "sha256:1d8a8fb5c4d47c25bceed0b347f1a38f8af3a674fd73b72ea39aed8f68ab747a",
+          "config": "sha256:715967bc0b34ff1bafe880978fff0b76d9f242377548db0ae711692c7c15f194",
+          "archive": "sha256:c840b9b43cecd27184cb4da3a718010e5510917a9aaa8f7ca4974513bd6da454",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": [],
+          "scan": "sha256:6c4f3c81fa31ffbafca2aa50c3f6ec27a1d7e3efe0106289914de3f3ad84616b"
+        },
+        "webadmin": {
+          "manifest": "sha256:c533d66e8296980da9eb9f4ddf42f25abf599c96f985d2a12791dc478e70ec86",
+          "config": "sha256:fd22ab9be157f303af97a02ab6320419d75ec0bcf3c3173e5484e63855990e6c",
+          "archive": "sha256:36be1a078bb18e30381ba0352efc543e1ceb0bb9fc923bdcd3aa2f8939676dab",
+          "scanCounts": {},
+          "high": [],
+          "scan": "sha256:a6997662ed9c47f37f55a43ac35ebeefb9d364bcd23520b167560c3cb83bcc28"
+        },
+        "fallback-admin": {
+          "manifest": "sha256:2ce5a37bb0a9bb2e013cebdfaf576c97878702c0268497783ed1a0cc0e369fd7",
+          "config": "sha256:fb2b444aa71c5300a53a4bb690293637c1363e75c1172336aecd55b7bcb43d63",
+          "archive": "sha256:79cf9166b90f97d7e4e286d65ab83de99cde4a08319d07632186f77de5ea2f16",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": [],
+          "scan": "sha256:16b05694d8db078b63c32cfb382b11ed450ef4f8ab5fce6b904cc1986e9245e5"
+        },
+        "fallback-gateway": {
+          "manifest": "sha256:0f8ed0f0a7c8d4e30d602c6a12950af64c555cd21b678010e3a00c9dae942341",
+          "config": "sha256:ba07deb033c0c56d5865ffd58808e53dea00271a84b9d2231e38bab9b6d8eb21",
+          "archive": "sha256:4fae62a2999715691df74c0b499e8c3cf42e3b1d4aa5e6a0c01b7fdedc549755",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": [],
+          "scan": "sha256:bd3278e7012f7fa6c3579c5fa1a49fb181196e4f32a5e8b142b0ac86d7c4472e"
+        }
+      },
+      "databases": {
+        "16": {
+          "reportSha256": "sha256:d54c27283e51ca98ccf02d85fa8060d12572a878a99b3fc33cd83daaa7c2b71f",
+          "server": "16.16 (Debian 16.16-1.pgdg13+1)",
+          "kernel": "7.0.0-1018-aws",
+          "fixtures": {
+            "postgres": "sha256:a026aff735540e5492c2ac4a782edd7dffa9b3b816dbda710d63b7a84f2c9b82",
+            "redis": "sha256:7631cf0694bd7ce08b1c4052bef663c5142de1614f0ca75d4966a1ed0b2ba4e4",
+            "node": "sha256:026feb077a1c522e1539346e7b58803ea84a2e5a708fa0b323e5e268938e4554"
+          },
+          "migrationCount": 54,
+          "lastMigration": "20261016024856_AddFunctionExecutionClaims",
+          "normal": {
+            "logs": {
+              "count": 12,
+              "cost": "0.00480000",
+              "wrongUsageOrStatus": 0
+            },
+            "ledger": {
+              "debit": "0.00480000",
+              "duplicateKeys": 0
+            },
+            "group": {
+              "balance": "99.99520000",
+              "spent": "0.00480000",
+              "credits": "100.00000000"
+            }
+          },
+          "cancelled": {
+            "sha256": "41329165e0da0cd4117bd6d4d0e31bc485a121d2bc0173bbb5a77dc683fa555f",
+            "held": "0.01601",
+            "knownUnits": "40000",
+            "virtualKeyId": "2",
+            "settled": "0.00040000",
+            "ledgerRows": 1
+          },
+          "replayed": {
+            "pending": 0,
+            "ledgerRows": 1,
+            "debit": "0.00000100",
+            "balance": "99.99999900",
+            "window": "2026-10-10T01:00:00Z"
+          },
+          "producers": [
+            "net10.0",
+            "net11.0"
+          ],
+          "hostChecks": [
+            {
+              "role": "admin",
+              "image": "sha256:8074337e4fdc555750a9dbcf4d044ec333c30496e9b8c5fa6582892bc27cda73",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 0,
+              "jsonAndCli": 10,
+              "rejectedExit": 139
+            },
+            {
+              "role": "admin",
+              "image": "sha256:8074337e4fdc555750a9dbcf4d044ec333c30496e9b8c5fa6582892bc27cda73",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 7,
+              "jsonAndCli": 0,
+              "before": 1796456498.230634,
+              "after": 1796456504.151398,
+              "workerExit": 139,
+              "restarts": 1,
+              "sigtermExit": 0
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:715967bc0b34ff1bafe880978fff0b76d9f242377548db0ae711692c7c15f194",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 1,
+              "jsonAndCli": 10,
+              "rejectedExit": 139
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:715967bc0b34ff1bafe880978fff0b76d9f242377548db0ae711692c7c15f194",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 7,
+              "jsonAndCli": 1,
+              "before": 1796456509.4309008,
+              "after": 1796456514.8011308,
+              "workerExit": 139,
+              "restarts": 1,
+              "sigtermExit": 0
+            }
+          ],
+          "browserChecks": [
+            9,
+            10,
+            10
+          ],
+          "cleanup": true,
+          "host": {
+            "OSType": "linux",
+            "OperatingSystem": "Ubuntu 24.04.5 LTS",
+            "Architecture": "x86_64",
+            "KernelVersion": "7.0.0-1018-aws",
+            "NCPU": 4,
+            "MemTotal": 16464273408,
+            "ServerVersion": "28.0.4",
+            "Driver": "overlay2",
+            "Name": "ip-10-0-138-173"
+          },
+          "checks": 33,
+          "browserVersions": [
+            "159.0.8154.6",
+            "159.0.8154.6",
+            "159.0.8154.6"
+          ],
+          "batchRequestsPerSwap": 1,
+          "spendRequestsPerSwap": 2,
+          "allGroupsDrainedAfterEachShutdown": true,
+          "webadminSameOrigin": true
+        },
+        "17": {
+          "reportSha256": "sha256:7d369cf33b843729a5e8563de4b6e34541dc9ca7f8dd45b1dbbdb80ffea4dc52",
+          "server": "17.12 (Debian 17.12-1.pgdg13+1)",
+          "kernel": "7.0.0-1018-aws",
+          "fixtures": {
+            "postgres": "sha256:27aa017e1766f3ab3af3701c15f045b222603c679d06876caadc9d24f6093ade",
+            "redis": "sha256:7631cf0694bd7ce08b1c4052bef663c5142de1614f0ca75d4966a1ed0b2ba4e4",
+            "node": "sha256:026feb077a1c522e1539346e7b58803ea84a2e5a708fa0b323e5e268938e4554"
+          },
+          "migrationCount": 54,
+          "lastMigration": "20261016024856_AddFunctionExecutionClaims",
+          "normal": {
+            "logs": {
+              "count": 12,
+              "cost": "0.00480000",
+              "wrongUsageOrStatus": 0
+            },
+            "ledger": {
+              "debit": "0.00480000",
+              "duplicateKeys": 0
+            },
+            "group": {
+              "balance": "99.99520000",
+              "spent": "0.00480000",
+              "credits": "100.00000000"
+            }
+          },
+          "cancelled": {
+            "sha256": "5cf9c99772e3670d95cf82fa4f525fad68d60f1ed86d2e9d51e5de1561ed5e61",
+            "held": "0.01601",
+            "knownUnits": "40000",
+            "virtualKeyId": "2",
+            "settled": "0.00040000",
+            "ledgerRows": 1
+          },
+          "replayed": {
+            "pending": 0,
+            "ledgerRows": 1,
+            "debit": "0.00000100",
+            "balance": "99.99999900",
+            "window": "2026-10-10T01:00:00Z"
+          },
+          "producers": [
+            "net10.0",
+            "net11.0"
+          ],
+          "hostChecks": [
+            {
+              "role": "admin",
+              "image": "sha256:8074337e4fdc555750a9dbcf4d044ec333c30496e9b8c5fa6582892bc27cda73",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 0,
+              "jsonAndCli": 10,
+              "rejectedExit": 139
+            },
+            {
+              "role": "admin",
+              "image": "sha256:8074337e4fdc555750a9dbcf4d044ec333c30496e9b8c5fa6582892bc27cda73",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 7,
+              "jsonAndCli": 0,
+              "before": 1796456626.7707477,
+              "after": 1796456632.6014023,
+              "workerExit": 139,
+              "restarts": 1,
+              "sigtermExit": 0
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:715967bc0b34ff1bafe880978fff0b76d9f242377548db0ae711692c7c15f194",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 1,
+              "jsonAndCli": 10,
+              "rejectedExit": 139
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:715967bc0b34ff1bafe880978fff0b76d9f242377548db0ae711692c7c15f194",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 7,
+              "jsonAndCli": 1,
+              "before": 1796456637.721028,
+              "after": 1796456644.410987,
+              "workerExit": 139,
+              "restarts": 1,
+              "sigtermExit": 0
+            }
+          ],
+          "browserChecks": [
+            9,
+            10,
+            10
+          ],
+          "cleanup": true,
+          "host": {
+            "OSType": "linux",
+            "OperatingSystem": "Ubuntu 24.04.5 LTS",
+            "Architecture": "x86_64",
+            "KernelVersion": "7.0.0-1018-aws",
+            "NCPU": 4,
+            "MemTotal": 16464273408,
+            "ServerVersion": "28.0.4",
+            "Driver": "overlay2",
+            "Name": "ip-10-0-138-173"
+          },
+          "checks": 33,
+          "browserVersions": [
+            "159.0.8154.6",
+            "159.0.8154.6",
+            "159.0.8154.6"
+          ],
+          "batchRequestsPerSwap": 1,
+          "spendRequestsPerSwap": 2,
+          "allGroupsDrainedAfterEachShutdown": true,
+          "webadminSameOrigin": true
+        }
+      },
+      "boot": {
+        "succeeded": true,
+        "hostPlatform": "linux/amd64",
+        "checks": 26
+      },
+      "scanner": {
+        "db": {
+          "sha256": "sha256:6d792aed5ecbcc36b0e16c747dabc020bae364796b3654e8f361edec8b7ed0e8",
+          "metadata": {
+            "Version": 2,
+            "NextUpdate": "2026-12-06T07:03:35.145194976Z",
+            "UpdatedAt": "2026-12-05T07:03:35.145195347Z",
+            "DownloadedAt": "2026-12-05T07:35:35.185981649Z"
+          }
+        },
+        "version": "Version: 0.75.0\nVulnerability DB:\n  Version: 2\n  UpdatedAt: 2026-12-05 07:03:35.145195347 +0000 UTC\n  NextUpdate: 2026-12-06 07:03:35.145194976 +0000 UTC\n  DownloadedAt: 2026-12-05 07:35:35.185981649 +0000 UTC"
+      },
+      "source": {
+        "checkoutSha": "cf34a1824bccec6baacd11f8319ab8ab1a0cec90",
+        "tree": "2081a222f053535dcb72c27dacb17a7fc1f54f2d",
+        "event": "workflow_dispatch",
+        "runId": "47494048480",
+        "runAttempt": "1",
+        "apiBuildArgumentDefaults": {
+          "COMMIT_SHA": "dev",
+          "VERSION": "3.0.0",
+          "BUILD_TIMESTAMP": "unknown"
+        },
+        "scope": "Ordinary CI synthetic checkout and local images; not release identities. Runtime header values are not observed by this helper."
+      },
+      "webadminPackages": {
+        "busybox": "1.38.0-r9",
+        "busybox-binsh": "1.38.0-r9",
+        "libcrypto3": "3.5.10-r0",
+        "libssl3": "3.5.10-r0",
+        "ssl_client": "1.38.0-r9"
+      }
+    },
+    "arm64": {
+      "artifacts": {
+        "packaged-application-evidence-arm64": {
+          "id": 15923026394,
+          "digest": "sha256:aa02266007fe702384c7935d1b774a51c46772ec695cdb156da38314761e3319",
+          "size_in_bytes": 4555817,
+          "expires_at": "2027-01-04T07:50:17Z"
+        },
+        "packaged-image-archives-arm64": {
+          "id": 15922886609,
+          "digest": "sha256:7c4b2e208bd613114e03358c668b26351127333dcd6c42806280cbbfd0435e3f",
+          "size_in_bytes": 1182213476,
+          "expires_at": "2027-01-04T07:50:19Z"
+        },
+        "managed-rollback-arm64": {
+          "id": 15922881596,
+          "digest": "sha256:009e03bbe602c3f1d342b05732f802269690004019cd95f180d066cbe8c1fd47",
+          "size_in_bytes": 324105771,
+          "expires_at": "2027-01-04T07:49:58Z"
+        }
+      },
+      "images": {
+        "admin": {
+          "manifest": "sha256:667b7af2319e0a0e7de534a248c033a136ef2579af2c9dae60cd87cfaf2fcb2c",
+          "config": "sha256:a67b1b785a68e4cceb411c8fecebbaf0b855d56fd8d192811615c9c3427025c7",
+          "archive": "sha256:c694eb72c4cdbbdddf2ffac3cf585ce277dccc5fdc8f5a03423b5916c1ce3f31",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": [],
+          "scan": "sha256:f93999a83ffb43430930495d6ed2e357869f9be13bacb44d9cd693d8686a8d9e"
+        },
+        "http": {
+          "manifest": "sha256:3f8713d34bf7877bf87e252c1543caf84f752668410b987d266f676b4db75076",
+          "config": "sha256:5700b1be159e9a1d4627561b53d83a8e4c8a1be38e08e74bd92150e5d912a822",
+          "archive": "sha256:884fa4c848f40180ecb5f8237c6eaa264c874d8657d3ad9f3fb0803172ec44f9",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": [],
+          "scan": "sha256:f0cbbcdc215fe4b03052dc16250f54371422f9f65ef4423f8034080edc678cfe"
+        },
+        "webadmin": {
+          "manifest": "sha256:aa628595e76e938de9cf80f7bb74d77e8a40028db753b328677e74a02d044cd6",
+          "config": "sha256:db307b882759e9aa80dd1d04aafd4c9cc7411f20618fb79c1f91b68f9af584af",
+          "archive": "sha256:eb4289f0b522b1030273ab5c2b5202beb8bc03e37e3eb59ad6c3d2284b1ab1a7",
+          "scanCounts": {},
+          "high": [],
+          "scan": "sha256:4fe9b1b55ca450dec818979152ed64056589979e47ade2245fff3e6de55a2cb9"
+        },
+        "fallback-admin": {
+          "manifest": "sha256:ce5456df64c5d485217b62f2057b98ae960d2d9e3e5c60c1cfd180ef588f36da",
+          "config": "sha256:48f0f20754aa0a1dc1e78178c3c663cc0fddbdf956eb7688aaf142fe4bb2311a",
+          "archive": "sha256:2c29755094bf13a46f9ec44ded00dee0259ef267613fc74554be7347872a0d16",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": [],
+          "scan": "sha256:1ba8ed7a854d3a1970fe299abdb80fbc4ec7818cc40d75d64ae9deee903f3349"
+        },
+        "fallback-gateway": {
+          "manifest": "sha256:8c9c8463d3db019dc34faccf65b982e226bc63a2466198569642e0b1042097e5",
+          "config": "sha256:112607cfd61b59c0deaf4c3825034a5ad6521e64182339d2e02ea9ac65f328a6",
+          "archive": "sha256:4012c23ab9af32f013bcf358363d03b40e10420464c788b86dc94269430a3289",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": [],
+          "scan": "sha256:b293bd692c230096eb241514191e14e8b4b8a2959650847e2ad356ba4d17e5f6"
+        }
+      },
+      "databases": {
+        "16": {
+          "reportSha256": "sha256:386fd44dd47b6f20744ba06e7a69eaae7fee53fbd394f616e62a7216377b8b94",
+          "server": "16.16 (Debian 16.16-1.pgdg13+1)",
+          "kernel": "7.0.0-1020-azure",
+          "fixtures": {
+            "postgres": "sha256:15316c337be9290eff799ec243b007491d7602901ffc16c0428ad018f8059935",
+            "redis": "sha256:e491b47a0827b3cdf2bd57f86cc2be2c345e0b8dc4386d3b2c39b19c4d791c66",
+            "node": "sha256:545b54afec6aa3c449d072b3a4a7ece97786c8af4dc109667f6411c27d817235"
+          },
+          "migrationCount": 54,
+          "lastMigration": "20261016024856_AddFunctionExecutionClaims",
+          "normal": {
+            "logs": {
+              "count": 12,
+              "cost": "0.00480000",
+              "wrongUsageOrStatus": 0
+            },
+            "ledger": {
+              "debit": "0.00480000",
+              "duplicateKeys": 0
+            },
+            "group": {
+              "balance": "99.99520000",
+              "spent": "0.00480000",
+              "credits": "100.00000000"
+            }
+          },
+          "cancelled": {
+            "sha256": "034bcedacbed42e5cf63a9fccb988f929685c9f17a64af1a48664dfd6f0b5a61",
+            "held": "0.01601",
+            "knownUnits": "40000",
+            "virtualKeyId": "2",
+            "settled": "0.00040000",
+            "ledgerRows": 1
+          },
+          "replayed": {
+            "pending": 0,
+            "ledgerRows": 1,
+            "debit": "0.00000100",
+            "balance": "99.99999900",
+            "window": "2026-10-10T01:00:00Z"
+          },
+          "producers": [
+            "net10.0",
+            "net11.0"
+          ],
+          "hostChecks": [
+            {
+              "role": "admin",
+              "image": "sha256:a67b1b785a68e4cceb411c8fecebbaf0b855d56fd8d192811615c9c3427025c7",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 0,
+              "jsonAndCli": 10,
+              "rejectedExit": 133
+            },
+            {
+              "role": "admin",
+              "image": "sha256:a67b1b785a68e4cceb411c8fecebbaf0b855d56fd8d192811615c9c3427025c7",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 7,
+              "jsonAndCli": 0,
+              "before": 1796456830.3220766,
+              "after": 1796456836.1322005,
+              "workerExit": 133,
+              "restarts": 1,
+              "sigtermExit": 0
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:5700b1be159e9a1d4627561b53d83a8e4c8a1be38e08e74bd92150e5d912a822",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 1,
+              "jsonAndCli": 10,
+              "rejectedExit": 133
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:5700b1be159e9a1d4627561b53d83a8e4c8a1be38e08e74bd92150e5d912a822",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 7,
+              "jsonAndCli": 1,
+              "before": 1796456842.2016873,
+              "after": 1796456849.0522203,
+              "workerExit": 133,
+              "restarts": 1,
+              "sigtermExit": 0
+            }
+          ],
+          "browserChecks": [
+            9,
+            10,
+            10
+          ],
+          "cleanup": true,
+          "host": {
+            "OSType": "linux",
+            "OperatingSystem": "Ubuntu 24.04.5 LTS",
+            "Architecture": "aarch64",
+            "KernelVersion": "7.0.0-1020-azure",
+            "NCPU": 4,
+            "MemTotal": 16715857920,
+            "ServerVersion": "28.0.4",
+            "Driver": "overlay2",
+            "Name": "runnervm8zzg9"
+          },
+          "checks": 33,
+          "browserVersions": [
+            "159.0.8154.6",
+            "159.0.8154.6",
+            "159.0.8154.6"
+          ],
+          "batchRequestsPerSwap": 1,
+          "spendRequestsPerSwap": 2,
+          "allGroupsDrainedAfterEachShutdown": true,
+          "webadminSameOrigin": true
+        },
+        "17": {
+          "reportSha256": "sha256:ada3ede05c69536cc96ac7bcf4b17aaff5ac9fe8a771ed75fd282c6017f2e181",
+          "server": "17.12 (Debian 17.12-1.pgdg13+1)",
+          "kernel": "7.0.0-1020-azure",
+          "fixtures": {
+            "postgres": "sha256:47b5f34bd8b21f6dc6afa82290109bf47a83cbbad692d1a819828140acee02da",
+            "redis": "sha256:e491b47a0827b3cdf2bd57f86cc2be2c345e0b8dc4386d3b2c39b19c4d791c66",
+            "node": "sha256:545b54afec6aa3c449d072b3a4a7ece97786c8af4dc109667f6411c27d817235"
+          },
+          "migrationCount": 54,
+          "lastMigration": "20261016024856_AddFunctionExecutionClaims",
+          "normal": {
+            "logs": {
+              "count": 12,
+              "cost": "0.00480000",
+              "wrongUsageOrStatus": 0
+            },
+            "ledger": {
+              "debit": "0.00480000",
+              "duplicateKeys": 0
+            },
+            "group": {
+              "balance": "99.99520000",
+              "spent": "0.00480000",
+              "credits": "100.00000000"
+            }
+          },
+          "cancelled": {
+            "sha256": "1a1308a29974bb7ec1c10ac64b5a7f42b24d7e739005f3e48eafa44e8e0f735f",
+            "held": "0.01601",
+            "knownUnits": "40000",
+            "virtualKeyId": "2",
+            "settled": "0.00040000",
+            "ledgerRows": 1
+          },
+          "replayed": {
+            "pending": 0,
+            "ledgerRows": 1,
+            "debit": "0.00000100",
+            "balance": "99.99999900",
+            "window": "2026-10-10T01:00:00Z"
+          },
+          "producers": [
+            "net10.0",
+            "net11.0"
+          ],
+          "hostChecks": [
+            {
+              "role": "admin",
+              "image": "sha256:a67b1b785a68e4cceb411c8fecebbaf0b855d56fd8d192811615c9c3427025c7",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 0,
+              "jsonAndCli": 10,
+              "rejectedExit": 133
+            },
+            {
+              "role": "admin",
+              "image": "sha256:a67b1b785a68e4cceb411c8fecebbaf0b855d56fd8d192811615c9c3427025c7",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 7,
+              "jsonAndCli": 0,
+              "before": 1796456970.9718223,
+              "after": 1796456976.5620725,
+              "workerExit": 133,
+              "restarts": 1,
+              "sigtermExit": 0
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:5700b1be159e9a1d4627561b53d83a8e4c8a1be38e08e74bd92150e5d912a822",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 1,
+              "jsonAndCli": 10,
+              "rejectedExit": 133
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:5700b1be159e9a1d4627561b53d83a8e4c8a1be38e08e74bd92150e5d912a822",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 7,
+              "jsonAndCli": 1,
+              "before": 1796456982.651744,
+              "after": 1796456988.9817252,
+              "workerExit": 133,
+              "restarts": 1,
+              "sigtermExit": 0
+            }
+          ],
+          "browserChecks": [
+            9,
+            10,
+            10
+          ],
+          "cleanup": true,
+          "host": {
+            "OSType": "linux",
+            "OperatingSystem": "Ubuntu 24.04.5 LTS",
+            "Architecture": "aarch64",
+            "KernelVersion": "7.0.0-1020-azure",
+            "NCPU": 4,
+            "MemTotal": 16715857920,
+            "ServerVersion": "28.0.4",
+            "Driver": "overlay2",
+            "Name": "runnervm8zzg9"
+          },
+          "checks": 33,
+          "browserVersions": [
+            "159.0.8154.6",
+            "159.0.8154.6",
+            "159.0.8154.6"
+          ],
+          "batchRequestsPerSwap": 1,
+          "spendRequestsPerSwap": 2,
+          "allGroupsDrainedAfterEachShutdown": true,
+          "webadminSameOrigin": true
+        }
+      },
+      "boot": {
+        "succeeded": true,
+        "hostPlatform": "linux/arm64",
+        "checks": 26
+      },
+      "scanner": {
+        "db": {
+          "sha256": "sha256:9d0c1f68422650cee1806dcf2e8bd302e2c5bddb8b26594ca3f4f51784538c2e",
+          "metadata": {
+            "Version": 2,
+            "NextUpdate": "2026-12-06T07:03:35.145194976Z",
+            "UpdatedAt": "2026-12-05T07:03:35.145195347Z",
+            "DownloadedAt": "2026-12-05T07:40:21.536911482Z"
+          }
+        },
+        "version": "Version: 0.75.0\nVulnerability DB:\n  Version: 2\n  UpdatedAt: 2026-12-05 07:03:35.145195347 +0000 UTC\n  NextUpdate: 2026-12-06 07:03:35.145194976 +0000 UTC\n  DownloadedAt: 2026-12-05 07:40:21.536911482 +0000 UTC"
+      },
+      "source": {
+        "checkoutSha": "cf34a1824bccec6baacd11f8319ab8ab1a0cec90",
+        "tree": "2081a222f053535dcb72c27dacb17a7fc1f54f2d",
+        "event": "workflow_dispatch",
+        "runId": "47494048480",
+        "runAttempt": "1",
+        "apiBuildArgumentDefaults": {
+          "COMMIT_SHA": "dev",
+          "VERSION": "3.0.0",
+          "BUILD_TIMESTAMP": "unknown"
+        },
+        "scope": "Ordinary CI synthetic checkout and local images; not release identities. Runtime header values are not observed by this helper."
+      },
+      "webadminPackages": {
+        "busybox": "1.38.0-r9",
+        "busybox-binsh": "1.38.0-r9",
+        "libcrypto3": "3.5.10-r0",
+        "libssl3": "3.5.10-r0",
+        "ssl_client": "1.38.0-r9"
+      }
+    }
+  },
+  "fallbackRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097"
+}

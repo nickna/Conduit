@@ -21,19 +21,21 @@ namespace ConduitLLM.IntegrationTests.Tests;
 public sealed class VirtualKeyRuntimeRetryPersistenceTests(PostgresLockTestContainerFixture fixture)
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public Task RealSerializationFailureRetriesFreshAttemptScalarsOrHonorsCallerCancellation(bool cancelAtRetry) =>
-        RunSerializationRetryAsync(cancelAtRetry, failedAttempts: 1);
+    [InlineData(PostgresErrorCodes.SerializationFailure, false)]
+    [InlineData(PostgresErrorCodes.SerializationFailure, true)]
+    [InlineData(PostgresErrorCodes.DeadlockDetected, false)]
+    [InlineData(PostgresErrorCodes.DeadlockDetected, true)]
+    public Task AbortedTransactionRetriesFreshAttemptScalarsOrHonorsCallerCancellation(string sqlState, bool cancelAtRetry) =>
+        RunRetryAsync(sqlState, cancelAtRetry, failedAttempts: 1);
 
     [Fact]
     public Task CallerCancellationInterruptsRealNonzeroRetryBackoff() =>
-        RunSerializationRetryAsync(cancelAtRetry: true, failedAttempts: 2);
+        RunRetryAsync(PostgresErrorCodes.SerializationFailure, cancelAtRetry: true, failedAttempts: 2);
 
-    private Task RunSerializationRetryAsync(bool cancelAtRetry, int failedAttempts) =>
+    private Task RunRetryAsync(string sqlState, bool cancelAtRetry, int failedAttempts) =>
         VirtualKeyRuntimeRecoveryFixture.RunAsync(fixture.ConnectionString, async (owned, deadline) =>
         {
-            await InstallInsertFailuresAsync(owned, failedAttempts, deadline);
+            await InstallInsertFailuresAsync(owned, sqlState, failedAttempts, deadline);
             using var caller = CancellationTokenSource.CreateLinkedTokenSource(deadline);
             var trace = new RetryTrace(cancelAtRetry ? caller : null, failedAttempts);
             var factory = new RetryContextFactory(owned.Source, trace, failedAttempts);
@@ -77,14 +79,14 @@ public sealed class VirtualKeyRuntimeRetryPersistenceTests(PostgresLockTestConta
             // These are real provider diagnostics, not a substituted execution strategy.
             Assert.Equal(failedAttempts, trace.CommandFailures.Count);
             Assert.All(trace.CommandFailures, failure =>
-                Assert.Equal(PostgresErrorCodes.SerializationFailure, failure.SqlState));
+                Assert.Equal(sqlState, failure.SqlState));
             Assert.Contains("INSERT INTO \"VirtualKeyGroupTransactions\"", trace.FailedCommandText, StringComparison.Ordinal);
             Assert.Equal(1, trace.FailedTrackedLedgerCount);
             Assert.Equal(failedAttempts, trace.Retries.Count);
             Assert.All(trace.Retries, retry =>
             {
                 Assert.All(retry.ExceptionsEncountered, exception =>
-                    Assert.Equal(PostgresErrorCodes.SerializationFailure, FindPostgres(exception)!.SqlState));
+                    Assert.Equal(sqlState, FindPostgres(exception)!.SqlState));
                 Assert.True(retry.IsAsync);
             });
             Assert.Equal(TimeSpan.Zero, trace.Retries[0].Delay);
@@ -164,14 +166,14 @@ public sealed class VirtualKeyRuntimeRetryPersistenceTests(PostgresLockTestConta
         ReferenceId: "retry-reference", IdempotencyKey: "retry-owned", BillingWindowStartUtc: BillingWindow);
 
     private static Task InstallInsertFailuresAsync(
-        VirtualKeyRuntimeRecoveryFixture owned, int failedAttempts, CancellationToken token) =>
+        VirtualKeyRuntimeRecoveryFixture owned, string sqlState, int failedAttempts, CancellationToken token) =>
         owned.ExecuteAsync($"""
             CREATE SEQUENCE "{owned.Schema}"."retry_attempts";
             CREATE FUNCTION "{owned.Schema}"."fail_ledger_insert"() RETURNS trigger
             LANGUAGE plpgsql AS $body$
             BEGIN
                 IF nextval('"{owned.Schema}"."retry_attempts"') <= {failedAttempts} THEN
-                    RAISE EXCEPTION USING ERRCODE = '40001', MESSAGE = 'Owned deterministic serialization failure';
+                    RAISE EXCEPTION USING ERRCODE = '{sqlState}', MESSAGE = 'Owned deterministic transaction abort';
                 END IF;
                 RETURN NEW;
             END;

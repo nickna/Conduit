@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "profile": "slowPair",
+  "cases": [
+    {
+      "id": "standard-slow",
+      "endpoint": "standard-sse",
+      "requests": 10,
+      "warmupRequests": 1,
+      "concurrency": 2,
+      "chunks": 1000,
+      "chunkCharacters": 256,
+      "gapMilliseconds": 0,
+      "timeoutSeconds": 120,
+      "maxResponseBytes": 33554432,
+      "slowReadBytes": 256,
+      "slowReadDelayMilliseconds": 2
+    }
+  ]
+}

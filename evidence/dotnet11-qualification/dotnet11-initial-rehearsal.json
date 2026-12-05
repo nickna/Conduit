@@ -1,0 +1,190 @@
+{
+  "url": "https://github.com/nickna/Conduit/actions/runs/47492178442",
+  "revision": "34bbc520b983c9d1afc9a666c3f479b16b1ab642",
+  "conclusion": "failure",
+  "reason": "Browser timed out waiting for the restored key on x64 with PostgreSQL 16. Cause unknown. The WebAdmin image also had seven HIGH findings on each architecture.",
+  "archives": {
+    "managed-rollback-amd64": {
+      "id": 15921910889,
+      "digest": "sha256:3c443630e4b05752773ad84b942cac9bb093692239ec3ddef57ed8928e8d56e9",
+      "expires_at": "2027-01-04T07:18:37Z",
+      "reports": {
+        "16": {
+          "status": "failed",
+          "sha256": "sha256:bc20ee2e2252d6bc00b5f47b47c07fbc68ed3e9058de8127034c13c0c03832b8",
+          "passedChecks": 30,
+          "lastCheck": "rollback exact logs/ledger/spend/balance and unchanged migration history",
+          "failure": "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n  - waiting for getByText('Phase2 rollback key', { exact: true }) to be visible\n",
+          "cleanup": true
+        },
+        "17": {
+          "status": "passed",
+          "sha256": "sha256:c5fe574598ca7c56fef1216419d6785970854d99b04bfc0ab1a9c5e45cf1a5bd",
+          "passedChecks": 33,
+          "lastCheck": "rollback admin SIGTERM cleanup",
+          "failure": null,
+          "cleanup": true
+        }
+      },
+      "images": {
+        "fixed-911": {
+          "admin": {
+            "id": "sha256:1e5c555c77442725708a4a9a50bc0d280b90b0341badee29ff8bbf48fc15414a"
+          },
+          "gateway": {
+            "id": "sha256:d18e745b5ad3ec0e9776bbf45c430ce66099a5769499d4f99b7b06387d6e007f"
+          },
+          "webadmin": {
+            "id": "sha256:531ac7c67f5ae36ffa82b8ea923530fd21e990d751763798342668cfc3ecf2c8"
+          }
+        },
+        "candidate": {
+          "admin": {
+            "id": "sha256:f1425030ecb24109fda52f6312915bae5a71844a7336d941c00dec463bfa23ce"
+          },
+          "gateway": {
+            "id": "sha256:1e6da91ebfdf897688036b9cf050305d0dba6e6e0da400a24ae6178df87ea10c"
+          },
+          "webadmin": {
+            "id": "sha256:531ac7c67f5ae36ffa82b8ea923530fd21e990d751763798342668cfc3ecf2c8"
+          }
+        }
+      },
+      "highFindings": [
+        {
+          "package": "busybox",
+          "version": "1.37.0-r31",
+          "advisory": "CVE-2026-140044",
+          "fixedVersion": "1.37.0-r32"
+        },
+        {
+          "package": "busybox-binsh",
+          "version": "1.37.0-r31",
+          "advisory": "CVE-2026-140044",
+          "fixedVersion": "1.37.0-r32"
+        },
+        {
+          "package": "libcrypto3",
+          "version": "3.5.9-r0",
+          "advisory": "CVE-2026-107494",
+          "fixedVersion": "3.5.10-r0"
+        },
+        {
+          "package": "libcrypto3",
+          "version": "3.5.9-r0",
+          "advisory": "CVE-2026-124709",
+          "fixedVersion": "3.5.9-r2"
+        },
+        {
+          "package": "libssl3",
+          "version": "3.5.9-r0",
+          "advisory": "CVE-2026-107494",
+          "fixedVersion": "3.5.10-r0"
+        },
+        {
+          "package": "libssl3",
+          "version": "3.5.9-r0",
+          "advisory": "CVE-2026-124709",
+          "fixedVersion": "3.5.9-r2"
+        },
+        {
+          "package": "ssl_client",
+          "version": "1.37.0-r31",
+          "advisory": "CVE-2026-140044",
+          "fixedVersion": "1.37.0-r32"
+        }
+      ]
+    },
+    "managed-rollback-arm64": {
+      "id": 15921292352,
+      "digest": "sha256:54037af81783f95d358fa614ab545f37cf628907d11f588f7bd686078535d478",
+      "expires_at": "2027-01-04T07:19:19Z",
+      "reports": {
+        "16": {
+          "status": "passed",
+          "sha256": "sha256:056ad44048f858cdb720469112dfd2e15eff62934a5e8cd2da012e5dab0084a2",
+          "passedChecks": 33,
+          "lastCheck": "rollback admin SIGTERM cleanup",
+          "failure": null,
+          "cleanup": true
+        },
+        "17": {
+          "status": "passed",
+          "sha256": "sha256:202b88f81ca793be0512d838aae7768175484ae62cb970830a0450b638464eee",
+          "passedChecks": 33,
+          "lastCheck": "rollback admin SIGTERM cleanup",
+          "failure": null,
+          "cleanup": true
+        }
+      },
+      "images": {
+        "fixed-911": {
+          "admin": {
+            "id": "sha256:2b81888389d1adf87870088f824fc2f60623d165d57db28b293e796107ac1c11"
+          },
+          "gateway": {
+            "id": "sha256:b6e4d6b3c38750a353fdd3842e2770258da8e9d6f86931ec970d3998962fa19b"
+          },
+          "webadmin": {
+            "id": "sha256:4a372e2e369b9c4ed186d1a9c2e2b50be7852249a7b3db6f32f029d961f2db0e"
+          }
+        },
+        "candidate": {
+          "admin": {
+            "id": "sha256:a6fba56f18b9f4d438339db12fdcabaf06c9a53645d1c63ca47a5a0f41df0450"
+          },
+          "gateway": {
+            "id": "sha256:3a3ab3a6e185930096f8730204c3875e5e8ca238ae80ceb97dcd9f1c73c3bfa4"
+          },
+          "webadmin": {
+            "id": "sha256:4a372e2e369b9c4ed186d1a9c2e2b50be7852249a7b3db6f32f029d961f2db0e"
+          }
+        }
+      },
+      "highFindings": [
+        {
+          "package": "busybox",
+          "version": "1.37.0-r31",
+          "advisory": "CVE-2026-140044",
+          "fixedVersion": "1.37.0-r32"
+        },
+        {
+          "package": "busybox-binsh",
+          "version": "1.37.0-r31",
+          "advisory": "CVE-2026-140044",
+          "fixedVersion": "1.37.0-r32"
+        },
+        {
+          "package": "libcrypto3",
+          "version": "3.5.9-r0",
+          "advisory": "CVE-2026-107494",
+          "fixedVersion": "3.5.10-r0"
+        },
+        {
+          "package": "libcrypto3",
+          "version": "3.5.9-r0",
+          "advisory": "CVE-2026-124709",
+          "fixedVersion": "3.5.9-r2"
+        },
+        {
+          "package": "libssl3",
+          "version": "3.5.9-r0",
+          "advisory": "CVE-2026-107494",
+          "fixedVersion": "3.5.10-r0"
+        },
+        {
+          "package": "libssl3",
+          "version": "3.5.9-r0",
+          "advisory": "CVE-2026-124709",
+          "fixedVersion": "3.5.9-r2"
+        },
+        {
+          "package": "ssl_client",
+          "version": "1.37.0-r31",
+          "advisory": "CVE-2026-140044",
+          "fixedVersion": "1.37.0-r32"
+        }
+      ]
+    }
+  }
+}

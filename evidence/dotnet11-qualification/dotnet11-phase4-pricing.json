@@ -1,0 +1,2165 @@
+{
+  "source": "624c18312786c65bac58a774a1b2279588daed0b",
+  "gatewaySdk": "11.0.100",
+  "clientSdk": "10.0.404",
+  "sha256": [
+    {
+      "hash": "5c3d7b3ca0a5ac16bd04abc63c523496ee82cd8d8459e33b4e2f8242c813a6e7",
+      "file": "src.tar"
+    },
+    {
+      "hash": "14bc1d6e646c107f5a4293f85f337ec8452677e5e5c305d9089080d7417e0ace",
+      "file": "ConduitLLM.Gateway/ConduitLLM.Gateway.dll"
+    },
+    {
+      "hash": "ec81cec68a275db2f16cec16d8247576896d6d66fdf2c33c94504afa379a9ff0",
+      "file": "ConduitLLM.Gateway/ConduitLLM.Core.dll"
+    },
+    {
+      "hash": "372590a86b3d365bb88af79e9a84b5e4ca8f9ebb29fab3bb0b4fb7d616361105",
+      "file": "ConduitLLM.Migrator/ConduitLLM.Migrator.dll"
+    },
+    {
+      "hash": "3a5161d2a8bd9addb1c3a9bf24400529bbef55aa9ccd6093ae3bac2e3bd23d64",
+      "file": "ConduitLLM.GatewayNativeAotTests/ConduitLLM.GatewayNativeAotTests.dll"
+    },
+    {
+      "hash": "e9a23066cc73ef5c4475e76890b35af2aaf20a50a600d1eaa9887e0104039e79",
+      "file": "Workload/Conduit.Phase0.Workload.dll"
+    },
+    {
+      "hash": "907b1a41a9249d9621290d04c920ee0d66d44c784bdd38f2a6a15470bebb695d",
+      "file": "ProviderV2/Conduit.Qualification.ProviderV2.dll"
+    },
+    {
+      "hash": "dd3f185c294276c0aaed1f38db18d6cde9aff908ad6aae69a9924b975d851db4",
+      "file": "Drain/DrainProbe.dll"
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "identity": {
+        "startedUtc": "2026-12-05T06:58:06.5046097Z",
+        "runtime": "11.0.0",
+        "os": "Microsoft Windows 10.0.29639",
+        "arch": "X64",
+        "processors": 28,
+        "serverGC": true
+      },
+      "pg": "postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657",
+      "redis": "redis:7.4.2-alpine@sha256:02419de7eddf55aa5bcf49efb74e88fa8d931b4d77c07eff8a6b2144472b6952",
+      "first": {
+        "totals": {
+          "count": 1,
+          "wallUs": 1393307.9,
+          "cpuUs": 1375000,
+          "bytes": 43637816
+        },
+        "endWorkingSetBytes": 250281984,
+        "groups": [
+          {
+            "source": "loader",
+            "associations": 1,
+            "count": 1,
+            "lookupUs": 62081.4,
+            "generationUs": 11636.3,
+            "loaderUs": 40802.2,
+            "redisReadUs": 680.7,
+            "decodeUs": 0,
+            "copyUs": 402.5,
+            "copyBytes": 1040
+          },
+          {
+            "source": "redis",
+            "associations": 1,
+            "count": 1,
+            "lookupUs": 10619.5,
+            "generationUs": 7964.8,
+            "loaderUs": 0,
+            "redisReadUs": 1294.3,
+            "decodeUs": 912,
+            "copyUs": 14,
+            "copyBytes": 984
+          }
+        ]
+      },
+      "traffic": [
+        {
+          "endpoint": "chat-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 127.9138835981101,
+          "meanMs": 30.72508433333334,
+          "firstContentMs": 25.99887999999999,
+          "p95Ms": 40.3121,
+          "firstContentP95Ms": 33.66,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 2673651.6,
+              "cpuUs": 4984375,
+              "bytes": 281579904
+            },
+            "endWorkingSetBytes": 308490240,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 1,
+                "count": 22,
+                "lookupUs": 32342.4,
+                "generationUs": 15514.7,
+                "loaderUs": 0,
+                "redisReadUs": 13436.1,
+                "decodeUs": 1618.3,
+                "copyUs": 173.2,
+                "copyBytes": 21648
+              },
+              {
+                "source": "joined",
+                "associations": 1,
+                "count": 52,
+                "lookupUs": 80118.6,
+                "generationUs": 38840.5,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 370.5,
+                "copyBytes": 51168
+              },
+              {
+                "source": "local",
+                "associations": 1,
+                "count": 526,
+                "lookupUs": 25895.9,
+                "generationUs": 6383.7,
+                "loaderUs": 0,
+                "redisReadUs": 1261.4,
+                "decodeUs": 0,
+                "copyUs": 3164.3,
+                "copyBytes": 517584
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "standard-sse",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 23.44275960289278,
+          "meanMs": 169.91760266666668,
+          "firstContentMs": 22.970220333333334,
+          "p95Ms": 190.3571,
+          "firstContentP95Ms": 28.8118,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 13126901,
+              "cpuUs": 13718750,
+              "bytes": 308545888
+            },
+            "endWorkingSetBytes": 348528640,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 1,
+                "count": 76,
+                "lookupUs": 118944.3,
+                "generationUs": 54323.4,
+                "loaderUs": 0,
+                "redisReadUs": 53652.3,
+                "decodeUs": 5869.5,
+                "copyUs": 380.6,
+                "copyBytes": 74784
+              },
+              {
+                "source": "joined",
+                "associations": 1,
+                "count": 176,
+                "lookupUs": 280341.8,
+                "generationUs": 126866.4,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 924.3,
+                "copyBytes": 173184
+              },
+              {
+                "source": "local",
+                "associations": 1,
+                "count": 348,
+                "lookupUs": 11971.6,
+                "generationUs": 2905.5,
+                "loaderUs": 0,
+                "redisReadUs": 2224.9,
+                "decodeUs": 0,
+                "copyUs": 1271.8,
+                "copyBytes": 342432
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "responses-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 197.2286352573929,
+          "meanMs": 19.95948933333332,
+          "firstContentMs": 17.333458333333333,
+          "p95Ms": 26.8405,
+          "firstContentP95Ms": 22.2836,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 1861912.7,
+              "cpuUs": 4015625,
+              "bytes": 268786984
+            },
+            "endWorkingSetBytes": 354287616,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 1,
+                "count": 15,
+                "lookupUs": 22998.2,
+                "generationUs": 9798.3,
+                "loaderUs": 0,
+                "redisReadUs": 11857,
+                "decodeUs": 623.5,
+                "copyUs": 31.5,
+                "copyBytes": 14760
+              },
+              {
+                "source": "joined",
+                "associations": 1,
+                "count": 36,
+                "lookupUs": 48037,
+                "generationUs": 20514.6,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 48.4,
+                "copyBytes": 35424
+              },
+              {
+                "source": "local",
+                "associations": 1,
+                "count": 549,
+                "lookupUs": 10408.4,
+                "generationUs": 1971.8,
+                "loaderUs": 0,
+                "redisReadUs": 1632.5,
+                "decodeUs": 0,
+                "copyUs": 776.8,
+                "copyBytes": 540216
+              }
+            ]
+          }
+        }
+      ],
+      "replay": {
+        "associations": 1,
+        "envelopeBytes": 1997,
+        "warm": {
+          "per": {
+            "count": 50000,
+            "wallUs": 2.74236,
+            "cpuUs": 22.8125,
+            "bytes": 3706.90064
+          },
+          "groups": [
+            {
+              "source": "local",
+              "associations": 1,
+              "count": 49999,
+              "lookupUs": 117888.1,
+              "generationUs": 30571,
+              "loaderUs": 0,
+              "redisReadUs": 0,
+              "decodeUs": 0,
+              "copyUs": 26844.9,
+              "copyBytes": 49199016
+            },
+            {
+              "source": "redis",
+              "associations": 1,
+              "count": 1,
+              "lookupUs": 1405.1,
+              "generationUs": 2.9,
+              "loaderUs": 0,
+              "redisReadUs": 1330.4,
+              "decodeUs": 36.3,
+              "copyUs": 1.2,
+              "copyBytes": 984
+            }
+          ]
+        },
+        "redis": {
+          "per": {
+            "count": 1500,
+            "wallUs": 560.676,
+            "cpuUs": 500,
+            "bytes": 13536.437333333333
+          },
+          "groups": [
+            {
+              "source": "redis",
+              "associations": 1,
+              "count": 1500,
+              "lookupUs": 837650.9,
+              "generationUs": 9535.8,
+              "loaderUs": 0,
+              "redisReadUs": 763995.3,
+              "decodeUs": 33883.1,
+              "copyUs": 1514.6,
+              "copyBytes": 1476000
+            }
+          ]
+        },
+        "adapter": {
+          "per": {
+            "count": 1500,
+            "wallUs": 474.39,
+            "cpuUs": 385.4166666666667,
+            "bytes": 3675.4346666666665
+          },
+          "groups": []
+        },
+        "copy": {
+          "per": {
+            "count": 500000,
+            "wallUs": 0.349697,
+            "cpuUs": 0.40625,
+            "bytes": 984.118704
+          },
+          "groups": []
+        },
+        "snapshot": {
+          "per": {
+            "count": 200000,
+            "wallUs": 0.395132,
+            "cpuUs": 0.9375,
+            "bytes": 880.3002
+          },
+          "groups": []
+        },
+        "encode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 6.631084,
+            "cpuUs": 10,
+            "bytes": 2937.63488
+          },
+          "groups": []
+        },
+        "decode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 5.256811999999999,
+            "cpuUs": 8.75,
+            "bytes": 3414.768
+          },
+          "groups": []
+        },
+        "generation": {
+          "per": {
+            "count": 50000,
+            "wallUs": 0.8268239999999999,
+            "cpuUs": 7.1875,
+            "bytes": 608.12384
+          },
+          "groups": []
+        },
+        "loader": {
+          "per": {
+            "count": 500,
+            "wallUs": 1503.3988,
+            "cpuUs": 1125,
+            "bytes": 105260.56
+          },
+          "groups": []
+        }
+      },
+      "cumulativeDrain": {
+        "logCount": 1141,
+        "logCost": "0.08557500",
+        "ledgerDebit": "0.08557500",
+        "spent": "0.08557500",
+        "credits": "100.00000000",
+        "balance": "99.91442500",
+        "failures": []
+      }
+    },
+    {
+      "run": 2,
+      "identity": {
+        "startedUtc": "2026-12-05T06:58:43.1486609Z",
+        "runtime": "11.0.0",
+        "os": "Microsoft Windows 10.0.29639",
+        "arch": "X64",
+        "processors": 28,
+        "serverGC": true
+      },
+      "pg": "postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657",
+      "redis": "redis:7.4.2-alpine@sha256:02419de7eddf55aa5bcf49efb74e88fa8d931b4d77c07eff8a6b2144472b6952",
+      "first": {
+        "totals": {
+          "count": 1,
+          "wallUs": 1065425.9,
+          "cpuUs": 781250,
+          "bytes": 33571688
+        },
+        "endWorkingSetBytes": 245178368,
+        "groups": [
+          {
+            "source": "redis",
+            "associations": 1,
+            "count": 2,
+            "lookupUs": 10946.5,
+            "generationUs": 2617.3,
+            "loaderUs": 0,
+            "redisReadUs": 2294.5,
+            "decodeUs": 941.1,
+            "copyUs": 505.8,
+            "copyBytes": 2048
+          }
+        ]
+      },
+      "traffic": [
+        {
+          "endpoint": "standard-sse",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 22.47653337532949,
+          "meanMs": 177.07044366666668,
+          "firstContentMs": 22.188936,
+          "p95Ms": 208.3672,
+          "firstContentP95Ms": 31.0691,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 13658281.3,
+              "cpuUs": 12890625,
+              "bytes": 315424976
+            },
+            "endWorkingSetBytes": 326426624,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 1,
+                "count": 77,
+                "lookupUs": 111915.2,
+                "generationUs": 49793,
+                "loaderUs": 0,
+                "redisReadUs": 52809.6,
+                "decodeUs": 4980.9,
+                "copyUs": 358.4,
+                "copyBytes": 75768
+              },
+              {
+                "source": "joined",
+                "associations": 1,
+                "count": 191,
+                "lookupUs": 279517.9,
+                "generationUs": 121896.3,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 1033.8,
+                "copyBytes": 187944
+              },
+              {
+                "source": "local",
+                "associations": 1,
+                "count": 332,
+                "lookupUs": 7583.7,
+                "generationUs": 2445,
+                "loaderUs": 0,
+                "redisReadUs": 939.6,
+                "decodeUs": 0,
+                "copyUs": 996.5,
+                "copyBytes": 326688
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "responses-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 226.64428730608412,
+          "meanMs": 17.315000666666666,
+          "firstContentMs": 14.811545000000002,
+          "p95Ms": 21.2385,
+          "firstContentP95Ms": 18.0153,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 1594477.6,
+              "cpuUs": 3734375,
+              "bytes": 267322960
+            },
+            "endWorkingSetBytes": 336039936,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 1,
+                "count": 13,
+                "lookupUs": 14736.1,
+                "generationUs": 7478.3,
+                "loaderUs": 0,
+                "redisReadUs": 6301.3,
+                "decodeUs": 384.1,
+                "copyUs": 15,
+                "copyBytes": 12792
+              },
+              {
+                "source": "joined",
+                "associations": 1,
+                "count": 35,
+                "lookupUs": 35072.1,
+                "generationUs": 17080.4,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 38,
+                "copyBytes": 34440
+              },
+              {
+                "source": "local",
+                "associations": 1,
+                "count": 552,
+                "lookupUs": 14904.5,
+                "generationUs": 4428.5,
+                "loaderUs": 0,
+                "redisReadUs": 541.4,
+                "decodeUs": 0,
+                "copyUs": 523.2,
+                "copyBytes": 543168
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "chat-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 189.19684740031863,
+          "meanMs": 20.581737666666672,
+          "firstContentMs": 18.140711333333343,
+          "p95Ms": 23.9584,
+          "firstContentP95Ms": 20.9016,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 1887088.4,
+              "cpuUs": 3593750,
+              "bytes": 269160416
+            },
+            "endWorkingSetBytes": 342933504,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 1,
+                "count": 15,
+                "lookupUs": 18878.3,
+                "generationUs": 9047.5,
+                "loaderUs": 0,
+                "redisReadUs": 8855.6,
+                "decodeUs": 473.4,
+                "copyUs": 18.4,
+                "copyBytes": 14760
+              },
+              {
+                "source": "joined",
+                "associations": 1,
+                "count": 40,
+                "lookupUs": 46111.6,
+                "generationUs": 21112.8,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 44.7,
+                "copyBytes": 39360
+              },
+              {
+                "source": "local",
+                "associations": 1,
+                "count": 545,
+                "lookupUs": 8167,
+                "generationUs": 2049.5,
+                "loaderUs": 0,
+                "redisReadUs": 619.6,
+                "decodeUs": 0,
+                "copyUs": 677.9,
+                "copyBytes": 536280
+              }
+            ]
+          }
+        }
+      ],
+      "replay": {
+        "associations": 1,
+        "envelopeBytes": 1997,
+        "warm": {
+          "per": {
+            "count": 50000,
+            "wallUs": 3.177674,
+            "cpuUs": 38.125,
+            "bytes": 3709.25008
+          },
+          "groups": [
+            {
+              "source": "local",
+              "associations": 1,
+              "count": 49999,
+              "lookupUs": 137977.5,
+              "generationUs": 35669.9,
+              "loaderUs": 0,
+              "redisReadUs": 0,
+              "decodeUs": 0,
+              "copyUs": 35525.4,
+              "copyBytes": 49199176
+            },
+            {
+              "source": "redis",
+              "associations": 1,
+              "count": 1,
+              "lookupUs": 640.6,
+              "generationUs": 1,
+              "loaderUs": 0,
+              "redisReadUs": 577.5,
+              "decodeUs": 32.9,
+              "copyUs": 1.3,
+              "copyBytes": 984
+            }
+          ]
+        },
+        "redis": {
+          "per": {
+            "count": 1500,
+            "wallUs": 514.7982000000001,
+            "cpuUs": 687.5,
+            "bytes": 13512.816
+          },
+          "groups": [
+            {
+              "source": "redis",
+              "associations": 1,
+              "count": 1500,
+              "lookupUs": 768932,
+              "generationUs": 8302.5,
+              "loaderUs": 0,
+              "redisReadUs": 705210.7,
+              "decodeUs": 28512.6,
+              "copyUs": 1371.1,
+              "copyBytes": 1476000
+            }
+          ]
+        },
+        "adapter": {
+          "per": {
+            "count": 1500,
+            "wallUs": 509.7821333333333,
+            "cpuUs": 302.0833333333333,
+            "bytes": 3686.981333333333
+          },
+          "groups": []
+        },
+        "copy": {
+          "per": {
+            "count": 500000,
+            "wallUs": 0.2681622,
+            "cpuUs": 0.75,
+            "bytes": 984.358816
+          },
+          "groups": []
+        },
+        "snapshot": {
+          "per": {
+            "count": 200000,
+            "wallUs": 0.6594639999999999,
+            "cpuUs": 3.828125,
+            "bytes": 880.09436
+          },
+          "groups": []
+        },
+        "encode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 6.088504,
+            "cpuUs": 16.25,
+            "bytes": 2942.39616
+          },
+          "groups": []
+        },
+        "decode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 4.74854,
+            "cpuUs": 6.25,
+            "bytes": 3408.40672
+          },
+          "groups": []
+        },
+        "generation": {
+          "per": {
+            "count": 50000,
+            "wallUs": 0.587156,
+            "cpuUs": 10.3125,
+            "bytes": 608.63216
+          },
+          "groups": []
+        },
+        "loader": {
+          "per": {
+            "count": 500,
+            "wallUs": 1595.0088,
+            "cpuUs": 1062.5,
+            "bytes": 105622.976
+          },
+          "groups": []
+        }
+      },
+      "cumulativeDrain": {
+        "logCount": 2282,
+        "logCost": "0.17115000",
+        "ledgerDebit": "0.17115000",
+        "spent": "0.17115000",
+        "credits": "100.00000000",
+        "balance": "99.82885000",
+        "failures": []
+      }
+    },
+    {
+      "run": 3,
+      "identity": {
+        "startedUtc": "2026-12-05T06:59:19.8220447Z",
+        "runtime": "11.0.0",
+        "os": "Microsoft Windows 10.0.29639",
+        "arch": "X64",
+        "processors": 28,
+        "serverGC": true
+      },
+      "pg": "postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657",
+      "redis": "redis:7.4.2-alpine@sha256:02419de7eddf55aa5bcf49efb74e88fa8d931b4d77c07eff8a6b2144472b6952",
+      "first": {
+        "totals": {
+          "count": 1,
+          "wallUs": 1107692.6,
+          "cpuUs": 921875,
+          "bytes": 34003496
+        },
+        "endWorkingSetBytes": 244084736,
+        "groups": [
+          {
+            "source": "redis",
+            "associations": 1,
+            "count": 2,
+            "lookupUs": 11767.7,
+            "generationUs": 3054.5,
+            "loaderUs": 0,
+            "redisReadUs": 2525.4,
+            "decodeUs": 1245.2,
+            "copyUs": 479.8,
+            "copyBytes": 2048
+          }
+        ]
+      },
+      "traffic": [
+        {
+          "endpoint": "responses-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 126.65686173681007,
+          "meanMs": 31.048843666666667,
+          "firstContentMs": 24.790122999999994,
+          "p95Ms": 50.8318,
+          "firstContentP95Ms": 35.7732,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 2686171.6,
+              "cpuUs": 5343750,
+              "bytes": 279995752
+            },
+            "endWorkingSetBytes": 294252544,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 1,
+                "count": 21,
+                "lookupUs": 32477.2,
+                "generationUs": 15578.4,
+                "loaderUs": 0,
+                "redisReadUs": 13771.8,
+                "decodeUs": 1553.5,
+                "copyUs": 147.3,
+                "copyBytes": 20664
+              },
+              {
+                "source": "joined",
+                "associations": 1,
+                "count": 63,
+                "lookupUs": 98539.7,
+                "generationUs": 46694.8,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 471.2,
+                "copyBytes": 61992
+              },
+              {
+                "source": "local",
+                "associations": 1,
+                "count": 516,
+                "lookupUs": 18784.9,
+                "generationUs": 5721.1,
+                "loaderUs": 0,
+                "redisReadUs": 764.7,
+                "decodeUs": 0,
+                "copyUs": 2773.4,
+                "copyBytes": 507744
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "chat-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 133.71298312060787,
+          "meanMs": 29.295748999999972,
+          "firstContentMs": 25.167294333333313,
+          "p95Ms": 41.1273,
+          "firstContentP95Ms": 33.4452,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 2564501.2,
+              "cpuUs": 5343750,
+              "bytes": 273198464
+            },
+            "endWorkingSetBytes": 311529472,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 1,
+                "count": 21,
+                "lookupUs": 30478.8,
+                "generationUs": 8700.1,
+                "loaderUs": 0,
+                "redisReadUs": 14007.2,
+                "decodeUs": 1862,
+                "copyUs": 135.7,
+                "copyBytes": 20664
+              },
+              {
+                "source": "joined",
+                "associations": 1,
+                "count": 38,
+                "lookupUs": 52985.6,
+                "generationUs": 21429,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 204.8,
+                "copyBytes": 37392
+              },
+              {
+                "source": "local",
+                "associations": 1,
+                "count": 541,
+                "lookupUs": 35289.1,
+                "generationUs": 20416.7,
+                "loaderUs": 0,
+                "redisReadUs": 1228.3,
+                "decodeUs": 0,
+                "copyUs": 2618,
+                "copyBytes": 532344
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "standard-sse",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 24.072076032326166,
+          "meanMs": 165.6107356666666,
+          "firstContentMs": 17.245791666666683,
+          "p95Ms": 186.8232,
+          "firstContentP95Ms": 25.1424,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 12734674.6,
+              "cpuUs": 11562500,
+              "bytes": 310501128
+            },
+            "endWorkingSetBytes": 346804224,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 1,
+                "count": 76,
+                "lookupUs": 94859.7,
+                "generationUs": 46107.9,
+                "loaderUs": 0,
+                "redisReadUs": 42133.5,
+                "decodeUs": 3427.8,
+                "copyUs": 227,
+                "copyBytes": 74784
+              },
+              {
+                "source": "joined",
+                "associations": 1,
+                "count": 124,
+                "lookupUs": 158718.6,
+                "generationUs": 75259.4,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 404.4,
+                "copyBytes": 122016
+              },
+              {
+                "source": "local",
+                "associations": 1,
+                "count": 400,
+                "lookupUs": 9861.3,
+                "generationUs": 1847.8,
+                "loaderUs": 0,
+                "redisReadUs": 1701.6,
+                "decodeUs": 0,
+                "copyUs": 933.6,
+                "copyBytes": 393600
+              }
+            ]
+          }
+        }
+      ],
+      "replay": {
+        "associations": 1,
+        "envelopeBytes": 1997,
+        "warm": {
+          "per": {
+            "count": 50000,
+            "wallUs": 3.1425259999999997,
+            "cpuUs": 26.875,
+            "bytes": 3704.9624
+          },
+          "groups": [
+            {
+              "source": "local",
+              "associations": 1,
+              "count": 49999,
+              "lookupUs": 132114.4,
+              "generationUs": 40756.5,
+              "loaderUs": 0,
+              "redisReadUs": 0,
+              "decodeUs": 0,
+              "copyUs": 22240.2,
+              "copyBytes": 49199016
+            },
+            {
+              "source": "redis",
+              "associations": 1,
+              "count": 1,
+              "lookupUs": 601,
+              "generationUs": 0.7,
+              "loaderUs": 0,
+              "redisReadUs": 544.2,
+              "decodeUs": 32,
+              "copyUs": 0.5,
+              "copyBytes": 984
+            }
+          ]
+        },
+        "redis": {
+          "per": {
+            "count": 1500,
+            "wallUs": 627.7754,
+            "cpuUs": 656.25,
+            "bytes": 13496.426666666666
+          },
+          "groups": [
+            {
+              "source": "redis",
+              "associations": 1,
+              "count": 1500,
+              "lookupUs": 934910.5,
+              "generationUs": 11242.7,
+              "loaderUs": 0,
+              "redisReadUs": 855638.5,
+              "decodeUs": 33541.7,
+              "copyUs": 1642,
+              "copyBytes": 1476000
+            }
+          ]
+        },
+        "adapter": {
+          "per": {
+            "count": 1500,
+            "wallUs": 447.06039999999996,
+            "cpuUs": 260.4166666666667,
+            "bytes": 3588.8746666666666
+          },
+          "groups": []
+        },
+        "copy": {
+          "per": {
+            "count": 500000,
+            "wallUs": 0.240042,
+            "cpuUs": 0.28125,
+            "bytes": 984.301824
+          },
+          "groups": []
+        },
+        "snapshot": {
+          "per": {
+            "count": 200000,
+            "wallUs": 0.300904,
+            "cpuUs": 0.3125,
+            "bytes": 880.00068
+          },
+          "groups": []
+        },
+        "encode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 6.732068000000001,
+            "cpuUs": 6.875,
+            "bytes": 2942.78208
+          },
+          "groups": []
+        },
+        "decode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 4.490432,
+            "cpuUs": 4.375,
+            "bytes": 3409.63776
+          },
+          "groups": []
+        },
+        "generation": {
+          "per": {
+            "count": 50000,
+            "wallUs": 0.6052,
+            "cpuUs": 3.75,
+            "bytes": 608.0824
+          },
+          "groups": []
+        },
+        "loader": {
+          "per": {
+            "count": 500,
+            "wallUs": 1212.9512,
+            "cpuUs": 437.5,
+            "bytes": 105401.424
+          },
+          "groups": []
+        }
+      },
+      "cumulativeDrain": {
+        "logCount": 3423,
+        "logCost": "0.25672500",
+        "ledgerDebit": "0.25672500",
+        "spent": "0.25672500",
+        "credits": "100.00000000",
+        "balance": "99.74327500",
+        "failures": []
+      }
+    },
+    {
+      "run": 1,
+      "identity": {
+        "startedUtc": "2026-12-05T07:00:04.5838911Z",
+        "runtime": "11.0.0",
+        "os": "Microsoft Windows 10.0.29639",
+        "arch": "X64",
+        "processors": 28,
+        "serverGC": true
+      },
+      "pg": "postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657",
+      "redis": "redis:7.4.2-alpine@sha256:02419de7eddf55aa5bcf49efb74e88fa8d931b4d77c07eff8a6b2144472b6952",
+      "first": {
+        "totals": {
+          "count": 1,
+          "wallUs": 1377640.4,
+          "cpuUs": 1140625,
+          "bytes": 43877040
+        },
+        "endWorkingSetBytes": 251686912,
+        "groups": [
+          {
+            "source": "loader",
+            "associations": 8,
+            "count": 1,
+            "lookupUs": 52607.2,
+            "generationUs": 2753.8,
+            "loaderUs": 41225.7,
+            "redisReadUs": 645.5,
+            "decodeUs": 0,
+            "copyUs": 402.3,
+            "copyBytes": 3896
+          },
+          {
+            "source": "redis",
+            "associations": 8,
+            "count": 1,
+            "lookupUs": 5016.2,
+            "generationUs": 987,
+            "loaderUs": 0,
+            "redisReadUs": 2853.5,
+            "decodeUs": 791,
+            "copyUs": 15.4,
+            "copyBytes": 3840
+          }
+        ]
+      },
+      "traffic": [
+        {
+          "endpoint": "chat-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 145.82705669376813,
+          "meanMs": 26.994132000000004,
+          "firstContentMs": 22.370728666666665,
+          "p95Ms": 43.2721,
+          "firstContentP95Ms": 30.9952,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 2324402.4,
+              "cpuUs": 4921875,
+              "bytes": 284150648
+            },
+            "endWorkingSetBytes": 304500736,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 8,
+                "count": 19,
+                "lookupUs": 20922.4,
+                "generationUs": 3817.5,
+                "loaderUs": 0,
+                "redisReadUs": 13083.1,
+                "decodeUs": 2540.5,
+                "copyUs": 188.8,
+                "copyBytes": 72960
+              },
+              {
+                "source": "joined",
+                "associations": 8,
+                "count": 52,
+                "lookupUs": 59881.2,
+                "generationUs": 10326.3,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 678.4,
+                "copyBytes": 199680
+              },
+              {
+                "source": "local",
+                "associations": 8,
+                "count": 529,
+                "lookupUs": 54273,
+                "generationUs": 33543.7,
+                "loaderUs": 0,
+                "redisReadUs": 1386.8,
+                "decodeUs": 0,
+                "copyUs": 4796.4,
+                "copyBytes": 2031360
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "standard-sse",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 22.713828205868325,
+          "meanMs": 175.77925666666673,
+          "firstContentMs": 20.491453666666672,
+          "p95Ms": 192.4145,
+          "firstContentP95Ms": 33.4965,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 13483197.9,
+              "cpuUs": 9343750,
+              "bytes": 311897400
+            },
+            "endWorkingSetBytes": 344662016,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 8,
+                "count": 76,
+                "lookupUs": 148323,
+                "generationUs": 67000.2,
+                "loaderUs": 0,
+                "redisReadUs": 63998,
+                "decodeUs": 12977.5,
+                "copyUs": 453.3,
+                "copyBytes": 291840
+              },
+              {
+                "source": "joined",
+                "associations": 8,
+                "count": 198,
+                "lookupUs": 367276.7,
+                "generationUs": 152398.5,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 1269.2,
+                "copyBytes": 760320
+              },
+              {
+                "source": "local",
+                "associations": 8,
+                "count": 326,
+                "lookupUs": 6319.8,
+                "generationUs": 1941.2,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 1848.6,
+                "copyBytes": 1251840
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "responses-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 224.33272790915242,
+          "meanMs": 17.47006166666666,
+          "firstContentMs": 15.29384,
+          "p95Ms": 21.8536,
+          "firstContentP95Ms": 17.7328,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 1641480.5,
+              "cpuUs": 3453125,
+              "bytes": 268506992
+            },
+            "endWorkingSetBytes": 348491776,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 8,
+                "count": 13,
+                "lookupUs": 16004.8,
+                "generationUs": 7347.8,
+                "loaderUs": 0,
+                "redisReadUs": 7531.8,
+                "decodeUs": 660.2,
+                "copyUs": 28,
+                "copyBytes": 49920
+              },
+              {
+                "source": "joined",
+                "associations": 8,
+                "count": 26,
+                "lookupUs": 27991.2,
+                "generationUs": 12126.6,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 55.5,
+                "copyBytes": 99840
+              },
+              {
+                "source": "local",
+                "associations": 8,
+                "count": 561,
+                "lookupUs": 9454.4,
+                "generationUs": 1867.2,
+                "loaderUs": 0,
+                "redisReadUs": 684.1,
+                "decodeUs": 0,
+                "copyUs": 4100.8,
+                "copyBytes": 2154240
+              }
+            ]
+          }
+        }
+      ],
+      "replay": {
+        "associations": 8,
+        "envelopeBytes": 11076,
+        "warm": {
+          "per": {
+            "count": 50000,
+            "wallUs": 6.187678000000001,
+            "cpuUs": 46.875,
+            "bytes": 6564.89984
+          },
+          "groups": [
+            {
+              "source": "local",
+              "associations": 8,
+              "count": 49997,
+              "lookupUs": 273686.5,
+              "generationUs": 62569.7,
+              "loaderUs": 0,
+              "redisReadUs": 0,
+              "decodeUs": 0,
+              "copyUs": 119181.7,
+              "copyBytes": 191988480
+            },
+            {
+              "source": "redis",
+              "associations": 8,
+              "count": 3,
+              "lookupUs": 5986.2,
+              "generationUs": 2795.5,
+              "loaderUs": 0,
+              "redisReadUs": 2778.6,
+              "decodeUs": 260.5,
+              "copyUs": 8,
+              "copyBytes": 11520
+            }
+          ]
+        },
+        "redis": {
+          "per": {
+            "count": 1500,
+            "wallUs": 674.7162666666667,
+            "cpuUs": 677.0833333333334,
+            "bytes": 32576.282666666666
+          },
+          "groups": [
+            {
+              "source": "redis",
+              "associations": 8,
+              "count": 1500,
+              "lookupUs": 1008459.2,
+              "generationUs": 10819.1,
+              "loaderUs": 0,
+              "redisReadUs": 897395.6,
+              "decodeUs": 60141.6,
+              "copyUs": 10233.6,
+              "copyBytes": 5760000
+            }
+          ]
+        },
+        "adapter": {
+          "per": {
+            "count": 1500,
+            "wallUs": 552.8544666666667,
+            "cpuUs": 187.5,
+            "bytes": 12782.32
+          },
+          "groups": []
+        },
+        "copy": {
+          "per": {
+            "count": 500000,
+            "wallUs": 1.0690838,
+            "cpuUs": 1.625,
+            "bytes": 3840.81056
+          },
+          "groups": []
+        },
+        "snapshot": {
+          "per": {
+            "count": 200000,
+            "wallUs": 3.76853,
+            "cpuUs": 17.1875,
+            "bytes": 3571.43788
+          },
+          "groups": []
+        },
+        "encode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 25.967296,
+            "cpuUs": 53.125,
+            "bytes": 12033.57824
+          },
+          "groups": []
+        },
+        "decode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 27.235392,
+            "cpuUs": 31.25,
+            "bytes": 10460.05248
+          },
+          "groups": []
+        },
+        "generation": {
+          "per": {
+            "count": 50000,
+            "wallUs": 0.6019,
+            "cpuUs": 8.4375,
+            "bytes": 608.01072
+          },
+          "groups": []
+        },
+        "loader": {
+          "per": {
+            "count": 500,
+            "wallUs": 1975.879,
+            "cpuUs": 1312.5,
+            "bytes": 130126.928
+          },
+          "groups": []
+        }
+      },
+      "cumulativeDrain": {
+        "logCount": 1141,
+        "logCost": "0.08557500",
+        "ledgerDebit": "0.08557500",
+        "spent": "0.08557500",
+        "credits": "100.00000000",
+        "balance": "99.91442500",
+        "failures": []
+      }
+    },
+    {
+      "run": 2,
+      "identity": {
+        "startedUtc": "2026-12-05T07:00:44.3827529Z",
+        "runtime": "11.0.0",
+        "os": "Microsoft Windows 10.0.29639",
+        "arch": "X64",
+        "processors": 28,
+        "serverGC": true
+      },
+      "pg": "postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657",
+      "redis": "redis:7.4.2-alpine@sha256:02419de7eddf55aa5bcf49efb74e88fa8d931b4d77c07eff8a6b2144472b6952",
+      "first": {
+        "totals": {
+          "count": 1,
+          "wallUs": 1218821.8,
+          "cpuUs": 1031250,
+          "bytes": 33655592
+        },
+        "endWorkingSetBytes": 244678656,
+        "groups": [
+          {
+            "source": "redis",
+            "associations": 8,
+            "count": 2,
+            "lookupUs": 15336.2,
+            "generationUs": 4029.9,
+            "loaderUs": 0,
+            "redisReadUs": 4386.9,
+            "decodeUs": 1085.3,
+            "copyUs": 548.9,
+            "copyBytes": 7760
+          }
+        ]
+      },
+      "traffic": [
+        {
+          "endpoint": "standard-sse",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 22.65351100763927,
+          "meanMs": 176.1067096666667,
+          "firstContentMs": 24.321624666666665,
+          "p95Ms": 198.6943,
+          "firstContentP95Ms": 35.2959,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 13548825.9,
+              "cpuUs": 13296875,
+              "bytes": 317457656
+            },
+            "endWorkingSetBytes": 326627328,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 8,
+                "count": 77,
+                "lookupUs": 144439.8,
+                "generationUs": 56844.8,
+                "loaderUs": 0,
+                "redisReadUs": 65893.3,
+                "decodeUs": 16024.9,
+                "copyUs": 613.1,
+                "copyBytes": 295680
+              },
+              {
+                "source": "joined",
+                "associations": 8,
+                "count": 179,
+                "lookupUs": 348526.3,
+                "generationUs": 135591.7,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 1563.9,
+                "copyBytes": 687360
+              },
+              {
+                "source": "local",
+                "associations": 8,
+                "count": 344,
+                "lookupUs": 15352.8,
+                "generationUs": 2725.1,
+                "loaderUs": 0,
+                "redisReadUs": 1546.1,
+                "decodeUs": 0,
+                "copyUs": 2349.7,
+                "copyBytes": 1320960
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "responses-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 178.30573180416752,
+          "meanMs": 22.111926333333344,
+          "firstContentMs": 18.81565133333334,
+          "p95Ms": 28.3948,
+          "firstContentP95Ms": 24.8121,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 1993767.1,
+              "cpuUs": 4078125,
+              "bytes": 270661920
+            },
+            "endWorkingSetBytes": 329089024,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 8,
+                "count": 16,
+                "lookupUs": 24864.9,
+                "generationUs": 10826.2,
+                "loaderUs": 0,
+                "redisReadUs": 12364.6,
+                "decodeUs": 986,
+                "copyUs": 38.6,
+                "copyBytes": 61440
+              },
+              {
+                "source": "joined",
+                "associations": 8,
+                "count": 33,
+                "lookupUs": 45490.5,
+                "generationUs": 19922.2,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 85.9,
+                "copyBytes": 126720
+              },
+              {
+                "source": "local",
+                "associations": 8,
+                "count": 551,
+                "lookupUs": 17693.3,
+                "generationUs": 5152.9,
+                "loaderUs": 0,
+                "redisReadUs": 821.7,
+                "decodeUs": 0,
+                "copyUs": 1484.2,
+                "copyBytes": 2115840
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "chat-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 203.788011558856,
+          "meanMs": 19.12385633333332,
+          "firstContentMs": 16.45087,
+          "p95Ms": 24.147,
+          "firstContentP95Ms": 20.4935,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 1810844.2,
+              "cpuUs": 3687500,
+              "bytes": 271874472
+            },
+            "endWorkingSetBytes": 320446464,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 8,
+                "count": 14,
+                "lookupUs": 18336.9,
+                "generationUs": 7444,
+                "loaderUs": 0,
+                "redisReadUs": 9325.1,
+                "decodeUs": 1108.7,
+                "copyUs": 27.5,
+                "copyBytes": 53760
+              },
+              {
+                "source": "joined",
+                "associations": 8,
+                "count": 32,
+                "lookupUs": 41884.2,
+                "generationUs": 17637.1,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 64.6,
+                "copyBytes": 122880
+              },
+              {
+                "source": "local",
+                "associations": 8,
+                "count": 554,
+                "lookupUs": 8141.1,
+                "generationUs": 1883.4,
+                "loaderUs": 0,
+                "redisReadUs": 550.9,
+                "decodeUs": 0,
+                "copyUs": 1395.5,
+                "copyBytes": 2127360
+              }
+            ]
+          }
+        }
+      ],
+      "replay": {
+        "associations": 8,
+        "envelopeBytes": 11076,
+        "warm": {
+          "per": {
+            "count": 50000,
+            "wallUs": 4.13102,
+            "cpuUs": 48.125,
+            "bytes": 6562.68048
+          },
+          "groups": [
+            {
+              "source": "local",
+              "associations": 8,
+              "count": 49998,
+              "lookupUs": 185813.2,
+              "generationUs": 41915.7,
+              "loaderUs": 0,
+              "redisReadUs": 0,
+              "decodeUs": 0,
+              "copyUs": 71952.3,
+              "copyBytes": 191992320
+            },
+            {
+              "source": "redis",
+              "associations": 8,
+              "count": 2,
+              "lookupUs": 1337,
+              "generationUs": 2.7,
+              "loaderUs": 0,
+              "redisReadUs": 1172.6,
+              "decodeUs": 108.8,
+              "copyUs": 4.3,
+              "copyBytes": 7680
+            }
+          ]
+        },
+        "redis": {
+          "per": {
+            "count": 1500,
+            "wallUs": 687.5117333333333,
+            "cpuUs": 343.75,
+            "bytes": 32588.773333333334
+          },
+          "groups": [
+            {
+              "source": "redis",
+              "associations": 8,
+              "count": 1500,
+              "lookupUs": 1027438.1,
+              "generationUs": 13461.2,
+              "loaderUs": 0,
+              "redisReadUs": 911183,
+              "decodeUs": 67813.2,
+              "copyUs": 6081.3,
+              "copyBytes": 5760000
+            }
+          ]
+        },
+        "adapter": {
+          "per": {
+            "count": 1500,
+            "wallUs": 613.6900666666667,
+            "cpuUs": 500,
+            "bytes": 12774.922666666667
+          },
+          "groups": []
+        },
+        "copy": {
+          "per": {
+            "count": 500000,
+            "wallUs": 1.9216954,
+            "cpuUs": 3.4375,
+            "bytes": 3841.946032
+          },
+          "groups": []
+        },
+        "snapshot": {
+          "per": {
+            "count": 200000,
+            "wallUs": 1.5457470000000002,
+            "cpuUs": 2.421875,
+            "bytes": 3569.5182
+          },
+          "groups": []
+        },
+        "encode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 17.592512,
+            "cpuUs": 25,
+            "bytes": 12024.18304
+          },
+          "groups": []
+        },
+        "decode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 21.639872,
+            "cpuUs": 28.125,
+            "bytes": 10456.62624
+          },
+          "groups": []
+        },
+        "generation": {
+          "per": {
+            "count": 50000,
+            "wallUs": 0.626838,
+            "cpuUs": 8.125,
+            "bytes": 608
+          },
+          "groups": []
+        },
+        "loader": {
+          "per": {
+            "count": 500,
+            "wallUs": 1864.2906,
+            "cpuUs": 1468.75,
+            "bytes": 130036.496
+          },
+          "groups": []
+        }
+      },
+      "cumulativeDrain": {
+        "logCount": 2282,
+        "logCost": "0.17115000",
+        "ledgerDebit": "0.17115000",
+        "spent": "0.17115000",
+        "credits": "100.00000000",
+        "balance": "99.82885000",
+        "failures": []
+      }
+    },
+    {
+      "run": 3,
+      "identity": {
+        "startedUtc": "2026-12-05T07:01:23.7417539Z",
+        "runtime": "11.0.0",
+        "os": "Microsoft Windows 10.0.29639",
+        "arch": "X64",
+        "processors": 28,
+        "serverGC": true
+      },
+      "pg": "postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657",
+      "redis": "redis:7.4.2-alpine@sha256:02419de7eddf55aa5bcf49efb74e88fa8d931b4d77c07eff8a6b2144472b6952",
+      "first": {
+        "totals": {
+          "count": 1,
+          "wallUs": 1111989,
+          "cpuUs": 937500,
+          "bytes": 33625760
+        },
+        "endWorkingSetBytes": 245833728,
+        "groups": [
+          {
+            "source": "redis",
+            "associations": 8,
+            "count": 2,
+            "lookupUs": 16986.1,
+            "generationUs": 4396.5,
+            "loaderUs": 0,
+            "redisReadUs": 4417.9,
+            "decodeUs": 1558.5,
+            "copyUs": 1109.5,
+            "copyBytes": 7760
+          }
+        ]
+      },
+      "traffic": [
+        {
+          "endpoint": "responses-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 138.23763602583384,
+          "meanMs": 28.48016533333332,
+          "firstContentMs": 22.837726000000007,
+          "p95Ms": 48.5356,
+          "firstContentP95Ms": 32.2837,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 2470485.7,
+              "cpuUs": 4843750,
+              "bytes": 282848408
+            },
+            "endWorkingSetBytes": 291606528,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 8,
+                "count": 20,
+                "lookupUs": 33425.7,
+                "generationUs": 13268.8,
+                "loaderUs": 0,
+                "redisReadUs": 15302.3,
+                "decodeUs": 3282.1,
+                "copyUs": 194.1,
+                "copyBytes": 76800
+              },
+              {
+                "source": "joined",
+                "associations": 8,
+                "count": 59,
+                "lookupUs": 100542.1,
+                "generationUs": 40298.5,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 566.8,
+                "copyBytes": 226560
+              },
+              {
+                "source": "local",
+                "associations": 8,
+                "count": 521,
+                "lookupUs": 22518.6,
+                "generationUs": 5761.7,
+                "loaderUs": 0,
+                "redisReadUs": 1229.5,
+                "decodeUs": 0,
+                "copyUs": 4845.2,
+                "copyBytes": 2000640
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "chat-json",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 154.00127656791523,
+          "meanMs": 25.436201999999984,
+          "firstContentMs": 21.997564333333315,
+          "p95Ms": 44.2219,
+          "firstContentP95Ms": 25.6559,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 2231663.4,
+              "cpuUs": 4875000,
+              "bytes": 277076760
+            },
+            "endWorkingSetBytes": 300736512,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 8,
+                "count": 18,
+                "lookupUs": 26519.6,
+                "generationUs": 12162.7,
+                "loaderUs": 0,
+                "redisReadUs": 10730.6,
+                "decodeUs": 2517.2,
+                "copyUs": 138.8,
+                "copyBytes": 69120
+              },
+              {
+                "source": "joined",
+                "associations": 8,
+                "count": 48,
+                "lookupUs": 66687.3,
+                "generationUs": 29822.2,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 356.6,
+                "copyBytes": 184320
+              },
+              {
+                "source": "local",
+                "associations": 8,
+                "count": 534,
+                "lookupUs": 21192.1,
+                "generationUs": 4605.1,
+                "loaderUs": 0,
+                "redisReadUs": 1624.4,
+                "decodeUs": 0,
+                "copyUs": 3955.6,
+                "copyBytes": 2050560
+              }
+            ]
+          }
+        },
+        {
+          "endpoint": "standard-sse",
+          "requests": 300,
+          "concurrency": 4,
+          "warmup": 80,
+          "clientRuntime": "10.0.15",
+          "errors": 0,
+          "validatedPerSecond": 22.884973949614597,
+          "meanMs": 174.4012366666666,
+          "firstContentMs": 19.057670999999985,
+          "p95Ms": 190.7732,
+          "firstContentP95Ms": 29.2297,
+          "window": {
+            "totals": {
+              "count": 1,
+              "wallUs": 13410121.7,
+              "cpuUs": 9625000,
+              "bytes": 314819528
+            },
+            "endWorkingSetBytes": 323264512,
+            "groups": [
+              {
+                "source": "redis",
+                "associations": 8,
+                "count": 76,
+                "lookupUs": 131725.8,
+                "generationUs": 65150.6,
+                "loaderUs": 0,
+                "redisReadUs": 53593.7,
+                "decodeUs": 9618.8,
+                "copyUs": 328.4,
+                "copyBytes": 291840
+              },
+              {
+                "source": "joined",
+                "associations": 8,
+                "count": 195,
+                "lookupUs": 333953.9,
+                "generationUs": 154291.7,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 867.5,
+                "copyBytes": 748800
+              },
+              {
+                "source": "local",
+                "associations": 8,
+                "count": 329,
+                "lookupUs": 4589.8,
+                "generationUs": 1475,
+                "loaderUs": 0,
+                "redisReadUs": 0,
+                "decodeUs": 0,
+                "copyUs": 1267.5,
+                "copyBytes": 1263360
+              }
+            ]
+          }
+        }
+      ],
+      "replay": {
+        "associations": 8,
+        "envelopeBytes": 11076,
+        "warm": {
+          "per": {
+            "count": 50000,
+            "wallUs": 4.462216,
+            "cpuUs": 36.875,
+            "bytes": 6563.77504
+          },
+          "groups": [
+            {
+              "source": "local",
+              "associations": 8,
+              "count": 49998,
+              "lookupUs": 198734,
+              "generationUs": 42360.1,
+              "loaderUs": 0,
+              "redisReadUs": 0,
+              "decodeUs": 0,
+              "copyUs": 76632,
+              "copyBytes": 191992480
+            },
+            {
+              "source": "redis",
+              "associations": 8,
+              "count": 2,
+              "lookupUs": 1408.6,
+              "generationUs": 1.3,
+              "loaderUs": 0,
+              "redisReadUs": 1195,
+              "decodeUs": 150.4,
+              "copyUs": 3.8,
+              "copyBytes": 7680
+            }
+          ]
+        },
+        "redis": {
+          "per": {
+            "count": 1500,
+            "wallUs": 652.3036,
+            "cpuUs": 687.5,
+            "bytes": 32571.904
+          },
+          "groups": [
+            {
+              "source": "redis",
+              "associations": 8,
+              "count": 1500,
+              "lookupUs": 974721.8,
+              "generationUs": 10494.7,
+              "loaderUs": 0,
+              "redisReadUs": 872769.7,
+              "decodeUs": 61169,
+              "copyUs": 3088.8,
+              "copyBytes": 5760000
+            }
+          ]
+        },
+        "adapter": {
+          "per": {
+            "count": 1500,
+            "wallUs": 485.06946666666664,
+            "cpuUs": 260.4166666666667,
+            "bytes": 12755.450666666668
+          },
+          "groups": []
+        },
+        "copy": {
+          "per": {
+            "count": 500000,
+            "wallUs": 1.2270288,
+            "cpuUs": 1.75,
+            "bytes": 3841.036416
+          },
+          "groups": []
+        },
+        "snapshot": {
+          "per": {
+            "count": 200000,
+            "wallUs": 1.0189425,
+            "cpuUs": 0.78125,
+            "bytes": 3568.24916
+          },
+          "groups": []
+        },
+        "encode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 18.178356,
+            "cpuUs": 24.375,
+            "bytes": 12029.60192
+          },
+          "groups": []
+        },
+        "decode": {
+          "per": {
+            "count": 25000,
+            "wallUs": 21.809184,
+            "cpuUs": 43.125,
+            "bytes": 10454.13568
+          },
+          "groups": []
+        },
+        "generation": {
+          "per": {
+            "count": 50000,
+            "wallUs": 0.6010019999999999,
+            "cpuUs": 4.6875,
+            "bytes": 608.07584
+          },
+          "groups": []
+        },
+        "loader": {
+          "per": {
+            "count": 500,
+            "wallUs": 1646.3084,
+            "cpuUs": 593.75,
+            "bytes": 129908.736
+          },
+          "groups": []
+        }
+      },
+      "cumulativeDrain": {
+        "logCount": 3423,
+        "logCost": "0.25672500",
+        "ledgerDebit": "0.25672500",
+        "spent": "0.25672500",
+        "credits": "100.00000000",
+        "balance": "99.74327500",
+        "failures": []
+      }
+    }
+  ]
+}

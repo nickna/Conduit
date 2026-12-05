@@ -1,0 +1,78 @@
+[
+  {
+    "run": "47500823043",
+    "artifact": "15924931609",
+    "digest": "sha256:a33963b88402c770e79b7e455606e4fefea5639d62b566e07fc1b7a9766cdb72",
+    "candidateRevision": "e430f455b291a7dba9f8f66114557f95e308b673",
+    "architecture": "Arm64",
+    "workload": "slowReader",
+    "qualificationCheckout": "742cc07c675b537721882396758c9bf15a62e481",
+    "performanceAcceptanceGranted": false,
+    "scope": "Exploratory user CPU samples only. A missing completion receipt means collection failed.",
+    "completed": false,
+    "kernel": "7.0.0-1020-azure",
+    "machine": "aarch64",
+    "paranoid": "4",
+    "host": "Neoverse-N2",
+    "ticksPerSecond": 100,
+    "case": {
+      "id": "standard-slow",
+      "endpoint": "standard-sse",
+      "requests": 80,
+      "warmupRequests": 16,
+      "concurrency": 8,
+      "chunks": 1000,
+      "chunkCharacters": 256,
+      "gapMilliseconds": 0,
+      "timeoutSeconds": 120,
+      "maxResponseBytes": 33554432,
+      "slowReadBytes": 256,
+      "slowReadDelayMilliseconds": 2
+    },
+    "arms": {},
+    "stage": "fixed",
+    "failure": "Unprivileged CPU sampling denied",
+    "sourceBindingsSha256": "9bce435d2cf5e39456ecaf92d824d6c9b8f14f9f05204184e508b4c1defe6b2a",
+    "sourceRevisions": {
+      "fixed": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "candidate": "e430f455b291a7dba9f8f66114557f95e308b673"
+    }
+  },
+  {
+    "run": "47500823043",
+    "artifact": "15925065656",
+    "digest": "sha256:c92f003177149cc65fd5eda58dfa7a5790faabb1f7cd6a9e0f0070e1df8bd147",
+    "candidateRevision": "e430f455b291a7dba9f8f66114557f95e308b673",
+    "architecture": "X64",
+    "workload": "paced1000",
+    "qualificationCheckout": "742cc07c675b537721882396758c9bf15a62e481",
+    "performanceAcceptanceGranted": false,
+    "scope": "Exploratory user CPU samples only. A missing completion receipt means collection failed.",
+    "completed": false,
+    "kernel": "7.0.0-1020-azure",
+    "machine": "x86_64",
+    "paranoid": "4",
+    "host": "AMD EPYC 9V74 80-Core Processor",
+    "ticksPerSecond": 100,
+    "case": {
+      "id": "standard-paced-1000",
+      "endpoint": "standard-sse",
+      "requests": 12,
+      "warmupRequests": 8,
+      "concurrency": 4,
+      "chunks": 1000,
+      "chunkCharacters": 32,
+      "gapMilliseconds": 2,
+      "timeoutSeconds": 120,
+      "maxResponseBytes": 33554432
+    },
+    "arms": {},
+    "stage": "fixed",
+    "failure": "Unprivileged CPU sampling denied",
+    "sourceBindingsSha256": "0931cc42c10580ef04d4a361547db928b70c4ecf33f6c0f9a4dde7d823ed4f44",
+    "sourceRevisions": {
+      "fixed": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "candidate": "e430f455b291a7dba9f8f66114557f95e308b673"
+    }
+  }
+]

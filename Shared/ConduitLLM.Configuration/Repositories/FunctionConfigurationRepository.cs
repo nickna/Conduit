@@ -99,7 +99,7 @@ public class FunctionConfigurationRepository : RepositoryBase<FunctionConfigurat
         {
             return await base.UpdateAsync(entity, cancellationToken);
         }
-        catch (DbUpdateConcurrencyException ex)
+        catch (DbUpdateConcurrencyException ex) when (DbUpdateExceptions.IsOptimisticConflict(ex))
         {
             Logger.LogError(ex, "Concurrency error updating function configuration with ID {ConfigId}",
                 LoggingSanitizer.S(entity.Id));

@@ -1,0 +1,638 @@
+{
+  "schemaVersion": 1,
+  "nativeBlocks": [
+    {
+      "run": "47518936412",
+      "artifact": "15932880250",
+      "name": "stream-X64-slowPair-cpu-stream-control-1",
+      "digest": "sha256:9ba3a9258636602718c251f1673a570890a718ababf93023ad3e22bcb02b7b99",
+      "architecture": "X64",
+      "profile": "stream-control",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "copy": "0.00495000",
+        "fixed": "0.00495000"
+      },
+      "summarySha256": "66b1aef8c40a916abf322d2a0ebfbbbb34c8208d38966f3b83316698db453207",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "0.9964418995317876",
+        "fixed/copy": "1.003574706151357"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": null,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "qualificationCheckout": "9f388a6d56dc6197f6ad56c1906728e5d18f41a4",
+      "cpu": "Model name: Intel(R) Xeon(R) 6975P-C",
+      "processorCount": 4,
+      "sourceBindingsSha256": "7fde5bc9e845b9d396a5dfbe0d53c05c56898a78f3e58b7a35451959ed9ffe26",
+      "harnessBindingsSha256": "87c086bdfeaefbdeee9bd45f27a8476299291fc72584b3aa15b6381e5ca87df2",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47518936412/artifacts/15932880250",
+      "kernelRelease": "7.0.0-1018-aws",
+      "medianPairedCpuMillisecondsDifference": {
+        "fixed/copy": 1.7378,
+        "copy/fixed": -1.7378
+      },
+      "secondaryMedianPairedRatios": {
+        "validatedRatePerSecond": {
+          "fixed/copy": 1.00113647,
+          "copy/fixed": 0.9988708
+        },
+        "completionP50Milliseconds": {
+          "fixed/copy": 0.99979523,
+          "copy/fixed": 1.00021045
+        },
+        "readyMilliseconds": {
+          "fixed/copy": 0.99956381,
+          "copy/fixed": 1.00043674
+        },
+        "sampledPeakWorkingSetBytes": {
+          "fixed/copy": 1.00520546,
+          "copy/fixed": 0.99482156
+        }
+      },
+      "secondaryThresholdMisses": []
+    },
+    {
+      "run": "47518936412",
+      "artifact": "15932288607",
+      "name": "stream-X64-slowPair-cpu-stream-control-2",
+      "digest": "sha256:b2942b5ff1da67fabaa6f9d499fd5e1ab0c8846933888f194a66b55f9cae00cb",
+      "architecture": "X64",
+      "profile": "stream-control",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "copy": "0.00495000",
+        "fixed": "0.00495000"
+      },
+      "summarySha256": "2d6eb4d249916145c459215c5ff974c1e3198ceedb1a1b3fe761a8fcf094aa88",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.016039841826715",
+        "fixed/copy": "0.9845095565636122"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": null,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "qualificationCheckout": "9f388a6d56dc6197f6ad56c1906728e5d18f41a4",
+      "cpu": "Model name: Intel(R) Xeon(R) 6975P-C",
+      "processorCount": 4,
+      "sourceBindingsSha256": "7fde5bc9e845b9d396a5dfbe0d53c05c56898a78f3e58b7a35451959ed9ffe26",
+      "harnessBindingsSha256": "87c086bdfeaefbdeee9bd45f27a8476299291fc72584b3aa15b6381e5ca87df2",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47518936412/artifacts/15932288607",
+      "kernelRelease": "7.0.0-1018-aws",
+      "medianPairedCpuMillisecondsDifference": {
+        "fixed/copy": -7.9496,
+        "copy/fixed": 7.9496
+      },
+      "secondaryMedianPairedRatios": {
+        "validatedRatePerSecond": {
+          "fixed/copy": 0.98243564,
+          "copy/fixed": 1.01788174
+        },
+        "completionP50Milliseconds": {
+          "fixed/copy": 1.02078098,
+          "copy/fixed": 0.97964407
+        },
+        "readyMilliseconds": {
+          "fixed/copy": 1.00167439,
+          "copy/fixed": 0.99832841
+        },
+        "sampledPeakWorkingSetBytes": {
+          "fixed/copy": 1.00450617,
+          "copy/fixed": 0.9955142
+        }
+      },
+      "secondaryThresholdMisses": []
+    },
+    {
+      "run": "47518936412",
+      "artifact": "15932429885",
+      "name": "stream-X64-slowPair-cpu-stream-comparison-1",
+      "digest": "sha256:8a451892e9e79c73bd9b4beae2f731745d4088ee504bbec68034ac5cfe18fbfe",
+      "architecture": "X64",
+      "profile": "stream-comparison",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": "bd5ae502ac47358e69bb68513de308d18553b084",
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "candidate": "0.00495000",
+        "copy": "0.00495000",
+        "fixed": "0.00495000"
+      },
+      "summarySha256": "53e37e9e4e071ca47e6c5dc5e2ec9ff4c9ec70da51309e4f03559202342fe0cc",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "0.9599982280965844",
+        "fixed/copy": "1.0417119593880595",
+        "candidate/fixed": "1.132103733773074",
+        "candidate/copy": "1.1711501603220456"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": true,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "qualificationCheckout": "9f388a6d56dc6197f6ad56c1906728e5d18f41a4",
+      "cpu": "Model name: Intel(R) Xeon(R) 6975P-C",
+      "processorCount": 4,
+      "sourceBindingsSha256": "ce24ee34f6de02768eadcf15b77c55a0646ffc830b746d81c095e917e6a5534e",
+      "harnessBindingsSha256": "87c086bdfeaefbdeee9bd45f27a8476299291fc72584b3aa15b6381e5ca87df2",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47518936412/artifacts/15932429885",
+      "kernelRelease": "7.0.0-1018-aws",
+      "medianPairedCpuMillisecondsDifference": {
+        "fixed/copy": 19.8998,
+        "copy/fixed": -19.8998,
+        "candidate/fixed": 64.2303,
+        "candidate/copy": 81.5139
+      },
+      "secondaryMedianPairedRatios": {
+        "validatedRatePerSecond": {
+          "fixed/copy": 0.98495512,
+          "copy/fixed": 1.01527469,
+          "candidate/fixed": 1.01965315,
+          "candidate/copy": 0.98385266
+        },
+        "completionP50Milliseconds": {
+          "fixed/copy": 1.02293881,
+          "copy/fixed": 0.97762628,
+          "candidate/fixed": 0.97693581,
+          "candidate/copy": 1.01544583
+        },
+        "readyMilliseconds": {
+          "fixed/copy": 1.02220845,
+          "copy/fixed": 0.97876025,
+          "candidate/fixed": 1.01487505,
+          "candidate/copy": 1.05675936
+        },
+        "sampledPeakWorkingSetBytes": {
+          "fixed/copy": 0.99897664,
+          "copy/fixed": 1.00102441,
+          "candidate/fixed": 1.02887365,
+          "candidate/copy": 1.0278207
+        }
+      },
+      "secondaryThresholdMisses": []
+    },
+    {
+      "run": "47518936412",
+      "artifact": "15933475625",
+      "name": "stream-X64-slowPair-cpu-stream-comparison-2",
+      "digest": "sha256:0a7e9c8207db35434a12b9a48ca0184695be5420fd813505b2ce1326e4d65629",
+      "architecture": "X64",
+      "profile": "stream-comparison",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": "bd5ae502ac47358e69bb68513de308d18553b084",
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "candidate": "0.00495000",
+        "copy": "0.00495000",
+        "fixed": "0.00495000"
+      },
+      "summarySha256": "15dbf62ed64e3e752cfe74d5269fd4b146e7af010e6ddc1a264fcb5aa7eef2c2",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "0.9932810813337993",
+        "fixed/copy": "1.0068868115193892",
+        "candidate/fixed": "1.1488055318924664",
+        "candidate/copy": "1.1411519500472824"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": true,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "qualificationCheckout": "9f388a6d56dc6197f6ad56c1906728e5d18f41a4",
+      "cpu": "Model name: Intel(R) Xeon(R) 6975P-C",
+      "processorCount": 4,
+      "sourceBindingsSha256": "ce24ee34f6de02768eadcf15b77c55a0646ffc830b746d81c095e917e6a5534e",
+      "harnessBindingsSha256": "87c086bdfeaefbdeee9bd45f27a8476299291fc72584b3aa15b6381e5ca87df2",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47518936412/artifacts/15933475625",
+      "kernelRelease": "7.0.0-1018-aws",
+      "medianPairedCpuMillisecondsDifference": {
+        "fixed/copy": 3.0318,
+        "copy/fixed": -3.0318,
+        "candidate/fixed": 71.2732,
+        "candidate/copy": 66.8544
+      },
+      "secondaryMedianPairedRatios": {
+        "validatedRatePerSecond": {
+          "fixed/copy": 1.01145049,
+          "copy/fixed": 0.98867963,
+          "candidate/fixed": 0.98911653,
+          "candidate/copy": 0.99940926
+        },
+        "completionP50Milliseconds": {
+          "fixed/copy": 0.9836774,
+          "copy/fixed": 1.01659351,
+          "candidate/fixed": 1.00687478,
+          "candidate/copy": 0.99923897
+        },
+        "readyMilliseconds": {
+          "fixed/copy": 1.00075891,
+          "copy/fixed": 0.99924261,
+          "candidate/fixed": 1.04625016,
+          "candidate/copy": 1.0282499
+        },
+        "sampledPeakWorkingSetBytes": {
+          "fixed/copy": 1.00011491,
+          "copy/fixed": 0.99988632,
+          "candidate/fixed": 1.02916554,
+          "candidate/copy": 1.02509962
+        }
+      },
+      "secondaryThresholdMisses": []
+    },
+    {
+      "run": "47518936412",
+      "artifact": "15932711029",
+      "name": "stream-Arm64-slowPair-cpu-stream-control-1",
+      "digest": "sha256:f3de63fc670e6b752fa37ec36cae07077a6e19913f7d5b25eef8853312d06c30",
+      "architecture": "Arm64",
+      "profile": "stream-control",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "copy": "0.00495000",
+        "fixed": "0.00495000"
+      },
+      "summarySha256": "48b98e13b6d24f48bfddb3c6d64e47e91fb10cba8287b84ddd5a73134d2e65b2",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "0.9986804225147241",
+        "fixed/copy": "1.0013219826353388"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": null,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "qualificationCheckout": "9f388a6d56dc6197f6ad56c1906728e5d18f41a4",
+      "cpu": "Model name: Neoverse-V3",
+      "processorCount": 4,
+      "sourceBindingsSha256": "d47806309cf2eeff6f214d3553ab1631b7e3751b2a4eecbb7424e2dd6efa67be",
+      "harnessBindingsSha256": "b08096c8443709198ba8512ded51482073c8a404781d7c89b602391336275fed",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47518936412/artifacts/15932711029",
+      "kernelRelease": "7.0.0-1020-azure",
+      "medianPairedCpuMillisecondsDifference": {
+        "fixed/copy": 0.4417,
+        "copy/fixed": -0.4417
+      },
+      "secondaryMedianPairedRatios": {
+        "validatedRatePerSecond": {
+          "fixed/copy": 1.00078954,
+          "copy/fixed": 0.99921108
+        },
+        "completionP50Milliseconds": {
+          "fixed/copy": 0.99841983,
+          "copy/fixed": 1.00158397
+        },
+        "readyMilliseconds": {
+          "fixed/copy": 0.99409512,
+          "copy/fixed": 1.00597319
+        },
+        "sampledPeakWorkingSetBytes": {
+          "fixed/copy": 0.99619718,
+          "copy/fixed": 1.00381805
+        }
+      },
+      "secondaryThresholdMisses": []
+    },
+    {
+      "run": "47518936412",
+      "artifact": "15932049017",
+      "name": "stream-Arm64-slowPair-cpu-stream-control-2",
+      "digest": "sha256:ebcef545c02aa8380bbd82d29c2e477cc99b667ceb452c098c8db5cea3bd5d1b",
+      "architecture": "Arm64",
+      "profile": "stream-control",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "copy": "0.00495000",
+        "fixed": "0.00495000"
+      },
+      "summarySha256": "b897484c41ff8f6dd8f1fdd0eb02289b86f1aa068a312762e02a00788a30af44",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.0035541069467493",
+        "fixed/copy": "0.9966722932082286"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": null,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "qualificationCheckout": "9f388a6d56dc6197f6ad56c1906728e5d18f41a4",
+      "cpu": "Model name: Neoverse-N2",
+      "processorCount": 4,
+      "sourceBindingsSha256": "d47806309cf2eeff6f214d3553ab1631b7e3751b2a4eecbb7424e2dd6efa67be",
+      "harnessBindingsSha256": "b08096c8443709198ba8512ded51482073c8a404781d7c89b602391336275fed",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47518936412/artifacts/15932049017",
+      "kernelRelease": "7.0.0-1020-azure",
+      "medianPairedCpuMillisecondsDifference": {
+        "fixed/copy": -2.2687,
+        "copy/fixed": 2.2687
+      },
+      "secondaryMedianPairedRatios": {
+        "validatedRatePerSecond": {
+          "fixed/copy": 1.00440121,
+          "copy/fixed": 0.99561888
+        },
+        "completionP50Milliseconds": {
+          "fixed/copy": 0.99807698,
+          "copy/fixed": 1.00192953
+        },
+        "readyMilliseconds": {
+          "fixed/copy": 0.99699949,
+          "copy/fixed": 1.00301148
+        },
+        "sampledPeakWorkingSetBytes": {
+          "fixed/copy": 0.97100349,
+          "copy/fixed": 1.0299308
+        }
+      },
+      "secondaryThresholdMisses": []
+    },
+    {
+      "run": "47518936412",
+      "artifact": "15933755680",
+      "name": "stream-Arm64-slowPair-cpu-stream-comparison-1",
+      "digest": "sha256:08d2b82e661f67565fd902925ab68c2564b87b9b2135e21fe66ac5db332c347a",
+      "architecture": "Arm64",
+      "profile": "stream-comparison",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": "bd5ae502ac47358e69bb68513de308d18553b084",
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "candidate": "0.00495000",
+        "copy": "0.00495000",
+        "fixed": "0.00495000"
+      },
+      "summarySha256": "7acd366656446e374e53cc39a12134cd582aecccfcb071c88635af0a4ee9f498",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.0014337628463517",
+        "fixed/copy": "0.9986527068991885",
+        "candidate/fixed": "1.0905795578586823",
+        "candidate/copy": "1.0906232187467348"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": true,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "qualificationCheckout": "9f388a6d56dc6197f6ad56c1906728e5d18f41a4",
+      "cpu": "Model name: Neoverse-N2",
+      "processorCount": 4,
+      "sourceBindingsSha256": "f6faa5ba5aa5bb665d711ceac96931f06930d64d2e686f0460648e8ecacc8659",
+      "harnessBindingsSha256": "b08096c8443709198ba8512ded51482073c8a404781d7c89b602391336275fed",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47518936412/artifacts/15933755680",
+      "kernelRelease": "7.0.0-1020-azure",
+      "medianPairedCpuMillisecondsDifference": {
+        "fixed/copy": -0.89775,
+        "copy/fixed": 0.89775,
+        "candidate/fixed": 51.71775,
+        "candidate/copy": 52.11425
+      },
+      "secondaryMedianPairedRatios": {
+        "validatedRatePerSecond": {
+          "fixed/copy": 1.00236043,
+          "copy/fixed": 0.99765035,
+          "candidate/fixed": 1.00059172,
+          "candidate/copy": 1.00166395
+        },
+        "completionP50Milliseconds": {
+          "fixed/copy": 0.99366175,
+          "copy/fixed": 1.0063853,
+          "candidate/fixed": 1.00093674,
+          "candidate/copy": 0.99810782
+        },
+        "readyMilliseconds": {
+          "fixed/copy": 1.03384221,
+          "copy/fixed": 0.96728221,
+          "candidate/fixed": 1.02249533,
+          "candidate/copy": 1.03821207
+        },
+        "sampledPeakWorkingSetBytes": {
+          "fixed/copy": 0.973299,
+          "copy/fixed": 1.02767503,
+          "candidate/fixed": 1.02688704,
+          "candidate/copy": 0.99788806
+        }
+      },
+      "secondaryThresholdMisses": []
+    },
+    {
+      "run": "47518936412",
+      "artifact": "15933605080",
+      "name": "stream-Arm64-slowPair-cpu-stream-comparison-2",
+      "digest": "sha256:726ca2bc5fa8b63f426de4d20c0ad36dc7e7099149ba501487e3923ff4c844c5",
+      "architecture": "Arm64",
+      "profile": "stream-comparison",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": "bd5ae502ac47358e69bb68513de308d18553b084",
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "candidate": "0.00495000",
+        "copy": "0.00495000",
+        "fixed": "0.00495000"
+      },
+      "summarySha256": "a2875bd7663946c9ec4ca2f7761bb6d32d013bd51b7ef3ed67b57e1654c3d932",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.0101865712780127",
+        "fixed/copy": "0.9899315384743368",
+        "candidate/fixed": "1.1494400811189083",
+        "candidate/copy": "1.1473701315126497"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": true,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "qualificationCheckout": "9f388a6d56dc6197f6ad56c1906728e5d18f41a4",
+      "cpu": "Model name: Neoverse-V3",
+      "processorCount": 4,
+      "sourceBindingsSha256": "f6faa5ba5aa5bb665d711ceac96931f06930d64d2e686f0460648e8ecacc8659",
+      "harnessBindingsSha256": "b08096c8443709198ba8512ded51482073c8a404781d7c89b602391336275fed",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47518936412/artifacts/15933605080",
+      "kernelRelease": "7.0.0-1020-azure",
+      "medianPairedCpuMillisecondsDifference": {
+        "fixed/copy": -3.33055,
+        "copy/fixed": 3.33055,
+        "candidate/fixed": 48.959,
+        "candidate/copy": 49.05275
+      },
+      "secondaryMedianPairedRatios": {
+        "validatedRatePerSecond": {
+          "fixed/copy": 1.00174743,
+          "copy/fixed": 0.99825603,
+          "candidate/fixed": 0.99974432,
+          "candidate/copy": 1.00163928
+        },
+        "completionP50Milliseconds": {
+          "fixed/copy": 0.99683602,
+          "copy/fixed": 1.00318669,
+          "candidate/fixed": 0.99776653,
+          "candidate/copy": 1.00133919
+        },
+        "readyMilliseconds": {
+          "fixed/copy": 0.99603063,
+          "copy/fixed": 1.00398521,
+          "candidate/fixed": 1.07400627,
+          "candidate/copy": 1.06969027
+        },
+        "sampledPeakWorkingSetBytes": {
+          "fixed/copy": 1.04549431,
+          "copy/fixed": 0.95648542,
+          "candidate/fixed": 1.02742269,
+          "candidate/copy": 1.0516553
+        }
+      },
+      "secondaryThresholdMisses": []
+    }
+  ],
+  "scope": "Native Linux two-client standard-slow in fresh processes, run 47518936412. Evaluate each architecture separately. A reproduced miss remains a miss.",
+  "replay": "Use scripts/qualification/replay_stream.py --index <this JSON> <original ZIP> from a byte-exact LF checkout of 9f388a6d56dc6197f6ad56c1906728e5d18f41a4. The tool checks the catalog digest. Recompute the extra paired differences and secondary ratios from summary.json after replay.",
+  "method": "Each ratio and difference is a separate median across six matched runs. Check both identical-copy directions per metric in the two control blocks and the two comparison blocks. Compare the candidate to each copy on each comparison host.",
+  "secondaryMetrics": "Rate is validated streams/s. Completion p50 and readiness are ms. Peak is sampled working set in bytes. Controls require both directions at most 1.05. Candidate rate must reach 0.95. Completion allows the larger of 5% or 2 ms. Readiness allows the larger of 10% or 50 ms. Peak allows 10%. Apply the allowances per pair before the median. First content and tails do not gate these results.",
+  "accounting": "Each arm validated 60 measured streams plus six warmups. The per-arm ledger debit includes warmups. Replay the original ZIP to verify settlement, the live known-spend drain and the published files."
+}

@@ -6,7 +6,68 @@ records qualification and a rehearsed rollback procedure. It does not authorize
 production promotion. Native AOT retains its separate capability matrix and
 [canary procedure](native-aot-canary.md).
 
-## Candidate and evidence boundaries
+## Qualifying an EF Core 11 build
+
+Start with the [per-target decision and image receipts](../../evidence/dotnet11-qualification/managed-release.md).
+The [database compatibility review](dotnet11-database-compatibility.md) covers
+PostgreSQL 16 and 17. [ADR 0010](../decisions/0010-gateway-pricing-ownership.md)
+retains caller-owned pricing graphs. The historical comparisons below used EF
+Core 10 and remain useful for reproducing earlier findings.
+
+1. Record the full candidate SHA. Dispatch CI with `qualify_managed=true` and
+   verify the checkout SHA on both native Ubuntu 24.04 runners. Keep the normal
+   CI and Native AOT checks. The [packaged rehearsal](../../scripts/ci/managed-qualification/README.md)
+   tests each runner's scanned images on both PostgreSQL majors and archives
+   the fallback images. Its fallback pairs the corrected .NET 10 APIs with the
+   same patched WebAdmin. Preserve the exact frontend digest in both sets.
+2. Follow the [standard streaming procedure](dotnet11-streaming-qualification.md).
+   Check the [current stream controls](../../evidence/dotnet11-qualification/dotnet11-projection-streaming.md)
+   and the [current workload results](../../evidence/dotnet11-qualification/dotnet11-billing-trial.md)
+   alongside the [previous assessment](../../evidence/dotnet11-qualification/managed-release-e430f455b.md).
+   Evaluate each revision
+   separately. Keep the original failures, warmups, raw samples, invalid
+   allocation counters and unresolved accounting evidence.
+3. Apply the [agreed limits](https://github.com/nickna/Conduit/issues/1766#issuecomment-7433863929)
+   independently on x64 and ARM64. Relative to the corrected .NET 10 baseline,
+   require at least 95% throughput, at most 105% CPU and allocated bytes per
+   validated request, and at most 110% sampled peak memory. For completion
+   p50, p95 and p99 allow the larger of 5% or 2 ms above baseline. For readiness
+   allow the larger of 10% or 50 ms. Report first content separately. Require
+   adequate samples and valid controls before interpreting a difference.
+   A failed control leaves the comparison undecided. A repeatable miss needs a
+   fix and retest or a named, explicit exception for that workload and target.
+4. Record the decision for each target. Keep staging and production observations
+   separate from lab results. Recheck material changes and bind the real release
+   to the exact protected master revision and registry digests. Copy approved
+   archives, hashes and policy receipts to durable storage before CI artifacts expire.
+
+## Staging checks for the managed candidate
+
+Use the [target decisions and measured ranges](../../evidence/dotnet11-qualification/managed-release.md#decision-by-target)
+with the [full workload results](../../evidence/dotnet11-qualification/dotnet11-billing-trial.md).
+Record a row for each deployed architecture, CPU model, request shape and
+measurement window. Include control and candidate digests, service quotas,
+request count, concurrency, provider pacing, network conditions, warmups,
+the two control directions, candidate comparisons, applicable limit and outcome.
+
+1. Test fresh replicas and sustained load separately. Include Responses JSON,
+   streaming tools, short and long streams, constrained readers and the site's
+   actual chat, audio and pricing mix. Repeat the [two-client slow case](../../evidence/dotnet11-qualification/slow-pair.md)
+   on fresh processes and after mixed traffic. Keep both separate from the
+   eight-client and large transfer tests. Measure readiness and headroom at the
+   expected peak load. Report first content separately from completion. Treat
+   p95 below 100 and p99 below 1,000 measured requests per run as diagnostic.
+2. Apply the original limits outside any explicitly accepted workload and
+   metric. Use the exact paired medians in the evidence for a scoped exception.
+   Do not transfer an exception to another architecture or a different workload.
+   Repeat inconclusive comparisons with adequate controls before promotion.
+3. Verify browser sign-in with the actual identity provider and check both
+   Admin reads, preflight, expiry and replay rejection. Investigate any failed
+   page load. Check queue drains, known charges and carried holds independently.
+   Record the staging outcome and owner decision before switching production
+   traffic. Follow the [stop and rollback rules](#when-to-stop-or-roll-back).
+
+## Historical candidate and evidence boundaries
 
 [PR #1771](https://github.com/nickna/Conduit/pull/1771) merged as
 `66c5c3dad682d40d13ed7391b327ea2397553d58`. Its reviewed head was
@@ -155,13 +216,11 @@ This specific workstation-GC scope is separate from the invalid Server GC
 allocation baseline and does not qualify historical observations without GC
 metadata.
 
-The [phase-4 investigation](https://github.com/nickna/Conduit/issues/1768#issuecomment-6903032657)
-will isolate reconstruction, fixed-byte serialization, generation and Redis
-adapter costs, then measure the actual Gateway lookup mix before an immutable
-pricing-read-model pilot. No cache optimization has been implemented here.
-The collector's 10,000-chunk snapshot pattern still allocates approximately
-1.19 GB per stream in its synchronous thread-local scope; its bounded-work
-replacement remains [phase 3](https://github.com/nickna/Conduit/issues/1767).
+The [phase-4 decision](../decisions/0010-gateway-pricing-ownership.md) separates
+reconstruction from serialization, generation checks and Redis costs. The old
+collector's 10,000-chunk snapshot pattern allocated approximately 1.19 GB per
+stream in its synchronous thread-local scope. [Phase 3](https://github.com/nickna/Conduit/issues/1767)
+replaced the enhanced-chat collector. Standard streaming needs its own measurements.
 No result in this section grants performance acceptance.
 
 A [second independent native cohort](../../evidence/dotnet11-qualification/dotnet11-phase2-native-cache-repeat.json)
@@ -329,15 +388,20 @@ That request has a retained settled tombstone for a bounded estimate of
 `0.00134750`; it is not one of the 55 unresolved holds. The audit does not claim a
 unique per-request SQL join or independently replay the tokenizer.
 
-Working phase-0 budgets remain diagnostic proposals: throughput at least 95% of
-baseline; full-response p50/p95/p99 at most `max(1.05 × baseline, baseline + 2 ms)`;
-CPU/allocation +5%; sampled memory +10%; readiness at most
-`max(1.10 × baseline, baseline + 50 ms)`. Minimum tail sample sizes and paired
-repetitions are enforced by the analyzer. Every breach needs diagnosis or a
-documented accepted tradeoff before rollout. Collection success explicitly writes
+The phase-0 budgets were proposals when the historical comparisons ran.
+The owner subsequently adopted the [limits above](#qualifying-an-ef-core-11-build)
+for both native targets. Minimum tail sample sizes and paired repetitions
+still apply. Every breach needs diagnosis or a documented accepted tradeoff
+before rollout. Collection success explicitly writes
 `performanceAcceptanceGranted: false`.
 
 ### Allocation gate: open
+
+This heading describes the historical data. For new builds, see the
+[calibrated method](../../scripts/qualification/Allocation/README.md),
+[Gateway results](../../evidence/dotnet11-qualification/dotnet11-streaming-results.md)
+and [Admin results](../../evidence/dotnet11-qualification/dotnet11-runtime-matrix.md).
+Those comparisons apply only to their workloads and instrumented windows.
 
 The complete smoke exposed four decreasing .NET 10 process allocation counters
 under default adaptive Server GC, approximately −546 to −584 MB. The
@@ -381,13 +445,12 @@ and image checks do not require a new local ARM64 machine.
 
 ## Managed rollout and rollback procedure
 
-This procedure combines the isolated three-image swap rehearsal with separately
-tested SQL/RDB restore and live known-spend drain controls. The 62-check browser
-rehearsal alone does not prove every queue-drain or backup/restore step under
-arbitrary traffic. Adapt the procedure to actual deployment identities only after
-the outstanding gates and separate rollout authorization.
+Use the [candidate and fallback receipts](../../evidence/dotnet11-qualification/managed-release.md)
+together with the separately tested SQL/RDB restore and live spend drain controls.
+The packaged rehearsal covers isolated workloads. Verify backup recovery and
+draining with the actual deployment inventory before a separately authorized swap.
 
-1. Retain a coherent immutable .NET 10 three-image rollback set, archive hashes,
+1. Retain a coherent immutable rollback set for all three services, archive hashes,
    OCI manifests/configs, source identities and successful policy receipts. Keep
    its runtime images available throughout the rollback window. Do not select a
    mutable tag. Reconstructed local baseline images do not identify the currently
@@ -415,7 +478,7 @@ the outstanding gates and separate rollout authorization.
    migrations/readiness, authentication/authorization, protected provider and
    ephemeral credentials, BFF one-use/replay behavior, cache invalidation/restart,
    durable message delivery, streaming wire contracts and exact financial results.
-7. If a gate fails, restore the retained coherent .NET 10 set and repeat the same
+7. If a gate fails, restore the retained and tested fallback set and repeat the same
    readiness, state, wire and financial checks. Preserve schema, queue payloads,
    idempotency keys and unresolved holds. Do not reprice or fabricate missing
    usage while swapping runtimes.
@@ -423,6 +486,20 @@ the outstanding gates and separate rollout authorization.
    production promotion uses the existing exact-master release workflow and
    records its own observation interval, actual traffic, deployment digests,
    rollback trigger and outcome.
+
+## When to stop or roll back
+
+Stop admission on lost or duplicated charges, changed hold evidence, wrong
+prices, stale authorization, failed credential decryption, message loss,
+unexpected migration changes or broken streaming. Preserve the affected IDs,
+ledger, queue and key material before recovery. Investigate unexpected worker
+exits even if readiness recovers. Correlate the host exception and shutdown
+logs with supervisor exit status, restart count and Prometheus
+`process_start_time_seconds`. The deliberate test failure is never an allowed
+production crash. Stop further rollout on unstable controls or insufficient
+evidence. Roll back on a verified limit breach, repeated restart, loss of
+readiness or any unresolved correctness failure. If shared state is unsafe,
+keep traffic stopped while reconciling it. An image swap cannot undo a debit.
 
 ## Release gates
 

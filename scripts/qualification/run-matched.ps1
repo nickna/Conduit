@@ -102,6 +102,11 @@ foreach($cohort in $cohorts){
 try{
  for($run=1;$run -le $configuration.runs;$run++){
   $order=if($run%2 -eq 1){@($cohorts)}else{@($cohorts[($cohorts.Count-1)..0])}
+  if($configuration.profile -in 'paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool' -and $cohorts.Count -eq 3){
+   # Each arm occupies each slot twice. Every pair goes first three times.
+   $slots=@(@(0,1,2),@(2,1,0),@(1,2,0),@(0,2,1),@(2,0,1),@(1,0,2))
+   $order=$cohorts[$slots[$run-1]]
+  }
   foreach($cohort in $order){
    # Cohort prefixes identify artifacts/control windows only. User/provider
    # payloads use the shared logical ID defined below.
@@ -144,12 +149,20 @@ try{
      $tcpSampler=Start-Owned "$id-tcp" '/bin/sh' @('-c',$sampleScript,'pressure-tcp',$tcpStop,$ssExecutable)
     }
     Save-Metrics "$out/$id-before.prometheus"
+    if($configuration.metric -eq 'threads'){
+     & python "$PSScriptRoot/thread_cpu.py" $hostOwned.Process.Id "$out/$id-threads-before.json"
+     if($LASTEXITCODE){throw 'Failed to capture initial thread CPU'}
+    }
     [void](Read-Json "http://127.0.0.1:18084/begin?id=$id" "$out/$id-server-begin.json" $true)
     $client=Start-Owned $id $configuration.clientDotnet @($configuration.workload,'--run',"$out/$id.configuration.json");$clientFailure=$null
     try{Finish-Owned $client 600}catch{$clientFailure=$_}finally{
      try{[void](Read-Json "http://127.0.0.1:18084/end?id=$id" "$out/$id-server-end.json" $true)}finally{
       if($tcpSampler){[IO.File]::WriteAllText($tcpStop,'stop');Finish-Owned $tcpSampler 10}
      }
+    }
+    if($configuration.metric -eq 'threads'){
+     & python "$PSScriptRoot/thread_cpu.py" $hostOwned.Process.Id "$out/$id-threads-after.json"
+     if($LASTEXITCODE){throw 'Failed to capture final thread CPU'}
     }
     $report=Get-Content -Raw "$out/$id.stdout.log"|ConvertFrom-Json
     $known=$false;$diagnosticDeadline=$false

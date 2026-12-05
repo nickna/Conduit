@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "profile": "paced48",
+  "cases": [{
+    "id": "standard-paced-1000",
+    "endpoint": "standard-sse",
+    "requests": 48,
+    "warmupRequests": 32,
+    "concurrency": 4,
+    "chunks": 1000,
+    "chunkCharacters": 32,
+    "gapMilliseconds": 2,
+    "timeoutSeconds": 120,
+    "maxResponseBytes": 33554432
+  }]
+}

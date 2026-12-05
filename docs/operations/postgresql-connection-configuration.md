@@ -1,5 +1,11 @@
 # PostgreSQL connection configuration
 
+The managed .NET 11 release targets PostgreSQL **16 and 17**. See the
+[database compatibility report](dotnet11-database-compatibility.md) for tested
+patches, migration and retry checks, and deployment limits. Remove `Multiplexing`
+and `Write Coalescing Buffer Threshold Bytes` from existing connection strings
+before upgrading. Npgsql 11 rejects both options even when multiplexing was disabled.
+
 Admin, Gateway, the release migrator, EF design-time tooling, and standalone
 persistence/native probes use `PostgresConnectionStringParser` for `DATABASE_URL`.
 The parser depends only on Npgsql and the base class library; standalone probes

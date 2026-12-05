@@ -1,0 +1,175 @@
+// Compiled only in the disposable Core copy. Never install this instrumented Gateway.
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Core.Services;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.DependencyInjection;
+using ZiggyCreatures.Caching.Fusion.Internals.Distributed;
+
+namespace ConduitLLM.Core.Caching;
+
+public static class PricingProbe
+{
+    private static readonly AsyncLocal<Sample?> Current = new();
+    private static readonly ConcurrentQueue<Sample> Samples = new();
+    private static readonly Process Host = Process.GetCurrentProcess();
+    private static byte[]? envelope;
+    private static string? payloadKey;
+    private static volatile bool recording;
+
+    internal sealed class Sample
+    {
+        internal readonly long Start = Stopwatch.GetTimestamp();
+        internal long Generation, Database, Adapter, Decode, Lookup, Copy, Bytes;
+        internal string? LastReadKey;
+        internal bool Local, Loaded;
+        internal int Associations;
+        internal string Source => Local ? "local" : Loaded ? "loader" : Decode > 0 ? "redis" : "joined";
+    }
+
+    internal static Sample Begin() => Current.Value = new();
+    internal static long Since(long start) => Stopwatch.GetTimestamp() - start;
+
+    internal static async Task<byte[]?> ReadAsync(string key, Task<byte[]?> read, long start)
+    {
+        var bytes = await read.ConfigureAwait(false);
+        if (Current.Value is { } sample)
+        {
+            sample.Adapter += Since(start);
+            sample.LastReadKey = key;
+        }
+        return bytes;
+    }
+
+    internal static T? Decode<T>(byte[] data, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> metadata)
+    {
+        if (Current.Value is not { } sample || typeof(T) != typeof(FusionCacheDistributedEntry<CostLookupResult>))
+            return JsonSerializer.Deserialize(data, metadata);
+        var start = Stopwatch.GetTimestamp();
+        var result = JsonSerializer.Deserialize(data, metadata);
+        sample.Decode += Since(start);
+        envelope = data;
+        payloadKey = sample.LastReadKey;
+        return result;
+    }
+
+    internal static void Finish(Sample sample, bool local, bool loaded, CostCacheSnapshot? snapshot)
+    {
+        sample.Lookup = Since(sample.Start);
+        sample.Local = local;
+        sample.Loaded = loaded;
+        sample.Associations = snapshot?.Associations.Count ?? -1;
+        if (recording) Samples.Enqueue(sample);
+        Current.Value = null;
+    }
+
+    private record struct Totals(long Time, long Cpu, long Bytes)
+    {
+        public static Totals Now() => new(Stopwatch.GetTimestamp(), Host.TotalProcessorTime.Ticks, GC.GetTotalAllocatedBytes(true));
+        public object Per(int count)
+        {
+            var end = Now();
+            return new { count, wallUs = Us(end.Time - Time) / count, cpuUs = (end.Cpu - Cpu) / (10d * count), bytes = (end.Bytes - Bytes) / (double)count };
+        }
+    }
+
+    private static double Us(long ticks) => ticks * 1e6 / Stopwatch.Frequency;
+    private static object Groups() => Samples.GroupBy(s => (s.Source, s.Associations)).Select(g => new
+    {
+        source = g.Key.Source, associations = g.Key.Associations, count = g.Count(),
+        lookupUs = Us(g.Sum(s => s.Lookup)), generationUs = Us(g.Sum(s => s.Generation)),
+        loaderUs = Us(g.Sum(s => s.Database)), redisReadUs = Us(g.Sum(s => s.Adapter)), decodeUs = Us(g.Sum(s => s.Decode)),
+        copyUs = Us(g.Sum(s => s.Copy)), copyBytes = g.Sum(s => s.Bytes)
+    }).ToArray();
+
+    // A second, sequential experiment isolates process CPU and allocation. Never
+    // subtract process counters across concurrent awaits or add nested stages.
+    private static async Task<object> Batch(int count, Func<ValueTask> action, bool track = false)
+    {
+        for (int i = 0; i < Math.Min(1000, count / 5); i++) await action();
+        Samples.Clear();
+        recording = track;
+        var start = Totals.Now();
+        for (int i = 0; i < count; i++) await action();
+        var per = start.Per(count);
+        recording = false;
+        if (track && Samples.Count != count) throw new InvalidOperationException("Incomplete replay");
+        return new { per, groups = Groups() };
+    }
+
+    private static async Task<object> Replay(IServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var cost = (FusionModelCostService)scope.ServiceProvider.GetRequiredService<IModelCostService>();
+        var generation = services.GetRequiredService<ApplicationCacheGeneration>();
+        var model = await cost.ProbeLoader.GetCostByIdAsync(-9005) ?? throw new InvalidOperationException("Missing fixture");
+        var snapshot = CostCacheSnapshot.From(model);
+        var serializer = new ApplicationCacheSerializer();
+        async ValueTask Lookup() => GC.KeepAlive(await cost.GetCostByIdAsync(-9005) ?? throw new InvalidOperationException());
+        var warm = await Batch(50000, Lookup, true);
+        // Only this private replay scope bypasses L1. The HTTP windows are already closed.
+        cost.ProbeSkipLocal();
+        var redis = await Batch(1500, Lookup, true);
+        var data = envelope ?? throw new InvalidOperationException("No distributed pricing payload");
+        var payload = serializer.Deserialize<FusionCacheDistributedEntry<CostLookupResult>>(data)!;
+        var adapter = services.GetRequiredKeyedService<IDistributedCache>(ApplicationCacheOptions.ServiceKey);
+        var key = payloadKey ?? throw new InvalidOperationException("Missing adapter read");
+        if (!(await adapter.GetAsync(key))!.SequenceEqual(data)) throw new InvalidOperationException("Payload changed");
+        return new
+        {
+            associations = snapshot.Associations.Count, envelopeBytes = data.Length,
+            warm, redis,
+            adapter = await Batch(1500, async () => GC.KeepAlive(await adapter.GetAsync(key) ?? throw new InvalidOperationException())),
+            copy = await Batch(500000, () => { GC.KeepAlive(snapshot.ToDomain()); return default; }),
+            snapshot = await Batch(200000, () => { GC.KeepAlive(CostCacheSnapshot.From(model)); return default; }),
+            encode = await Batch(25000, () => { GC.KeepAlive(serializer.Serialize(payload)); return default; }),
+            decode = await Batch(25000, () => { GC.KeepAlive(serializer.Deserialize<FusionCacheDistributedEntry<CostLookupResult>>(data)); return default; }),
+            generation = await Batch(50000, async () => GC.KeepAlive(await generation.GetAsync(ApplicationCacheDomain.Costs))),
+            loader = await Batch(500, async () => GC.KeepAlive(await cost.ProbeLoader.GetCostByIdAsync(-9005)))
+        };
+    }
+
+    // A private file mailbox avoids adding any network control endpoints.
+    public static async Task WatchAsync(IServiceProvider services, Action stop)
+    {
+        var dir = Environment.GetEnvironmentVariable("PRICING_PROBE_DIRECTORY")!;
+        var input = Path.Combine(dir, "command");
+        var output = Path.Combine(dir, "reply");
+        Totals start = default;
+        while (true)
+        {
+            if (!File.Exists(input)) { await Task.Delay(20); continue; }
+            string command = File.ReadAllText(input);
+            File.Delete(input);
+            object result;
+            try
+            {
+                switch (command)
+                {
+                    case "begin":
+                        Samples.Clear();
+                        recording = true;
+                        start = Totals.Now();
+                        result = new { startedUtc = DateTime.UtcNow, runtime = Environment.Version.ToString(), os = RuntimeInformation.OSDescription,
+                            arch = RuntimeInformation.ProcessArchitecture.ToString(), processors = Environment.ProcessorCount, serverGC = GCSettings.IsServerGC };
+                        break;
+                    case "end":
+                        recording = false;
+                        Host.Refresh();
+                        result = new { totals = start.Per(1), endWorkingSetBytes = Host.WorkingSet64, groups = Groups() };
+                        break;
+                    case "replay": result = await Replay(services); break;
+                    case "stop": stop(); return;
+                    default: throw new InvalidOperationException(command);
+                }
+            }
+            catch (Exception e) { result = new { error = e.ToString() }; }
+            File.WriteAllText(output + ".tmp", JsonSerializer.Serialize(result, new JsonSerializerOptions { TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver() }));
+            File.Move(output + ".tmp", output);
+        }
+    }
+}
