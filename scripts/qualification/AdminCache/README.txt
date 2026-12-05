@@ -60,12 +60,14 @@ Reader mutation/ownership re-reads are outside timed intervals but included in
 whole-microprocess diagnostics. Each writer and reader has6600totalcachecalls.
 Synthetic populated factories are not PostgreSQL I/O or application capacity.
 
-Collector: actual production StreamingMetricsCollector at10/100/1000/10000chunks,
-one warmup+3measured streams for each of2modes. Each invocation contains32streams
-(24measured+8warm) and88880recorded chunks. The control omits per-chunk snapshots;
-it is mechanistic evidence, not deployed optimization. This collector owns a
-timestamp List and has no queue/drain API. Existing Wolverine recovery proofs
-remain separate from these measurements.
+Both frozen loops exercise each revision's StreamingMetricsCollector at 10, 100,
+1,000 and 10,000 chunks. Each invocation records 88,880 chunks over 24 measured
+streams and eight warmups. One loop takes a snapshot before every chunk. The
+control takes only the final snapshot. The embedded descriptions of timestamp
+lists and per-chunk endpoint snapshots apply to the original implementation.
+After #1788 the collector keeps bounded timing state and the endpoint checks a
+first-token flag between periodic snapshots. Use the Gateway measurements for
+endpoint cost. Neither loop exercises delivery, queues or Wolverine recovery.
 
 Whole-microprocess CPU/GC/WS/alloc counters include startup, fixture construction,
 warmups, validation, ownership rereads, report construction, disposal and observer.

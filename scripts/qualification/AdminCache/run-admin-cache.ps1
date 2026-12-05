@@ -157,7 +157,7 @@ try{
    if(!$raw.Succeeded -or $raw.ProcessId -ne $processId -or $sidecar.processId -ne $processId -or $raw.Rows.Count -ne 8 -or @($raw.Rows|Where-Object{$_.Samples.Count -ne 3}).Count){throw 'Collector inventory failed'}
    if($raw.Architecture -cne $configuration.architecture -or $raw.Framework -cne ".NET $($cohort.expectedRuntime)"){throw 'Collector runtime/architecture failed'}
    $rows.Add([ordered]@{kind='collector';cohort=$cohort.id;run=$run;sourceSha=$cohort.sourceSha;report="$name.report.json";process="$name.process.json";
-    measuredStreams=24;warmupStreams=8;allStreams=32;allContentChunks=88880;queueOrDrain='None: actual StreamingMetricsCollector retains a List of timestamps; validated recordedchunks/finalmetrics, not message-delivery capacity.'})
+    measuredStreams=24;warmupStreams=8;allStreams=32;allContentChunks=88880;queueOrDrain='The collector has no queue or drain API. These loops validate recorded chunks and final metrics.'})
    $rows.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/manifest.json" -Encoding utf8NoBOM
    Write-Output "PASS admin/cache/collector cohort=$($cohort.id) run=$run"
   }

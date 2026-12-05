@@ -34,13 +34,28 @@ architecture, apply [#1783](https://github.com/nickna/Conduit/issues/1783) indep
 | --- | --- | --- | --- |
 | Paced | 1,000 chunks of 32 characters, requested 2 ms gap | 8 warmups, 12 measured, concurrency 4 | Concurrent stream with provider delay |
 | Burst | 10,000 chunks of 32 characters, no delay | 8 warmups, 16 measured, concurrency 4 | Stress the path implicated by the earlier long-stream CPU result |
+| Extended paced | Same pacing and payload shape as paced | 32 warmups, 48 measured, concurrency 4 | Reduce the influence of startup work on short CPU windows |
 
-Both use loopback HTTP and a deterministic synthetic provider. The burst repeats the original
+All use loopback HTTP and a deterministic synthetic provider. The burst repeats the original
 chunk count and payload size at higher concurrency. Neither models a specific production
 network, real token cadence or a saturated deployment. Report observed validated completions
 per second, median first content and completion, process CPU and sampled working set. With
-12 or 16 measured requests per process, p95 and p99 remain exploratory. Keep run-level
+at most 48 measured requests per process, p95 and p99 remain exploratory. Keep run-level
 quantiles and paired ratios separate across hosts.
+
+### Why the extended paced block is separate
+
+The [second ARM64 paced control](https://github.com/nickna/Conduit/actions/runs/47491434289/job/145584843816)
+failed with A/B 1.0630 and B/A 0.9408. The second process in five of six pairs consumed more
+CPU, despite balanced order. Throughput ranged from 1.79 to 1.87 streams/s. Three-second
+idle windows before warmup consumed 474–680 ms of CPU. Measured windows consumed roughly
+3 seconds of CPU each. Startup and background variation are plausible contributors. The
+idle measurements are outside the workload and cannot be subtracted from it.
+
+The follow-up `paced48` quadruples warmup and measured request counts. It preserves the
+original concurrency, provider pacing, default GC, six repetitions and 5% threshold.
+Run it with `-f target=Arm64` to limit the follow-up to that architecture. Apply both independent
+controls again. Keep the failed short block and all follow-up observations separate.
 
 ## Independent managed allocation measurement
 
