@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][ValidateSet('X64','Arm64')][string]$Architecture,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison','stream-sample')][string]$Profile='main',
-      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool','mixed','chat100','audio1','audio8','fast64')][string]$StreamCase='paced1000',
+      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool','mixed','chat100','audio1','audio1c4','audio8','fast64')][string]$StreamCase='paced1000',
       [ValidateSet('cpu','peak','rate','threads','allocation','precise')][string]$Metric='cpu',
       [ValidateRange(3,6)][int]$Runs=5,
       [switch]$Extended)
@@ -47,7 +47,7 @@ if($Profile -eq 'stream-sample'){
   ConvertTo-Json|Set-Content "$sampleOutput/scope.json"
 }
 $focusedPressure=$focused -and $StreamCase -in 'standard64','enhanced64','fast64'
-$originalCases=@{chat100='chat-json';audio1='audio-1MiB-c1';audio8='audio-8MiB-c4';fast64='pressure-standard-fast'}
+$originalCases=@{chat100='chat-json';audio1='audio-1MiB-c1';audio1c4='audio-1MiB-c4';audio8='audio-8MiB-c4';fast64='pressure-standard-fast'}
 $focusedCore=$focused -and $StreamCase -in 'resp','tool','mixed'
 $coreIds='chat-json','standard-short','enhanced-short','standard-tools','enhanced-tools','responses-json','responses-sse'
 if($Metric -ne 'cpu' -and !$focused){throw 'Additional diagnostics require a focused workload'}

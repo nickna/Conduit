@@ -19,6 +19,7 @@ PEAK_LIMIT = Decimal("1.10")
 ORIGINAL_CASES = {
     "chat100": ("phase0", "chat-json"),
     "audio1": ("phase0", "audio-1MiB-c1"),
+    "audio1c4": ("phase0", "audio-1MiB-c4"),
     "audio8": ("phase0", "audio-8MiB-c4"),
     "fast64": ("pressure64", "pressure-standard-fast"),
 }

@@ -7,7 +7,7 @@ $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath | ConvertFrom-Js
 . (Join-Path $PSScriptRoot 'diagnostic-policy.ps1')
 $diagnostic=$configuration.diagnostic -eq $true -and $configuration.profile -ceq 'pressure8'
 if($configuration.diagnostic -and !$diagnostic){throw 'Diagnostic exception is restricted to pressure8'}
-$focused=$configuration.profile -in 'paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool','mixed','chat100','audio1','audio8','fast64'
+$focused=$configuration.profile -in 'paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool','mixed','chat100','audio1','audio1c4','audio8','fast64'
 $validRuns=if($diagnostic){$configuration.runs -eq 1}
  elseif($configuration.profile -eq 'mixed'){$configuration.runs -in 6,12 -and $configuration.metric -eq 'rate'}
  elseif($focused){$configuration.runs -eq 6 -or ($configuration.runs -eq 18 -and $configuration.metric -in 'cpu','rate','peak')}
@@ -121,7 +121,7 @@ try{
    if($configuration.profile){$prefix="$($configuration.profile)-$prefix"}
    $profileName=if($configuration.profile){$configuration.profile}else{'phase0'}
    # Match the broad catalog's request markers while keeping artifact paths distinct.
-   if($profileName -in 'chat100','audio1','audio8'){$profileName='phase0'}
+   if($profileName -in 'chat100','audio1','audio1c4','audio8'){$profileName='phase0'}
    if($profileName -eq 'fast64'){$profileName='pressure64'}
    # Provider observation IDs are scoped to this fresh process. Logical payload
    # IDs match exactly across runtimes; artifact paths remain cohort-specific.

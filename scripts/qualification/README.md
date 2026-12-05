@@ -92,6 +92,7 @@ starts fresh for this case, so preceding traffic from the matrix is absent.
 | --- | --- | ---: | ---: | ---: |
 | `chat100` | `chat-json` | 100 | 20 | 4 |
 | `audio1` | `audio-1MiB-c1` | 20 | 2 | 1 |
+| `audio1c4` | `audio-1MiB-c4` | 20 | 2 | 4 |
 | `audio8` | `audio-8MiB-c4` | 10 | 1 | 4 |
 | `fast64` | `pressure-standard-fast` with the native 64 KiB receive buffer | 1 | 0 | 1 |
 

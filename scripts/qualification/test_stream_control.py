@@ -136,6 +136,7 @@ class StreamControls(unittest.TestCase):
         for profile, name, count, warm, debit in (
                 ("chat100", "chat-json", 100, 20, "0.162"),
                 ("audio1", "audio-1MiB-c1", 20, 2, "0.495"),
+                ("audio1c4", "audio-1MiB-c4", 20, 2, "0.495"),
                 ("audio8", "audio-8MiB-c4", 10, 1, "0.2475"),
                 ("fast64", "pressure-standard-fast", 1, 0, "0.00135")):
             filename = "pressure-native-catalog.json" if profile == "fast64" else "phase0-catalog.json"
@@ -153,6 +154,15 @@ class StreamControls(unittest.TestCase):
             self.assertEqual(checked_debit(receipt, "fixed", 18, [case]), debit)
             with self.assertRaises(EvidenceError):
                 checked_debit(dict(receipt, loggedCost="0", ledgerDebit="0"), "fixed", 18, [case])
+
+    def test_audio1c4_requires_four_clients_and_the_original_one_mib_upload(self):
+        cases = read(Path(__file__).with_name("phase0-catalog.json"))["cases"]
+        case = next(c for c in cases if c["id"] == "audio-1MiB-c4")
+        self.assertEqual((case["concurrency"], case["inputBytes"]), (4, 1048576))
+        for changed in (dict(case, concurrency=1), dict(case, inputBytes=8388608)):
+            catalog = dict(schemaVersion=1, profile="audio1c4", cases=[changed])
+            with self.assertRaises(EvidenceError):
+                checked_case(catalog, None, "audio1c4", "cpu")
 
     def test_short_repeated_windows_do_not_pool_tail_counts_or_require_first_content_quantiles(self):
         arms = {"fixed", "copy", "candidate"}
