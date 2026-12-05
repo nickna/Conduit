@@ -400,9 +400,9 @@ durability activity. These are single matched samples, not confidence intervals.
 Do not extrapolate their resource ratios or burst drain to fleet capacity.
 
 Full p50/p95/p99 and resource observations are retained in
-[baseline.json](webhook-validation/baseline.json),
-[current.json](webhook-validation/current.json), and
-[environment.json](webhook-validation/environment.json).
+[baseline.json](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/webhook-validation/baseline.json),
+[current.json](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/webhook-validation/current.json), and
+[environment.json](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/webhook-validation/environment.json).
 
 Hardware: Intel Core i7-14700T, 28 logical processors, Windows x64, .NET 10.0.401,
 Docker Desktop Linux. PostgreSQL 17 Alpine has a two-CPU/two-GiB container limit

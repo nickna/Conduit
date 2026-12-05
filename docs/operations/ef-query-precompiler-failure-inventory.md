@@ -93,7 +93,7 @@ The original diagnostic index SHA-256 is
 `9ed397d75d12340ebb79d45a12d1d3f4b084c3e0a14b23c9dd4a9cce6390c2ff`.
 It preserves diagnostic syntax/capture hashes, rendering counts, candidate
 locations, ambiguity, source hashes, and all five original command identities.
-The [public metadata index](ef-query-precompiler-failures.json) exposes all 334
+The [public metadata index](../../evidence/ef-precompilation/ef-query-precompiler-failures.json) exposes all 334
 signatures and their candidate source spans, references a 72-source hash table,
 and retains the five capture identities. It omits raw query bodies, exception
 messages/stacks, and private paths. Failure-message hashes preserve the signature
