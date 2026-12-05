@@ -25,6 +25,7 @@ public sealed class ResponseContractOperationTransformer : IOpenApiOperationTran
         {
             ["Analytics_ExportAnalytics"] = ["text/csv", "application/json"],
             ["BillingAudit_ExportAuditEvents"] = ["text/csv", "application/json"],
+            ["Batches_Download"] = ["application/octet-stream"],
             ["ModelCosts_ExportCsv"] = ["text/csv"],
             ["ModelCosts_ExportJson"] = ["application/json"]
         };

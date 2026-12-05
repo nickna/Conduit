@@ -1,7 +1,12 @@
+using System.Text.Json;
+
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Services;
 using ConduitLLM.Gateway.Options;
+using ConduitLLM.Gateway.Services.Batches;
+using ConduitLLM.Persistence;
 
 using Microsoft.Extensions.Options;
 
@@ -24,6 +29,58 @@ public interface IChatSpendEstimator
 
 public sealed class ChatSpendEstimator : IChatSpendEstimator
 {
+    /// <summary>
+    /// Admission and restart use the identical projected body and frozen policy. Reserve a
+    /// token per wire byte for text, including schemas, tool arguments and chat framing.
+    /// A remote image cannot be estimated from its URL, so it needs a known input ceiling.
+    /// Round each row upward to eight decimals before summing the job hold.
+    /// </summary>
+    internal static decimal EstimateBatchMaximum(BatchRewriteItem item, BatchPricingSnapshot prices)
+    {
+        var request = item.Request;
+        BatchInputException Unbounded() => new(item.LineNumber, "The batch cannot bound the cost of this request.");
+        if (item.WireBodyBytes <= 0 || item.MaximumOutputTokens <= 0 || request.N is <= 0 ||
+            request.ExtensionData is { Count: > 0 } || request.WebSearchOptions != null ||
+            request.Audio != null || request.Modalities?.Any(m => m != "text") == true ||
+            request.ServiceTier is not (null or "default") || request.Prediction != null ||
+            request.PromptCacheOptions != null || request.PromptCacheRetention != null ||
+            request.Reasoning?.MaxTokens != null)
+            throw Unbounded();
+
+        int input = Math.Min(item.WireBodyBytes, prices.MaximumInputTokens ?? int.MaxValue);
+        foreach (var message in request.Messages)
+        {
+            if (message.Images != null || message.Audio != null ||
+                message.ExtensionData?.Keys.Any(k => k is not ("function_call" or "refusal")) == true)
+                throw Unbounded();
+            if (message.Content is not JsonElement { ValueKind: JsonValueKind.Array } parts) continue;
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (part.TryGetProperty("prompt_cache_breakpoint", out _)) throw Unbounded();
+                switch (part.GetProperty("type").GetString())
+                {
+                    case "text": case "refusal": break;
+                    case "image_url": input = prices.MaximumInputTokens ?? throw Unbounded(); break;
+                    default: throw Unbounded();
+                }
+            }
+        }
+        try
+        {
+            // Cover providers that repeat the prompt for each choice. The projected output
+            // maximum already includes all choices and is the limit sent on the wire.
+            var amount = CostCalculationService.EstimateBatchChargeBound(prices,
+                checked(input * (request.N ?? 1)), item.MaximumOutputTokens);
+            var rounded = decimal.Round(amount, 8, MidpointRounding.ToPositiveInfinity);
+            if (rounded <= 0 || rounded > BatchAmountLimits.MaxItem) throw Unbounded();
+            return rounded;
+        }
+        catch (Exception ex) when (ex is OverflowException or InvalidDataException)
+        {
+            throw Unbounded();
+        }
+    }
+
     private readonly IModelProviderMappingService _mappingService;
     private readonly ITokenCounter _tokenCounter;
     private readonly ICostCalculationService _costCalculationService;

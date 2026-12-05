@@ -24,7 +24,7 @@ public sealed class BatchSpendProjectionReadTests
         var groups = new List<string>();
         state.Database.Setup(value => value.StringGetAsync(It.IsAny<RedisKey[]>(), It.IsAny<CommandFlags>()))
             .Callback<RedisKey[], CommandFlags>((keys, _) => groups.Add(keys[0].ToString()))
-            .ReturnsAsync(new RedisValue[] { "1", "0", "0", "0" });
+            .ReturnsAsync(new RedisValue[] { "1", "0", "0", "0", "0" });
 
         Assert.Equal(1m, await state.Batch.GetPendingSpendAsync(29));
         Assert.Equal(1m, await state.Batch.GetPendingSpendAsync(29));
@@ -96,7 +96,7 @@ public sealed class BatchSpendProjectionReadTests
     }
 
     [Fact]
-    public async Task SpendStages_MissingProjection_PreserveMissingOutcomesWithoutRedisAsync()
+    public async Task SpendStages_MissingProjection_PreserveMissingOutcomesWithoutRedisWritesAsync()
     {
         using var state = new State();
         state.Snapshots.Setup(value => value.GetSpendSnapshotAsync(29, It.IsAny<CancellationToken>()))
@@ -109,6 +109,7 @@ public sealed class BatchSpendProjectionReadTests
         await state.Batch.ReleaseSpendReservationAsync(29, "missing");
 
         state.Snapshots.Verify(value => value.GetSpendSnapshotAsync(29, It.IsAny<CancellationToken>()), Times.Exactly(4));
+        state.Database.Verify(value => value.StringGetAsync((RedisKey)"spend_balance_generation", It.IsAny<CommandFlags>()), Times.Once);
         state.Database.VerifyNoOtherCalls();
     }
 
@@ -122,7 +123,24 @@ public sealed class BatchSpendProjectionReadTests
         await Assert.ThrowsAsync<TimeoutException>(() => state.Batch.TryReserveSpendAsync(29, 1m, "unavailable"));
 
         state.Store.Verify(value => value.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        state.Database.Verify(value => value.StringGetAsync((RedisKey)"spend_balance_generation", It.IsAny<CommandFlags>()), Times.Once);
         state.Database.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task AdmissionRereadsBalanceWhenACommittedDebitRetiresItsHold()
+    {
+        using var state = new State();
+        state.Snapshots.SetupSequence(value => value.GetSpendSnapshotAsync(29, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new VirtualKeySpendSnapshot(7, 10m))
+            .ReturnsAsync(new VirtualKeySpendSnapshot(7, 1m));
+        state.Database.SetupSequence(value => value.ScriptEvaluateAsync(It.IsAny<string>(), It.IsAny<RedisKey[]>(),
+                It.IsAny<RedisValue[]>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync(RedisResult.Create((RedisValue)(-1)))
+            .ReturnsAsync(RedisResult.Create((RedisValue)0));
+
+        Assert.False(await state.Batch.TryReserveSpendAsync(29, 2m, "stale"));
+        state.Snapshots.Verify(value => value.GetSpendSnapshotAsync(29, It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     private sealed class State : IDisposable
@@ -134,6 +152,8 @@ public sealed class BatchSpendProjectionReadTests
 
         public State()
         {
+            Database.Setup(value => value.StringGetAsync((RedisKey)"spend_balance_generation", It.IsAny<CommandFlags>()))
+                .ReturnsAsync(RedisValue.Null);
             Snapshots = Store.As<IVirtualKeySpendSnapshotStore>();
             var redis = new Mock<IConnectionMultiplexer>();
             redis.Setup(value => value.GetDatabase(It.IsAny<int>(), It.IsAny<object>())).Returns(Database.Object);

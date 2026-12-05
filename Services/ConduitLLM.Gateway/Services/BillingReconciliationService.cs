@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Data;
 using System.Text.Json;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
@@ -131,10 +132,23 @@ public sealed class BillingReconciliationService : BackgroundService
         DateTime end,
         CancellationToken cancellationToken)
     {
-        var requestRows = await context.RequestLogs
+        // Partial results can be logged long before a batch is safe to debit.
+        // Exclude only linked, still-held rows. Orphaned logs, settled jobs and
+        // receipts committed before the final checkpoint must still reconcile.
+        var held = from owner in context.Set<BatchBillingOwner>()
+                   join job in context.BatchJobs on owner.JobId equals job.Id
+                   join item in context.BatchItems on job.Id equals item.JobId
+                   where job.Settlement != BatchSettlementState.Settled && item.RequestLogId != null &&
+                       !context.VirtualKeyGroupTransactions.Any(t =>
+                           t.IdempotencyKey == "batch-job:" + job.BillingRequestId &&
+                           t.VirtualKeyGroupId == job.VirtualKeyGroupId && t.TransactionType == TransactionType.Debit &&
+                           t.ReferenceType == ReferenceType.System && t.ReferenceId == job.BillingRequestId && !t.IsDeleted)
+                   select item.RequestLogId;
+        var requestQuery = context.RequestLogs
             .AsNoTracking()
             .Where(r => r.BilledAtUtc >= start && r.BilledAtUtc < end && r.Cost > 0)
-            .GroupBy(r => r.VirtualKey!.VirtualKeyGroupId)
+            .Where(r => r.BillingVirtualKeyGroupId == null || !held.Any(id => id == r.Id))
+            .GroupBy(r => r.BillingVirtualKeyGroupId ?? r.VirtualKey!.VirtualKeyGroupId)
             .Select(g => new RequestAggregate(
                 g.Key,
                 g.Sum(x => x.Cost),
@@ -146,17 +160,27 @@ public sealed class BillingReconciliationService : BackgroundService
                 g.Where(x => x.ProviderReportedCostUsd != null && x.ProviderCostMarkupMultiplier != null)
                     .Sum(x => x.Cost),
                 g.Count(x => x.BillingMethod == RequestBillingMethod.ProviderReportedCost &&
-                    (x.ProviderReportedCostUsd == null || x.ProviderCostMarkupMultiplier == null))))
-            .ToListAsync(cancellationToken);
+                    (x.ProviderReportedCostUsd == null || x.ProviderCostMarkupMultiplier == null))));
 
-        var ledgerRows = await context.VirtualKeyGroupTransactions
+        var ledgerQuery = context.VirtualKeyGroupTransactions
             .AsNoTracking()
             .Where(t => t.BillingWindowStartUtc >= start && t.BillingWindowStartUtc < end &&
                 t.TransactionType == TransactionType.Debit &&
                 (t.ReferenceType == ReferenceType.VirtualKey || t.ReferenceType == ReferenceType.System))
             .GroupBy(t => t.VirtualKeyGroupId)
-            .Select(g => new LedgerAggregate(g.Key, g.Sum(x => x.Amount), g.Count()))
-            .ToListAsync(cancellationToken);
+            .Select(g => new LedgerAggregate(g.Key, g.Sum(x => x.Amount), g.Count()));
+
+        // A debit can arrive between the reads. Use one consistent snapshot,
+        // then release it before writing audit events or publishing alerts.
+        var (requestRows, ledgerRows) = await context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            var isolation = context.Database.IsNpgsql() ? IsolationLevel.RepeatableRead : IsolationLevel.Serializable;
+            await using var snapshot = await context.Database.BeginTransactionAsync(isolation, cancellationToken);
+            var charges = await requestQuery.ToListAsync(cancellationToken);
+            var debits = await ledgerQuery.ToListAsync(cancellationToken);
+            await snapshot.CommitAsync(cancellationToken);
+            return (charges, debits);
+        });
 
         var requests = requestRows.ToDictionary(x => x.GroupId);
         var ledger = ledgerRows.ToDictionary(x => x.GroupId);

@@ -33,6 +33,37 @@ namespace ConduitLLM.Tests.Admin.Services;
 public sealed class AdminConditionalMutationTests
 {
     [Theory]
+    [InlineData("FK_BatchBillingOwners_Key", false)]
+    [InlineData("FK_RequestLogs_VirtualKeys_VirtualKeyId", false)]
+    [InlineData("FK_BatchBillingOwners_Group", true)]
+    [InlineData("FK_RequestLogs_BillingGroup", true)]
+    public async Task BillingRetentionReturnsConflictForRestrictedDeletes(string constraint, bool group)
+    {
+        var failure = new DbUpdateException("Delete failed", new Npgsql.PostgresException(
+            "Private database detail", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.ForeignKeyViolation,
+            constraintName: constraint));
+        var accessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        IResult result;
+        if (group)
+        {
+            var groups = new Mock<IVirtualKeyGroupRepository>();
+            groups.Setup(x => x.GetByIdAsync(1, default)).ReturnsAsync(new VirtualKeyGroup { Id = 1, GroupName = "group" });
+            groups.Setup(x => x.DeleteAsync(1, default)).ThrowsAsync(failure);
+            var endpoints = new VirtualKeyGroupsEndpoints(groups.Object, Mock.Of<IVirtualKeyRepository>(),
+                Mock.Of<IConfigurationDbContext>(), Mock.Of<IRefundService>(), accessor, NullLogger<VirtualKeyGroupsEndpoints>.Instance);
+            result = await endpoints.DeleteGroup(1);
+        }
+        else
+        {
+            var keys = new Mock<IAdminVirtualKeyService>();
+            keys.Setup(x => x.DeleteVirtualKeyAsync(1, default)).ThrowsAsync(failure);
+            var endpoints = new VirtualKeysEndpoints(keys.Object, accessor, NullLogger<VirtualKeysEndpoints>.Instance);
+            result = await endpoints.DeleteKey(1);
+        }
+        Assert.Equal(409, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+    }
+
+    [Theory]
     [InlineData("group-adjust", false)]
     [InlineData("group-adjust", true)]
     [InlineData("group-refund", false)]

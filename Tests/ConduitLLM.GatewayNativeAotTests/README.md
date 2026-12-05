@@ -4,6 +4,13 @@ This BCL-based probe and its HTTP provider are published with NativeAOT by the
 Linux gate. Production credential protection is prepared separately by the
 managed `ConduitLLM.SchemaStartupFixtures` utility.
 
+The two-Gateway run also uploads, downloads across replicas and deletes private
+batch input, checks anonymous denial and rejects admission on a synchronous-only
+mapping. Pre-create a private S3 bucket distinct from the media bucket and pass
+its name in `BatchFiles__BucketName` or `-BatchBucketName`. Run just this check
+with `--batch-files` against two seeded native Gateways using
+`CONDUIT_NATIVE_GATEWAY_URL` and `CONDUIT_NATIVE_GATEWAY_SECONDARY_URL`.
+
 `--responses-accounting` exercises `/v1/responses` through the published host and
 the real loopback provider HTTP transport. A fresh GUID-owned key/group keeps its
 three provider calls independent of the main parity accounting totals. Valid

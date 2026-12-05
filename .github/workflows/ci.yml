@@ -210,6 +210,22 @@ jobs:
           filter: Component=BillingPersistence
           minimum: '3'
 
+      - name: Verify batch recovery, ownership, accounting and operator actions
+        uses: ./.github/actions/run-tests
+        with:
+          project: Tests/ConduitLLM.IntegrationTests
+          suite: batch-recovery
+          no-build: 'true'
+          filter: FullyQualifiedName~BatchWorkerRecoveryTests|FullyQualifiedName~BatchBillingLifecycleTests|FullyQualifiedName~BatchRuntimePersistenceParityTests|FullyQualifiedName~AdminBatchReadTests|FullyQualifiedName~AdminBatchActionTests|FullyQualifiedName~BatchOperationsMetrics
+          minimum: '26'
+
+      - name: Evaluate the batch alerts on healthy, firing and stale telemetry
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 tools/batch/test-alerts.py | docker run --rm -i --network none --entrypoint /bin/promtool \
+            prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 test rules /dev/stdin
+
   billing-invariants:
     name: Billing invariants
     needs: [select]
@@ -265,6 +281,14 @@ jobs:
           suite: s3-storage
           filter: Component=S3Storage
           minimum: '3'
+
+      - name: Measure full-size batch file processing in a fresh process
+        uses: ./.github/actions/run-tests
+        with:
+          project: Tests/ConduitLLM.IntegrationTests
+          suite: batch-file-capacity
+          no-build: 'true'
+          filter: Component=BatchFileCapacity
 
   aot-analyzers:
     name: NativeAOT analyzer ratchet
@@ -471,7 +495,7 @@ jobs:
     needs: [select]
     if: ${{ needs.select.result == 'success' && fromJSON(needs.select.outputs.plan).jobs['contracts'] }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
@@ -518,12 +542,25 @@ jobs:
           configuration: Debug
           filter: Component=OpenAiSdkSmoke
 
+      - name: Exercise each batch adapter through the official SDK
+        uses: ./.github/actions/run-tests
+        with:
+          project: Tests/ConduitLLM.IntegrationTests
+          suite: batch-provider-sdk
+          configuration: Debug
+          no-build: 'true'
+          filter: Component=BatchProviderSdkSmoke
+          minimum: '3'
+
+      - name: Test the opt-in batch evidence runner offline
+        run: python -m unittest discover -s tools/batch -p 'test_*.py' -v
+
   webadmin:
     name: WebAdmin correctness and coverage
     needs: [select]
     if: ${{ needs.select.result == 'success' && fromJSON(needs.select.outputs.plan).jobs['webadmin'] }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -547,6 +584,12 @@ jobs:
           npm run test:coverage -- --runInBand --json --outputFile=coverage/test-results.json
           node ../scripts/ci/jest-evidence.mjs coverage/test-results.json
           python ../scripts/ci/coverage-ratchet.py jest coverage/coverage-final.json
+
+      - name: Verify batch operator access through the production WebAdmin server
+        working-directory: WebAdmin
+        run: |
+          npm run build
+          node scripts/smoke-batch-standalone.mjs
 
       - name: Enforce measured CSS budgets and unused-code cleanliness
         working-directory: .

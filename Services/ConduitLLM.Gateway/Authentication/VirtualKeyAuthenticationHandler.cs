@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Utilities;
+using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Metrics;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Security.Options;
@@ -39,6 +40,11 @@ namespace ConduitLLM.Gateway.Authentication
             ArgumentNullException.ThrowIfNull(securityOptions);
             _keyHeaders = securityOptions.Value.VirtualKey.KeyHeaders;
         }
+
+        protected override Task HandleChallengeAsync(AuthenticationProperties properties) =>
+            Context.GetEndpoint()?.Metadata.GetMetadata<OpenAIAuthenticationChallenge>() is not null
+                ? OpenAIAuthenticationChallenge.Unauthorized(Context).ExecuteAsync(Context)
+                : base.HandleChallengeAsync(properties);
 
         /// <summary>
         /// Handles the authentication for the request

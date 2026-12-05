@@ -25,6 +25,7 @@ public sealed class AdminApiDocumentTransformer : ApiDocumentTransformer
             ["FunctionCosts"] = "Pricing for configured function calls and their cache.",
             ["FunctionCredentials"] = "Credentials used by external function providers; returned API keys are masked.",
             ["BatchSpending"] = "Flush requests and status for batched spending updates.",
+            ["Batches"] = "Asynchronous batch history, settlement, cancellation and retained private files.",
             ["PromptCaching"] = "Prompt cache configuration, capabilities, and analytics.",
             ["ProviderSync"] = "Provider synchronization runs and review of detected configuration drift.",
             ["GlobalSettings"] = "Global setting definitions, values, and cache management.",

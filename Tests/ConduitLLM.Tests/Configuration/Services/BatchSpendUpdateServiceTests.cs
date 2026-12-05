@@ -491,13 +491,14 @@ namespace ConduitLLM.Tests.Configuration.Services
 
             _mockRedisDb.Setup(x => x.StringGetAsync(
                     It.Is<RedisKey[]>(keys =>
-                        keys.Length == 4 &&
+                        keys.Length == 5 &&
                         keys[0] == $"pending_spend:group:{groupId}" &&
                         keys[1] == $"pending_spend_units:group:{groupId}" &&
                         keys[2] == $"reserved_spend:group:{groupId}" &&
-                        keys[3] == $"pending_spend_window_total_units:group:{groupId}"),
+                        keys[3] == $"pending_spend_window_total_units:group:{groupId}" &&
+                        keys[4] == $"batch_job_reserved_units:group:{groupId}"),
                     It.IsAny<CommandFlags>()))
-                .ReturnsAsync(new RedisValue[] { "3.25", "125000000", "1.75", "0" });
+                .ReturnsAsync(new RedisValue[] { "3.25", "125000000", "1.75", "0", "0" });
 
             // Act
             var pendingSpend = await _service.GetPendingSpendAsync(virtualKeyId);

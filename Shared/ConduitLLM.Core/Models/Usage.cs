@@ -6,7 +6,7 @@ namespace ConduitLLM.Core.Models;
 /// <summary>
 /// Represents usage statistics for a chat completion request.
 /// </summary>
-public class Usage
+public class Usage : IJsonOnDeserialized
 {
     /// <summary>
     /// Copies usage for pricing without changing the provider's accounting evidence.
@@ -40,6 +40,8 @@ public class Usage
             VideoDurationSeconds = update.VideoDurationSeconds ?? VideoDurationSeconds,
             VideoResolution = update.VideoResolution ?? VideoResolution,
             IsBatch = update.IsBatch ?? IsBatch,
+            // Copy the selected snapshot's authorization after the setter runs. A wire flag alone grants no discount.
+            BatchDiscountEligible = update.IsBatch.HasValue ? update.BatchDiscountEligible : BatchDiscountEligible,
             ImageQuality = update.ImageQuality ?? ImageQuality,
             ImageResolution = update.ImageResolution ?? ImageResolution,
             CachedInputTokens = update.CachedInputTokens ?? CachedInputTokens,
@@ -126,7 +128,20 @@ public class Usage
     /// </remarks>
     [JsonPropertyName("is_batch")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? IsBatch { get; set; }
+    public bool? IsBatch
+    {
+        get;
+        set
+        {
+            field = value;
+            BatchDiscountEligible = value == true;
+        }
+    }
+
+    // Preserve the wire/reporting field without letting deserialized client or provider
+    // JSON authorize a discount. Trusted server code assigns IsBatch after selecting a route.
+    internal bool BatchDiscountEligible { get; set; }
+    void IJsonOnDeserialized.OnDeserialized() => BatchDiscountEligible = false;
 
     /// <summary>
     /// Quality tier for image generation (e.g., "standard", "hd").

@@ -43,11 +43,14 @@ public sealed class SchemaStartupDatabaseTests
             Assert.Equal(fixture.AppliedVersion, previousHistory[^1]);
             Assert.DoesNotContain(ConduitSchemaVersion.Current, previousHistory);
             // The fixture applies the immediately preceding migration's real DDL.
-            // Shadow-relationship upgrades have their own explicitly targeted tests;
-            // this release adds durable function claims to the already paired schema.
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "WebhookReplayAudits"));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "VirtualKeyGroupTransactions"));
-            Assert.False(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
+            Assert.True(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
+            foreach (var table in new[] { "BatchFiles", "BatchJobs", "BatchItems" })
+                Assert.True(await TableExistsAsync(fixture.ConnectionString, table));
+            Assert.True(await TableExistsAsync(fixture.ConnectionString, "BatchProviderThrottles"));
+            Assert.False(await TableExistsAsync(fixture.ConnectionString, "BatchBillingOwners"));
+            await SeedLegacyBatchAsync(fixture.ConnectionString);
             Environment.SetEnvironmentVariable(variables[0], fixture.ConnectionString);
             Environment.SetEnvironmentVariable(variables[1], "Wolverine");
             Environment.SetEnvironmentVariable(variables[2], "InMemory");
@@ -57,6 +60,29 @@ public sealed class SchemaStartupDatabaseTests
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "WebhookReplayAudits"));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "VirtualKeyGroupTransactions"));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
+            foreach (var table in new[] { "BatchFiles", "BatchJobs", "BatchItems" })
+                Assert.True(await TableExistsAsync(fixture.ConnectionString, table));
+            Assert.True(await TableExistsAsync(fixture.ConnectionString, "BatchProviderThrottles"));
+            Assert.True(await TableExistsAsync(fixture.ConnectionString, "BatchBillingOwners"));
+            await using (var preserved = dataSource.CreateCommand("""
+                SELECT count(*) FROM "BatchJobs" WHERE "Id" = 'legacy' AND "ProviderJobId" = 'remote'
+                    AND "State" = 8 AND "NextActionAt" IS NULL
+                    AND "AccountFingerprint" IS NULL AND "MaximumOutputTokens" IS NULL AND "DefaultOutputTokens" IS NULL
+                    AND "IdempotencyKeyHash" IS NULL AND "PayloadHash" IS NULL
+                    AND "MetadataJson" IS NULL AND "ProgressJson" IS NULL
+                """))
+                Assert.Equal(1L, await preserved.ExecuteScalarAsync());
+            await using (var owners = dataSource.CreateCommand("""
+                SELECT "JobId", "VirtualKeyId", "VirtualKeyGroupId" FROM "BatchBillingOwners"
+                """))
+            await using (var reader = await owners.ExecuteReaderAsync())
+            {
+                Assert.True(await reader.ReadAsync());
+                Assert.Equal("moved", reader.GetString(0));
+                Assert.Equal(70002, reader.GetInt32(1));
+                Assert.Equal(70003, reader.GetInt32(2));
+                Assert.False(await reader.ReadAsync());
+            }
             var upgradedHistory = await ReadAppliedMigrationsAsync(fixture.ConnectionString);
             Assert.Equal(previousHistory.Append(ConduitSchemaVersion.Current), upgradedHistory);
             Assert.Equal(0, await MigrationRunner.RunAsync());
@@ -113,6 +139,31 @@ public sealed class SchemaStartupDatabaseTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await SchemaStartupDatabase.DropAsync(management, name, deadline.Token);
+    }
+
+    private static async Task SeedLegacyBatchAsync(string connectionString)
+    {
+        // One historical owner is absent, and the other key has changed groups.
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var seed = new NpgsqlCommand("""
+            INSERT INTO "BatchFiles" ("Id", "VirtualKeyId", "Purpose", "ObjectKey", "FileName", "SizeBytes", "CreatedAt", "ExpiresAt")
+            VALUES ('input', 70001, 0, 'private/input', 'input.jsonl', 1, now(), now() + interval '1 day'),
+                   ('moved-input', 70002, 0, 'private/moved', 'moved.jsonl', 1, now(), now() + interval '1 day');
+            INSERT INTO "VirtualKeyGroups" ("Id", "GroupName", "Balance", "LifetimeCreditsAdded", "LifetimeSpent", "CreatedAt", "UpdatedAt")
+            VALUES (70003, 'original', 0, 0, 0, now(), now()), (70004, 'current', 0, 0, 0, now(), now());
+            INSERT INTO "VirtualKeys" ("Id", "KeyName", "KeyHash", "VirtualKeyGroupId", "IsEnabled", "CreatedAt", "UpdatedAt")
+            VALUES (70002, 'moved', 'moved-hash', 70004, true, now(), now());
+            INSERT INTO "BatchJobs" ("Id", "VirtualKeyId", "VirtualKeyGroupId", "InputFileId", "ModelAlias",
+                "MappingId", "ProviderId", "ProviderType", "ProviderAccountGroup", "ProviderKeyCredentialId",
+                "ProviderModel", "Endpoint", "CompletionWindow", "PricingJson", "BillingRequestId", "ProviderJobId",
+                "State", "Settlement", "ReservedAmount", "TotalCount", "CompletedCount", "FailedCount", "CreatedAt", "UpdatedAt")
+            VALUES ('legacy', 70001, 70003, 'input', 'alias', 1, 1, 1, 0, 1, 'model', '/v1/chat/completions',
+                '24h', '{}', 'bill-legacy', 'remote', 2, 1, 1, 1, 0, 0, now(), now()),
+                ('moved', 70002, 70003, 'moved-input', 'alias', 1, 1, 1, 0, 1, 'model', '/v1/chat/completions',
+                '24h', '{}', 'bill-moved', 'remote-moved', 2, 1, 1, 1, 0, 0, now(), now());
+            """, connection);
+        await seed.ExecuteNonQueryAsync();
     }
 
     private static async Task<bool> DatabaseExistsAsync(string management, string name)

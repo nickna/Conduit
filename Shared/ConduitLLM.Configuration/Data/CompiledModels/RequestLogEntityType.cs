@@ -34,10 +34,10 @@ public partial class RequestLogEntityType
             "ConduitLLM.Configuration.Entities.RequestLog",
             typeof(RequestLog),
             baseEntityType,
-            propertyCount: 30,
+            propertyCount: 31,
             navigationCount: 1,
-            foreignKeyCount: 1,
-            unnamedIndexCount: 3,
+            foreignKeyCount: 2,
+            unnamedIndexCount: 4,
             keyCount: 1);
 
         var id = runtimeEntityType.AddProperty(
@@ -161,6 +161,45 @@ public partial class RequestLogEntityType
         billingMethod.SetComparer(new NullableValueComparer<RequestBillingMethod>(billingMethod.TypeMapping.Comparer));
         billingMethod.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
+        var billingVirtualKeyGroupId = runtimeEntityType.AddProperty(
+            "BillingVirtualKeyGroupId",
+            typeof(int?),
+            propertyInfo: typeof(RequestLog).GetProperty("BillingVirtualKeyGroupId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(RequestLog).GetField("<BillingVirtualKeyGroupId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true);
+        billingVirtualKeyGroupId.SetGetter(
+            int? (RequestLog instance) => RequestLogUnsafeAccessors.BillingVirtualKeyGroupId(instance),
+            bool (RequestLog instance) => !(RequestLogUnsafeAccessors.BillingVirtualKeyGroupId(instance).HasValue));
+        billingVirtualKeyGroupId.SetSetter(
+            RequestLog (RequestLog instance, int? value) =>
+            {
+                RequestLogUnsafeAccessors.BillingVirtualKeyGroupId(instance) = value;
+                return instance;
+            });
+        billingVirtualKeyGroupId.SetMaterializationSetter(
+            RequestLog (RequestLog instance, int? value) =>
+            {
+                RequestLogUnsafeAccessors.BillingVirtualKeyGroupId(instance) = value;
+                return instance;
+            });
+        billingVirtualKeyGroupId.SetAccessors(
+            int? (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(3) ? entry.ReadStoreGeneratedValue<int?>(1) : (entry.FlaggedAsTemporary(3) && !(RequestLogUnsafeAccessors.BillingVirtualKeyGroupId(((RequestLog)(entry.Entity))).HasValue) ? entry.ReadTemporaryValue<int?>(1) : RequestLogUnsafeAccessors.BillingVirtualKeyGroupId(((RequestLog)(entry.Entity))))),
+            int? (IInternalEntry entry) => RequestLogUnsafeAccessors.BillingVirtualKeyGroupId(((RequestLog)(entry.Entity))),
+            int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(billingVirtualKeyGroupId, 3),
+            int? (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int?>(billingVirtualKeyGroupId, 1));
+        billingVirtualKeyGroupId.SetPropertyIndexes(
+            index: 3,
+            originalValueIndex: 3,
+            shadowIndex: -1,
+            relationshipIndex: 1,
+            storeGenerationIndex: 1);
+        billingVirtualKeyGroupId.TypeMapping = IntTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                storeTypeName: "integer"));
+        billingVirtualKeyGroupId.SetCurrentValueComparer(new EntryCurrentValueComparer<int?>(billingVirtualKeyGroupId));
+        billingVirtualKeyGroupId.SetComparer(new NullableValueComparer<int>(billingVirtualKeyGroupId.TypeMapping.Comparer));
+        billingVirtualKeyGroupId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
         var cacheWritePremium = runtimeEntityType.AddProperty(
             "CacheWritePremium",
             typeof(decimal),
@@ -185,11 +224,11 @@ public partial class RequestLogEntityType
         cacheWritePremium.SetAccessors(
             decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CacheWritePremium(((RequestLog)(entry.Entity))),
             decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CacheWritePremium(((RequestLog)(entry.Entity))),
-            decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cacheWritePremium, 3),
+            decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cacheWritePremium, 4),
             decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(cacheWritePremium));
         cacheWritePremium.SetPropertyIndexes(
-            index: 3,
-            originalValueIndex: 3,
+            index: 4,
+            originalValueIndex: 4,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
@@ -226,11 +265,11 @@ public partial class RequestLogEntityType
         cachedInputTokens.SetAccessors(
             int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedInputTokens(((RequestLog)(entry.Entity))),
             int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedInputTokens(((RequestLog)(entry.Entity))),
-            int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(cachedInputTokens, 4),
+            int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(cachedInputTokens, 5),
             int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(cachedInputTokens));
         cachedInputTokens.SetPropertyIndexes(
-            index: 4,
-            originalValueIndex: 4,
+            index: 5,
+            originalValueIndex: 5,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
@@ -264,11 +303,11 @@ public partial class RequestLogEntityType
         cachedReadSavings.SetAccessors(
             decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedReadSavings(((RequestLog)(entry.Entity))),
             decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedReadSavings(((RequestLog)(entry.Entity))),
-            decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cachedReadSavings, 5),
+            decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cachedReadSavings, 6),
             decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(cachedReadSavings));
         cachedReadSavings.SetPropertyIndexes(
-            index: 5,
-            originalValueIndex: 5,
+            index: 6,
+            originalValueIndex: 6,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
@@ -305,11 +344,11 @@ public partial class RequestLogEntityType
         cachedWriteTokens.SetAccessors(
             int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedWriteTokens(((RequestLog)(entry.Entity))),
             int? (IInternalEntry entry) => RequestLogUnsafeAccessors.CachedWriteTokens(((RequestLog)(entry.Entity))),
-            int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(cachedWriteTokens, 6),
+            int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(cachedWriteTokens, 7),
             int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(cachedWriteTokens));
         cachedWriteTokens.SetPropertyIndexes(
-            index: 6,
-            originalValueIndex: 6,
+            index: 7,
+            originalValueIndex: 7,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
@@ -344,11 +383,11 @@ public partial class RequestLogEntityType
         clientIp.SetAccessors(
             string (IInternalEntry entry) => RequestLogUnsafeAccessors.ClientIp(((RequestLog)(entry.Entity))),
             string (IInternalEntry entry) => RequestLogUnsafeAccessors.ClientIp(((RequestLog)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(clientIp, 7),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(clientIp, 8),
             string (IInternalEntry entry) => entry.GetCurrentValue<string>(clientIp));
         clientIp.SetPropertyIndexes(
-            index: 7,
-            originalValueIndex: 7,
+            index: 8,
+            originalValueIndex: 8,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
@@ -383,11 +422,11 @@ public partial class RequestLogEntityType
     cost.SetAccessors(
         decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.Cost(((RequestLog)(entry.Entity))),
         decimal (IInternalEntry entry) => RequestLogUnsafeAccessors.Cost(((RequestLog)(entry.Entity))),
-        decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cost, 8),
+        decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(cost, 9),
         decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(cost));
     cost.SetPropertyIndexes(
-        index: 8,
-        originalValueIndex: 8,
+        index: 9,
+        originalValueIndex: 9,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
@@ -424,11 +463,11 @@ public partial class RequestLogEntityType
     inputTokens.SetAccessors(
         int (IInternalEntry entry) => RequestLogUnsafeAccessors.InputTokens(((RequestLog)(entry.Entity))),
         int (IInternalEntry entry) => RequestLogUnsafeAccessors.InputTokens(((RequestLog)(entry.Entity))),
-        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(inputTokens, 9),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(inputTokens, 10),
         int (IInternalEntry entry) => entry.GetCurrentValue<int>(inputTokens));
     inputTokens.SetPropertyIndexes(
-        index: 9,
-        originalValueIndex: 9,
+        index: 10,
+        originalValueIndex: 10,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
@@ -461,11 +500,11 @@ public partial class RequestLogEntityType
     metadata.SetAccessors(
         string (IInternalEntry entry) => RequestLogUnsafeAccessors.Metadata(((RequestLog)(entry.Entity))),
         string (IInternalEntry entry) => RequestLogUnsafeAccessors.Metadata(((RequestLog)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(metadata, 10),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(metadata, 11),
         string (IInternalEntry entry) => entry.GetCurrentValue<string>(metadata));
     metadata.SetPropertyIndexes(
-        index: 10,
-        originalValueIndex: 10,
+        index: 11,
+        originalValueIndex: 11,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
@@ -499,11 +538,11 @@ public partial class RequestLogEntityType
     modelName.SetAccessors(
         string (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelName(((RequestLog)(entry.Entity))),
         string (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelName(((RequestLog)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(modelName, 11),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(modelName, 12),
         string (IInternalEntry entry) => entry.GetCurrentValue<string>(modelName));
     modelName.SetPropertyIndexes(
-        index: 11,
-        originalValueIndex: 11,
+        index: 12,
+        originalValueIndex: 12,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
@@ -538,11 +577,11 @@ modelProviderMappingId.SetMaterializationSetter(
 modelProviderMappingId.SetAccessors(
     int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelProviderMappingId(((RequestLog)(entry.Entity))),
     int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ModelProviderMappingId(((RequestLog)(entry.Entity))),
-    int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(modelProviderMappingId, 12),
+    int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(modelProviderMappingId, 13),
     int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(modelProviderMappingId));
 modelProviderMappingId.SetPropertyIndexes(
-    index: 12,
-    originalValueIndex: 12,
+    index: 13,
+    originalValueIndex: 13,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -576,11 +615,11 @@ outputTokens.SetMaterializationSetter(
 outputTokens.SetAccessors(
     int (IInternalEntry entry) => RequestLogUnsafeAccessors.OutputTokens(((RequestLog)(entry.Entity))),
     int (IInternalEntry entry) => RequestLogUnsafeAccessors.OutputTokens(((RequestLog)(entry.Entity))),
-    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(outputTokens, 13),
+    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(outputTokens, 14),
     int (IInternalEntry entry) => entry.GetCurrentValue<int>(outputTokens));
 outputTokens.SetPropertyIndexes(
-    index: 13,
-    originalValueIndex: 13,
+    index: 14,
+    originalValueIndex: 14,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -613,11 +652,11 @@ promptCachingEligible.SetMaterializationSetter(
 promptCachingEligible.SetAccessors(
     bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingEligible(((RequestLog)(entry.Entity))),
     bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingEligible(((RequestLog)(entry.Entity))),
-    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(promptCachingEligible, 14),
+    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(promptCachingEligible, 15),
     bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(promptCachingEligible));
 promptCachingEligible.SetPropertyIndexes(
-    index: 14,
-    originalValueIndex: 14,
+    index: 15,
+    originalValueIndex: 15,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -649,11 +688,11 @@ promptCachingPolicyApplied.SetMaterializationSetter(
 promptCachingPolicyApplied.SetAccessors(
     bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingPolicyApplied(((RequestLog)(entry.Entity))),
     bool (IInternalEntry entry) => RequestLogUnsafeAccessors.PromptCachingPolicyApplied(((RequestLog)(entry.Entity))),
-    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(promptCachingPolicyApplied, 15),
+    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(promptCachingPolicyApplied, 16),
     bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(promptCachingPolicyApplied));
 promptCachingPolicyApplied.SetPropertyIndexes(
-    index: 15,
-    originalValueIndex: 15,
+    index: 16,
+    originalValueIndex: 16,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -685,11 +724,11 @@ providerCostMarkupMultiplier.SetMaterializationSetter(
 providerCostMarkupMultiplier.SetAccessors(
     decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(((RequestLog)(entry.Entity))),
     decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderCostMarkupMultiplier(((RequestLog)(entry.Entity))),
-    decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(providerCostMarkupMultiplier, 16),
+    decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(providerCostMarkupMultiplier, 17),
     decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(providerCostMarkupMultiplier));
 providerCostMarkupMultiplier.SetPropertyIndexes(
-    index: 16,
-    originalValueIndex: 16,
+    index: 17,
+    originalValueIndex: 17,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -727,11 +766,11 @@ providerId.SetMaterializationSetter(
 providerId.SetAccessors(
     int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderId(((RequestLog)(entry.Entity))),
     int? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderId(((RequestLog)(entry.Entity))),
-    int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(providerId, 17),
+    int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(providerId, 18),
     int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(providerId));
 providerId.SetPropertyIndexes(
-    index: 17,
-    originalValueIndex: 17,
+    index: 18,
+    originalValueIndex: 18,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -765,11 +804,11 @@ providerReportedCostUsd.SetMaterializationSetter(
 providerReportedCostUsd.SetAccessors(
     decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderReportedCostUsd(((RequestLog)(entry.Entity))),
     decimal? (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderReportedCostUsd(((RequestLog)(entry.Entity))),
-    decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(providerReportedCostUsd, 18),
+    decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(providerReportedCostUsd, 19),
     decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(providerReportedCostUsd));
 providerReportedCostUsd.SetPropertyIndexes(
-    index: 18,
-    originalValueIndex: 18,
+    index: 19,
+    originalValueIndex: 19,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -808,11 +847,11 @@ providerType.SetMaterializationSetter(
 providerType.SetAccessors(
     string (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderType(((RequestLog)(entry.Entity))),
     string (IInternalEntry entry) => RequestLogUnsafeAccessors.ProviderType(((RequestLog)(entry.Entity))),
-    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerType, 19),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerType, 20),
     string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerType));
 providerType.SetPropertyIndexes(
-    index: 19,
-    originalValueIndex: 19,
+    index: 20,
+    originalValueIndex: 20,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -848,11 +887,11 @@ requestPath.SetMaterializationSetter(
 requestPath.SetAccessors(
     string (IInternalEntry entry) => RequestLogUnsafeAccessors.RequestPath(((RequestLog)(entry.Entity))),
     string (IInternalEntry entry) => RequestLogUnsafeAccessors.RequestPath(((RequestLog)(entry.Entity))),
-    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(requestPath, 20),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(requestPath, 21),
     string (IInternalEntry entry) => entry.GetCurrentValue<string>(requestPath));
 requestPath.SetPropertyIndexes(
-    index: 20,
-    originalValueIndex: 20,
+    index: 21,
+    originalValueIndex: 21,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -887,11 +926,11 @@ requestType.SetMaterializationSetter(
 requestType.SetAccessors(
     string (IInternalEntry entry) => RequestLogUnsafeAccessors.RequestType(((RequestLog)(entry.Entity))),
     string (IInternalEntry entry) => RequestLogUnsafeAccessors.RequestType(((RequestLog)(entry.Entity))),
-    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(requestType, 21),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(requestType, 22),
     string (IInternalEntry entry) => entry.GetCurrentValue<string>(requestType));
 requestType.SetPropertyIndexes(
-    index: 21,
-    originalValueIndex: 21,
+    index: 22,
+    originalValueIndex: 22,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -926,11 +965,11 @@ responseTimeMs.SetMaterializationSetter(
 responseTimeMs.SetAccessors(
     double (IInternalEntry entry) => RequestLogUnsafeAccessors.ResponseTimeMs(((RequestLog)(entry.Entity))),
     double (IInternalEntry entry) => RequestLogUnsafeAccessors.ResponseTimeMs(((RequestLog)(entry.Entity))),
-    double (IInternalEntry entry) => entry.ReadOriginalValue<double>(responseTimeMs, 22),
+    double (IInternalEntry entry) => entry.ReadOriginalValue<double>(responseTimeMs, 23),
     double (IInternalEntry entry) => entry.GetCurrentValue<double>(responseTimeMs));
 responseTimeMs.SetPropertyIndexes(
-    index: 22,
-    originalValueIndex: 22,
+    index: 23,
+    originalValueIndex: 23,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -962,11 +1001,11 @@ routingAffinityUsed.SetMaterializationSetter(
 routingAffinityUsed.SetAccessors(
     bool (IInternalEntry entry) => RequestLogUnsafeAccessors.RoutingAffinityUsed(((RequestLog)(entry.Entity))),
     bool (IInternalEntry entry) => RequestLogUnsafeAccessors.RoutingAffinityUsed(((RequestLog)(entry.Entity))),
-    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(routingAffinityUsed, 23),
+    bool (IInternalEntry entry) => entry.ReadOriginalValue<bool>(routingAffinityUsed, 24),
     bool (IInternalEntry entry) => entry.GetCurrentValue<bool>(routingAffinityUsed));
 routingAffinityUsed.SetPropertyIndexes(
-    index: 23,
-    originalValueIndex: 23,
+    index: 24,
+    originalValueIndex: 24,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -999,11 +1038,11 @@ routingDecisionReason.SetMaterializationSetter(
 routingDecisionReason.SetAccessors(
     string (IInternalEntry entry) => RequestLogUnsafeAccessors.RoutingDecisionReason(((RequestLog)(entry.Entity))),
     string (IInternalEntry entry) => RequestLogUnsafeAccessors.RoutingDecisionReason(((RequestLog)(entry.Entity))),
-    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(routingDecisionReason, 24),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(routingDecisionReason, 25),
     string (IInternalEntry entry) => entry.GetCurrentValue<string>(routingDecisionReason));
 routingDecisionReason.SetPropertyIndexes(
-    index: 24,
-    originalValueIndex: 24,
+    index: 25,
+    originalValueIndex: 25,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -1038,11 +1077,11 @@ routingFailoverCount.SetMaterializationSetter(
 routingFailoverCount.SetAccessors(
     int (IInternalEntry entry) => RequestLogUnsafeAccessors.RoutingFailoverCount(((RequestLog)(entry.Entity))),
     int (IInternalEntry entry) => RequestLogUnsafeAccessors.RoutingFailoverCount(((RequestLog)(entry.Entity))),
-    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(routingFailoverCount, 25),
+    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(routingFailoverCount, 26),
     int (IInternalEntry entry) => entry.GetCurrentValue<int>(routingFailoverCount));
 routingFailoverCount.SetPropertyIndexes(
-    index: 25,
-    originalValueIndex: 25,
+    index: 26,
+    originalValueIndex: 26,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -1075,11 +1114,11 @@ statusCode.SetMaterializationSetter(
 statusCode.SetAccessors(
     int? (IInternalEntry entry) => RequestLogUnsafeAccessors.StatusCode(((RequestLog)(entry.Entity))),
     int? (IInternalEntry entry) => RequestLogUnsafeAccessors.StatusCode(((RequestLog)(entry.Entity))),
-    int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(statusCode, 26),
+    int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(statusCode, 27),
     int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(statusCode));
 statusCode.SetPropertyIndexes(
-    index: 26,
-    originalValueIndex: 26,
+    index: 27,
+    originalValueIndex: 27,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -1113,11 +1152,11 @@ timestamp.SetMaterializationSetter(
 timestamp.SetAccessors(
     DateTime (IInternalEntry entry) => RequestLogUnsafeAccessors.Timestamp(((RequestLog)(entry.Entity))),
     DateTime (IInternalEntry entry) => RequestLogUnsafeAccessors.Timestamp(((RequestLog)(entry.Entity))),
-    DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(timestamp, 27),
+    DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(timestamp, 28),
     DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(timestamp));
 timestamp.SetPropertyIndexes(
-    index: 27,
-    originalValueIndex: 27,
+    index: 28,
+    originalValueIndex: 28,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -1150,11 +1189,11 @@ userId.SetMaterializationSetter(
 userId.SetAccessors(
     string (IInternalEntry entry) => RequestLogUnsafeAccessors.UserId(((RequestLog)(entry.Entity))),
     string (IInternalEntry entry) => RequestLogUnsafeAccessors.UserId(((RequestLog)(entry.Entity))),
-    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(userId, 28),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(userId, 29),
     string (IInternalEntry entry) => entry.GetCurrentValue<string>(userId));
 userId.SetPropertyIndexes(
-    index: 28,
-    originalValueIndex: 28,
+    index: 29,
+    originalValueIndex: 29,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -1187,16 +1226,16 @@ virtualKeyId.SetMaterializationSetter(
         return instance;
     });
 virtualKeyId.SetAccessors(
-    int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(29) ? entry.ReadStoreGeneratedValue<int>(1) : (entry.FlaggedAsTemporary(29) && RequestLogUnsafeAccessors.VirtualKeyId(((RequestLog)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(1) : RequestLogUnsafeAccessors.VirtualKeyId(((RequestLog)(entry.Entity))))),
+    int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(30) ? entry.ReadStoreGeneratedValue<int>(2) : (entry.FlaggedAsTemporary(30) && RequestLogUnsafeAccessors.VirtualKeyId(((RequestLog)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(2) : RequestLogUnsafeAccessors.VirtualKeyId(((RequestLog)(entry.Entity))))),
     int (IInternalEntry entry) => RequestLogUnsafeAccessors.VirtualKeyId(((RequestLog)(entry.Entity))),
-    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(virtualKeyId, 29),
-    int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(virtualKeyId, 1));
+    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(virtualKeyId, 30),
+    int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(virtualKeyId, 2));
 virtualKeyId.SetPropertyIndexes(
-    index: 29,
-    originalValueIndex: 29,
+    index: 30,
+    originalValueIndex: 30,
     shadowIndex: -1,
-    relationshipIndex: 1,
-    storeGenerationIndex: 1);
+    relationshipIndex: 2,
+    storeGenerationIndex: 2);
 virtualKeyId.TypeMapping = IntTypeMapping.Default.Clone(
     mappingInfo: new RelationalTypeMappingInfo(
         storeTypeName: "integer"));
@@ -1208,18 +1247,32 @@ var key = runtimeEntityType.AddKey(
 runtimeEntityType.SetPrimaryKey(key);
 
 var index = runtimeEntityType.AddIndex(
-    new[] { virtualKeyId });
+    new[] { billingVirtualKeyGroupId });
 
 var index0 = runtimeEntityType.AddIndex(
-    new[] { billedAtUtc, virtualKeyId });
+    new[] { virtualKeyId });
 
 var index1 = runtimeEntityType.AddIndex(
+    new[] { billedAtUtc, virtualKeyId });
+
+var index2 = runtimeEntityType.AddIndex(
     new[] { modelProviderMappingId, timestamp });
 
 return runtimeEntityType;
 }
 
 public static RuntimeForeignKey CreateForeignKey1(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
+{
+    var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("BillingVirtualKeyGroupId") },
+        principalEntityType.FindKey(new[] { principalEntityType.FindProperty("Id") }),
+        principalEntityType,
+        deleteBehavior: DeleteBehavior.Restrict);
+
+    runtimeForeignKey.AddAnnotation("Relational:Name", "FK_RequestLogs_BillingGroup");
+    return runtimeForeignKey;
+}
+
+public static RuntimeForeignKey CreateForeignKey2(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
 {
     var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("VirtualKeyId") },
         principalEntityType.FindKey(new[] { principalEntityType.FindProperty("Id") }),
@@ -1258,7 +1311,7 @@ public static RuntimeForeignKey CreateForeignKey1(RuntimeEntityType declaringEnt
         index: 0,
         originalValueIndex: -1,
         shadowIndex: -1,
-        relationshipIndex: 2,
+        relationshipIndex: 3,
         storeGenerationIndex: -1);
     var requestLogs = principalEntityType.AddNavigation("RequestLogs",
         runtimeForeignKey,
@@ -1307,6 +1360,7 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
     var id = runtimeEntityType.FindProperty("Id");
     var billedAtUtc = runtimeEntityType.FindProperty("BilledAtUtc");
     var billingMethod = runtimeEntityType.FindProperty("BillingMethod");
+    var billingVirtualKeyGroupId = runtimeEntityType.FindProperty("BillingVirtualKeyGroupId");
     var cacheWritePremium = runtimeEntityType.FindProperty("CacheWritePremium");
     var cachedInputTokens = runtimeEntityType.FindProperty("CachedInputTokens");
     var cachedReadSavings = runtimeEntityType.FindProperty("CachedReadSavings");
@@ -1341,13 +1395,15 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
     runtimeEntityType.SetOriginalValuesFactory(
         ISnapshot (IInternalEntry source) =>
         {
-            var structuralType = ((RequestLog)(source.Entity));
-            return ((ISnapshot)(new Snapshot<int, DateTime?, RequestBillingMethod?, decimal, int?, decimal, int?, string, decimal, int, string, string, int?, int, bool, bool, decimal?, int?, decimal?, string, string, string, double, bool, string, int, int?, DateTime, string, int>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), (source.GetCurrentValue<DateTime?>(billedAtUtc) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)billedAtUtc).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(billedAtUtc))), (source.GetCurrentValue<RequestBillingMethod?>(billingMethod) == null ? null : ((ValueComparer<RequestBillingMethod?>)(((IProperty)billingMethod).GetValueComparer())).Snapshot(source.GetCurrentValue<RequestBillingMethod?>(billingMethod))), ((ValueComparer<decimal>)(((IProperty)cacheWritePremium).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal>(cacheWritePremium)), (source.GetCurrentValue<int?>(cachedInputTokens) == null ? null : ((ValueComparer<int?>)(((IProperty)cachedInputTokens).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(cachedInputTokens))), ((ValueComparer<decimal>)(((IProperty)cachedReadSavings).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal>(cachedReadSavings)), (source.GetCurrentValue<int?>(cachedWriteTokens) == null ? null : ((ValueComparer<int?>)(((IProperty)cachedWriteTokens).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(cachedWriteTokens))), (source.GetCurrentValue<string>(clientIp) == null ? null : ((ValueComparer<string>)(((IProperty)clientIp).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(clientIp))), ((ValueComparer<decimal>)(((IProperty)cost).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal>(cost)), ((ValueComparer<int>)(((IProperty)inputTokens).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(inputTokens)), (source.GetCurrentValue<string>(metadata) == null ? null : ((ValueComparer<string>)(((IProperty)metadata).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(metadata))), (source.GetCurrentValue<string>(modelName) == null ? null : ((ValueComparer<string>)(((IProperty)modelName).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(modelName))), (source.GetCurrentValue<int?>(modelProviderMappingId) == null ? null : ((ValueComparer<int?>)(((IProperty)modelProviderMappingId).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(modelProviderMappingId))), ((ValueComparer<int>)(((IProperty)outputTokens).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(outputTokens)), ((ValueComparer<bool>)(((IProperty)promptCachingEligible).GetValueComparer())).Snapshot(source.GetCurrentValue<bool>(promptCachingEligible)), ((ValueComparer<bool>)(((IProperty)promptCachingPolicyApplied).GetValueComparer())).Snapshot(source.GetCurrentValue<bool>(promptCachingPolicyApplied)), (source.GetCurrentValue<decimal?>(providerCostMarkupMultiplier) == null ? null : ((ValueComparer<decimal?>)(((IProperty)providerCostMarkupMultiplier).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal?>(providerCostMarkupMultiplier))), (source.GetCurrentValue<int?>(providerId) == null ? null : ((ValueComparer<int?>)(((IProperty)providerId).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(providerId))), (source.GetCurrentValue<decimal?>(providerReportedCostUsd) == null ? null : ((ValueComparer<decimal?>)(((IProperty)providerReportedCostUsd).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal?>(providerReportedCostUsd))), (source.GetCurrentValue<string>(providerType) == null ? null : ((ValueComparer<string>)(((IProperty)providerType).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerType))), (source.GetCurrentValue<string>(requestPath) == null ? null : ((ValueComparer<string>)(((IProperty)requestPath).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(requestPath))), (source.GetCurrentValue<string>(requestType) == null ? null : ((ValueComparer<string>)(((IProperty)requestType).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(requestType))), ((ValueComparer<double>)(((IProperty)responseTimeMs).GetValueComparer())).Snapshot(source.GetCurrentValue<double>(responseTimeMs)), ((ValueComparer<bool>)(((IProperty)routingAffinityUsed).GetValueComparer())).Snapshot(source.GetCurrentValue<bool>(routingAffinityUsed)), (source.GetCurrentValue<string>(routingDecisionReason) == null ? null : ((ValueComparer<string>)(((IProperty)routingDecisionReason).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(routingDecisionReason))), ((ValueComparer<int>)(((IProperty)routingFailoverCount).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(routingFailoverCount)), (source.GetCurrentValue<int?>(statusCode) == null ? null : ((ValueComparer<int?>)(((IProperty)statusCode).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(statusCode))), ((ValueComparer<DateTime>)(((IProperty)timestamp).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(timestamp)), (source.GetCurrentValue<string>(userId) == null ? null : ((ValueComparer<string>)(((IProperty)userId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(userId))), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyId)))));
+            var structuralType1 = ((RequestLog)(source.Entity));
+            var liftedArg0 = ((ISnapshot)(new Snapshot<int, DateTime?, RequestBillingMethod?, int?, decimal, int?, decimal, int?, string, decimal, int, string, string, int?, int, bool, bool, decimal?, int?, decimal?, string, string, string, double, bool, string, int, int?, DateTime, string>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), (source.GetCurrentValue<DateTime?>(billedAtUtc) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)billedAtUtc).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(billedAtUtc))), (source.GetCurrentValue<RequestBillingMethod?>(billingMethod) == null ? null : ((ValueComparer<RequestBillingMethod?>)(((IProperty)billingMethod).GetValueComparer())).Snapshot(source.GetCurrentValue<RequestBillingMethod?>(billingMethod))), (source.GetCurrentValue<int?>(billingVirtualKeyGroupId) == null ? null : ((ValueComparer<int?>)(((IProperty)billingVirtualKeyGroupId).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(billingVirtualKeyGroupId))), ((ValueComparer<decimal>)(((IProperty)cacheWritePremium).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal>(cacheWritePremium)), (source.GetCurrentValue<int?>(cachedInputTokens) == null ? null : ((ValueComparer<int?>)(((IProperty)cachedInputTokens).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(cachedInputTokens))), ((ValueComparer<decimal>)(((IProperty)cachedReadSavings).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal>(cachedReadSavings)), (source.GetCurrentValue<int?>(cachedWriteTokens) == null ? null : ((ValueComparer<int?>)(((IProperty)cachedWriteTokens).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(cachedWriteTokens))), (source.GetCurrentValue<string>(clientIp) == null ? null : ((ValueComparer<string>)(((IProperty)clientIp).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(clientIp))), ((ValueComparer<decimal>)(((IProperty)cost).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal>(cost)), ((ValueComparer<int>)(((IProperty)inputTokens).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(inputTokens)), (source.GetCurrentValue<string>(metadata) == null ? null : ((ValueComparer<string>)(((IProperty)metadata).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(metadata))), (source.GetCurrentValue<string>(modelName) == null ? null : ((ValueComparer<string>)(((IProperty)modelName).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(modelName))), (source.GetCurrentValue<int?>(modelProviderMappingId) == null ? null : ((ValueComparer<int?>)(((IProperty)modelProviderMappingId).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(modelProviderMappingId))), ((ValueComparer<int>)(((IProperty)outputTokens).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(outputTokens)), ((ValueComparer<bool>)(((IProperty)promptCachingEligible).GetValueComparer())).Snapshot(source.GetCurrentValue<bool>(promptCachingEligible)), ((ValueComparer<bool>)(((IProperty)promptCachingPolicyApplied).GetValueComparer())).Snapshot(source.GetCurrentValue<bool>(promptCachingPolicyApplied)), (source.GetCurrentValue<decimal?>(providerCostMarkupMultiplier) == null ? null : ((ValueComparer<decimal?>)(((IProperty)providerCostMarkupMultiplier).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal?>(providerCostMarkupMultiplier))), (source.GetCurrentValue<int?>(providerId) == null ? null : ((ValueComparer<int?>)(((IProperty)providerId).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(providerId))), (source.GetCurrentValue<decimal?>(providerReportedCostUsd) == null ? null : ((ValueComparer<decimal?>)(((IProperty)providerReportedCostUsd).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal?>(providerReportedCostUsd))), (source.GetCurrentValue<string>(providerType) == null ? null : ((ValueComparer<string>)(((IProperty)providerType).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerType))), (source.GetCurrentValue<string>(requestPath) == null ? null : ((ValueComparer<string>)(((IProperty)requestPath).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(requestPath))), (source.GetCurrentValue<string>(requestType) == null ? null : ((ValueComparer<string>)(((IProperty)requestType).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(requestType))), ((ValueComparer<double>)(((IProperty)responseTimeMs).GetValueComparer())).Snapshot(source.GetCurrentValue<double>(responseTimeMs)), ((ValueComparer<bool>)(((IProperty)routingAffinityUsed).GetValueComparer())).Snapshot(source.GetCurrentValue<bool>(routingAffinityUsed)), (source.GetCurrentValue<string>(routingDecisionReason) == null ? null : ((ValueComparer<string>)(((IProperty)routingDecisionReason).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(routingDecisionReason))), ((ValueComparer<int>)(((IProperty)routingFailoverCount).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(routingFailoverCount)), (source.GetCurrentValue<int?>(statusCode) == null ? null : ((ValueComparer<int?>)(((IProperty)statusCode).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(statusCode))), ((ValueComparer<DateTime>)(((IProperty)timestamp).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(timestamp)), (source.GetCurrentValue<string>(userId) == null ? null : ((ValueComparer<string>)(((IProperty)userId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(userId))))));
+            var structuralType2 = ((RequestLog)(source.Entity));
+            return ((ISnapshot)(new MultiSnapshot(new ISnapshot[] { liftedArg0, ((ISnapshot)(new Snapshot<int>(((ValueComparer<int>)(((IProperty)virtualKeyId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyId))))) })));
         });
     runtimeEntityType.SetStoreGeneratedValuesFactory(
-        ISnapshot () => ((ISnapshot)(new Snapshot<int, int>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(default(int)), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetValueComparer())).Snapshot(default(int))))));
+        ISnapshot () => ((ISnapshot)(new Snapshot<int, int?, int>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(default(int)), (default(int? ) == null ? null : ((ValueComparer<int?>)(((IProperty)billingVirtualKeyGroupId).GetValueComparer())).Snapshot(default(int? ))), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetValueComparer())).Snapshot(default(int))))));
     runtimeEntityType.SetTemporaryValuesFactory(
-        ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int, int>(default(int), default(int)))));
+        ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int, int?, int>(default(int), default(int? ), default(int)))));
     runtimeEntityType.SetShadowValuesFactory(
         ISnapshot (IDictionary<string, object> source) => Snapshot.Empty);
     runtimeEntityType.SetEmptyShadowValuesFactory(
@@ -1355,18 +1411,18 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
     runtimeEntityType.SetRelationshipSnapshotFactory(
         ISnapshot (IInternalEntry source) =>
         {
-            var structuralType = ((RequestLog)(source.Entity));
-            return ((ISnapshot)(new Snapshot<int, int, object>(((ValueComparer<int>)(((IProperty)id).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyId)), source.GetCurrentValue<VirtualKey>(virtualKey))));
+            var structuralType3 = ((RequestLog)(source.Entity));
+            return ((ISnapshot)(new Snapshot<int, int?, int, object>(((ValueComparer<int>)(((IProperty)id).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), (source.GetCurrentValue<int?>(billingVirtualKeyGroupId) == null ? null : ((ValueComparer<int?>)(((IProperty)billingVirtualKeyGroupId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int?>(billingVirtualKeyGroupId))), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyId)), source.GetCurrentValue<VirtualKey>(virtualKey))));
         });
     runtimeEntityType.SetCounts(new PropertyCounts(
-        propertyCount: 30,
+        propertyCount: 31,
         navigationCount: 1,
         complexPropertyCount: 0,
         complexCollectionCount: 0,
-        originalValueCount: 30,
+        originalValueCount: 31,
         shadowCount: 0,
-        relationshipCount: 3,
-        storeGeneratedCount: 2));
+        relationshipCount: 4,
+        storeGeneratedCount: 3));
     runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
     runtimeEntityType.AddAnnotation("Relational:Schema", null);
     runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);

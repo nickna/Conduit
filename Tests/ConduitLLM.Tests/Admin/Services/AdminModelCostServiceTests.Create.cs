@@ -10,6 +10,39 @@ namespace ConduitLLM.Tests.Admin.Services
 {
     public partial class AdminModelCostServiceTests
     {
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(1.1)]
+        [InlineData(.12345)]
+        public async Task InvalidBatchMultipliersAreRejectedBeforeAWrite(double multiplier)
+        {
+            var dto = new CreateModelCostDto { CostName = "chat", BatchProcessingMultiplier = (decimal)multiplier };
+            await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateModelCostAsync(dto));
+            _mockModelCostRepository.Verify(x => x.CreateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData("chat", "0.00000000001")]
+        [InlineData("Text", "100000000")]
+        [InlineData("chat", "-1")]
+        public async Task BatchTokenPricesMustSurviveDecimalStorage(string type, string value)
+        {
+            decimal rate = decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+            var dto = new CreateModelCostDto { ModelType = type, SupportsBatchProcessing = true, CostName = "precise",
+                InputCostPerMillionTokens = 1m, OutputCostPerMillionTokens = 2m, ReasoningCostPerMillionTokens = rate };
+            await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateModelCostAsync(dto));
+        }
+
+        [Fact]
+        public async Task EnablingChatBatchUsesEffectivePatchedPrices()
+        {
+            var original = new ModelCost { Id = 1, CostName = "chat", InputCostPerMillionTokens = 2m, OutputCostPerMillionTokens = 0 };
+            _mockModelCostRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(original);
+            await Assert.ThrowsAsync<ArgumentException>(() => _service.UpdateModelCostAsync(1, new UpdateModelCostDto { SupportsBatchProcessing = true }));
+            Assert.False(original.SupportsBatchProcessing);
+        }
+
         #region CreateModelCostAsync Tests
 
         [Fact]

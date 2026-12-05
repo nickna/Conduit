@@ -16,6 +16,10 @@ public sealed class NativeAdminRuntimeProfileMiddleware
     private static readonly IReadOnlyDictionary<string, (string Pattern, string Method)> SupportedOperations =
         new Dictionary<string, (string Pattern, string Method)>(StringComparer.Ordinal)
         {
+            ["Batches_List"] = ("/v1/admin/batches/", "GET"),
+            ["Batches_Get"] = ("/v1/admin/batches/{id}", "GET"),
+            ["Batches_Cancel"] = ("/v1/admin/batches/{id}/cancel", "POST"),
+            ["Batches_Download"] = ("/v1/admin/batches/{id}/files/{kind}", "GET"),
             ["GlobalSettings_List"] = ("/v1/admin/global-settings/", "GET"),
             ["GlobalSettings_GetDefinitions"] = ("/v1/admin/global-settings/definitions", "GET"),
             ["GlobalSettings_GetById"] = ("/v1/admin/global-settings/{id:int}", "GET"),

@@ -71,6 +71,9 @@ public sealed class ProviderContractInventoryTests
 
     public static IEnumerable<object[]> ProviderWireFixtures()
     {
+        yield return Fixture("BatchRequestJsonContext", "BatchCreateRequest", """
+            {"input_file_id":"file-test","endpoint":"/v1/chat/completions","completion_window":"24h","metadata":{"traceTag":"test"}}
+            """);
         yield return Fixture("ProvidersJsonContext", "Dictionary`2", """
             {"prompt":"fixture image","width":512,"height":512,"num_steps":4,"guidance":3.5,
              "seed":2147483648,"negative_prompt":"blur","extra":{"enabled":true,"weights":[1,0.5]}}

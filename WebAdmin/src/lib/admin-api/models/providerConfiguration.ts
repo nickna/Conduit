@@ -33,6 +33,8 @@ export interface ProviderConfigurationDefinition {
   requiresApiKey: boolean;
   requiresEndpoint: boolean;
   supportsCustomEndpoint: boolean;
+  defaultBatchProcessingMultiplier?: number;
+  batchUsesStandardInputForCache?: boolean;
   helpUrl?: string;
   helpText?: string;
   settings: ProviderSettingField[];

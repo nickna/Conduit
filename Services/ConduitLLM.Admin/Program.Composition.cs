@@ -34,6 +34,7 @@ public partial class Program
 
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<AnalyticsEndpoints>();
+        builder.Services.AddScoped<ConduitLLM.Admin.Services.AdminBatchReadService>();
         builder.Services.AddScoped<FunctionConfigurationsEndpoints>();
         builder.Services.AddScoped<ProviderErrorsEndpoints>();
         builder.Services.AddScoped<MediaRetentionEndpoints>();

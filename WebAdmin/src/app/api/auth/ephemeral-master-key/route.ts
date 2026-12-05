@@ -9,10 +9,15 @@ import {
 import type { WebAdminEphemeralMasterKeyResponse } from '@/lib/api-transport/contracts';
 import { ADMIN_CONTRACT_ROUTES } from '@/lib/api-transport/contract-routes';
 import { getRequestConstructor } from '@/lib/api-transport/request-constructor';
+import { webAdminOperator } from '@/lib/server/site-admin-auth';
+
+const privateResponse = { headers: new Headers([['Cache-Control', 'private, no-store']]) };
 
 // POST /api/auth/ephemeral-master-key - Generate an ephemeral master key for direct API access
 export async function POST() {
   try {
+    const operator = await webAdminOperator();
+    if (operator.kind === 'denied') return new NextResponse(null, { ...privateResponse, status: operator.status });
     // Get master key from environment
     const masterKey = process.env.CONDUIT_API_TO_API_BACKEND_AUTH_KEY;
     if (!masterKey) {
@@ -23,13 +28,7 @@ export async function POST() {
       );
     }
 
-    // In development mode with CLERK_AUTH_ENABLED=false,
-    // we return the master key directly without calling the Admin API
-    // In production, this would call the Admin API to generate a real ephemeral key
-
-    const isDevelopment = process.env.NODE_ENV === 'development' && process.env.CLERK_AUTH_ENABLED !== 'true';
-    
-    if (isDevelopment) {
+    if (operator.kind === 'local') {
       // Development mode: return the master key directly
       const result = {
         ephemeralMasterKey: masterKey,
@@ -38,14 +37,14 @@ export async function POST() {
         adminApiUrl: process.env.CONDUIT_ADMIN_API_EXTERNAL_URL ?? 'http://localhost:5002',
       } satisfies WebAdminEphemeralMasterKeyResponse;
       
-      return NextResponse.json(result);
+      return NextResponse.json(result, privateResponse);
     }
     
     // Production mode: call the Admin API's ephemeral master key endpoint
     const adminApiUrl = process.env.CONDUIT_ADMIN_API_BASE_URL ?? 'http://admin-api:5002';
     const adminClient = createClient<AdminPaths>({
       baseUrl: adminApiUrl,
-      headers: { 'X-Master-Key': masterKey },
+      headers: new Headers([['X-Master-Key', masterKey], ['X-Admin-User-Id', operator.actor]]),
       Request: getRequestConstructor(),
     });
     const { data, error: apiError, response: apiResponse } = await adminClient.POST(
@@ -53,7 +52,6 @@ export async function POST() {
     );
 
     if (apiError !== undefined || !apiResponse.ok) {
-      console.error('Failed to generate ephemeral master key:', apiError);
       throw new Error(`Failed to generate ephemeral master key: ${apiResponse.status}`);
     }
 
@@ -70,7 +68,7 @@ export async function POST() {
       adminApiUrl: process.env.CONDUIT_ADMIN_API_EXTERNAL_URL ?? 'http://localhost:5002',
     } satisfies WebAdminEphemeralMasterKeyResponse;
     
-    return NextResponse.json(result);
+    return NextResponse.json(result, privateResponse);
   } catch (error) {
     console.error('Error generating ephemeral master key:', error);
     return toApiErrorResponse(error);

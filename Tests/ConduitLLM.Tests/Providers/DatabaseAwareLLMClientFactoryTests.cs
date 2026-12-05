@@ -15,6 +15,7 @@ using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -258,6 +259,40 @@ namespace ConduitLLM.Tests.Providers
 
             reader.Verify(service => service.GetByAliasAsync(request.Model, cancellation.Token), Times.Once);
             _mockCredentialService.Verify(service => service.GetProviderByIdAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData(true, 2, "affinity_reuse")]
+        [InlineData(false, 1, "routing_disabled")]
+        public async Task ChatStillReusesAffinityOnlyWhenRoutingIsEnabled(bool enabled, int expectedId, string reason)
+        {
+            var request = NewChatRequest();
+            request.RoutingAffinityKey = "session";
+            var routes = new[] { NewRoutableMapping(2), NewRoutableMapping(1) };
+            _mockMappingService.Setup(x => x.GetMappingsByModelAliasAsync(request.Model)).ReturnsAsync(routes.ToList());
+            foreach (var route in routes)
+            {
+                _mockCredentialService.Setup(x => x.GetProviderByIdAsync(route.ProviderId)).ReturnsAsync(route.Provider);
+                _mockCredentialService.Setup(x => x.GetKeyCredentialsByProviderIdAsync(route.ProviderId))
+                    .ReturnsAsync([new ProviderKeyCredential { Id = 1, ProviderId = route.ProviderId, ApiKey = "test", IsEnabled = true }]);
+            }
+            var settings = new Mock<IGlobalSettingsCacheService>();
+            settings.Setup(x => x.GetSettingValueAsync("Routing.Chat.Enabled")).ReturnsAsync(enabled.ToString());
+            var services = new Mock<IServiceProvider>();
+            services.Setup(x => x.GetService(typeof(IGlobalSettingsCacheService))).Returns(settings.Object);
+            var cache = new Mock<IDistributedCache>();
+            cache.Setup(x => x.GetAsync("routing:affinity:test-model:session", It.IsAny<CancellationToken>()))
+                .ReturnsAsync("2"u8.ToArray());
+            var factory = new DatabaseAwareLLMClientFactory(
+                _mockCredentialService.Object, _mockMappingService.Object, _mockLoggerFactory.Object,
+                _mockHttpClientFactory.Object, _mockLogger.Object, services.Object, distributedCache: cache.Object);
+
+            await factory.GetClientForChatAsync(request);
+
+            Assert.Equal(expectedId, request.SelectedMappingId);
+            Assert.Equal(enabled, request.RoutingAffinityUsed);
+            Assert.Equal(reason, request.RoutingDecisionReason);
+            if (!enabled) cache.VerifyNoOtherCalls();
         }
 
         private static ModelProviderMapping NewRoutableMapping(

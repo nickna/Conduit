@@ -192,7 +192,7 @@ dotnet ef dbcontext optimize --project Shared/ConduitLLM.Configuration --startup
 
 The generator currently needs the three `Model = ConduitLLM.Configuration.Entities.Model` aliases retained in generated files because the domain entity name collides with an EF internal type.
 
-Normalization also reapplies 22 exact `IL3050` exceptions to generated `Create`
+Normalization also reapplies 25 exact `IL3050` exceptions to generated `Create`
 methods whose closed enum and array types are statically named and rooted by the
 compiled model. It does not suppress the warning category or any application method.
 Each exception names the database/runtime owner, EF NativeAOT tracking issue, and
@@ -259,7 +259,7 @@ are tracked in [#1561](https://github.com/nickna/Conduit/issues/1561).
 | MessagePack-CSharp | 3.1.11; SignalR protocol 10.0.12 | [NativeAOT support #1503](https://github.com/MessagePack-CSharp/MessagePack-CSharp/issues/1503), [generator issue #2283](https://github.com/MessagePack-CSharp/MessagePack-CSharp/issues/2283) | The native client protocol registration and package reference are excluded, with a resolved graph build guard. The Redis backplane retains its internal MessagePack dependency. JIT retains contractless client payload compatibility. | Supporting the MessagePack client protocol in native hosts later requires generated hub payload resolvers and native protocol tests. |
 | AWS SDK for .NET S3 | 4.0.104.2 | [trim-safe runtime dependency work #4354](https://github.com/aws/aws-sdk-net/issues/4354), [AOT tracking #2486](https://github.com/aws/aws-sdk-net/issues/2486) | Authenticated upload/read/download is process-tested against S3Mock in Linux CI and the current local published gate, with earlier MinIO proof. Publish logs retain third-party linker diagnostics outside the first-party ratchet; CI does not cover every S3-compatible vendor. | Remove warnings only after the pinned SDK supplies the required trim annotations; add provider-specific gates before claiming behavior beyond the S3-compatible contract. |
 
-The first-party linker ratchet is empty. This includes bounded exceptions on 22
+The first-party linker ratchet is empty. This includes bounded exceptions on 25
 generated compiled-model methods and 25 unsupported EF query methods; zero
 emitted diagnostics does not establish native support for those workloads.
 Replacing or proving those queries remains a production-promotion blocker. This

@@ -71,7 +71,7 @@ if (cleanupFailure is not null)
     Console.Error.WriteLine("Converter probe owned-schema cleanup failed: " + cleanupFailure.GetType().Name + ".");
 if (workFailure is not null || cleanupFailure is not null) return 1;
 
-Console.WriteLine("PASS: 31 persisted converter properties; model=compiled; dynamicCodeSupported=false; " +
+Console.WriteLine($"PASS: {PersistedValueConverterContract.DescriptorCount} persisted converter properties; model=compiled; dynamicCodeSupported=false; " +
     "dynamicCodeCompiled=false; PostgreSQLChecks=" + roundTrips +
     "; dictionaryComparers=2; ownedSchemaRemoved=true; EFQueryExecution=false.");
 return 0;

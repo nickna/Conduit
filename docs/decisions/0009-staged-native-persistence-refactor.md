@@ -433,6 +433,65 @@ packages out of Configuration, EF/Npgsql/build tooling out of Functions, and the
 optional MessagePack client protocol out of the native SignalR adapter. No wholesale
 removal of a required consumer is authorized by this ADR.
 
+## Inference batch persistence
+
+The first phase of [batch inference](https://github.com/nickna/Conduit/issues/1796)
+adds storage only. `IBatchRuntimeStore` uses EF Core on JIT and typed Npgsql in the
+native Gateway. Both adapters share PostgreSQL commands for operations that must
+serialize against each other during a rolling deployment. The migration adds
+`BatchJobs`, `BatchFiles` and `BatchItems`. Existing synchronous requests do not
+write these tables.
+
+Admission commits the job, its manifest and its first due time together.
+`NextActionAt` serves as the durable work queue. Workers claim due rows with
+`FOR UPDATE SKIP LOCKED`. Each claim gets a new token, even when the same worker
+recovers an expired lease. PostgreSQL checks the token and deadline before
+committing progress. A message can wake a worker, but losing that message cannot
+lose the job.
+
+Only the worker that commits the transition from `Ready` to `Submitting` may
+create the remote batch. It retains its claim to record the response. A worker
+that recovers a job already in `Submitting` must recover the upstream identity
+or suspend the job for reconciliation. Other checkpoints release the claim.
+A pending cancellation wakes polling until the worker acknowledges it.
+
+The job keeps the original owner, billing group, route, credential reference and
+token rates. New jobs also retain a SHA-256 fingerprint of the provider URL and
+non-secret account headers, plus the maximum and default output tokens per row.
+The `FreezeBatchRoute` migration leaves these three fields null on older jobs.
+Such jobs need reconciliation because current settings cannot establish the
+account or token limits used at admission.
+
+An optional idempotency key is unique per virtual key. Admission stores hashes
+of the key and payload so the caller can distinguish retries from changed requests.
+Provider cooldowns and submission capacity are shared across Gateway replicas.
+A worker publishes uploaded result files and their job references in the same
+lease-protected transaction. A failed checkpoint leaves the objects private.
+
+Each manifest entry can receive one final outcome. Its digest detects changes
+to a replayed result even when usage is identical. The billing worker rounds each
+charge to eight decimal places. One fenced transaction writes the request log,
+attaches its ID and cost to the item, and preserves the first billing timestamp
+for later rows and retries. The batch ledger owns the debit. Settlement checks
+the terminal outcome, item count, correlated logs and sum of recorded costs.
+
+Admission protects the original key and group from deletion until settlement.
+Reassignment never changes the billed group. Request logs retain that group
+for historical reconciliation, and their foreign keys continue to protect
+both identities while the logs exist. A missing historical owner during upgrade
+suspends the affected job. Reconciliation excludes attached charges still held
+without a ledger receipt so other usage in the same window can be checked.
+
+File expiry hides a file from public reads. A live claim can still read its
+attached files until the job finishes and settles. Storage cleanup must commit
+the tombstone before deleting the private object. If deletion fails, a later
+storage scan can check `IsObjectDeletedAsync` by unique object key and retry.
+An unknown key alone does not establish that deletion is safe.
+
+The managed PostgreSQL suite and published NativeAOT probe run the same
+`BatchStoreContract` against the production schema. The managed upgrade test
+also writes synchronous request logs on both sides of the migration.
+
 ## Controlled performance checkpoint
 
 The controlled [Admin](../operations/native-aot-admin-controlled-benchmark.md) and

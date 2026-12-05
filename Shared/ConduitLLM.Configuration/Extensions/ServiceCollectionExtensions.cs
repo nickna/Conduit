@@ -32,6 +32,7 @@ namespace ConduitLLM.Configuration.Extensions
             services.AddScoped<IVirtualKeyRepository, VirtualKeyRepository>();
             services.AddScoped<IVirtualKeyGroupRepository, VirtualKeyGroupRepository>();
 #if !CONDUIT_NATIVE_AOT
+            services.AddScoped<IBatchRuntimeStore, EfBatchRuntimeStore>();
             services.AddSingleton<IVirtualKeyRuntimeStore, EfVirtualKeyRuntimeStore>();
             services.AddScoped<IGatewayMetricsStore, EfGatewayMetricsStore>();
             services.AddScoped<IFunctionDiscoveryRuntimeStore, EfFunctionDiscoveryRuntimeStore>();

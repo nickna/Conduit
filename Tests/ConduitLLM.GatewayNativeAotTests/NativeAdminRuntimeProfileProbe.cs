@@ -50,6 +50,14 @@ internal static class NativeAdminRuntimeProfileProbe
             var before = await SnapshotAsync(source, fixture, token);
             var providerBefore = await ProviderStateAsync(upstream, token);
 
+            stage = "batch-management";
+            var job = $"batch_native_missing_{functionOwner:N}";
+            var list = await SendAsync(control, budget, HttpMethod.Get, "v1/admin/batches?pageSize=1", masterKey, HttpStatusCode.OK, token);
+            Require(list.GetProperty("items").ValueKind == JsonValueKind.Array, "the native batch query returns a typed page");
+            await SendAsync(control, budget, HttpMethod.Get, $"v1/admin/batches/{job}", masterKey, HttpStatusCode.NotFound, token);
+            await SendAsync(control, budget, HttpMethod.Post, $"v1/admin/batches/{job}/cancel", masterKey, HttpStatusCode.NotFound, token);
+            await SendAsync(control, budget, HttpMethod.Get, $"v1/admin/batches/{job}/files/output", masterKey, HttpStatusCode.NotFound, token);
+
             stage = "excluded-management";
             await SendAsync(control, budget, HttpMethod.Patch, $"v1/admin/virtual-keys/{MissingId}", masterKey,
                 HttpStatusCode.NotImplemented, token, "{}", "application/merge-patch+json");
@@ -99,7 +107,7 @@ internal static class NativeAdminRuntimeProfileProbe
                 "sequential replay leaves the exact consumed credential absent");
 
             stage = "unchanged-oracles";
-            Require(budget.Count == 10, "exactly ten Admin requests exercised this boundary proof");
+            Require(budget.Count == 14, "exactly fourteen Admin requests exercised this boundary proof");
             Require(await SnapshotAsync(source, fixture, token) == before,
                 "Admin boundary requests preserve management counts, settings, IP rows and owned accounting");
             Require(JsonElement.DeepEquals(providerBefore, await ProviderStateAsync(upstream, token)),
@@ -196,6 +204,12 @@ internal static class NativeAdminRuntimeProfileProbe
                 value.GetProperty("detail").GetString() == Detail && value.GetProperty("code").GetString() == "not_implemented" &&
                 value.GetProperty("traceId").GetString() == correlation,
                 "all six generated problem fields classify the native boundary and retain correlation");
+        }
+        else if (expected == HttpStatusCode.NotFound)
+        {
+            Require(response.Content.Headers.ContentType?.MediaType == "application/problem+json" &&
+                value.GetProperty("status").GetInt32() == 404 && value.GetProperty("traceId").GetString() == correlation,
+                "native batch operations return a generated 404 problem and retain correlation");
         }
         else
         {
@@ -347,6 +361,6 @@ internal static class NativeAdminRuntimeProfileProbe
     private sealed class RequestBudget
     {
         internal int Count { get; private set; }
-        internal void Take() { Require(++Count <= 10, "the fixed ten-request budget cannot be exceeded"); }
+        internal void Take() { Require(++Count <= 14, "the fixed fourteen-request budget cannot be exceeded"); }
     }
 }

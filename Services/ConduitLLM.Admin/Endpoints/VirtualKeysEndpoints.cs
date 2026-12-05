@@ -67,6 +67,7 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
             .WithName("VirtualKeys_Delete")
             .WithSummary("Deletes a virtual key by ID")
             .WithParameterDescription("id", "The ID of the key to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status409Conflict)
             .Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound).RequireAuthorization("MasterKeyPolicy");
         group.MapPost("/validate", ([FromServices] VirtualKeysEndpoints endpoints, ValidateVirtualKeyRequest request) => endpoints.ValidateKey(request))
             .WithName("VirtualKeys_Validate")
@@ -254,10 +255,17 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
     /// <returns>No content if successful</returns>
     public async Task<IResult> DeleteKey(int id, CancellationToken cancellationToken = default, ResourcePrecondition? precondition = null)
     {
-        if (!(precondition is null
-            ? await _virtualKeyService.DeleteVirtualKeyAsync(id, cancellationToken)
-            : await _virtualKeyService.DeleteVirtualKeyConditionalAsync(id, precondition, cancellationToken)))
-            throw new KeyNotFoundException();
+        try
+        {
+            if (!(precondition is null
+                ? await _virtualKeyService.DeleteVirtualKeyAsync(id, cancellationToken)
+                : await _virtualKeyService.DeleteVirtualKeyConditionalAsync(id, precondition, cancellationToken)))
+                throw new KeyNotFoundException();
+        }
+        catch (Exception ex) when (BillingRetentionException.Explain(ex) is { } reason)
+        {
+            return Conflict(reason);
+        }
         LogAdminAudit("Deleted", "VirtualKey", id);
         AdminOperationsMetricsService.RecordVirtualKeyOperation("delete", "success");
         AdminOperationsMetricsService.RecordConfigurationChange("virtualkey", "delete");
