@@ -232,6 +232,37 @@ class GateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Spend"):
             verify.verify_checkpoint(checkpoint, checkpoint, 12)
 
+    def test_upgrade_requires_exact_forward_history_and_candidate_image(self):
+        schema = verify.SCHEMA
+        upgrade = dict(previousRevision=schema["previousRevision"], previousMigratorSha256="a" * 64,
+                       upgradeImage="candidate", previous=schema["previous"],
+                       upgraded=schema["previous"] + schema["upgrade"])
+        verify.verify_upgrade(upgrade, "candidate")
+        for change in (dict(previous=upgrade["upgraded"]), dict(upgraded=upgrade["previous"]),
+                       dict(upgraded=list(reversed(upgrade["upgraded"]))), dict(upgradeImage="fallback"),
+                       dict(previousRevision="other"), dict(previousMigratorSha256="missing")):
+            with self.assertRaisesRegex(ValueError, "schema upgrade"):
+                verify.verify_upgrade(upgrade | change, "candidate")
+
+    def test_every_batch_table_must_be_empty(self):
+        rows = dict.fromkeys(verify.SCHEMA["emptyTables"], 0)
+        verify.verify_empty_batches(dict(batchRows=rows))
+        for invalid in ({}, rows | {"BatchJobs": 1}, rows | {"BatchItems": False}):
+            with self.assertRaisesRegex(ValueError, "batch state"):
+                verify.verify_empty_batches(dict(batchRows=invalid))
+
+    def test_same_framework_publishers_must_match_each_revision_and_running_image(self):
+        before = dict(images=dict(admin=dict(id="old")))
+        candidate = dict(images=dict(admin=dict(id="new")))
+        first = dict(targetFramework="net11.0", revision=verify.SCHEMA["fallbackRevision"],
+                     publisherImage="old", sha256="a" * 64, queuedWhileApplicationHostsStopped=True)
+        second = first | dict(revision="review", publisherImage="new", sha256="b" * 64)
+        verify.verify_publishers([first, second], "review", before, candidate, True)
+        for change in (dict(revision=first["revision"]), dict(publisherImage="old"),
+                       dict(targetFramework="net10.0"), dict(sha256=""), dict(queuedWhileApplicationHostsStopped=False)):
+            with self.assertRaises(ValueError):
+                verify.verify_publishers([first, second | change], "review", before, candidate, True)
+
     def test_rejects_outstanding_normal_reservations_or_pending_spend(self):
         end = self.checkpoint()
         for field, value in dict(active=1, started=1, indeterminate=1, reservedSpend="0.00000001",

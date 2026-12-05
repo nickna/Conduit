@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       qualify_managed:
-        description: 'Rehearse managed .NET 11 upgrade and rollback against the corrected .NET 10 control'
+        description: 'Rehearse the managed schema upgrade and rollback to the pinned batch-compatible .NET 11 images'
         type: boolean
         default: false
       measure_previous_scheduling:
@@ -837,7 +837,7 @@ jobs:
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: '11.0.100'
-      - name: Prepare immutable .NET 10 rollback images and isolated host probes
+      - name: Prepare schema-compatible rollback images and isolated host probes
         id: rollback
         if: github.event_name == 'workflow_dispatch' && inputs.qualify_managed
         run: bash scripts/ci/managed-qualification/prepare.sh

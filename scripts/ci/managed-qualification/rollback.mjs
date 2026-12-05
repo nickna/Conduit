@@ -10,7 +10,8 @@ import { cancelAfterUsage, units, verifyDrained, verifyHold, verifyQueue } from 
 import { createWebAdminQualification } from './webadmin-session.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const baseline = 'fixed-911';
+const schema = JSON.parse(readFileSync(join(root, 'schema.json'), 'utf8'));
+const baseline = 'fallback';
 const candidate = 'candidate';
 const postgresRef = process.argv[2];
 assert.match(postgresRef, /^postgres:(16|17)$/);
@@ -31,7 +32,7 @@ const image = (ref) => JSON.parse(docker(['image', 'inspect', ref]))[0];
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const containers = [];
 const report = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   status: 'running',
   rollbackExercised: false,
   startedAtUtc: new Date().toISOString(),
@@ -45,7 +46,7 @@ const report = {
   executedRequests: [],
   fixtureImages: {},
   candidateRevision: process.env.GITHUB_SHA,
-  fallbackRevision: '911d7b6bbe54b4a6b77058b75ee2a86bc2d59097',
+  fallbackRevision: schema.fallbackRevision,
 };
 let network;
 let successfulRequests = 0;
@@ -265,6 +266,11 @@ function checkpoint(name, key, group, providerKeyId) {
     ),
   );
   save(`${name}-observed-before-assertions.json`, result);
+  assert.deepEqual(result.migrations, [...schema.previous, ...schema.upgrade]);
+  result.batchRows = Object.fromEntries(
+    schema.emptyTables.map((table) => [table, Number(sql(`SELECT count(*) FROM "${table}"`))]),
+  );
+  for (const rows of Object.values(result.batchRows)) assert.equal(rows, 0);
   const expected = BigInt(successfulRequests) * 40_000n;
   assert.equal(Number(result.logs.count), successfulRequests);
   assert.equal(Number(result.logs.wrongUsageOrStatus), 0);
@@ -301,8 +307,8 @@ function checkpoint(name, key, group, providerKeyId) {
   save(`${name}-checkpoint.json`, result);
   return result;
 }
-function publishQueued(probe, keyId, publisherImage, legacy) {
-  const publisherPath = resolve(legacy ? 'artifacts/managed-publisher-10' : 'artifacts/managed-publisher');
+function publishQueued(probe, keyId, publisherImage, fallback) {
+  const publisherPath = resolve(fallback ? 'artifacts/managed-publisher-fallback' : 'artifacts/managed-publisher');
   const args = [
     '--network',
     id,
@@ -323,7 +329,8 @@ function publishQueued(probe, keyId, publisherImage, legacy) {
   ];
   writeFileSync(join(output, `${probe}-publisher.log`), attached('publisher', args));
   save(`${probe}-publisher-identity.json`, {
-    targetFramework: legacy ? 'net10.0' : 'net11.0',
+    targetFramework: 'net11.0',
+    revision: fallback ? report.fallbackRevision : report.candidateRevision,
     publisherImage,
     assembly: join(publisherPath, 'WolverineSmokePublisher.dll'),
     sha256: hash(readFileSync(join(publisherPath, 'WolverineSmokePublisher.dll'))),
@@ -425,7 +432,31 @@ try {
   );
   await until('Redis ready', () => redis('PING') === 'PONG');
   await until('Provider ready', async () => (await api(provider.url, '/stats')).status === 200);
-  let key, group, providerId, providerKeyId, mappingId, initialMigrations;
+  // Upgrade once. Both subsequent sets of API images must accept this exact
+  // history. Older binaries check the last migration and cannot serve it.
+  const migrate = (stage, imageId, previousDirectory) => {
+    const args = [
+      '--network', id, '--cpus', '2', '--memory', '1536m', '--entrypoint', 'dotnet',
+      ...Object.entries(env).flatMap(([k, v]) => ['--env', `${k}=${v}`]),
+      ...(previousDirectory ? ['--mount', `type=bind,src=${previousDirectory},dst=/previous,readonly`] : []),
+      imageId,
+      previousDirectory ? '/previous/ConduitLLM.Migrator.dll' : '/app/migrator/ConduitLLM.Migrator.dll',
+    ];
+    writeFileSync(join(output, `${stage}-migrator.log`), attached('migrator', args));
+    return JSON.parse(sql('SELECT json_agg("MigrationId" ORDER BY "MigrationId") FROM "__EFMigrationsHistory"'));
+  };
+  const previousDirectory = resolve('artifacts/managed-previous');
+  const upgradeImage = pairs[candidate].admin.id;
+  const previous = migrate('previous', upgradeImage, previousDirectory);
+  assert.deepEqual(previous, schema.previous);
+  const upgraded = migrate('upgrade', upgradeImage);
+  assert.deepEqual(upgraded, [...previous, ...schema.upgrade]);
+  report.schemaUpgrade = {
+    previousRevision: schema.previousRevision,
+    previousMigratorSha256: hash(readFileSync(join(previousDirectory, 'ConduitLLM.Migrator.dll'))),
+    upgradeImage, previous, upgraded,
+  };
+  let key, group, providerId, providerKeyId, mappingId;
   let held, queued, originalHold;
   const ephemeral = [];
   for (let index = 0; index < 3; index++) {
@@ -434,20 +465,7 @@ try {
     const app = pairs[cohort];
     const stage = { name: stageName, cohort, startedAtUtc: new Date().toISOString(), images: app };
     report.stages.push(stage);
-    const migratorArgs = [
-      '--network',
-      id,
-      '--cpus',
-      '2',
-      '--memory',
-      '1536m',
-      '--entrypoint',
-      'dotnet',
-      ...Object.entries(env).flatMap(([k, v]) => ['--env', `${k}=${v}`]),
-      app.admin.id,
-      '/app/migrator/ConduitLLM.Migrator.dll',
-    ];
-    writeFileSync(join(output, `${stageName}-migrator.log`), attached('migrator', migratorArgs));
+    assert.deepEqual(migrate(stageName, app.admin.id), upgraded);
     check(`${stageName} packaged migrator completed`, true);
     const admin = start('admin', app.admin.id, 8080, env);
     await until('Admin readiness', async () => (await api(admin.url, '/health/ready')).status === 200);
@@ -672,13 +690,10 @@ try {
         nextCredentialSha256: hash(credential),
       });
     }
-    const current = await until('Exact durable ledger and request-log drain', () =>
+    await until('Exact durable ledger and request-log drain', () =>
       checkpoint(stageName, key, group, providerKeyId),
     );
-    assert.ok(current.migrations.length);
-    if (index === 0) initialMigrations = current.migrations;
-    else assert.deepEqual(current.migrations, initialMigrations);
-    check(`${stageName} exact logs/ledger/spend/balance and unchanged migration history`, true, {
+    check(`${stageName} exact logs/ledger/spend/balance and expected migration history`, true, {
       successfulRequests,
     });
     await webadminQualification.execute({ stageName, web, admin, master });

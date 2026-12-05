@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
 # Runs only on a disposable native CI runner, after the normal packaged image checks.
 set -euo pipefail
-revision=911d7b6bbe54b4a6b77058b75ee2a86bc2d59097
-sdk=mcr.microsoft.com/dotnet/sdk:10.0.404-resolute@sha256:f685dd6b5a970778b53cead9a11cf54206c4b4fc3c97e4424a59b8bff9aa43d7
-runtime=mcr.microsoft.com/dotnet/aspnet:10.0.15-resolute@sha256:b5e72aa3bc183d98a0fc5739c583201a4b97bdbaadcb9dcd1b69d428a8bd172b
+schema=scripts/ci/managed-qualification/schema.json
+revision=$(jq -er .fallbackRevision "$schema")
+previous=$(jq -er .previousRevision "$schema")
 source_dir=$(mktemp -d "$RUNNER_TEMP/rollback.XXXXXXXX")
 out=artifacts/managed-qualification/fallback
 mkdir -p "$out"
 git merge-base --is-ancestor "$revision" HEAD
 git archive "$revision" | tar -x -C "$source_dir"
 
-# Use the same two packaging adjustments as the corrected .NET 10 control.
+# Exercise the forward upgrade before swapping between schema-compatible images.
+previous_dir=$(mktemp -d "$RUNNER_TEMP/previous.XXXXXXXX")
+git merge-base --is-ancestor "$previous" "$revision"
+git archive "$previous" | tar -x -C "$previous_dir"
+dotnet publish "$previous_dir/tools/ConduitLLM.Migrator" -c Release -o "$PWD/artifacts/managed-previous"
+
 # Preserve the current patched WebAdmin image across both API swaps.
 registry=$(jq -er '.registry.origin | select(test("^http://127[.]0[.]0[.]1:[0-9]+$"))' artifacts/image-evidence/state.json)
 for service in Admin Gateway; do
   role=${service,,}
   tag="${registry#http://}/rollback/$role:tested"
   recipe="$out/$role.Dockerfile"
-  sed -e "s|^FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build$|FROM $sdk AS build|" \
-      -e "s|^FROM mcr.microsoft.com/dotnet/aspnet:10.0$|FROM $runtime|" \
-      -e 's/^COPY Conduit.slnx /COPY global.json Conduit.slnx /' \
-      "$source_dir/Services/ConduitLLM.$service/Dockerfile" > "$recipe"
-  grep -Fx "FROM $sdk AS build" "$recipe"
-  grep -Fx "FROM $runtime" "$recipe"
+  cp "$source_dir/Services/ConduitLLM.$service/Dockerfile" "$recipe"
   docker buildx build --load --provenance=false --build-arg "COMMIT_SHA=$revision" \
     --label "org.opencontainers.image.revision=$revision" -t "$tag" -f "$recipe" "$source_dir"
   image=$(docker image inspect "$tag" --format '{{.Id}}')
@@ -43,9 +43,7 @@ for service in Admin Gateway; do
 done
 # Compile the same test message producer against each source's actual contracts.
 cp tools/WolverineSmokePublisher/Program.cs "$source_dir/tools/WolverineSmokePublisher/Program.cs"
-mkdir -p artifacts/managed-publisher-10
-docker run --rm -v "$source_dir:/src" -v "$PWD/artifacts/managed-publisher-10:/publisher" -w /src "$sdk" \
-  dotnet publish tools/WolverineSmokePublisher -c Release -o /publisher
+dotnet publish "$source_dir/tools/WolverineSmokePublisher" -c Release -o "$PWD/artifacts/managed-publisher-fallback"
 dotnet publish scripts/ci/managed-qualification/HostProbe -c Release -o artifacts/managed-probe
 dotnet publish tools/WolverineSmokePublisher -c Release -o artifacts/managed-publisher
 # A non-fixture connection must be rejected before opening a socket or sending a debit.

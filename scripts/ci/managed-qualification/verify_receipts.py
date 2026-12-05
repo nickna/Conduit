@@ -16,6 +16,7 @@ from pathlib import Path, PurePosixPath
 
 API = "repos/nickna/Conduit/actions/"
 FALLBACK = "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097"
+SCHEMA = json.loads(Path(__file__).with_name("schema.json").read_text(encoding="utf-8"))
 ARCHES = {"amd64": "x86_64", "arm64": "aarch64"}
 MAJORS = ("16", "17")
 STAGES = ["before", "candidate", "rollback"]
@@ -178,7 +179,7 @@ def gateway_tiering(image, layers, config, mode="disabled"):
     return dict(runtimeConfigSha256=sha(raw), tieredPGO=False)
 
 
-def verify_tar(archive, member, expected, manifest, arch, role, check_tiering=False):
+def verify_tar(archive, member, expected, manifest, arch, role, check_tiering=False, fallback=FALLBACK):
     # Docker save stores uncompressed layer hashes in config.rootfs.diff_ids.
     # Registry layer digests can differ because the registry compresses layers.
     with tempfile.TemporaryFile() as raw:
@@ -199,7 +200,7 @@ def verify_tar(archive, member, expected, manifest, arch, role, check_tiering=Fa
             config = json.loads(data)
             require(config["os"] == "linux" and config["architecture"] == arch, f"Wrong platform for {member}")
             if role.startswith("fallback-"):
-                require(config["config"]["Labels"]["org.opencontainers.image.revision"] == FALLBACK,
+                require(config["config"]["Labels"]["org.opencontainers.image.revision"] == fallback,
                         f"Wrong fallback revision for {member}")
             layers = saved["Layers"]
             require(layers and len(layers) == len(manifest["layers"]), f"Wrong layer count for {member}")
@@ -231,7 +232,7 @@ def verify_scan(data, ref, config):
                 high=[dict(zip(("advisory", "package", "version", "fixed"), item)) for item in high])
 
 
-def verify_images(meta, arch, evidence, archives, rollback, check_tiering=False):
+def verify_images(meta, arch, evidence, archives, rollback, check_tiering=False, fallback=FALLBACK):
     root = "image-evidence/"
     state = json.loads(evidence.read(root + "state.json"))
     verification = json.loads(evidence.read(root + "verification.json"))
@@ -277,7 +278,7 @@ def verify_images(meta, arch, evidence, archives, rollback, check_tiering=False)
         archive = "sha256:" + rollback.read(prefix + ".sha256").decode().split()[0]
         ref = f"{registry}/rollback/{role}@{sha(manifest)}"
         scan = rollback.read(prefix + ".scan.json")
-        verify_tar(rollback, prefix + ".tar", archive, parsed, arch, "fallback-" + role)
+        verify_tar(rollback, prefix + ".tar", archive, parsed, arch, "fallback-" + role, fallback=fallback)
         images["fallback-" + role] = dict(manifest=sha(manifest), config=config, archive=archive,
                                           **verify_scan(scan, ref, config))
     return platform
@@ -389,7 +390,34 @@ def verify_hosts(hosts, candidate):
             verify_scrape(good)
 
 
-def verify_database(archive, major, arch, revision, images):
+def verify_upgrade(upgrade, admin):
+    require(upgrade["previousRevision"] == SCHEMA["previousRevision"]
+            and re.fullmatch(r"[0-9a-f]{64}", upgrade["previousMigratorSha256"])
+            and upgrade["upgradeImage"] == admin
+            and upgrade["previous"] == SCHEMA["previous"]
+            and upgrade["upgraded"] == SCHEMA["previous"] + SCHEMA["upgrade"], "Wrong schema upgrade")
+
+
+def verify_empty_batches(checkpoint):
+    rows = checkpoint["batchRows"]
+    require(rows.keys() == set(SCHEMA["emptyTables"])
+            and all(type(n) is int and n == 0 for n in rows.values()), "Unexpected batch state")
+
+
+def verify_publishers(records, revision, before, candidate, batch_schema):
+    publishers = unique(records, "revision" if batch_schema else "targetFramework")
+    keys = (SCHEMA["fallbackRevision"], revision) if batch_schema else ("net10.0", "net11.0")
+    require(len(publishers) == 2 and publishers.keys() == set(keys), "Missing or unexpected publishers")
+    for key, stage in zip(keys, (before, candidate)):
+        publisher = publishers[key]
+        require(publisher["targetFramework"] == ("net11.0" if batch_schema else key)
+                and re.fullmatch(r"[0-9a-f]{64}", publisher["sha256"])
+                and publisher["publisherImage"] == stage["images"]["admin"]["id"]
+                and publisher["queuedWhileApplicationHostsStopped"] is True, f"Wrong {key} producer")
+    return publishers
+
+
+def verify_database(archive, major, arch, revision, images, fallback=FALLBACK):
     name, = [n for n in archive.namelist() if n.startswith(major + "/") and n.endswith("/report.json")]
     base = name.removesuffix("report.json")
     raw = archive.read(name)
@@ -398,7 +426,8 @@ def verify_database(archive, major, arch, revision, images):
     def read(suffix):
         return json.loads(archive.read(base + suffix))
 
-    require(report["candidateRevision"] == revision and report["fallbackRevision"] == FALLBACK,
+    batch_schema = fallback == SCHEMA["fallbackRevision"]
+    require(report["candidateRevision"] == revision and report["fallbackRevision"] == fallback,
             "Wrong rehearsal revision")
     require(report["production"] is False and report["status"] == "passed" and report["rollbackExercised"] is True
             and report["cleanupSucceeded"] is True, "Incomplete isolated rehearsal")
@@ -439,22 +468,29 @@ def verify_database(archive, major, arch, revision, images):
     end = read("after-host-tests-checkpoint.json")
     require(end["postgresVersion"].startswith(major + "."), "Wrong PostgreSQL major")
     verify_checkpoint(end, end, 12)
+    if batch_schema:
+        verify_upgrade(report["schemaUpgrade"], candidate["images"]["admin"]["id"])
+        require(end["migrations"] == report["schemaUpgrade"]["upgraded"], "Lost upgraded schema")
+        verify_empty_batches(end)
+    else:
+        require(end["migrations"] == SCHEMA["previous"], "Wrong historical migration history")
     for stage, count in zip(STAGES, (3, 7, 12)):
         for suffix in ("", "-after-shutdown"):
-            verify_checkpoint(read(stage + suffix + "-checkpoint.json"), end, count)
+            checkpoint = read(stage + suffix + "-checkpoint.json")
+            verify_checkpoint(checkpoint, end, count)
+            if batch_schema:
+                verify_empty_batches(checkpoint)
 
-    publishers = unique([json.loads(archive.read(n)) for n in archive.namelist()
-                         if n.startswith(base) and n.endswith("-publisher-identity.json")], "targetFramework")
-    require(publishers.keys() == {"net10.0", "net11.0"}, "Missing cross-version publishers")
-    for framework, stage in (("net10.0", before), ("net11.0", candidate)):
-        publisher = publishers[framework]
-        require(publisher["publisherImage"] == stage["images"]["admin"]["id"]
-                and publisher["queuedWhileApplicationHostsStopped"] is True, f"Wrong {framework} producer")
+    publishers = verify_publishers([json.loads(archive.read(n)) for n in archive.namelist()
+                                    if n.startswith(base) and n.endswith("-publisher-identity.json")],
+                                   revision, before, candidate, batch_schema)
 
     return dict(
         reportSha256=sha(raw), server=end["postgresVersion"], kernel=host["KernelVersion"], host=host,
         fixtures={k: v["id"] for k, v in report["fixtureImages"].items()},
         migrationCount=len(end["migrations"]), lastMigration=end["migrations"][-1],
+        **(dict(schemaUpgrade=report["schemaUpgrade"], batchRows=end["batchRows"],
+                publisherHashes={k: v["sha256"] for k, v in publishers.items()}) if batch_schema else {}),
         normal={k: end[k] for k in ("logs", "ledger", "group")},
         cancelled=rollback["hold"], replayed=rollback["queue"], producers=sorted(publishers),
         hostChecks=report["hosts"], checks=len(report["checks"]), cleanup=True,
@@ -464,7 +500,7 @@ def verify_database(archive, major, arch, revision, images):
     )
 
 
-def collect(run, cache, check_tiering=False):
+def collect(run, cache, check_tiering=False, fallback=FALLBACK):
     meta = api(f"runs/{run}")
     jobs = listing(run, "jobs")
     verify_ci(meta, jobs)
@@ -486,10 +522,10 @@ def collect(run, cache, check_tiering=False):
             evidence = acquire("packaged-application-evidence")
             archives = acquire("packaged-image-archives")
             rollback = acquire("managed-rollback")
-            platform = verify_images(meta, arch, evidence, archives, rollback, check_tiering)
+            platform = verify_images(meta, arch, evidence, archives, rollback, check_tiering, fallback)
             platform["artifacts"] = receipts
             platform["databases"] = {
-                major: verify_database(rollback, major, arch, meta["head_sha"], platform["images"])
+                major: verify_database(rollback, major, arch, meta["head_sha"], platform["images"], fallback)
                 for major in MAJORS
             }
             platforms[arch] = platform
@@ -497,7 +533,7 @@ def collect(run, cache, check_tiering=False):
     require(all(final[k] == meta[k] for k in ("run_attempt", "status", "conclusion", "head_sha")),
             "CI changed during verification")
     return dict(revision=meta["head_sha"], url=meta["html_url"], event=meta["event"], attempt=meta["run_attempt"],
-                status=meta["status"], conclusion=meta["conclusion"], fallbackRevision=FALLBACK,
+                status=meta["status"], conclusion=meta["conclusion"], fallbackRevision=fallback,
                 jobs=[{k: j[k] for k in ("name", "conclusion", "id")} for j in jobs], platforms=platforms)
 
 
@@ -511,8 +547,11 @@ def main():
                              "(bare flag retains the earlier check)")
     parser.add_argument("--require-scrape", action="store_true",
                         help="Require the post-scrape event source probe in both hosts on every swap")
+    parser.add_argument("--batch-schema", action="store_true",
+                        help="Require the four batch migrations and the pinned same-schema .NET 11 fallback")
     args = parser.parse_args()
-    result = collect(args.run, args.cache, args.check_tiering)
+    fallback = SCHEMA["fallbackRevision"] if args.batch_schema else FALLBACK
+    result = collect(args.run, args.cache, args.check_tiering, fallback)
     if args.require_scrape:
         for platform in result["platforms"].values():
             for database in platform["databases"].values():
