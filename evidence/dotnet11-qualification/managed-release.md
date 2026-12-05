@@ -347,6 +347,13 @@ use the following checks.
   application behavior. [Pricing ADR](../../docs/decisions/0010-gateway-pricing-ownership.md)
   explains why rebuilding caller graphs does not warrant a redesign on the
   measured request mix.
+- Keep the broad cancellation stores separate from the four packaged swaps.
+  On each target both the corrected control and candidate drained known spend.
+  Recorded costs and ledger debits agreed at 3.76443750 per build. Each retained
+  2.2768000 in holds. **Full reconciliation remains false** because some usage
+  is indeterminate. Preserve these records and all earlier unresolved holds.
+  The legacy control reproduced its missing Responses charge and is ineligible
+  for fallback.
 - An earlier local rehearsal used the x64 archives from
   [624c18312](https://github.com/nickna/Conduit/actions/runs/47488158375)
   on Docker Desktop with PostgreSQL 16 and 17.11. It passed the three-stage browser,

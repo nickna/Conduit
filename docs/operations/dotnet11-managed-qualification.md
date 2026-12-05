@@ -39,6 +39,30 @@ Core 10 and remain useful for reproducing earlier findings.
    to the exact protected master revision and registry digests. Copy approved
    archives, hashes and policy receipts to durable storage before CI artifacts expire.
 
+## Staging checks for the managed candidate
+
+Use the [target decisions and measured ranges](../../evidence/dotnet11-qualification/managed-release.md#decision-by-target)
+with the [full workload results](../../evidence/dotnet11-qualification/dotnet11-runtime-matrix.md).
+Record a row for each deployed architecture, CPU model, request shape and
+measurement window. Include control and candidate digests, service quotas,
+request count, concurrency, provider pacing, network conditions, warmups,
+the two control directions, candidate comparisons, applicable limit and outcome.
+
+1. Test fresh replicas and sustained load separately. Include Responses JSON,
+   streaming tools, short and long streams, constrained readers and the site's
+   actual chat, audio and pricing mix. Measure readiness and headroom at the
+   expected peak load. Report first content separately from completion. Treat
+   p95 below 100 and p99 below 1,000 measured requests per run as diagnostic.
+2. Apply the original limits outside any explicitly accepted workload and
+   metric. Use the exact paired medians in the evidence for a scoped exception.
+   Do not transfer an exception to another architecture or a different workload.
+   Repeat inconclusive comparisons with adequate controls before promotion.
+3. Verify browser sign-in with the actual identity provider and check both
+   Admin reads, preflight, expiry and replay rejection. Investigate any failed
+   page load. Check queue drains, known charges and carried holds independently.
+   Record the staging outcome and owner decision before switching production
+   traffic. Follow the [stop and rollback rules](#when-to-stop-or-roll-back).
+
 ## Historical candidate and evidence boundaries
 
 [PR #1771](https://github.com/nickna/Conduit/pull/1771) merged as
