@@ -152,18 +152,24 @@ def apk_inventory(image, layers):
     return packages
 
 
-def gateway_tiering(image, layers, config):
+def gateway_tiering(image, layers, config, mode="disabled"):
     """Check the managed launch path in a Docker save without running the image."""
     require(config.get("WorkingDir") == "/app" and
             config.get("Entrypoint") == ["dotnet", "ConduitLLM.Gateway.dll"], "Unexpected Gateway entrypoint")
     for setting in config.get("Env") or []:
-        require(setting.partition("=")[0].lower() not in {
-            "dotnet_tieredpgo", "complus_tieredpgo", "dotnet_tieredcompilation", "complus_tieredcompilation"
-        }, "Image overrides Gateway tiering")
+        key = setting.partition("=")[0].lower()
+        require(not key.startswith(("dotnet_tiered", "complus_tiered", "dotnet_tc_", "complus_tc_")),
+                "Image overrides Gateway tiering")
     name = "app/ConduitLLM.Gateway.runtimeconfig.json"
     raw = image_file(image, layers, (name,), "Gateway runtime configuration", size_limit=65536)
     options = json.loads(raw)["runtimeOptions"]
     properties = options["configProperties"]
+    if mode == "default":
+        require(options["tfm"] == "net11.0" and
+                not any(key.startswith("System.Runtime.Tiered") for key in properties),
+                "Expected default Gateway tiering")
+        return dict(runtimeConfigSha256=sha(raw), tiering="runtime-default")
+    require(mode == "disabled", "Unknown Gateway tiering mode")
     require(options["tfm"] == "net11.0" and properties.get("System.Runtime.TieredPGO") is False and
             properties.get("System.Runtime.TieredCompilation", True) is True, "Wrong Gateway tiering")
     return dict(runtimeConfigSha256=sha(raw), tieredPGO=False)
@@ -203,7 +209,7 @@ def verify_tar(archive, member, expected, manifest, arch, role, check_tiering=Fa
             if role == "webadmin":
                 return apk_inventory(image, layers)
             if role == "http" and check_tiering:
-                return gateway_tiering(image, layers, config["config"])
+                return gateway_tiering(image, layers, config["config"], check_tiering)
 
 
 def verify_scan(data, ref, config):
@@ -357,6 +363,12 @@ def verify_checkpoint(checkpoint, end, count):
             and checkpoint["dataProtection"] == end["dataProtection"], "Missing protection or changed key ring")
 
 
+def verify_scrape(record):
+    state = record.get("scrape", {})
+    require(state.get("runtimeEnabled") is True and state.get("asyncProfilerEnabled") is False,
+            f"{record['role']} missing runtime counters or unexpected async profiling after scrape")
+
+
 def verify_hosts(hosts, candidate):
     require(len(hosts) == 4, "Expected two host probes per API")
     settings = {"admin": ("Webhooks:Delivery:AttemptTimeoutSeconds", 0),
@@ -369,6 +381,9 @@ def verify_hosts(hosts, candidate):
                 and good["environment"] == 7 and bad["rejectedExit"] > 0, f"{role} precedence check failed")
         require(good["restarts"] == 1 and good["workerExit"] > 0 and good["workerExit"] != 137
                 and good["sigtermExit"] == 0 and good["after"] > good["before"], f"{role} restart check failed")
+        # Earlier archives predate the in-process subscription probe.
+        if "scrape" in good:
+            verify_scrape(good)
 
 
 def verify_database(archive, major, arch, revision, images):
@@ -488,10 +503,19 @@ def main():
     parser.add_argument("run", type=int, help="GitHub Actions run ID")
     parser.add_argument("--cache", required=True, type=Path, help="Directory for GitHub artifact ZIPs")
     parser.add_argument("--output", required=True, type=Path, help="Destination JSON, replaced only on success")
-    parser.add_argument("--check-tiering", action="store_true",
-                        help="Require the managed .NET 11 Gateway image with dynamic PGO disabled")
+    parser.add_argument("--check-tiering", nargs="?", choices=("default", "disabled"), const="disabled",
+                        help="Verify default .NET 11 tiering or the earlier disabled dynamic PGO setting "
+                             "(bare flag retains the earlier check)")
+    parser.add_argument("--require-scrape", action="store_true",
+                        help="Require the post-scrape event source probe in both hosts on every swap")
     args = parser.parse_args()
     result = collect(args.run, args.cache, args.check_tiering)
+    if args.require_scrape:
+        for platform in result["platforms"].values():
+            for database in platform["databases"].values():
+                for record in database["hostChecks"]:
+                    if "workerExit" in record:
+                        verify_scrape(record)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_name(args.output.name + ".partial")
     temporary.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")

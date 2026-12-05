@@ -72,7 +72,7 @@ run ID from its URL. Allow several GB for cached ZIPs and one temporary
 unpacked image tar. Docker is unnecessary.
 
 ```sh
-python scripts/ci/managed-qualification/verify_receipts.py RUN_ID --cache artifacts/qualification/RUN_ID --output artifacts/qualification/RUN_ID/intake.json --check-tiering
+python scripts/ci/managed-qualification/verify_receipts.py RUN_ID --cache artifacts/qualification/RUN_ID --output artifacts/qualification/RUN_ID/intake.json --check-tiering default --require-scrape
 python -O scripts/ci/managed-qualification/test_verify_receipts.py
 ```
 
@@ -83,11 +83,18 @@ GitHub. A failed check exits nonzero and leaves any existing output untouched.
 The second command runs offline tests, including altered evidence, with Python
 assertions disabled.
 
-Keep `--check-tiering` for the managed Gateway candidate with dynamic PGO
-disabled. It verifies the entrypoint, image environment and final runtime
-configuration in the saved image layers. The receipt includes the runtime
-configuration hash. Check deployment environment overrides separately.
-Omit this flag to reproduce historical receipts from earlier candidates.
+Use `--check-tiering default` for the managed Gateway using .NET 11 defaults.
+It verifies the entrypoint, image environment and final runtime configuration
+in the saved image layers. The receipt includes the runtime configuration
+hash. Check deployment overrides separately. For earlier experiments with
+dynamic PGO disabled use `--check-tiering disabled` (or the original bare
+flag). Omit the flag for receipts that predate tiering checks.
+
+The mounted worker observes both API processes after the first metrics
+scrape, before the injected failure. In this isolated environment the
+`System.Runtime` provider must be enabled and async profiling must stay
+off. Keep `--require-scrape` for runs containing this probe. Omit it only
+when replaying older runs without the probe.
 
 The verifier requires successful final CI and both packaged jobs on the same
 attempt. It matches Docker archive and layer hashes, registry config identities,

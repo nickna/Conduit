@@ -99,6 +99,10 @@ export async function verifyHosts({ start, docker, inspect, until, env, images, 
         assert.equal(stopped.State.OOMKilled, false);
         const log = logs(id);
         assert.match(log, /Intentional managed qualification worker failure/);
+        const scrape = log.match(/host-probe scrape runtime=(True|False) profiler=(True|False)/);
+        assert.ok(scrape, 'Missing event source state after the first scrape');
+        record.scrape = { runtimeEnabled: scrape[1] === 'True', asyncProfilerEnabled: scrape[2] === 'True' };
+        assert.deepEqual(record.scrape, { runtimeEnabled: true, asyncProfilerEnabled: false });
         const expected = 'host-probe started ' + key + '=7 shutdown=' + (gateway ? 7 : 30);
         assert.equal(log.split(expected).length - 1, 2, 'effective environment settings on both starts');
         assert.equal(log.split('host-probe stopped').length - 1, 2);

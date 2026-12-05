@@ -137,6 +137,15 @@ class ArchiveTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
+    def test_scrape_requires_runtime_without_async_profiling(self):
+        record = {"role": "gateway"}
+        with self.assertRaises(ValueError):
+            verify.verify_scrape(record)
+        for runtime, profiler in ((True, True), (False, False), (True, None), (1, 0)):
+            with self.assertRaises(ValueError):
+                verify.verify_scrape(dict(record, scrape=dict(runtimeEnabled=runtime, asyncProfilerEnabled=profiler)))
+        verify.verify_scrape(dict(record, scrape=dict(runtimeEnabled=True, asyncProfilerEnabled=False)))
+
     def test_tiering_checks_the_packaged_gateway_and_later_layers(self):
         launch = dict(WorkingDir="/app", Entrypoint=["dotnet", "ConduitLLM.Gateway.dll"])
         name = "app/ConduitLLM.Gateway.runtimeconfig.json"
@@ -152,6 +161,16 @@ class GateTests(unittest.TestCase):
 
         expected = {"System.Runtime.TieredPGO": False}
         check(expected)
+        with saved_image([(name, runtime_config({}))]) as image:
+            result = verify.gateway_tiering(image, image.getnames(), launch, "default")
+            self.assertEqual(result["tiering"], "runtime-default")
+            with self.assertRaisesRegex(ValueError, "overrides"):
+                verify.gateway_tiering(image, image.getnames(),
+                                       launch | dict(Env=["COMPlus_TC_CallCountThreshold=300"]), "default")
+        for override in (expected, {"System.Runtime.TieredCompilation.CallCountThreshold": 300}):
+            with saved_image([(name, runtime_config(override))]) as image:
+                with self.assertRaisesRegex(ValueError, "Expected default"):
+                    verify.gateway_tiering(image, image.getnames(), launch, "default")
         for bad in ({}, {"System.Runtime.TieredPGO": "false"}, {"System.Runtime.TieredPGO": True},
                     expected | {"System.Runtime.TieredCompilation": False}):
             with self.assertRaisesRegex(ValueError, "Wrong Gateway tiering"):
