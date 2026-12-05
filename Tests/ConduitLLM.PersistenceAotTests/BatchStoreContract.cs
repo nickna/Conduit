@@ -8,7 +8,7 @@ using Npgsql;
 
 // Linked into the managed PostgreSQL suite and compiled directly into the native probe.
 // Use database time for expiry boundaries so these tests do not depend on client clock skew.
-internal sealed class BatchStoreContract(IBatchRuntimeStore store, NpgsqlDataSource source, CancellationToken token)
+internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, NpgsqlDataSource source, CancellationToken token)
 {
     private const int Owner = 41, Other = 42;
     private const decimal Cost = 0.01234567m;
@@ -21,6 +21,8 @@ internal sealed class BatchStoreContract(IBatchRuntimeStore store, NpgsqlDataSou
         var lease = await ClaimsAsync();
         await FinalizeAsync(lease);
         await PaginationAndCancellationAsync();
+        await QuotasAsync();
+        await OrphansAsync();
     }
 
     private async Task AdmissionAsync()
@@ -58,6 +60,11 @@ internal sealed class BatchStoreContract(IBatchRuntimeStore store, NpgsqlDataSou
         Check(!await store.TryDeleteFileAsync(Owner, "input", token), "active job pins expired input");
         Check(!await store.IsObjectDeletedAsync("private/input", token), "expiry alone cannot authorize object deletion");
         Check((await store.ListExpiredFilesAsync(10, token)).Count == 0, "pinned input excluded from cleanup");
+        Check((await store.TombstoneOrphansAsync(["private/input"], token)).Count == 0, "cleanup cannot orphan a pinned file");
+        await FileAsync("expired-free");
+        await UpdateOneAsync("""UPDATE "BatchFiles" SET "ExpiresAt" = now() - interval '1 hour' WHERE "Id" = 'expired-free'""");
+        Check((await store.ListExpiredFilesAsync(1, token)).Single().Id == "expired-free", "pinned older file never starves cleanup");
+        Check(await store.TryDeleteFileAsync(Owner, "expired-free", token), "remove unpinned expired file");
         await RejectAsync<InvalidOperationException>(() => AdmitAsync("expired", "input"));
     }
 
@@ -225,7 +232,8 @@ internal sealed class BatchStoreContract(IBatchRuntimeStore store, NpgsqlDataSou
         Check(files.Select(f => f.Id).SequenceEqual(["output", "new"]), "file ordering and owner isolation");
         var next = await store.ListFilesAsync(Owner, new(files[1].CreatedAt, files[1].Id), 10, token);
         Check(next.Single().Id == "error", "file cursor skips expired and deleted rows");
-        await AdmitAsync("second", "new");
+        await FilteredPagesAsync();
+        Check(await TryAdmitAsync("second", "new", Owner, 1), "settled jobs release outstanding capacity");
         var submitter = await ClaimAsync();
         Check(await store.CheckpointAsync(submitter, new(BatchJobState.Submitting, Created, ProviderInputFileId: "up-second-input",
             Settlement: BatchSettlementState.Reserved, ReservedAmount: 1m), token), "normal submission");
@@ -251,6 +259,7 @@ internal sealed class BatchStoreContract(IBatchRuntimeStore store, NpgsqlDataSou
             "cancellation wins before submission");
         Check(await store.CheckpointAsync(beforeSubmit, new(BatchJobState.Cancelled, Created), token),
             "terminal outcome can precede settlement");
+        Check(!await TryAdmitAsync("unsettled", "foreign", Other, 1), "unsettled terminal job still occupies capacity");
         var settle = await ClaimAsync();
         foreach (var item in await store.ListItemsAsync(Other, "other-job", 0, 10, token))
         {
@@ -268,11 +277,7 @@ internal sealed class BatchStoreContract(IBatchRuntimeStore store, NpgsqlDataSou
     }
 
     private Task FileAsync(string id, int owner = Owner, BatchFilePurpose purpose = BatchFilePurpose.Input) =>
-        store.CreateFileAsync(new BatchFile
-        {
-            Id = id, VirtualKeyId = owner, Purpose = purpose, ObjectKey = $"private/{id}",
-            FileName = $"{id}.jsonl", SizeBytes = 123, CreatedAt = Created, ExpiresAt = DateTime.UtcNow.AddDays(30)
-        }, token);
+        store.CreateFileAsync(File(id, owner, purpose), token);
 
     private static BatchJob Job(string id, string input, int owner = Owner) => new()
     {
@@ -360,7 +365,7 @@ internal sealed class BatchStoreContract(IBatchRuntimeStore store, NpgsqlDataSou
         Check(await command.ExecuteNonQueryAsync(token) == 1, "advance exactly one database deadline");
     }
 
-    private async Task<T[]> RaceAsync<T>(Func<int, Task<T>> action)
+    private async Task<T[]> RaceAsync<T>(Func<int, Task<T>> action, bool files = false)
     {
         // A task barrier alone can pass with entirely serial database traffic. Hold the
         // isolated fixture table until at least two different backends are waiting for it.
@@ -368,12 +373,19 @@ internal sealed class BatchStoreContract(IBatchRuntimeStore store, NpgsqlDataSou
         await using var gate = await connection.BeginTransactionAsync(token);
         await using var command = connection.CreateCommand();
         command.Transaction = gate;
-        command.CommandText = """LOCK TABLE "BatchJobs" IN ACCESS EXCLUSIVE MODE""";
+        command.CommandText = files ? """LOCK TABLE "BatchFiles" IN ACCESS EXCLUSIVE MODE"""
+            : """LOCK TABLE "BatchJobs" IN ACCESS EXCLUSIVE MODE""";
         await command.ExecuteNonQueryAsync(token);
+        // Admission serializes on an owner lock before touching the table. Count
+        // indirect waiters as well as the first session blocked on our table lock.
         command.CommandText = """
-            SELECT count(DISTINCT pid) FROM pg_locks
-            WHERE relation = '"BatchJobs"'::regclass AND NOT granted
-              AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            WITH RECURSIVE blocked(pid) AS (
+                SELECT pg_backend_pid()
+                UNION
+                SELECT l.pid FROM pg_locks l JOIN blocked b ON b.pid = ANY(pg_blocking_pids(l.pid))
+                WHERE NOT l.granted
+            )
+            SELECT count(*) FROM blocked WHERE pid <> pg_backend_pid()
             """;
         var contenders = Task.WhenAll(Enumerable.Range(0, 4).Select(action));
         try

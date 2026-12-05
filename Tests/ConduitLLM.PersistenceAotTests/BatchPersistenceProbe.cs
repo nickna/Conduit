@@ -15,9 +15,9 @@ internal static class BatchPersistenceProbe
         {
             await ProductionSchema.CreateAsync(settings.ConnectionString, schema, deadline.Token);
             await using var source = NpgsqlDataSource.Create(settings.ConnectionString);
-            await new BatchStoreContract(new NpgsqlBatchRuntimeStore(source), source, deadline.Token).RunAsync();
+            await new BatchStoreContract(new NpgsqlBatchRuntimeStore(source, BatchStoreContract.Limits), source, deadline.Token).RunAsync();
         }, () => PersistenceProbeLifecycle.CleanupOwnedSchemaAsync(connectionString, schema),
-            () => Console.WriteLine("Native batch persistence passed ownership, retention, claim fencing, transitions and item replay."),
+            () => Console.WriteLine("Native batch persistence passed ownership, admission quotas, orphan cleanup, retention, claim fencing, transitions and item replay."),
             Console.Error);
         if (result != 0)
             throw new InvalidOperationException("Native batch persistence probe failed.");

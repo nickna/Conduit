@@ -89,6 +89,13 @@ services:
       CONDUIT_S3_ACCESS_KEY: "${CONDUIT_S3_ACCESS_KEY}"
       CONDUIT_S3_SECRET_KEY: "${CONDUIT_S3_SECRET_KEY}"
       CONDUIT_S3_BUCKET_NAME: "${CONDUIT_S3_BUCKET_NAME:-conduit-media}"
+      BatchFiles__BucketName: "${BATCH_FILES_BUCKET:-}"
+      BatchFiles__MaxFileBytes: "${BATCH_FILES_MAX_BYTES:-200000000}"
+      BatchFiles__MaxLineBytes: "${BATCH_FILES_MAX_LINE_BYTES:-4194304}"
+      BatchFiles__MaxStoredBytesPerKey: "${BATCH_FILES_MAX_STORED_BYTES_PER_KEY:-1000000000}"
+      BatchFiles__MaxFilesPerKey: "${BATCH_FILES_MAX_FILES_PER_KEY:-100}"
+      BatchFiles__MaxOutstandingJobsPerKey: "${BATCH_FILES_MAX_JOBS_PER_KEY:-20}"
+      BatchFiles__RetentionDays: "${BATCH_FILES_RETENTION_DAYS:-30}"
       CONDUIT_S3_REGION: "${CONDUIT_S3_REGION:-us-east-1}"
       # Batch Cache Invalidation configuration
       CacheInvalidation__BatchingEnabled: "true"

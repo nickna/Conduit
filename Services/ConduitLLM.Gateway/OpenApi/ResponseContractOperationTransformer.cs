@@ -20,6 +20,11 @@ public sealed class ResponseContractOperationTransformer : IOpenApiOperationTran
         "Embeddings_Create",
         "Chat_CreateCompletion",
         "Responses_Create",
+        "Files_Create",
+        "Files_List",
+        "Files_Retrieve",
+        "Files_Content",
+        "Files_Delete",
         "Audio_CreateTranscription",
         "Audio_CreateSpeech",
         "Images_Create"
@@ -39,6 +44,7 @@ public sealed class ResponseContractOperationTransformer : IOpenApiOperationTran
                 "application/octet-stream"
             ],
             ["Downloads_Get"] = ["application/octet-stream"],
+            ["Files_Content"] = ["application/octet-stream"],
             ["Media_Get"] = ["application/octet-stream"]
         };
 
@@ -48,6 +54,39 @@ public sealed class ResponseContractOperationTransformer : IOpenApiOperationTran
         CancellationToken cancellationToken)
     {
         Normalize(operation, context.Description.HttpMethod);
+        // Streaming multipart parsing intentionally avoids ASP.NET form binding and buffering.
+        if (operation.OperationId == "Files_Create")
+        {
+            operation.RequestBody = new OpenApiRequestBody
+            {
+                Required = true,
+                Content = new Dictionary<string, IOpenApiMediaType>
+                {
+                    ["multipart/form-data"] = new OpenApiMediaType
+                    {
+                        Schema = new OpenApiSchema
+                        {
+                            Type = JsonSchemaType.Object,
+                            Required = new HashSet<string> { "file", "purpose" },
+                            Properties = new Dictionary<string, IOpenApiSchema>
+                            {
+                                ["file"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "binary" },
+                                ["purpose"] = new OpenApiSchema { Type = JsonSchemaType.String, Enum = [JsonValue.Create("batch")] }
+                            }
+                        }
+                    }
+                }
+            };
+        }
+        if (operation.OperationId == "Files_List")
+        {
+            foreach (var parameter in operation.Parameters?.OfType<OpenApiParameter>() ?? [])
+                if (parameter.Name == "limit")
+                    parameter.Schema = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.Integer, Minimum = "1", Maximum = "10000", Default = JsonValue.Create(10000)
+                    };
+        }
         if (operation.RequestBody?.Content?.TryGetValue("application/json", out var requestMedia) == true)
         {
             // Model names are deployment-specific aliases, not upstream model IDs.
@@ -153,7 +192,9 @@ public sealed class ResponseContractOperationTransformer : IOpenApiOperationTran
         {
             operation.Responses.TryAdd("401", new OpenApiResponse
             {
-                Description = "The virtual key is missing, invalid, disabled, or expired. Authentication may return an empty body."
+                Description = context.Description.ActionDescriptor.EndpointMetadata.OfType<Endpoints.OpenAIAuthenticationChallenge>().Any()
+                    ? "The virtual key is missing, invalid, disabled, or expired."
+                    : "The virtual key is missing, invalid, disabled, or expired. Authentication may return an empty body."
             });
         }
 

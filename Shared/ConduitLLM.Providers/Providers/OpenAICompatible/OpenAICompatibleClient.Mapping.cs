@@ -23,7 +23,24 @@ namespace ConduitLLM.Providers.OpenAICompatible
         /// This method maps the generic request to the format expected by OpenAI-compatible APIs.
         /// Derived classes can override this method to provide custom mapping.
         /// </remarks>
-        protected virtual object MapToOpenAIRequest(CoreModels.ChatCompletionRequest request)
+        protected virtual object MapToOpenAIRequest(CoreModels.ChatCompletionRequest request) =>
+            MapChatRequest(request, ProviderModelId, PassThroughContentArray, MapMultimodalContent, Logger);
+
+        /// <summary>
+        /// Writes the common chat body for the OpenAI, Groq and DeepInfra batch adapters.
+        /// This uses the synchronous wire projection without creating a client or resolving a credential.
+        /// </summary>
+        public static void WriteBatchChatRequest(
+            Utf8JsonWriter writer, CoreModels.ChatCompletionRequest request, string providerModelId)
+        {
+            var mapped = MapChatRequest(request, providerModelId,
+                static content => MapContentArray(content, MapDefaultMultimodalContent),
+                MapDefaultMultimodalContent, logger: null);
+            JsonSerializer.Serialize(writer, mapped, GetRequiredJsonTypeInfo<object>(DefaultJsonOptions));
+        }
+
+        private static object MapChatRequest(CoreModels.ChatCompletionRequest request, string providerModelId,
+            Func<object?, object> mapArray, Func<object?, object> mapMultimodal, ILogger? logger)
         {
             // Map tools if present
             List<object>? openAiTools = null;
@@ -57,10 +74,10 @@ namespace ConduitLLM.Providers.OpenAICompatible
                 {
                     Role = m.Role,
                     Content = ProviderHelpers.ContentHelper.ShouldPreserveAsArray(m.Content)
-                        ? PassThroughContentArray(m.Content)
+                        ? mapArray(m.Content)
                         : ProviderHelpers.ContentHelper.IsTextOnly(m.Content)
                             ? ProviderHelpers.ContentHelper.GetContentAsString(m.Content)
-                            : MapMultimodalContent(m.Content),
+                            : mapMultimodal(m.Content),
                     Name = m.Name,
                     ToolCalls = m.ToolCalls,
                     ToolCallId = m.ToolCallId,
@@ -81,7 +98,7 @@ namespace ConduitLLM.Providers.OpenAICompatible
             // Create the OpenAI request as a dictionary to support extension data
             var openAiRequest = new Dictionary<string, object?>
             {
-                ["model"] = ProviderModelId,  // Always use the provider's model ID, not the alias
+                ["model"] = providerModelId,  // Always use the provider's model ID, not the alias
                 ["messages"] = messages
             };
             
@@ -177,7 +194,7 @@ namespace ConduitLLM.Providers.OpenAICompatible
             // Pass through any extension data (model-specific parameters)
             if (request.ExtensionData != null)
             {
-                Logger.LogDebug("Forwarding {Count} extension data parameters", request.ExtensionData.Count);
+                logger?.LogDebug("Forwarding {Count} extension data parameters", request.ExtensionData.Count);
                 foreach (var kvp in request.ExtensionData)
                 {
                     // Don't override standard parameters
@@ -197,7 +214,9 @@ namespace ConduitLLM.Providers.OpenAICompatible
         /// </summary>
         /// <param name="content">The content object which may contain text and images</param>
         /// <returns>A properly formatted list of content parts for OpenAI</returns>
-        protected virtual object MapMultimodalContent(object? content)
+        protected virtual object MapMultimodalContent(object? content) => MapDefaultMultimodalContent(content);
+
+        private static object MapDefaultMultimodalContent(object? content)
         {
             if (content == null)
                 return "";
@@ -266,7 +285,9 @@ namespace ConduitLLM.Providers.OpenAICompatible
         /// </summary>
         /// <param name="content">The content object which should be a JSON array</param>
         /// <returns>A list of dictionaries preserving all properties on each content block</returns>
-        protected virtual object PassThroughContentArray(object? content)
+        protected virtual object PassThroughContentArray(object? content) => MapContentArray(content, MapMultimodalContent);
+
+        private static object MapContentArray(object? content, Func<object?, object> mapMultimodal)
         {
             if (content == null)
                 return "";
@@ -321,7 +342,7 @@ namespace ConduitLLM.Providers.OpenAICompatible
                     return parts;
             }
 
-            return MapMultimodalContent(content);
+            return mapMultimodal(content);
         }
 
         /// <summary>

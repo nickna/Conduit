@@ -147,6 +147,7 @@ public sealed class AuthoritativeContractTests : IDisposable
     [InlineData("admin", "/v1/admin/model-costs/import/csv")]
     [InlineData("admin", "/v1/admin/model-costs/import/json")]
     [InlineData("gateway", "/v1/conduit/media/upload")]
+    [InlineData("gateway", "/v1/files")]
     public void UploadsRequireAFile(string contract, string path)
     {
         var schema = Operation(contract == "admin" ? _admin : _gateway, path, "post")
@@ -157,6 +158,11 @@ public sealed class AuthoritativeContractTests : IDisposable
     [Fact]
     public void Gateway_PublishesBinaryAndStreamingResponses()
     {
+        var fileSchema = Operation(_gateway, "/v1/files/{file_id}/content", "get")
+            .GetProperty("responses").GetProperty("200").GetProperty("content")
+            .GetProperty("application/octet-stream").GetProperty("schema");
+        fileSchema.GetProperty("format").GetString().Should().Be("binary");
+
         var mediaSchema = Operation(_gateway, "/v1/conduit/media/{storageKey}", "get")
             .GetProperty("responses").GetProperty("200").GetProperty("content")
             .GetProperty("application/octet-stream").GetProperty("schema");
@@ -183,6 +189,11 @@ public sealed class AuthoritativeContractTests : IDisposable
             ("/v1/models", "get"),
             ("/v1/models/{model}", "get"),
             ("/v1/embeddings", "post"),
+            ("/v1/files", "get"),
+            ("/v1/files", "post"),
+            ("/v1/files/{file_id}", "get"),
+            ("/v1/files/{file_id}", "delete"),
+            ("/v1/files/{file_id}/content", "get"),
             ("/v1/chat/completions", "post"),
             ("/v1/audio/transcriptions", "post"),
             ("/v1/audio/speech", "post"),
@@ -385,6 +396,9 @@ public sealed class AuthoritativeContractTests : IDisposable
             "/v1/audio/transcriptions",
             "/v1/chat/completions",
             "/v1/embeddings",
+            "/v1/files",
+            "/v1/files/{file_id}",
+            "/v1/files/{file_id}/content",
             "/v1/images/generations",
             "/v1/models",
             "/v1/models/{model}",

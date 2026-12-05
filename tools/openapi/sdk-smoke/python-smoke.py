@@ -1,4 +1,5 @@
 import base64
+import json
 import math
 import os
 import struct
@@ -73,6 +74,12 @@ with OpenAI(api_key="invalid-smoke-key", **options) as invalid_client:
         check(error.status_code == 401, "Invalid key HTTP status was incorrect.")
     else:
         raise RuntimeError("Invalid key did not raise the SDK AuthenticationError.")
+    try:
+        invalid_client.files.retrieve("file-missing")
+    except AuthenticationError as error:
+        check((error.type, error.code) == ("authentication_error", "invalid_api_key"), "File authentication error was incorrect.")
+    else:
+        raise RuntimeError("Invalid key could retrieve file metadata.")
 
 chat_request = {
     "model": chat_model,
@@ -168,6 +175,22 @@ check(not image.data[0].url, "Base64 image response also exposed a URL.")
 speech = client.audio.speech.create(model=speech_model, input="SDK smoke test", voice="alloy", response_format="mp3")
 check(speech.response.headers.get("content-type") == "audio/mpeg", "Speech content type was incorrect.")
 check(speech.read() == b"ID3\x04\x00\x00", "Speech audio bytes were incorrect.")
+
+batch_input = (json.dumps({
+    "custom_id": "python", "method": "POST", "url": "/v1/chat/completions",
+    "body": {"model": chat_model, "messages": [{"role": "user", "content": "hello"}], "max_completion_tokens": 16},
+}) + "\n").encode()
+uploaded = []
+for _ in range(2):
+    file = client.files.create(file=("python.jsonl", batch_input), purpose="batch")
+    check((file.object, file.purpose, file.bytes) == ("file", "batch", len(batch_input)), "File metadata was incorrect.")
+    check(client.files.retrieve(file.id).filename == "python.jsonl", "File name was incorrect.")
+    check(client.files.content(file.id).read() == batch_input, "Downloaded file bytes were incorrect.")
+    uploaded.append(file.id)
+listed = [file.id for file in client.files.list(limit=1, purpose="batch")]
+check(sorted(listed) == sorted(uploaded), "File pagination was incorrect.")
+for file_id in uploaded:
+    check(client.files.delete(file_id).deleted, "File deletion failed.")
 client.close()
 
 print("Official Python SDK smoke test passed.")

@@ -2,35 +2,50 @@ using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace ConduitLLM.Configuration.Repositories;
 
 /// <summary>EF reference store. Share PostgreSQL locking and fencing with the native worker.</summary>
-public sealed class EfBatchRuntimeStore(IDbContextFactory<ConduitDbContext> factory) : IBatchRuntimeStore
+public sealed class EfBatchRuntimeStore(IDbContextFactory<ConduitDbContext> factory, IOptions<BatchAdmissionLimits>? options = null) : IBatchRuntimeStore
 {
+    private readonly BatchAdmission _admission = new(options?.Value ?? new());
+
     public async Task CreateFileAsync(BatchFile file, CancellationToken cancellationToken = default)
     {
-        if (file.DeletedAt != null) throw new ArgumentException("Cannot create a deleted file.", nameof(file));
-        await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        db.Add(file);
-        await db.SaveChangesAsync(cancellationToken);
+        if (!await TryCreateFileAsync(file, long.MaxValue, int.MaxValue, cancellationToken))
+            throw new InvalidOperationException("Batch file quota exceeded.");
     }
+
+    public Task<bool> TryCreateFileAsync(BatchFile file, long maxStoredBytes, int maxOutstandingFiles,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(c => _admission.TryCreateFileAsync(c, file, maxStoredBytes, maxOutstandingFiles, cancellationToken), cancellationToken);
 
     public async Task CreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, CancellationToken cancellationToken = default)
     {
+        if (!await TryCreateJobAsync(job, items, int.MaxValue, cancellationToken))
+            throw new InvalidOperationException("Outstanding batch job quota exceeded.");
+    }
+
+    public async Task<bool> TryCreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, int maxOutstandingJobs,
+        CancellationToken cancellationToken = default)
+    {
         BatchOperations.ValidateAdmission(job, items);
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            await using var tx = await db.Database.BeginTransactionAsync(cancellationToken);
+            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
             var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+            if (!await _admission.HasJobCapacityAsync(connection, job.VirtualKeyId, maxOutstandingJobs, cancellationToken))
+                return false;
             if (!await BatchOperations.LockFileAsync(connection, job.VirtualKeyId, job.InputFileId, BatchFilePurpose.Input, cancellationToken))
                 throw new InvalidOperationException("Batch input file is unavailable.");
             db.Add(job);
             await db.SaveChangesAsync(cancellationToken);
             await BatchOperations.InsertManifestAsync(connection, job.Id, items, cancellationToken);
             await tx.CommitAsync(cancellationToken);
+            return true;
         });
     }
 
@@ -49,14 +64,24 @@ public sealed class EfBatchRuntimeStore(IDbContextFactory<ConduitDbContext> fact
         return await db.Set<BatchJob>().AsNoTracking().SingleOrDefaultAsync(j => j.VirtualKeyId == owner && j.Id == id, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<BatchFile>> ListFilesAsync(int owner, BatchCursor? after, int limit, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<BatchFile>> ListFilesAsync(int owner, BatchCursor? after, int limit, CancellationToken cancellationToken = default) =>
+        ListFilesAsync(owner, after, limit, false, null, cancellationToken);
+
+    public async Task<IReadOnlyList<BatchFile>> ListFilesAsync(int owner, BatchCursor? after, int limit, bool ascending,
+        bool? inputs, CancellationToken cancellationToken = default)
     {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         var query = VisibleFiles(db, owner);
+        if (inputs is { } input)
+            query = input ? query.Where(f => f.Purpose == BatchFilePurpose.Input)
+                : query.Where(f => f.Purpose == BatchFilePurpose.Output || f.Purpose == BatchFilePurpose.Error);
         if (after is { } cursor)
-            query = query.Where(f => f.CreatedAt < cursor.CreatedAt || (f.CreatedAt == cursor.CreatedAt && f.Id.CompareTo(cursor.Id) < 0));
-        return await query.OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.Id)
-            .Take(BatchOperations.PageSize(limit)).ToListAsync(cancellationToken);
+            query = ascending
+                ? query.Where(f => f.CreatedAt > cursor.CreatedAt || (f.CreatedAt == cursor.CreatedAt && f.Id.CompareTo(cursor.Id) > 0))
+                : query.Where(f => f.CreatedAt < cursor.CreatedAt || (f.CreatedAt == cursor.CreatedAt && f.Id.CompareTo(cursor.Id) < 0));
+        var ordered = ascending ? query.OrderBy(f => f.CreatedAt).ThenBy(f => f.Id)
+            : query.OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.Id);
+        return await ordered.Take(BatchOperations.FilePageSize(limit)).ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<BatchJob>> ListJobsAsync(int owner, BatchCursor? after, int limit, CancellationToken cancellationToken = default)
@@ -106,6 +131,9 @@ public sealed class EfBatchRuntimeStore(IDbContextFactory<ConduitDbContext> fact
 
     public Task<bool> TryDeleteFileAsync(int owner, string id, CancellationToken cancellationToken = default) =>
         RunAsync(c => BatchOperations.DeleteAsync(c, owner, id, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<string>> TombstoneOrphansAsync(IReadOnlyList<string> objectKeys, CancellationToken cancellationToken = default) =>
+        RunAsync(c => BatchAdmission.TombstoneOrphansAsync(c, objectKeys, cancellationToken), cancellationToken);
 
     public async Task<bool> IsObjectDeletedAsync(string objectKey, CancellationToken cancellationToken = default)
     {

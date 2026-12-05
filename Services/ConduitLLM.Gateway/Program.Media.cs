@@ -1,4 +1,11 @@
 using ConduitLLM.Core.Extensions;
+using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Options;
+using ConduitLLM.Gateway.Services.Batches;
+using ConduitLLM.Media;
+using ConduitLLM.Persistence.Interfaces;
+
+using Microsoft.Extensions.Options;
 
 public partial class Program
 {
@@ -8,5 +15,31 @@ public partial class Program
         // This provides IMediaStorageService for storing generated images/videos
         builder.Services.AddMediaServices(builder.Configuration);
 
+        var files = builder.Configuration.GetSection("BatchFiles");
+        builder.Services.AddOptions<BatchFileOptions>().Bind(files)
+            .Validate(o => o.MaxFileBytes is > 0 and <= 200_000_000 && o.MaxLineBytes is > 0 and <= 200_000_000
+                && o.RetentionDays is > 0 and <= 36500 && o.CleanupIntervalMinutes is > 0 and <= 43200
+                && o.OrphanGraceMinutes is > 0 and <= 43200, "Invalid batch file size or retention limits.")
+            .ValidateOnStart();
+        builder.Services.AddOptions<BatchAdmissionLimits>().Bind(files)
+            .Validate(o => o.MaxStoredBytesPerKey > 0 && o.MaxFilesPerKey > 0 && o.MaxOutstandingJobsPerKey > 0,
+                "Batch storage, file and outstanding job limits must be positive.")
+            .ValidateOnStart();
+        builder.Services.AddSingleton<IBatchObjectStore>(sp =>
+        {
+            var media = sp.GetRequiredService<IOptions<S3StorageOptions>>().Value;
+            var storage = new S3StorageOptions
+            {
+                ServiceUrl = media.ServiceUrl, Region = media.Region, ForcePathStyle = media.ForcePathStyle,
+                AccessKey = media.AccessKey, SecretKey = media.SecretKey
+            };
+            files.GetSection("S3").Bind(storage);
+            // Never inherit the media bucket, even when reusing its endpoint and credentials.
+            storage.BucketName = files["BucketName"] ?? string.Empty;
+            return new S3BatchObjectStore(storage, media.BucketName);
+        });
+        builder.Services.AddSingleton<BatchJsonlProcessor>();
+        builder.Services.AddScoped<IBatchFileService, BatchFileService>();
+        builder.Services.AddHostedService<BatchFileCleanup>();
     }
 }

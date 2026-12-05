@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import OpenAI, { AuthenticationError, BadRequestError, NotFoundError } from 'openai';
+import OpenAI, { AuthenticationError, BadRequestError, NotFoundError, toFile } from 'openai';
 
 const baseURL = process.env.CONDUIT_SMOKE_BASE_URL;
 if (!baseURL) throw new Error('CONDUIT_SMOKE_BASE_URL is required.');
@@ -67,6 +67,12 @@ const invalidClient = new OpenAI({ ...options, apiKey: 'invalid-smoke-key' });
 await assert.rejects(invalidClient.models.retrieve(chatModel), (error) => {
   assert.ok(error instanceof AuthenticationError);
   assert.equal(error.status, 401);
+  return true;
+});
+await assert.rejects(invalidClient.files.retrieve('file-missing'), (error) => {
+  assert.ok(error instanceof AuthenticationError);
+  assert.equal(error.type, 'authentication_error');
+  assert.equal(error.code, 'invalid_api_key');
   return true;
 });
 
@@ -188,5 +194,24 @@ const speech = await client.audio.speech.create({
 });
 assert.equal(speech.headers.get('content-type'), 'audio/mpeg');
 assert.deepEqual(Buffer.from(await speech.arrayBuffer()), Buffer.from([0x49, 0x44, 0x33, 0x04, 0x00, 0x00]));
+
+const input = Buffer.from(JSON.stringify({
+  custom_id: 'node', method: 'POST', url: '/v1/chat/completions',
+  body: { model: chatModel, messages: [{ role: 'user', content: 'hello' }], max_completion_tokens: 16 },
+}) + '\n');
+const uploaded = [];
+for (let i = 0; i < 2; i++) {
+  const file = await client.files.create({ file: await toFile(input, 'node.jsonl'), purpose: 'batch' });
+  assert.equal(file.object, 'file');
+  assert.equal(file.bytes, input.length);
+  assert.equal(file.purpose, 'batch');
+  assert.equal((await client.files.retrieve(file.id)).filename, 'node.jsonl');
+  assert.deepEqual(Buffer.from(await (await client.files.content(file.id)).arrayBuffer()), input);
+  uploaded.push(file.id);
+}
+const listed = [];
+for await (const file of client.files.list({ limit: 1, purpose: 'batch' })) listed.push(file.id);
+assert.deepEqual(listed.sort(), uploaded.sort());
+for (const id of uploaded) assert.equal((await client.files.delete(id)).deleted, true);
 
 console.log('Official Node SDK smoke test passed.');

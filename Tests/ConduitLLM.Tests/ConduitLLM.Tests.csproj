@@ -50,6 +50,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\ConduitLLM.IntegrationTests\Infrastructure\BatchFileTestStorage.cs" Link="TestInfrastructure\BatchFileTestStorage.cs" />
     <Compile Include="..\ConduitLLM.GatewayNativeAotTests\NativeMetricSamples.cs" Link="Gateway\NativeMetricSamples.cs" />
     <Compile Include="..\ConduitLLM.GatewayNativeAotTests\SwitchableTcpProxy.cs" Link="Gateway\SwitchableTcpProxy.cs" />
     <Compile Include="..\ConduitLLM.GatewayNativeAotTests\NativeFixtureDiagnostics.cs" Link="Gateway\NativeFixtureDiagnostics.cs" />

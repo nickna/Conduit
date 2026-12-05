@@ -53,7 +53,8 @@ public sealed class BatchRuntimePersistenceParityTests(PostgresLockTestContainer
             var original = await logs.WriteAsync(request, token);
 
             await migrator.MigrateAsync(ConduitSchemaVersion.Current, token);
-            IBatchRuntimeStore store = typed ? new NpgsqlBatchRuntimeStore(source) : new EfBatchRuntimeStore(factory);
+            IBatchRuntimeStore store = typed ? new NpgsqlBatchRuntimeStore(source, BatchStoreContract.Limits)
+                : new EfBatchRuntimeStore(factory, BatchStoreContract.Limits);
             await new BatchStoreContract(store, source, token).RunAsync();
 
             var current = await logs.WriteAsync(request, token);

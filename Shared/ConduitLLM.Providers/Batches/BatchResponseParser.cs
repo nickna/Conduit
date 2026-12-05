@@ -1,10 +1,10 @@
-using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Unicode;
 
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Models.Batches;
+using ConduitLLM.Core.Utilities;
 using ConduitLLM.Persistence;
 
 namespace ConduitLLM.Providers.Batches;
@@ -78,32 +78,13 @@ internal static class BatchResponseParser
     internal static async IAsyncEnumerable<BatchProviderRow> ParseRowsAsync(
         Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var buffer = new byte[16 * 1024];
-        var line = new ArrayBufferWriter<byte>();
-        var number = 1;
-        while (true)
+        await foreach (var line in BatchJsonLines.ReadAsync(stream, MaxRowBytes,
+            static number => new InvalidDataException($"Batch result line {number} exceeds {MaxRowBytes} bytes."),
+            cancellationToken))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            int read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (read == 0) break;
-            int start = 0;
-            while (start < read)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                int newline = Array.IndexOf(buffer, (byte)'\n', start, read - start);
-                int length = (newline < 0 ? read : newline) - start;
-                if (length > MaxRowBytes - line.WrittenCount)
-                    throw new InvalidDataException($"Batch result line {number} exceeds {MaxRowBytes} bytes.");
-                line.Write(buffer.AsSpan(start, length));
-                if (newline < 0) break;
-                if (ParseLine(line.WrittenMemory, number++) is { } row)
-                    yield return row;
-                line.ResetWrittenCount();
-                start = newline + 1;
-            }
+            if (ParseLine(line.Bytes, line.Number) is { } row)
+                yield return row;
         }
-        if (line.WrittenCount > 0 && ParseLine(line.WrittenMemory, number) is { } last)
-            yield return last;
     }
 
     private static BatchProviderRow? ParseLine(ReadOnlyMemory<byte> bytes, int number)

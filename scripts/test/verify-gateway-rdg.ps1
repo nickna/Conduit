@@ -53,7 +53,16 @@ try {
         throw "Expected 33 generated Gateway lambda endpoint handlers; found $($gatewayHandlers.Count)."
     }
 
-    Write-Host "Gateway RDG guard passed: all 33 lambda endpoint handlers were generated at compile time."
+    # File handlers inject a service outside the Endpoints namespace. The metadata
+    # and content GETs have identical signatures and share a generated delegate.
+    $fileHandlers = [Regex]::Matches(
+        $routeSource,
+        "var handler = Cast\(del,[^\r\n]*ConduitLLM\.Gateway\.Services\.Batches\.IBatchFileService\b")
+    if ($fileHandlers.Count -ne 4) {
+        throw "Expected 4 generated Gateway file handlers; found $($fileHandlers.Count)."
+    }
+
+    Write-Host "Gateway RDG guard passed for 33 existing handlers and 4 file handlers."
 }
 finally {
     if (Test-Path -LiteralPath $generatedRoot) {

@@ -13,6 +13,10 @@ internal static class BatchOperations
     internal static int PageSize(int limit) => limit is >= 1 and <= 1000
         ? limit : throw new ArgumentOutOfRangeException(nameof(limit));
 
+    // OpenAI Files allows 10,000 results. The extra row determines has_more.
+    internal static int FilePageSize(int limit) => limit is >= 1 and <= 10_001
+        ? limit : throw new ArgumentOutOfRangeException(nameof(limit));
+
     internal static void ValidateAdmission(BatchJob job, IReadOnlyList<BatchItem> items)
     {
         var pricing = JsonSerializer.Deserialize(job.PricingJson, BatchAccountingJsonContext.Default.BatchPricingSnapshot);

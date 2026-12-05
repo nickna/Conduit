@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 
 using ConduitLLM.Configuration;
+using ConduitLLM.BatchTestFixtures;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Interfaces;
@@ -36,7 +37,8 @@ public sealed class OpenAiSdkSmokeTests
     private static readonly string[] ExpectedOperations =
     [
         "models.list", "models.retrieve", "chat.create", "chat.stream",
-        "responses.create", "responses.stream", "embeddings", "images", "speech"
+        "responses.create", "responses.stream", "embeddings", "images", "speech",
+        "files.create", "files.list", "files.content", "files.delete"
     ];
 
     [Fact]
@@ -266,6 +268,7 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : 
     {
         services.RemoveAll<IHostedService>();
         services.AddHealthChecks();
+        new BatchFileTestStorage().Register(services, counters.Increment);
 
         var key = new VirtualKey
         {

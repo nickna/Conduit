@@ -1,35 +1,39 @@
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Persistence.Interfaces;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
 
 namespace ConduitLLM.Persistence.Npgsql;
 
-public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source) : IBatchRuntimeStore
+public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<BatchAdmissionLimits>? options = null) : IBatchRuntimeStore
 {
+    private readonly BatchAdmission _admission = new(options?.Value ?? new());
+
     public async Task CreateFileAsync(BatchFile file, CancellationToken cancellationToken = default)
     {
-        if (file.DeletedAt != null) throw new ArgumentException("Cannot create a deleted file.", nameof(file));
-        await using var cmd = source.CreateCommand("""
-            INSERT INTO "BatchFiles" ("Id", "VirtualKeyId", "Purpose", "ObjectKey", "FileName", "SizeBytes", "CreatedAt", "ExpiresAt")
-            VALUES (@id, @owner, @purpose, @key, @name, @size, @created, @expires)
-            """);
-        cmd.Parameters.AddWithValue("id", file.Id);
-        cmd.Parameters.AddWithValue("owner", file.VirtualKeyId);
-        cmd.Parameters.AddWithValue("purpose", (int)file.Purpose);
-        cmd.Parameters.AddWithValue("key", file.ObjectKey);
-        cmd.Parameters.AddWithValue("name", file.FileName);
-        cmd.Parameters.AddWithValue("size", file.SizeBytes);
-        cmd.Parameters.AddWithValue("created", file.CreatedAt);
-        cmd.Parameters.AddWithValue("expires", file.ExpiresAt);
-        await cmd.ExecuteNonQueryAsync(cancellationToken);
+        if (!await TryCreateFileAsync(file, long.MaxValue, int.MaxValue, cancellationToken))
+            throw new InvalidOperationException("Batch file quota exceeded.");
     }
+
+    public Task<bool> TryCreateFileAsync(BatchFile file, long maxStoredBytes, int maxOutstandingFiles,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(c => _admission.TryCreateFileAsync(c, file, maxStoredBytes, maxOutstandingFiles, cancellationToken), cancellationToken);
 
     public async Task CreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, CancellationToken cancellationToken = default)
     {
+        if (!await TryCreateJobAsync(job, items, int.MaxValue, cancellationToken))
+            throw new InvalidOperationException("Outstanding batch job quota exceeded.");
+    }
+
+    public async Task<bool> TryCreateJobAsync(BatchJob job, IReadOnlyList<BatchItem> items, int maxOutstandingJobs,
+        CancellationToken cancellationToken = default)
+    {
         BatchOperations.ValidateAdmission(job, items);
         await using var connection = await source.OpenConnectionAsync(cancellationToken);
-        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+        await using var tx = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        if (!await _admission.HasJobCapacityAsync(connection, job.VirtualKeyId, maxOutstandingJobs, cancellationToken))
+            return false;
         if (!await BatchOperations.LockFileAsync(connection, job.VirtualKeyId, job.InputFileId, BatchFilePurpose.Input, cancellationToken))
             throw new InvalidOperationException("Batch input file is unavailable.");
         await using var cmd = new NpgsqlCommand("""
@@ -63,6 +67,7 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source) : IBatchRun
         await cmd.ExecuteNonQueryAsync(cancellationToken);
         await BatchOperations.InsertManifestAsync(connection, job.Id, items, cancellationToken);
         await tx.CommitAsync(cancellationToken);
+        return true;
     }
 
     private const string VisibleFiles = """
@@ -86,24 +91,41 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source) : IBatchRun
     }
 
     public Task<IReadOnlyList<BatchFile>> ListFilesAsync(int owner, BatchCursor? after, int limit, CancellationToken cancellationToken = default) =>
-        PageAsync(VisibleFiles, owner, after, limit, BatchRows.File, cancellationToken);
+        ListFilesAsync(owner, after, limit, false, null, cancellationToken);
+
+    public Task<IReadOnlyList<BatchFile>> ListFilesAsync(int owner, BatchCursor? after, int limit, bool ascending,
+        bool? inputs, CancellationToken cancellationToken = default)
+    {
+        var filter = inputs switch
+        {
+            true => " AND \"Purpose\" = 0",
+            false => " AND \"Purpose\" IN (1, 2)",
+            null => ""
+        };
+        return PageAsync(VisibleFiles + filter, owner, after, BatchOperations.FilePageSize(limit), ascending, BatchRows.File, cancellationToken);
+    }
 
     public Task<IReadOnlyList<BatchJob>> ListJobsAsync(int owner, BatchCursor? after, int limit, CancellationToken cancellationToken = default) =>
-        PageAsync(OwnedJobs, owner, after, limit, BatchRows.Job, cancellationToken);
+        PageAsync(OwnedJobs, owner, after, BatchOperations.PageSize(limit), false, BatchRows.Job, cancellationToken);
 
-    private async Task<IReadOnlyList<T>> PageAsync<T>(string query, int owner, BatchCursor? after, int limit,
+    private async Task<IReadOnlyList<T>> PageAsync<T>(string query, int owner, BatchCursor? after, int limit, bool ascending,
         Func<NpgsqlDataReader, T> map, CancellationToken ct)
     {
         await using var cmd = source.CreateCommand(query);
         cmd.Parameters.AddWithValue("owner", owner);
         if (after is { } cursor)
         {
-            cmd.CommandText += " AND (\"CreatedAt\", \"Id\") < (@created, @id)";
+            cmd.CommandText += ascending
+                ? " AND (\"CreatedAt\", \"Id\") > (@created, @id)"
+                : " AND (\"CreatedAt\", \"Id\") < (@created, @id)";
             cmd.Parameters.AddWithValue("created", cursor.CreatedAt);
             cmd.Parameters.AddWithValue("id", cursor.Id);
         }
-        cmd.CommandText += " ORDER BY \"CreatedAt\" DESC, \"Id\" DESC LIMIT @limit";
-        return await ReadAsync(cmd, limit, map, ct);
+        cmd.CommandText += ascending
+            ? " ORDER BY \"CreatedAt\", \"Id\" LIMIT @limit"
+            : " ORDER BY \"CreatedAt\" DESC, \"Id\" DESC LIMIT @limit";
+        cmd.Parameters.AddWithValue("limit", limit);
+        return await ReadAsync(cmd, map, ct);
     }
 
     public async Task<IReadOnlyList<BatchItem>> ListItemsAsync(int owner, string jobId, int afterLine, int limit, CancellationToken cancellationToken = default)
@@ -116,7 +138,8 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source) : IBatchRun
         cmd.Parameters.AddWithValue("owner", owner);
         cmd.Parameters.AddWithValue("id", jobId);
         cmd.Parameters.AddWithValue("line", afterLine);
-        return await ReadAsync(cmd, limit, BatchRows.Item, cancellationToken);
+        cmd.Parameters.AddWithValue("limit", BatchOperations.PageSize(limit));
+        return await ReadAsync(cmd, BatchRows.Item, cancellationToken);
     }
 
     public async Task<IReadOnlyList<BatchFile>> ListExpiredFilesAsync(int limit, CancellationToken cancellationToken = default)
@@ -125,7 +148,8 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source) : IBatchRun
             SELECT f.* FROM "BatchFiles" f WHERE "DeletedAt" IS NULL AND "ExpiresAt" <= now()
                 AND {BatchOperations.Unreferenced} ORDER BY "ExpiresAt", "Id" LIMIT @limit
             """);
-        return await ReadAsync(cmd, limit, BatchRows.File, cancellationToken);
+        cmd.Parameters.AddWithValue("limit", BatchOperations.PageSize(limit));
+        return await ReadAsync(cmd, BatchRows.File, cancellationToken);
     }
 
     public async Task<IReadOnlyList<BatchJob>> ListReconciliationAsync(int limit, CancellationToken cancellationToken = default)
@@ -133,12 +157,12 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source) : IBatchRun
         await using var cmd = source.CreateCommand($"""
             SELECT * FROM "BatchJobs" WHERE {BatchOperations.Reconciliation} ORDER BY "UpdatedAt", "Id" LIMIT @limit
             """);
-        return await ReadAsync(cmd, limit, BatchRows.Job, cancellationToken);
+        cmd.Parameters.AddWithValue("limit", BatchOperations.PageSize(limit));
+        return await ReadAsync(cmd, BatchRows.Job, cancellationToken);
     }
 
-    private static async Task<IReadOnlyList<T>> ReadAsync<T>(NpgsqlCommand cmd, int limit, Func<NpgsqlDataReader, T> map, CancellationToken ct)
+    private static async Task<IReadOnlyList<T>> ReadAsync<T>(NpgsqlCommand cmd, Func<NpgsqlDataReader, T> map, CancellationToken ct)
     {
-        cmd.Parameters.AddWithValue("limit", BatchOperations.PageSize(limit));
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         var rows = new List<T>();
         while (await reader.ReadAsync(ct)) rows.Add(map(reader));
@@ -153,6 +177,9 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source) : IBatchRun
 
     public Task<bool> TryDeleteFileAsync(int owner, string id, CancellationToken cancellationToken = default) =>
         RunAsync(c => BatchOperations.DeleteAsync(c, owner, id, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<string>> TombstoneOrphansAsync(IReadOnlyList<string> objectKeys, CancellationToken cancellationToken = default) =>
+        RunAsync(c => BatchAdmission.TombstoneOrphansAsync(c, objectKeys, cancellationToken), cancellationToken);
 
     public async Task<bool> IsObjectDeletedAsync(string objectKey, CancellationToken cancellationToken = default)
     {
