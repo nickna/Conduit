@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Keep the managed Admin control plane's heap small during short read bursts. -->
+    <ServerGarbageCollection Condition="'$(Configuration)' == 'Release' and '$(PublishAot)' != 'true'">false</ServerGarbageCollection>
     <!-- Compile Minimal API request delegates at build time. Treat an endpoint
          falling back to runtime generation as a build regression. -->
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
