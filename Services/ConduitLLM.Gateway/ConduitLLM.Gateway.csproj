@@ -14,10 +14,12 @@
     <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)</OpenApiDocumentsDirectory>
     <OpenApiGenerateDocumentsOnBuild>false</OpenApiGenerateDocumentsOnBuild>
     <OpenApiGenerateDocumentsOptions>--file-name openapi-gateway</OpenApiGenerateDocumentsOptions>
-    <!-- Keep tiered compilation, but skip dynamic profiling in managed Release
-         builds to reduce recompilation during paced streams. Respect overrides. -->
-    <TieredPGO Condition="'$(Configuration)' == 'Release' and '$(PublishAot)' != 'true' and '$(TieredPGO)' == ''">false</TieredPGO>
   </PropertyGroup>
+
+  <!-- Retain dynamic profiling and defer tier promotion for infrequently called methods. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(PublishAot)' != 'true'">
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountThreshold" Value="300" />
+  </ItemGroup>
 
   <PropertyGroup>
     <HttpApiHttpPort Condition="'$(HttpApiHttpPort)' == ''">5000</HttpApiHttpPort>
