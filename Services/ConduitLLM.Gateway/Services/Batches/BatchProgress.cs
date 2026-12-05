@@ -23,6 +23,10 @@ internal sealed record BatchProgress
     public int Polls { get; init; }
     public bool CancelSent { get; init; }
     public bool NoInvocation { get; init; }
+    // Private operator evidence. Public batch DTOs expose only sanitized lifecycle details.
+    public decimal? ConfirmedCharge { get; init; }
+    public BatchResolutionIntent? Resolution { get; init; }
+    public BatchAttachment? Attachment { get; init; }
 
     public static BatchProgress FromJob(BatchJob job) => job.ProgressJson == null ? new() :
         JsonSerializer.Deserialize(job.ProgressJson, BatchWorkerJsonContext.Default.BatchProgress)
@@ -34,5 +38,8 @@ internal sealed record BatchProgress
 
 [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(BatchProgress))]
+[JsonSerializable(typeof(BatchResolutionPlan))]
+[JsonSerializable(typeof(BatchBillingInspection))]
+[JsonSerializable(typeof(BatchLineInspection))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 internal partial class BatchWorkerJsonContext : JsonSerializerContext;

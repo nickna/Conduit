@@ -52,13 +52,9 @@ public partial class Program
         builder.Services.AddOptions<BatchWorkerOptions>().Bind(builder.Configuration.GetSection("BatchWorker"))
             .Validate(o => o.ProviderRetentionHours is >= 0 and <= 876000, "Invalid provider file retention.")
             .ValidateOnStart();
-        // The production billing implementation is deliberately absent until reservation
-        // and settlement are available. No configuration switch bypasses that dependency.
-        builder.Services.AddScoped(sp => new BatchJobProcessor(
-            sp.GetRequiredService<IBatchRuntimeStore>(), sp.GetRequiredService<IBatchProviderClientFactory>(),
-            sp.GetRequiredService<BatchRoutingService>(), sp.GetRequiredService<BatchResultIngestor>(),
-            sp.GetRequiredService<IBatchBilling>(), sp.GetRequiredService<IOptions<BatchWorkerOptions>>(),
-            sp.GetRequiredService<ILogger<BatchJobProcessor>>(), sp.GetService<TimeProvider>()));
+        builder.Services.AddScoped<IBatchBilling, BatchBilling>();
+        builder.Services.AddScoped<BatchJobProcessor>();
+        builder.Services.AddScoped<BatchAccountingRecovery>();
         builder.Services.AddHostedService<BatchWorker>();
     }
 }

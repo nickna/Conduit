@@ -1,6 +1,6 @@
 # Batch routing
 
-Conduit selects one upstream account for a whole [chat input file](batch-files.md). Upload alone never starts a job. The [Batches API and worker](batch-jobs.md) support OpenAI, Groq and DeepInfra. New production submissions remain disabled pending [reservation and settlement](https://github.com/nickna/Conduit/issues/1801).
+Conduit selects one upstream account for a whole [chat input file](batch-files.md). Upload alone never starts a job. The [Batches API and worker](batch-jobs.md) support OpenAI, Groq and DeepInfra. Production dispatch requires an opted-in route and a [batch spend reservation](batch-billing.md).
 
 ## Enable an instance
 
@@ -18,7 +18,7 @@ services:
 
 Use successive model indexes for additional models. Replace 17 with the database provider ID. Set the same environment variables directly when running outside Compose. Restart replicas after changing environment variables.
 
-The mapping also needs an active standard token price with positive input and output rates, `SupportsBatchProcessing` enabled and an explicit `BatchProcessingMultiplier` strictly between zero and one. For example, 0.5 charges half of the configured rates. Tiered prices and separate reasoning rates that differ from output are currently ineligible. Configuring a discount alone never enables execution.
+The mapping also needs active standard token pricing with positive input and output rates and `SupportsBatchProcessing` enabled. An explicit `BatchProcessingMultiplier` must be strictly between zero and one. With no explicit multiplier, Conduit starts at 0.50 for OpenAI and Groq and 0.80 for DeepInfra. Verify these defaults against your account's agreement. A configured reasoning rate uses reported reasoning tokens. Tiered prices are ineligible. Configuring a discount alone never enables execution.
 
 ## Admission
 

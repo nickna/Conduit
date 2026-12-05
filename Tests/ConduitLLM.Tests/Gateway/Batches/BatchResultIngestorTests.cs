@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Interfaces;
@@ -74,6 +75,8 @@ public sealed class BatchResultIngestorTests
         Assert.False(result.NeedsReconciliation);
         Assert.NotNull(run.Recorded["done"].UsageJson);
         Assert.Equal(outcome, run.Recorded["stopped"].Outcome);
+        Assert.Equal(new BatchItemUsage(0, 0), JsonSerializer.Deserialize(run.Recorded["stopped"].UsageJson,
+            BatchAccountingJsonContext.Default.BatchItemUsage));
         Assert.Equal(2, Assert.Single(result.Errors).Line);
         Assert.Equal("done", Assert.Single(run.File(result.OutputFile, BatchFilePurpose.Output)).GetProperty("custom_id").GetString());
         Assert.Equal("stopped", Assert.Single(run.File(result.ErrorFile, BatchFilePurpose.Error)).GetProperty("custom_id").GetString());
@@ -134,6 +137,50 @@ public sealed class BatchResultIngestorTests
         Assert.NotNull(run.Recorded["b"].UsageJson);
         Assert.NotNull(result.OutputFile);
         Assert.NotNull(result.ErrorFile);
+    }
+
+    [Fact]
+    public async Task OnlyConfirmedUnbilledErrorsGetExplicitZeroEvidence()
+    {
+        var run = new Fixture("validation", "unknown", "partial", "estimated");
+        run.Rows["err"] =
+        [
+            Failure("validation", "invalid_model"),
+            Failure("unknown", "server_error") with { StatusCode = 500 },
+            Failure("partial", "batch_expired") with { Outcome = BatchItemOutcome.Expired, HasIncompleteUsage = true },
+            Failure("estimated") with { EstimatedCost = .01m }
+        ];
+        var result = await run.Ingest();
+        Assert.True(result.NeedsReconciliation);
+        Assert.Equal(new BatchItemUsage(0, 0), JsonSerializer.Deserialize(run.Recorded["validation"].UsageJson,
+            BatchAccountingJsonContext.Default.BatchItemUsage));
+        Assert.Null(run.Recorded["unknown"].UsageJson);
+        Assert.Null(run.Recorded["partial"].UsageJson);
+        Assert.Null(run.Recorded["estimated"].UsageJson);
+    }
+
+    [Fact]
+    public async Task ProviderCostEvidenceIsPrivateWhileGeneratedContentIsPreserved()
+    {
+        var run = new Fixture("a");
+        run.Rows["out"] = [Success("a") with
+        {
+            Body = JsonElement.Parse("""
+                {"choices":[{"message":{"content":"cost"}}],"x_groq":{"usage":{"prompt_tokens":8,
+                "completion_tokens":2,"cost":0.03,"estimated_cost":0.02,"is_batch":false}}}
+                """)
+        }];
+        var result = await run.Ingest();
+        var body = Assert.Single(run.File(result.OutputFile, BatchFilePurpose.Output)).GetProperty("response").GetProperty("body");
+        Assert.Equal("cost", body.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString());
+        foreach (var usage in new[] { body.GetProperty("usage"), body.GetProperty("x_groq").GetProperty("usage") })
+        {
+            Assert.False(usage.TryGetProperty("cost", out _));
+            Assert.False(usage.TryGetProperty("estimated_cost", out _));
+            Assert.False(usage.TryGetProperty("is_batch", out _));
+        }
+        Assert.Equal(.03m, JsonSerializer.Deserialize(run.Recorded["a"].UsageJson,
+            BatchAccountingJsonContext.Default.BatchItemUsage)!.ProviderReportedCost);
     }
 
     [Fact]
@@ -247,7 +294,8 @@ public sealed class BatchResultIngestorTests
         {
             Job = new()
             {
-                Id = "job", VirtualKeyId = 42, InputFileId = "in", ModelAlias = "caller", ProviderModel = "private-model",
+                Id = "job", VirtualKeyId = 42, ProviderType = ProviderType.OpenAI,
+                InputFileId = "in", ModelAlias = "caller", ProviderModel = "private-model",
                 Endpoint = "/v1/chat/completions", CompletionWindow = "24h", BillingRequestId = "billing", PricingJson = "{}",
                 ProviderOutputFileId = "out", ProviderErrorFileId = "err", TotalCount = ids.Length
             };

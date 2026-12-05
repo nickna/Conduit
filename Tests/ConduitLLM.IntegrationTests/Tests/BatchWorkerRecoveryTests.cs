@@ -5,6 +5,7 @@ using System.Text.Json;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Data;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models.Batches;
@@ -41,6 +42,9 @@ public sealed class BatchWorkerRecoveryTests(PostgresLockTestContainerFixture po
     [InlineData("unknown-status")]
     [InlineData("throttled")]
     [InlineData("legacy")]
+    [InlineData("finalize-exhausted")]
+    [InlineData("finalize-unavailable")]
+    [InlineData("legacy-finalization")]
     public async Task FreshReplicasResumeOnlyDurableWork(string scenario)
     {
         var db = await SchemaStartupDatabase.CreateAsync(postgres.ConnectionString, false);
@@ -49,6 +53,12 @@ public sealed class BatchWorkerRecoveryTests(PostgresLockTestContainerFixture po
             await using var source = NpgsqlDataSource.Create(db.ConnectionString);
             await using var context = new ConduitDbContext(new DbContextOptionsBuilder<ConduitDbContext>().UseNpgsql(source).Options);
             await context.Database.MigrateAsync();
+            context.Add(new VirtualKey
+            {
+                Id = 41, KeyName = "recovery-test", KeyHash = Guid.NewGuid().ToString("N"),
+                VirtualKeyGroup = new VirtualKeyGroup { Id = 1, GroupName = "recovery-test" }
+            });
+            await context.SaveChangesAsync();
             var run = new Run(source, scenario);
             await run.ExerciseAsync();
         }
@@ -146,6 +156,11 @@ public sealed class BatchWorkerRecoveryTests(PostgresLockTestContainerFixture po
                     Assert.Equal("upstream", current.ProviderJobId);
                     Assert.Null(current.NextActionAt);
                     Assert.Equal(1, _creates);
+                    var claim = (await _store.TryClaimReconciliationAsync("local", "operator", TimeSpan.FromMinutes(1)))!;
+                    var lease = new BatchLease(claim.Id, claim.LeaseToken!.Value);
+                    Assert.False(await _store.CheckpointAsync(lease, new(BatchJobState.Completed, null,
+                        Settlement: BatchSettlementState.NeedsReconciliation)));
+                    Assert.Equal((claim, lease), await BatchJobProcessor.RestoreTerminalAsync(_store, claim, lease, default));
                     return;
                 }
                 if (scenario == "throttled")
@@ -162,6 +177,11 @@ public sealed class BatchWorkerRecoveryTests(PostgresLockTestContainerFixture po
                     Assert.Equal("cancelling", BatchProgress.FromJob(cancelling).Status);
                 }
                 Assert.Equal(BatchJobState.Finalizing, (await StepAsync()).State);
+                if (scenario is "finalize-exhausted" or "finalize-unavailable" or "legacy-finalization")
+                {
+                    await ResolveInterruptedFinalizationAsync();
+                    return;
+                }
                 if (scenario == "expiry")
                 {
                     // First download breaks, then publication breaks after the row was recorded.
@@ -206,6 +226,70 @@ public sealed class BatchWorkerRecoveryTests(PostgresLockTestContainerFixture po
             Assert.Equal(scenario == "cancel-create" ? 1 : 0, _cancels);
             Assert.Equal(Local ? 0 : 1, _creates);
             Assert.Equal(scenario == "expiry" ? 2 : 1, _settlements);
+        }
+
+        private async Task ResolveInterruptedFinalizationAsync()
+        {
+            if (scenario == "legacy-finalization")
+            {
+                // Reproduce the previous worker's suspension, leaving the terminal
+                // status in ProgressJson while the job itself has no completion time.
+                var old = (await _store.TryClaimAsync("old-worker", TimeSpan.FromMinutes(1)))!;
+                var oldLease = new BatchLease(old.Id, old.LeaseToken!.Value);
+                Assert.True(await _store.CheckpointAsync(oldLease, new(BatchJobState.NeedsReconciliation, null)));
+                var claim = (await _store.TryClaimReconciliationAsync("local", "operator", TimeSpan.FromMinutes(1)))!;
+                var lease = new BatchLease(claim.Id, claim.LeaseToken!.Value);
+                Assert.Null(claim.CompletedAt);
+                Assert.False(await _store.CheckpointAsync(lease, new(BatchJobState.Expired, null,
+                    Settlement: BatchSettlementState.NeedsReconciliation)));
+                Assert.False(await _store.CheckpointAsync(lease, new(BatchJobState.Completed, DateTime.UtcNow)));
+                Assert.True(await _store.CheckpointAsync(lease, new(BatchJobState.NeedsReconciliation, null)));
+                await Assert.ThrowsAsync<BatchLeaseLostException>(() =>
+                    BatchJobProcessor.RestoreTerminalAsync(_store, claim, lease, default));
+            }
+            else
+            {
+                if (scenario == "finalize-unavailable")
+                    _clients.Setup(x => x.CreateForJobAsync(It.IsAny<BatchJob>(), It.IsAny<CancellationToken>()))
+                        .ThrowsAsync(new InvalidDataException("Pinned account unavailable"));
+                else
+                {
+                    // Exhaust publication retries after persisting a successful row.
+                    _objects.Setup(x => x.PutAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+                        .ThrowsAsync(new IOException("Publication unavailable"));
+                    for (int i = 0; i < 9; i++)
+                        Assert.Equal(BatchJobState.Finalizing, (await StepAsync()).State);
+                }
+                var failed = await StepAsync();
+                Assert.Equal(BatchJobState.Completed, failed.State);
+                Assert.Equal(BatchSettlementState.NeedsReconciliation, failed.Settlement);
+                Assert.NotNull(failed.CompletedAt);
+                Assert.Null(failed.NextActionAt);
+                Assert.Null(failed.OutputFileId);
+                Assert.Equal(scenario == "finalize-exhausted" ? 1 : 0, failed.CompletedCount);
+                Assert.Equal("upstream", failed.ProviderJobId);
+                Assert.Equal("completed", BatchProgress.FromJob(failed).TerminalStatus);
+                Assert.Equal(0, _settlements);
+            }
+
+            // A matching invoice can settle either path without polling or dispatch.
+            var calls = _clients.Invocations.Count;
+            const decimal amount = .000008m; // (4 input * 2 + 2 output * 4) * .5 per million
+            var spend = new Mock<IBatchJobSpendService>(MockBehavior.Strict);
+            spend.Setup(x => x.SettleAsync(It.IsAny<BatchJob>(), amount, It.IsAny<DateTime>(),
+                It.IsAny<CancellationToken>(), true))
+                .ReturnsAsync(new SpendReservationSettlementResult(SpendReservationSettlementStatus.Settled, amount));
+            var recovery = new BatchAccountingRecovery(_store, spend.Object, Options.Create(new BatchWorkerOptions()));
+            var plan = new BatchResolutionPlan("local", 41, "operator", "Verified invoice", amount, false,
+                [new BatchLineDecision(1, "succeeded", amount)]);
+            var resolved = await recovery.ResolveAsync(plan, default);
+            Assert.Equal(BatchJobState.Completed, resolved.State);
+            Assert.Equal(BatchSettlementState.Settled, resolved.Settlement);
+            Assert.Equal(amount, resolved.SettledAmount);
+            Assert.Equal(resolved.BilledAt, (await recovery.ResolveAsync(plan, default)).BilledAt);
+            Assert.Single(spend.Invocations);
+            Assert.Equal(calls, _clients.Invocations.Count);
+            Assert.Equal(1, _creates);
         }
 
         private async Task ExecuteAsync(string sql)
@@ -293,6 +377,8 @@ public sealed class BatchWorkerRecoveryTests(PostgresLockTestContainerFixture po
 
         public Task<IBatchReservation> BeginAsync(BatchJob job, BatchLease lease, CancellationToken ct) =>
             Task.FromResult<IBatchReservation>(this);
+        public Task CheckAvailableAsync(int owner, int group, decimal maximum, CancellationToken ct) => Task.CompletedTask;
+        public Task<decimal> CaptureUncertainAsync(BatchJob job, BatchLease lease, CancellationToken ct) => Task.FromResult(0m);
         public ValueTask ObserveAsync(BatchRewriteItem item, BatchPricingSnapshot prices, CancellationToken ct)
         {
             Assert.Equal(.5m, prices.Multiplier);

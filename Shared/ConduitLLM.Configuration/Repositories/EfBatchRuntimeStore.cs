@@ -43,6 +43,7 @@ public sealed class EfBatchRuntimeStore(IDbContextFactory<ConduitDbContext> fact
                 throw new InvalidOperationException("Batch input file is unavailable.");
             db.Add(job);
             await db.SaveChangesAsync(cancellationToken);
+            await BatchBilling.ProtectOwnerAsync(connection, job, cancellationToken);
             await BatchOperations.InsertManifestAsync(connection, job.Id, items, cancellationToken);
             await tx.CommitAsync(cancellationToken);
             return true;
@@ -179,4 +180,8 @@ public sealed class EfBatchRuntimeStore(IDbContextFactory<ConduitDbContext> fact
     public Task<BatchWriteResult> RecordItemAccountingAsync(BatchLease lease, string customId, decimal cost, int? requestLogId,
         CancellationToken cancellationToken = default) =>
         RunAsync(c => BatchOperations.RecordAccountingAsync(c, lease, customId, cost, requestLogId, cancellationToken), cancellationToken);
+
+    public Task<BatchWriteResult> RecordBilledItemAsync(BatchLease lease, string customId, decimal cost, DateTime billedAt,
+        CancellationToken ct = default) =>
+        RunAsync(c => BatchBilling.RecordAsync(c, lease, customId, cost, billedAt, ct), ct);
 }

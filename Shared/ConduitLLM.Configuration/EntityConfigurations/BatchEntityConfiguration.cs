@@ -12,6 +12,18 @@ internal static class BatchEntityConfiguration
         // the database locale. SQLite's default BINARY collation already does this.
         var ordinal = postgres ? "C" : null;
 
+        model.Entity<BatchBillingOwner>(owner =>
+        {
+            owner.ToTable("BatchBillingOwners");
+            owner.HasKey(o => o.JobId);
+            owner.Property(o => o.JobId).UseCollation(ordinal);
+            owner.HasOne<BatchJob>().WithOne().HasForeignKey<BatchBillingOwner>(o => o.JobId).OnDelete(DeleteBehavior.Cascade);
+            owner.HasOne<VirtualKey>().WithMany().HasForeignKey(o => o.VirtualKeyId)
+                .HasConstraintName("FK_BatchBillingOwners_Key").OnDelete(DeleteBehavior.Restrict);
+            owner.HasOne<VirtualKeyGroup>().WithMany().HasForeignKey(o => o.VirtualKeyGroupId)
+                .HasConstraintName("FK_BatchBillingOwners_Group").OnDelete(DeleteBehavior.Restrict);
+        });
+
         model.Entity<BatchProviderThrottle>(throttle =>
         {
             throttle.ToTable("BatchProviderThrottles");

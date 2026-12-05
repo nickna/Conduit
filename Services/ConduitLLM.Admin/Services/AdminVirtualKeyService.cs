@@ -108,6 +108,10 @@ namespace ConduitLLM.Admin.Services
                 await using var ownContext = guardedContext is null
                     ? await _dbContextFactory.CreateDbContextAsync(cancellationToken) : null;
                 var mediaContext = guardedContext ?? ownContext!;
+                if (await mediaContext.Set<BatchBillingOwner>().AnyAsync(o => o.VirtualKeyId == keyId, cancellationToken))
+                    throw new BillingRetentionException(BillingRetentionException.Pending);
+                if (await mediaContext.RequestLogs.AnyAsync(r => r.VirtualKeyId == keyId, cancellationToken))
+                    throw new BillingRetentionException(BillingRetentionException.Logged);
                 var mediaRecords = await mediaContext.MediaRecords
                     .IgnoreQueryFilters()
                     .AsNoTracking()

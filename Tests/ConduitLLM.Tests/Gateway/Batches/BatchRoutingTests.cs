@@ -8,6 +8,7 @@ using ConduitLLM.Configuration.Security;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Models.Batches;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.Services.Batches;
 using ConduitLLM.Persistence;
@@ -119,6 +120,121 @@ public sealed class BatchRoutingTests
     }
 
     [Fact]
+    public void EveryRowRoundsUpAndMustFitTheRequestLogBeforeDispatch()
+    {
+        var item = new BatchRewriteItem("a", 7, new ChatCompletionRequest
+        {
+            Model = Alias, Messages = [new Message { Role = "user", Content = "hello" }]
+        }, 1_000_000) { WireBodyBytes = 1_000_000 };
+        var limit = new BatchPricingSnapshot(BatchAmountLimits.MaxItem, BatchAmountLimits.MaxItem, .5m);
+        Assert.Equal(BatchAmountLimits.MaxItem, ChatSpendEstimator.EstimateBatchMaximum(item, limit));
+        var error = Assert.Throws<BatchInputException>(() => ChatSpendEstimator.EstimateBatchMaximum(item,
+            limit with { InputPerMillion = limit.InputPerMillion + .0000000002m }));
+        Assert.Equal(7, error.Line);
+        Assert.Equal(.00000001m, ChatSpendEstimator.EstimateBatchMaximum(item, new(.0000000001m, .0000000001m, .5m)));
+    }
+
+    [Fact]
+    public async Task ExcessiveReservationEliminatesOnlyTheIneligibleCandidate()
+    {
+        Add(1, ProviderType.OpenAI, 1, 1, .5m).ModelProviderTypeAssociation.ModelCost!
+            .CachedInputWriteCostPerMillionTokens = 99_999_999m;
+        Add(2, ProviderType.OpenAI, 4, 4, .5m);
+        _input = Row("large").Replace("hello", new string('x', 4096));
+        Assert.Equal(2, (await Service().AdmitAsync(51, _file.Id)).ProviderId);
+    }
+
+    [Fact]
+    public async Task AdmissionAndRestartUseIdenticalRoundedRowBoundsAfterPolicyChanges()
+    {
+        var mapping = Add(1, ProviderType.OpenAI, 2.000001m, 5, .5m);
+        var price = mapping.ModelProviderTypeAssociation.ModelCost!;
+        price.CachedInputCostPerMillionTokens = .2m;
+        price.CachedInputWriteCostPerMillionTokens = 3.000001m;
+        price.ReasoningCostPerMillionTokens = 8m;
+        decimal preflight = 0;
+        var job = await Service().AdmitAsync(51, _file.Id, checkBudget: (group, amount, _) =>
+        {
+            Assert.Equal(7, group);
+            preflight = amount;
+            return Task.CompletedTask;
+        });
+        price.CachedInputWriteCostPerMillionTokens = 500;
+        price.ReasoningCostPerMillionTokens = 700;
+        _routes.Clear();
+        var lease = new BatchLease(job.Id, Guid.NewGuid());
+        _store.Setup(x => x.GetLeasedFileAsync(lease, _file.Id, default)).ReturnsAsync(_file);
+        var sizes = new List<int>();
+        decimal hold = 0;
+        using var rewritten = new MemoryStream();
+        await Service().RewriteForWorkerAsync(job, lease, rewritten, (item, prices, _) =>
+        {
+            sizes.Add(item.WireBodyBytes);
+            var expected = (3.000001m * item.WireBodyBytes + 8m * item.MaximumOutputTokens) * .5m / 1_000_000m;
+            var actual = ChatSpendEstimator.EstimateBatchMaximum(item, prices);
+            Assert.Equal(decimal.Round(expected, 8, MidpointRounding.ToPositiveInfinity), actual);
+            hold += actual;
+            return ValueTask.CompletedTask;
+        });
+        Assert.Equal(preflight, hold);
+        Assert.True(hold > 0);
+        var actualSizes = Encoding.UTF8.GetString(rewritten.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => Encoding.UTF8.GetByteCount(JsonElement.Parse(s).GetProperty("body").GetRawText()));
+        Assert.Equal(sizes, actualSizes);
+    }
+
+    [Theory]
+    [InlineData(ProviderType.OpenAI, 50)]
+    [InlineData(ProviderType.Groq, 50)]
+    [InlineData(ProviderType.DeepInfra, 80)]
+    public async Task EnabledRoutesUseProviderDefaultsOnlyForAbsentOverrides(ProviderType type, int percent)
+    {
+        var price = Add(1, type, 2, 4, .6m).ModelProviderTypeAssociation.ModelCost!;
+        var explicitJob = await Service().AdmitAsync(51, _file.Id);
+        Assert.Equal(.6m, BatchExecutionRoute.FromJob(explicitJob).Pricing.Multiplier);
+        price.BatchProcessingMultiplier = null;
+        var fallback = await Service().AdmitAsync(51, _file.Id);
+        Assert.Equal(percent / 100m, BatchExecutionRoute.FromJob(fallback).Pricing.Multiplier);
+        price.SupportsBatchProcessing = false;
+        await Assert.ThrowsAsync<BatchRoutingException>(() => Service().AdmitAsync(51, _file.Id));
+    }
+
+    [Theory]
+    [InlineData("\"web_search_options\":{}")]
+    [InlineData("\"service_tier\":\"priority\"")]
+    [InlineData("\"modalities\":[\"audio\"]")]
+    [InlineData("\"prompt_cache_retention\":\"12h\"")]
+    [InlineData("\"reasoning\":{\"max_tokens\":50}")]
+    [InlineData("\"plugins\":[{\"id\":\"private\"}]")]
+    [InlineData("\"is_batch\":true")]
+    public async Task UnboundedOptionsFailAtAdmissionOnTheOffendingLine(string option)
+    {
+        Add(1, ProviderType.OpenAI, 1, 2, .5m);
+        _input = Row("a") + "\n" + Row("b").Replace("\"messages\":", option + ",\"messages\":");
+        var error = await Assert.ThrowsAsync<BatchInputException>(() => Service().AdmitAsync(51, _file.Id));
+        Assert.Equal(2, error.Line);
+        Assert.DoesNotContain("private", error.Message);
+        Assert.Null(_saved);
+    }
+
+    [Fact]
+    public async Task ImageReservationRequiresAndUsesTheFullFrozenInputWindow()
+    {
+        var association = Add(1, ProviderType.OpenAI, 2, 4, .5m).ModelProviderTypeAssociation;
+        association.InputModalitiesJson = """["text","image"]""";
+        _input = Row("photo", 64).Replace("\"hello\"",
+            """[{"type":"image_url","image_url":{"url":"https://example.org/photo.jpg"}}]""");
+        await Assert.ThrowsAsync<BatchInputException>(() => Service().AdmitAsync(51, _file.Id));
+        association.MaxInputTokens = 8192;
+        var job = await Service().AdmitAsync(51, _file.Id, checkBudget: (_, amount, _) =>
+        {
+            Assert.Equal((8192 * 2 + 64 * 4) * .5m / 1_000_000m, amount);
+            return Task.CompletedTask;
+        });
+        Assert.Equal(8192, BatchExecutionRoute.FromJob(job).Pricing.MaximumInputTokens);
+    }
+
+    [Fact]
     public async Task GatewayOptInIsPerInstanceEvenForTheSameProviderType()
     {
         Add(1, ProviderType.OpenAI, 1, 1, .5m);
@@ -138,7 +254,9 @@ public sealed class BatchRoutingTests
     public async Task APhotoOnTheLastLineRequiresOneImageCapableRouteForTheWholeFile()
     {
         Add(1, ProviderType.OpenAI, 1, 1, .5m).ModelProviderTypeAssociation.InputModalitiesJson = """["text"]""";
-        Add(2, ProviderType.OpenAI, 4, 4, .5m).ModelProviderTypeAssociation.InputModalitiesJson = """["text","image"]""";
+        var vision = Add(2, ProviderType.OpenAI, 4, 4, .5m).ModelProviderTypeAssociation;
+        vision.InputModalitiesJson = """["text","image"]""";
+        vision.MaxInputTokens = 8192;
         _input += "\n" + Row("photo").Replace("\"hello\"",
             """[{"type":"image_url","image_url":{"url":"https://example.org/photo.jpg"}}]""");
         var job = await Service().AdmitAsync(51, _file.Id);
@@ -234,7 +352,9 @@ public sealed class BatchRoutingTests
     [InlineData("no-price")]
     [InlineData("expired-price")]
     [InlineData("zero-price")]
-    [InlineData("missing-multiplier")]
+    [InlineData("zero-multiplier")]
+    [InlineData("full-multiplier")]
+    [InlineData("negative-multiplier")]
     [InlineData("discount-disabled")]
     [InlineData("tiered")]
     [InlineData("window")]
@@ -256,7 +376,9 @@ public sealed class BatchRoutingTests
             case "no-price": association.ModelCost = null; break;
             case "expired-price": price.ExpiryDate = DateTime.UtcNow.AddDays(-1); break;
             case "zero-price": price.OutputCostPerMillionTokens = 0; break;
-            case "missing-multiplier": price.BatchProcessingMultiplier = null; break;
+            case "zero-multiplier": price.BatchProcessingMultiplier = 0; break;
+            case "full-multiplier": price.BatchProcessingMultiplier = 1; break;
+            case "negative-multiplier": price.BatchProcessingMultiplier = -.5m; break;
             case "discount-disabled": price.SupportsBatchProcessing = false; break;
             case "tiered": price.PricingModel = PricingModel.TieredTokens; break;
         }

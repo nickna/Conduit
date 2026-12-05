@@ -260,11 +260,12 @@ namespace ConduitLLM.Configuration.Services
                 $"{_redisKeyPrefix}{groupId}",
                 $"{_redisUnitsKeyPrefix}{groupId}",
                 $"{_reservedSpendPrefix}{groupId}",
-                $"{_windowedPendingTotalUnitsPrefix}{groupId}"
+                $"{_windowedPendingTotalUnitsPrefix}{groupId}",
+                JobHoldTotal(groupId)
             });
 
             return ParseRedisDecimal(values[0]) + ParseRedisUnits(values[1]) +
-                ParseRedisDecimal(values[2]) + ParseRedisUnits(values[3]);
+                ParseRedisDecimal(values[2]) + ParseRedisUnits(values[3]) + ParseRedisUnits(values[4]);
         }
 
         private static DateTime GetBillingWindow(DateTime? billedAtUtc) =>
@@ -283,6 +284,38 @@ namespace ConduitLLM.Configuration.Services
                 throw new ArgumentException("A reservation ID is required", nameof(reservationId));
             }
 
+            // A debit can commit and retire its Redis hold between the balance read and
+            // admission. In that case reread the balance before using the reduced total.
+            var redis = await _redisConnectionFactory.GetConnectionAsync();
+            var db = redis.GetDatabase();
+            for (var attempt = 0; attempt < 8; attempt++)
+            {
+                var generation = (long?)await db.StringGetAsync(SpendGeneration) ?? 0;
+                var result = await TryReserveAtGenerationAsync(db, virtualKeyId, amount, reservationId, generation);
+                if (result.HasValue) return result.Value;
+            }
+            throw new InvalidOperationException("The spend balance changed repeatedly during admission.");
+        }
+
+        private const string ExpireOrdinaryReservations = """
+            local function expire(total, reservations, expiry, owners, bounds, now)
+                local expired = redis.call('ZRANGEBYSCORE', expiry, '-inf', now)
+                for _, id in ipairs(expired) do
+                    local amount = tonumber(redis.call('HGET', reservations, id) or '0')
+                    if amount > 0 then redis.call('INCRBYFLOAT', total, -amount) end
+                    redis.call('HDEL', reservations, id)
+                    redis.call('HDEL', owners, id)
+                    redis.call('HDEL', bounds, id)
+                    redis.call('ZREM', expiry, id)
+                end
+                if tonumber(redis.call('GET', total) or '0') < 0 then redis.call('DEL', total) end
+            end
+
+            """;
+
+        private async Task<bool?> TryReserveAtGenerationAsync(
+            IDatabase db, int virtualKeyId, decimal amount, string reservationId, long generation)
+        {
             var keyAndBalance = await GetKeyAndBalanceAsync(virtualKeyId);
 
             if (keyAndBalance == null)
@@ -291,8 +324,6 @@ namespace ConduitLLM.Configuration.Services
             }
             var account = keyAndBalance.Value;
 
-            var redis = await _redisConnectionFactory.GetConnectionAsync();
-            var db = redis.GetDatabase();
             var reservationsKey = $"{_reservationPrefix}{account.GroupId}";
             var reservationExpiryKey = $"{_reservationExpiryPrefix}{account.GroupId}";
             var reservedTotalKey = $"{_reservedSpendPrefix}{account.GroupId}";
@@ -302,18 +333,9 @@ namespace ConduitLLM.Configuration.Services
             var startedReservationsKey = $"{_startedReservationPrefix}{account.GroupId}";
             var settledReservationsKey = $"{_settledReservationPrefix}{account.GroupId}";
 
-            const string script = """
-                local expired = redis.call('ZRANGEBYSCORE', KEYS[4], '-inf', ARGV[4])
-                for _, id in ipairs(expired) do
-                    local expiredAmount = tonumber(redis.call('HGET', KEYS[3], id) or '0')
-                    if expiredAmount > 0 then
-                        redis.call('INCRBYFLOAT', KEYS[2], -expiredAmount)
-                    end
-                    redis.call('HDEL', KEYS[3], id)
-                    redis.call('HDEL', KEYS[9], id)
-                    redis.call('HDEL', KEYS[10], id)
-                    redis.call('ZREM', KEYS[4], id)
-                end
+            const string script = ExpireOrdinaryReservations + """
+                if tonumber(redis.call('GET', KEYS[12]) or '0') > tonumber(ARGV[9]) then return -1 end
+                expire(KEYS[2], KEYS[3], KEYS[4], KEYS[9], KEYS[10], ARGV[4])
                 if redis.call('HEXISTS', KEYS[3], ARGV[3]) == 1
                     or redis.call('HEXISTS', KEYS[7], ARGV[3]) == 1
                     or redis.call('HEXISTS', KEYS[8], ARGV[3]) == 1 then
@@ -324,11 +346,8 @@ namespace ConduitLLM.Configuration.Services
                 local pending = tonumber(redis.call('GET', KEYS[1]) or '0')
                     + (tonumber(redis.call('GET', KEYS[5]) or '0') / tonumber(ARGV[7]))
                     + (tonumber(redis.call('GET', KEYS[6]) or '0') / tonumber(ARGV[7]))
+                    + (tonumber(redis.call('GET', KEYS[11]) or '0') / tonumber(ARGV[7]))
                 local reserved = tonumber(redis.call('GET', KEYS[2]) or '0')
-                if reserved < 0 then
-                    redis.call('DEL', KEYS[2])
-                    reserved = 0
-                end
                 local balance = tonumber(ARGV[1])
                 local amount = tonumber(ARGV[2])
                 if pending + reserved + amount > balance then
@@ -360,7 +379,9 @@ namespace ConduitLLM.Configuration.Services
                     startedReservationsKey,
                     settledReservationsKey,
                     $"{_reservationOwnerPrefix}{account.GroupId}",
-                    $"{_reservationBoundPrefix}{account.GroupId}"
+                    $"{_reservationBoundPrefix}{account.GroupId}",
+                    JobHoldTotal(account.GroupId),
+                    GroupGeneration(account.GroupId)
                 },
                 new RedisValue[]
                 {
@@ -373,10 +394,11 @@ namespace ConduitLLM.Configuration.Services
                     now + ttlMilliseconds,
                     ttlMilliseconds,
                     SpendUnitScale.ToString(CultureInfo.InvariantCulture),
-                    virtualKeyId
+                    virtualKeyId,
+                    generation
                 });
 
-            return (long)result == 1;
+            return (long)result switch { -1 => null, 1 => true, _ => false };
         }
 
         /// <inheritdoc />
@@ -774,39 +796,47 @@ namespace ConduitLLM.Configuration.Services
             }
 
             // Raise event for cache invalidation (if any subscribers)
-            if (updatedKeyHashes.Any() && SpendUpdatesCompleted is { } subscribers)
+            await NotifySpendAsync(updatedKeyHashes.ToArray(), cancellationToken);
+            return processedCount + fallbackCount;
+        }
+
+        private async Task NotifySpendAsync(string[] updatedKeyHashes, CancellationToken cancellationToken)
+        {
+            if (updatedKeyHashes.Length > 0 && SpendUpdatesCompleted is { } subscribers)
             {
                 foreach (Func<string[], CancellationToken, Task> subscriber in subscribers.GetInvocationList())
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    try { await subscriber(updatedKeyHashes.ToArray(), cancellationToken); }
+                    try { await subscriber(updatedKeyHashes, cancellationToken); }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
                     catch (Exception eventEx) { _logger.LogWarning(eventEx, "Error in SpendUpdatesCompleted event handler"); }
                 }
                 cancellationToken.ThrowIfCancellationRequested();
-                _logger.LogDebug("Raised SpendUpdatesCompleted event for {Count} Virtual Keys", updatedKeyHashes.Count());
+                _logger.LogDebug("Raised SpendUpdatesCompleted event for {Count} Virtual Keys", updatedKeyHashes.Length);
             }
-
-            return processedCount + fallbackCount;
         }
 
-        private async Task<VirtualKeyBalanceAdjustmentResult> ApplyClaimAsync(
+        private Task<VirtualKeyBalanceAdjustmentResult> ApplyClaimAsync(
             SpendClaim claim,
-            string description, CancellationToken cancellationToken)
+            string description, CancellationToken cancellationToken) =>
+            ApplyLedgerAsync(claim.GroupId, claim.TotalCost, description, claim.ClaimId,
+                $"batch-spend:{claim.ClaimId}", claim.BillingWindowStartUtc, cancellationToken);
+
+        private async Task<VirtualKeyBalanceAdjustmentResult> ApplyLedgerAsync(int groupId, decimal amount,
+            string description, string referenceId, string idempotencyKey, DateTime? window, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var idempotencyKey = $"batch-spend:{claim.ClaimId}";
             if (_runtimeStore is not null)
             {
                 return await _runtimeStore.AdjustBalanceAsync(new VirtualKeyBalanceAdjustment(
-                    claim.GroupId,
-                    -claim.TotalCost,
+                    groupId,
+                    -amount,
                     description,
                     "System",
                     VirtualKeyBalanceReferenceType.System,
-                    claim.ClaimId,
+                    referenceId,
                     idempotencyKey,
-                    claim.BillingWindowStartUtc), cancellationToken);
+                    window), cancellationToken);
             }
 
 #if CONDUIT_NATIVE_AOT
@@ -816,14 +846,14 @@ namespace ConduitLLM.Configuration.Services
             using var scope = _serviceScopeFactory.CreateScope();
             var repository = scope.ServiceProvider.GetRequiredService<IVirtualKeyGroupRepository>();
             cancellationToken.ThrowIfCancellationRequested();
-            var result = claim.BillingWindowStartUtc.HasValue
+            var result = window.HasValue
                 ? await repository.AdjustBalanceIdempotentAsync(
-                    claim.GroupId, -claim.TotalCost, idempotencyKey,
-                    description, "System", ReferenceType.System, claim.ClaimId,
-                    claim.BillingWindowStartUtc.Value)
+                    groupId, -amount, idempotencyKey,
+                    description, "System", ReferenceType.System, referenceId,
+                    window.Value)
                 : await repository.AdjustBalanceIdempotentAsync(
-                    claim.GroupId, -claim.TotalCost, idempotencyKey,
-                    description, "System", ReferenceType.System, claim.ClaimId);
+                    groupId, -amount, idempotencyKey,
+                    description, "System", ReferenceType.System, referenceId);
             return new VirtualKeyBalanceAdjustmentResult(
                 result.NewBalance,
                 result.LifetimeSpent,
@@ -1229,10 +1259,11 @@ namespace ConduitLLM.Configuration.Services
             // atomically. On retry, the total can only be reduced while the processing
             // claim exists, so a crash after the database commit cannot double-decrement.
             const string script = """
-                if redis.call('EXISTS', KEYS[#KEYS - 1]) == 0 then
+                if redis.call('EXISTS', KEYS[#KEYS - 3]) == 0 then
                     return 0
                 end
-                for index = 1, #KEYS - 1 do
+                redis.call('SET', KEYS[#KEYS - 1], redis.call('INCR', KEYS[#KEYS - 2]))
+                for index = 1, #KEYS - 3 do
                     redis.call('DEL', KEYS[index])
                 end
                 local remaining = redis.call('INCRBY', KEYS[#KEYS], -tonumber(ARGV[1]))
@@ -1241,6 +1272,8 @@ namespace ConduitLLM.Configuration.Services
                 end
                 return 1
                 """;
+            keys.Add(SpendGeneration);
+            keys.Add(GroupGeneration(claim.GroupId));
             keys.Add($"{_windowedPendingTotalUnitsPrefix}{claim.GroupId}");
             await db.ScriptEvaluateAsync(
                 script,

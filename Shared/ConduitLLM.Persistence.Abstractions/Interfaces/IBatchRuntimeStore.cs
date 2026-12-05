@@ -90,4 +90,10 @@ public interface IBatchRuntimeStore
     /// <summary>Fill missing accounting evidence for a final item without replacing values or counting the item again.</summary>
     Task<BatchWriteResult> RecordItemAccountingAsync(BatchLease lease, string customId, decimal cost, int? requestLogId,
         CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Atomically log a final item from its persisted evidence and attach its rounded charge.
+    /// The first billing timestamp applies to every item and to subsequent settlement retries.
+    /// </summary>
+    Task<BatchWriteResult> RecordBilledItemAsync(BatchLease lease, string customId, decimal cost, DateTime billedAt,
+        CancellationToken ct = default);
 }

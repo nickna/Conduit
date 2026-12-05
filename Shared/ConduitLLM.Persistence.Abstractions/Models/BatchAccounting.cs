@@ -2,6 +2,14 @@ using System.Text.Json.Serialization;
 
 namespace ConduitLLM.Persistence;
 
+/// <summary>USD ceilings after rounding to the ledger's eight fractional digits.</summary>
+public static class BatchAmountLimits
+{
+    public const decimal MaxItem = 9_999.99999999m; // RequestLogs.Cost numeric(12,8)
+    public const decimal MaxTotal = long.MaxValue / 100_000_000m; // signed spend reservation units
+    public const decimal MaxProviderEvidence = 9_999_999_999.99999999m; // provider cost and markup numeric(18,8)
+}
+
 /// <summary>Frozen token rates per million for a batch. Monetary amounts are USD.</summary>
 public sealed record BatchPricingSnapshot(
     [property: JsonRequired] decimal InputPerMillion,
@@ -11,7 +19,9 @@ public sealed record BatchPricingSnapshot(
     decimal? CacheWritePerMillion = null,
     bool TrustProviderCost = false,
     decimal ProviderCostMarkup = 1m,
-    int? ModelCostId = null);
+    int? ModelCostId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ReasoningPerMillion = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaximumInputTokens = null);
 
 /// <summary>Normalized accounting evidence. No provider payload or prompt text belongs here.</summary>
 public sealed record BatchItemUsage(
@@ -19,7 +29,8 @@ public sealed record BatchItemUsage(
     [property: JsonRequired] int OutputTokens,
     int CachedInputTokens = 0,
     int CacheWriteTokens = 0,
-    decimal? ProviderReportedCost = null);
+    decimal? ProviderReportedCost = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ReasoningTokens = null);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

@@ -157,11 +157,11 @@ internal static class BatchOperations
         return await reader.ReadAsync(ct) ? BatchRows.Job(reader) : null;
     }
 
-    private const string Fence = """
+    internal const string Fence = """
         "Id" = @id AND "LeaseToken" = @token AND "LeaseExpiresAt" > clock_timestamp()
         """;
 
-    private static NpgsqlCommand Fenced(NpgsqlConnection connection, BatchLease lease, string sql)
+    internal static NpgsqlCommand Fenced(NpgsqlConnection connection, BatchLease lease, string sql)
     {
         var cmd = new NpgsqlCommand(sql, connection);
         cmd.Parameters.AddWithValue("id", lease.JobId);
@@ -207,7 +207,21 @@ internal static class BatchOperations
         var next = change.State;
         var settlement = change.Settlement ?? job.Settlement;
         if (!Enum.IsDefined(next) || !Enum.IsDefined(settlement)) return false;
-        if (!ValidTransition(job.State, next)) return false;
+        if (job.State == BatchJobState.NeedsReconciliation && Terminal(next) &&
+            (job.ProviderJobId != null || next == BatchJobState.Completed || settlement == BatchSettlementState.NeedsReconciliation))
+        {
+            // Older workers suspended finalization after saving the upstream outcome.
+            // Only restore that exact outcome under the row lock, preserving the original
+            // evidence. A verified local non-invocation can still settle as failed below.
+            if (string.IsNullOrWhiteSpace(job.ProviderJobId) || job.ProgressJson == null ||
+                settlement != BatchSettlementState.NeedsReconciliation || change.ProgressJson != null) return false;
+            using var progress = JsonDocument.Parse(job.ProgressJson);
+            if (progress.RootElement.ValueKind != JsonValueKind.Object ||
+                !progress.RootElement.TryGetProperty("TerminalStatus", out var status) ||
+                status.ValueKind != JsonValueKind.String || status.GetString() != next.ToString().ToLowerInvariant())
+                return false;
+        }
+        else if (!ValidTransition(job.State, next)) return false;
         if (next == BatchJobState.Submitting &&
             (job.State != BatchJobState.Ready || job.CancellationRequestedAt != null ||
              settlement != BatchSettlementState.Reserved || (job.ProviderInputFileId ?? change.ProviderInputFileId) == null ||
@@ -282,14 +296,7 @@ internal static class BatchOperations
             !await BatchAdmission.HasSubmissionCapacityAsync(connection, job.ProviderId, limit, ct)) return false;
         if (change.Settlement == BatchSettlementState.Settled && job.Settlement != BatchSettlementState.Settled)
         {
-            // The job row lock serializes this sum with every item write. Unknown
-            // costs on successful rows require reconciliation before settlement.
-            cmd.CommandText = """
-                SELECT COALESCE(sum("Cost"), 0) = @total AND count(*) FILTER (WHERE "Outcome" = 1 AND "Cost" IS NULL) = 0
-                FROM "BatchItems" WHERE "JobId" = @id
-                """;
-            Add(cmd, "total", NpgsqlDbType.Numeric, change.SettledAmount);
-            if (await cmd.ExecuteScalarAsync(ct) is not true) return false;
+            if (!await BatchBilling.CanSettleAsync(connection, job, change.SettledAmount ?? job.SettledAmount!.Value, ct)) return false;
         }
         if (!await BatchAdmission.RegisterResultsAsync(connection, job.VirtualKeyId, change.OutputFile, change.ErrorFile, ct))
             return false;
@@ -334,6 +341,11 @@ internal static class BatchOperations
         Add(cmd, "localOutput", NpgsqlDbType.Text, change.OutputFileId);
         Add(cmd, "localError", NpgsqlDbType.Text, change.ErrorFileId);
         if (await cmd.ExecuteNonQueryAsync(ct) != 1) return false;
+        if (change.Settlement == BatchSettlementState.Settled && job.Settlement != BatchSettlementState.Settled)
+        {
+            cmd.CommandText = """DELETE FROM "BatchBillingOwners" WHERE "JobId" = @id""";
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
         await tx.CommitAsync(ct);
         return true;
     }
@@ -347,7 +359,8 @@ internal static class BatchOperations
         {
             var usage = JsonSerializer.Deserialize(result.UsageJson, BatchAccountingJsonContext.Default.BatchItemUsage);
             if (usage is null || usage.InputTokens < 0 || usage.OutputTokens < 0 || usage.CachedInputTokens < 0 ||
-                usage.CacheWriteTokens < 0 || usage.ProviderReportedCost < 0)
+                usage.CacheWriteTokens < 0 || (long)usage.CachedInputTokens + usage.CacheWriteTokens > usage.InputTokens ||
+                usage.ReasoningTokens is < 0 || usage.ReasoningTokens > usage.OutputTokens || usage.ProviderReportedCost < 0)
                 throw new ArgumentException("Invalid normalized batch usage.", nameof(result));
         }
         if (result.JobId != lease.JobId || result.Outcome == BatchItemOutcome.Pending || !Enum.IsDefined(result.Outcome) ||

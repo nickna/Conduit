@@ -702,6 +702,7 @@ namespace ConduitLLM.Core
                 VideoDurationSeconds = Sum(accumulated?.VideoDurationSeconds, current.VideoDurationSeconds),
                 VideoResolution = current.VideoResolution ?? accumulated?.VideoResolution,
                 IsBatch = current.IsBatch ?? accumulated?.IsBatch,
+                BatchDiscountEligible = current.BatchDiscountEligible && (accumulated?.BatchDiscountEligible ?? true),
                 ImageQuality = current.ImageQuality ?? accumulated?.ImageQuality,
                 ImageResolution = current.ImageResolution ?? accumulated?.ImageResolution,
                 CachedInputTokens = Sum(accumulated?.CachedInputTokens, current.CachedInputTokens),

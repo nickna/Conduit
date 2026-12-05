@@ -95,7 +95,7 @@ public sealed class BatchResponseParserTests
         Assert.Equal((" 雪 ", "row", "req"), (row.CustomId, row.Id, row.RequestId));
         Assert.Equal("completion", row.Body.Value.GetProperty("id").GetString());
         Assert.Equal(BatchItemOutcome.Succeeded, row.Outcome);
-        Assert.Equal(new BatchItemUsage(11, 4, 3, 2), row.Usage);
+        Assert.Equal(new BatchItemUsage(11, 4, 3, 2, ReasoningTokens: 1), row.Usage);
         Assert.Equal(0.0001m, row.EstimatedCost);
         Assert.Null(rows[1].Usage);
         Assert.Null(rows[1].RequestId);
@@ -110,6 +110,37 @@ public sealed class BatchResponseParserTests
             """));
         Assert.Equal("req", row.RequestId);
         Assert.Equal(new BatchItemUsage(2, 0, 1, ProviderReportedCost: 0.002m), row.Usage);
+    }
+
+    [Fact]
+    public async Task Recovery_retains_completion_with_unpriceable_usage()
+    {
+        using var input = new MemoryStream("""
+            {"custom_id":"a","response":{"body":{"choices":[],"usage":{"prompt_tokens":1,"completion_tokens":-1}}}}
+            """u8.ToArray());
+        var row = Assert.Single(await BatchResponseParser.ParseRowsAsync(input, invalidLine: _ =>
+            throw new InvalidOperationException("The completion should be retained.")).ToListAsync());
+        Assert.Equal(BatchItemOutcome.Succeeded, row.Outcome);
+        Assert.Null(row.Usage);
+        Assert.True(row.HasIncompleteUsage);
+        Assert.True(row.Body!.Value.TryGetProperty("choices", out _));
+    }
+
+    [Fact]
+    public async Task Distinguishes_unpriceable_evidence_from_an_unbilled_failure()
+    {
+        var rows = await Rows("""
+            {"custom_id":"a","error":{"code":"batch_cancelled","usage":{"cost":0.5}}}
+            {"custom_id":"b","response":{"body":{"usage":{"input_tokens":9,"output_tokens":2,"output_tokens_details":{"reasoning_tokens":0},"estimated_cost":0.003}}}}
+            {"custom_id":"c","response":{"body":{"usage":{"input_tokens":9,"output_tokens":2,"input_tokens_details":{"cache_write_tokens":7,"cache_write_tokens_details":{"ttl_30m_tokens":4,"ttl_12h_tokens":3}}}}}}
+            """);
+        Assert.Null(rows[0].Usage);
+        Assert.True(rows[0].HasIncompleteUsage);
+        Assert.Equal(0, rows[1].Usage!.ReasoningTokens);
+        Assert.Null(rows[1].Usage.ProviderReportedCost);
+        Assert.Equal(.003m, rows[1].EstimatedCost);
+        Assert.Null(rows[2].Usage);
+        Assert.True(rows[2].HasIncompleteUsage);
     }
 
     [Fact]

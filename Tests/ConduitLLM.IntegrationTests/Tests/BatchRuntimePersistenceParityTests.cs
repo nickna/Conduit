@@ -50,7 +50,9 @@ public sealed class BatchRuntimePersistenceParityTests(PostgresLockTestContainer
                 VirtualKeyId = key.Id, ModelName = "sync-chat", RequestType = "chat",
                 Timestamp = DateTime.UtcNow, StatusCode = 200, Cost = 0.01234567m
             };
-            var original = await logs.WriteAsync(request, token);
+            // The older schema has no BillingVirtualKeyGroupId. Use the unchanged
+            // synchronous SQL shape to create a historical row before upgrading.
+            var original = await new NpgsqlRequestLogRuntimeStore(source).WriteAsync(request, token);
 
             await migrator.MigrateAsync(ConduitSchemaVersion.Current, token);
             IBatchRuntimeStore store = typed ? new NpgsqlBatchRuntimeStore(source, BatchStoreContract.Limits)
@@ -63,6 +65,7 @@ public sealed class BatchRuntimePersistenceParityTests(PostgresLockTestContainer
             Assert.Equal(new[] { original, current }, persisted.Select(row => row.Id));
             Assert.All(persisted, row =>
             {
+                Assert.Null(row.BillingVirtualKeyGroupId);
                 Assert.Equal(request.ModelName, row.ModelName);
                 Assert.Equal(request.Cost, row.Cost);
                 Assert.Equal(request.StatusCode, row.StatusCode);

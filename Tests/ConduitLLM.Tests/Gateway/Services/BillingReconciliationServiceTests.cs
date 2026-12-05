@@ -98,6 +98,77 @@ public sealed class BillingReconciliationServiceTests : IDisposable
         Assert.Empty(await _context.BillingAuditEvents.ToListAsync());
     }
 
+    [Fact]
+    public async Task BatchChargesStayWithTheOriginalGroupAfterKeyReassignment()
+    {
+        await SeedAsync(requestCost: 1m, ledgerCost: 1m);
+        var request = await _context.RequestLogs.SingleAsync();
+        request.BillingVirtualKeyGroupId = 10;
+        var key = await _context.VirtualKeys.SingleAsync();
+        var destination = new VirtualKeyGroup { Id = 11, GroupName = "new-owner" };
+        _context.VirtualKeyGroups.Add(destination);
+        key.VirtualKeyGroup = destination;
+        await _context.SaveChangesAsync();
+        Assert.Equal(11, key.VirtualKeyGroupId);
+
+        await _service.ReconcileWindowAsync(_context, _window, _window.AddHours(1), CancellationToken.None);
+
+        Assert.Empty(await _context.BillingAuditEvents.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("held", false)]
+    [InlineData("receipt-before-checkpoint", false)]
+    [InlineData("settled-without-debit", true)]
+    [InlineData("orphan-log", true)]
+    [InlineData("unrelated-sync-drift", true)]
+    public async Task OnlyLinkedUnsettledBatchChargesWithoutAReceiptAreDeferred(string scenario, bool mismatch)
+    {
+        await SeedAsync(requestCost: 1m, ledgerCost: null);
+        var log = await _context.RequestLogs.SingleAsync();
+        log.BillingVirtualKeyGroupId = 10;
+        log.RequestType = "batch";
+        _context.BatchFiles.Add(new BatchFile
+        {
+            Id = "input", VirtualKeyId = 20, ObjectKey = "private", FileName = "input.jsonl",
+            CreatedAt = _window, ExpiresAt = _window.AddDays(1)
+        });
+        _context.BatchJobs.Add(new BatchJob
+        {
+            Id = "job", VirtualKeyId = 20, VirtualKeyGroupId = 10, InputFileId = "input",
+            ModelAlias = "model", ProviderModel = "provider-model", Endpoint = "/v1/chat/completions",
+            CompletionWindow = "24h", PricingJson = "{}", BillingRequestId = "bill-job",
+            State = BatchJobState.Expired, CompletedAt = _window, CreatedAt = _window, UpdatedAt = _window,
+            Settlement = scenario == "settled-without-debit" ? BatchSettlementState.Settled : BatchSettlementState.NeedsReconciliation,
+            TotalCount = 1, CompletedCount = 1
+        });
+        if (scenario != "settled-without-debit")
+            _context.Add(new BatchBillingOwner { JobId = "job", VirtualKeyId = 20, VirtualKeyGroupId = 10 });
+        _context.BatchItems.Add(new BatchItem
+        {
+            JobId = "job", CustomId = "row", LineNumber = 1, Outcome = BatchItemOutcome.Succeeded, Cost = 1,
+            RequestLogId = scenario == "orphan-log" ? null : log.Id
+        });
+        if (scenario == "receipt-before-checkpoint")
+            _context.VirtualKeyGroupTransactions.Add(new VirtualKeyGroupTransaction
+            {
+                VirtualKeyGroupId = 10, TransactionType = TransactionType.Debit, Amount = 1,
+                ReferenceType = ReferenceType.System, ReferenceId = "bill-job", IdempotencyKey = "batch-job:bill-job",
+                BillingWindowStartUtc = _window
+            });
+        if (scenario == "unrelated-sync-drift")
+            _context.RequestLogs.Add(new RequestLog
+            {
+                VirtualKeyId = 20, ModelName = "sync", RequestType = "chat", Cost = 2,
+                Timestamp = _window, BilledAtUtc = _window
+            });
+        await _context.SaveChangesAsync();
+
+        await _service.ReconcileWindowAsync(_context, _window, _window.AddHours(1), CancellationToken.None);
+
+        Assert.Equal(mismatch ? 1 : 0, await _context.BillingAuditEvents.CountAsync());
+    }
+
     private async Task SeedAsync(
         decimal requestCost,
         decimal? ledgerCost,

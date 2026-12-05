@@ -84,6 +84,7 @@ namespace ConduitLLM.Admin.Endpoints
             group.MapDelete("/{id}", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, HttpContext context) => endpoints.DeleteGroup(id, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
                 .WithName("VirtualKeyGroups_Delete")
                 .WithSummary("Delete a virtual key group")
+                .Produces(StatusCodes.Status409Conflict)
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
             group.MapGet("/{id}/transactions", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, int page = 1, int pageSize = 50) => endpoints.GetTransactionHistory(id, page, pageSize))
                 .WithName("VirtualKeyGroups_GetTransactions")
@@ -335,6 +336,15 @@ namespace ConduitLLM.Admin.Endpoints
         /// Delete a virtual key group
         /// </summary>
         public async Task<IResult> DeleteGroup(int id, ResourcePrecondition? precondition = null, CancellationToken cancellationToken = default)
+        {
+            try { return await DeleteGroupCoreAsync(id, precondition, cancellationToken); }
+            catch (Exception ex) when (BillingRetentionException.Explain(ex) is { } reason)
+            {
+                return Conflict(reason);
+            }
+        }
+
+        private async Task<IResult> DeleteGroupCoreAsync(int id, ResourcePrecondition? precondition, CancellationToken cancellationToken)
         {
             VirtualKeyGroup group;
             if (precondition is null)

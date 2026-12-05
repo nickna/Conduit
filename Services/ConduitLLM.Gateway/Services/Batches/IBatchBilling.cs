@@ -5,12 +5,12 @@ using ConduitLLM.Persistence.Interfaces;
 namespace ConduitLLM.Gateway.Services.Batches;
 
 /// <summary>
-/// No production registration until durable batch accounting is available. Every operation must
-/// be replay-safe by the original BillingRequestId, group and item identity, including an interrupted
+/// Every operation must be replay-safe by the original BillingRequestId, group and item identity, including an interrupted
 /// reservation whose amount hasn't reached the job checkpoint yet.
 /// </summary>
 internal interface IBatchBilling
 {
+    Task CheckAvailableAsync(int owner, int group, decimal maximum, CancellationToken ct);
     Task<IBatchReservation> BeginAsync(BatchJob job, BatchLease lease, CancellationToken ct);
 
     // Revalidate the hold and durably mark invocation started before allowing the remote create.
@@ -20,6 +20,7 @@ internal interface IBatchBilling
     // Release any hold for a confirmed non-invocation. Otherwise price persisted evidence, attach
     // item costs/logs and settle exactly once. Null means the job requires reconciliation.
     Task<BatchSettlement?> SettleAsync(BatchJob job, BatchLease lease, bool noInvocation, CancellationToken ct);
+    Task<decimal> CaptureUncertainAsync(BatchJob job, BatchLease lease, CancellationToken ct);
 }
 
 internal interface IBatchReservation : IAsyncDisposable

@@ -18,10 +18,12 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
 
     internal async Task RunAsync()
     {
+        await SeedBillingOwnersAsync();
         await AdmissionAsync();
         var lease = await ClaimsAsync();
         await FinalizeAsync(lease);
         await PaginationAndCancellationAsync();
+        await BillingAsync();
         await ExecutionAsync();
         await QuotasAsync();
         await OrphansAsync();
@@ -307,9 +309,9 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
 
     private static BatchJob Job(string id, string input, int owner = Owner,
         string? fingerprint = Fingerprint, int? maximum = 4096, int? fallback = 512,
-        string? key = null, string? payload = null, int provider = 4) => new()
+        string? key = null, string? payload = null, int provider = 4, int group = 9, bool trustCost = false) => new()
     {
-        Id = id, VirtualKeyId = owner, VirtualKeyGroupId = 9, InputFileId = input,
+        Id = id, VirtualKeyId = owner, VirtualKeyGroupId = group, InputFileId = input,
         ModelAlias = "alias", MappingId = 3, ProviderId = provider, ProviderType = ProviderType.OpenAI,
         IdempotencyKeyHash = key, PayloadHash = payload,
         MetadataJson = key == null ? null : """{"admitted":1}""",
@@ -317,7 +319,8 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
         ProviderAccountGroup = 2, ProviderKeyCredentialId = 5, ProviderModel = "up-model",
         AccountFingerprint = fingerprint, MaximumOutputTokens = maximum, DefaultOutputTokens = fallback,
         Endpoint = "/v1/chat/completions", CompletionWindow = "24h",
-        PricingJson = JsonSerializer.Serialize(new BatchPricingSnapshot(1m, 2m, 0.5m), BatchAccountingJsonContext.Default.BatchPricingSnapshot),
+        PricingJson = JsonSerializer.Serialize(new BatchPricingSnapshot(1m, 2m, 0.5m,
+            TrustProviderCost: trustCost, ProviderCostMarkup: trustCost ? 1.25m : 1m), BatchAccountingJsonContext.Default.BatchPricingSnapshot),
         BillingRequestId = $"bill-{id}", CreatedAt = Created
     };
 

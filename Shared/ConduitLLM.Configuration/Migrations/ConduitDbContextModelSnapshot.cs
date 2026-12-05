@@ -16,7 +16,7 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261205040558_DurableBatchExecution";
+    public override string LastMigrationId => "20261205045255_ProtectBatchBilling";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -136,6 +136,27 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("IX_AsyncTasks_Archival");
 
                 b.ToTable("AsyncTasks");
+            });
+
+        modelBuilder.Entity("ConduitLLM.Configuration.Entities.BatchBillingOwner", b =>
+            {
+                b.Property<string>("JobId")
+                    .HasColumnType("text")
+                    .UseCollation("C");
+
+                b.Property<int>("VirtualKeyGroupId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("VirtualKeyId")
+                    .HasColumnType("integer");
+
+                b.HasKey("JobId");
+
+                b.HasIndex("VirtualKeyGroupId");
+
+                b.HasIndex("VirtualKeyId");
+
+                b.ToTable("BatchBillingOwners");
             });
 
         modelBuilder.Entity("ConduitLLM.Configuration.Entities.BatchFile", b =>
@@ -1927,6 +1948,9 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("BillingMethod")
                     .HasColumnType("integer");
 
+                b.Property<int?>("BillingVirtualKeyGroupId")
+                    .HasColumnType("integer");
+
                 b.Property<decimal>("CacheWritePremium")
                     .HasColumnType("decimal(18, 8)");
 
@@ -2018,6 +2042,8 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("integer");
 
                 b.HasKey("Id");
+
+                b.HasIndex("BillingVirtualKeyGroupId");
 
                 b.HasIndex("VirtualKeyId");
 
@@ -2876,6 +2902,29 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("VirtualKey");
             });
 
+        modelBuilder.Entity("ConduitLLM.Configuration.Entities.BatchBillingOwner", b =>
+            {
+                b.HasOne("ConduitLLM.Configuration.Entities.BatchJob", null)
+                    .WithOne()
+                    .HasForeignKey("ConduitLLM.Configuration.Entities.BatchBillingOwner", "JobId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("ConduitLLM.Configuration.Entities.VirtualKeyGroup", null)
+                    .WithMany()
+                    .HasForeignKey("VirtualKeyGroupId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("FK_BatchBillingOwners_Group");
+
+                b.HasOne("ConduitLLM.Configuration.Entities.VirtualKey", null)
+                    .WithMany()
+                    .HasForeignKey("VirtualKeyId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("FK_BatchBillingOwners_Key");
+            });
+
         modelBuilder.Entity("ConduitLLM.Configuration.Entities.BatchItem", b =>
             {
                 b.HasOne("ConduitLLM.Configuration.Entities.BatchJob", null)
@@ -3064,6 +3113,12 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("ConduitLLM.Configuration.Entities.RequestLog", b =>
             {
+                b.HasOne("ConduitLLM.Configuration.Entities.VirtualKeyGroup", null)
+                    .WithMany()
+                    .HasForeignKey("BillingVirtualKeyGroupId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("FK_RequestLogs_BillingGroup");
+
                 b.HasOne("ConduitLLM.Configuration.Entities.VirtualKey", "VirtualKey")
                     .WithMany("RequestLogs")
                     .HasForeignKey("VirtualKeyId")

@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Models.Batches;
 using ConduitLLM.Persistence;
@@ -15,8 +13,7 @@ internal sealed record BatchExecutionRoute(BatchProviderAccount Account, BatchRe
         if (job.Endpoint != BatchProviderCapabilities.ChatEndpoint || job.MaximumOutputTokens is not int maximum ||
             job.DefaultOutputTokens is not int fallback || fallback <= 0 || fallback > maximum)
             throw new InvalidOperationException("The batch lacks a valid frozen route. Reconcile before dispatch.");
-        var pricing = JsonSerializer.Deserialize(job.PricingJson, BatchAccountingJsonContext.Default.BatchPricingSnapshot)
-            ?? throw new InvalidOperationException("The batch lacks its pricing snapshot.");
+        var pricing = BatchBilling.FrozenPricing(job);
         var target = new BatchRewriteTarget(job.ProviderType, job.ModelAlias, job.ProviderModel, true,
             CompletionWindow: job.CompletionWindow) { FrozenLimits = new(maximum, fallback) };
         return new(account, target, pricing);

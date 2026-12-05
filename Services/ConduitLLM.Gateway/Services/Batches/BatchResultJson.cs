@@ -49,14 +49,42 @@ internal static class BatchResultJson
     {
         writer.WriteStartObject("body");
         writer.WriteString("model", alias);
-        foreach (var field in body.EnumerateObject())
-            if (!field.NameEquals("model")) field.WriteTo(writer);
+        WritePublicFields(writer, body, skipModel: true);
         if (!body.TryGetProperty("usage", out _) && body.TryGetProperty("x_groq", out var groq) &&
             groq.ValueKind == JsonValueKind.Object && groq.TryGetProperty("usage", out var usage))
         {
             writer.WritePropertyName("usage");
-            usage.WriteTo(writer);
+            WriteUsage(writer, usage);
         }
+        writer.WriteEndObject();
+    }
+
+    // Match synchronous chat's server-only treatment of upstream cost. Preserve generated
+    // content verbatim, even when a tool or caller schema contains a field named cost.
+    private static void WritePublicFields(Utf8JsonWriter writer, JsonElement value, bool skipModel = false)
+    {
+        foreach (var field in value.EnumerateObject())
+        {
+            if ((skipModel && field.NameEquals("model")) || field.NameEquals("cost") ||
+                field.NameEquals("estimated_cost") || field.NameEquals("cost_details") || field.NameEquals("is_batch")) continue;
+            if (field.NameEquals("usage") || field.NameEquals("x_groq"))
+            {
+                writer.WritePropertyName(field.Name);
+                WriteUsage(writer, field.Value);
+            }
+            else field.WriteTo(writer);
+        }
+    }
+
+    private static void WriteUsage(Utf8JsonWriter writer, JsonElement usage)
+    {
+        if (usage.ValueKind != JsonValueKind.Object)
+        {
+            usage.WriteTo(writer);
+            return;
+        }
+        writer.WriteStartObject();
+        WritePublicFields(writer, usage);
         writer.WriteEndObject();
     }
 

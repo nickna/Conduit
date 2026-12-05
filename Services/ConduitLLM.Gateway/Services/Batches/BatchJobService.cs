@@ -69,7 +69,8 @@ internal sealed class BatchJobService(IBatchRuntimeStore store, BatchRoutingServ
             throw new BatchRoutingException(503, "Batch submission is unavailable until batch reservation and settlement are configured.");
         try
         {
-            return await routing.AdmitAsync(owner, inputFileId, endpoint, completionWindow, ct, admission);
+            return await routing.AdmitAsync(owner, inputFileId, endpoint, completionWindow, ct, admission,
+                (group, maximum, token) => billing.CheckAvailableAsync(owner, group, maximum, token));
         }
         catch (Exception) when (admission.KeyHash != null && !ct.IsCancellationRequested)
         {

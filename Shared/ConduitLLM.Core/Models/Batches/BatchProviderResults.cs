@@ -37,4 +37,4 @@ public sealed record BatchProviderJob(
 public sealed record BatchProviderRow(
     string CustomId, string? Id, string? RequestId, int? StatusCode,
     JsonElement? Body, BatchItemUsage? Usage, BatchProviderError? Error,
-    BatchItemOutcome Outcome, decimal? EstimatedCost = null);
+    BatchItemOutcome Outcome, decimal? EstimatedCost = null, bool HasIncompleteUsage = false);

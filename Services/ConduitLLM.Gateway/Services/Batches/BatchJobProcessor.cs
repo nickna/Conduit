@@ -23,7 +23,8 @@ internal sealed partial class BatchJobProcessor(IBatchRuntimeStore store, IBatch
         var progress = BatchProgress.FromJob(job);
         try
         {
-            if (job.AccountFingerprint == null || job.MaximumOutputTokens == null || job.DefaultOutputTokens == null)
+            if ((job.AccountFingerprint == null || job.MaximumOutputTokens == null || job.DefaultOutputTokens == null) &&
+                !(job.CompletedAt.HasValue && progress.NoInvocation && job.Settlement != BatchSettlementState.Settled))
             {
                 // Pre-migration jobs cannot safely infer their original account or pricing context.
                 await SuspendAsync(job, lease, progress, ct);
@@ -128,7 +129,15 @@ internal sealed partial class BatchJobProcessor(IBatchRuntimeStore store, IBatch
             return;
         }
 
-        await billing.MarkStartedAsync(job, lease, ct);
+        try { await billing.MarkStartedAsync(job, lease, ct); }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is not BatchLeaseLostException)
+        {
+            // We own this transition and have not called create. Even if Redis lost the
+            // acknowledgement for its start marker, we have definitive non-invocation evidence.
+            logger.LogWarning("Batch {BatchId} stopped before provider submission ({FailureType})", job.Id, ex.GetType().Name);
+            await StopBeforeInferenceAsync(lease, progress, false, ct);
+            return;
+        }
         var current = await store.GetJobAsync(job.VirtualKeyId, job.Id, ct);
         if (current?.LeaseToken != lease.Token || !await store.RenewAsync(lease, TimeSpan.FromMinutes(1), ct))
             throw new BatchLeaseLostException();

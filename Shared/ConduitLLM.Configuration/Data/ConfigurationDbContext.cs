@@ -290,6 +290,8 @@ namespace ConduitLLM.Configuration
             // Configure RequestLog entity
             modelBuilder.Entity<RequestLog>(entity =>
             {
+                entity.HasOne<VirtualKeyGroup>().WithMany().HasForeignKey(e => e.BillingVirtualKeyGroupId)
+                    .HasConstraintName("FK_RequestLogs_BillingGroup").OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(e => e.VirtualKey)
                       .WithMany(e => e.RequestLogs)
                       .HasForeignKey(e => e.VirtualKeyId)

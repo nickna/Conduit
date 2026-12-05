@@ -85,7 +85,7 @@ internal static class BatchResponseParser
             BatchProviderRow result;
             try
             {
-                result = ParseRow(row, modelAlias);
+                result = ParseRow(row, modelAlias, preserveInvalidUsage: invalidLine != null);
             }
             catch (Exception ex) when (ex is InvalidDataException or JsonException or InvalidOperationException or ArgumentException)
             {
@@ -152,7 +152,7 @@ internal static class BatchResponseParser
         }
     }
 
-    private static BatchProviderRow ParseRow(JsonElement row, string? modelAlias)
+    private static BatchProviderRow ParseRow(JsonElement row, string? modelAlias, bool preserveInvalidUsage)
     {
         var customId = RequiredId(row, "custom_id");
         var response = Field(row, "response");
@@ -177,12 +177,34 @@ internal static class BatchResponseParser
         };
         var usage = Field(body, "usage");
         if (!Present(usage)) usage = Field(groq, "usage");
+        if (!Present(usage)) usage = Field(response, "usage");
+        if (!Present(usage)) usage = Field(row, "usage");
+        var errorDetails = Present(Field(row, "error")) ? Field(row, "error") : Field(body, "error");
+        if (!Present(usage)) usage = Field(errorDetails, "usage");
+        BatchItemUsage? normalized;
+        decimal? estimate;
+        try
+        {
+            normalized = ParseUsage(usage);
+            estimate = Amount(usage, "estimated_cost");
+        }
+        catch (InvalidDataException) when (preserveInvalidUsage)
+        {
+            // Keep a valid completion available. Ingestion records unresolved evidence
+            // and retains the upstream file for reconciliation.
+            normalized = null;
+            estimate = null;
+        }
+        bool incomplete = normalized == null && (Present(usage) || HasCost(body) || HasCost(row) || HasCost(errorDetails));
         JsonElement? resultBody = modelAlias != null && body.ValueKind == JsonValueKind.Object
             ? BatchResultAlias.RestoreBody(body, modelAlias, error is null)
             : Present(body) ? body.Clone() : null;
         return new(customId, Text(row, "id"), requestId, status, resultBody,
-            ParseUsage(usage), error, outcome, Amount(usage, "estimated_cost"));
+            normalized, error, outcome, estimate, incomplete);
     }
+
+    private static bool HasCost(JsonElement value) =>
+        Present(Field(value, "cost")) || Present(Field(value, "estimated_cost"));
 
     private static BatchItemUsage? ParseUsage(JsonElement usage)
     {
@@ -195,7 +217,18 @@ internal static class BatchResponseParser
         if (!Present(details)) details = Field(usage, "input_tokens_details");
         var cached = Count(details, "cached_tokens") ?? Count(usage, "prompt_cache_hit_tokens") ?? 0;
         var written = Count(details, "cache_write_tokens") ?? 0;
-        return new(input.Value, output.Value, cached, written, Amount(usage, "cost"));
+        var completion = Field(usage, "completion_tokens_details");
+        if (!Present(completion)) completion = Field(usage, "output_tokens_details");
+        var reasoning = Count(completion, "reasoning_tokens") ?? Count(usage, "reasoning_tokens");
+        // The frozen contract has one cache-write rate and no audio rate. Never collapse
+        // mixed lifetimes or unexpected audio into ordinary text charges.
+        var lifetimes = Field(details, "cache_write_tokens_details");
+        int shortWrites = Count(lifetimes, "ttl_30m_tokens") ?? 0;
+        int longWrites = Count(lifetimes, "ttl_12h_tokens") ?? 0;
+        if ((shortWrites > 0 && longWrites > 0) || (Present(lifetimes) && (long)shortWrites + longWrites != written) ||
+            Count(details, "audio_tokens") > 0 || Count(completion, "audio_tokens") > 0)
+            return null;
+        return new(input.Value, output.Value, cached, written, Amount(usage, "cost"), reasoning);
     }
 
     private static JsonElement Field(JsonElement value, string name) =>

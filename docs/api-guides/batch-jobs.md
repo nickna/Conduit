@@ -1,8 +1,8 @@
 # Batch jobs
 
-**Rollout status.** The routes and worker are implemented. New production submissions return HTTP 503 after authentication, request validation and balance checks. The worker stays idle until a billing implementation can reserve funds and settle results. No environment variable bypasses this gate. [Phase 6](https://github.com/nickna/Conduit/issues/1801) supplies that implementation. Uploads and reads remain available.
+**Rollout status.** An explicitly enabled route can submit billable work. The worker requires a durable group reservation before it can create an upstream job. Provider instances still default to off. See [batch billing and reconciliation](batch-billing.md) before enabling a route.
 
-Run the release migrator through `DurableBatchExecution`. Configure [private files](batch-files.md) and [provider routing](batch-routing.md) consistently on all replicas.
+Run the release migrator through `ProtectBatchBilling`. Configure [private files](batch-files.md), [provider routing](batch-routing.md) and durable Redis consistently on all replicas.
 
 ## API
 
@@ -48,7 +48,7 @@ Always inspect both result files, including after failure, expiry or cancellatio
 
 PostgreSQL schedules the next action and fences each write with a renewable claim. The Gateway stages the rewritten input on private temporary disk, requests a hold and saves the uploaded file ID. Only the worker that commits the transition to `Submitting` can issue a billable create. Rate limits and provider cooldowns are shared across replicas by provider instance.
 
-If that worker disappears, the next worker resumes a known job ID. With an unknown ID it suspends dispatch and reports a reconciliation error. **Do not submit a replacement on timeout.** Check the pinned provider account for the original upload. The internal operator method `BatchSubmissionRecovery.AttachAsync` verifies a candidate job against the exact upstream input file and resumes polling under a new claim. There is no public attachment endpoint. An inconclusive lookup leaves the job suspended and the hold unresolved.
+If that worker disappears, the next worker resumes a known job ID. With an unknown ID it suspends dispatch and reports a reconciliation error. **Do not submit a replacement on timeout.** Check the pinned provider account for the original upload. The local [operator recovery command](batch-billing.md#operator-recovery) verifies a candidate job against the exact upstream input file and resumes polling under a new claim. There is no public attachment endpoint. An inconclusive lookup leaves the job suspended and the hold unresolved.
 
 Terminal processing scans the available files and inline errors, records replayable item evidence, then publishes private output and error references in one database checkpoint. Interrupted staging can leave private orphan objects for the Files sweeper. Allow temporary disk for the input rewrite or the staged results and both local result files. Settlement resumes separately and never restarts inference.
 

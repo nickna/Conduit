@@ -31,6 +31,7 @@ internal sealed record BatchCandidate(
 {
     public long Bytes;
     public decimal EstimatedCost { get; set; }
+    public decimal MaximumCharge { get; set; }
 }
 
 internal sealed class BatchRouteResolver(
@@ -65,7 +66,7 @@ internal sealed class BatchRouteResolver(
             if (!accounts.TryGetValue(mapping.ProviderId, out var binding))
                 accounts[mapping.ProviderId] = binding = await SelectAccountAsync(mapping.ProviderId, ct);
             if (binding is not { } selected || selected.Provider.ProviderType != type) continue;
-            var pricing = Snapshot(association, selected.Provider, now);
+            var pricing = Snapshot(association, selected.Provider, capabilities.MaxInputTokens, now);
             if (pricing == null) continue;
 
             var target = new BatchRewriteTarget(type, alias, mapping.ProviderModelId, true, CompletionWindow: window)
@@ -109,24 +110,35 @@ internal sealed class BatchRouteResolver(
         return null;
     }
 
-    private static BatchPricingSnapshot? Snapshot(ModelProviderTypeAssociation association, Provider provider, DateTime now)
+    private static BatchPricingSnapshot? Snapshot(ModelProviderTypeAssociation association, Provider provider,
+        int? maximumInputTokens, DateTime now)
     {
         var cost = association.ModelCost;
-        // Only flat, explicitly discounted token rates can be represented by the frozen contract.
+        // Execution and pricing must both be enabled. An explicit invalid override never
+        // silently falls back to the provider default.
         if (cost == null || cost.Id <= 0 || cost.Id != association.ModelCostId || !cost.IsActive ||
             cost.EffectiveDate > now || cost.ExpiryDate <= now || cost.PricingModel != PricingModel.Standard ||
-            !cost.SupportsBatchProcessing || cost.BatchProcessingMultiplier is not (> 0 and < 1) ||
+            !cost.SupportsBatchProcessing || maximumInputTokens is <= 0 ||
             cost.InputCostPerMillionTokens <= 0 || cost.OutputCostPerMillionTokens <= 0 ||
             cost.CachedInputCostPerMillionTokens < 0 || cost.CachedInputWriteCostPerMillionTokens < 0 ||
-            (cost.ReasoningCostPerMillionTokens is { } reasoning && reasoning != cost.OutputCostPerMillionTokens))
+            cost.ReasoningCostPerMillionTokens < 0 ||
+            (provider.TrustProviderReportedCosts && provider.ProviderCostMarkupMultiplier <= 0))
             return null;
+
+        var multiplier = cost.BatchProcessingMultiplier ?? provider.ProviderType switch
+        {
+            ProviderType.OpenAI or ProviderType.Groq => .50m,
+            ProviderType.DeepInfra => .80m,
+            _ => 0m
+        };
+        if (multiplier is <= 0 or >= 1) return null;
 
         // Groq bills cached batch tokens at the same rate as uncached input.
         var uniform = provider.ProviderType == ProviderType.Groq;
-        return new(cost.InputCostPerMillionTokens, cost.OutputCostPerMillionTokens, cost.BatchProcessingMultiplier.Value,
+        return new(cost.InputCostPerMillionTokens, cost.OutputCostPerMillionTokens, multiplier,
             uniform ? cost.InputCostPerMillionTokens : cost.CachedInputCostPerMillionTokens,
             uniform ? cost.InputCostPerMillionTokens : cost.CachedInputWriteCostPerMillionTokens,
             provider.TrustProviderReportedCosts, provider.ProviderCostMarkupMultiplier > 0 ? provider.ProviderCostMarkupMultiplier : 1m,
-            cost.Id);
+            cost.Id, cost.ReasoningCostPerMillionTokens, maximumInputTokens);
     }
 }

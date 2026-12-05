@@ -9,20 +9,44 @@ namespace ConduitLLM.Gateway.Services.Batches;
 
 internal sealed partial class BatchJobProcessor
 {
-    private async Task FinalizeAsync(BatchJob job, BatchLease lease, BatchProgress progress, CancellationToken ct)
-    {
-        if (!await AllowProviderAsync(job, lease, false, ct)) return;
-        var terminal = progress.TerminalStatus switch
+    private static BatchJobState? RecordedTerminal(BatchJob job, BatchProgress progress) =>
+        string.IsNullOrWhiteSpace(job.ProviderJobId) ? null : progress.TerminalStatus switch
         {
             "completed" => BatchJobState.Completed,
             "failed" => BatchJobState.Failed,
             "cancelled" => BatchJobState.Cancelled,
             "expired" => BatchJobState.Expired,
-            _ => throw new InvalidDataException("Missing provider outcome.")
+            _ => null
         };
+
+    // Older workers suspended the entire job even after observing a terminal provider
+    // response. Restore that outcome locally so an operator can account for missing rows
+    // even if the upstream job and files have since expired.
+    internal static async Task<(BatchJob Job, BatchLease Lease)> RestoreTerminalAsync(
+        IBatchRuntimeStore store, BatchJob job, BatchLease lease, CancellationToken ct)
+    {
+        if (job.State != BatchJobState.NeedsReconciliation ||
+            RecordedTerminal(job, BatchProgress.FromJob(job)) is not { } terminal) return (job, lease);
+        if (lease.JobId != job.Id || lease.Token != job.LeaseToken ||
+            !await store.CheckpointAsync(lease, new(terminal, null, Settlement: BatchSettlementState.NeedsReconciliation), ct))
+            throw new BatchLeaseLostException();
+
+        // Checkpoint releases the lease. A racing operator may have already taken over.
+        var restored = await store.TryClaimReconciliationAsync(job.Id, "batch-accounting-recovery", TimeSpan.FromMinutes(1), ct);
+        if (restored?.LeaseToken is not { } token || restored.VirtualKeyId != job.VirtualKeyId ||
+            restored.State != terminal || restored.Settlement != BatchSettlementState.NeedsReconciliation)
+            throw new BatchLeaseLostException();
+        return (restored, new(restored.Id, token));
+    }
+
+    private async Task FinalizeAsync(BatchJob job, BatchLease lease, BatchProgress progress, CancellationToken ct)
+    {
+        if (!await AllowProviderAsync(job, lease, false, ct)) return;
+        var terminal = RecordedTerminal(job, progress) ?? throw new InvalidDataException("Missing provider outcome.");
         var client = await clients.CreateForJobAsync(job, ct);
         var result = await results.IngestAsync(job, lease, client, progress, ct);
         var updated = progress with { Errors = result.Errors, Attempts = 0 };
+        if (result.NeedsReconciliation) updated = await CaptureAsync(job, lease, updated, ct);
         await SaveAsync(lease, new(terminal, result.NeedsReconciliation ? null : Now,
             Settlement: result.NeedsReconciliation ? BatchSettlementState.NeedsReconciliation : null,
             OutputFile: result.OutputFile, ErrorFile: result.ErrorFile, ProgressJson: updated.Serialize()), ct);
@@ -59,7 +83,7 @@ internal sealed partial class BatchJobProcessor
             await SuspendAsync(job, lease, progress, ct);
             return;
         }
-        var cleanup = options.Value.DeleteProviderFiles && job.ProviderInputFileId != null &&
+        var cleanup = options.Value.DeleteProviderFiles && job.AccountFingerprint != null && job.ProviderInputFileId != null &&
             BatchProviderCatalog.Get(job.ProviderType).SupportsFileDeletion;
         DateTime? due = cleanup ? (job.CompletedAt ?? Now).AddHours(options.Value.ProviderRetentionHours) : null;
         await SaveAsync(lease, new(job.State, due, Settlement: BatchSettlementState.Settled,
@@ -127,14 +151,35 @@ internal sealed partial class BatchJobProcessor
             ProgressJson: (progress with { Attempts = attempts }).Serialize()), ct);
     }
 
-    private Task SuspendAsync(BatchJob job, BatchLease lease, BatchProgress progress, CancellationToken ct)
+    private async Task SuspendAsync(BatchJob job, BatchLease lease, BatchProgress progress, CancellationToken ct)
     {
+        if (job.Settlement == BatchSettlementState.Reserved && job.AccountFingerprint != null && !progress.NoInvocation)
+        {
+            try { progress = await CaptureAsync(job, lease, progress, ct); }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is not BatchLeaseLostException)
+            {
+                // Suspending must not depend on Redis being reachable. Keep the database
+                // reservation and all evidence intact. Never release or invent a receipt.
+                progress = progress.Error("batch_hold_unverified", "The batch reservation requires verification.");
+            }
+        }
         var uncertain = job.State == BatchJobState.Submitting;
         var error = uncertain
             ? progress.Error("submission_unknown", "The upstream submission could not be confirmed. Reconciliation is required.")
             : progress.Error("reconciliation_required", "The batch requires reconciliation.");
-        var terminal = job.CompletedAt != null;
-        return SaveAsync(lease, new(terminal ? job.State : BatchJobState.NeedsReconciliation, null,
-            Settlement: terminal ? BatchSettlementState.NeedsReconciliation : null, ProgressJson: error.Serialize()), ct);
+        var terminal = job.CompletedAt != null ? job.State :
+            job.State == BatchJobState.Finalizing ? RecordedTerminal(job, progress) : null;
+        await SaveAsync(lease, new(terminal ?? BatchJobState.NeedsReconciliation, null,
+            Settlement: terminal.HasValue ? BatchSettlementState.NeedsReconciliation : null, ProgressJson: error.Serialize()), ct);
+    }
+
+    private async Task<BatchProgress> CaptureAsync(BatchJob job, BatchLease lease, BatchProgress progress, CancellationToken ct)
+    {
+        try { return progress with { ConfirmedCharge = await billing.CaptureUncertainAsync(job, lease, ct) }; }
+        catch (BatchHoldConflictException ex)
+        {
+            return (progress with { ConfirmedCharge = ex.Known })
+                .Error("batch_hold_unverified", "The batch reservation requires verification.");
+        }
     }
 }

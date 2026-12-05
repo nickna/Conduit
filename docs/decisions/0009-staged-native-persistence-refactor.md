@@ -469,11 +469,18 @@ A worker publishes uploaded result files and their job references in the same
 lease-protected transaction. A failed checkpoint leaves the objects private.
 
 Each manifest entry can receive one final outcome. Its digest detects changes
-to a replayed result even when usage is identical. A separate fenced write can
-fill missing cost and request log evidence without counting the item again.
-Leave uncertain rows pending for reconciliation. Settlement requires a terminal job,
-all rows accounted for and an exact match with the sum of recorded costs. The
-store records settlement evidence. The billing worker will own the actual debit.
+to a replayed result even when usage is identical. The billing worker rounds each
+charge to eight decimal places. One fenced transaction writes the request log,
+attaches its ID and cost to the item, and preserves the first billing timestamp
+for later rows and retries. The batch ledger owns the debit. Settlement checks
+the terminal outcome, item count, correlated logs and sum of recorded costs.
+
+Admission protects the original key and group from deletion until settlement.
+Reassignment never changes the billed group. Request logs retain that group
+for historical reconciliation, and their foreign keys continue to protect
+both identities while the logs exist. A missing historical owner during upgrade
+suspends the affected job. Reconciliation excludes attached charges still held
+without a ledger receipt so other usage in the same window can be checked.
 
 File expiry hides a file from public reads. A live claim can still read its
 attached files until the job finishes and settles. Storage cleanup must commit

@@ -14,7 +14,7 @@ ConduitLLM.Gateway.Metrics.PrometheusMeterAdapterConfiguration.Configure();
 // DatabaseAwareLLMClientFactory now in Providers namespace
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
-    Args = args,
+    Args = args.FirstOrDefault() == "batch-accounting" ? [] : args,
     EnvironmentName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production"
 });
 
@@ -58,6 +58,15 @@ if (Environment.GetEnvironmentVariable("CONDUIT_OPENAPI_GENERATION") == "true")
 Program.ConfigureRuntimeServices(builder);
 
 var app = builder.Build();
+
+if (args.FirstOrDefault() == "batch-accounting")
+{
+    await using (app)
+    {
+        return await ConduitLLM.Gateway.Services.Batches.BatchAccountingCommand.RunAsync(
+            args, app.Services, app.Lifetime.ApplicationStopping);
+    }
+}
 
 // Configure middleware pipeline
 await Program.ConfigureMiddleware(app);

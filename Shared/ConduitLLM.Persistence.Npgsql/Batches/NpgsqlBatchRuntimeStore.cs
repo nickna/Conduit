@@ -76,6 +76,7 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
         cmd.Parameters.AddWithValue("created", job.CreatedAt);
         cmd.Parameters.AddWithValue("due", job.NextActionAt!.Value);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
+        await BatchBilling.ProtectOwnerAsync(connection, job, cancellationToken);
         await BatchOperations.InsertManifestAsync(connection, job.Id, items, cancellationToken);
         await tx.CommitAsync(cancellationToken);
         return true;
@@ -242,4 +243,8 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
     public Task<BatchWriteResult> RecordItemAccountingAsync(BatchLease lease, string customId, decimal cost, int? requestLogId,
         CancellationToken cancellationToken = default) =>
         RunAsync(c => BatchOperations.RecordAccountingAsync(c, lease, customId, cost, requestLogId, cancellationToken), cancellationToken);
+
+    public Task<BatchWriteResult> RecordBilledItemAsync(BatchLease lease, string customId, decimal cost, DateTime billedAt,
+        CancellationToken ct = default) =>
+        RunAsync(c => BatchBilling.RecordAsync(c, lease, customId, cost, billedAt, ct), ct);
 }

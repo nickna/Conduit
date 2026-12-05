@@ -38,7 +38,10 @@ internal sealed record BatchOutputLimits(int Maximum, int Default);
 internal sealed record BatchInputRow(string CustomId, int Number, ChatCompletionRequest Request, long EndOffset);
 
 public sealed record BatchRewriteItem(
-    string CustomId, int LineNumber, ChatCompletionRequest Request, int MaximumOutputTokens);
+    string CustomId, int LineNumber, ChatCompletionRequest Request, int MaximumOutputTokens)
+{
+    internal int WireBodyBytes { get; init; }
+}
 
 public sealed record BatchFileSummary(string ModelAlias, int RequestCount, long Bytes);
 
@@ -78,10 +81,10 @@ public sealed class BatchJsonlProcessor(
         int count = 0;
         await foreach (var row in ReadAsync(input, maxLineBytes, ct))
         {
-            var bound = Project(row, target, output, ref bytes, maxLineBytes);
+            var item = Project(row, target, output, ref bytes, maxLineBytes);
             await destination.WriteAsync(output.WrittenMemory, ct);
             if (observe != null)
-                await observe(new(row.CustomId, row.Number, row.Request, bound), ct);
+                await observe(item, ct);
             count++;
         }
         return new(target.ModelAlias, count, bytes);
@@ -120,7 +123,7 @@ public sealed class BatchJsonlProcessor(
 
     // Measure the exact same projection used by the worker. Restore the original token
     // fields before evaluating another candidate, even when this projection is rejected.
-    internal int Measure(BatchInputRow row, BatchRewriteTarget target, ArrayBufferWriter<byte> output, ref long bytes)
+    internal BatchRewriteItem Measure(BatchInputRow row, BatchRewriteTarget target, ArrayBufferWriter<byte> output, ref long bytes)
     {
         var request = row.Request;
         var original = (request.MaxTokens, request.MaxCompletionTokens);
@@ -128,7 +131,7 @@ public sealed class BatchJsonlProcessor(
         finally { (request.MaxTokens, request.MaxCompletionTokens) = original; }
     }
 
-    private int Project(BatchInputRow row, BatchRewriteTarget target, ArrayBufferWriter<byte> output,
+    private BatchRewriteItem Project(BatchInputRow row, BatchRewriteTarget target, ArrayBufferWriter<byte> output,
         ref long bytes, int maxLineBytes)
     {
         var n = row.Number;
@@ -137,7 +140,7 @@ public sealed class BatchJsonlProcessor(
         var caps = BatchProviderCatalog.Get(target.ProviderType);
         var bound = ApplyOutputBound(row.Request, target, n);
         output.ResetWrittenCount();
-        WriteRow(output, row.CustomId, row.Request, target.ProviderModel, n);
+        int bodyBytes = WriteRow(output, row.CustomId, row.Request, target.ProviderModel, n);
         if (output.WrittenCount > Math.Min(maxLineBytes, _maxLineBytes))
             throw new BatchInputException(n, "The rewritten line exceeds the byte limit.", true);
         output.Write("\n"u8);
@@ -157,7 +160,7 @@ public sealed class BatchJsonlProcessor(
         {
             throw new BatchInputException(n, "The selected model or completion window is ineligible for this provider.");
         }
-        return bound;
+        return new(row.CustomId, n, row.Request, bound) { WireBodyBytes = bodyBytes };
     }
 
     private static (string Id, ChatCompletionRequest Request) Parse(BatchJsonLine line)
@@ -299,7 +302,7 @@ public sealed class BatchJsonlProcessor(
         return tokens * choices;
     }
 
-    private static void WriteRow(IBufferWriter<byte> output, string id, ChatCompletionRequest request, string model, int line)
+    private static int WriteRow(IBufferWriter<byte> output, string id, ChatCompletionRequest request, string model, int line)
     {
         try
         {
@@ -309,8 +312,11 @@ public sealed class BatchJsonlProcessor(
             writer.WriteString("method", "POST");
             writer.WriteString("url", BatchProviderCapabilities.ChatEndpoint);
             writer.WritePropertyName("body");
+            long start = writer.BytesCommitted + writer.BytesPending;
             OpenAICompatibleClient.WriteBatchChatRequest(writer, request, model);
+            int bodyBytes = checked((int)(writer.BytesCommitted + writer.BytesPending - start));
             writer.WriteEndObject();
+            return bodyBytes;
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or NotSupportedException)
         {

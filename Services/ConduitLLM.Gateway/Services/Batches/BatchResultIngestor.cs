@@ -230,14 +230,17 @@ internal sealed class BatchResultIngestor(IBatchRuntimeStore store, IBatchObject
             slot.Conflict = true;
             return;
         }
-        var usage = row.Usage;
+        var usage = row.HasIncompleteUsage ? null : row.Usage;
         if (usage != null && (usage.InputTokens < 0 || usage.OutputTokens < 0 || usage.CachedInputTokens < 0 ||
             usage.CacheWriteTokens < 0 || (long)usage.CachedInputTokens + usage.CacheWriteTokens > usage.InputTokens ||
-            usage.ProviderReportedCost < 0))
+            usage.ProviderReportedCost < 0 || usage.ReasoningTokens < 0 || usage.ReasoningTokens > usage.OutputTokens))
         {
             usage = null;
         }
-        if (usage is null && (success || row.Usage != null || row.EstimatedCost != null || ReportsUsage(row.Body)))
+        if (usage is null && row.Usage == null && !row.HasIncompleteUsage && row.EstimatedCost == null &&
+            !ReportsUsage(row.Body) && ConfirmedUnbilled(row))
+            usage = new(0, 0);
+        if (usage is null)
             flag("batch_usage_missing", "A potentially billable request has no complete usage report.");
         var json = usage == null ? null : JsonSerializer.Serialize(usage, BatchAccountingJsonContext.Default.BatchItemUsage);
         ReadOnlyMemory<byte> bytes;
@@ -262,6 +265,18 @@ internal sealed class BatchResultIngestor(IBatchRuntimeStore store, IBatchObject
         await staged.WriteAsync(bytes, ct);
     }
 
+    private static bool ConfirmedUnbilled(BatchProviderRow row)
+    {
+        // Match individual evidence only. A job-wide expiry or cancellation can contain
+        // charged completions. Timeouts and unknown failures are not proof of zero spend.
+        if (row.Outcome is BatchItemOutcome.Expired or BatchItemOutcome.Cancelled) return true;
+        if (row.Outcome != BatchItemOutcome.Failed) return false;
+        if (row.StatusCode is >= 500) return false;
+        return row.Error?.Code is "invalid_request_error" or "invalid_request" or "invalid_jsonl" or "invalid_json" or
+            "invalid_url" or "invalid_model" or "model_not_found" or "invalid_value" or "missing_required_parameter" or
+            "invalid_prompt" or "context_length_exceeded";
+    }
+
     private static bool ReportsUsage(JsonElement? body)
     {
         if (body is not { ValueKind: JsonValueKind.Object } value) return false;
@@ -269,7 +284,8 @@ internal sealed class BatchResultIngestor(IBatchRuntimeStore store, IBatchObject
             groq.ValueKind == JsonValueKind.Object && HasUsage(groq));
 
         static bool HasUsage(JsonElement value) =>
-            value.TryGetProperty("usage", out var usage) && usage.ValueKind != JsonValueKind.Null;
+            value.EnumerateObject().Any(p => p.Name is "usage" or "cost" or "estimated_cost" &&
+                p.Value.ValueKind != JsonValueKind.Null);
     }
 
     private async Task<BatchFile?> UploadAsync(BatchJob job, FileStream stream, BatchFilePurpose purpose, CancellationToken ct)

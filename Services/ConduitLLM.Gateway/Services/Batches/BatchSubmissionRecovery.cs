@@ -12,7 +12,7 @@ namespace ConduitLLM.Gateway.Services.Batches;
 internal sealed class BatchSubmissionRecovery(IBatchRuntimeStore store, IBatchProviderClientFactory clients,
     TimeProvider? clock = null)
 {
-    public async Task<bool> AttachAsync(string localId, string upstreamId, CancellationToken ct)
+    public async Task<bool> AttachAsync(string localId, string upstreamId, CancellationToken ct, BatchAttachment? audit = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(upstreamId);
         var job = await store.TryClaimReconciliationAsync(localId, "batch-recovery", TimeSpan.FromMinutes(1), ct);
@@ -23,6 +23,7 @@ internal sealed class BatchSubmissionRecovery(IBatchRuntimeStore store, IBatchPr
         {
             if (job.State != BatchJobState.NeedsReconciliation || job.ProviderInputFileId == null ||
                 job.Settlement != BatchSettlementState.Reserved ||
+                BatchProgress.FromJob(job).Resolution != null ||
                 (job.ProviderJobId != null && job.ProviderJobId != upstreamId)) return false;
             var client = await clients.CreateForJobAsync(job, ct);
             var remote = await client.GetAsync(upstreamId, ct);
@@ -34,6 +35,7 @@ internal sealed class BatchSubmissionRecovery(IBatchRuntimeStore store, IBatchPr
             var progress = previous with
             {
                 Attempts = 0, Polls = 0, CancelSent = false,
+                Attachment = audit ?? previous.Attachment,
                 Errors = previous.Errors.Where(e => e.Code is not ("submission_unknown" or "unknown_status" or "reconciliation_required")).ToArray()
             };
             attached = await store.CheckpointAsync(lease, new(BatchJobState.Polling,

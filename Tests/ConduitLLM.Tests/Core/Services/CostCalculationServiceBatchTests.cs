@@ -17,6 +17,24 @@ namespace ConduitLLM.Tests.Core.Services
         }
 
         [Fact]
+        public async Task WireBatchFlagCanBeReportedButCannotAuthorizeADiscount()
+        {
+            const string model = "synchronous";
+            _modelCostServiceMock.Setup(x => x.GetCostForModelAsync(model, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ModelCost
+                {
+                    InputCostPerMillionTokens = 10m,
+                    SupportsBatchProcessing = true,
+                    BatchProcessingMultiplier = .5m
+                });
+            var usage = JsonSerializer.Deserialize<Usage>("""{"prompt_tokens":1000,"is_batch":true}""")!;
+            Assert.True(usage.IsBatch);
+            Assert.Equal(.01m, await _service.CalculateCostAsync(model, usage.CopyForBilling()));
+            usage.IsBatch = true;
+            Assert.Equal(.005m, await _service.CalculateCostAsync(model, usage));
+        }
+
+        [Fact]
         public async Task CalculateCostAsync_WithBatchProcessing_AppliesDiscount()
         {
             // Arrange

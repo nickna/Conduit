@@ -98,7 +98,13 @@ internal sealed class BatchJobTestStorage
         services.Configure<BatchRoutingOptions>(o => o.Providers[provider.Id] = new() { Enabled = true, Models = [mapping.ProviderModelId] });
         services.AddScoped(sp => new BatchRouteResolver(policy, providers.Object, clients.Object,
             sp.GetRequiredService<BatchJsonlProcessor>(), sp.GetRequiredService<IOptionsSnapshot<BatchRoutingOptions>>()));
-        if (enableBilling) services.AddSingleton(Mock.Of<IBatchBilling>(MockBehavior.Strict));
+        if (enableBilling)
+        {
+            var billing = new Mock<IBatchBilling>(MockBehavior.Strict);
+            billing.Setup(b => b.CheckAvailableAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<decimal>(),
+                It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+            services.AddSingleton(billing.Object);
+        }
     }
 
     private void Complete(BatchJob job)

@@ -6,6 +6,7 @@ using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models.Batches;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 
@@ -29,7 +30,7 @@ internal sealed class BatchRoutingService(
     public async Task<BatchJob> AdmitAsync(int owner, string inputFileId,
         string endpoint = BatchProviderCapabilities.ChatEndpoint,
         string completionWindow = BatchProviderCapabilities.DefaultCompletionWindow, CancellationToken ct = default,
-        BatchAdmission? submission = null)
+        BatchAdmission? submission = null, Func<int, decimal, CancellationToken, Task>? checkBudget = null)
     {
         if (endpoint != BatchProviderCapabilities.ChatEndpoint)
             throw new BatchRoutingException(400, "Only chat completions are supported for batches.", "endpoint");
@@ -42,7 +43,7 @@ internal sealed class BatchRoutingService(
         var items = new List<BatchItem>();
         var buffer = new ArrayBufferWriter<byte>();
         List<BatchCandidate>? candidates = null;
-        MessageTokenEstimator? estimate = null;
+        var estimators = new Dictionary<TokenizerType, MessageTokenEstimator>();
         int group = 0;
         await using var input = await objects.OpenAsync(file.ObjectKey, ct);
         await foreach (var row in jsonl.ReadAsync(input, files.Value.MaxLineBytes, ct))
@@ -53,12 +54,9 @@ internal sealed class BatchRoutingService(
                 group = await AuthorizeAsync(owner, alias, ct);
                 candidates = await routes.CandidatesAsync(alias, endpoint, completionWindow, ct);
                 if (candidates.Count == 0) throw NoRoute();
-                estimate = counter.BindMessages(alias, candidates[0].Mapping.ModelProviderTypeAssociation.Model.TokenizerType);
             }
 
-            var prompt = await estimate!(row.Request.Messages, row.Request.Tools);
-            if (prompt.Tokens < 0) throw new BatchInputException(row.Number, "Unable to estimate prompt tokens.");
-            FilterAndPrice(candidates, row, prompt.Tokens, buffer);
+            await FilterAndPriceAsync(candidates, row, estimators, buffer);
             items.Add(new BatchItem { JobId = id, CustomId = row.CustomId, LineNumber = row.Number });
         }
 
@@ -67,6 +65,7 @@ internal sealed class BatchRoutingService(
         var selected = await routes.SelectAsync(model, candidates, ct) ?? throw NoRoute();
         if (await AuthorizeAsync(owner, model, ct) != group)
             throw new BatchRoutingException(409, "The virtual key group changed during admission. Submit again.");
+        if (checkBudget != null) await checkBudget(group, selected.MaximumCharge, ct);
 
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         var account = selected.Account;
@@ -100,9 +99,10 @@ internal sealed class BatchRoutingService(
         return key.VirtualKeyGroupId;
     }
 
-    private void FilterAndPrice(List<BatchCandidate> candidates, BatchInputRow row, int promptTokens,
-        ArrayBufferWriter<byte> buffer)
+    private async Task FilterAndPriceAsync(List<BatchCandidate> candidates, BatchInputRow row,
+        Dictionary<TokenizerType, MessageTokenEstimator> estimators, ArrayBufferWriter<byte> buffer)
     {
+        var prompts = new Dictionary<TokenizerType, int>();
         // A candidate excluded on any line stays excluded. No provider sees a partial file.
         for (var i = candidates.Count - 1; i >= 0; i--)
         {
@@ -110,11 +110,24 @@ internal sealed class BatchRoutingService(
             try
             {
                 CheckCapabilities(row, candidate.Capabilities);
-                int output = jsonl.Measure(row, candidate.Target, buffer, ref candidate.Bytes);
+                var projected = jsonl.Measure(row, candidate.Target, buffer, ref candidate.Bytes);
                 var rates = candidate.Pricing;
+                candidate.MaximumCharge += ChatSpendEstimator.EstimateBatchMaximum(projected, rates);
+                if (candidate.MaximumCharge > BatchAmountLimits.MaxTotal)
+                    throw new BatchInputException(row.Number, "The batch exceeds the supported monetary range.");
+
+                var tokenizer = candidate.Mapping.ModelProviderTypeAssociation.Model.TokenizerType;
+                if (!prompts.TryGetValue(tokenizer, out var promptTokens))
+                {
+                    if (!estimators.TryGetValue(tokenizer, out var estimate))
+                        estimators[tokenizer] = estimate = counter.BindMessages(row.Request.Model, tokenizer);
+                    var prompt = await estimate(row.Request.Messages, row.Request.Tools);
+                    if (prompt.Tokens < 0) throw new BatchInputException(row.Number, "Unable to estimate prompt tokens.");
+                    prompts[tokenizer] = promptTokens = prompt.Tokens;
+                }
                 // Ranking assumes uncached prompts and bounded output. Reservation and settlement
                 // consume the frozen rates independently and never debit this estimate.
-                candidate.EstimatedCost += (promptTokens * rates.InputPerMillion + output * rates.OutputPerMillion)
+                candidate.EstimatedCost += (promptTokens * rates.InputPerMillion + projected.MaximumOutputTokens * rates.OutputPerMillion)
                     * rates.Multiplier / 1_000_000m;
             }
             catch (BatchInputException) when (candidates.Count > 1)
