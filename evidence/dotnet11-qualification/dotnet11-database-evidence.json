@@ -50,6 +50,26 @@
       {"postgres": "17.12", "suite": "recovery", "total": 11, "passed": 11, "skipped": 0, "failed": 0, "trxSha256": "0a2c19ae3f28b8dec7f7b7b329d2cc7aa2acc9a5d23f75ce09b8b8721175fd6c"}
     ]
   },
+  "spendProjectionRepeat": {
+    "dateUtc": "2026-12-05",
+    "application": "bd5ae502ac47358e69bb68513de308d18553b084",
+    "testedArchive": "eba925cd49b747a383955e64322d7525086e352a",
+    "build": "Release from a fresh git archive of testedArchive. Relative to application it adds integration coverage and documentation only. Same SDK, runtime, client, server images and Redis version as above.",
+    "scope": "Migrations and the shared parity selector (pg) ran on both majors. Recovery, pooled and spend are subsets rerun separately. Spend selects FullyQualifiedName~VirtualKeyRuntimePersistenceParityTests.GetSpendSnapshotAsync_. Host composition ran once on the 16.16 setup. Earlier SQL hashes and timings do not cover the new projection.",
+    "tests": [
+      {"postgres": "16.16", "suite": "host", "total": 16, "passed": 16, "skipped": 0, "failed": 0, "trxSha256": "a65097df1ab46890ab72bf365d90dbb293fec95c6e2d5e700ad4c8162f4402b2"},
+      {"postgres": "16.16", "suite": "migrations", "total": 18, "passed": 18, "skipped": 0, "failed": 0, "trxSha256": "aeb787e7a141c227c9efce05e5f426ef449470e6095771aeda027bd2121d4be3"},
+      {"postgres": "16.16", "suite": "pg", "total": 615, "passed": 615, "skipped": 0, "failed": 0, "trxSha256": "003c2487fda87848bebf14f6fc3f22d249097d48400672b979cb43487b9bcf8a"},
+      {"postgres": "16.16", "suite": "pooled", "total": 1, "passed": 1, "skipped": 0, "failed": 0, "trxSha256": "521c95c13ef79e97f6d63c243dfb2a4f7d3dbc3ed6cb69a078ac982532a4e6c9"},
+      {"postgres": "16.16", "suite": "recovery", "total": 11, "passed": 11, "skipped": 0, "failed": 0, "trxSha256": "41e661acc088d2d7ca4680e3489fd72c8cd86514ccb5678be83230ed9347ae74"},
+      {"postgres": "16.16", "suite": "spend", "total": 6, "passed": 6, "skipped": 0, "failed": 0, "trxSha256": "12230ae6f8459ad552a2306a33432e00bcd6eab556aabc9684fca516f03cb237"},
+      {"postgres": "17.12", "suite": "migrations", "total": 18, "passed": 18, "skipped": 0, "failed": 0, "trxSha256": "3d088c0996ca2ffeacaa90630e91cc55b3ec02cb50902e99e070bdb29869a27f"},
+      {"postgres": "17.12", "suite": "pg", "total": 615, "passed": 615, "skipped": 0, "failed": 0, "trxSha256": "9d5ba611aad6134e3e629f6eff83a8d8c24280083a3d5f5e00c659a48e843a44"},
+      {"postgres": "17.12", "suite": "pooled", "total": 1, "passed": 1, "skipped": 0, "failed": 0, "trxSha256": "e5099c6f0b5abf93e2e28df177aa787ad970ff27c541e26b4e9a32ea65864160"},
+      {"postgres": "17.12", "suite": "recovery", "total": 11, "passed": 11, "skipped": 0, "failed": 0, "trxSha256": "2665538c5022342704a0abadfb305b01860ff7d42b2d3fc286562669f9ede294"},
+      {"postgres": "17.12", "suite": "spend", "total": 6, "passed": 6, "skipped": 0, "failed": 0, "trxSha256": "920df86e3a86fc0cda421affba86fdca31b4a3134bd0f9e87d0105ff4eca7f95"}
+    ]
+  },
   "sql": [
     {"postgres": "16.16", "image": "postgres@sha256:dd2bf3ce2dc83a81674cf7f217fcfd8a5009a4b325dda5b843bfee82a06cff6f", "ef10Sha256LF": "0a14159fff549fa003615a0a9c7c94a054940a4cb33881bab9e06054de401739", "ef11Sha256LF": "a70aecda5209dc224a5a3407a8ea5aaac8a09c16f9331655a2c0a7883a1430c7"},
     {"postgres": "17.12", "image": "postgres@sha256:0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac", "ef10Sha256LF": "0a14159fff549fa003615a0a9c7c94a054940a4cb33881bab9e06054de401739", "ef11Sha256LF": "a70aecda5209dc224a5a3407a8ea5aaac8a09c16f9331655a2c0a7883a1430c7"}

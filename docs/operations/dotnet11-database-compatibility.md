@@ -81,12 +81,29 @@ checks fresh data across writes, mutation isolation, cancellation and
 concurrent reads. All 14 [host composition tests](../../Tests/ConduitLLM.Tests/HostCompositionTests.cs)
 passed with the PostgreSQL 16 and Redis setup, including same-type overrides.
 
-The final `e430f455b` repeat passed the same 18 migration and 611 parity
+The `e430f455b` repeat passed the same 18 migration and 611 parity
 cases on both versions, including separate runs of all 11 recovery cases
 and the pooled read case. The PostgreSQL 16 setup passed 16 host composition
 cases. The two added cases exercise transient factories and removal of the
 original options. Neither repeat had skips. The SQL and timing study below
 remains the original run.
+
+## Managed Gateway spend reads
+
+The [spend projection](../../evidence/dotnet11-qualification/spend-projection.md)
+at `bd5ae502a` reads just the group ID and balance for billing through EF.
+It uses one fresh query and leaves authentication, writes and the typed
+Npgsql path unchanged. We tested a Release build from `eba925cd4`, which
+adds integration tests and documentation to that same application.
+
+Both 16.16 and 17.12 passed 18 migration cases and all 615 parity cases.
+The 11 recovery cases, pooled read case and six
+[spend cases](../../Tests/ConduitLLM.IntegrationTests/Tests/VirtualKeyRuntimePersistenceParityTests.SpendProjection.cs)
+also passed separately on both. Two existing spend cases now run against
+each adapter. Two additional EF cases check transaction visibility and
+retry after a serialization failure. The 16.16 setup passed 16 host
+composition cases. No tests skipped. The earlier SQL hashes and timings
+cover the original repository reads.
 
 ## Transaction failures and recovery
 
