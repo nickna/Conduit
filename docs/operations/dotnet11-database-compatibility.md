@@ -4,8 +4,8 @@
 Keep EF Core and Npgsql 11 for managed services on PostgreSQL **16 and 17**.
 The tested application includes the [transaction failure fix](https://github.com/nickna/Conduit/commit/ef6acc1079e6fa3f1175060fb012ad01da169da2).
 Both server majors passed migration and persistence checks. The
-[managed release decision](dotnet11-managed-qualification.md) still needs
-image-specific rollback, workload evidence and confirmation of each deployment.
+[managed release decision](dotnet11-managed-qualification.md) also depends on
+image-specific rollback and workload evidence. Confirm each deployment separately.
 
 ## Deployment scope
 
@@ -30,7 +30,7 @@ image-specific rollback, workload evidence and confirmation of each deployment.
 
 ## Checks on the intended database versions
 
-The [evidence file](dotnet11-database-evidence.json) records source revisions,
+The [evidence file](../../evidence/dotnet11-qualification/dotnet11-database-evidence.json) records source revisions,
 immutable server images, local TRX hashes, SQL hashes and individual read
 timings. Tests used SDK 11.0.100 and runtime 11.0.0 on Windows x64 with
 disposable Linux x64 PostgreSQL and Redis 7.4.11 containers.
