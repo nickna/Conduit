@@ -236,4 +236,16 @@ assert.deepEqual(jobs.sort(), [batch.id, pending.id].sort());
 assert.equal((await client.files.delete(result.output_file_id)).deleted, true);
 for (const id of uploaded) assert.equal((await client.files.delete(id)).deleted, true);
 
+const transcriptEvents = [];
+const transcription = await client.audio.transcriptions.create({
+  file: await toFile(Buffer.from('RIFF'), 'sample.wav', { type: 'audio/wav' }),
+  model: 'transcription-model',
+  stream: true,
+});
+for await (const event of transcription) transcriptEvents.push(event);
+assert.deepEqual(transcriptEvents.map(event => event.type), ['transcript.text.delta', 'transcript.text.done']);
+assert.equal(transcriptEvents[0].delta, 'hello');
+assert.equal(transcriptEvents[1].text, 'hello');
+assert.equal(transcriptEvents[1].usage.total_tokens, 3);
+
 console.log('Official Node SDK smoke test passed.');

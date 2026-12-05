@@ -215,6 +215,16 @@ check(sorted(jobs) == sorted([batch.id, pending.id]), "Batch pagination was inco
 check(client.files.delete(result.output_file_id).deleted, "Output deletion failed.")
 for file_id in uploaded:
     check(client.files.delete(file_id).deleted, "File deletion failed.")
+
+with client.audio.transcriptions.create(
+    file=("sample.wav", b"RIFF", "audio/wav"),
+    model="transcription-model",
+    stream=True,
+) as transcription:
+    transcript_events = list(transcription)
+check([event.type for event in transcript_events] == ["transcript.text.delta", "transcript.text.done"], "Unexpected transcription events.")
+check(transcript_events[0].delta == "hello" and transcript_events[1].text == "hello", "Transcription text was incorrect.")
+check(transcript_events[1].usage.total_tokens == 3, "Transcription usage was incorrect.")
 client.close()
 
 print("Official Python SDK smoke test passed.")

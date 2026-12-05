@@ -17,4 +17,14 @@ namespace ConduitLLM.Core.Interfaces
             string? apiKey = null,
             CancellationToken cancellationToken = default);
     }
+
+    /// <summary>Optional speech-to-text capability for providers that support incremental transcripts.</summary>
+    public interface IStreamingAudioTranscriptionClient : IAudioTranscriptionClient
+    {
+        /// <summary>Streams transcription events as the provider produces them.</summary>
+        IAsyncEnumerable<AudioTranscriptionStreamEvent> StreamTranscriptionAsync(
+            AudioTranscriptionRequest request,
+            string? apiKey = null,
+            CancellationToken cancellationToken = default);
+    }
 }

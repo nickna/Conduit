@@ -83,6 +83,7 @@ function containsBinarySchema(schema, document, seen = new Set()) {
 
 function isAllowedMediaType(contentType, schema, document, operation) {
   if (allowedMediaTypes.has(contentType)) return true;
+  if (operation?.operationId === 'Audio_CreateTranscription' && contentType === 'text/plain' && schemaType(schema) === 'string') return true;
   if (operation?.operationId === 'Metrics_GetAllMetrics' && schemaType(schema) === 'string' &&
       ['text/plain', 'application/openmetrics-text'].includes(contentType)) return true;
   return containsBinarySchema(schema, document);

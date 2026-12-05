@@ -340,9 +340,17 @@ public sealed class ResponseContractOperationTransformer : IOpenApiOperationTran
             }
 
             if (responseEntry.Key == "200" &&
-                operation.OperationId is "Chat_CreateCompletion" or "Chat_CreateEnhancedCompletion" or "Responses_Create")
+                operation.OperationId is "Chat_CreateCompletion" or "Chat_CreateEnhancedCompletion" or "Responses_Create" or "Audio_CreateTranscription")
             {
                 response.Content!["text/event-stream"] = new OpenApiMediaType
+                {
+                    Schema = new OpenApiSchema { Type = JsonSchemaType.String }
+                };
+            }
+
+            if (responseEntry.Key == "200" && operation.OperationId == "Audio_CreateTranscription")
+            {
+                response.Content!["text/plain"] = new OpenApiMediaType
                 {
                     Schema = new OpenApiSchema { Type = JsonSchemaType.String }
                 };

@@ -21,8 +21,11 @@ using Npgsql;
 
 namespace ConduitLLM.IntegrationTests.Tests;
 
-// EnvironmentScope changes process environment. Serialize with the ordinary SDK smoke host.
-[Collection("OpenAiSdkSmoke")]
+// Both SDK fixtures change process environment. Run them serially with independent host lifetimes.
+[CollectionDefinition("BatchProviderSdkSmoke", DisableParallelization = true)]
+public sealed class BatchProviderSdkSmokeCollection;
+
+[Collection("BatchProviderSdkSmoke")]
 public sealed class BatchProviderSdkSmokeTests(PostgresLockTestContainerFixture infrastructure)
     : IClassFixture<PostgresLockTestContainerFixture>
 {
@@ -65,7 +68,7 @@ public sealed class BatchProviderSdkSmokeTests(PostgresLockTestContainerFixture 
             const string alias = "release-alias";
             var upstream = new BatchSdkProviderTransport(type, root, model, alias, window);
             var counters = new GatewayInvocationCounters();
-            await using var factory = new SmokeGatewayFactory(counters, services =>
+            await using var factory = new SmokeGatewayFactory(counters, transcriptionBaseUrl: null, services =>
             {
                 new BatchFileTestStorage().RegisterObjects(services);
                 var provider = new Provider { Id = 71, ProviderType = type, ProviderName = "sdk-fixture",

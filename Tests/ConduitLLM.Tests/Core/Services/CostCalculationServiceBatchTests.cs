@@ -35,6 +35,28 @@ namespace ConduitLLM.Tests.Core.Services
         }
 
         [Fact]
+        public async Task StreamingWireFlagsCannotAuthorizeBatchDiscounts()
+        {
+            const string model = "streaming";
+            _modelCostServiceMock.Setup(x => x.GetCostForModelAsync(model, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ModelCost
+                {
+                    InputCostPerMillionTokens = 10m,
+                    SupportsBatchProcessing = true,
+                    BatchProcessingMultiplier = .5m
+                });
+            var reported = JsonSerializer.Deserialize<Usage>("""{"is_batch":true}""")!;
+            var trusted = new Usage { PromptTokens = 1000, IsBatch = true };
+            var updated = trusted.WithStreamingUpdate(reported);
+            Assert.True(updated.IsBatch);
+            Assert.Equal(.01m, await _service.CalculateCostAsync(model, updated));
+
+            var next = new Usage { TotalTokens = 1000 };
+            Assert.Equal(.01m, await _service.CalculateCostAsync(model, updated.WithStreamingUpdate(next)));
+            Assert.Equal(.005m, await _service.CalculateCostAsync(model, trusted.WithStreamingUpdate(next)));
+        }
+
+        [Fact]
         public async Task CalculateCostAsync_WithBatchProcessing_AppliesDiscount()
         {
             // Arrange

@@ -26,6 +26,59 @@ public class Usage : IJsonOnDeserialized
     }
 
     /// <summary>
+    /// Updates the snapshot for one streaming provider call. A provider can report fields in
+    /// separate events or revise a counter, including revising it to zero.
+    /// </summary>
+    public Usage WithStreamingUpdate(Usage update)
+    {
+        return new Usage
+        {
+            PromptTokens = update.PromptTokens ?? PromptTokens,
+            CompletionTokens = update.CompletionTokens ?? CompletionTokens,
+            TotalTokens = update.TotalTokens ?? TotalTokens,
+            ImageCount = update.ImageCount ?? ImageCount,
+            VideoDurationSeconds = update.VideoDurationSeconds ?? VideoDurationSeconds,
+            VideoResolution = update.VideoResolution ?? VideoResolution,
+            IsBatch = update.IsBatch ?? IsBatch,
+            // Copy the selected snapshot's authorization after the setter runs. A wire flag alone grants no discount.
+            BatchDiscountEligible = update.IsBatch.HasValue ? update.BatchDiscountEligible : BatchDiscountEligible,
+            ImageQuality = update.ImageQuality ?? ImageQuality,
+            ImageResolution = update.ImageResolution ?? ImageResolution,
+            CachedInputTokens = update.CachedInputTokens ?? CachedInputTokens,
+            CachedInputTokensIncludedInPrompt = update.CachedInputTokens.HasValue
+                ? update.CachedInputTokensIncludedInPrompt : CachedInputTokensIncludedInPrompt,
+            CachedWriteTokens = update.CachedWriteTokens ?? CachedWriteTokens,
+            CachedWriteTokensIncludedInPrompt = update.CachedWriteTokens.HasValue
+                ? update.CachedWriteTokensIncludedInPrompt : CachedWriteTokensIncludedInPrompt,
+            SearchUnits = update.SearchUnits ?? SearchUnits,
+            SearchMetadata = update.SearchMetadata ?? SearchMetadata,
+            InferenceSteps = update.InferenceSteps ?? InferenceSteps,
+            ReasoningTokens = update.ReasoningTokens ?? ReasoningTokens,
+            AudioDurationSeconds = update.AudioDurationSeconds ?? AudioDurationSeconds,
+            TtsCharacters = update.TtsCharacters ?? TtsCharacters,
+            ProviderReportedCostUsd = update.ProviderReportedCostUsd ?? ProviderReportedCostUsd,
+            ProviderCostPolicy = update.ProviderCostPolicy ?? ProviderCostPolicy,
+            PricingFallbackReason = update.PricingFallbackReason ?? PricingFallbackReason,
+            Metadata = MergeFields(Metadata, update.Metadata),
+            PricingParameters = MergeFields(PricingParameters, update.PricingParameters),
+            ExtensionData = MergeFields(ExtensionData, update.ExtensionData)
+        };
+    }
+
+    private static Dictionary<string, T>? MergeFields<T>(Dictionary<string, T>? previous, Dictionary<string, T>? update)
+    {
+        if (previous is null)
+            return update is null ? null : new Dictionary<string, T>(update, update.Comparer);
+        if (update is null)
+            return previous;
+
+        var merged = new Dictionary<string, T>(previous, previous.Comparer);
+        foreach (var (key, value) in update)
+            merged[key] = value;
+        return merged;
+    }
+
+    /// <summary>
     /// Number of tokens in the prompt.
     /// </summary>
     [JsonPropertyName("prompt_tokens")]
