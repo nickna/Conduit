@@ -35,6 +35,7 @@ architecture, apply [#1783](https://github.com/nickna/Conduit/issues/1783) indep
 | Paced | 1,000 chunks of 32 characters, requested 2 ms gap | 8 warmups, 12 measured, concurrency 4 | Concurrent stream with provider delay |
 | Burst | 10,000 chunks of 32 characters, no delay | 8 warmups, 16 measured, concurrency 4 | Stress the path implicated by the earlier long-stream CPU result |
 | Extended paced | Same pacing and payload shape as paced | 32 warmups, 48 measured, concurrency 4 | Reduce the influence of startup work on short CPU windows |
+| Longer burst window | Same unpaced 10,000 chunks | 8 warmups, 48 measured, concurrency 4 | Include the same early traffic with more measured work when short controls vary |
 | Extended burst | Same unpaced 10,000 chunks | 320 warmups, 96 measured, concurrency 4 | Check sensitivity to time spent warming the JIT |
 | Slow reader | 1,000 chunks of 256 characters, client waits 2 ms per 256-byte read | 16 warmups, 80 measured, concurrency 8 | Exercise client pacing in a longer CPU window |
 
@@ -45,7 +46,7 @@ per second, median first content and completion, process CPU and sampled working
 at most 96 measured requests per process, p95 and p99 remain exploratory. Keep run-level
 quantiles and paired ratios separate across hosts.
 
-Use `paced48` or `burstWarm` for the extended variants. Record actual warmup duration from
+Use `paced48`, `burst48` or `burstWarm` for the longer runs. Record actual warmup duration from
 each separate client's measured interval. A fixed warmup count cannot establish that tiered
 compilation has finished. Report both short and extended results. A long-lived process may
 amortize startup costs that recur after restarts or scale-out.

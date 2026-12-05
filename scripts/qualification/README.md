@@ -56,6 +56,15 @@ CPU diagnostic, `burstWarm` keeps the same provider and concurrency as
 96 measured requests. Reconcile all 416. Keep the short run to show the cost
 soon after restart. A longer warmup alone cannot establish steady state.
 
+For the ARM64 short-warmup follow-up, dispatch `workload=burst48`, `target=Arm64`,
+`metric=cpu`. An identical-copy comparison in the original 16-request window exceeded
+1.05. Keep that failed block. Preserve the first eight warmups and measure the next
+48 requests as one window so that each process contributes more completed work. Keep
+the original provider, concurrency and six balanced repetitions. Settle all 56 requests
+per process. Require two new independent controls and two comparison blocks, each
+within 1.05 in both control directions. This window includes the original early traffic
+and more subsequent traffic. It cannot separately qualify the first 16 requests.
+
 For `slowReader`, compare whole-process CPU per validated stream on each
 architecture with the same independent controls and 1.05 ceiling. Keep the
 original standard slow reader's payload and 2 ms delay per 256-byte read.

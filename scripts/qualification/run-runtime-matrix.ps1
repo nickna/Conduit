@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][ValidateSet('X64','Arm64')][string]$Architecture,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison')][string]$Profile='main',
-      [ValidateSet('paced1000','paced48','burst10000','burstWarm','slowReader')][string]$StreamCase='paced1000',
+      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader')][string]$StreamCase='paced1000',
       [ValidateSet('cpu','allocation','precise')][string]$Metric='cpu',
       [ValidateRange(3,6)][int]$Runs=5)
 $ErrorActionPreference='Stop'
