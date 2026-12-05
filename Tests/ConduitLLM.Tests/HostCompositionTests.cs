@@ -79,6 +79,33 @@ public sealed class HostCompositionTests
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(factory));
     }
 
+#if !CONDUIT_NATIVE_AOT
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AdminSettingsHonorCustomContextFactory(bool registerBeforeCore)
+    {
+        using var variables = new CompositionEnvironment(null);
+        var builder = CreateBuilder(false, "Production");
+        var custom = new Moq.Mock<IDbContextFactory<ConduitDbContext>>();
+        var failure = new InvalidOperationException("custom read factory");
+        custom.Setup(f => f.CreateDbContextAsync(Moq.It.IsAny<CancellationToken>()))
+            .Returns(Task.FromException<ConduitDbContext>(failure));
+        if (registerBeforeCore)
+            builder.Services.AddSingleton(custom.Object);
+        ConduitLLM.Admin.Program.ConfigureHttpServices(builder);
+        ConduitLLM.Admin.Program.ConfigureRuntimeServices(builder, NullLogger.Instance);
+        if (!registerBeforeCore)
+            builder.Services.AddSingleton(custom.Object);
+
+        await using var app = builder.Build();
+        await using var scope = app.Services.CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IGlobalSettingRepository>();
+        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => repository.GetByKeyAsync("setting"));
+        Assert.Same(failure, actual);
+    }
+#endif
+
     [Theory]
     [InlineData("Development")]
     [InlineData("Production")]
@@ -699,6 +726,9 @@ public sealed class HostCompositionTests
 #else
         Assert.Equal(ServiceLifetime.Scoped, repositoryDescriptor.Lifetime);
         Assert.Equal(typeof(GlobalSettingRepository), repositoryDescriptor.ImplementationType);
+        var readPool = provider.GetRequiredService<PooledDbContextFactory<ConduitDbContext>>();
+        Assert.NotSame(readPool, provider.GetRequiredService<IDbContextFactory<ConduitDbContext>>());
+        Assert.Same(readPool, first.ServiceProvider.GetRequiredService<GlobalSettingReadFactory>().Factory);
         Assert.IsType<GlobalSettingRepository>(firstRepository);
         Assert.IsType<GlobalSettingRepository>(secondRepository);
         Assert.NotSame(firstRepository, secondRepository);

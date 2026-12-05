@@ -10,6 +10,7 @@ using ConduitLLM.IntegrationTests.Infrastructure;
 using ConduitLLM.Persistence.Npgsql;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -31,6 +32,60 @@ public sealed class GlobalSettingRepositoryParityTests
     public GlobalSettingRepositoryParityTests(PostgresLockTestContainerFixture fixture)
     {
         _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task PooledReadsStayFreshDetachedAndIsolatedAcrossLeases()
+    {
+        var schema = $"settings_read_pool_{Guid.NewGuid():N}";
+        try
+        {
+            await CreateSchemaAsync(schema);
+            await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
+            var reads = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var options = new DbContextOptionsBuilder<ConduitDbContext>()
+                .UseNpgsql(source, postgres => postgres.EnableRetryOnFailure())
+                .LogTo(reads.Enqueue, [Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.CommandExecuted])
+                .Options;
+            var pool = new PooledDbContextFactory<ConduitDbContext>(options, poolSize: 1);
+            var repository = new GlobalSettingRepository(
+                new TestDbContextFactory(source), NullLogger<GlobalSettingRepository>.Instance, new GlobalSettingReadFactory(pool));
+
+            var id = await repository.CreateAsync(new GlobalSetting { Key = "first", Value = "original" });
+            var first = await repository.GetByKeyAsync("first");
+            Assert.NotNull(first);
+            first.Value = "caller mutation";
+            Assert.Equal("original", (await repository.GetByIdAsync(id))!.Value);
+            await repository.UpsertAsync("first", "updated");
+            Assert.Equal("updated", Assert.Single(await repository.ListAsync()).Value);
+            Assert.True(await repository.DeleteByKeyAsync("first"));
+            Assert.Null(await repository.GetByKeyAsync("first"));
+            Assert.Equal(4, reads.Count); // Only the four SELECTs used the monitored read pool.
+
+            await using (var context = await pool.CreateDbContextAsync())
+            {
+                Assert.True(context.ContextId.Lease > 1);
+                Assert.Empty(context.ChangeTracker.Entries());
+                Assert.True(context.Database.CreateExecutionStrategy().RetriesOnFailure);
+            }
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => repository.GetByKeyAsync("first", cancelled.Token));
+
+            await repository.UpsertAsync("a", "alpha");
+            await repository.UpsertAsync("b", "beta");
+            var results = await Task.WhenAll(Enumerable.Range(0, 16)
+                .Select(i => repository.GetByKeyAsync(i % 2 == 0 ? "a" : "b")));
+            for (var i = 0; i < results.Length; i++)
+                Assert.Equal(i % 2 == 0 ? "alpha" : "beta", results[i]!.Value);
+            results[0]!.Value = "mutated";
+            Assert.Equal("alpha", results[2]!.Value);
+        }
+        finally
+        {
+            await DropSchemaAsync(schema);
+        }
     }
 
     [Fact]
