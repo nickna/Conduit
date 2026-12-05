@@ -8,9 +8,9 @@ original 53.526211% loss and does not establish its cause or a performance fix.
 
 ## Evidence and provenance
 
-The [new original schema-4 report](benchmarks/2026-10-16-admin-investigation-baseline.json)
+The [new original schema-4 report](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-16-admin-investigation-baseline.json)
 has SHA-256 `446106aa1610661facc7ba73ced5159e71f371b0aa61633163a4ae3892a457e6`.
-Its [successful attempt](benchmarks/2026-10-16-admin-investigation-baseline-attempt.json)
+Its [successful attempt](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-16-admin-investigation-baseline-attempt.json)
 is `1aa5a2e7ae764b9cbfd07dafc3a20f05`, collected from
 `2026-10-16T20:39:05.0305774+00:00` through
 `2026-10-16T20:41:37.9539105+00:00`. Both files retain the collected bytes.
@@ -117,7 +117,7 @@ probe. Its frozen client source is based on `ba1749686` plus the explicitly hash
 diagnostic changes; it is separate from the original default probe and application
 provenance. The published diagnostic DLL hashes to
 `ec0a8c3c3f55f076df14b566b21422c0620691aaadd3c828b461ede3e9e6fd0f`.
-The [committed instrumented summary](benchmarks/2026-10-16-admin-investigation-instrumented-summary.json)
+The [committed instrumented summary](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-16-admin-investigation-instrumented-summary.json)
 retains all twelve public variant rows, client statistics, sampled counter/SQL
 observations and original receipt hashes. Its SHA-256 is
 `24f0db183566cf654b9dc3543c600d2e5df81079102a0f5c6894d6706ff0f125`.

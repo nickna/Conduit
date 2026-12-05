@@ -7,7 +7,7 @@ precompilation failures. It does not complete #1373 or qualify native EF executi
 
 ## Expanded declared plan
 
-The [public additions](ef-native-repository-spike-additions.json) bind nine
+The [public additions](../../evidence/ef-precompilation/ef-native-repository-spike-additions.json) bind nine
 `VirtualKeyBalanceTrackingTests` facts to their original source and passed Main
 Core TRX identities. Each case retains a fresh instance, direct awaited test call,
 the original SQLite fixture and mock context factory, and original `IDisposable`

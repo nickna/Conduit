@@ -10,7 +10,7 @@ a production defect. No query suppression or alert dismissal is used.
 
 ## Issue 1658: exact metric counters
 
-[The 25-site inventory](codeql/issue-1658.csv) covers only native metric and
+[The 25-site inventory](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/codeql/issue-1658.csv) covers only native metric and
 BillingAudit lifecycle counters. `TryReadNonnegativeInteger` retains exact sample
 keys, duplicate detection and finite parsing, then rejects negative, fractional
 or oversized samples before checked conversion to `long`. The ceiling is
@@ -49,7 +49,7 @@ or production qualification.
 
 ## Issue 1659: fixture control flow and redundant locals
 
-[The 24-site inventory](codeql/issue-1659.csv) records six indentation sites,
+[The 24-site inventory](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/codeql/issue-1659.csv) records six indentation sites,
 nine redundant assignments, two upcasts and seven LINQ suggestions. All six
 ambiguous scopes now have explicit braces and line breaks. The Gateway/route
 preflight and agentic matrices, foreign-key access checks, all 36 discovery
@@ -102,7 +102,7 @@ reuse bindings and cleanup results are retained under `artifacts/issues/1659`.
 
 ## Issue 1657: ownership, cancellation and diagnostic review
 
-[The complete 106-site inventory](codeql/issue-1657.csv) records the reviewed
+[The complete 106-site inventory](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/codeql/issue-1657.csv) records the reviewed
 symbol, disposable owner or catch contract, cancellation handling, unexpected
 error diagnostics, disposition and validation for every scoped alert: 47 empty
 catches, 34 generic catches, 21 manual-lifetime suggestions, three returned
