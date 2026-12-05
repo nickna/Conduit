@@ -55,11 +55,20 @@ Keep all seven expanded cases in one process per arm and repetition, with
 100 warmups and 1,000 measured requests per case. Rotate the first case
 one position per repetition in catalog order. This preserves the first
 five orders from the broad run and adds a sixth to balance process launch
-positions. Keep all six pairs, including the first cold process. The new
+positions. Keep all six pairs, including Chat in first position. The new
 stores start empty of prior traffic. Account for 46,200 calls per arm.
 Do not substitute the isolated Responses or tool results for mixed traffic.
 
-For a noisy timing or peak comparison, set `extended=true` on the workflow
+For mixed traffic, `extended=true` repeats those six histories with the
+second launch cycle reversed. Use all 12 pairs per host (92,400 calls per
+arm). This fits the 90-minute job limit with seven cases per process.
+The first extended mixed comparison targets the provider snapshot build
+on both architectures. Its initial Chat p99 controls disagreed on both,
+and ARM64 also showed noise in p95 and tool CPU. Keep the original results.
+Apply the same limits independently to each metric and architecture.
+Do not pool two different hosts to reach 12 pairs.
+
+For a noisy single-case timing or peak comparison, set `extended=true` on the workflow
 or pass `-Extended` to the focused runner. This selects 18 fresh processes
 per arm on each host. Ordinary blocks still use six. Each six-run cycle
 balances launch positions and covers every permutation. Reverse the second
@@ -153,6 +162,13 @@ only. A mixed result or failed control stays undecided. Retain every block
 and grant no exception. Replay pressure archives with `replay_stream.py`
 and `--index evidence/dotnet11-qualification/dotnet11-runtime-matrix.json`
 from the repository root.
+
+For the managed Gateway with dynamic PGO disabled, start with the
+[release decision](../../evidence/dotnet11-qualification/managed-release.md).
+Use the index linked by each study. When a block includes a `review` object,
+replay also checks the recorded per-metric ratios and limits against the
+original observations. A numerical candidate pass in one block cannot
+override failed identical-copy controls or a miss on another host.
 
 For separate thread diagnostics use `metric=threads`. Dispatch `workload=paced1000`
 with `target=X64` and `workload=slowReader` with `target=Arm64`. Keep the original

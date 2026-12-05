@@ -62,8 +62,9 @@ def verify_copies(bindings, service="Gateway"):
     return len(original[1])
 
 
-def check_order(manifest, arms, repetitions=6):
-    require(repetitions in (6, 18) and len(manifest) == repetitions * len(arms), "Incomplete block")
+def check_order(manifest, arms, repetitions=6, *, mixed=False):
+    extended = 12 if mixed else 18
+    require(repetitions in (6, extended) and len(manifest) == repetitions * len(arms), "Incomplete block")
     for first in range(0, repetitions, 6):
         cycle = manifest[first * len(arms):(first + 6) * len(arms)]
         check_cycle(cycle, arms, first)
@@ -196,7 +197,7 @@ def core_checks(summary, arms, repetitions=6):
             "metrics": metrics}
 
 
-def mixed_cases(catalog, manifest, arms):
+def mixed_cases(catalog, manifest, arms, repetitions=6):
     """Keep the expanded traffic history and verify balanced process launch order."""
     names = ["chat-json", "standard-short", "enhanced-short", "standard-tools",
              "enhanced-tools", "responses-json", "responses-sse"]
@@ -205,10 +206,14 @@ def mixed_cases(catalog, manifest, arms):
     require([c["id"] for c in cases] == names and
             catalog == dict(schemaVersion=1, profile="mixed", cases=cases), "Changed mixed traffic")
     width = len(names)
-    check_order(manifest[::width], arms)
+    launches = manifest[::width]
+    check_order(launches, arms, repetitions, mixed=True)
+    if repetitions == 12:
+        orders = [[row["cohort"] for row in launches if row["run"] == run] for run in range(1, 13)]
+        require(orders[6:] == orders[:6][::-1], "Expected reversed mixed launch cycle")
     for i in range(0, len(manifest), width):
         group = manifest[i:i + width]
-        offset = group[0]["run"] - 1
+        offset = (group[0]["run"] - 1) % 6
         require([r["case"] for r in group] == names[offset:] + names[:offset], "Changed mixed case order")
         for key in ("run", "cohort", "gatewayProcessId", "providerInstanceId", "providerProcessId"):
             require(len({r[key] for r in group}) == 1, "Changed mixed process")
@@ -227,15 +232,16 @@ def evaluate(root, files):
     config = read(root / "configuration.json")
     selected = config.get("metric", "cpu")
     repetitions = integer(config["runs"])
-    require(repetitions == 6 or (repetitions == 18 and selected in ("cpu", "peak", "rate")),
+    mixed = summary["profile"] == "mixed"
+    extended = 12 if mixed else 18
+    require(repetitions == 6 or (repetitions == extended and selected in ("cpu", "peak", "rate")),
             "Unexpected repetition count for metric")
     catalog = root / "measure/catalog.source.json"
     require(summary["catalogSha256"] == sha256(catalog), "Unexpected workload catalog")
     manifest = read(root / "measure/manifest.json")
-    mixed = summary["profile"] == "mixed"
     if mixed:
-        require(selected == "rate" and repetitions == 6, "Expected six mixed rotations")
-        cases = mixed_cases(read(catalog), manifest, arms)
+        require(selected == "rate", "Expected mixed rate comparison")
+        cases = mixed_cases(read(catalog), manifest, arms, repetitions)
     else:
         cases = [checked_case(read(catalog), summary["catalogSha256"], summary["profile"], selected)]
         check_order(manifest, arms, repetitions)
@@ -260,7 +266,7 @@ def evaluate(root, files):
         for case in cases:
             name = case["id"]
             runs = [r for r in summary["runs"] if r["case"] == name]
-            by_case[name] = core_checks(dict(runs=runs, lifecycle=summary["lifecycle"]), arms)
+            by_case[name] = core_checks(dict(runs=runs, lifecycle=summary["lifecycle"]), arms, repetitions)
         primary = by_case["chat-json"]
         return {**result, "metric": RATE, "controlsPassed": primary["controlsPassed"],
                 "medianPairedRatios": primary["medianPairedRatios"], "byCase": by_case}

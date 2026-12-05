@@ -43,6 +43,18 @@ class StreamControls(unittest.TestCase):
                 mixed_cases(catalog, [rows[0], dict(rows[1], **change), *rows[2:]], arms)
         with self.assertRaises(EvidenceError):
             mixed_cases(catalog, rows[:-1], arms)
+        extended = [dict(row, run=row["run"] + 6 * cycle,
+                         cohort=({"fixed": "copy", "copy": "fixed"}[row["cohort"]]
+                                 if cycle == 1 else row["cohort"]))
+                    for cycle in range(2) for row in rows]
+        self.assertEqual(mixed_cases(catalog, extended, arms, 12), cases)
+        with self.assertRaises(EvidenceError):
+            mixed_cases(catalog, rows + [dict(row, run=row["run"]+6) for row in rows], arms, 12)
+        # A continuous seven-case rotation would change prior traffic in run seven.
+        start = len(rows)
+        extended[start:start+7] = extended[start+6:start+7] + extended[start:start+6]
+        with self.assertRaises(EvidenceError):
+            mixed_cases(catalog, extended, arms, 12)
 
     def test_review_keeps_control_failures_separate_and_decides_before_rounding(self):
         block = dict(metric=CPU, medianPairedRatios=dict.fromkeys(

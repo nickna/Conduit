@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       extended:
-        description: 'Use 18 paired launches per arm for focused CPU, peak or rate comparisons'
+        description: 'Extend focused CPU, peak or rate comparisons to 18 launches per arm (12 for mixed traffic)'
         type: boolean
         default: false
       workload:

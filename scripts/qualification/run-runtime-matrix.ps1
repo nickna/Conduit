@@ -52,7 +52,6 @@ $coreIds='chat-json','standard-short','enhanced-short','standard-tools','enhance
 if($Metric -ne 'cpu' -and !$focused){throw 'Additional diagnostics require a focused workload'}
 if($focused){
  if($focusedCore -ne ($Metric -eq 'rate')){throw 'Use rate only for resp, tool and mixed'}
- if($StreamCase -eq 'mixed' -and $Extended){throw 'Mixed blocks require six rotations'}
  if(($StreamCase -eq 'enhanced64') -ne ($Metric -eq 'peak') -or ($StreamCase -eq 'standard64' -and $Metric -ne 'cpu')){
   throw 'Use peak only for enhanced64 and cpu for standard64'
  }
@@ -172,7 +171,7 @@ $config=[ordered]@{schemaVersion=1;profile=$(if($Profile -eq 'pressure-diagnosti
  observer=(Join-Path $work 'observer/Conduit.ServerObserver.dll');drainProbe=(Join-Path $work 'drain/DrainProbe.dll');catalog=$primaryCatalog;cohorts=$cohorts.ToArray()}
 if($focused){
  $config.profile=$StreamCase
- $config.runs=if($Extended){18}else{6}
+ $config.runs=if(!$Extended){6}elseif($StreamCase -eq 'mixed'){12}else{18}
  $config.metric=$Metric
  if($Metric -eq 'precise'){
   & "$PSScriptRoot/run-retired-calibration.ps1" -OutputDirectory $out -Architecture $Architecture

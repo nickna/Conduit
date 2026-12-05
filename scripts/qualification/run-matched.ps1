@@ -9,6 +9,7 @@ $diagnostic=$configuration.diagnostic -eq $true -and $configuration.profile -ceq
 if($configuration.diagnostic -and !$diagnostic){throw 'Diagnostic exception is restricted to pressure8'}
 $focused=$configuration.profile -in 'paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool','mixed'
 $validRuns=if($diagnostic){$configuration.runs -eq 1}
+ elseif($configuration.profile -eq 'mixed'){$configuration.runs -in 6,12 -and $configuration.metric -eq 'rate'}
  elseif($focused){$configuration.runs -eq 6 -or ($configuration.runs -eq 18 -and $configuration.metric -in 'cpu','rate','peak')}
  else{$configuration.runs -ge 3 -and $configuration.runs -le 6}
 if($configuration.schemaVersion -ne 1 -or !$validRuns){throw 'Invalid qualification configuration'}
@@ -135,8 +136,10 @@ try{
    [void](Read-Json "http://127.0.0.1:18084/begin?id=$prefix-idle" "$out/$prefix-idle-begin.json" $true)
    Start-Sleep -Seconds 3
    [void](Read-Json "http://127.0.0.1:18084/end?id=$prefix-idle" "$out/$prefix-idle-end.json" $true)
+   # Repeat the original six traffic histories in every balanced mixed cycle.
+   $offset=if($profileName -eq 'mixed'){($run-1)%6}else{$run-1}
    for($index=0;$index -lt $cases.Count;$index++){
-    $case=$cases[($index+$run-1)%$cases.Count];$id="$prefix-$($case.id)"
+    $case=$cases[($index+$offset)%$cases.Count];$id="$prefix-$($case.id)"
     $logicalCaseId="$profileName-r$run-$($case.id)"
     $config=[ordered]@{caseId=$logicalCaseId;baseUrl='http://127.0.0.1:18080';providerUrl='http://127.0.0.1:18083';model='native-aot-model'}
     foreach($property in $case.PSObject.Properties){if($property.Name -ne 'id'){$config[$property.Name]=$property.Value}}
