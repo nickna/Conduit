@@ -31,6 +31,10 @@ Three independent groups make accounting errors visible.
   progress report. It distinguishes unfinished scripts, outstanding credential
   requests, interception failures and page errors without recording URL or
   exception text. A timeout fails the rehearsal even if earlier visits passed.
+  Start WebAdmin alongside Gateway so Docker creates its network interface
+  before the API checks. Launch Chromium only after the billing checkpoint.
+  A network change during a preflight can abort the read. Keep any such
+  failure in the record and investigate the runner and application separately.
 * Cancelling an enhanced stream after usage must settle the known 0.00040000
   and preserve an unresolved hold. Compare its original bytes, owner and amount
   across restarts. This group deliberately remains unresolved.

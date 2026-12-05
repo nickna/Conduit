@@ -533,6 +533,9 @@ try {
       queued = await fixture('Queued debit');
     }
     const gateway = start('gateway', app.gateway.id, 8080, env);
+    // Create the final container network interface before exercising the APIs.
+    // Chromium can abort an in-flight preflight when the host network changes.
+    const web = webadminQualification.launch({ image: app.webadmin, start, admin, env });
     await until('Gateway readiness', async () => (await api(gateway.url, '/health/ready')).status === 200);
     if (index === 0) await cancelAfterUsage(gateway.url, held.token);
     stage.hold = await until('Cancelled usage settles known cost and retains a hold', () =>
@@ -678,17 +681,8 @@ try {
     check(`${stageName} exact logs/ledger/spend/balance and unchanged migration history`, true, {
       successfulRequests,
     });
-    {
-      const web = await webadminQualification.execute({
-        stageName,
-        image: app.webadmin,
-        start,
-        admin,
-        env,
-        master,
-      });
-      await stopHost(web, stageName);
-    }
+    await webadminQualification.execute({ stageName, web, admin, master });
+    await stopHost(web, stageName);
     await stopHost(gateway, stageName);
     await stopHost(admin, stageName);
     checkpoint(`${stageName}-after-shutdown`, key, group, providerKeyId);

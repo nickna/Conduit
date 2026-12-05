@@ -46,8 +46,8 @@ export function createWebAdminQualification({ output, report }) {
     return { status: response.status, data, headers: response.headers };
   }
   return {
-    async execute({ stageName, image, start, admin, env, master }) {
-      const web = start(
+    launch({ image, start, admin, env }) {
+      return start(
         'webadmin',
         image.id,
         3000,
@@ -66,6 +66,8 @@ export function createWebAdminQualification({ output, report }) {
         [],
         port,
       );
+    },
+    async execute({ stageName, web, admin, master }) {
       if (!origin) {
         origin = web.url;
         port = new URL(origin).port;
@@ -79,7 +81,7 @@ export function createWebAdminQualification({ output, report }) {
         assert.ok(Date.now() < deadline, 'WebAdmin readiness');
         await new Promise((r) => setTimeout(r, 500));
       }
-      const stage = { name: stageName, imageId: image.id, origin, health: 200, checks: [] };
+      const stage = { name: stageName, imageId: web.imageId, origin, health: 200, checks: [] };
       report.webadmin.stages.push(stage);
       save();
       const unsigned = await request(origin, '/virtualkeys');
@@ -315,7 +317,6 @@ export function createWebAdminQualification({ output, report }) {
       stage.status = 'passed';
       save();
       console.log(`PASS ${stageName} WebAdmin real session/BFF/browser (${stage.checks.length} checks)`);
-      return web;
     },
   };
 }
