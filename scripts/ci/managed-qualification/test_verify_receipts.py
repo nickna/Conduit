@@ -111,6 +111,42 @@ class ArchiveTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
+    def test_tiering_checks_the_packaged_gateway_and_later_layers(self):
+        launch = dict(WorkingDir="/app", Entrypoint=["dotnet", "ConduitLLM.Gateway.dll"])
+        name = "app/ConduitLLM.Gateway.runtimeconfig.json"
+
+        def layer(path, data):
+            raw = io.BytesIO()
+            with tarfile.open(fileobj=raw, mode="w") as image:
+                member = tarfile.TarInfo(path)
+                member.size = len(data)
+                image.addfile(member, io.BytesIO(data))
+            return raw.getvalue()
+
+        def check(properties, extra=(), config=launch):
+            raw = json.dumps(dict(runtimeOptions=dict(tfm="net11.0", configProperties=properties))).encode()
+            data = io.BytesIO()
+            with tarfile.open(fileobj=data, mode="w") as image:
+                for index, payload in enumerate([layer(name, raw), *extra]):
+                    member = tarfile.TarInfo(str(index))
+                    member.size = len(payload)
+                    image.addfile(member, io.BytesIO(payload))
+            data.seek(0)
+            with tarfile.open(fileobj=data) as image:
+                result = verify.gateway_tiering(image, image.getnames(), config)
+                self.assertEqual(result, dict(tieredPGO=False, runtimeConfigSha256=verify.sha(raw)))
+
+        expected = {"System.Runtime.TieredPGO": False}
+        check(expected)
+        for bad in ({}, {"System.Runtime.TieredPGO": "false"}, {"System.Runtime.TieredPGO": True},
+                    expected | {"System.Runtime.TieredCompilation": False}):
+            with self.assertRaisesRegex(ValueError, "Wrong Gateway tiering"):
+                check(bad)
+        with self.assertRaisesRegex(ValueError, "overrides"):
+            check(expected, config=launch | dict(Env=["DOTNET_TieredPGO=1"]))
+        with self.assertRaisesRegex(ValueError, "Missing Gateway"):
+            check(expected, [layer("app/.wh..wh..opq", b"")])
+
     def test_rotation_binds_calls_to_each_credential(self):
         original = "8e5d41463dabd99b9b0f30c09e26911987de82e48458e3e39a17f2880f3980d3"
         rotated = "91cfb64ba58b05cfcc4eb30174f4417fdc8185262081d33ee6899939b8743bd8"

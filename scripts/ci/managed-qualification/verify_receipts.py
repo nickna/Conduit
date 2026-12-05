@@ -124,7 +124,37 @@ def apk_inventory(image, layers):
     return packages
 
 
-def verify_tar(archive, member, expected, manifest, arch, role):
+def gateway_tiering(image, layers, config):
+    """Check the managed launch path in a Docker save without running the image."""
+    require(config.get("WorkingDir") == "/app" and
+            config.get("Entrypoint") == ["dotnet", "ConduitLLM.Gateway.dll"], "Unexpected Gateway entrypoint")
+    for setting in config.get("Env") or []:
+        require(setting.partition("=")[0].lower() not in {
+            "dotnet_tieredpgo", "complus_tieredpgo", "dotnet_tieredcompilation", "complus_tieredcompilation"
+        }, "Image overrides Gateway tiering")
+    name = "app/ConduitLLM.Gateway.runtimeconfig.json"
+    raw = None
+    for layer in layers:
+        with image.extractfile(layer) as data, tarfile.open(fileobj=data, mode="r|*") as files:
+            for member in files:
+                path = member.name.removeprefix("./")
+                if path == "app":
+                    require(member.isdir(), "Unexpected Gateway application path")
+                if path in (".wh..wh..opq", ".wh.app", "app/.wh..wh..opq",
+                            "app/.wh.ConduitLLM.Gateway.runtimeconfig.json"):
+                    raw = None
+                if path == name:
+                    require(member.isfile() and member.size <= 65536, "Unexpected Gateway runtime configuration")
+                    raw = files.extractfile(member).read()
+    require(raw is not None, "Missing Gateway runtime configuration")
+    options = json.loads(raw)["runtimeOptions"]
+    properties = options["configProperties"]
+    require(options["tfm"] == "net11.0" and properties.get("System.Runtime.TieredPGO") is False and
+            properties.get("System.Runtime.TieredCompilation", True) is True, "Wrong Gateway tiering")
+    return dict(runtimeConfigSha256=sha(raw), tieredPGO=False)
+
+
+def verify_tar(archive, member, expected, manifest, arch, role, check_tiering=False):
     # Docker save stores uncompressed layer hashes in config.rootfs.diff_ids.
     # Registry layer digests can differ because the registry compresses layers.
     with tempfile.TemporaryFile() as raw:
@@ -157,6 +187,8 @@ def verify_tar(archive, member, expected, manifest, arch, role):
                     require(actual == expected_layer, f"Wrong layer {name} in {member}")
             if role == "webadmin":
                 return apk_inventory(image, layers)
+            if role == "http" and check_tiering:
+                return gateway_tiering(image, layers, config["config"])
 
 
 def verify_scan(data, ref, config):
@@ -175,7 +207,7 @@ def verify_scan(data, ref, config):
                 high=[dict(zip(("advisory", "package", "version", "fixed"), item)) for item in high])
 
 
-def verify_images(meta, arch, evidence, archives, rollback):
+def verify_images(meta, arch, evidence, archives, rollback, check_tiering=False):
     root = "image-evidence/"
     state = json.loads(evidence.read(root + "state.json"))
     verification = json.loads(evidence.read(root + "verification.json"))
@@ -206,9 +238,11 @@ def verify_images(meta, arch, evidence, archives, rollback):
                 f"Unverified scan for {role}")
         archive = item["archiveSha256"]
         require(archives.getinfo(role + ".tar").file_size == item["archiveBytes"], f"Wrong {role} archive size")
-        packages = verify_tar(archives, role + ".tar", archive, parsed, arch, role)
+        inventory = verify_tar(archives, role + ".tar", archive, parsed, arch, role, check_tiering)
         if role == "webadmin":
-            platform["webadminPackages"] = packages
+            platform["webadminPackages"] = inventory
+        elif role == "http" and check_tiering:
+            platform["gatewayTiering"] = inventory
         images[role] = dict(manifest=sha(manifest), config=config, archive=archive, **verify_scan(scan, ref, config))
 
     for role in ("admin", "gateway"):
@@ -384,7 +418,7 @@ def verify_database(archive, major, arch, revision, images):
     )
 
 
-def collect(run, cache):
+def collect(run, cache, check_tiering=False):
     meta = api(f"runs/{run}")
     jobs = listing(run, "jobs")
     verify_ci(meta, jobs)
@@ -406,7 +440,7 @@ def collect(run, cache):
             evidence = acquire("packaged-application-evidence")
             archives = acquire("packaged-image-archives")
             rollback = acquire("managed-rollback")
-            platform = verify_images(meta, arch, evidence, archives, rollback)
+            platform = verify_images(meta, arch, evidence, archives, rollback, check_tiering)
             platform["artifacts"] = receipts
             platform["databases"] = {
                 major: verify_database(rollback, major, arch, meta["head_sha"], platform["images"])
@@ -426,8 +460,10 @@ def main():
     parser.add_argument("run", type=int, help="GitHub Actions run ID")
     parser.add_argument("--cache", required=True, type=Path, help="Directory for GitHub artifact ZIPs")
     parser.add_argument("--output", required=True, type=Path, help="Destination JSON, replaced only on success")
+    parser.add_argument("--check-tiering", action="store_true",
+                        help="Require the managed .NET 11 Gateway image with dynamic PGO disabled")
     args = parser.parse_args()
-    result = collect(args.run, args.cache)
+    result = collect(args.run, args.cache, args.check_tiering)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_name(args.output.name + ".partial")
     temporary.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")

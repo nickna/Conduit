@@ -64,7 +64,7 @@ run ID from its URL. Allow several GB for cached ZIPs and one temporary
 unpacked image tar. Docker is unnecessary.
 
 ```sh
-python scripts/ci/managed-qualification/verify_receipts.py RUN_ID --cache artifacts/qualification/RUN_ID --output artifacts/qualification/RUN_ID/intake.json
+python scripts/ci/managed-qualification/verify_receipts.py RUN_ID --cache artifacts/qualification/RUN_ID --output artifacts/qualification/RUN_ID/intake.json --check-tiering
 python -O scripts/ci/managed-qualification/test_verify_receipts.py
 ```
 
@@ -74,6 +74,12 @@ before they expire. Rechecking still needs the run and artifact metadata on
 GitHub. A failed check exits nonzero and leaves any existing output untouched.
 The second command runs offline tests, including altered evidence, with Python
 assertions disabled.
+
+Keep `--check-tiering` for the managed Gateway candidate with dynamic PGO
+disabled. It verifies the entrypoint, image environment and final runtime
+configuration in the saved image layers. The receipt includes the runtime
+configuration hash. Check deployment environment overrides separately.
+Omit this flag to reproduce historical receipts from earlier candidates.
 
 The verifier requires successful final CI and both packaged jobs on the same
 attempt. It matches Docker archive and layer hashes, registry config identities,
