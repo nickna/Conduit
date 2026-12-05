@@ -1,9 +1,10 @@
 import unittest
 from decimal import Decimal
 from itertools import permutations
+from unittest.mock import patch
 
 from qualification import EvidenceError
-from retired_heaps import HASHES, precise_delta
+from retired_heaps import HASHES, precise_delta, validate_calibration
 from stream_control import CPU, FIXED, allocation_delta, check_order, cpu_checks, verify_copies
 
 
@@ -34,6 +35,23 @@ class StreamControls(unittest.TestCase):
         self.assertEqual(precise_delta(dict(start=start, end=end), "X64", False), 200)
         resumed = self.precise_snapshot(1500, 2, 3, 0)
         self.assertEqual(precise_delta(dict(start=end, end=resumed), "X64", False), 300)
+
+    def test_calibration_must_demonstrate_omission_and_keep_every_attempt(self):
+        start = self.precise_snapshot(1000, 2, 1, 0)["retiredHeapEvidence"]
+        end = self.precise_snapshot(700, 1, 2, 500)["retiredHeapEvidence"]
+        success = dict(round=0, start=start, end=end, startRaw=1000, endRaw=700, threadTotal=200,
+                       raw=-300, restored=500, corrected=200, agrees=True, exercised=True)
+        quiet = dict(success, endRaw=1100, end=self.precise_snapshot(1100, 2, 1, 0)["retiredHeapEvidence"],
+                     raw=100, corrected=100, restored=0, threadTotal=100, exercised=False)
+        report = dict(runtime="10.0.15", architecture="X64", passed=True, attempts=[quiet, dict(success, round=1)])
+        with patch("retired_heaps.read", return_value=report):
+            validate_calibration("fixture", "X64")
+            for attempts in ([quiet], [dict(success, round=1)], [success, dict(success, round=1)],
+                             [dict(quiet, threadTotal=102), dict(success, round=1)],
+                             [dict(success, corrected=201)], [dict(success, threadTotal=203)]):
+                report["attempts"] = attempts
+                with self.assertRaises(EvidenceError):
+                    validate_calibration("fixture", "X64")
 
     def test_reject_wrong_build_unstable_bracket_and_inconsistent_transition(self):
         for change in ({"changes": 3}, {"active": 2}, {"retiredBytes": 400}, {"activeBytes": 500}):

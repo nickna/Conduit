@@ -47,7 +47,7 @@ Dispatch each workload and metric separately. The default `full` matrix stays un
 
 ```powershell
 gh workflow run runtime-qualification.yml --ref <branch> -f candidate_revision=<full-sha> -f workload=paced1000 -f metric=cpu
-gh workflow run runtime-qualification.yml --ref <branch> -f candidate_revision=<full-sha> -f workload=burst10000 -f metric=allocation
+gh workflow run runtime-qualification.yml --ref <branch> -f candidate_revision=<full-sha> -f workload=burst10000 -f metric=precise
 ```
 
 Use both metrics for the original paced and burst workloads. For a separate
@@ -70,12 +70,15 @@ Both must pass before its two candidate blocks run. Retain each artifact, includ
 For a local native Linux block use `-Profile stream-control -StreamCase paced1000 -Metric cpu`
 with the same revision, architecture and fresh output arguments below. Run `stream-comparison`
 only after two successful controls for that architecture, workload and metric.
-Allocation blocks additionally require Clang++, Git and access to the pinned official runtime sources.
+The [precise allocation procedure](Allocation/README.md) requires exact reviewed Linux runtime
+images and a successful native calibration on each job. The separate callback diagnostic
+(`metric=allocation`) additionally requires Clang++, Git and access to the pinned runtime sources.
 
 Inspect `stream-control.json` for the selected metric, `summary.json` for all raw per-run diagnostics
 and each financial receipt for exact totals. A successful job verifies the selected controls and
 collection integrity. Review both independent candidate blocks before drawing any conclusion.
-Use only allocation results from instrumented blocks. Their timings include profiler overhead.
+Use ordinary runs for timing and calibrated precise blocks for managed allocations.
+Keep the callback diagnostic separate and reject candidate windows outside its 1% cross-check.
 
 On a native Linux host with exactly the declared SDKs, Docker and Python installed:
 

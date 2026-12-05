@@ -1,9 +1,9 @@
 # Managed .NET 11 performance qualification
 
-This report supplements the [original qualification](dotnet11-managed-qualification.md)
+This procedure supplements the [original qualification](dotnet11-managed-qualification.md)
 for [#1766](https://github.com/nickna/Conduit/issues/1766). The
 [fixture instructions](../../scripts/qualification/README.md#focused-standard-streaming-checks)
-show how to reproduce the focused runs. Production traffic and capacity remain unmeasured.
+show how to reproduce the focused runs. See the [per-target results and limitations](../../evidence/dotnet11-qualification/dotnet11-streaming-results.md) for the evidence and release disposition.
 
 ## Decision rule
 
@@ -35,27 +35,20 @@ architecture, apply [#1783](https://github.com/nickna/Conduit/issues/1783) indep
 | Paced | 1,000 chunks of 32 characters, requested 2 ms gap | 8 warmups, 12 measured, concurrency 4 | Concurrent stream with provider delay |
 | Burst | 10,000 chunks of 32 characters, no delay | 8 warmups, 16 measured, concurrency 4 | Stress the path implicated by the earlier long-stream CPU result |
 | Extended paced | Same pacing and payload shape as paced | 32 warmups, 48 measured, concurrency 4 | Reduce the influence of startup work on short CPU windows |
+| Extended burst | Same unpaced 10,000 chunks | 320 warmups, 96 measured, concurrency 4 | Check sensitivity to time spent warming the JIT |
+| Slow reader | 1,000 chunks of 256 characters, client waits 2 ms per 256-byte read | 16 warmups, 80 measured, concurrency 8 | Exercise client pacing in a longer CPU window |
 
 All use loopback HTTP and a deterministic synthetic provider. The burst repeats the original
-chunk count and payload size at higher concurrency. Neither models a specific production
+chunk count and payload size at higher concurrency. These tests do not model a specific production
 network, real token cadence or a saturated deployment. Report observed validated completions
 per second, median first content and completion, process CPU and sampled working set. With
-at most 48 measured requests per process, p95 and p99 remain exploratory. Keep run-level
+at most 96 measured requests per process, p95 and p99 remain exploratory. Keep run-level
 quantiles and paired ratios separate across hosts.
 
-### Why the extended paced block is separate
-
-The [second ARM64 paced control](https://github.com/nickna/Conduit/actions/runs/47491434289/job/145584843816)
-failed with A/B 1.0630 and B/A 0.9408. The second process in five of six pairs consumed more
-CPU, despite balanced order. Throughput ranged from 1.79 to 1.87 streams/s. Three-second
-idle windows before warmup consumed 474–680 ms of CPU. Measured windows consumed roughly
-3 seconds of CPU each. Startup and background variation are plausible contributors. The
-idle measurements are outside the workload and cannot be subtracted from it.
-
-The follow-up `paced48` quadruples warmup and measured request counts. It preserves the
-original concurrency, provider pacing, default GC, six repetitions and 5% threshold.
-Run it with `-f target=Arm64` to limit the follow-up to that architecture. Apply both independent
-controls again. Keep the failed short block and all follow-up observations separate.
+Use `paced48` or `burstWarm` for the extended variants. Record actual warmup duration from
+each separate client's measured interval. A fixed warmup count cannot establish that tiered
+compilation has finished. Report both short and extended results. A long-lived process may
+amortize startup costs that recur after restarts or scale-out.
 
 ## Independent managed allocation measurement
 
@@ -63,7 +56,18 @@ The [runtime counter defect](https://github.com/dotnet/runtime/pull/131069) can 
 from retired Server GC heaps on .NET 10. A positive process delta is insufficient evidence.
 The ordinary analyzer keeps those raw values and excludes them from ratios.
 
-Separate allocation runs build a small native profiler against the pinned
+Use `metric=precise` in separate allocation runs. The
+[allocation procedure](../../scripts/qualification/Allocation/README.md) records exact runtime
+and debug identities, the unsupported read-only diagnostic and its limits. On the pinned
+.NET 10 image, add the inactive heap totals at each endpoint while preserving the runtime's
+unused-context adjustment. Reject unstable brackets. Require an independent native calibration
+on every job that demonstrates the raw omission and checks the restored total against the
+allocating threads. On .NET 11 use the public precise process counter unchanged. Reconcile
+all service activity as in ordinary blocks. The original raw evidence remains unchanged.
+
+### Secondary callback diagnostic
+
+The alternative `metric=allocation` builds a small native profiler against the pinned
 [.NET 10.0.15 profiling interfaces](https://github.com/dotnet/runtime/tree/a3788b71495457354b64ca8040b6ded5ff6ca4f9/src/tests/profiler/native).
 Only Gateway loads it. Each synchronous
 [object allocation callback](https://learn.microsoft.com/en-us/dotnet/framework/unmanaged-api/profiling/icorprofilercallback-objectallocated-method)
@@ -81,18 +85,3 @@ and observer work. It excludes native memory, stack storage and unused allocatio
 The profiler changes allocation paths and scheduling. Its CPU, latency and throughput are
 unsuitable for ordinary performance comparisons. This evidence applies only to the measured
 workloads and cannot repair historical counters or establish allocations for Admin.
-
-## Other release considerations
-
-The [earlier Admin and cache cohorts](dotnet11-managed-qualification.md#first-native-admincache-results)
-showed shifting Admin throughput misses on both targets. The third cohort's candidate/control
-ratios were 0.8995 on x64 and 1.0045 on ARM64. Earlier ARM64 ratios were 0.9189 and 0.8833.
-Pricing lookup latency repeatedly increased in isolation. Evaluate the request-level pricing
-decision separately. Neither a microbenchmark nor a passing streaming control clears Admin.
-
-The [slow-reader results](dotnet11-managed-qualification.md#matched-measurement-method)
-also retain their original scope. At 64 KiB the enhanced fast-reader throughput ratios were
-0.9074 and 0.8807 on x64 and ARM64. Paced standard CPU rose to 1.1280 and 1.0788.
-Four of six 8 KiB diagnostics hit their deadline across runtime and architecture combinations.
-These small samples warrant pressure testing where slow readers matter. No production p99,
-capacity guarantee or performance exception follows from them.
