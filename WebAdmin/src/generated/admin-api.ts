@@ -3391,6 +3391,80 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/admin/batches": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List batch jobs and settlement status */
+    get: operations["Batches_List"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/batches/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Inspect a batch job and compare its charges */
+    get: operations["Batches_Get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/batches/{id}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Request batch cancellation
+     * @description Records a cancellation request for the existing worker. A repeated request is accepted until the job is terminal. Incurred usage remains billable.
+     */
+    post: operations["Batches_Cancel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/batches/{id}/files/{kind}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download a retained batch file
+     * @description Streams the private input, output or error JSONL attached to this batch. Expired, deleted or absent files return 404.
+     */
+    get: operations["Batches_Download"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3399,6 +3473,95 @@ export interface components {
       /** Format: double */
       amount: number;
       description?: null | string;
+    };
+    AdminBatchCancellationDto: {
+      id: string;
+      cancellationRequested: boolean;
+    };
+    AdminBatchDetailDto: {
+      job: components["schemas"]["AdminBatchSummaryDto"];
+      confirmedCost: null | string;
+      standardCost: null | string;
+      savings: null | string;
+      comparisonNote: string;
+      /** Format: date-time */
+      billedAt: null | string;
+      /** Format: date-time */
+      inProgressAt: null | string;
+      /** Format: date-time */
+      finalizingAt: null | string;
+      /** Format: date-time */
+      expiresAt: null | string;
+      /** Format: date-time */
+      nextActionAt: null | string;
+      errors: components["schemas"]["AdminBatchErrorDto"][];
+      files: components["schemas"]["AdminBatchFileDto"][];
+      outcomes: components["schemas"]["AdminBatchOutcomesDto"];
+      cancellationSent: boolean;
+      /** Format: date-time */
+      cancellingAt: null | string;
+    };
+    AdminBatchErrorDto: {
+      code: string;
+      message: string;
+    };
+    AdminBatchFileDto: {
+      kind: string;
+      available: boolean;
+      /** Format: date-time */
+      expiresAt: null | string;
+    };
+    AdminBatchOutcomesDto: {
+      /** Format: int32 */
+      pending: number;
+      /** Format: int32 */
+      succeeded: number;
+      /** Format: int32 */
+      failed: number;
+      /** Format: int32 */
+      cancelled: number;
+      /** Format: int32 */
+      expired: number;
+    };
+    AdminBatchPageDto: {
+      items: components["schemas"]["AdminBatchSummaryDto"][];
+      /** Format: int32 */
+      page: number;
+      /** Format: int32 */
+      pageSize: number;
+      /** Format: int64 */
+      totalCount: number;
+    };
+    AdminBatchSummaryDto: {
+      id: string;
+      /** Format: int32 */
+      virtualKeyId: number;
+      /** Format: int32 */
+      virtualKeyGroupId: number;
+      model: string;
+      /** Format: int32 */
+      providerId: number;
+      providerType: string;
+      status: string;
+      settlement: string;
+      /** Format: int32 */
+      totalCount: number;
+      /** Format: int32 */
+      completedCount: number;
+      /** Format: int32 */
+      failedCount: number;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      updatedAt: string;
+      /** Format: date-time */
+      completedAt: null | string;
+      /** Format: date-time */
+      cancellationRequestedAt: null | string;
+      completionWindow: string;
+      reservedAmount: string;
+      actualCost: null | string;
+      alerts: string[];
     };
     AdminFunctionExecutionDto: {
       admin?: components["schemas"]["FunctionExecutionAdminDetailsDto"];
@@ -6604,6 +6767,13 @@ export interface components {
       requiresEndpoint?: boolean;
       /** @description Whether an operator may override the provider's registered endpoint. */
       supportsCustomEndpoint?: boolean;
+      /**
+       * Format: double
+       * @description Default native chat batch multiplier, absent for providers without a supported adapter.
+       */
+      defaultBatchProcessingMultiplier?: null | number;
+      /** @description Whether native batch cache reads and writes use the uncached batch input rate. */
+      batchUsesStandardInputForCache?: boolean;
       /** @description Optional provider documentation URL. */
       helpUrl?: null | string;
       /** @description Optional provider-level configuration guidance. */
@@ -34613,6 +34783,451 @@ export interface operations {
       };
       /** @description Internal Server Error */
       500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+    };
+  };
+  Batches_List: {
+    parameters: {
+      query?: {
+        /** @description One-based page number. */
+        page?: number;
+        /** @description Jobs per page, from 1 through 100. */
+        pageSize?: number;
+        /** @description Filter by worker status, including NeedsReconciliation. */
+        status?: string;
+        /** @description Inclusive job creation time. */
+        from?: null | string;
+        /** @description Exclusive job creation time. */
+        to?: null | string;
+        /** @description Provider instance identifier. */
+        providerId?: number;
+        /** @description Exact admitted model alias. */
+        model?: string;
+        /** @description Original virtual key identifier. */
+        virtualKeyId?: number;
+        /** @description Return only overdue jobs or jobs needing execution or billing reconciliation. */
+        needsAttention?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBatchPageDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Unauthorized Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Forbidden Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description The request exceeded an applicable rate limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Minimum delay in seconds before retrying. */
+          "Retry-After"?: number;
+          /** @description Maximum requests in the applicable rate-limit window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (for example ip). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+    };
+  };
+  Batches_Get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Local batch identifier. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBatchDetailDto"];
+        };
+      };
+      /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Unauthorized Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Forbidden Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The request exceeded an applicable rate limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Minimum delay in seconds before retrying. */
+          "Retry-After"?: number;
+          /** @description Maximum requests in the applicable rate-limit window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (for example ip). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+    };
+  };
+  Batches_Cancel: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Local Conduit batch ID. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Accepted */
+      202: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBatchCancellationDto"];
+        };
+      };
+      /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Unauthorized Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Forbidden Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The request exceeded an applicable rate limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Minimum delay in seconds before retrying. */
+          "Retry-After"?: number;
+          /** @description Maximum requests in the applicable rate-limit window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (for example ip). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+    };
+  };
+  Batches_Download: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Local Conduit batch ID. */
+        id: string;
+        /** @description One of input, output or error. */
+        kind: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/octet-stream": string;
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Unauthorized Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Forbidden Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The request exceeded an applicable rate limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Minimum delay in seconds before retrying. */
+          "Retry-After"?: number;
+          /** @description Maximum requests in the applicable rate-limit window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (for example ip). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
         headers: {
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;

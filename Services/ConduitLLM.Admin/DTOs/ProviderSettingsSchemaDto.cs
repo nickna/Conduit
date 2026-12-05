@@ -26,6 +26,12 @@ public sealed class ProviderSettingsSchemaDto
     /// <summary>Whether an operator may override the provider's registered endpoint.</summary>
     public bool SupportsCustomEndpoint { get; init; }
 
+    /// <summary>Default native chat batch multiplier, absent for providers without a supported adapter.</summary>
+    public decimal? DefaultBatchProcessingMultiplier { get; init; }
+
+    /// <summary>Whether native batch cache reads and writes use the uncached batch input rate.</summary>
+    public bool BatchUsesStandardInputForCache { get; init; }
+
     /// <summary>Optional provider documentation URL.</summary>
     public string? HelpUrl { get; init; }
 

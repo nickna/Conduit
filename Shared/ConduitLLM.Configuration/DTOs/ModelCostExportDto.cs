@@ -10,6 +10,7 @@ namespace ConduitLLM.Configuration.DTOs
         public string? PricingConfiguration { get; set; }
         public decimal InputCostPerMillionTokens { get; set; }
         public decimal OutputCostPerMillionTokens { get; set; }
+        public decimal? ReasoningCostPerMillionTokens { get; set; }
         public decimal? EmbeddingCostPerMillionTokens { get; set; }
         public decimal? BatchProcessingMultiplier { get; set; }
         public bool SupportsBatchProcessing { get; set; }

@@ -16,24 +16,25 @@ namespace ConduitLLM.Admin.Services
     public partial class AdminModelCostService
     {
         /// <inheritdoc />
-        public async Task<BulkImportResult> ImportModelCostsAsync(IEnumerable<CreateModelCostDto> modelCosts)
+        public Task<BulkImportResult> ImportModelCostsAsync(IEnumerable<CreateModelCostDto> modelCosts)
         {
-            if (modelCosts == null)
-            {
-                throw new ArgumentNullException(nameof(modelCosts));
-            }
+            ArgumentNullException.ThrowIfNull(modelCosts);
+            return ImportRowsAsync(modelCosts.Select(dto => new ImportRow(dto)));
+        }
 
-            if (!modelCosts.Any())
-            {
-                return new BulkImportResult();
-            }
+        // Ordinary DTO imports preserve unspecified optional fields. File snapshots also
+        // carry explicit nulls so a provider default can replace an old override.
+        private sealed record ImportRow(CreateModelCostDto Cost, bool HasMultiplier = false,
+            bool HasCacheRead = false, bool HasCacheWrite = false, bool HasReasoning = false);
 
+        private async Task<BulkImportResult> ImportRowsAsync(IEnumerable<ImportRow> rows)
+        {
             var result = new BulkImportResult();
-            var totalCount = modelCosts.Count();
-
-            // Process each model cost
-            foreach (var modelCost in modelCosts)
+            int totalCount = 0;
+            foreach (var row in rows)
             {
+                totalCount++;
+                var modelCost = row.Cost;
                 try
                 {
                     ModelPricingConfigurationValidator.Validate(
@@ -45,6 +46,12 @@ namespace ConduitLLM.Admin.Services
 
                     if (existingModelCost != null)
                     {
+                        ValidateBatchPrice(modelCost.SupportsBatchProcessing,
+                            row.HasMultiplier ? modelCost.BatchProcessingMultiplier : modelCost.BatchProcessingMultiplier ?? existingModelCost.BatchProcessingMultiplier,
+                            modelCost.PricingModel, existingModelCost.ModelType, modelCost.InputCostPerMillionTokens, modelCost.OutputCostPerMillionTokens,
+                            row.HasCacheRead ? modelCost.CachedInputCostPerMillionTokens : modelCost.CachedInputCostPerMillionTokens ?? existingModelCost.CachedInputCostPerMillionTokens,
+                            row.HasCacheWrite ? modelCost.CachedInputWriteCostPerMillionTokens : modelCost.CachedInputWriteCostPerMillionTokens ?? existingModelCost.CachedInputWriteCostPerMillionTokens,
+                            row.HasReasoning ? modelCost.ReasoningCostPerMillionTokens : modelCost.ReasoningCostPerMillionTokens ?? existingModelCost.ReasoningCostPerMillionTokens);
                         // Update existing model cost
                         var updateDto = new UpdateModelCostDto
                         {
@@ -53,6 +60,7 @@ namespace ConduitLLM.Admin.Services
                             PricingConfiguration = modelCost.PricingConfiguration,
                             InputCostPerMillionTokens = modelCost.InputCostPerMillionTokens,
                             OutputCostPerMillionTokens = modelCost.OutputCostPerMillionTokens,
+                            ReasoningCostPerMillionTokens = modelCost.ReasoningCostPerMillionTokens,
                             EmbeddingCostPerMillionTokens = modelCost.EmbeddingCostPerMillionTokens,
                             BatchProcessingMultiplier = modelCost.BatchProcessingMultiplier,
                             SupportsBatchProcessing = modelCost.SupportsBatchProcessing,
@@ -62,6 +70,10 @@ namespace ConduitLLM.Admin.Services
                         };
 
                         existingModelCost.UpdateFrom(updateDto);
+                        if (row.HasMultiplier) existingModelCost.BatchProcessingMultiplier = modelCost.BatchProcessingMultiplier;
+                        if (row.HasCacheRead) existingModelCost.CachedInputCostPerMillionTokens = modelCost.CachedInputCostPerMillionTokens;
+                        if (row.HasCacheWrite) existingModelCost.CachedInputWriteCostPerMillionTokens = modelCost.CachedInputWriteCostPerMillionTokens;
+                        if (row.HasReasoning) existingModelCost.ReasoningCostPerMillionTokens = modelCost.ReasoningCostPerMillionTokens;
                         await _modelCostRepository.UpdateAsync(existingModelCost);
 
                         // Publish ModelCostChanged event for updated model cost
@@ -78,6 +90,7 @@ namespace ConduitLLM.Admin.Services
                     }
                     else
                     {
+                        ValidateBatchPrice(modelCost);
                         // Create new model cost
                         var modelCostEntity = modelCost.ToEntity();
                         var newId = await _modelCostRepository.CreateAsync(modelCostEntity);
@@ -164,7 +177,7 @@ namespace ConduitLLM.Admin.Services
 
                 // Keep parsed file imports on the same write and event-publishing path as
                 // DTO imports so Gateway model-cost caches are invalidated consistently.
-                result = await ImportModelCostsAsync(modelCosts);
+                result = await ImportRowsAsync(modelCosts);
             }
             catch (Exception ex)
             {

@@ -41,13 +41,16 @@ internal sealed class BatchRouteResolver(
     public async Task<List<BatchCandidate>> CandidatesAsync(string alias, string endpoint, string window, CancellationToken ct)
     {
         var candidates = new List<BatchCandidate>();
-        var accounts = new Dictionary<int, (Provider Provider, BatchProviderAccount Account)?>();
+        var instances = new Dictionary<int, Provider?>();
+        var accounts = new Dictionary<int, BatchProviderAccount?>();
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         foreach (var mapping in await policy.GetMappingsAsync(alias, ct))
         {
-            if (!string.Equals(alias, mapping.ModelAlias, StringComparison.OrdinalIgnoreCase) ||
-                !options.Value.Providers.TryGetValue(mapping.ProviderId, out var config) || !config.Enabled ||
-                !config.Models.Contains(mapping.ProviderModelId, StringComparer.Ordinal))
+            if (!string.Equals(alias, mapping.ModelAlias, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            options.Value.Providers.TryGetValue(mapping.ProviderId, out var config);
+            if (config != null && (!config.Enabled || !config.Models.Contains(mapping.ProviderModelId, StringComparer.Ordinal)))
                 continue;
 
             var type = mapping.Provider.ProviderType;
@@ -63,17 +66,22 @@ internal sealed class BatchRouteResolver(
             var limits = jsonl.ResolveLimits(capabilities.MaxOutputTokens);
             if (limits.Maximum <= 0 || limits.Default <= 0) continue;
 
-            if (!accounts.TryGetValue(mapping.ProviderId, out var binding))
-                accounts[mapping.ProviderId] = binding = await SelectAccountAsync(mapping.ProviderId, ct);
-            if (binding is not { } selected || selected.Provider.ProviderType != type) continue;
-            var pricing = Snapshot(association, selected.Provider, capabilities.MaxInputTokens, now);
+            if (!instances.TryGetValue(mapping.ProviderId, out var instance))
+                instances[mapping.ProviderId] = instance = await providers.GetByIdAsync(mapping.ProviderId, ct);
+            if (instance == null || !instance.IsEnabled || instance.Id != mapping.ProviderId || instance.ProviderType != type ||
+                !BatchProviderRollout.Allows(type, instance.Settings, mapping.ProviderModelId, config != null))
+                continue;
+            var pricing = Snapshot(association, instance, capabilities.MaxInputTokens, now);
             if (pricing == null) continue;
 
+            if (!accounts.TryGetValue(instance.Id, out var account))
+                accounts[instance.Id] = account = await SelectAccountAsync(instance, ct);
+            if (account == null) continue;
             var target = new BatchRewriteTarget(type, alias, mapping.ProviderModelId, true, CompletionWindow: window)
             {
                 FrozenLimits = limits
             };
-            candidates.Add(new(mapping, selected.Account, target, pricing, capabilities));
+            candidates.Add(new(mapping, account.Value, target, pricing, capabilities));
         }
         return candidates;
     }
@@ -85,21 +93,18 @@ internal sealed class BatchRouteResolver(
         return ranked.Count == 0 ? null : candidates.Single(c => c.Mapping.Id == ranked[0].Id);
     }
 
-    private async Task<(Provider, BatchProviderAccount)?> SelectAccountAsync(int providerId, CancellationToken ct)
+    private async Task<BatchProviderAccount?> SelectAccountAsync(Provider provider, CancellationToken ct)
     {
-        var provider = await providers.GetByIdAsync(providerId, ct);
-        if (provider == null || provider.Id != providerId || !provider.IsEnabled ||
-            !BatchProviderCatalog.TryGet(provider.ProviderType, out _)) return null;
         foreach (var key in BatchRoutePolicy.EnabledCredentials(provider.ProviderKeyCredentials))
         {
-            if (key.ProviderId != providerId || key.Id <= 0) continue;
+            if (key.ProviderId != provider.Id || key.Id <= 0) continue;
             try
             {
                 var account = BatchProviderClientFactory.Bind(provider, key);
                 // Check the current binding and protected secret locally before ranking.
                 // Only admission may choose another credential.
                 _ = await clients.CreateAsync(account, ct);
-                return (provider, account);
+                return account;
             }
             catch (ConfigurationException)
             {
@@ -118,27 +123,23 @@ internal sealed class BatchRouteResolver(
         // silently falls back to the provider default.
         if (cost == null || cost.Id <= 0 || cost.Id != association.ModelCostId || !cost.IsActive ||
             cost.EffectiveDate > now || cost.ExpiryDate <= now || cost.PricingModel != PricingModel.Standard ||
-            !cost.SupportsBatchProcessing || maximumInputTokens is <= 0 ||
+            !cost.SupportsBatchProcessing || !ModelCost.IsChatPriceType(cost.ModelType) || maximumInputTokens is <= 0 ||
             cost.InputCostPerMillionTokens <= 0 || cost.OutputCostPerMillionTokens <= 0 ||
             cost.CachedInputCostPerMillionTokens < 0 || cost.CachedInputWriteCostPerMillionTokens < 0 ||
             cost.ReasoningCostPerMillionTokens < 0 ||
             (provider.TrustProviderReportedCosts && provider.ProviderCostMarkupMultiplier <= 0))
             return null;
 
-        var multiplier = cost.BatchProcessingMultiplier ?? provider.ProviderType switch
-        {
-            ProviderType.OpenAI or ProviderType.Groq => .50m,
-            ProviderType.DeepInfra => .80m,
-            _ => 0m
-        };
+        var multiplier = cost.BatchProcessingMultiplier ?? BatchProviderRollout.DefaultMultiplier(provider.ProviderType) ?? 0m;
         if (multiplier is <= 0 or >= 1) return null;
 
         // Groq bills cached batch tokens at the same rate as uncached input.
-        var uniform = provider.ProviderType == ProviderType.Groq;
+        var uniform = BatchProviderRollout.UniformCache(provider.ProviderType);
         return new(cost.InputCostPerMillionTokens, cost.OutputCostPerMillionTokens, multiplier,
             uniform ? cost.InputCostPerMillionTokens : cost.CachedInputCostPerMillionTokens,
             uniform ? cost.InputCostPerMillionTokens : cost.CachedInputWriteCostPerMillionTokens,
             provider.TrustProviderReportedCosts, provider.ProviderCostMarkupMultiplier > 0 ? provider.ProviderCostMarkupMultiplier : 1m,
-            cost.Id, cost.ReasoningCostPerMillionTokens, maximumInputTokens);
+            cost.Id, cost.ReasoningCostPerMillionTokens, maximumInputTokens,
+            uniform ? new(cost.CachedInputCostPerMillionTokens, cost.CachedInputWriteCostPerMillionTokens) : null);
     }
 }

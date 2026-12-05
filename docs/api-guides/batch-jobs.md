@@ -4,6 +4,8 @@
 
 Run the release migrator through `ProtectBatchBilling`. Configure [private files](batch-files.md), [provider routing](batch-routing.md) and durable Redis consistently on all replicas.
 
+Operators can inspect jobs, compare charges and request cancellation from [Batch jobs in WebAdmin](batch-billing.md#monitoring-in-webadmin).
+
 ## API
 
 Use the virtual key that owns the file. A different key cannot see the job, use it as a cursor, cancel it or download its results. A depleted balance blocks new jobs. It still permits authenticated reads, cancellation and exact replays.

@@ -217,6 +217,7 @@ services:
       CONDUIT_S3_SECRET_KEY: "${CONDUIT_S3_SECRET_KEY}"
       CONDUIT_S3_BUCKET_NAME: "${CONDUIT_S3_BUCKET_NAME:-conduit-media}"
       CONDUIT_S3_REGION: "${CONDUIT_S3_REGION:-us-east-1}"
+      BatchFiles__BucketName: "${BATCH_FILES_BUCKET:-}"
       # Synthetic active-model cost validation (#1036)
       BillingCostCanary__Enabled: "${BillingCostCanary__Enabled:-true}"
       BillingCostCanary__IntervalMinutes: "${BillingCostCanary__IntervalMinutes:-5}"

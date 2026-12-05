@@ -65,4 +65,19 @@ public sealed class FrozenBatchPricingTests
         Assert.Equal(.002m, CostCalculationService.CalculateBatchCost(uniform, new(1000, 0, 900, 100)));
         Assert.Equal(.002m, CostCalculationService.CalculateBatchCost(new(4, 8, .5m), new(1000, 0, 900, 100)));
     }
+
+    [Fact]
+    public void StandardComparisonRequiresFrozenOrdinaryRatesAndFullUsage()
+    {
+        var flat = new BatchPricingSnapshot(4, 8, .5m, 4, 4);
+        var tokens = new BatchItemUsage(1000, 0, 900, 100);
+        Assert.Null(CostCalculationService.CompareStandardBatchCost(flat, tokens, true));
+        Assert.Equal(.0018m, CostCalculationService.CompareStandardBatchCost(flat with
+            { StandardCacheRates = new(1m, 9m) }, tokens, true));
+        Assert.Equal(.004m, CostCalculationService.CompareStandardBatchCost(flat with
+            { StandardCacheRates = new(null, null) }, tokens, true));
+        Assert.Equal(.004m, CostCalculationService.CompareStandardBatchCost(flat, new(1000, 0), true));
+        Assert.Null(CostCalculationService.CompareStandardBatchCost(flat with { TrustProviderCost = true },
+            new(1000, 0, ProviderReportedCost: .001m), false));
+    }
 }

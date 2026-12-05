@@ -10,7 +10,7 @@ defines the separate request-time contract.
 `GET /health/runtime-capabilities` reports `runtime_mode: native-aot`, an empty
 `signal_r_protocols` array and
 `persistence_status: typed-npgsql-selected-runtime-slices`. Its included/excluded
-feature names below describe the default profile, with nine included and nine
+feature names below describe the default profile, with ten included and nine
 excluded features. The experimental opt-in adds one capability label and the four
 operations described under [webhook recovery qualification](#opt-in-webhook-recovery-gate-qualification).
 [Linux run 38175668349](https://github.com/nickna/Conduit/actions/runs/38175668349)
@@ -26,10 +26,10 @@ convergence proof below is separate local evidence.
 
 Native Admin checks the matched endpoint's operation name, complete route pattern
 and single HTTP method after the existing authentication, IP/rate-limit and
-authorization middleware. The default profile selects exactly 23 operations: the 12 global
-settings operations, 10 IP-filter operations and the cache-only
-`Auth_GenerateEphemeralMasterKey` operation. The boundary uses exact metadata
-triples; a supported name on a different route or method is rejected.
+authorization middleware. The default profile selects 27 operations covering global settings (12),
+IP filtering (10), batch management (4) and ephemeral master-key generation (1).
+Batch management includes history, details, cancellation and private file downloads under
+`/v1/admin/batches`. The boundary checks the operation name, route and HTTP method.
 
 Other matched `/v1/admin` management endpoints in the default profile return generated
 `application/problem+json` with status 501 and code `not_implemented` before
@@ -40,7 +40,7 @@ omission. Unmatched paths and wrong methods retain routing's 404/405 responses;
 health, metrics and OpenAPI routes remain outside the management boundary. JIT
 retains its endpoint behavior and the full OpenAPI contract.
 
-The managed tests materialize the actual production endpoint map, pin all 23
+The managed tests materialize the actual production endpoint map, pin all 27
 triples and check that no alternate management namespace or alias escapes the
 boundary. TestServer sentinels cover body/DI/filter rejection and security order,
 with JIT controls and sequential ephemeral-key consumption. The published-native
@@ -159,7 +159,7 @@ enable the experimental qualification profile. The middleware and capability
 response capture this setting at startup; configuration reloads do not change
 the active profile. JIT retains its normal endpoint behavior.
 
-This opt-in adds exactly four typed Npgsql/Wolverine operations to the default 23:
+This opt-in adds the following four typed Npgsql/Wolverine operations to the default 27.
 
 | Operation | Method | Matched route pattern |
 |---|---|---|
@@ -168,17 +168,17 @@ This opt-in adds exactly four typed Npgsql/Wolverine operations to the default 2
 | `Webhooks_DeadLetters` | GET | `/v1/admin/webhook-deliveries/dead-letters` |
 | `Webhooks_Replay` | POST | `/v1/admin/webhook-deliveries/{id}/replay` |
 
-The enabled boundary therefore allows 27 operations. `Webhooks_Purge` remains
+The enabled boundary therefore allows 31 operations. `Webhooks_Purge` remains
 excluded and returns 501 before binding or handler resolution, as do other
 excluded management operations. Names on a different route or method, and
 multiple-method metadata, remain rejected. Authentication, IP/rate limits and
 authorization still precede this boundary.
 
 The enabled native capability response appends
-`experimental-webhook-recovery` to `included_features`, for ten included features
+`experimental-webhook-recovery` to `included_features`, for eleven included features
 and the same nine excluded features. `runtime_mode`, `signal_r_protocols` and
 `persistence_status` retain their native values. Leaving the setting unset or
-false retains the exact default 23 operations, nine included features and nine
+false retains the default 27 operations, ten included features and nine
 excluded features. Enabling this experimental profile does not qualify broader
 Admin management or change the production JIT decision.
 

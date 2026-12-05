@@ -14,7 +14,8 @@ namespace ConduitLLM.Admin.Services
     /// </summary>
     public partial class AdminModelCostService
     {
-        private const int CsvColumnCount = 11;
+        private const int LegacyCsvColumnCount = 11;
+        private const int CsvColumnCount = 12;
 
         private string GenerateJsonExport(List<ModelCost> modelCosts)
         {
@@ -27,6 +28,7 @@ namespace ConduitLLM.Admin.Services
                 PricingConfiguration = mc.PricingConfiguration,
                 InputCostPerMillionTokens = mc.InputCostPerMillionTokens,
                 OutputCostPerMillionTokens = mc.OutputCostPerMillionTokens,
+                ReasoningCostPerMillionTokens = mc.ReasoningCostPerMillionTokens,
                 EmbeddingCostPerMillionTokens = mc.EmbeddingCostPerMillionTokens,
                 BatchProcessingMultiplier = mc.BatchProcessingMultiplier,
                 SupportsBatchProcessing = mc.SupportsBatchProcessing,
@@ -35,7 +37,7 @@ namespace ConduitLLM.Admin.Services
                 CachedInputWriteCostPerMillionTokens = mc.CachedInputWriteCostPerMillionTokens
             });
 
-            return AdminJson.Serialize(exportData, new JsonSerializerOptions
+            return AdminJson.Serialize(exportData.ToList(), new JsonSerializerOptions
             {
                 WriteIndented = true
             });
@@ -46,48 +48,57 @@ namespace ConduitLLM.Admin.Services
             _logger.LogDebug("Generating CSV export for {Count} model costs", modelCosts.Count);
 
             var csv = new StringBuilder();
-            csv.AppendLine("Cost Name,Pricing Model,Pricing Configuration,Input Cost (per million tokens),Output Cost (per million tokens),Embedding Cost (per million tokens),Batch Processing Multiplier,Supports Batch Processing,Search Unit Cost (per 1K units),Cached Input Cost (per million tokens),Cached Write Cost (per million tokens)");
+            csv.AppendLine("Cost Name,Pricing Model,Pricing Configuration,Input Cost (per million tokens),Output Cost (per million tokens),Embedding Cost (per million tokens),Batch Processing Multiplier,Supports Batch Processing,Search Unit Cost (per 1K units),Cached Input Cost (per million tokens),Cached Write Cost (per million tokens),Reasoning Cost (per million tokens)");
 
             foreach (var modelCost in modelCosts.OrderBy(mc => mc.CostName))
             {
                 csv.AppendLine($"{EscapeCsvValue(modelCost.CostName)}," +
                     $"{modelCost.PricingModel}," +
                     $"{EscapeCsvValue(modelCost.PricingConfiguration ?? "")}," +
-                    $"{modelCost.InputCostPerMillionTokens.ToString("F6", CultureInfo.InvariantCulture)}," +
-                    $"{modelCost.OutputCostPerMillionTokens.ToString("F6", CultureInfo.InvariantCulture)}," +
+                    $"{modelCost.InputCostPerMillionTokens.ToString("F10", CultureInfo.InvariantCulture)}," +
+                    $"{modelCost.OutputCostPerMillionTokens.ToString("F10", CultureInfo.InvariantCulture)}," +
                     $"{(modelCost.EmbeddingCostPerMillionTokens.HasValue ? modelCost.EmbeddingCostPerMillionTokens.Value.ToString("F6", CultureInfo.InvariantCulture) : "")}," +
                     $"{(modelCost.BatchProcessingMultiplier?.ToString("F4", CultureInfo.InvariantCulture) ?? "")}," +
                     $"{(modelCost.SupportsBatchProcessing ? "Yes" : "No")}," +
                     $"{(modelCost.CostPerSearchUnit?.ToString("F6", CultureInfo.InvariantCulture) ?? "")}," +
-                    $"{(modelCost.CachedInputCostPerMillionTokens?.ToString("F6", CultureInfo.InvariantCulture) ?? "")}," +
-                    $"{(modelCost.CachedInputWriteCostPerMillionTokens?.ToString("F6", CultureInfo.InvariantCulture) ?? "")}");
+                    $"{(modelCost.CachedInputCostPerMillionTokens?.ToString("F10", CultureInfo.InvariantCulture) ?? "")}," +
+                    $"{(modelCost.CachedInputWriteCostPerMillionTokens?.ToString("F10", CultureInfo.InvariantCulture) ?? "")}," +
+                    $"{(modelCost.ReasoningCostPerMillionTokens?.ToString("F10", CultureInfo.InvariantCulture) ?? "")}");
             }
 
             return csv.ToString();
         }
 
-        private List<CreateModelCostDto> ParseJsonImport(string jsonData)
+        private List<ImportRow> ParseJsonImport(string jsonData)
         {
             try
             {
-                var importData = AdminJson.Deserialize<List<ModelCostExportDto>>(jsonData);
-                if (importData == null) return new List<CreateModelCostDto>();
-
-                _logger.LogDebug("Parsed {Count} model costs from JSON import", importData.Count);
-
-                return importData.Select(d => new CreateModelCostDto
+                using var document = JsonDocument.Parse(jsonData);
+                if (document.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("Expected an array of model costs.");
+                return document.RootElement.EnumerateArray().Select(row =>
                 {
-                    CostName = d.CostName,
-                    PricingModel = d.PricingModel,
-                    PricingConfiguration = StructuredJson.ParseObject(d.PricingConfiguration),
-                    InputCostPerMillionTokens = d.InputCostPerMillionTokens,
-                    OutputCostPerMillionTokens = d.OutputCostPerMillionTokens,
-                    EmbeddingCostPerMillionTokens = d.EmbeddingCostPerMillionTokens,
-                    BatchProcessingMultiplier = d.BatchProcessingMultiplier,
-                    SupportsBatchProcessing = d.SupportsBatchProcessing,
-                    CostPerSearchUnit = d.CostPerSearchUnit,
-                    CachedInputCostPerMillionTokens = d.CachedInputCostPerMillionTokens,
-                    CachedInputWriteCostPerMillionTokens = d.CachedInputWriteCostPerMillionTokens
+                    var d = row.Deserialize(AdminInternalJsonContext.Default.ModelCostExportDto) ?? throw new JsonException("Expected a model cost.");
+                    var dto = new CreateModelCostDto
+                    {
+                        CostName = d.CostName,
+                        PricingModel = d.PricingModel,
+                        PricingConfiguration = StructuredJson.ParseObject(d.PricingConfiguration),
+                        InputCostPerMillionTokens = d.InputCostPerMillionTokens,
+                        OutputCostPerMillionTokens = d.OutputCostPerMillionTokens,
+                        ReasoningCostPerMillionTokens = d.ReasoningCostPerMillionTokens,
+                        EmbeddingCostPerMillionTokens = d.EmbeddingCostPerMillionTokens,
+                        BatchProcessingMultiplier = d.BatchProcessingMultiplier,
+                        SupportsBatchProcessing = d.SupportsBatchProcessing,
+                        CostPerSearchUnit = d.CostPerSearchUnit,
+                        CachedInputCostPerMillionTokens = d.CachedInputCostPerMillionTokens,
+                        CachedInputWriteCostPerMillionTokens = d.CachedInputWriteCostPerMillionTokens
+                    };
+                    var present = row.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    return new ImportRow(dto,
+                        present.Contains(nameof(d.BatchProcessingMultiplier)),
+                        present.Contains(nameof(d.CachedInputCostPerMillionTokens)),
+                        present.Contains(nameof(d.CachedInputWriteCostPerMillionTokens)),
+                        present.Contains(nameof(d.ReasoningCostPerMillionTokens)));
                 }).ToList();
             }
             catch (JsonException ex)
@@ -97,9 +108,9 @@ namespace ConduitLLM.Admin.Services
             }
         }
 
-        private List<CreateModelCostDto> ParseCsvImport(string csvData)
+        private List<ImportRow> ParseCsvImport(string csvData)
         {
-            var modelCosts = new List<CreateModelCostDto>();
+            var modelCosts = new List<ImportRow>();
             var rows = ParseCsvRows(csvData)
                 .Where(row => row.Fields.Any(field => !string.IsNullOrWhiteSpace(field)))
                 .ToList();
@@ -109,10 +120,11 @@ namespace ConduitLLM.Admin.Services
                 throw new ArgumentException("CSV data must contain header and at least one data row");
             }
 
-            if (rows[0].Fields.Count != CsvColumnCount)
+            var columns = rows[0].Fields.Count;
+            if (columns is not (LegacyCsvColumnCount or CsvColumnCount))
             {
                 throw new ArgumentException(
-                    $"CSV header must contain exactly {CsvColumnCount} columns, but contained {rows[0].Fields.Count}.");
+                    $"CSV header must contain {LegacyCsvColumnCount} or {CsvColumnCount} columns, but contained {rows[0].Fields.Count}.");
             }
 
             // Skip header
@@ -120,10 +132,10 @@ namespace ConduitLLM.Admin.Services
             {
                 var row = rows[i];
                 var parts = row.Fields;
-                if (parts.Count != CsvColumnCount)
+                if (parts.Count != columns)
                 {
                     throw new ArgumentException(
-                        $"Invalid CSV data at line {row.LineNumber}: expected {CsvColumnCount} columns, but found {parts.Count}.");
+                        $"Invalid CSV data at line {row.LineNumber}: expected {columns} columns, but found {parts.Count}.");
                 }
 
                 try
@@ -140,10 +152,13 @@ namespace ConduitLLM.Admin.Services
                         SupportsBatchProcessing = ParseBoolean(parts[7], row.LineNumber),
                         CostPerSearchUnit = ParseOptionalDecimal(parts[8], "search unit cost", row.LineNumber),
                         CachedInputCostPerMillionTokens = ParseOptionalDecimal(parts[9], "cached input cost", row.LineNumber),
-                        CachedInputWriteCostPerMillionTokens = ParseOptionalDecimal(parts[10], "cached write cost", row.LineNumber)
+                        CachedInputWriteCostPerMillionTokens = ParseOptionalDecimal(parts[10], "cached write cost", row.LineNumber),
+                        ReasoningCostPerMillionTokens = columns == CsvColumnCount ? ParseOptionalDecimal(parts[11], "reasoning cost", row.LineNumber) : null
                     };
 
-                    modelCosts.Add(modelCost);
+                    // Preserve legacy merge behavior when an older 11-column file omits a rate.
+                    bool snapshot = columns == CsvColumnCount;
+                    modelCosts.Add(new ImportRow(modelCost, snapshot, snapshot, snapshot, snapshot));
                 }
                 catch (Exception ex)
                 {

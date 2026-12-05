@@ -16,6 +16,23 @@ Review the model's [routing and pricing settings](batch-routing.md). Defaults re
 - Each confirmed row gets one request log with its local batch ID, custom ID and billing request ID. The charge rounds to eight decimals, with midpoint values rounded away from zero. The worker sums those exact amounts. The original group gets one idempotent ledger receipt under the batch billing request ID. Retries reuse the pinned billing timestamp. The unused hold retires after ledger confirmation. A later key reassignment cannot redirect the charge.
 - On cancellation, failure or expiry, confirmed billable rows still count. An explicitly unbilled row can settle at zero. Incomplete, conflicting or over-budget evidence keeps the job in reconciliation. Confirmed row costs remain recorded and the hold covers at least the original bound or confirmed subtotal. The final debit waits for an authoritative total. Successful synchronous requests keep their existing billing path.
 
+## Monitoring in WebAdmin
+
+Open **Batch jobs** in WebAdmin to view jobs across the deployment. Filter by creation time, job status, provider instance ID, model alias or original virtual key. Select **Only jobs needing attention** to include overdue work, uncertain submissions and settlement exceptions across all job statuses. Details separate the provider outcome, per-row counts, cancellation request and settlement. A completed or expired job can still need billing reconciliation. An overdue scheduled job without a live lease is flagged after five minutes.
+
+**Reserved maximum** is the recorded reservation, **confirmed cost** is the sum of logged rows, and **actual cost** is the settled amount. Read the live Redis hold with the operator command below. Estimated standard cost uses the same rows and frozen rates. Savings are the estimated standard cost minus the actual charge. Missing usage, incomplete settlement or a trusted provider charge without a comparable standard quote can make the comparison unavailable. Older Groq snapshots can also lack ordinary cache prices. Unavailable amounts remain blank in the API (JSON `null`), while confirmed zero is a monetary value. The API transmits USD as decimal strings with eight fractional digits.
+
+The Admin API exposes these operations under `/v1/admin/batches` to deployment operators with a master credential. Production WebAdmin additionally checks the signed-in user's site-admin permission and forwards an audit identity from the server session. Treat the Admin credential as deployment-wide. Both the JIT and native Admin hosts provide these four batch operations. Use the JIT Admin host for the existing provider and model-cost editing APIs.
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /v1/admin/batches` | Lists history newest first. Use `page`, `pageSize` (1–100), `status`, `needsAttention`, `from` (inclusive), `to` (exclusive), `providerId`, `model` or `virtualKeyId`. |
+| `GET /v1/admin/batches/{id}` | Shows partial outcomes, frozen-price comparisons, availability of files and conditions needing attention. |
+| `POST /v1/admin/batches/{id}/cancel` | Returns 202 for an outstanding request, including a repeat, or 409 for a terminal job. Suspended jobs stay suspended. Work already performed can incur a charge. |
+| `GET /v1/admin/batches/{id}/files/{kind}` | Streams the attached `input`, `output` or `error` JSONL. Returns 404 for an absent, expired or deleted attachment. No signed storage URL is issued. |
+
+Configure Admin and Gateway to use the same private batch bucket. Admin download access requires read permission, and the Gateway still owns retention and deletion. Drain admissions while upgrading Gateway replicas before using the new frozen Groq cache rates. Turning off new batch submissions for an instance leaves lookup, cancellation, downloads and settlement available. See the [provider rollout controls](batch-routing.md).
+
 ## Operator recovery
 
 The Gateway's local `batch-accounting` command uses deployment credentials and does not start the HTTP listener. Limit access to authorized billing operators. The commands below assume the published Gateway assembly is in the working directory. Use the equivalent arguments with the native executable in a NativeAOT deployment.

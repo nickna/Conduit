@@ -6,6 +6,7 @@ import {
   Title,
   Text,
   TextInput,
+  Textarea,
   Button,
   Group,
   Select,
@@ -181,21 +182,34 @@ export function ProviderForm({ mode, providerId }: ProviderFormProps) {
                       modes: these identify the provider account (for example a Cloudflare Account
                       ID) and must stay editable after creation. Secret-valued settings are excluded
                       upstream - they live on a key credential, and the key editor renders them. */}
-                  {settingFields.map((field) => (
-                    <TextInput
-                      key={field.key}
-                      label={field.label}
-                      placeholder={field.placeholder ?? ''}
-                      description={field.helpText}
-                      required={field.required}
-                      autoComplete="off"
-                      aria-autocomplete="none"
-                      list="autocompleteOff"
-                      data-form-type="other"
-                      {...form.getInputProps(`settings.${field.key}`)}
-                      size="md"
-                    />
-                  ))}
+                  {settingFields.map((field) => {
+                    if (field.key === 'batch_admission') return (
+                      <Select key={field.key} label={field.label} description={field.helpText}
+                        data={[{ value: 'inherit', label: 'Use deployment settings (off by default)' },
+                          { value: 'enabled', label: 'Enable listed models' }, { value: 'disabled', label: 'Stop new batches' }]}
+                        allowDeselect={false} value={form.values.settings[field.key] ?? 'inherit'}
+                        onChange={v => form.setFieldValue(`settings.${field.key}`, v ?? 'inherit')} />
+                    );
+                    if (field.key === 'batch_models') return (
+                      <Textarea key={field.key} label={field.label} description={field.helpText}
+                        {...form.getInputProps(`settings.${field.key}`)} />
+                    );
+                    return (
+                      <TextInput
+                        key={field.key}
+                        label={field.label}
+                        placeholder={field.placeholder ?? ''}
+                        description={field.helpText}
+                        required={field.required}
+                        autoComplete="off"
+                        aria-autocomplete="none"
+                        list="autocompleteOff"
+                        data-form-type="other"
+                        {...form.getInputProps(`settings.${field.key}`)}
+                        size="md"
+                      />
+                    );
+                  })}
 
                   {providerConfiguration
                     && (providerConfiguration.requiresEndpoint

@@ -674,6 +674,7 @@ internal sealed class GatewayNativeParityProbe(ProbeSettings settings)
                 "postgresql-wolverine-persistence",
                 "master-key-and-bearer-fallback-authentication",
                 "typed-global-settings-http",
+                "batch-management-http",
                 "typed-ip-filter-http-and-enforcement",
                 "typed-global-settings-cache",
                 "typed-billing-audit-host",

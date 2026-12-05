@@ -27,6 +27,9 @@ namespace ConduitLLM.Providers.Configuration
         /// request generically (for example AWS SigV4 secret material, consumed by the Bedrock client).
         /// </summary>
         AuthScope = 3,
+
+        /// <summary>Local operational setting. Never sent to a provider.</summary>
+        Local = 4,
     }
 
     /// <summary>

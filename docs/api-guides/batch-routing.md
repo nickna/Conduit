@@ -6,7 +6,11 @@ Conduit selects one upstream account for a whole [chat input file](batch-files.m
 
 Run the release migrator before upgrading the Gateway. The `FreezeBatchRoute` migration adds the account fingerprint and output limits. Reconcile any older jobs missing these fields manually. Conduit cannot safely infer their original settings.
 
-Batch execution defaults to off. On each Gateway replica, enable individual provider IDs and list the exact upstream model IDs that the account supports. Check availability with the provider. For example, this Compose override enables one model on instance 17.
+Batch execution defaults to off. In WebAdmin, edit an individual OpenAI, Groq or DeepInfra provider under **LLM Providers**. Set **New batch submissions** to **Enable listed models** and enter the exact upstream model IDs supported on that account. Saving applies to new admissions on that instance. **Stop new batches** drains existing jobs while synchronous traffic continues. Leave the credential and underlying provider enabled.
+
+**Use deployment settings** preserves environment-based configuration. A deployment entry limits what the editor can enable. A disabled entry blocks admission, and an enabled entry restricts admission to its own model allowlist. With no deployment entry, the database opt-in and its explicit model list suffice. Operators using the Admin API can PATCH the provider’s settings map with `batch_admission` (`inherit`, `enabled` or `disabled`) and `batch_models` (comma- or newline-separated exact IDs). Preserve other provider settings when updating the map.
+
+For example, this Compose override allows one model on instance 17.
 
 ```yaml
 services:
@@ -18,7 +22,7 @@ services:
 
 Use successive model indexes for additional models. Replace 17 with the database provider ID. Set the same environment variables directly when running outside Compose. Restart replicas after changing environment variables.
 
-The mapping also needs active standard token pricing with positive input and output rates and `SupportsBatchProcessing` enabled. An explicit `BatchProcessingMultiplier` must be strictly between zero and one. With no explicit multiplier, Conduit starts at 0.50 for OpenAI and Groq and 0.80 for DeepInfra. Verify these defaults against your account's agreement. A configured reasoning rate uses reported reasoning tokens. Tiered prices are ineligible. Configuring a discount alone never enables execution.
+The mapping also needs active standard token pricing with positive input and output rates and `SupportsBatchProcessing` enabled. An explicit `BatchProcessingMultiplier` must be strictly between zero and one. With no explicit multiplier, Conduit starts at 0.50 for OpenAI and Groq and 0.80 for DeepInfra. In the model cost editor, leave the override empty to select the default for each associated provider. An explicit multiplier can use up to four decimal places and applies to every associated mapping. Batch token rates in USD per million must be below 100,000,000 with at most ten decimal places. The preview uses those configured rates. For a lossless archive, download `/v1/admin/model-costs/export/json` or `/v1/admin/model-costs/export/csv` directly. Both preserve the full decimal precision, including optional cache and reasoning rates. Browser previews and locally generated downloads use JavaScript numbers. WebAdmin rejects CSV rates whose amount would change when sent as JSON. For those rates, use the native export format with `POST /v1/admin/model-costs/import/csv` or `/import/json` under the same model-costs route. The native CSV importer also accepts older files without a reasoning column. Verify the defaults against your account's agreement. A configured reasoning rate uses reported reasoning tokens. Tiered prices are ineligible. Configuring a discount alone never enables execution.
 
 ## Admission
 

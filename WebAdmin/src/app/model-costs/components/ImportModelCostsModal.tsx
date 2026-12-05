@@ -77,6 +77,7 @@ export function ImportModelCostsModal({ isOpen, onClose, onSuccess }: ImportMode
         outputCostPerMillionTokens: cost.outputCostPerMillion,
         cachedInputCostPerMillionTokens: cost.cachedInputCostPerMillion,
         cachedInputWriteCostPerMillionTokens: cost.cachedInputWriteCostPerMillion,
+        reasoningCostPerMillionTokens: cost.reasoningCostPerMillion,
         embeddingCostPerMillionTokens: cost.embeddingCostPerMillion,
         costPerSearchUnit: cost.searchUnitCostPer1K,
         supportsBatchProcessing: cost.supportsBatchProcessing,

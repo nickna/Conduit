@@ -191,6 +191,8 @@ namespace ConduitLLM.Admin.Endpoints
                         // ResolveBaseUrl honors an explicit Provider.BaseUrl for every registered
                         // adapter, including providers whose default is assembled from settings.
                         SupportsCustomEndpoint = true,
+                        DefaultBatchProcessingMultiplier = ConduitLLM.Providers.Batches.BatchProviderRollout.DefaultMultiplier(providerType),
+                        BatchUsesStandardInputForCache = ConduitLLM.Providers.Batches.BatchProviderRollout.UniformCache(providerType),
                         HelpUrl = configuration.HelpUrl,
                         HelpText = configuration.HelpText,
                         Settings = configuration.Settings
@@ -427,6 +429,8 @@ namespace ConduitLLM.Admin.Endpoints
         {
             try
             {
+                if (!ConduitLLM.Providers.Batches.BatchProviderRollout.Validate(provider.ProviderType, provider.Settings, out error))
+                    return false;
                 ProviderConfigurationRegistry.ResolveBaseUrl(provider);
                 error = null;
                 return true;

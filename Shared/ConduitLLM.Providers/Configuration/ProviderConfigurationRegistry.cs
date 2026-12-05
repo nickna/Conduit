@@ -41,8 +41,8 @@ namespace ConduitLLM.Providers.Configuration
                     QuotaExceeded = "Insufficient balance in your OpenAI account.",
                     ModelNotFound = "Model not found. Please verify the model ID is correct."
                 },
-                Settings = new[]
-                {
+                Settings = [
+                    ..Batches.BatchProviderRollout.Fields,
                     new ProviderSettingDefinition
                     {
                         Key = "organization",
@@ -65,12 +65,13 @@ namespace ConduitLLM.Providers.Configuration
                         BindingTarget = "OpenAI-Project",
                         ValidationRegex = "^proj_[A-Za-z0-9]+$"
                     }
-                }
+                ]
             },
 
             [ProviderType.Groq] = new ProviderConfiguration
             {
                 DisplayName = "Groq",
+                Settings = Batches.BatchProviderRollout.Fields,
                 HelpUrl = "https://console.groq.com/keys",
                 HelpText = "Create or manage an API key in the Groq console.",
                 DefaultBaseUrl = DefaultUrl(ProviderType.Groq),
@@ -136,6 +137,7 @@ namespace ConduitLLM.Providers.Configuration
             [ProviderType.DeepInfra] = new ProviderConfiguration
             {
                 DisplayName = "DeepInfra",
+                Settings = Batches.BatchProviderRollout.Fields,
                 HelpUrl = "https://deepinfra.com/docs/openai_api",
                 HelpText = "Use a DeepInfra API key with its OpenAI-compatible inference API.",
                 DefaultBaseUrl = DefaultUrl(ProviderType.DeepInfra),

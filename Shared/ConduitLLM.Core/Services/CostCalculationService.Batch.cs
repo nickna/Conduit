@@ -9,7 +9,24 @@ public partial class CostCalculationService
     /// Price one normalized item without consulting mutable routing or price records.
     /// The caller rounds this amount once at ledger precision, then sums the logged amounts.
     /// </summary>
-    public static decimal CalculateBatchCost(BatchPricingSnapshot prices, BatchItemUsage evidence)
+    public static decimal CalculateBatchCost(BatchPricingSnapshot prices, BatchItemUsage evidence) =>
+        PriceBatchUsage(prices, evidence, standardComparison: false);
+
+    /// <summary>What the same item would cost at the frozen standard token rates. Returns null when the counterfactual is unknown.</summary>
+    public static decimal? CompareStandardBatchCost(BatchPricingSnapshot prices, BatchItemUsage evidence, bool uniformBatchCache)
+    {
+        // A provider's authoritative batch quote does not establish its synchronous quote.
+        if (prices.TrustProviderCost && evidence.ProviderReportedCost.HasValue) return null;
+        if (uniformBatchCache && (evidence.CachedInputTokens > 0 || evidence.CacheWriteTokens > 0))
+        {
+            // Older Groq snapshots only saved the flat batch input rate.
+            if (prices.StandardCacheRates is not { } cache) return null;
+            prices = prices with { CachedInputPerMillion = cache.ReadPerMillion, CacheWritePerMillion = cache.WritePerMillion };
+        }
+        return decimal.Round(PriceBatchUsage(prices, evidence, standardComparison: true), 8, MidpointRounding.AwayFromZero);
+    }
+
+    private static decimal PriceBatchUsage(BatchPricingSnapshot prices, BatchItemUsage evidence, bool standardComparison)
     {
         ValidateBatchRates(prices);
         if (evidence.InputTokens < 0 || evidence.OutputTokens < 0 || evidence.CachedInputTokens < 0 ||
@@ -51,7 +68,7 @@ public partial class CostCalculationService
                 ReasoningCostPerMillion = prices.ReasoningPerMillion
             };
             var amount = ApplyTokenPricing("batch", usage, rates, null).Total;
-            return CheckLogRange(usage.BatchDiscountEligible ? amount * prices.Multiplier : amount);
+            return standardComparison ? amount : CheckLogRange(usage.BatchDiscountEligible ? amount * prices.Multiplier : amount);
         }
         catch (OverflowException ex)
         {

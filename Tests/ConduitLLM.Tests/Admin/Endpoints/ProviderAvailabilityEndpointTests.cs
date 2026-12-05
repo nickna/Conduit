@@ -32,6 +32,22 @@ public class ProviderAvailabilityEndpointTests
         NullLogger<ProviderCredentialsEndpoints>.Instance);
 
     [Theory]
+    [InlineData(ProviderType.OpenAI, "enabled", "")]
+    [InlineData(ProviderType.DeepInfra, "enabled", "*")]
+    [InlineData(ProviderType.Groq, "typo", "upstream")]
+    [InlineData(ProviderType.Fireworks, "enabled", "upstream")]
+    public async Task UnsupportedBatchRolloutSettingsAreRejected(ProviderType providerType, string mode, string models)
+    {
+        var result = await CreateEndpoints().CreateProvider(new CreateProviderRequest
+        {
+            ProviderType = providerType, ProviderName = "instance",
+            Settings = new() { ["batch_admission"] = mode, ["batch_models"] = models }
+        });
+        Assert.Equal(StatusCodes.Status400BadRequest, ((IStatusCodeHttpResult)result).StatusCode);
+        _providerRepository.Verify(x => x.CreateAsync(It.IsAny<Provider>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
     [InlineData(ProviderType.Unknown)]
     [InlineData(ProviderType.Ultravox)]
     [InlineData(ProviderType.ElevenLabs)]

@@ -46,6 +46,7 @@ public sealed class BatchBillingLifecycleTests(PostgresLockTestContainerFixture 
         try
         {
             await using var source = NpgsqlDataSource.Create(db.ConnectionString);
+            var reports = new ConduitLLM.Admin.Services.AdminBatchReadService(source);
             await using var context = new ConduitDbContext(new DbContextOptionsBuilder<ConduitDbContext>().UseNpgsql(source).Options);
             await context.Database.MigrateAsync(ct);
             var groupId = RandomNumberGenerator.GetInt32(100_000_000, 900_000_000);
@@ -133,6 +134,9 @@ public sealed class BatchBillingLifecycleTests(PostgresLockTestContainerFixture 
                 Assert.Equal(BatchSettlementState.Settled, closed.Settlement);
                 Assert.Equal(0, await spend.GetPendingSpendForGroupAsync(groupId));
                 Assert.Equal(2, await context.RequestLogs.CountAsync(ct));
+                var zero = (await reports.GetAsync(id, ct))!;
+                Assert.Equal("0.00000000", zero.Job.ActualCost);
+                Assert.Equal("0.00000000", zero.StandardCost);
                 Assert.Empty(await context.VirtualKeyGroupTransactions.Where(t => t.ReferenceId == job.BillingRequestId).ToListAsync(ct));
                 return;
             }
@@ -163,6 +167,12 @@ public sealed class BatchBillingLifecycleTests(PostgresLockTestContainerFixture 
                 Assert.Equal(bound, await spend.GetPendingSpendForGroupAsync(groupId));
                 await CheckpointAsync(lease, new(state, null, Settlement: BatchSettlementState.NeedsReconciliation,
                     ProgressJson: (progress with { ConfirmedCharge = known }).Serialize()));
+                var pending = (await reports.GetAsync(id, ct))!;
+                Assert.Equal(nameof(BatchJobState.Expired), pending.Job.Status);
+                Assert.Equal(nameof(BatchSettlementState.NeedsReconciliation), pending.Job.Settlement);
+                Assert.Equal("0.00000001", pending.ConfirmedCost);
+                Assert.Null(pending.Job.ActualCost);
+                Assert.Null(pending.Savings);
             }
             else
             {
@@ -223,6 +233,17 @@ public sealed class BatchBillingLifecycleTests(PostgresLockTestContainerFixture 
             Assert.Equal(expected, saved.SettledAmount);
             var debits = await context.VirtualKeyGroupTransactions.AsNoTracking().Where(t => t.ReferenceId == job.BillingRequestId).ToListAsync(ct);
             var debit = Assert.Single(debits);
+            var report = (await reports.GetAsync(id, ct))!;
+            Assert.Equal(debit.Amount.ToString("F8", System.Globalization.CultureInfo.InvariantCulture), report.Job.ActualCost);
+            Assert.Equal(report.Job.ActualCost, report.ConfirmedCost);
+            Assert.Equal(groupId, report.Job.VirtualKeyGroupId);
+            if (scenario == "partial") Assert.Null(report.Savings); // Manual charge for a line without normalized usage.
+            else
+            {
+                var standard = scenario == "over" ? .0002m : scenario == "partial-cancellation" ? .00000001m : scenario == "zero" ? 0 : .00000002m;
+                Assert.Equal(standard.ToString("F8", System.Globalization.CultureInfo.InvariantCulture), report.StandardCost);
+                Assert.Equal((standard - debit.Amount).ToString("F8", System.Globalization.CultureInfo.InvariantCulture), report.Savings);
+            }
             Assert.Equal(expected, debit.Amount); // The ledger stores the magnitude and direction separately.
             if (expected > 0) Assert.Equal(TransactionType.Debit, debit.TransactionType);
             Assert.Equal(1m - expected, await context.VirtualKeyGroups.AsNoTracking().Where(g => g.Id == groupId).Select(g => g.Balance).SingleAsync(ct));

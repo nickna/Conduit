@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { isLocalAdminAccess } from '@/lib/server/site-admin-auth';
 import { ColorSchemeScript } from '@mantine/core';
 import { ClerkProvider } from '@clerk/nextjs';
 import { MantineProvider } from '@/lib/providers/MantineProvider';
@@ -29,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   // Server-side check - secure and not accessible to client
-  const isAuthDisabled = process.env.CLERK_AUTH_ENABLED !== 'true' && process.env.NODE_ENV === 'development';
+  const isAuthDisabled = isLocalAdminAccess();
   
   const content = (
     <AuthProvider isAuthDisabled={isAuthDisabled}>

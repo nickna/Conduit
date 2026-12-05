@@ -120,6 +120,44 @@ public sealed class BatchRoutingTests
     }
 
     [Fact]
+    public async Task LegacyTextPricesStillAdmitChatMappings()
+    {
+        var mapping = Add(1, ProviderType.OpenAI, 1, 2, .5m);
+        mapping.ModelProviderTypeAssociation.ModelCost!.ModelType = "Text";
+        Assert.Equal(1, (await Service().AdmitAsync(51, _file.Id)).ProviderId);
+    }
+
+    [Theory]
+    [InlineData(null, null, true, true)]
+    [InlineData(null, null, false, false)]
+    [InlineData("disabled", "upstream-1", true, false)]
+    [InlineData("enabled", "upstream-1", false, true)]
+    [InlineData("enabled", "other", true, false)]
+    [InlineData("enabled", "*", true, false)]
+    public async Task DatabaseAdmissionIsScopedToTheInstanceAndExactModel(string? mode, string? models,
+        bool hasDeploymentEntry, bool admitted)
+    {
+        var route = Add(1, ProviderType.DeepInfra, 1, 2, .5m);
+        if (!hasDeploymentEntry) _options.Providers.Clear();
+        route.Provider.Settings = new();
+        if (mode != null) route.Provider.Settings[BatchProviderRollout.ModeKey] = mode;
+        if (models != null) route.Provider.Settings[BatchProviderRollout.ModelsKey] = models;
+        if (admitted) Assert.Equal(1, (await Service().AdmitAsync(51, _file.Id)).ProviderId);
+        else await Assert.ThrowsAsync<BatchRoutingException>(() => Service().AdmitAsync(51, _file.Id));
+    }
+
+    [Theory]
+    [InlineData(false, "upstream-1")]
+    [InlineData(true, "different")]
+    public async Task DeploymentCeilingCannotBeExpandedFromTheEditor(bool enabled, string allowed)
+    {
+        var route = Add(1, ProviderType.OpenAI, 1, 2, .5m);
+        route.Provider.Settings = new() { [BatchProviderRollout.ModeKey] = "enabled", [BatchProviderRollout.ModelsKey] = "upstream-1" };
+        _options.Providers[1] = new() { Enabled = enabled, Models = [allowed] };
+        await Assert.ThrowsAsync<BatchRoutingException>(() => Service().AdmitAsync(51, _file.Id));
+    }
+
+    [Fact]
     public void EveryRowRoundsUpAndMustFitTheRequestLogBeforeDispatch()
     {
         var item = new BatchRewriteItem("a", 7, new ChatCompletionRequest

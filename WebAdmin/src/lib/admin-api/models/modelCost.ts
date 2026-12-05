@@ -82,12 +82,12 @@ export interface UpdateModelCostDto {
   isActive?: boolean;
   inputCostPerMillionTokens?: number; // Cost per million tokens in USD
   outputCostPerMillionTokens?: number; // Cost per million tokens in USD
-  reasoningCostPerMillionTokens?: number; // Optional override; defaults to output token cost
+  reasoningCostPerMillionTokens?: number | null; // Optional override; defaults to output token cost
   embeddingCostPerMillionTokens?: number; // Cost per million tokens in USD
-  batchProcessingMultiplier?: number;
+  batchProcessingMultiplier?: number | null;
   supportsBatchProcessing?: boolean;
-  cachedInputCostPerMillionTokens?: number; // Cost per million tokens in USD
-  cachedInputWriteCostPerMillionTokens?: number; // Cost per million tokens in USD
+  cachedInputCostPerMillionTokens?: number | null; // Cost per million tokens in USD
+  cachedInputWriteCostPerMillionTokens?: number | null; // Cost per million tokens in USD
   costPerSearchUnit?: number;
   audioCostPerMinute?: number;
   audioCostPerThousandCharacters?: number;

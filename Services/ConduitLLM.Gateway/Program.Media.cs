@@ -1,12 +1,8 @@
 using ConduitLLM.Core.Extensions;
-using ConduitLLM.Core.Interfaces;
-using ConduitLLM.Core.Options;
 using ConduitLLM.Gateway.Services.Batches;
-using ConduitLLM.Media;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Providers.Batches;
 
-using Microsoft.Extensions.Options;
 
 public partial class Program
 {
@@ -26,19 +22,7 @@ public partial class Program
             .Validate(o => o.MaxStoredBytesPerKey > 0 && o.MaxFilesPerKey > 0 && o.MaxOutstandingJobsPerKey > 0,
                 "Batch storage, file and outstanding job limits must be positive.")
             .ValidateOnStart();
-        builder.Services.AddSingleton<IBatchObjectStore>(sp =>
-        {
-            var media = sp.GetRequiredService<IOptions<S3StorageOptions>>().Value;
-            var storage = new S3StorageOptions
-            {
-                ServiceUrl = media.ServiceUrl, Region = media.Region, ForcePathStyle = media.ForcePathStyle,
-                AccessKey = media.AccessKey, SecretKey = media.SecretKey
-            };
-            files.GetSection("S3").Bind(storage);
-            // Never inherit the media bucket, even when reusing its endpoint and credentials.
-            storage.BucketName = files["BucketName"] ?? string.Empty;
-            return new S3BatchObjectStore(storage, media.BucketName);
-        });
+        builder.Services.AddBatchObjectStorage(builder.Configuration);
         builder.Services.AddSingleton<BatchJsonlProcessor>();
         builder.Services.AddScoped<IBatchFileService, BatchFileService>();
         builder.Services.AddHostedService<BatchFileCleanup>();
