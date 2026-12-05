@@ -153,29 +153,29 @@ def apk_inventory(image, layers):
     return packages
 
 
-def gateway_tiering(image, layers, config, mode="disabled"):
+def api_tiering(image, layers, config, service, mode="disabled"):
     """Check the managed launch path in a Docker save without running the image."""
     require(config.get("WorkingDir") == "/app" and
-            config.get("Entrypoint") == ["dotnet", "ConduitLLM.Gateway.dll"], "Unexpected Gateway entrypoint")
+            config.get("Entrypoint") == ["dotnet", f"ConduitLLM.{service}.dll"], f"Unexpected {service} entrypoint")
     for setting in config.get("Env") or []:
         key = setting.partition("=")[0].lower()
         require(not key.startswith(("dotnet_tiered", "complus_tiered", "dotnet_tc_", "complus_tc_")),
-                "Image overrides Gateway tiering")
-    name = "app/ConduitLLM.Gateway.runtimeconfig.json"
-    raw = image_file(image, layers, (name,), "Gateway runtime configuration", size_limit=65536)
+                f"Image overrides {service} tiering")
+    name = f"app/ConduitLLM.{service}.runtimeconfig.json"
+    raw = image_file(image, layers, (name,), f"{service} runtime configuration", size_limit=65536)
     options = json.loads(raw)["runtimeOptions"]
     properties = options["configProperties"]
     if mode == "default":
         require(options["tfm"] == "net11.0" and
                 not any(key.startswith("System.Runtime.Tiered") for key in properties),
-                "Expected default Gateway tiering")
+                f"Expected default {service} tiering")
         return dict(runtimeConfigSha256=sha(raw), tiering="runtime-default")
-    require(mode == "disabled", "Unknown Gateway tiering mode")
+    require(mode == "disabled", f"Unknown {service} tiering mode")
     allowed = {"System.Runtime.TieredPGO", "System.Runtime.TieredCompilation"}
     require(options["tfm"] == "net11.0" and properties.get("System.Runtime.TieredPGO") is False and
             properties.get("System.Runtime.TieredCompilation", True) is True and
             all(key in allowed or not key.startswith("System.Runtime.Tiered") for key in properties),
-            "Wrong Gateway tiering")
+            f"Wrong {service} tiering")
     return dict(runtimeConfigSha256=sha(raw), tieredPGO=False)
 
 
@@ -212,8 +212,9 @@ def verify_tar(archive, member, expected, manifest, arch, role, check_tiering=Fa
                     require(actual == expected_layer, f"Wrong layer {name} in {member}")
             if role == "webadmin":
                 return apk_inventory(image, layers)
-            if role == "http" and check_tiering:
-                return gateway_tiering(image, layers, config["config"], check_tiering)
+            if role in ("http", "admin") and check_tiering:
+                service = "Gateway" if role == "http" else "Admin"
+                return api_tiering(image, layers, config["config"], service, check_tiering)
 
 
 def verify_scan(data, ref, config):
@@ -232,7 +233,8 @@ def verify_scan(data, ref, config):
                 high=[dict(zip(("advisory", "package", "version", "fixed"), item)) for item in high])
 
 
-def verify_images(meta, arch, evidence, archives, rollback, check_tiering=False, fallback=FALLBACK):
+def verify_images(meta, arch, evidence, archives, rollback, check_tiering=False, fallback=FALLBACK,
+                  admin_tiering=False):
     root = "image-evidence/"
     state = json.loads(evidence.read(root + "state.json"))
     verification = json.loads(evidence.read(root + "verification.json"))
@@ -263,11 +265,14 @@ def verify_images(meta, arch, evidence, archives, rollback, check_tiering=False,
                 f"Unverified scan for {role}")
         archive = item["archiveSha256"]
         require(archives.getinfo(role + ".tar").file_size == item["archiveBytes"], f"Wrong {role} archive size")
-        inventory = verify_tar(archives, role + ".tar", archive, parsed, arch, role, check_tiering)
+        mode = admin_tiering if role == "admin" else check_tiering
+        inventory = verify_tar(archives, role + ".tar", archive, parsed, arch, role, mode)
         if role == "webadmin":
             platform["webadminPackages"] = inventory
         elif role == "http" and check_tiering:
             platform["gatewayTiering"] = inventory
+        elif role == "admin" and admin_tiering:
+            platform["adminTiering"] = inventory
         images[role] = dict(manifest=sha(manifest), config=config, archive=archive, **verify_scan(scan, ref, config))
 
     for role in ("admin", "gateway"):
@@ -500,7 +505,7 @@ def verify_database(archive, major, arch, revision, images, fallback=FALLBACK):
     )
 
 
-def collect(run, cache, check_tiering=False, fallback=FALLBACK):
+def collect(run, cache, check_tiering=False, fallback=FALLBACK, admin_tiering=False):
     meta = api(f"runs/{run}")
     jobs = listing(run, "jobs")
     verify_ci(meta, jobs)
@@ -522,7 +527,7 @@ def collect(run, cache, check_tiering=False, fallback=FALLBACK):
             evidence = acquire("packaged-application-evidence")
             archives = acquire("packaged-image-archives")
             rollback = acquire("managed-rollback")
-            platform = verify_images(meta, arch, evidence, archives, rollback, check_tiering, fallback)
+            platform = verify_images(meta, arch, evidence, archives, rollback, check_tiering, fallback, admin_tiering)
             platform["artifacts"] = receipts
             platform["databases"] = {
                 major: verify_database(rollback, major, arch, meta["head_sha"], platform["images"], fallback)
@@ -549,9 +554,11 @@ def main():
                         help="Require the post-scrape event source probe in both hosts on every swap")
     parser.add_argument("--batch-schema", action="store_true",
                         help="Require the four batch migrations and the pinned same-schema .NET 11 fallback")
+    parser.add_argument("--check-admin-tiering", choices=("default", "disabled"),
+                        help="Verify the managed Admin tiering setting independently of Gateway")
     args = parser.parse_args()
     fallback = SCHEMA["fallbackRevision"] if args.batch_schema else FALLBACK
-    result = collect(args.run, args.cache, args.check_tiering, fallback)
+    result = collect(args.run, args.cache, args.check_tiering, fallback, args.check_admin_tiering)
     if args.require_scrape:
         for platform in result["platforms"].values():
             for database in platform["databases"].values():

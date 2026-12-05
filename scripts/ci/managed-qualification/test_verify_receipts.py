@@ -146,6 +146,18 @@ class GateTests(unittest.TestCase):
                 verify.verify_scrape(dict(record, scrape=dict(runtimeEnabled=runtime, asyncProfilerEnabled=profiler)))
         verify.verify_scrape(dict(record, scrape=dict(runtimeEnabled=True, asyncProfilerEnabled=False)))
 
+    def test_admin_tiering_checks_the_admin_entrypoint_and_configuration(self):
+        launch = dict(WorkingDir="/app", Entrypoint=["dotnet", "ConduitLLM.Admin.dll"])
+        raw = json.dumps(dict(runtimeOptions=dict(tfm="net11.0",
+                              configProperties={"System.Runtime.TieredPGO": False}))).encode()
+        with saved_image([("app/ConduitLLM.Admin.runtimeconfig.json", raw)]) as image:
+            result = verify.api_tiering(image, image.getnames(), launch, "Admin")
+            self.assertEqual(result, dict(tieredPGO=False, runtimeConfigSha256=verify.sha(raw)))
+            with self.assertRaisesRegex(ValueError, "entrypoint"):
+                verify.api_tiering(image, image.getnames(), launch, "Gateway")
+            with self.assertRaisesRegex(ValueError, "default Admin"):
+                verify.api_tiering(image, image.getnames(), launch, "Admin", "default")
+
     def test_tiering_checks_the_packaged_gateway_and_later_layers(self):
         launch = dict(WorkingDir="/app", Entrypoint=["dotnet", "ConduitLLM.Gateway.dll"])
         name = "app/ConduitLLM.Gateway.runtimeconfig.json"
@@ -156,21 +168,21 @@ class GateTests(unittest.TestCase):
         def check(properties, config=launch):
             raw = runtime_config(properties)
             with saved_image([(name, raw)]) as image:
-                result = verify.gateway_tiering(image, image.getnames(), config)
+                result = verify.api_tiering(image, image.getnames(), config, "Gateway")
                 self.assertEqual(result, dict(tieredPGO=False, runtimeConfigSha256=verify.sha(raw)))
 
         expected = {"System.Runtime.TieredPGO": False}
         check(expected)
         with saved_image([(name, runtime_config({}))]) as image:
-            result = verify.gateway_tiering(image, image.getnames(), launch, "default")
+            result = verify.api_tiering(image, image.getnames(), launch, "Gateway", "default")
             self.assertEqual(result["tiering"], "runtime-default")
             with self.assertRaisesRegex(ValueError, "overrides"):
-                verify.gateway_tiering(image, image.getnames(),
-                                       launch | dict(Env=["COMPlus_TC_CallCountThreshold=300"]), "default")
+                verify.api_tiering(image, image.getnames(), launch | dict(Env=["COMPlus_TC_CallCountThreshold=300"]),
+                                   "Gateway", "default")
         for override in (expected, {"System.Runtime.TieredCompilation.CallCountThreshold": 300}):
             with saved_image([(name, runtime_config(override))]) as image:
                 with self.assertRaisesRegex(ValueError, "Expected default"):
-                    verify.gateway_tiering(image, image.getnames(), launch, "default")
+                    verify.api_tiering(image, image.getnames(), launch, "Gateway", "default")
         for bad in ({}, {"System.Runtime.TieredPGO": "false"}, {"System.Runtime.TieredPGO": True},
                     expected | {"System.Runtime.TieredCompilation": False},
                     expected | {"System.Runtime.TieredCompilation.CallCountThreshold": 300}):
@@ -185,11 +197,11 @@ class GateTests(unittest.TestCase):
                 deletion = (marker, b"")
                 with saved_image([(name, raw)], [deletion]) as image:
                     with self.assertRaisesRegex(ValueError, "Missing Gateway"):
-                        verify.gateway_tiering(image, image.getnames(), launch)
+                        verify.api_tiering(image, image.getnames(), launch, "Gateway")
                 replacement = (name, raw)
                 for entries in ([replacement, deletion], [deletion, replacement]):
                     with saved_image([(name, runtime_config({}))], entries) as image:
-                        result = verify.gateway_tiering(image, image.getnames(), launch)
+                        result = verify.api_tiering(image, image.getnames(), launch, "Gateway")
                         self.assertEqual(result["runtimeConfigSha256"], verify.sha(raw))
 
     def test_rotation_binds_calls_to_each_credential(self):
