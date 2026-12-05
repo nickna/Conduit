@@ -11,7 +11,7 @@ on:
         description: 'Full matrix or one stream or Admin workload with independent controls'
         type: choice
         default: full
-        options: [full, paced1000, paced48, burst10000, burst48, burstWarm, slowReader, standard64, enhanced64, resp, tool, admin, userSamples]
+        options: [full, paced1000, paced48, burst10000, burst48, burstWarm, slowReader, slowPair, standard64, enhanced64, resp, tool, admin, userSamples]
       target:
         description: 'Focused workloads only. The full matrix always uses both architectures.'
         type: choice
