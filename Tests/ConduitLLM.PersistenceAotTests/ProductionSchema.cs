@@ -28,7 +28,8 @@ internal static class ProductionSchema
         await using var transaction = await connection.BeginTransactionAsync(token);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        var identifier = new NpgsqlCommandBuilder().QuoteIdentifier(schema);
+        using var builder = new NpgsqlCommandBuilder();
+        var identifier = builder.QuoteIdentifier(schema);
         command.CommandText = $"CREATE SCHEMA {identifier}; SET LOCAL search_path TO {identifier}";
         await command.ExecuteNonQueryAsync(token);
         command.CommandText = sql;

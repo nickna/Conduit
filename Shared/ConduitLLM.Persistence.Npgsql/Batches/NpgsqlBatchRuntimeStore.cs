@@ -122,12 +122,9 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
     public Task<IReadOnlyList<BatchFile>> ListFilesAsync(int owner, BatchCursor? after, int limit, bool ascending,
         bool? inputs, CancellationToken cancellationToken = default)
     {
-        var filter = inputs switch
-        {
-            true => " AND \"Purpose\" = 0",
-            false => " AND \"Purpose\" IN (1, 2)",
-            null => ""
-        };
+        var filter = "";
+        if (inputs is bool onlyInputs)
+            filter = onlyInputs ? " AND \"Purpose\" = 0" : " AND \"Purpose\" IN (1, 2)";
         return PageAsync(VisibleFiles + filter, owner, after, BatchOperations.FilePageSize(limit), ascending, BatchRows.File, cancellationToken);
     }
 

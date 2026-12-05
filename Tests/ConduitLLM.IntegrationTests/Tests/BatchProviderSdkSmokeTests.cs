@@ -124,7 +124,7 @@ public sealed class BatchProviderSdkSmokeTests(PostgresLockTestContainerFixture 
                 {
                     var input = expected[entry.CustomId];
                     int output = input == 0 ? 0 : 2;
-                    var cost = (input + output * 2) * (expectedRatePercent / 100m) / 1_000_000m;
+                    var cost = (input + output * 2m) * (expectedRatePercent / 100m) / 1_000_000m;
                     Assert.Equal((input, output, cost), (entry.InputTokens, entry.OutputTokens, entry.LoggedCost));
                     Assert.Equal(cost, entry.Cost);
                 }

@@ -119,11 +119,17 @@ internal static class BatchBilling
             JsonSerializer.Deserialize(item.UsageJson, BatchAccountingJsonContext.Default.BatchItemUsage);
         // A confirmed non-invocation has no provider cost to interpret. Historical
         // jobs can lack a usable pricing snapshot and still need a zero-cost log.
-        var prices = usage == null ? null :
-            JsonSerializer.Deserialize(job.PricingJson, BatchAccountingJsonContext.Default.BatchPricingSnapshot)
+        decimal? reported = null, markup = null;
+        if (usage != null)
+        {
+            var prices = JsonSerializer.Deserialize(job.PricingJson, BatchAccountingJsonContext.Default.BatchPricingSnapshot)
                 ?? throw new InvalidDataException("Missing batch pricing.");
-        var reported = prices?.TrustProviderCost == true ? usage?.ProviderReportedCost : null;
-        var markup = reported.HasValue ? prices?.ProviderCostMarkup : null;
+            if (prices.TrustProviderCost && usage.ProviderReportedCost is { } charge)
+            {
+                reported = charge;
+                markup = prices.ProviderCostMarkup;
+            }
+        }
         var resolution = ResolutionDigest(job.ProgressJson);
         var costOverflow = reported is { } providerCost &&
             decimal.Round(providerCost, 8, MidpointRounding.AwayFromZero) > BatchAmountLimits.MaxProviderEvidence;

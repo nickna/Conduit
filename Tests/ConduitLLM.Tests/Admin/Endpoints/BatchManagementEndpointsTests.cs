@@ -100,8 +100,9 @@ public sealed class BatchManagementEndpointsTests : IDisposable
     public async Task RetainedFileStreamsOnlyTheSelectedRole(string kind, string purpose)
     {
         _storage.SetupGet(s => s.IsConfigured).Returns(true);
+        using var content = new MemoryStream(Encoding.UTF8.GetBytes("{\"custom_id\":\"one\"}\n"));
         _storage.Setup(s => s.OpenAsync("private-" + purpose, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new MemoryStream(Encoding.UTF8.GetBytes("{\"custom_id\":\"one\"}\n")));
+            .ReturnsAsync(content);
         using var response = await _host.Client.GetAsync($"/v1/admin/batches/live/files/{kind}?fileId=foreign&virtualKeyId=2");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/octet-stream", response.Content.Headers.ContentType?.MediaType);

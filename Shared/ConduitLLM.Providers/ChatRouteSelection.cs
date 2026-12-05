@@ -46,8 +46,8 @@ internal sealed class ChatRouteSelection(
             foreach (var mapping in configured.Where(mapping => !RouteCircuitRegistry.IsAvailable(mapping.Id)))
             {
                 logger.LogDebug(
-                    "Excluding provider mapping {MappingId} for model {ModelAlias} because its route circuit is open or a recovery probe is already in progress",
-                    mapping.Id, alias);
+                    "Excluding provider mapping {MappingId} because its route circuit is open or a recovery probe is already in progress",
+                    mapping.Id);
             }
         }
         return (true, policy, BalancedRouteScorer.Score(configured, policy, estimatedCosts));
