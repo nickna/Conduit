@@ -11,6 +11,21 @@ from pathlib import Path
 import verify_receipts as verify
 
 
+def tar_bytes(entries):
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w") as archive:
+        for name, payload in entries:
+            member = tarfile.TarInfo(name)
+            member.size = len(payload)
+            archive.addfile(member, io.BytesIO(payload))
+    return data.getvalue()
+
+
+def saved_image(*layers):
+    raw = tar_bytes((str(i), tar_bytes(entries)) for i, entries in enumerate(layers))
+    return tarfile.open(fileobj=io.BytesIO(raw))
+
+
 def browser_stage():
     def response(method, path, status=200):
         return dict(method=method, path=path, status=status)
@@ -77,16 +92,11 @@ class ArchiveTests(unittest.TestCase):
         manifest = dict(config=dict(digest=verify.sha(config), size=len(config)), layers=[{}])
 
         def check(contents):
-            raw = io.BytesIO()
-            with tarfile.open(fileobj=raw, mode="w") as image:
-                saved = b'[{"Config":"config.json","Layers":["layer.tar"]}]'
-                for name, data in [("manifest.json", saved), ("config.json", config), ("layer.tar", contents)]:
-                    info = tarfile.TarInfo(name)
-                    info.size = len(data)
-                    image.addfile(info, io.BytesIO(data))
+            saved = b'[{"Config":"config.json","Layers":["layer.tar"]}]'
+            raw = tar_bytes([("manifest.json", saved), ("config.json", config), ("layer.tar", contents)])
             with zipfile.ZipFile(io.BytesIO(), "w") as archive:
-                archive.writestr("admin.tar", raw.getvalue())
-                verify.verify_tar(archive, "admin.tar", verify.sha(raw.getvalue()), manifest, "amd64", "admin")
+                archive.writestr("admin.tar", raw)
+                verify.verify_tar(archive, "admin.tar", verify.sha(raw), manifest, "amd64", "admin")
 
         check(layer)
         with self.assertRaisesRegex(ValueError, "Wrong layer"):
@@ -109,30 +119,34 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify.verify_scan(json.dumps(scan).encode(), "ref", "config")
 
+    def test_apk_database_must_be_visible_in_the_final_image(self):
+        packages = "\n\n".join(f"P:{k}\nV:{v}" for k, v in verify.PACKAGES.items()).encode()
+        for prefix in ("lib", "usr/lib"):
+            path = f"{prefix}/apk/db/installed"
+            for marker in (f"{prefix}/apk/db/.wh.installed", f"{prefix}/.wh.apk",
+                           f"{prefix}/apk/.wh..wh..opq", ".wh..wh..opq"):
+                with self.subTest(path=path, marker=marker):
+                    deletion = ("./" + marker, b"")
+                    with saved_image([(path, packages)], [deletion]) as image:
+                        with self.assertRaisesRegex(ValueError, "Missing Alpine"):
+                            verify.apk_inventory(image, image.getnames())
+                    replacement = (path, packages)
+                    for entries in ([replacement, deletion], [deletion, replacement]):
+                        with saved_image([(path, b"outdated")], entries) as image:
+                            self.assertEqual(verify.apk_inventory(image, image.getnames()), verify.PACKAGES)
+
 
 class GateTests(unittest.TestCase):
     def test_tiering_checks_the_packaged_gateway_and_later_layers(self):
         launch = dict(WorkingDir="/app", Entrypoint=["dotnet", "ConduitLLM.Gateway.dll"])
         name = "app/ConduitLLM.Gateway.runtimeconfig.json"
 
-        def layer(path, data):
-            raw = io.BytesIO()
-            with tarfile.open(fileobj=raw, mode="w") as image:
-                member = tarfile.TarInfo(path)
-                member.size = len(data)
-                image.addfile(member, io.BytesIO(data))
-            return raw.getvalue()
+        def runtime_config(properties):
+            return json.dumps(dict(runtimeOptions=dict(tfm="net11.0", configProperties=properties))).encode()
 
-        def check(properties, extra=(), config=launch):
-            raw = json.dumps(dict(runtimeOptions=dict(tfm="net11.0", configProperties=properties))).encode()
-            data = io.BytesIO()
-            with tarfile.open(fileobj=data, mode="w") as image:
-                for index, payload in enumerate([layer(name, raw), *extra]):
-                    member = tarfile.TarInfo(str(index))
-                    member.size = len(payload)
-                    image.addfile(member, io.BytesIO(payload))
-            data.seek(0)
-            with tarfile.open(fileobj=data) as image:
+        def check(properties, config=launch):
+            raw = runtime_config(properties)
+            with saved_image([(name, raw)]) as image:
                 result = verify.gateway_tiering(image, image.getnames(), config)
                 self.assertEqual(result, dict(tieredPGO=False, runtimeConfigSha256=verify.sha(raw)))
 
@@ -144,8 +158,19 @@ class GateTests(unittest.TestCase):
                 check(bad)
         with self.assertRaisesRegex(ValueError, "overrides"):
             check(expected, config=launch | dict(Env=["DOTNET_TieredPGO=1"]))
-        with self.assertRaisesRegex(ValueError, "Missing Gateway"):
-            check(expected, [layer("app/.wh..wh..opq", b"")])
+        raw = runtime_config(expected)
+        for marker in ("app/.wh.ConduitLLM.Gateway.runtimeconfig.json", ".wh.app",
+                       "app/.wh..wh..opq", ".wh..wh..opq"):
+            with self.subTest(marker=marker):
+                deletion = (marker, b"")
+                with saved_image([(name, raw)], [deletion]) as image:
+                    with self.assertRaisesRegex(ValueError, "Missing Gateway"):
+                        verify.gateway_tiering(image, image.getnames(), launch)
+                replacement = (name, raw)
+                for entries in ([replacement, deletion], [deletion, replacement]):
+                    with saved_image([(name, runtime_config({}))], entries) as image:
+                        result = verify.gateway_tiering(image, image.getnames(), launch)
+                        self.assertEqual(result["runtimeConfigSha256"], verify.sha(raw))
 
     def test_rotation_binds_calls_to_each_credential(self):
         original = "8e5d41463dabd99b9b0f30c09e26911987de82e48458e3e39a17f2880f3980d3"
@@ -168,18 +193,45 @@ class GateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CI has not succeeded"):
             verify.verify_ci(meta, [])
 
-    def test_rejects_changed_ledger(self):
-        checkpoint = dict(
+    def checkpoint(self):
+        return dict(
             migrations=["migration"], postgresVersion="17.1",
             logs=dict(count=12, cost="0.0048", wrongUsageOrStatus=0),
             ledger=dict(debit="0.0048", duplicateKeys=0),
             group=dict(spent="0.0048", credits="100", balance="99.9952"),
             providerCiphertext=dict(protected=True), dataProtection=dict(keyCount=1),
+            reservations=dict(active=0, started=0, indeterminate=0, settledTombstones=12,
+                              reservedSpend="0", pendingSpend="0.00000000", pendingUnits="0",
+                              pendingWindowUnits="0", windows=[dict(value="0")]),
         )
+
+    def test_rejects_changed_ledger(self):
+        checkpoint = self.checkpoint()
         verify.verify_checkpoint(checkpoint, checkpoint, 12)
         checkpoint["ledger"]["debit"] = "0.0047"
         with self.assertRaisesRegex(ValueError, "Spend"):
             verify.verify_checkpoint(checkpoint, checkpoint, 12)
+
+    def test_rejects_outstanding_normal_reservations_or_pending_spend(self):
+        end = self.checkpoint()
+        for field, value in dict(active=1, started=1, indeterminate=1, reservedSpend="0.00000001",
+                                 pendingSpend="1", pendingUnits="1", pendingWindowUnits="1",
+                                 windows=[dict(value="0"), dict(value="1")]).items():
+            with self.subTest(field=field):
+                checkpoint = self.checkpoint()
+                checkpoint["reservations"][field] = value
+                with self.assertRaisesRegex(ValueError, "normal"):
+                    verify.verify_checkpoint(checkpoint, end, 12)
+        missing = self.checkpoint()
+        del missing["reservations"]
+        with self.assertRaises(KeyError):
+            verify.verify_checkpoint(missing, end, 12)
+        for field in ("active", "reservedSpend", "pendingUnits"):
+            with self.subTest(field=field):
+                checkpoint = self.checkpoint()
+                checkpoint["reservations"][field] = False
+                with self.assertRaisesRegex(ValueError, "normal"):
+                    verify.verify_checkpoint(checkpoint, end, 12)
 
 
 if __name__ == "__main__":

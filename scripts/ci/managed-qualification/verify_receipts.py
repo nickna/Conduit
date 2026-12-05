@@ -12,7 +12,7 @@ import zipfile
 from collections import Counter
 from contextlib import ExitStack
 from decimal import Decimal
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 API = "repos/nickna/Conduit/actions/"
 FALLBACK = "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097"
@@ -107,19 +107,47 @@ def artifact_zip(cache, artifact):
     return zipfile.ZipFile(path)
 
 
-def apk_inventory(image, layers):
-    # Each installed database replaces the previous complete snapshot.
-    packages = {}
+def image_file(image, layers, names, label, size_limit=None):
+    """Read one regular file from the merged image, allowing alternate locations."""
+    targets = {PurePosixPath(name) for name in names}
+    parents = {parent for target in targets for parent in target.parents}
+    whiteouts = {}
+    for target in targets:
+        path = target
+        while path.name:
+            for marker in (path.with_name(".wh." + path.name), path.parent / ".wh..wh..opq"):
+                whiteouts.setdefault(marker, set()).add(target)
+            path = path.parent
+
+    visible = {}
     for layer in layers:
+        # OCI whiteouts affect lower layers only, regardless of tar entry order.
+        added = {}
         with image.extractfile(layer) as data, tarfile.open(fileobj=data, mode="r|*") as files:
             for member in files:
-                if member.name.removeprefix("./") not in ("lib/apk/db/installed", "usr/lib/apk/db/installed"):
-                    continue
-                packages = {}
-                for entry in files.extractfile(member).read().decode().split("\n\n"):
-                    fields = dict(line.split(":", 1) for line in entry.splitlines() if ":" in line)
-                    if fields.get("P") in PACKAGES:
-                        packages[fields["P"]] = fields["V"]
+                path = PurePosixPath(member.name)
+                require(not path.is_absolute() and ".." not in path.parts, "Unexpected image layer path")
+                for target in whiteouts.get(path, ()):
+                    visible.pop(target, None)
+                if path in parents:
+                    require(member.isdir(), f"Unexpected {label} parent {path}")
+                if path in targets:
+                    require(path not in added and member.isfile() and
+                            (size_limit is None or member.size <= size_limit), f"Unexpected {label} at {path}")
+                    added[path] = files.extractfile(member).read()
+        visible.update(added)
+    require(visible, f"Missing {label}")
+    require(len(visible) == 1, f"Ambiguous {label}")
+    return next(iter(visible.values()))
+
+
+def apk_inventory(image, layers):
+    raw = image_file(image, layers, ("lib/apk/db/installed", "usr/lib/apk/db/installed"), "Alpine package database")
+    packages = {}
+    for entry in raw.decode().split("\n\n"):
+        fields = dict(line.split(":", 1) for line in entry.splitlines() if ":" in line)
+        if fields.get("P") in PACKAGES:
+            packages[fields["P"]] = fields["V"]
     require(packages == PACKAGES, f"Unexpected WebAdmin packages: {packages}")
     return packages
 
@@ -133,20 +161,7 @@ def gateway_tiering(image, layers, config):
             "dotnet_tieredpgo", "complus_tieredpgo", "dotnet_tieredcompilation", "complus_tieredcompilation"
         }, "Image overrides Gateway tiering")
     name = "app/ConduitLLM.Gateway.runtimeconfig.json"
-    raw = None
-    for layer in layers:
-        with image.extractfile(layer) as data, tarfile.open(fileobj=data, mode="r|*") as files:
-            for member in files:
-                path = member.name.removeprefix("./")
-                if path == "app":
-                    require(member.isdir(), "Unexpected Gateway application path")
-                if path in (".wh..wh..opq", ".wh.app", "app/.wh..wh..opq",
-                            "app/.wh.ConduitLLM.Gateway.runtimeconfig.json"):
-                    raw = None
-                if path == name:
-                    require(member.isfile() and member.size <= 65536, "Unexpected Gateway runtime configuration")
-                    raw = files.extractfile(member).read()
-    require(raw is not None, "Missing Gateway runtime configuration")
+    raw = image_file(image, layers, (name,), "Gateway runtime configuration", size_limit=65536)
     options = json.loads(raw)["runtimeOptions"]
     properties = options["configProperties"]
     require(options["tfm"] == "net11.0" and properties.get("System.Runtime.TieredPGO") is False and
@@ -295,6 +310,17 @@ def verify_browser(stage):
                 groupReads200=len(group_reads), replayStatus=reads[-1])
 
 
+def is_zero(value):
+    # JSON false also converts to Decimal(0), but is not a recorded balance.
+    return not isinstance(value, bool) and Decimal(value) == 0
+
+
+def verify_drained(drain, group):
+    require(all(is_zero(drain[k]) for k in ("pendingSpend", "pendingUnits", "pendingWindowUnits"))
+            and isinstance(drain["windows"], list) and all(is_zero(w["value"]) for w in drain["windows"]),
+            f"Undrained {group} spend")
+
+
 def verify_accounting(stages):
     before, candidate, rollback = stages
     hold = rollback["hold"]
@@ -304,9 +330,7 @@ def verify_accounting(stages):
             "Missing or changed cancelled-stream hold")
     for stage in stages:
         for group in ("cancelled", "queued"):
-            drain = stage["drained"][group]
-            require(all(Decimal(drain[k]) == 0 for k in ("pendingSpend", "pendingUnits", "pendingWindowUnits"))
-                    and all(Decimal(w["value"]) == 0 for w in drain["windows"]), f"Undrained {group} spend")
+            verify_drained(stage["drained"][group], group)
     require(all(s["queuedBeforeSwap"] == 2 and s["batchBeforeSwap"] == 1 for s in (before, candidate)),
             "Missing queued messages before swap")
     queue = rollback["queue"]
@@ -325,6 +349,10 @@ def verify_checkpoint(checkpoint, end, count):
     cost = Decimal("0.0004") * count
     require(Decimal(logs["cost"]) == Decimal(ledger["debit"]) == Decimal(group["spent"]) == cost
             and Decimal(group["balance"]) + cost == Decimal(group["credits"]) == 100, "Spend does not reconcile")
+    reservations = checkpoint["reservations"]
+    require(all(type(reservations[k]) is int and reservations[k] == 0 for k in ("active", "started", "indeterminate"))
+            and is_zero(reservations["reservedSpend"]), "Outstanding normal reservations")
+    verify_drained(reservations, "normal")
     require(checkpoint["providerCiphertext"]["protected"] is True and checkpoint["dataProtection"]["keyCount"] > 0
             and checkpoint["dataProtection"] == end["dataProtection"], "Missing protection or changed key ring")
 
