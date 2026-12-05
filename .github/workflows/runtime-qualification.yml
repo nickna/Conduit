@@ -11,7 +11,7 @@ on:
         description: 'Full matrix or one stream or Admin workload with independent controls'
         type: choice
         default: full
-        options: [full, paced1000, paced48, burst10000, burst48, burstWarm, slowReader, standard64, enhanced64, admin]
+        options: [full, paced1000, paced48, burst10000, burst48, burstWarm, slowReader, standard64, enhanced64, admin, userSamples]
       target:
         description: 'Focused workloads only. The full matrix always uses both architectures.'
         type: choice
@@ -36,6 +36,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  sample-x64:
+    if: inputs.workload == 'userSamples' && inputs.target != 'Arm64'
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: X64
+      profile: stream-sample
+      workload: paced1000
+      metric: cpu
+      candidate: ${{ inputs.candidate_revision }}
+  sample-arm64:
+    if: inputs.workload == 'userSamples' && inputs.target != 'X64'
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: Arm64
+      profile: stream-sample
+      workload: slowReader
+      metric: cpu
+      candidate: ${{ inputs.candidate_revision }}
   admin-control-x64:
     if: inputs.workload == 'admin' && inputs.target != 'Arm64'
     uses: ./.github/workflows/admin-qualification.yml
@@ -69,7 +87,7 @@ jobs:
       metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
       candidate: ${{ inputs.candidate_revision }}
   control-x64:
-    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.target != 'Arm64'
+    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.workload != 'userSamples' && inputs.target != 'Arm64'
     uses: ./.github/workflows/stream-qualification.yml
     with:
       architecture: X64
@@ -78,7 +96,7 @@ jobs:
       metric: ${{ inputs.metric }}
       candidate: ${{ inputs.candidate_revision }}
   control-arm64:
-    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.target != 'X64'
+    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.workload != 'userSamples' && inputs.target != 'X64'
     uses: ./.github/workflows/stream-qualification.yml
     with:
       architecture: Arm64

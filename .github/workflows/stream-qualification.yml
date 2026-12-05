@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        block: [1, 2]
+        block: ${{ fromJSON(inputs.profile == 'stream-sample' && '[1]' || '[1,2]') }}
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
@@ -68,7 +68,7 @@ jobs:
         with:
           name: stream-${{ inputs.architecture }}-${{ inputs.workload }}-${{ inputs.metric }}-${{ inputs.profile }}-${{ matrix.block }}
           path: |
-            ${{ runner.temp }}/stream
+            ${{ runner.temp }}/stream${{ inputs.profile == 'stream-sample' && '/diagnostic' || '' }}
             !${{ runner.temp }}/stream/work/fixed/**
             !${{ runner.temp }}/stream/work/candidate/**
             !${{ runner.temp }}/stream/allocation/runtime/**

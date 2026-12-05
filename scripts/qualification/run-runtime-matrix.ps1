@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$CandidateRevision,
       [Parameter(Mandatory)][ValidateSet('X64','Arm64')][string]$Architecture,
       [Parameter(Mandatory)][string]$OutputDirectory,
-      [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison')][string]$Profile='main',
+      [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison','stream-sample')][string]$Profile='main',
       [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','standard64','enhanced64')][string]$StreamCase='paced1000',
       [ValidateSet('cpu','peak','threads','allocation','precise')][string]$Metric='cpu',
       [ValidateRange(3,6)][int]$Runs=5)
@@ -34,6 +34,16 @@ $cohortDefinitions=@(
  @{id='fixed';sha='911d7b6bbe54b4a6b77058b75ee2a86bc2d59097';sdk='10.0.404';runtime='10.0.15';db=3;known=$false},
  @{id='candidate';sha=$CandidateRevision;sdk='11.0.100';runtime='11.0.0';db=4;known=$false})
 $focused=$Profile -in 'stream-control','stream-comparison'
+if($Profile -eq 'stream-sample'){
+ if($StreamCase -notin 'paced1000','slowReader' -or $Metric -ne 'cpu'){throw 'Unexpected sampling workload'}
+ $cohortDefinitions=$cohortDefinitions[1,2]
+ $sampleLab=Join-Path $repository 'evidence/dotnet11-qualification/jit-diagnostics'
+ $sampleOutput=New-Item -ItemType Directory -Path "$out/diagnostic"
+ [ordered]@{candidateRevision=$CandidateRevision;architecture=$Architecture;workload=$StreamCase;
+  qualificationCheckout=(& git rev-parse HEAD).Trim();performanceAcceptanceGranted=$false;
+  scope='Exploratory user CPU samples only. A missing completion receipt means collection failed.'}|
+  ConvertTo-Json|Set-Content "$sampleOutput/scope.json"
+}
 $focusedPressure=$focused -and $StreamCase -in 'standard64','enhanced64'
 if($Metric -ne 'cpu' -and !$focused){throw 'Additional diagnostics require a focused workload'}
 if($focused){
@@ -137,6 +147,12 @@ $sourceBindings.Add([ordered]@{id='fixed-tools';sourceSdk='10.0.404';files=@(
 )})
 $sourceBindings.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/source-bindings.json" -Encoding utf8NoBOM
 $primaryCatalog=if($Profile -eq 'pressure'){Join-Path $PSScriptRoot 'pressure-native-catalog.json'}else{Join-Path $PSScriptRoot 'phase0-catalog.json'}
+if($Profile -eq 'stream-sample'){
+ Copy-Item "$out/source-bindings.json" $sampleOutput
+ & python "$sampleLab/collect_samples.py" $work "$PSScriptRoot/$StreamCase.json" "$sampleOutput"
+ if($LASTEXITCODE){throw 'Exploratory user sampling failed. Inspect the diagnostic receipt.'}
+ return
+}
 if($Profile -eq 'pressure-diagnostic'){
  [void](Get-Command ss -CommandType Application -ErrorAction Stop)
  $originalPath=Join-Path $PSScriptRoot 'Pressure/catalog.json';$original=Get-Content -Raw $originalPath|ConvertFrom-Json

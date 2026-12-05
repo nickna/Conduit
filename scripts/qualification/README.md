@@ -105,6 +105,23 @@ outer process delta against the ordinary inner window before interpreting the th
 The dedicated thread can perform other work and other threads can compile code. Treat
 the breakdown as diagnostic. Never subtract this CPU from the release comparison.
 
+For exploratory Linux user CPU stacks, dispatch `workload=userSamples`, `target=both`
+and leave `metric=cpu`. This runs one fresh corrected control then one candidate on each
+native host. It uses the original short paced case on x64 and slow reader on ARM64.
+The [diagnostic runner](../../evidence/dotnet11-qualification/jit-diagnostics/collect_samples.py)
+enables managed perf maps only for its disposable Gateway child. After warmup it samples
+user instruction pointers and available call chains at 0.8 ms of task CPU using
+unprivileged `perf_event_open`. It rejects denied access, overflows, reported losses,
+missing managed mappings, invalid responses or failed live spend drains. Leave host
+permissions and kernel settings unchanged.
+
+Only the diagnostic directory is uploaded. It contains source and binary identities,
+numeric samples, sampled method or module identities, native runtime build IDs and
+an aggregate receipt. Inspect `collection.json` and require `completed=true`. Raw process
+maps, environments, logs and database contents stay outside the upload. Missing frames,
+brief threads between polls and kernel CPU are outside the attribution. These instrumented
+single pairs cannot qualify a release or replace the independent controls.
+
 The [performance report](../../docs/operations/dotnet11-streaming-qualification.md)
 defines the workloads, limits and interpretation. Each architecture gets two independent control blocks.
 Both must pass before its two candidate blocks run. Retain each artifact, including failures.

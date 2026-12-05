@@ -1,4 +1,4 @@
-"""Linux x64 user CPU-clock recorder for the disposable Gateway child only."""
+"""Linux user CPU-clock recorder for the disposable Gateway child only."""
 import ctypes
 import fcntl
 import mmap
@@ -13,10 +13,17 @@ import time
 
 
 def record(pid, out):
-    if sys.platform != "linux" or platform.machine() != "x86_64":
-        raise RuntimeError("perf_event_open syscall number and record layout require Linux x64")
+    numbers = {"x86_64": 298, "aarch64": 241}
+    if sys.platform != "linux" or platform.machine() not in numbers or sys.byteorder != "little":
+        raise RuntimeError("Require native little-endian Linux x64 or ARM64")
     proc = Path("/proc") / str(pid)
     libc = ctypes.CDLL(None, use_errno=True)
+    # The kernel publishes data_head and consumes data_tail concurrently.
+    atomic = ctypes.CDLL("libatomic.so.1")
+    load = atomic.__atomic_load_8
+    load.argtypes, load.restype = (ctypes.c_void_p, ctypes.c_int), ctypes.c_uint64
+    store = atomic.__atomic_store_8
+    store.argtypes, store.restype = (ctypes.c_void_p, ctypes.c_uint64, ctypes.c_int), None
     # Software CPU clock, 800,000 ns period, IP + TID + callchain. Start
     # disabled. Exclude kernel, hypervisor and kernel callchains.
     attr = struct.pack("IIQQQQQ", 1, 128, 0, 800000, 1 | 2 | 32, 0,
@@ -30,7 +37,7 @@ def record(pid, out):
         for task in (proc / "task").iterdir():
             if task.name in rings:
                 continue
-            fd = libc.syscall(298, attr, int(task.name), -1, -1, 0)
+            fd = libc.syscall(numbers[platform.machine()], attr, int(task.name), -1, -1, 0)
             if fd < 0:
                 if ctypes.get_errno() == 3:  # thread exited
                     continue
@@ -42,7 +49,8 @@ def record(pid, out):
     def drain(output):
         nonlocal count, lost
         for fd, ring in rings.values():
-            head, tail = struct.unpack_from("QQ", ring, 1024)
+            address = ctypes.addressof(ctypes.c_char.from_buffer(ring, 1024))
+            head, tail = load(address, 2), load(address + 8, 0)  # acquire head
             if head - tail > size:
                 raise RuntimeError("Ring overflow")
             while tail < head:
@@ -64,7 +72,7 @@ def record(pid, out):
                 elif kind == 2:  # PERF_RECORD_LOST
                     lost += struct.unpack_from("Q", take(length), 16)[0]
                 tail += length
-            struct.pack_into("Q", ring, 1032, tail)
+            store(address + 8, tail, 5)  # full barrier before releasing consumed bytes
 
     with (out / "samples").open("w") as output:
         attach()

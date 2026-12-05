@@ -11,8 +11,16 @@ case "$2" in
   *) exit 2 ;;
 esac
 windows=$3
-[[ $windows =~ ^[1-9][0-9]?$ && ($4 == plain || $4 == sample) ]] || exit 2
+[[ $windows =~ ^[1-9][0-9]?$ && ($4 == plain || $4 == sample || $4 == paced) ]] || exit 2
 mode=$4
+chunks=10000 gap=0 requests=16
+if [[ $mode == paced ]]; then chunks=1000 gap=2 requests=12; fi
+warmups=8
+catalog=${6:-}
+if [[ -n $catalog ]]; then
+  [[ $mode == sample && $windows == 1 ]] || exit 2
+  read -r warmups requests < <(python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))["cases"][0]; print(c["warmupRequests"],c["requests"])' "$catalog")
+fi
 mkdir "$5"
 out=$(realpath "$5")
 export ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_URLS=http://127.0.0.1:28770
@@ -71,21 +79,35 @@ for i in {1..120}; do
 done
 curl -sf "$ASPNETCORE_URLS/health/ready" >/dev/null
 load() {
+  if [[ -n $catalog ]]; then
+    python3 - "$catalog" "$1" "$2" > "$out/$1.json" <<'PY'
+import json, os, sys
+source = json.load(open(sys.argv[1]))
+case = source["cases"][0]
+name = source["profile"] + "-r1-" + case.pop("id")
+case.update(caseId=name + ("-warm" if sys.argv[2] == "warm" else ""), requests=int(sys.argv[3]),
+            warmupRequests=0, baseUrl=os.environ["ASPNETCORE_URLS"], providerUrl=os.environ["CONDUIT_NATIVE_PROVIDER_URL"])
+print(json.dumps(case))
+PY
+  else
   cat > "$out/$1.json" <<EOF
-{"caseId":"trace-$1","baseUrl":"$ASPNETCORE_URLS","providerUrl":"$CONDUIT_NATIVE_PROVIDER_URL","endpoint":"standard-sse","requests":$2,"warmupRequests":0,"concurrency":4,"chunks":10000,"chunkCharacters":32,"gapMilliseconds":0}
+{"caseId":"trace-$1","baseUrl":"$ASPNETCORE_URLS","providerUrl":"$CONDUIT_NATIVE_PROVIDER_URL","endpoint":"standard-sse","requests":$2,"warmupRequests":0,"concurrency":4,"chunks":$chunks,"chunkCharacters":32,"gapMilliseconds":$gap}
 EOF
+  fi
   dotnet "$work/client/Conduit.Phase0.Workload.dll" --run "$out/$1.json" > "$out/$1.log"
 }
-load warm 8
+load warm "$warmups"
 if [[ $mode == sample ]]; then touch "$out/begin"; wait_file sampling; fi
 for ((i=1; i<=windows; i++)); do
   cat "/proc/$server/stat" > "$out/before$i"
-  load "measure$i" 16
+  if [[ $mode == paced || -n $catalog ]]; then python3 "$repo/scripts/qualification/thread_cpu.py" "$server" "$out/thread-before$i.json"; fi
+  load "measure$i" "$requests"
+  if [[ $mode == paced || -n $catalog ]]; then python3 "$repo/scripts/qualification/thread_cpu.py" "$server" "$out/thread-after$i.json"; fi
   cat "/proc/$server/stat" > "$out/after$i"
   awk '{print $14,$15}' "$out/before$i" "$out/after$i" | xargs echo "Window $i, user/system ticks before and after"
 done
 if [[ $mode == sample ]]; then touch "$out/done"; wait_file recorded; fi
-dotnet "$work/drain/DrainProbe.dll" --expected-logs "$((8 + 16 * windows))" --output "$out/drain.json"
+dotnet "$work/drain/DrainProbe.dll" --expected-logs "$((warmups + requests * windows))" --output "$out/drain.json"
 if [[ $mode == sample ]]; then touch "$out/stop"; else kill -TERM "$owner"; fi
 wait "$owner"
 unset owner
