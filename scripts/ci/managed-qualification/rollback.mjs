@@ -711,10 +711,19 @@ try {
       assert.equal(stage.batchBeforeSwap, 1);
     }
   }
-  const providerStats = (await api(provider.url, '/stats')).data;
-  assert.equal(providerStats.completed + providerStats.streamed, successfulRequests + 1);
-  assert.equal(providerStats.rejectedCredentials, 0);
-  save('provider-stats.json', providerStats);
+  // The first two legs use the original credential (3 + 4 calls and the
+  // cancelled stream). Rollback must use the rotated credential for all 5.
+  const expectedStats = {
+    completed: 9,
+    streamed: 4,
+    rejectedCredentials: 0,
+    observedCredentialHashes: { [hash('phase2-provider-v10')]: 8, [hash('phase2-provider-v11')]: 5 },
+  };
+  const stats = await api(provider.url, '/stats');
+  assert.equal(stats.status, 200);
+  assert.equal(expectedStats.completed + expectedStats.streamed, successfulRequests + 1);
+  assert.deepEqual(stats.data, expectedStats);
+  save('provider-stats.json', expectedStats);
   report.successfulRequests = successfulRequests;
   report.expectedCostUsd = formatUnits(BigInt(successfulRequests) * 40_000n);
   report.rollbackExercised = true;

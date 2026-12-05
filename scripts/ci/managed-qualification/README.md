@@ -80,7 +80,10 @@ attempt. It matches Docker archive and layer hashes, registry config identities,
 Trivy results, patched Alpine package versions and running images. It retains
 HIGH findings and rejects CRITICAL findings. The CI policy steps must also pass.
 For PostgreSQL 16 and 17 it checks billing checkpoints, the hold and replay,
-host restarts, cleanup and the browser session through both swaps. Each database
+host restarts, cleanup and the browser session through both swaps. The live
+rehearsal requires the provider counters to match exactly before saving them.
+The verifier checks eight calls on the original credential (including the
+cancelled stream), five on the rotated credential and zero rejections. Each database
 receipt includes a `navigation` summary for each stage. Only current reports
 with three successful visits and a real Chromium Admin preflight qualify.
 Earlier single-visit receipts remain historical evidence.

@@ -58,6 +58,17 @@ def listing(run, field):
     return page[field]
 
 
+def verify_provider(stats):
+    # Include the cancelled stream in the original credential's total.
+    expected = dict(completed=9, streamed=4, rejectedCredentials=0, observedCredentialHashes={
+        hashlib.sha256(b"phase2-provider-v10").hexdigest(): 8,
+        hashlib.sha256(b"phase2-provider-v11").hexdigest(): 5,
+    })
+    # Preserve JSON types so false cannot substitute for a zero rejection count.
+    require(json.dumps(stats, sort_keys=True) == json.dumps(expected, sort_keys=True),
+            "Wrong provider calls or rotated credentials")
+
+
 def verify_ci(meta, jobs):
     require(meta["path"] == ".github/workflows/ci.yml" and meta["event"] == "workflow_dispatch",
             "Expected a manual CI run")
@@ -338,6 +349,7 @@ def verify_database(archive, major, arch, revision, images):
     require(report["hosts"] == read("hosts.json"), "Conflicting host results")
     verify_hosts(report["hosts"], candidate)
     verify_accounting(stages)
+    verify_provider(read("provider-stats.json"))
 
     requests = report["executedRequests"]
     require(report["successfulRequests"] == len(requests) == 12 and report["expectedCostUsd"] == "0.00480000"

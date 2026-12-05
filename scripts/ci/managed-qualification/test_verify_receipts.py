@@ -111,6 +111,18 @@ class ArchiveTests(unittest.TestCase):
 
 
 class GateTests(unittest.TestCase):
+    def test_rotation_binds_calls_to_each_credential(self):
+        original = "8e5d41463dabd99b9b0f30c09e26911987de82e48458e3e39a17f2880f3980d3"
+        rotated = "91cfb64ba58b05cfcc4eb30174f4417fdc8185262081d33ee6899939b8743bd8"
+        stats = dict(completed=9, streamed=4, rejectedCredentials=0,
+                     observedCredentialHashes={original: 8, rotated: 5})
+        verify.verify_provider(stats)
+        for change in (dict(observedCredentialHashes={original: 9, rotated: 4}),
+                       dict(completed=10, streamed=3), dict(rejectedCredentials=1),
+                       dict(rejectedCredentials=False)):
+            with self.assertRaisesRegex(ValueError, "provider calls"):
+                verify.verify_provider(stats | change)
+
     def test_requires_successful_final_ci(self):
         meta = dict(path=".github/workflows/ci.yml", event="workflow_dispatch",
                     status="in_progress", conclusion=None)

@@ -36,7 +36,9 @@ public sealed class OpenAIStreamingChunkTests
 
 
             """;
-        var chunks = await Read(Client(frames, generic));
+        using var response = Response(frames);
+        var chunks = await Read(Client(response, generic));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => response.Content.ReadAsStringAsync());
         Assert.Equal(2, chunks.Count);
         Assert.All(chunks, chunk =>
         {
@@ -63,16 +65,18 @@ public sealed class OpenAIStreamingChunkTests
         var frames = $"data: {data}\n\ndata: {{}}\n\n";
         foreach (var generic in new[] { false, true })
         {
-            var failure = await Assert.ThrowsAsync<LLMCommunicationException>(() => Read(Client(frames, generic)));
+            using var response = Response(frames);
+            var failure = await Assert.ThrowsAsync<LLMCommunicationException>(() => Read(Client(response, generic)));
             Assert.IsType(cause, failure.InnerException);
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => response.Content.ReadAsStringAsync());
         }
     }
 
     [Fact]
     public async Task SubclassesStillReceiveUndefinedAndCanTransformOrSuppressFrames()
     {
-        var factory = new Factory("data: invalid\n\ndata: {\"skip\":true}\n\ndata: {}\n\n");
-        var client = new CustomClient(factory);
+        using var response = Response("data: invalid\n\ndata: {\"skip\":true}\n\ndata: {}\n\n");
+        var client = new CustomClient(new Factory(response));
         var chunks = await Read(client);
         Assert.Equal(new[] { "recovered", "transformed" }, chunks.Select(chunk => chunk.Id));
     }
@@ -81,12 +85,14 @@ public sealed class OpenAIStreamingChunkTests
     public async Task CancellationStopsBeforeTheNextBufferedFrame()
     {
         using var cancellation = new CancellationTokenSource();
-        var client = Client("data: {}\n\ndata: invalid\n\n", false);
+        using var response = Response("data: {}\n\ndata: invalid\n\n");
+        var client = Client(response, false);
         await using var reader = client.StreamChatCompletionAsync(Request(), cancellationToken: cancellation.Token)
             .GetAsyncEnumerator();
         Assert.True(await reader.MoveNextAsync());
         cancellation.Cancel();
         Assert.False(await reader.MoveNextAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => response.Content.ReadAsStringAsync());
     }
 
     private static Provider Provider(bool generic) => new()
@@ -97,11 +103,16 @@ public sealed class OpenAIStreamingChunkTests
 
     private static ProviderKeyCredential Credential() => new() { Id = 1, ProviderId = 1, ApiKey = "test" };
 
-    private static BaseLLMClient Client(string frames, bool generic) => generic
+    private static HttpResponseMessage Response(string frames) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(frames, Encoding.UTF8, "text/event-stream")
+    };
+
+    private static BaseLLMClient Client(HttpResponseMessage response, bool generic) => generic
         ? new OpenAICompatibleGenericClient(Provider(true), Credential(), "model",
-            NullLogger<OpenAICompatibleGenericClient>.Instance, new Factory(frames))
+            NullLogger<OpenAICompatibleGenericClient>.Instance, new Factory(response))
         : new OpenAIClient(Provider(false), Credential(), "model",
-            NullLogger<OpenAIClient>.Instance, new Factory(frames));
+            NullLogger<OpenAIClient>.Instance, new Factory(response));
 
     private static ChatCompletionRequest Request() => new()
     {
@@ -127,20 +138,17 @@ public sealed class OpenAIStreamingChunkTests
         protected override string TransformChunkJson(JsonElement chunk) => """{"id":"transformed"}""";
     }
 
-    private sealed class Factory(string frames) : IHttpClientFactory
+    private sealed class Factory(HttpResponseMessage response) : IHttpClientFactory
     {
-        public HttpClient CreateClient(string name) => new(new Handler(frames))
+        public HttpClient CreateClient(string name) => new(new Handler(response))
         {
             BaseAddress = new Uri("https://example.invalid/v1/")
         };
     }
 
-    private sealed class Handler(string frames) : HttpMessageHandler
+    private sealed class Handler(HttpResponseMessage response) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(frames, Encoding.UTF8, "text/event-stream")
-            });
+            Task.FromResult(response);
     }
 }
