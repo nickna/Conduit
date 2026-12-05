@@ -3,6 +3,9 @@ name: Streaming qualification
 on:
   workflow_call:
     inputs:
+      extended:
+        type: boolean
+        default: false
       architecture:
         required: true
         type: string
@@ -38,6 +41,7 @@ jobs:
       PROFILE: ${{ inputs.profile }}
       WORKLOAD: ${{ inputs.workload }}
       METRIC: ${{ inputs.metric }}
+      EXTENDED: ${{ inputs.extended }}
       CANDIDATE_REVISION: ${{ inputs.candidate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +65,7 @@ jobs:
           -Profile $env:PROFILE
           -StreamCase $env:WORKLOAD
           -Metric $env:METRIC
+          -Extended:([bool]::Parse($env:EXTENDED))
           -OutputDirectory "$env:RUNNER_TEMP/stream"
       - name: Retain independent evidence even for failed blocks
         if: always()

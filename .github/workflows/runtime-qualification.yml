@@ -7,6 +7,10 @@ on:
         description: 'Full reviewed candidate commit SHA (ancestor of this checkout)'
         required: true
         type: string
+      extended:
+        description: 'Use 18 paired launches per arm for focused CPU, peak or rate comparisons'
+        type: boolean
+        default: false
       workload:
         description: 'Full matrix or one stream or Admin workload with independent controls'
         type: choice
@@ -92,6 +96,7 @@ jobs:
     with:
       architecture: X64
       profile: stream-control
+      extended: ${{ inputs.extended }}
       workload: ${{ inputs.workload }}
       metric: ${{ inputs.metric }}
       candidate: ${{ inputs.candidate_revision }}
@@ -101,6 +106,7 @@ jobs:
     with:
       architecture: Arm64
       profile: stream-control
+      extended: ${{ inputs.extended }}
       workload: ${{ inputs.workload }}
       metric: ${{ inputs.metric }}
       candidate: ${{ inputs.candidate_revision }}
@@ -110,6 +116,7 @@ jobs:
     with:
       architecture: X64
       profile: stream-comparison
+      extended: ${{ inputs.extended }}
       workload: ${{ inputs.workload }}
       metric: ${{ inputs.metric }}
       candidate: ${{ inputs.candidate_revision }}
@@ -119,6 +126,7 @@ jobs:
     with:
       architecture: Arm64
       profile: stream-comparison
+      extended: ${{ inputs.extended }}
       workload: ${{ inputs.workload }}
       metric: ${{ inputs.metric }}
       candidate: ${{ inputs.candidate_revision }}

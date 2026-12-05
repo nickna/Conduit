@@ -228,6 +228,48 @@ class StreamControls(unittest.TestCase):
         ratios = cpu_checks([pair("fixed", "copy", ".92"), pair("copy", "fixed", "1.09")], False)
         self.assertGreater(ratios["fixed/copy"], Decimal("1.05"))
 
+    def test_extended_block_requires_three_separately_balanced_cycles(self):
+        arms = {"fixed", "copy", "candidate"}
+        cycle = list(permutations(sorted(arms)))
+        orders = cycle + cycle[::-1] + cycle[3:] + cycle[:3]
+        rows = [dict(run=i, cohort=arm) for i, order in enumerate(orders, 1) for arm in order]
+        check_order(rows, arms, 18)
+        with self.assertRaises(EvidenceError):
+            check_order(rows, arms)
+        with self.assertRaises(EvidenceError):
+            check_order(rows[:36], arms, 12)
+        # Overall slot counts remain balanced, but the first two cycles no longer are.
+        rows[0]["cohort"], rows[18]["cohort"] = rows[18]["cohort"], rows[0]["cohort"]
+        with self.assertRaises(EvidenceError):
+            check_order(rows, arms, 18)
+
+    def test_extended_resource_comparisons_reject_partial_series(self):
+        rows = [pair("fixed", "copy"), pair("copy", "fixed")]
+        for row in rows:
+            row["pairedRuns"] = list(range(1, 19))
+            row["metrics"][CPU]["pairs"] = 18
+        self.assertEqual(len(resource_checks(rows, False, CPU, 18)), 2)
+        rows[1]["pairedRuns"].pop()
+        with self.assertRaises(EvidenceError):
+            resource_checks(rows, False, CPU, 18)
+
+    def test_extended_rate_uses_all_eighteen_pairs(self):
+        arms = {"fixed", "copy", "candidate"}
+        rows = []
+        for run in range(1, 19):
+            for arm in arms:
+                metrics = {k: 100 for k in (CPU, RATE, PEAK, *LATENCY)}
+                if arm == "candidate" and run > 6:
+                    metrics[RATE] = 90
+                rows.append(dict(cohort=arm, run=run, metrics=metrics, readyMilliseconds=50,
+                                 validated=1000, externalWarmups=100))
+        summary = dict(runs=rows, lifecycle=rows)
+        result = core_checks(summary, arms, 18)
+        self.assertEqual(result["medianPairedRatios"]["candidate/fixed"], 0.9)
+        self.assertFalse(any(result["metrics"][RATE]["candidateWithinBudgetInThisBlock"].values()))
+        with self.assertRaises(EvidenceError):
+            core_checks(summary, arms)
+
     def test_candidate_requires_both_references_and_both_control_directions(self):
         rows = [pair("fixed", "copy"), pair("copy", "fixed"),
                 pair("fixed", "candidate", "1.05"), pair("copy", "candidate", "1.06")]

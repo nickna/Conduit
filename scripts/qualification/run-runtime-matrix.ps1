@@ -5,7 +5,8 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison','stream-sample')][string]$Profile='main',
       [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool')][string]$StreamCase='paced1000',
       [ValidateSet('cpu','peak','rate','threads','allocation','precise')][string]$Metric='cpu',
-      [ValidateRange(3,6)][int]$Runs=5)
+      [ValidateRange(3,6)][int]$Runs=5,
+      [switch]$Extended)
 $ErrorActionPreference='Stop'
 if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $Architecture){throw 'Require matching native Linux hardware'}
 $repository=(& git rev-parse --show-toplevel).Trim()
@@ -34,6 +35,7 @@ $cohortDefinitions=@(
  @{id='fixed';sha='911d7b6bbe54b4a6b77058b75ee2a86bc2d59097';sdk='10.0.404';runtime='10.0.15';db=3;known=$false},
  @{id='candidate';sha=$CandidateRevision;sdk='11.0.100';runtime='11.0.0';db=4;known=$false})
 $focused=$Profile -in 'stream-control','stream-comparison'
+if($Extended -and (!$focused -or $Metric -notin 'cpu','rate','peak')){throw 'Extended runs require a focused timing or peak comparison'}
 if($Profile -eq 'stream-sample'){
  if($StreamCase -notin 'paced1000','slowReader' -or $Metric -ne 'cpu'){throw 'Unexpected sampling workload'}
  $cohortDefinitions=$cohortDefinitions[1,2]
@@ -52,7 +54,6 @@ if($focused){
  if(($StreamCase -eq 'enhanced64') -ne ($Metric -eq 'peak') -or ($StreamCase -eq 'standard64' -and $Metric -ne 'cpu')){
   throw 'Use peak only for enhanced64 and cpu for standard64'
  }
- $Runs=6
  $fixed=$cohortDefinitions[1]
  $copy=$fixed.Clone();$copy.id='copy';$copy.db=2
  $cohortDefinitions=@($fixed,$copy)+@(if($Profile -eq 'stream-comparison'){$cohortDefinitions[2]})
@@ -169,6 +170,7 @@ $config=[ordered]@{schemaVersion=1;profile=$(if($Profile -eq 'pressure-diagnosti
  observer=(Join-Path $work 'observer/Conduit.ServerObserver.dll');drainProbe=(Join-Path $work 'drain/DrainProbe.dll');catalog=$primaryCatalog;cohorts=$cohorts.ToArray()}
 if($focused){
  $config.profile=$StreamCase
+ $config.runs=if($Extended){18}else{6}
  $config.metric=$Metric
  if($Metric -eq 'precise'){
   & "$PSScriptRoot/run-retired-calibration.ps1" -OutputDirectory $out -Architecture $Architecture

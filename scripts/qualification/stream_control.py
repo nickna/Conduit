@@ -18,7 +18,7 @@ LIMIT = Decimal("1.05")
 PEAK_LIMIT = Decimal("1.10")
 
 
-def compare(metric, values):
+def compare(metric, values, repetitions=6):
     """Controls must agree both ways even where the service budget has absolute slack."""
     pairs = [("copy", "fixed"), ("fixed", "copy")]
     if "candidate" in values:
@@ -26,8 +26,8 @@ def compare(metric, values):
     ratios, budget = {}, {}
     for after, before in pairs:
         left, right = values[before], values[after]
-        require(len(left) == len(right) == 6 and all(number(x) > 0 for x in left + right),
-                "Need six complete positive pairs")
+        require(len(left) == len(right) == repetitions and all(number(x) > 0 for x in left + right),
+                "Need complete positive pairs")
         key = after + "/" + before
         ratios[key] = median(y / x for x, y in zip(left, right))
         if after == "candidate":
@@ -62,11 +62,17 @@ def verify_copies(bindings, service="Gateway"):
     return len(original[1])
 
 
-def check_order(manifest, arms):
-    require(len(manifest) == 6 * len(arms), "Incomplete block")
+def check_order(manifest, arms, repetitions=6):
+    require(repetitions in (6, 18) and len(manifest) == repetitions * len(arms), "Incomplete block")
+    for first in range(0, repetitions, 6):
+        cycle = manifest[first * len(arms):(first + 6) * len(arms)]
+        check_cycle(cycle, arms, first)
+
+
+def check_cycle(manifest, arms, first):
     for slot in range(len(arms)):
         column = manifest[slot::len(arms)]
-        require([row["run"] for row in column] == list(range(1, 7)), "Unexpected run order")
+        require([row["run"] for row in column] == list(range(first + 1, first + 7)), "Unexpected run order")
         require(Counter(row["cohort"] for row in column) == {arm: 6 // len(arms) for arm in arms},
                 "Unbalanced execution slots")
     orders = Counter(tuple(row["cohort"] for row in manifest[i:i+len(arms)])
@@ -75,7 +81,7 @@ def check_order(manifest, arms):
             all(set(order) == arms for order in orders), "Missing execution permutations")
 
 
-def resource_checks(comparisons, candidate, name):
+def resource_checks(comparisons, candidate, name, repetitions=6):
     limit = PEAK_LIMIT if name == PEAK else LIMIT
     expected = {("fixed", "copy"), ("copy", "fixed")}
     if candidate:
@@ -86,7 +92,7 @@ def resource_checks(comparisons, candidate, name):
         require(key in expected, "Unexpected or duplicated comparison")
         expected.remove(key)
         metric = pair["metrics"][name]
-        require(pair["pairedRuns"] == list(range(1, 7)) and metric["pairs"] == 6 and
+        require(pair["pairedRuns"] == list(range(1, repetitions + 1)) and metric["pairs"] == repetitions and
                 metric["workingThreshold"] == limit and metric["thresholdDirection"] == "maximum",
                 "Incomplete pairs or changed resource budget")
         ratio = metric["medianPairedRatio"]
@@ -170,17 +176,17 @@ def decision(ratios, candidate, limit):
             "candidateExceededBothInThisBlock": exceeded}
 
 
-def core_checks(summary, arms):
+def core_checks(summary, arms, repetitions=6):
     def series(rows, key):
         values = {}
         for arm in sorted(arms):
             ordered = sorted((r for r in rows if r["cohort"] == arm), key=lambda r: r["run"])
-            require([r["run"] for r in ordered] == list(range(1, 7)), "Incomplete core series")
+            require([r["run"] for r in ordered] == list(range(1, repetitions + 1)), "Incomplete core series")
             values[arm] = [number(r[key] if key == READY else r["metrics"][key]) for r in ordered]
-        return compare(key, values)
+        return compare(key, values, repetitions)
 
     runs = summary["runs"]
-    require(len(runs) == 6 * len(arms) and all(r["validated"] == 1000 and r["externalWarmups"] == 100
+    require(len(runs) == repetitions * len(arms) and all(r["validated"] == 1000 and r["externalWarmups"] == 100
                                              for r in runs), "Unexpected expanded core counts")
     metrics = {key: series(runs, key) for key in (RATE, CPU, PEAK, *LATENCY)}
     metrics[READY] = series(summary["lifecycle"], READY)
@@ -199,18 +205,22 @@ def evaluate(root, files):
     require(state["primaryCollectionValidated"] and summary["allWorkloadsPassed"] and
             summary["knownPersistedSpendDrain"]["qualified"] and read(root / "published-input-integrity.json")["passed"],
             "Protocol, drain or published input validation failed")
-    selected = read(root / "configuration.json").get("metric", "cpu")
+    config = read(root / "configuration.json")
+    selected = config.get("metric", "cpu")
+    repetitions = integer(config["runs"])
+    require(repetitions == 6 or (repetitions == 18 and selected in ("cpu", "peak", "rate")),
+            "Unexpected repetition count for metric")
     catalog = root / "measure/catalog.source.json"
     require(summary["catalogSha256"] == sha256(catalog), "Unexpected workload catalog")
     case = checked_case(read(catalog), summary["catalogSha256"], summary["profile"], selected)
     manifest = read(root / "measure/manifest.json")
-    check_order(manifest, arms)
+    check_order(manifest, arms, repetitions)
     totals = {}
     for arm in sorted(arms):
         revision = state["candidateRevision"] if arm == "candidate" else FIXED
         require(all(row["sourceSha"] == revision for row in manifest if row["cohort"] == arm), "Source mismatch")
         receipt = read(root / (arm + "-financial.json"))
-        count = 6 * (case["requests"] + case["warmupRequests"])
+        count = repetitions * (case["requests"] + case["warmupRequests"])
         require(receipt["cohort"] == arm and receipt["financialInvariantsPassed"] and receipt["fullyReconciled"] and
                 receipt["clientsIncludingWarmups"] == count and
                 money(receipt["loggedCost"]) == money(receipt["ledgerDebit"]) == count * Decimal("0.000075"),
@@ -222,11 +232,11 @@ def evaluate(root, files):
               "summarySha256": sha256(root / "summary.json"), "allocationGateSatisfied": False,
               "performanceAcceptanceGranted": False}
     if selected == "rate":
-        return {**result, **core_checks(summary, arms)}
+        return {**result, **core_checks(summary, arms, repetitions)}
     require(selected in ("cpu", "peak", "threads", "allocation", "precise"), "Unknown focused metric")
     metric, allocations = PEAK if selected == "peak" else CPU, None
     limit = PEAK_LIMIT if metric == PEAK else LIMIT
-    ratios = resource_checks(summary["comparisons"], candidate, metric)
+    ratios = resource_checks(summary["comparisons"], candidate, metric, repetitions)
     diagnostics = {}
     if selected == "peak":
         diagnostics["maximumControlRatio"] = LIMIT

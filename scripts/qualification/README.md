@@ -43,6 +43,21 @@ The workflow must already exist on the default branch for manual dispatch. A PR 
 
 ### Focused standard streaming checks
 
+For a noisy timing or peak comparison, set `extended=true` on the workflow
+or pass `-Extended` to the focused runner. This selects 18 fresh processes
+per arm on each host. Ordinary blocks still use six. Each six-run cycle
+balances launch positions and covers every permutation. Reverse the second
+cycle and rotate the third three-arm cycle. Use all 18 pairs for the median.
+Keep the same requests, warmups, clients and budgets. Publish the original
+failed controls separately. Never pool hosts or select a favorable cycle.
+
+The first extended comparisons target Responses p95 on both architectures
+and paced startup readiness on x64. Both varied between identical copies.
+Keep the 1.05 control ceiling in both directions, including for readiness.
+For the candidate, keep the larger of 5% or 2 ms for p95 and the larger of
+10% or 50 ms for readiness. Report all other measured outcomes. Require
+both control blocks and both comparisons per architecture as usual.
+
 Dispatch each workload and metric separately. The default `full` matrix stays unchanged.
 
 ```powershell

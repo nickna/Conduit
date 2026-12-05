@@ -7,7 +7,11 @@ $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath | ConvertFrom-Js
 . (Join-Path $PSScriptRoot 'diagnostic-policy.ps1')
 $diagnostic=$configuration.diagnostic -eq $true -and $configuration.profile -ceq 'pressure8'
 if($configuration.diagnostic -and !$diagnostic){throw 'Diagnostic exception is restricted to pressure8'}
-if($configuration.schemaVersion -ne 1 -or $(if($diagnostic){$configuration.runs -ne 1}else{$configuration.runs -lt 3 -or $configuration.runs -gt 6})){throw 'Invalid qualification configuration'}
+$focused=$configuration.profile -in 'paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool'
+$validRuns=if($diagnostic){$configuration.runs -eq 1}
+ elseif($focused){$configuration.runs -eq 6 -or ($configuration.runs -eq 18 -and $configuration.metric -in 'cpu','rate','peak')}
+ else{$configuration.runs -ge 3 -and $configuration.runs -le 6}
+if($configuration.schemaVersion -ne 1 -or !$validRuns){throw 'Invalid qualification configuration'}
 if(!$IsLinux){throw 'Matched measurements require native Linux'}
 if((Test-Path -LiteralPath $OutputDirectory) -and @(Get-ChildItem -LiteralPath $OutputDirectory -Force).Count){throw 'Use a fresh output directory; previous evidence must remain unchanged'}
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
@@ -102,10 +106,12 @@ foreach($cohort in $cohorts){
 try{
  for($run=1;$run -le $configuration.runs;$run++){
   $order=if($run%2 -eq 1){@($cohorts)}else{@($cohorts[($cohorts.Count-1)..0])}
-  if($configuration.profile -in 'paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool' -and $cohorts.Count -eq 3){
-   # Each arm occupies each slot twice. Every pair goes first three times.
+  if($focused -and $run -ge 7 -and $run -le 12){[array]::Reverse($order)}
+  if($focused -and $cohorts.Count -eq 3){
+   # Each six-run cycle covers all permutations and balances every pair.
    $slots=@(@(0,1,2),@(2,1,0),@(1,2,0),@(0,2,1),@(2,0,1),@(1,0,2))
-   $order=$cohorts[$slots[$run-1]]
+   $slot=if($run -le 6){$run-1}elseif($run -le 12){12-$run}else{($run-13+3) % 6}
+   $order=$cohorts[$slots[$slot]]
   }
   foreach($cohort in $order){
    # Cohort prefixes identify artifacts/control windows only. User/provider
