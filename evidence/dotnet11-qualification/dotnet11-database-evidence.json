@@ -16,6 +16,40 @@
     {"postgres": "17.12", "suite": "pg", "total": 610, "passed": 610, "skipped": 0, "failed": 0, "trxSha256": "0d7e358274fa66f4ebd05598cb76a5381b5c8358042c067578cf9b7a17617069"},
     {"postgres": "17.12", "suite": "recovery", "total": 11, "passed": 11, "skipped": 0, "failed": 0, "trxSha256": "d0d02b3bfdc33f25a26333935ba97658e5e285e492e42740676d19ec1bfd9e3f"}
   ],
+  "adminReadPoolRepeat": {
+    "dateUtc": "2026-12-05",
+    "application": "28d4b2e7654e5de0cde305aea8b67692e34840db",
+    "build": "Release. Started with the 222b4c47b archive and applied all three application and test file changes through 28d4b2e76. The other intervening changes affected streaming reports and replay tools. Same SDK, runtime, client, server images and Redis version as above.",
+    "scope": "Reran migrations and the shared parity selector (pg) on both server majors. Recovery and pooled are subsets rerun separately. HostCompositionTests (host) ran once with the 16.16 environment. SQL comparisons and timings below still describe the original application.",
+    "tests": [
+      {"postgres": "16.16", "suite": "host", "total": 14, "passed": 14, "skipped": 0, "failed": 0, "trxSha256": "f1f801d6ab8b4108829767e89c43f9139a044ed8cd4eaca01f6decde64860d35"},
+      {"postgres": "16.16", "suite": "migrations", "total": 18, "passed": 18, "skipped": 0, "failed": 0, "trxSha256": "b2ad61c903bf3032e05befc9d830a105fac0293358b2b0698fa82bfaebcd3209"},
+      {"postgres": "16.16", "suite": "pg", "total": 611, "passed": 611, "skipped": 0, "failed": 0, "trxSha256": "ba5689564e9052fe43f5f0e984258df7f31f173ea9c65edda840d0b1a3661e7b"},
+      {"postgres": "16.16", "suite": "pooled", "total": 1, "passed": 1, "skipped": 0, "failed": 0, "trxSha256": "08c440c24b24acfff85edc40272a2da45c515d9fe81fed5c3622797800938e29"},
+      {"postgres": "16.16", "suite": "recovery", "total": 11, "passed": 11, "skipped": 0, "failed": 0, "trxSha256": "76168151dc252dc345a30afd307ebcd135a9819b1f64a5932fcf0ecc20a09838"},
+      {"postgres": "17.12", "suite": "migrations", "total": 18, "passed": 18, "skipped": 0, "failed": 0, "trxSha256": "990be7e8f731a4e1065f016717f97cf6623ab2bf4235bc812a7717023185c82a"},
+      {"postgres": "17.12", "suite": "pg", "total": 611, "passed": 611, "skipped": 0, "failed": 0, "trxSha256": "ccdb925468c3a4afc8f9206e98372363e961c23402398b7a9dd944826b1dea17"},
+      {"postgres": "17.12", "suite": "pooled", "total": 1, "passed": 1, "skipped": 0, "failed": 0, "trxSha256": "130574bb6cbf1ff5348be1a8613c705addf44a4013bd7f5fd4455884a5548141"},
+      {"postgres": "17.12", "suite": "recovery", "total": 11, "passed": 11, "skipped": 0, "failed": 0, "trxSha256": "fbfa4821a9be681f68c7d5fc20559ad83722cd0c212cc952a4f314624244fd8a"}
+    ]
+  },
+  "adminFactoryRepeat": {
+    "dateUtc": "2026-12-05",
+    "application": "e430f455b291a7dba9f8f66114557f95e308b673",
+    "build": "Release. Updated the 222b4c47b archive with all changed service, shared, tool and test inputs through e430f455b. The database test selectors, SDK and build inputs remain unchanged. Same SDK, runtime, client, server images and Redis version as above.",
+    "scope": "Reran migrations and the shared parity selector (pg) on both server majors. Recovery and pooled are subsets rerun separately. HostCompositionTests (host) ran once with the 16.16 environment. SQL comparisons and timings below still describe the original application.",
+    "tests": [
+      {"postgres": "16.16", "suite": "host", "total": 16, "passed": 16, "skipped": 0, "failed": 0, "trxSha256": "1030e5659c6ba127fe05df4f616f56f60be7c2267adefbee451cf2bc51dfa52c"},
+      {"postgres": "16.16", "suite": "migrations", "total": 18, "passed": 18, "skipped": 0, "failed": 0, "trxSha256": "39fe81ec5bc15021c3b7306d2fe731ef25edd95417501d8c50d2ed9343742757"},
+      {"postgres": "16.16", "suite": "pg", "total": 611, "passed": 611, "skipped": 0, "failed": 0, "trxSha256": "44ff852f3ad1c3ecf421119b29e79473098095dba8c42249997508ae8029bf49"},
+      {"postgres": "16.16", "suite": "pooled", "total": 1, "passed": 1, "skipped": 0, "failed": 0, "trxSha256": "23c538babc50c9f9c3f7bfc3f4aecc119e167996e0a044a7347f6d0e9a44107f"},
+      {"postgres": "16.16", "suite": "recovery", "total": 11, "passed": 11, "skipped": 0, "failed": 0, "trxSha256": "3373b3f4705a86191cf4e97c39293c801eaa718fb0d94f22b956eb06614fee19"},
+      {"postgres": "17.12", "suite": "migrations", "total": 18, "passed": 18, "skipped": 0, "failed": 0, "trxSha256": "aad2ce65e4a7a80829c7c8d29518b6e97d654f8bcb9f1fc8d56688d300755d18"},
+      {"postgres": "17.12", "suite": "pg", "total": 611, "passed": 611, "skipped": 0, "failed": 0, "trxSha256": "b360f5ea8a61e12348e36f55ae65109ea0a68c8942986968bba05dae98dafc10"},
+      {"postgres": "17.12", "suite": "pooled", "total": 1, "passed": 1, "skipped": 0, "failed": 0, "trxSha256": "5e31ca489d1337e96afc6f71e0140cf5a4dd7aa9bc5b4b3651c97369e77c67a6"},
+      {"postgres": "17.12", "suite": "recovery", "total": 11, "passed": 11, "skipped": 0, "failed": 0, "trxSha256": "0a2c19ae3f28b8dec7f7b7b329d2cc7aa2acc9a5d23f75ce09b8b8721175fd6c"}
+    ]
+  },
   "sql": [
     {"postgres": "16.16", "image": "postgres@sha256:dd2bf3ce2dc83a81674cf7f217fcfd8a5009a4b325dda5b843bfee82a06cff6f", "ef10Sha256LF": "0a14159fff549fa003615a0a9c7c94a054940a4cb33881bab9e06054de401739", "ef11Sha256LF": "a70aecda5209dc224a5a3407a8ea5aaac8a09c16f9331655a2c0a7883a1430c7"},
     {"postgres": "17.12", "image": "postgres@sha256:0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac", "ef10Sha256LF": "0a14159fff549fa003615a0a9c7c94a054940a4cb33881bab9e06054de401739", "ef11Sha256LF": "a70aecda5209dc224a5a3407a8ea5aaac8a09c16f9331655a2c0a7883a1430c7"}

@@ -35,7 +35,7 @@ immutable server images, local TRX hashes, SQL hashes and individual read
 timings. Tests used SDK 11.0.100 and runtime 11.0.0 on Windows x64 with
 disposable Linux x64 PostgreSQL and Redis 7.4.11 containers.
 
-| Managed check | PostgreSQL 16.16 | PostgreSQL 17.12 |
+| Original check at `ef6acc107` | PostgreSQL 16.16 | PostgreSQL 17.12 |
 | --- | ---: | ---: |
 | Release migration gate | 18/18 | 18/18 |
 | Shared EF and typed Npgsql parity selector | 610/610 | 610/610 |
@@ -50,6 +50,43 @@ probe used the managed build. The earlier [managed CI](https://github.com/nickna
 and [Native AOT workflow](https://github.com/nickna/Conduit/actions/runs/46378111742)
 cover the original EF 11 merge, including compiled-model checks. Native
 promotion and isolated query precompiler failures remain separate work.
+
+## Managed Admin settings reads
+
+The [Admin change](https://github.com/nickna/Conduit/commit/28d4b2e7654e5de0cde305aea8b67692e34840db)
+addresses the [measured cost of Admin reads](../../evidence/dotnet11-qualification/dotnet11-runtime-matrix.md).
+Managed Admin can reuse EF contexts for the three detached global-setting
+queries. Each call still issues fresh SQL, honors cancellation and returns
+independent entities. Writes retain the original factory. Native AOT keeps
+its typed Npgsql store. The [factory correction](https://github.com/nickna/Conduit/commit/e430f455b291a7dba9f8f66114557f95e308b673)
+checks the factory that the repository actually received against the
+original singleton for that provider. A replacement handles both reads
+and writes, even when it has the same type, uses a different database,
+changes on each resolution or removes the original EF options.
+
+The process keeps up to eight idle read contexts, matching the measured
+concurrency. More calls may lease separate contexts immediately. Each query
+disposes its lease and returns its connection to the host-owned data source.
+The pool uses the ordinary EF options, model, retry policy and singleton query
+monitor. The context carries no tenant or request state. Revisit reuse before
+introducing such state, mutable interceptors or per-request connection options.
+The standalone EF pool has no disposal API. Its idle managed contexts live
+with the host and hold no open transaction or checked-out connection.
+
+On December 5 UTC the Release repeat at `28d4b2e76` passed 18 migration cases and all 611
+shared parity cases on each of the same two server images. The 11 recovery
+cases and the new [pooled read case](../../Tests/ConduitLLM.IntegrationTests/Tests/GlobalSettingRepositoryParityTests.cs)
+also passed separately on both. They are included in the 611. The new case
+checks fresh data across writes, mutation isolation, cancellation and
+concurrent reads. All 14 [host composition tests](../../Tests/ConduitLLM.Tests/HostCompositionTests.cs)
+passed with the PostgreSQL 16 and Redis setup, including same-type overrides.
+
+The final `e430f455b` repeat passed the same 18 migration and 611 parity
+cases on both versions, including separate runs of all 11 recovery cases
+and the pooled read case. The PostgreSQL 16 setup passed 16 host composition
+cases. The two added cases exercise transient factories and removal of the
+original options. Neither repeat had skips. The SQL and timing study below
+remains the original run.
 
 ## Transaction failures and recovery
 
@@ -144,6 +181,7 @@ also runs the 11 recovery cases and retains their TRX results.
 ```powershell
 $env:CONDUIT_CI_REQUIRED_INFRASTRUCTURE = 'true'
 dotnet test Tests/ConduitLLM.Tests --filter 'Component=ReleaseMigration'
+dotnet test Tests/ConduitLLM.Tests -c Release --filter 'FullyQualifiedName~HostCompositionTests'
 $selector = Select-String .github/workflows/native-aot.yml -Pattern 'filter: FullyQualifiedName~PersistenceParityTests'
 if (@($selector).Count -ne 1) { throw 'Check the shared persistence selector in native-aot.yml' }
 dotnet test Tests/ConduitLLM.IntegrationTests --filter $selector.Line.Trim().Substring(8)
