@@ -8,6 +8,7 @@ from qualification import EvidenceError, read
 from retired_heaps import HASHES, precise_delta, validate_calibration
 from stream_control import (CPU, FIXED, LATENCY, PEAK, PEAK_LIMIT, RATE, READY, allocation_delta, check_order,
                             checked_case, core_checks, cpu_checks, decision, resource_checks, verify_copies)
+from stream_control import mixed_cases
 from summarize import pressure_contrasts
 from thread_cpu import delta, stat
 
@@ -27,6 +28,22 @@ def pair(left, right, ratio="1"):
 
 
 class StreamControls(unittest.TestCase):
+    def test_mixed_preserves_history_within_each_process(self):
+        source = read(Path(__file__).with_name("phase0-catalog.json"))
+        cases = [dict(c, requests=1000, warmupRequests=100) for c in source["cases"][:7]]
+        catalog = dict(schemaVersion=1, profile="mixed", cases=cases)
+        rows = [dict(cohort=arm, run=i+1, case=case["id"], gatewayProcessId=i,
+                     providerInstanceId=arm+str(i), providerProcessId=i)
+                for i in range(6) for arm in (("fixed", "copy") if i%2 == 0 else ("copy", "fixed"))
+                for case in cases[i:] + cases[:i]]
+        arms = {"fixed", "copy"}
+        self.assertEqual(mixed_cases(catalog, rows, arms), cases)
+        for change in (dict(case="responses-json"), dict(gatewayProcessId=77), dict(cohort="copy")):
+            with self.assertRaises(EvidenceError):
+                mixed_cases(catalog, [rows[0], dict(rows[1], **change), *rows[2:]], arms)
+        with self.assertRaises(EvidenceError):
+            mixed_cases(catalog, rows[:-1], arms)
+
     def test_isolated_pair_keeps_original_slow_reader_inputs(self):
         original = read(Path(__file__).with_name("phase0-catalog.json"))
         slow = next(case for case in original["cases"] if case["id"] == "standard-slow")

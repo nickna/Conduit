@@ -196,6 +196,25 @@ def core_checks(summary, arms, repetitions=6):
             "metrics": metrics}
 
 
+def mixed_cases(catalog, manifest, arms):
+    """Keep the expanded traffic history and verify balanced process launch order."""
+    names = ["chat-json", "standard-short", "enhanced-short", "standard-tools",
+             "enhanced-tools", "responses-json", "responses-sse"]
+    source = read(Path(__file__).with_name("phase0-catalog.json"))
+    cases = [dict(case, requests=1000, warmupRequests=100) for case in source["cases"] if case["id"] in names]
+    require([c["id"] for c in cases] == names and
+            catalog == dict(schemaVersion=1, profile="mixed", cases=cases), "Changed mixed traffic")
+    width = len(names)
+    check_order(manifest[::width], arms)
+    for i in range(0, len(manifest), width):
+        group = manifest[i:i + width]
+        offset = group[0]["run"] - 1
+        require([r["case"] for r in group] == names[offset:] + names[:offset], "Changed mixed case order")
+        for key in ("run", "cohort", "gatewayProcessId", "providerInstanceId", "providerProcessId"):
+            require(len({r[key] for r in group}) == 1, "Changed mixed process")
+    return cases
+
+
 def evaluate(root, files):
     state = read(root / "qualification-state.json")
     summary = read(root / "summary.json")
@@ -212,25 +231,39 @@ def evaluate(root, files):
             "Unexpected repetition count for metric")
     catalog = root / "measure/catalog.source.json"
     require(summary["catalogSha256"] == sha256(catalog), "Unexpected workload catalog")
-    case = checked_case(read(catalog), summary["catalogSha256"], summary["profile"], selected)
     manifest = read(root / "measure/manifest.json")
-    check_order(manifest, arms, repetitions)
+    mixed = summary["profile"] == "mixed"
+    if mixed:
+        require(selected == "rate" and repetitions == 6, "Expected six mixed rotations")
+        cases = mixed_cases(read(catalog), manifest, arms)
+    else:
+        cases = [checked_case(read(catalog), summary["catalogSha256"], summary["profile"], selected)]
+        check_order(manifest, arms, repetitions)
     totals = {}
     for arm in sorted(arms):
         revision = state["candidateRevision"] if arm == "candidate" else FIXED
         require(all(row["sourceSha"] == revision for row in manifest if row["cohort"] == arm), "Source mismatch")
         receipt = read(root / (arm + "-financial.json"))
-        count = repetitions * (case["requests"] + case["warmupRequests"])
+        count = repetitions * sum(case["requests"] + case["warmupRequests"] for case in cases)
         require(receipt["cohort"] == arm and receipt["financialInvariantsPassed"] and receipt["fullyReconciled"] and
                 receipt["clientsIncludingWarmups"] == count and
                 money(receipt["loggedCost"]) == money(receipt["ledgerDebit"]) == count * Decimal("0.000075"),
                 "Financial mismatch")
         totals[arm] = receipt["ledgerDebit"]
-    result = {"architecture": state["architecture"], "profile": state["profile"], "case": case,
+    result = {"architecture": state["architecture"], "profile": state["profile"], "case": cases[0],
               "candidateRevision": state["candidateRevision"] if candidate else None,
               "controlRevision": FIXED, "identicalPublishedFiles": files, "ledgerDebitIncludingWarmups": totals,
               "summarySha256": sha256(root / "summary.json"), "allocationGateSatisfied": False,
               "performanceAcceptanceGranted": False}
+    if mixed:
+        by_case = {}
+        for case in cases:
+            name = case["id"]
+            runs = [r for r in summary["runs"] if r["case"] == name]
+            by_case[name] = core_checks(dict(runs=runs, lifecycle=summary["lifecycle"]), arms)
+        primary = by_case["chat-json"]
+        return {**result, "metric": RATE, "controlsPassed": primary["controlsPassed"],
+                "medianPairedRatios": primary["medianPairedRatios"], "byCase": by_case}
     if selected == "rate":
         return {**result, **core_checks(summary, arms, repetitions)}
     require(selected in ("cpu", "peak", "threads", "allocation", "precise"), "Unknown focused metric")

@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][ValidateSet('X64','Arm64')][string]$Architecture,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison','stream-sample')][string]$Profile='main',
-      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool')][string]$StreamCase='paced1000',
+      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool','mixed')][string]$StreamCase='paced1000',
       [ValidateSet('cpu','peak','rate','threads','allocation','precise')][string]$Metric='cpu',
       [ValidateRange(3,6)][int]$Runs=5,
       [switch]$Extended)
@@ -47,10 +47,12 @@ if($Profile -eq 'stream-sample'){
   ConvertTo-Json|Set-Content "$sampleOutput/scope.json"
 }
 $focusedPressure=$focused -and $StreamCase -in 'standard64','enhanced64'
-$focusedCore=$focused -and $StreamCase -in 'resp','tool'
+$focusedCore=$focused -and $StreamCase -in 'resp','tool','mixed'
+$coreIds='chat-json','standard-short','enhanced-short','standard-tools','enhanced-tools','responses-json','responses-sse'
 if($Metric -ne 'cpu' -and !$focused){throw 'Additional diagnostics require a focused workload'}
 if($focused){
- if($focusedCore -ne ($Metric -eq 'rate')){throw 'Use rate only for resp and tool'}
+ if($focusedCore -ne ($Metric -eq 'rate')){throw 'Use rate only for resp, tool and mixed'}
+ if($StreamCase -eq 'mixed' -and $Extended){throw 'Mixed blocks require six rotations'}
  if(($StreamCase -eq 'enhanced64') -ne ($Metric -eq 'peak') -or ($StreamCase -eq 'standard64' -and $Metric -ne 'cpu')){
   throw 'Use peak only for enhanced64 and cpu for standard64'
  }
@@ -186,10 +188,15 @@ if($focused){
  if($focusedPressure -or $focusedCore){
   $catalogName=if($focusedPressure){'pressure-native-catalog.json'}else{'phase0-catalog.json'}
   $catalog=Get-Content -Raw (Join-Path $PSScriptRoot $catalogName)|ConvertFrom-Json
-  $id=if($focusedPressure){'pressure-'+($StreamCase -replace '64$','')+'-paced'}elseif($StreamCase -eq 'resp'){'responses-json'}else{'standard-tools'}
-  $cases=@($catalog.cases|Where-Object{$_.id -ceq $id})
-  if($cases.Count -ne 1){throw "Expected one focused case: $id"}
-  if($focusedCore){$cases[0].requests=1000;$cases[0].warmupRequests=100}
+  $ids=@(switch($StreamCase){
+   'mixed' {$coreIds}
+   'resp' {'responses-json'}
+   'tool' {'standard-tools'}
+   default {'pressure-'+($StreamCase -replace '64$','')+'-paced'}
+  })
+  $cases=@($catalog.cases|Where-Object{$_.id -cin $ids})
+  if($cases.Count -ne $ids.Count){throw "Missing focused cases: $ids"}
+  if($focusedCore){foreach($case in $cases){$case.requests=1000;$case.warmupRequests=100}}
   $config.catalog=Join-Path $out "$StreamCase.json"
   [ordered]@{schemaVersion=1;profile=$StreamCase;cases=$cases}|ConvertTo-Json -Depth 8|Set-Content $config.catalog -Encoding utf8NoBOM
  }
@@ -236,7 +243,7 @@ try{
  # Long streams, pressure, cancellation and paced readers remain separately
  # labelled diagnostic distributions; no small sample becomes a release p99 SLO.
  $coreCases=@((Get-Content -Raw (Join-Path $PSScriptRoot 'phase0-catalog.json')|ConvertFrom-Json).cases|Where-Object{
-  $_.id -in 'chat-json','standard-short','enhanced-short','standard-tools','enhanced-tools','responses-json','responses-sse'
+  $_.id -in $coreIds
  })
  foreach($case in $coreCases){$case.requests=1000;$case.warmupRequests=100}
  $coreCatalog=Join-Path $out 'core-catalog.json'

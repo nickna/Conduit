@@ -43,6 +43,22 @@ The workflow must already exist on the default branch for manual dispatch. A PR 
 
 ### Focused standard streaming checks
 
+Use `workload=mixed`, `metric=rate` and `target=both` to check the expanded
+traffic sequence with identical copies. In the [first Gateway tiering trial](https://github.com/nickna/Conduit/actions/runs/47531862790),
+Chat JSON was faster first and slower after other traffic on both targets.
+The primary metric is validated Chat JSON requests per second. Use the
+original 0.95 floor. Require both identical-copy directions within 1.05 on
+both control hosts before comparing, and again on each comparison host.
+Report the other metrics and cases separately with their own controls.
+
+Keep all seven expanded cases in one process per arm and repetition, with
+100 warmups and 1,000 measured requests per case. Rotate the first case
+one position per repetition in catalog order. This preserves the first
+five orders from the broad run and adds a sixth to balance process launch
+positions. Keep all six pairs, including the first cold process. The new
+stores start empty of prior traffic. Account for 46,200 calls per arm.
+Do not substitute the isolated Responses or tool results for mixed traffic.
+
 For a noisy timing or peak comparison, set `extended=true` on the workflow
 or pass `-Extended` to the focused runner. This selects 18 fresh processes
 per arm on each host. Ordinary blocks still use six. Each six-run cycle

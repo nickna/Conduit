@@ -7,7 +7,7 @@ $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath | ConvertFrom-Js
 . (Join-Path $PSScriptRoot 'diagnostic-policy.ps1')
 $diagnostic=$configuration.diagnostic -eq $true -and $configuration.profile -ceq 'pressure8'
 if($configuration.diagnostic -and !$diagnostic){throw 'Diagnostic exception is restricted to pressure8'}
-$focused=$configuration.profile -in 'paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool'
+$focused=$configuration.profile -in 'paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool','mixed'
 $validRuns=if($diagnostic){$configuration.runs -eq 1}
  elseif($focused){$configuration.runs -eq 6 -or ($configuration.runs -eq 18 -and $configuration.metric -in 'cpu','rate','peak')}
  else{$configuration.runs -ge 3 -and $configuration.runs -le 6}

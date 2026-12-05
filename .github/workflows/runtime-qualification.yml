@@ -15,14 +15,14 @@ on:
         description: 'Full matrix or one stream or Admin workload with independent controls'
         type: choice
         default: full
-        options: [full, paced1000, paced48, burst10000, burst48, burstWarm, slowReader, slowPair, standard64, enhanced64, resp, tool, admin, userSamples]
+        options: [full, paced1000, paced48, burst10000, burst48, burstWarm, slowReader, slowPair, standard64, enhanced64, resp, tool, mixed, admin, userSamples]
       target:
         description: 'Focused workloads only. The full matrix always uses both architectures.'
         type: choice
         default: both
         options: [both, X64, Arm64]
       metric:
-        description: 'Use rate for resp and tool, cpu for standard64 and peak for enhanced64. Otherwise cpu selects stream CPU or Admin throughput. threads adds CPU diagnostics. precise measures bytes. allocation reproduces the callback diagnostic.'
+        description: 'Use rate for resp, tool and mixed, cpu for standard64 and peak for enhanced64. Otherwise cpu selects stream CPU or Admin throughput. threads adds CPU diagnostics. precise measures bytes. allocation reproduces the callback diagnostic.'
         type: choice
         default: cpu
         options: [cpu, peak, rate, threads, precise, allocation]
