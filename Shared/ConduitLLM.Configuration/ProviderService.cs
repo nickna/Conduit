@@ -5,6 +5,7 @@ using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Exceptions;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Extensions;
+using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Configuration.Utilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,7 @@ namespace ConduitLLM.Configuration
     /// <summary>
     /// Service for managing providers.
     /// </summary>
-    public class ProviderService : IProviderService
+    public class ProviderService : IProviderService, IProviderRuntimeSelectionSource
     {
         private readonly ILogger<ProviderService> _logger;
         private readonly IProviderRepository _repository;
@@ -37,6 +38,16 @@ namespace ConduitLLM.Configuration
             _keyValidator = keyValidator ?? throw new ArgumentNullException(nameof(keyValidator));
             _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
         }
+
+        // A custom service or either replacement repository may enforce a different
+        // credential policy. Even the built-in repositories can target separate stores.
+        IProviderRuntimeSelectionReader? IProviderRuntimeSelectionSource.SelectionReader =>
+            GetType() == typeof(ProviderService) &&
+            _repository is ProviderRepository providers &&
+            _keyRepository is ProviderKeyCredentialRepository credentials &&
+            ReferenceEquals(providers.ContextFactory, credentials.ContextFactory)
+                ? providers
+                : null;
 
         public async Task AddProviderAsync(Provider provider)
         {

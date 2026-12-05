@@ -10,7 +10,7 @@ namespace ConduitLLM.Configuration.Repositories;
 /// <summary>
 /// EF Core reference implementation of configured-provider persistence.
 /// </summary>
-public sealed class ProviderRepository : IProviderRepository
+public sealed class ProviderRepository : IProviderRepository, IProviderRuntimeSelectionReader
 {
     private const int DefaultPageSize = 20;
     private const int MaxPageSize = 100;
@@ -18,6 +18,8 @@ public sealed class ProviderRepository : IProviderRepository
 
     private readonly IDbContextFactory<ConduitDbContext> _dbContextFactory;
     private readonly ILogger<ProviderRepository> _logger;
+
+    internal IDbContextFactory<ConduitDbContext> ContextFactory => _dbContextFactory;
 
     public ProviderRepository(
         IDbContextFactory<ConduitDbContext> dbContextFactory,
@@ -65,6 +67,21 @@ public sealed class ProviderRepository : IProviderRepository
             context => WithCredentials(context.Providers.AsNoTracking())
                 .FirstOrDefaultAsync(provider => provider.Id == id, cancellationToken),
             $"getting provider by ID {id}",
+            cancellationToken);
+
+    /// <inheritdoc />
+    Task<Provider?> IProviderRuntimeSelectionReader.GetByIdAsync(int providerId, CancellationToken cancellationToken) =>
+        ExecuteAsync(
+            context => context.Providers
+                .AsNoTracking()
+                // Provider enablement and credential rotation must be observed together,
+                // even when the host defaults to split queries for collection includes.
+                .AsSingleQuery()
+                .Include(provider => provider.ProviderKeyCredentials
+                    .OrderByDescending(key => key.IsPrimary)
+                    .ThenBy(key => key.ProviderAccountGroup))
+                .FirstOrDefaultAsync(provider => provider.Id == providerId, cancellationToken),
+            $"reading provider selection for ID {providerId}",
             cancellationToken);
 
     /// <inheritdoc />

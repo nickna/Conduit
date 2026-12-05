@@ -69,7 +69,8 @@ namespace ConduitLLM.Providers
             _routePolicyReader = routePolicyReader;
             _distributedCache = distributedCache;
             _runtimeMappingStore = runtimeMappingStore;
-            _runtimeProviderSelectionReader = runtimeProviderSelectionReader;
+            _runtimeProviderSelectionReader = runtimeProviderSelectionReader
+                ?? (credentialService as IProviderRuntimeSelectionSource)?.SelectionReader;
         }
 
         /// <inheritdoc />
