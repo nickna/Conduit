@@ -29,7 +29,7 @@ The frozen client validates complete Unicode content, fragmented tool arguments,
 
 The Gateway observer is an opt-in startup hook used only in the Gateway child. `ObserverV2` adds actual Server GC/configuration metadata to the frozen observer, with the same fixed hook binary used by both runtimes. It samples working set every 100 ms and reports process-wide CPU/allocation/GC windows. Separate warmups are excluded from Gateway windows. The windows include client startup/finalization waits, server background services and observer work; there is no idle subtraction or pure per-request attribution. First-content relay timestamps come from the fixed provider/client on the same kernel clock. Gateway first-event flush can precede actual content and does not prove network-wire delivery.
 
-**Allocation acceptance remains open.** The .NET 10.0.15 DATAS/Server GC counter can omit retired-heap history, even during positive windows. The analyzer preserves raw values and reports affected allocation metrics/ratios/budgets as unavailable. `allocationGateSatisfied` and `performanceAcceptanceGranted` remain false. Neither clamping nor changing GC settings can repair the frozen baseline. See [analysis details](README-analysis.md) for the upstream fix and validity policy.
+**Ordinary allocation comparisons remain unavailable.** The .NET 10.0.15 DATAS/Server GC counter can omit retired-heap history, even during positive windows. The analyzer preserves raw values and reports affected allocation metrics/ratios/budgets as unavailable. `allocationGateSatisfied` and `performanceAcceptanceGranted` remain false for those measurements. Use the [separately calibrated results](../../evidence/dotnet11-qualification/managed-release.md) only for their measured workloads. See [analysis details](README-analysis.md) for the upstream fix and validity policy.
 
 ## Commands and retained inputs
 
@@ -64,6 +64,12 @@ the original provider, concurrency and six balanced repetitions. Settle all 56 r
 per process. Require two new independent controls and two comparison blocks, each
 within 1.05 in both control directions. This window includes the original early traffic
 and more subsequent traffic. It cannot separately qualify the first 16 requests.
+
+Use `workload=slowPair`, `target=both` and `metric=cpu` to isolate the original
+two-client `standard-slow` case. Each process serves one warmup and ten measured
+requests. Apply the same independent controls and 1.05 CPU ceiling. Reconcile
+all eleven calls. The [two-client results](../../evidence/dotnet11-qualification/slow-pair.md)
+also explain how the mixed catalog changes the process history.
 
 For `slowReader`, compare whole-process CPU per validated stream on each
 architecture with the same independent controls and 1.05 ceiling. Keep the

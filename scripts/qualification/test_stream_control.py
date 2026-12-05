@@ -27,6 +27,12 @@ def pair(left, right, ratio="1"):
 
 
 class StreamControls(unittest.TestCase):
+    def test_isolated_pair_keeps_original_slow_reader_inputs(self):
+        original = read(Path(__file__).with_name("phase0-catalog.json"))
+        slow = next(case for case in original["cases"] if case["id"] == "standard-slow")
+        self.assertEqual(read(Path(__file__).with_name("slowPair.json")),
+                         dict(schemaVersion=1, profile="slowPair", cases=[slow]))
+
     def test_core_profiles_keep_expanded_counts_and_original_inputs(self):
         catalog = read(Path(__file__).with_name("phase0-catalog.json"))
         for profile, name in (("resp", "responses-json"), ("tool", "standard-tools")):

@@ -15,10 +15,18 @@ controlled CPU findings need separate decisions.
 
 | Target | Observed cost relative to corrected .NET 10 |
 | --- | --- |
-| Linux x64 | On Xeon 6975P-C, paced streams used up to 8.03% more CPU after eight warmups and 6.29% more after 32. EPYC 9V45 improved in both windows. |
-| Linux ARM64 | With slow readers, CPU rose 7.06–12.89% at concurrency eight. For large paced transfers it rose 9.03–10.34%. Both findings repeated across N2 and V3. |
+| Linux x64 | On Xeon 6975P-C, two slow readers used 13.21–17.12% more CPU. Paced streams used up to 8.03% more CPU after eight warmups and 6.29% more after 32. EPYC 9V45 improved in both paced windows. |
+| Linux ARM64 | With slow readers, CPU rose 9.06–14.94% at concurrency two and 7.06–12.89% at concurrency eight. For large paced transfers it rose 9.03–10.34%. All three findings repeated across N2 and V3. |
 
-The x64 result remains mixed across CPUs. Earlier Xeon comparisons also
+The [two-client follow-up](slow-pair.md) reproduced the CPU increase against
+both identical copies in both comparisons on each target. Each fresh process
+served one warmup and ten measured streams. The additional CPU cost per stream
+was 64–82 ms on Xeon and 49–52 ms on ARM64. Throughput, median completion,
+readiness and sampled peak memory met their limits. No EPYC comparison ran
+for this case. Keep the extra CPU in the capacity estimate even when client
+pacing hides the cost in elapsed time.
+
+The x64 paced result remains mixed across CPUs. Earlier Xeon comparisons also
 exceeded the 5% limit. On this build the extra cost on Xeon was 32–35 CPU ms
 per stream early and about 13 ms after the longer warmup. Do not generalize
 either model's result to all x64 hosts. On ARM64 the eight-reader case added
@@ -32,7 +40,7 @@ All other limits and correctness requirements remain in force. Do not pool
 hosts or infer production p99 from short streams.
 
 The [broader matrix](dotnet11-billing-trial.md) has no independent identical-copy
-controls at those exact shapes. Its two-client slow streams used 55% more CPU
+controls with the same traffic history. Its two-client slow streams used 55% more CPU
 on x64 and 27% more on ARM64. The early x64 10,000-chunk test lost 15% of
 throughput with only two measured streams per process. Audio, pricing-cache
 latency and memory under pressure also need deployment-specific checks.
@@ -40,6 +48,14 @@ The expanded cases flagged x64 Responses p99 (+2.96 ms) and ARM64 short
 standard p95 (+2.70 ms). Treat these and mixed or failed-control results as
 unresolved. Recheck the applicable cases in staging before any production
 promotion. An accepted CPU cost cannot waive these separate checks.
+
+The [two subsequent review runs](https://github.com/nickna/Conduit/issues/1766#issuecomment-7437870031)
+used unchanged application sources. Mixed two-client CPU increases reached
+93% on x64 and 78% on ARM64. One run also missed x64 Responses and ARM64 tool
+throughput limits. Retest those mixes, memory under pressure and latency
+on deployment hardware. The isolated results cannot clear the mixed cases.
+One additional 8 KiB diagnostic timed out on the historical ARM64 control.
+The corrected fallback and candidate completed that probe on both targets.
 
 ## Why the candidate changed
 
@@ -70,6 +86,7 @@ in [#1784](https://github.com/nickna/Conduit/issues/1784).
 
 * [Native request matrix, pressure and controlled Responses and tool comparisons](dotnet11-billing-trial.md)
 * [Native stream CPU and calibrated allocations](dotnet11-projection-streaming.md)
+* [Two slow readers on fresh processes](slow-pair.md)
 * [Earlier Admin, cache, pressure and mixed workloads](dotnet11-runtime-matrix.md)
 * [Earlier stream controls, failed methods and user/system CPU breakdown](dotnet11-streaming-results.md)
 
@@ -167,6 +184,12 @@ Docker archives, manifests, configs, layers, scan identities, Alpine packages,
 boot records and four rehearsal reports. Save the archives and metadata
 before expiry begins **January 4, 2027 at 10:06 UTC**. The runner registries
 were temporary. A later rebuild needs its own identities and validation.
+
+The [review rebuild](https://github.com/nickna/Conduit/actions/runs/47514040994)
+at `69019e6ba` also passed all 21 jobs and four swaps. Its image digests are
+separate. The updated verifier checked eight calls with the original provider
+credential and five with the rotated credential in every swap on both builds.
+It reproduced the frozen candidate receipts byte for byte.
 
 No image had HIGH or CRITICAL findings. Each API image retained 128 MEDIUM
 and five LOW findings. WebAdmin had none. The [earlier report](managed-release-e430f455b.md#earlier-packaged-attempts)

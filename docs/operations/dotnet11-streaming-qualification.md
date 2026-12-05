@@ -3,7 +3,8 @@
 This procedure supplements the [original qualification](dotnet11-managed-qualification.md)
 for [#1766](https://github.com/nickna/Conduit/issues/1766). The
 [fixture instructions](../../scripts/qualification/README.md#focused-standard-streaming-checks)
-show how to reproduce the focused runs. See the [per-target results and limitations](../../evidence/dotnet11-qualification/dotnet11-streaming-results.md) for the evidence and release disposition.
+show how to reproduce the focused runs. See the [current decision by target](../../evidence/dotnet11-qualification/managed-release.md)
+and the [earlier stream results](../../evidence/dotnet11-qualification/dotnet11-streaming-results.md).
 
 ## Decision rule
 
@@ -37,6 +38,7 @@ architecture, apply [#1783](https://github.com/nickna/Conduit/issues/1783) indep
 | Extended paced | Same pacing and payload shape as paced | 32 warmups, 48 measured, concurrency 4 | Reduce the influence of startup work on short CPU windows |
 | Longer burst window | Same unpaced 10,000 chunks | 8 warmups, 48 measured, concurrency 4 | Include the same early traffic with more measured work when short controls vary |
 | Extended burst | Same unpaced 10,000 chunks | 320 warmups, 96 measured, concurrency 4 | Check sensitivity to time spent warming the JIT |
+| Two slow readers (`slowPair`) | 1,000 chunks of 256 characters, client waits 2 ms per 256-byte read | 1 warmup, 10 measured, concurrency 2 | Isolate the original slow case on a fresh process |
 | Slow reader | 1,000 chunks of 256 characters, client waits 2 ms per 256-byte read | 16 warmups, 80 measured, concurrency 8 | Exercise client pacing in a longer CPU window |
 
 All use loopback HTTP and a deterministic synthetic provider. The burst repeats the original

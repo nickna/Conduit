@@ -16,3 +16,8 @@ scripts/qualification/Workload/** -text whitespace=cr-at-eol
 scripts/qualification/Pressure/** -text whitespace=cr-at-eol
 scripts/qualification/Observer/** -text whitespace=cr-at-eol
 scripts/qualification/AdminCache/frozen/** -text whitespace=cr-at-eol
+
+# Focused stream replay checks each local catalog against its Linux SHA-256.
+scripts/qualification/burst*.json text eol=lf
+scripts/qualification/paced*.json text eol=lf
+scripts/qualification/slow*.json text eol=lf

@@ -52,7 +52,9 @@ the two control directions, candidate comparisons, applicable limit and outcome.
 
 1. Test fresh replicas and sustained load separately. Include Responses JSON,
    streaming tools, short and long streams, constrained readers and the site's
-   actual chat, audio and pricing mix. Measure readiness and headroom at the
+   actual chat, audio and pricing mix. Repeat the [two-client slow case](../../evidence/dotnet11-qualification/slow-pair.md)
+   on fresh processes and after mixed traffic. Keep both separate from the
+   eight-client and large transfer tests. Measure readiness and headroom at the
    expected peak load. Report first content separately from completion. Treat
    p95 below 100 and p99 below 1,000 measured requests per run as diagnostic.
 2. Apply the original limits outside any explicitly accepted workload and
