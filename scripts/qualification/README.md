@@ -50,7 +50,13 @@ gh workflow run runtime-qualification.yml --ref <branch> -f candidate_revision=<
 gh workflow run runtime-qualification.yml --ref <branch> -f candidate_revision=<full-sha> -f workload=burst10000 -f metric=allocation
 ```
 
-Use both metrics for each workload. The [performance report](../../docs/operations/dotnet11-streaming-qualification.md)
+Use both metrics for the original paced and burst workloads. For a separate
+CPU diagnostic, `burstWarm` keeps the same provider and concurrency as
+`burst10000`. Each fresh host processes 320 warmups before one fixed window of
+96 measured requests. Reconcile all 416. Keep the short run to show the cost
+soon after restart. A longer warmup alone cannot establish steady state.
+
+The [performance report](../../docs/operations/dotnet11-streaming-qualification.md)
 defines the workloads, limits and interpretation. Each architecture gets two independent control blocks.
 Both must pass before its two candidate blocks run. Retain each artifact, including failures.
 For a local native Linux block use `-Profile stream-control -StreamCase paced1000 -Metric cpu`

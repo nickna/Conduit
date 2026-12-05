@@ -8,10 +8,10 @@ on:
         required: true
         type: string
       workload:
-        description: 'Original full matrix or one standard-stream CPU comparison with independent controls'
+        description: 'Full matrix or one standard-stream workload with independent controls'
         type: choice
         default: full
-        options: [full, paced1000, paced48, burst10000]
+        options: [full, paced1000, paced48, burst10000, burstWarm]
       target:
         description: 'Focused workloads only. The full matrix always uses both architectures.'
         type: choice

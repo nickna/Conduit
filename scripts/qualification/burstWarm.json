@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "profile": "burstWarm",
+  "cases": [{
+    "id": "standard-burst-10000",
+    "endpoint": "standard-sse",
+    "requests": 96,
+    "warmupRequests": 320,
+    "concurrency": 4,
+    "chunks": 10000,
+    "chunkCharacters": 32,
+    "gapMilliseconds": 0,
+    "timeoutSeconds": 120,
+    "maxResponseBytes": 33554432
+  }]
+}
