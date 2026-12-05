@@ -21,8 +21,10 @@ Core 10 and remain useful for reproducing earlier findings.
    the fallback images. Its fallback pairs the corrected .NET 10 APIs with the
    same patched WebAdmin. Preserve the exact frontend digest in both sets.
 2. Follow the [standard streaming procedure](dotnet11-streaming-qualification.md).
-   Check the [independent controls](../../evidence/dotnet11-qualification/dotnet11-streaming-results.md)
-   and the [broader workload results](../../evidence/dotnet11-qualification/dotnet11-runtime-matrix.md)
+   Check the [current stream controls](../../evidence/dotnet11-qualification/dotnet11-projection-streaming.md)
+   and the [current workload results](../../evidence/dotnet11-qualification/dotnet11-billing-trial.md)
+   alongside the [previous assessment](../../evidence/dotnet11-qualification/managed-release-e430f455b.md).
+   Evaluate each revision
    separately. Keep the original failures, warmups, raw samples, invalid
    allocation counters and unresolved accounting evidence.
 3. Apply the [agreed limits](https://github.com/nickna/Conduit/issues/1766#issuecomment-7433863929)
@@ -42,7 +44,7 @@ Core 10 and remain useful for reproducing earlier findings.
 ## Staging checks for the managed candidate
 
 Use the [target decisions and measured ranges](../../evidence/dotnet11-qualification/managed-release.md#decision-by-target)
-with the [full workload results](../../evidence/dotnet11-qualification/dotnet11-runtime-matrix.md).
+with the [full workload results](../../evidence/dotnet11-qualification/dotnet11-billing-trial.md).
 Record a row for each deployed architecture, CPU model, request shape and
 measurement window. Include control and candidate digests, service quotas,
 request count, concurrency, provider pacing, network conditions, warmups,
