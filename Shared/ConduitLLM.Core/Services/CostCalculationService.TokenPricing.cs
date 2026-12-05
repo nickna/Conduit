@@ -83,6 +83,9 @@ public partial class CostCalculationService
     /// completion tokens and must not be billed twice), and the search/audio/TTS unit math.
     /// </summary>
     private TokenCostComponents ApplyTokenPricing(string modelId, Usage usage, TokenPricingRates rates)
+        => ApplyTokenPricing(modelId, usage, rates, _logger);
+
+    private static TokenCostComponents ApplyTokenPricing(string modelId, Usage usage, TokenPricingRates rates, ILogger? logger)
     {
         var components = new TokenCostComponents();
 
@@ -106,7 +109,7 @@ public partial class CostCalculationService
 
                 components.InputTokenCost += (usage.CachedInputTokens.Value * rates.CachedInputCostPerMillion.Value) / 1_000_000m;
 
-                _logger.LogDebug("Applied cached input token pricing for {CachedTokens} tokens at rate {CachedRate}",
+                logger?.LogDebug("Applied cached input token pricing for {CachedTokens} tokens at rate {CachedRate}",
                     usage.CachedInputTokens.Value, rates.CachedInputCostPerMillion.Value);
             }
 
@@ -119,7 +122,7 @@ public partial class CostCalculationService
                 // Apply the full cache-write rate; included writes were removed from regular input above.
                 components.InputTokenCost += (usage.CachedWriteTokens.Value * rates.CachedWriteCostPerMillion.Value) / 1_000_000m;
 
-                _logger.LogDebug("Applied cache write token pricing for {WriteTokens} tokens at rate {WriteRate}",
+                logger?.LogDebug("Applied cache write token pricing for {WriteTokens} tokens at rate {WriteRate}",
                     usage.CachedWriteTokens.Value, rates.CachedWriteCostPerMillion.Value);
             }
 
@@ -147,7 +150,7 @@ public partial class CostCalculationService
             var reasoningRate = rates.ReasoningCostPerMillion ?? rates.OutputCostPerMillion;
             components.ReasoningCost = (reasoningTokens * reasoningRate) / 1_000_000m;
 
-            _logger.LogDebug("Applied reasoning token pricing for {ReasoningTokens} tokens at rate {ReasoningRate}",
+            logger?.LogDebug("Applied reasoning token pricing for {ReasoningTokens} tokens at rate {ReasoningRate}",
                 reasoningTokens, reasoningRate);
         }
 
@@ -157,7 +160,7 @@ public partial class CostCalculationService
             var costPerUnit = rates.CostPerThousandSearchUnits.Value / 1000m;
             components.SearchUnitCost = usage.SearchUnits.Value * costPerUnit;
 
-            _logger.LogDebug(
+            logger?.LogDebug(
                 "Search cost calculation for model {ModelId}: {Units} units × ${CostPerUnit} = ${Total}",
                 modelId, usage.SearchUnits.Value, costPerUnit, components.SearchUnitCost);
         }
@@ -167,7 +170,7 @@ public partial class CostCalculationService
         {
             components.AudioTranscriptionCost = (BillingDurationConversion.ToDecimal(usage.AudioDurationSeconds.Value) / 60m) * rates.AudioCostPerMinute.Value;
 
-            _logger.LogDebug(
+            logger?.LogDebug(
                 "Audio transcription cost for model {ModelId}: {Seconds}s = ${Total}",
                 modelId, usage.AudioDurationSeconds.Value, components.AudioTranscriptionCost);
         }
@@ -177,7 +180,7 @@ public partial class CostCalculationService
         {
             components.TtsCost = (usage.TtsCharacters.Value / 1000m) * rates.AudioCostPerThousandCharacters.Value;
 
-            _logger.LogDebug(
+            logger?.LogDebug(
                 "Text-to-speech cost for model {ModelId}: {Chars} chars = ${Total}",
                 modelId, usage.TtsCharacters.Value, components.TtsCost);
         }

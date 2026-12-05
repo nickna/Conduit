@@ -38,7 +38,7 @@ namespace ConduitLLM.Core.Services
     /// this implementation falls back to a simple character-based estimation (approximate 4 characters per token).
     /// </para>
     /// </remarks>
-    public class TiktokenCounter : ITokenCounter
+    public class TiktokenCounter : ITokenCounter, IMessageTokenEstimatorFactory
     {
         // Cache encodings for performance, keyed by the requested tokenizer identifier.
         // A null tokenizer is a cached failure and means "use character-based estimation";
@@ -65,8 +65,20 @@ namespace ConduitLLM.Core.Services
             }
         }
 
+        MessageTokenEstimator IMessageTokenEstimatorFactory.BindMessages(string modelName, TokenizerType tokenizerType)
+        {
+            // Use the vocabulary from the selected mapping, without resolving the alias again.
+            // Each row starts with its original fidelity even if a prior row needed a heuristic.
+            var encoding = GetOrCreateEncoding(tokenizerType.ToString(), modelName);
+            return (messages, tools) => EstimateMessagesAsync(modelName, messages, tools, encoding);
+        }
+
         /// <inheritdoc />
-        public async Task<TokenCount> EstimateTokenCountAsync(string modelName, List<Message> messages, IReadOnlyList<Tool>? tools = null)
+        public Task<TokenCount> EstimateTokenCountAsync(string modelName, List<Message> messages, IReadOnlyList<Tool>? tools = null) =>
+            EstimateMessagesAsync(modelName, messages, tools, null);
+
+        private async Task<TokenCount> EstimateMessagesAsync(string modelName, List<Message> messages, IReadOnlyList<Tool>? tools,
+            (Tokenizer? Encoding, TokenCountFidelity Fidelity)? boundEncoding)
         {
             if (messages == null || !messages.Any())
             {
@@ -75,7 +87,7 @@ namespace ConduitLLM.Core.Services
 
             try
             {
-                var (encoding, fidelity) = await GetEncodingForModelAsync(modelName);
+                var (encoding, fidelity) = boundEncoding ?? await GetEncodingForModelAsync(modelName);
                 if (encoding == null)
                 {
                     // Fallback strategy if we can't get the right encoding

@@ -122,6 +122,10 @@ public class ModelCost : IEntity<int>, IAuditableEntity
     [Required]
     public string ModelType { get; set; } = "chat";
 
+    /// <summary>Bundled catalog entries historically describe chat token prices as Text.</summary>
+    public static bool IsChatPriceType(string? type) => string.Equals(type, "chat", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(type, "text", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Gets or sets whether this cost configuration is active.
     /// </summary>

@@ -22,6 +22,10 @@ public sealed class NativeAdminRuntimeProfileRouteInventoryTests
     // Independent public-contract oracle, checked against production's actual map graph.
     private static readonly (string Name, string Pattern, string Method)[] Approved =
     [
+        ("Batches_List", "/v1/admin/batches/", "GET"),
+        ("Batches_Get", "/v1/admin/batches/{id}", "GET"),
+        ("Batches_Cancel", "/v1/admin/batches/{id}/cancel", "POST"),
+        ("Batches_Download", "/v1/admin/batches/{id}/files/{kind}", "GET"),
         ("GlobalSettings_List", "/v1/admin/global-settings/", "GET"),
         ("GlobalSettings_GetDefinitions", "/v1/admin/global-settings/definitions", "GET"),
         ("GlobalSettings_GetById", "/v1/admin/global-settings/{id:int}", "GET"),
@@ -56,13 +60,13 @@ public sealed class NativeAdminRuntimeProfileRouteInventoryTests
     ];
 
     [Fact]
-    public async Task ExplicitWebhookQualificationAllowsExactlyTwentySevenProductionOperationsAndKeepsPurgeExcluded()
+    public async Task ExplicitWebhookQualificationAllowsOnlyTheApprovedProductionOperationsAndKeepsPurgeExcluded()
     {
         using var environment = new InventoryEnvironment();
         await using var app = CreateProductionMap(webhookRecovery: true);
         var routes = Routes(app);
         var approved = Approved.Concat(WebhookQualification).ToArray();
-        Assert.Equal(27, approved.Length);
+        Assert.Equal(31, approved.Length);
         foreach (var operation in approved)
         {
             var endpoint = Assert.Single(routes, route =>
@@ -110,12 +114,12 @@ public sealed class NativeAdminRuntimeProfileRouteInventoryTests
         var included = capabilities.GetProperty("included_features").EnumerateArray().Select(feature => feature.GetString()).ToArray();
 #if CONDUIT_NATIVE_AOT
         Assert.Equal("native-aot", capabilities.GetProperty("runtime_mode").GetString());
-        Assert.Equal(webhookRecovery ? 10 : 9, included.Length);
+        Assert.Equal(webhookRecovery ? 11 : 10, included.Length);
         Assert.Equal(9, capabilities.GetProperty("excluded_features").GetArrayLength());
         Assert.Equal(webhookRecovery, included.Contains("experimental-webhook-recovery"));
 #else
         Assert.Equal("jit", capabilities.GetProperty("runtime_mode").GetString());
-        Assert.Equal(18, included.Length);
+        Assert.Equal(19, included.Length);
         Assert.Empty(capabilities.GetProperty("excluded_features").EnumerateArray());
         Assert.DoesNotContain("experimental-webhook-recovery", included);
 #endif
@@ -127,13 +131,13 @@ public sealed class NativeAdminRuntimeProfileRouteInventoryTests
     }
 
     [Fact]
-    public async Task AllTwentyThreeApprovedOperationsMatchActualProductionMetadataAndContinue()
+    public async Task AllApprovedOperationsMatchActualProductionMetadataAndContinue()
     {
         using var environment = new InventoryEnvironment();
         await using var app = CreateProductionMap();
         var routes = Routes(app);
-        Assert.Equal(23, Approved.Length);
-        Assert.Equal(23, Approved.Select(operation => operation.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(27, Approved.Length);
+        Assert.Equal(27, Approved.Select(operation => operation.Name).Distinct(StringComparer.Ordinal).Count());
         foreach (var operation in Approved)
         {
             var endpoint = Assert.Single(routes, route =>

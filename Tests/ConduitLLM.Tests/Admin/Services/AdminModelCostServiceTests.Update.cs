@@ -12,6 +12,22 @@ namespace ConduitLLM.Tests.Admin.Services
         #region UpdateModelCostAsync Tests
 
         [Fact]
+        public async Task IneligibleLegacyOverrideSurvivesAnUnrelatedPatchButCannotBeAssignedOrEnabled()
+        {
+            var original = new ModelCost { Id = 1, CostName = "legacy", ModelType = "Text",
+                InputCostPerMillionTokens = 1, OutputCostPerMillionTokens = 2, BatchProcessingMultiplier = 1m };
+            _mockModelCostRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(original);
+            _mockModelCostRepository.Setup(x => x.UpdateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+            Assert.NotNull(await _service.UpdateModelCostAsync(1, new UpdateModelCostDto { Description = "ordinary edit" }));
+            Assert.Equal(1m, original.BatchProcessingMultiplier);
+            Assert.False(original.SupportsBatchProcessing);
+            await Assert.ThrowsAsync<ArgumentException>(() => _service.UpdateModelCostAsync(1,
+                new UpdateModelCostDto { BatchProcessingMultiplier = 0m }));
+            await Assert.ThrowsAsync<ArgumentException>(() => _service.UpdateModelCostAsync(1,
+                new UpdateModelCostDto { SupportsBatchProcessing = true }));
+        }
+
+        [Fact]
         public async Task UpdateModelCostAsync_WithValidData_ShouldUpdateModelCost()
         {
             // Arrange

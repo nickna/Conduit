@@ -27,9 +27,9 @@ scope. Current support is defined by the [Gateway matrix](gateway-native-aot-fea
 [Admin matrix](native-aot-admin-feature-matrix.md) and
 [ADR 0009](../decisions/0009-staged-native-persistence-refactor.md). Their selected
 operations, rather than every JIT management/reporting workload, define the staged
-native implementation contract. The separate converter proof executes all 31 mapped
-properties through the actual compiled-model converters and property comparers;
-it does not establish native EF query/update support.
+native implementation contract. The separate converter proof executes all 36 mapped
+properties through the actual compiled-model converters and property comparers.
+Native EF queries and updates need separate verification.
 
 The local unit 118 proof passed the published two-Gateway catalog boundary:
 the excluded enriched catalog and parameter routes return authenticated generated
@@ -332,30 +332,28 @@ callable against existing publish logs:
   -BaselinePath scripts/aot/linker-warning-baseline.json
 ```
 
-EF Core 10's compiled-model generator emits closed enum and array mappings through
-APIs annotated for arbitrary runtime types. The 22 affected generated `Create`
+EF Core's compiled-model generator emits closed enum and array mappings through
+APIs annotated for arbitrary runtime types. The 25 affected generated `Create`
 methods carry exact `IL3050` exceptions with an owner, upstream issue, and removal
 condition. `scripts/aot/normalize-compiled-model.ps1` reapplies and verifies that
 bounded generated-file set after regeneration.
 
 The separate [persisted-converter contract](../../Tests/ConduitLLM.PersistenceConverterAotTests/PersistedValueConverterContract.cs)
-checks all 31 converted properties in the current model, spanning 20 enum types:
-27 integer-enum mappings, two string-enum mappings and two dictionary/JSONB
+checks all 36 converted properties in the current model. It covers 24 enum types
+across 32 integer mappings and two string mappings, plus two dictionary/JSONB
 mappings. Independent expectations cover CLR/provider types, relational names,
 store types and nullability. Tests invoke each actual model property's converter
 delegates and dictionary tracking comparer.
 
-The [34 conventional-model integration cases](../../Tests/ConduitLLM.IntegrationTests/Tests/PersistedValueConverterParityTests.cs)
+The [39 conventional-model integration cases](../../Tests/ConduitLLM.IntegrationTests/Tests/PersistedValueConverterParityTests.cs)
 passed against real PostgreSQL. Coverage includes unknown enum values, invalid
 inputs, nullable CLR enums with required database columns, SQL NULL versus JSON
 null, Unicode/case-distinct dictionary keys, tracked mutation, persisted readback
 and detached changes. JSONB readback compares contents independently of member
-order. Comparer tests preserve existing insertion-order-sensitive equality while
-checking cloned snapshots and mutation detection.
-Order-independent comparer equality is tracked in
-[#1648](https://github.com/nickna/Conduit/issues/1648).
+order. Comparer tests check order-independent equality, cloned snapshots and
+mutation detection.
 
-The [isolated native probe](../../Tests/ConduitLLM.PersistenceConverterAotTests/ConduitLLM.PersistenceConverterAotTests.csproj)
+Before the batch tables were added, the [isolated native probe](../../Tests/ConduitLLM.PersistenceConverterAotTests/ConduitLLM.PersistenceConverterAotTests.csproj)
 and [smoke script](../../scripts/aot/persistence-converter-native-smoke.ps1) passed
 on Linux with the checked-in compiled model: 31 converted properties, 126
 PostgreSQL checks, two dictionary comparers, dynamic code disabled and zero

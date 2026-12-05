@@ -156,6 +156,8 @@ public partial class UsageTrackingMiddleware
     private bool ShouldTrackUsage(HttpContext context)
     {
         if (!context.Request.Path.StartsWithSegments("/v1") ||
+            // Batch settlement owns accounting. A caller-supplied ID can itself contain a generation path segment.
+            context.Request.Path.StartsWithSegments("/v1/batches") || context.Request.Path.StartsWithSegments("/v1/files") ||
             !context.Items.ContainsKey("VirtualKeyId") ||
             context.Response.StatusCode >= StatusCodes.Status400BadRequest)
         {

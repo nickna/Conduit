@@ -20,6 +20,9 @@ public static class RequestLogUnsafeAccessors
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<BillingMethod>k__BackingField")]
     public static extern ref RequestBillingMethod? BillingMethod(RequestLog @this);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<BillingVirtualKeyGroupId>k__BackingField")]
+    public static extern ref int? BillingVirtualKeyGroupId(RequestLog @this);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<CacheWritePremium>k__BackingField")]
     public static extern ref decimal CacheWritePremium(RequestLog @this);
 

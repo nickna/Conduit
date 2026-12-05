@@ -69,6 +69,12 @@ await assert.rejects(invalidClient.models.retrieve(chatModel), (error) => {
   assert.equal(error.status, 401);
   return true;
 });
+await assert.rejects(invalidClient.files.retrieve('file-missing'), (error) => {
+  assert.ok(error instanceof AuthenticationError);
+  assert.equal(error.type, 'authentication_error');
+  assert.equal(error.code, 'invalid_api_key');
+  return true;
+});
 
 const chatRequest = {
   model: chatModel,
@@ -188,6 +194,47 @@ const speech = await client.audio.speech.create({
 });
 assert.equal(speech.headers.get('content-type'), 'audio/mpeg');
 assert.deepEqual(Buffer.from(await speech.arrayBuffer()), Buffer.from([0x49, 0x44, 0x33, 0x04, 0x00, 0x00]));
+
+const input = Buffer.from(JSON.stringify({
+  custom_id: 'node', method: 'POST', url: '/v1/chat/completions',
+  body: { model: chatModel, messages: [{ role: 'user', content: 'hello' }], max_completion_tokens: 16 },
+}) + '\n');
+const uploaded = [];
+for (let i = 0; i < 2; i++) {
+  const file = await client.files.create({ file: await toFile(input, 'node.jsonl'), purpose: 'batch' });
+  assert.equal(file.object, 'file');
+  assert.equal(file.bytes, input.length);
+  assert.equal(file.purpose, 'batch');
+  assert.equal((await client.files.retrieve(file.id)).filename, 'node.jsonl');
+  assert.deepEqual(Buffer.from(await (await client.files.content(file.id)).arrayBuffer()), input);
+  uploaded.push(file.id);
+}
+const listed = [];
+for await (const file of client.files.list({ limit: 1, purpose: 'batch' })) listed.push(file.id);
+assert.deepEqual(listed.sort(), uploaded.sort());
+const submission = { input_file_id: uploaded[0], endpoint: '/v1/chat/completions', completion_window: '24h' };
+const complete = { ...submission, metadata: { fixture: 'complete' } };
+const replay = { headers: { 'Idempotency-Key': 'node-batch' } };
+const batch = await client.batches.create(complete, replay);
+assert.equal(batch.object, 'batch');
+assert.equal(batch.status, 'validating');
+assert.equal((await client.batches.create(complete, replay)).id, batch.id);
+const result = await client.batches.retrieve(batch.id);
+assert.equal(result.status, 'completed');
+assert.equal(result.metadata.fixture, 'complete');
+assert.deepEqual(result.request_counts, { total: 1, completed: 1, failed: 0 });
+const output = JSON.parse(await (await client.files.content(result.output_file_id)).text());
+assert.equal(output.custom_id, 'node');
+assert.equal(output.response.body.model, chatModel);
+const pending = await client.batches.create({ ...submission, input_file_id: uploaded[1] });
+await assert.rejects(client.files.delete(uploaded[1]), { status: 409 });
+assert.equal((await client.batches.cancel(pending.id)).status, 'cancelling');
+assert.equal((await client.batches.retrieve(pending.id)).status, 'cancelled');
+const jobs = [];
+for await (const job of client.batches.list({ limit: 1 })) jobs.push(job.id);
+assert.deepEqual(jobs.sort(), [batch.id, pending.id].sort());
+assert.equal((await client.files.delete(result.output_file_id)).deleted, true);
+for (const id of uploaded) assert.equal((await client.files.delete(id)).deleted, true);
 
 const transcriptEvents = [];
 const transcription = await client.audio.transcriptions.create({

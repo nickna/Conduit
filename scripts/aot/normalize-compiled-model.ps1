@@ -6,6 +6,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $compiledModelRoot = Resolve-Path (Join-Path $PSScriptRoot '../../Shared/ConduitLLM.Configuration/Data/CompiledModels')
 $entityTypes = @(
+    'BatchFileEntityType',
+    'BatchItemEntityType',
+    'BatchJobEntityType',
     'BillingAuditEventEntityType',
     'FunctionCallAuditEntityType',
     'FunctionConfigurationEntityType',

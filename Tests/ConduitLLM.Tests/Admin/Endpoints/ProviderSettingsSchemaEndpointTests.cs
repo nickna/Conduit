@@ -22,6 +22,19 @@ public class ProviderSettingsSchemaEndpointTests
         return result.Should().BeOfType<Ok<ProviderSettingsSchemaDto[]>>().Subject.Value!;
     }
 
+    [Theory]
+    [InlineData(ProviderType.OpenAI, 50, false)]
+    [InlineData(ProviderType.Groq, 50, true)]
+    [InlineData(ProviderType.DeepInfra, 80, false)]
+    public void BatchCatalogUsesGatewayDefaults(ProviderType type, int percent, bool uniformCache)
+    {
+        var entry = GetSchema().Single(e => e.ProviderType == type);
+        Assert.Equal(percent / 100m, entry.DefaultBatchProcessingMultiplier);
+        Assert.Equal(uniformCache, entry.BatchUsesStandardInputForCache);
+        Assert.Contains(entry.Settings, f => f.Key == "batch_admission");
+        Assert.Contains(entry.Settings, f => f.Key == "batch_models");
+    }
+
     [Fact]
     public void Schema_Should_Project_Every_Configurable_Provider_From_The_Registry()
     {

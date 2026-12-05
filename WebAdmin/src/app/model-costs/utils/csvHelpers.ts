@@ -1,3 +1,4 @@
+import { isBatchTokenRate, isChatPriceType } from './batchTokenRate';
 import type { ModelCost } from '../types/modelCost';
 import { downloadBlob } from '@/lib/utils/export';
 
@@ -9,6 +10,7 @@ export interface ParsedModelCost {
   outputCostPerMillion: number;
   cachedInputCostPerMillion?: number;
   cachedInputWriteCostPerMillion?: number;
+  reasoningCostPerMillion?: number;
   embeddingCostPerMillion?: number;
   batchProcessingMultiplier?: number;
   supportsBatchProcessing: boolean;
@@ -50,6 +52,19 @@ export const parseCSVLine = (line: string): string[] => {
   result.push(current.trim());
   return result;
 };
+
+// Compare exact decimal values without expanding the exponent or converting the
+// source significand to a JS number. Formatting differences are immaterial.
+function decimalIdentity(text: string): string | undefined {
+  const match = /^([+-]?)([0-9]*)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
+  if (!match || !(match[2] || match[3])) return undefined;
+  const fraction = match[3] ?? '';
+  const digits = (match[2] + fraction).replace(/^0+/, '');
+  if (!digits) return '0';
+  const significant = digits.replace(/0+$/, '');
+  const power = Number(match[4] ?? 0) - fraction.length + digits.length - significant.length;
+  return `${match[1] === '-' ? '-' : ''}${significant}e${power}`;
+}
 
 export const parseCSVContent = (text: string): ParsedModelCost[] => {
   const lines = text.split('\n').filter(line => line.trim());
@@ -100,7 +115,21 @@ export const parseCSVContent = (text: string): ParsedModelCost[] => {
       row[header] = values[index];
     });
 
-    // Helper function to parse numeric values with proper fallbacks
+    const errors: string[] = [];
+    const parseRate = (column: string, defaultValue?: number): number | undefined => {
+      const text = row[column]?.trim();
+      if (!text) return defaultValue;
+      const value = Number(text);
+      const exact = decimalIdentity(text);
+      if (exact === undefined || !Number.isFinite(value)) {
+        errors.push(`Invalid decimal in ${column}.`);
+      } else if (exact !== decimalIdentity(JSON.stringify(value))) {
+        errors.push(`The browser cannot preserve the exact amount in ${column}. Use the Admin API model-cost file import for full precision.`);
+      } else return value;
+      return defaultValue;
+    };
+
+    // Priority is not a monetary input.
     const parseNumericValue = (value: string | undefined, defaultValue?: number): number | undefined => {
       if (!value || value.trim() === '') return defaultValue;
       const parsed = parseFloat(value);
@@ -110,15 +139,16 @@ export const parseCSVContent = (text: string): ParsedModelCost[] => {
     const cost: ParsedModelCost = {
       costName: row['cost name']?.trim() ?? '',
       modelAliases: row['associated model aliases']?.split(',').map(a => a.trim()).filter(a => a) ?? [],
-      modelType: row['model type']?.trim().toLowerCase() ?? 'chat',
-      inputCostPerMillion: parseNumericValue(row['input cost (per million tokens)'], 0) ?? 0,
-      outputCostPerMillion: parseNumericValue(row['output cost (per million tokens)'], 0) ?? 0,
-      cachedInputCostPerMillion: parseNumericValue(row['cached input cost (per million tokens)']),
-      cachedInputWriteCostPerMillion: parseNumericValue(row['cache write cost (per million tokens)']),
-      embeddingCostPerMillion: parseNumericValue(row['embedding cost (per million tokens)']),
-      batchProcessingMultiplier: parseNumericValue(row['batch processing multiplier']),
+      modelType: isChatPriceType(row['model type'] ?? 'chat') ? 'chat' : row['model type']?.trim().toLowerCase(),
+      inputCostPerMillion: parseRate('input cost (per million tokens)', 0) ?? 0,
+      outputCostPerMillion: parseRate('output cost (per million tokens)', 0) ?? 0,
+      cachedInputCostPerMillion: parseRate('cached input cost (per million tokens)'),
+      cachedInputWriteCostPerMillion: parseRate('cache write cost (per million tokens)'),
+      reasoningCostPerMillion: parseRate('reasoning cost (per million tokens)'),
+      embeddingCostPerMillion: parseRate('embedding cost (per million tokens)'),
+      batchProcessingMultiplier: parseRate('batch processing multiplier'),
       supportsBatchProcessing: row['supports batch processing']?.toLowerCase() === 'yes' || row['supports batch processing']?.toLowerCase() === 'true',
-      searchUnitCostPer1K: parseNumericValue(row['search unit cost (per 1k units)']),
+      searchUnitCostPer1K: parseRate('search unit cost (per 1k units)'),
       priority: parseNumericValue(row['priority'], 0) ?? 0,
       active: row['active']?.toLowerCase() === 'yes' || row['active']?.toLowerCase() === 'true',
       description: row['description']?.trim(),
@@ -128,7 +158,6 @@ export const parseCSVContent = (text: string): ParsedModelCost[] => {
     };
 
     // Validate row
-    const errors: string[] = [];
     if (!cost.costName) errors.push('Cost name is required');
     if (cost.modelAliases.length === 0) errors.push('At least one model alias is required');
     if (!['chat', 'embedding', 'image', 'audio', 'video'].includes(cost.modelType)) {
@@ -142,13 +171,18 @@ export const parseCSVContent = (text: string): ParsedModelCost[] => {
     if (cost.cachedInputCostPerMillion !== undefined && cost.cachedInputCostPerMillion < 0) errors.push('Cached input cost cannot be negative');
     if (cost.cachedInputWriteCostPerMillion !== undefined && cost.cachedInputWriteCostPerMillion < 0) errors.push('Cache write cost cannot be negative');
     if (cost.embeddingCostPerMillion !== undefined && cost.embeddingCostPerMillion < 0) errors.push('Embedding cost cannot be negative');
-    if (cost.batchProcessingMultiplier !== undefined && cost.batchProcessingMultiplier < 0) errors.push('Batch processing multiplier cannot be negative');
-    if (cost.batchProcessingMultiplier !== undefined && cost.batchProcessingMultiplier > 1) errors.push('Batch processing multiplier cannot be greater than 1 (>100% cost)');
+    if (cost.batchProcessingMultiplier !== undefined && (!(cost.batchProcessingMultiplier > 0 && cost.batchProcessingMultiplier < 1) ||
+        Number(cost.batchProcessingMultiplier.toFixed(4)) !== cost.batchProcessingMultiplier)) errors.push('Batch multiplier must be strictly between 0 and 1 with at most four decimals.');
     if (cost.searchUnitCostPer1K !== undefined && cost.searchUnitCostPer1K < 0) errors.push('Search unit cost cannot be negative');
     
-    // Reasonable upper bounds validation
-    if (cost.inputCostPerMillion > 1000000) errors.push('Input cost seems unreasonably high (>$1,000,000 per million tokens)');
-    if (cost.outputCostPerMillion > 1000000) errors.push('Output cost seems unreasonably high (>$1,000,000 per million tokens)');
+    // Batch-enabled token prices follow the same database bounds as the API.
+    const native = cost.supportsBatchProcessing && cost.modelType === 'chat';
+    if (native && (!(cost.inputCostPerMillion > 0 && cost.outputCostPerMillion > 0) ||
+        ![cost.inputCostPerMillion, cost.outputCostPerMillion, cost.cachedInputCostPerMillion,
+          cost.cachedInputWriteCostPerMillion, cost.reasoningCostPerMillion].every(n => n === undefined || isBatchTokenRate(n))))
+      errors.push('Invalid batch token rate. Use positive input/output and nonnegative rates below 100,000,000 with at most ten decimals.');
+    if (!native && cost.inputCostPerMillion > 1000000) errors.push('Input cost seems unreasonably high (>$1,000,000 per million tokens)');
+    if (!native && cost.outputCostPerMillion > 1000000) errors.push('Output cost seems unreasonably high (>$1,000,000 per million tokens)');
 
     cost.isValid = errors.length === 0;
     cost.errors = errors;
@@ -189,6 +223,7 @@ const MODEL_COST_EXPORT_HEADERS = [
   'Priority',
   'Active',
   'Description',
+  'Reasoning Cost (per million tokens)',
 ] as const;
 
 function escapeCsvValue(value: unknown): string {
@@ -216,6 +251,7 @@ export function serializeModelCostsToCsv(costs: ModelCost[]): string {
     cost.priority,
     cost.isActive,
     cost.description,
+    cost.reasoningCostPerMillionTokens,
   ]);
 
   return [MODEL_COST_EXPORT_HEADERS, ...rows]

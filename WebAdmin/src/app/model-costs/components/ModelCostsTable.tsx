@@ -1,5 +1,6 @@
 'use client';
 
+import { isChatPriceType } from '@/app/model-costs/utils/batchTokenRate';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -41,6 +42,9 @@ import { ViewModelCostModal } from './ViewModelCostModal';
 import { formatters } from '@/lib/utils/formatters';
 import { CallToActionEmpty } from './CallToActionEmpty';
 import { useEnrichedModelCosts } from '../hooks/useEnrichedModelCosts';
+
+const batchPriceLabel = (multiplier?: number) =>
+  typeof multiplier === 'number' ? `${multiplier}×` : 'Provider default';
 
 interface ModelCostsTableProps {
   hasProviders?: boolean;
@@ -247,7 +251,7 @@ export function ModelCostsTable({ hasProviders, hasModelMappings }: ModelCostsTa
               placeholder="Model Type"
               value={modelTypeFilter}
               onChange={(value) => {
-                setModelTypeFilter(value as ModelType | null);
+                setModelTypeFilter(value);
                 setPage(1); // Reset to first page when filter changes
               }}
               data={[
@@ -383,9 +387,8 @@ export function ModelCostsTable({ hasProviders, hasModelMappings }: ModelCostsTa
                       <Table.Td>
                         {cost.supportsBatchProcessing ? (
                           <Badge color="green" size="sm">
-                            {cost.batchProcessingMultiplier 
-                              ? `${(cost.batchProcessingMultiplier * 100).toFixed(0)}%` 
-                              : 'Yes'}
+                            {cost.pricingModel !== PricingModel.Standard || !isChatPriceType(cost.modelType)
+                              ? 'Ineligible' : batchPriceLabel(cost.batchProcessingMultiplier)}
                           </Badge>
                         ) : null}
                       </Table.Td>

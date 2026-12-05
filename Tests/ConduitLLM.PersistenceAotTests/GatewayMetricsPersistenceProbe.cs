@@ -1,6 +1,4 @@
 using System.Runtime.ExceptionServices;
-using System.Security.Cryptography;
-using System.Text;
 
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
@@ -12,7 +10,6 @@ using Npgsql;
 
 internal static class GatewayMetricsPersistenceProbe
 {
-    private const string SchemaResource = "ConduitLLM.PersistenceAotTests.GatewayMetricsSchema.sql";
     private static readonly DateTime Instant = new DateTime(2026, 10, 12, 12, 0, 0, DateTimeKind.Utc).AddTicks(1_234_560);
     private static DateTime From => Instant.AddMinutes(-5);
     private enum Read { Usage, Cost, Active, Queue, Generation, Spend }
@@ -36,7 +33,7 @@ internal static class GatewayMetricsPersistenceProbe
         string? schemaSha = null;
         try
         {
-            schemaSha = await CreateSchemaAsync(settings.ConnectionString, schema, deadline.Token);
+            schemaSha = await ProductionSchema.CreateAsync(settings.ConnectionString, schema, deadline.Token);
             source = NpgsqlDataSource.Create(settings.ConnectionString);
             var store = new NpgsqlGatewayMetricsStore(source);
             await AssertEmptyAsync(store, deadline.Token);
@@ -74,30 +71,6 @@ internal static class GatewayMetricsPersistenceProbe
         }
         Rethrow(primary, failures, "metrics fixture and schema cleanup");
         Console.WriteLine($"Native Gateway metrics persistence passed: methods=6; sqlCancellationPhases=8; preCancellationCases=6; poolCancellationCases=6; invalidInputCases=14; schemaSha256={schemaSha}; all output fields, empty states, groups, time boundaries, exact decimals, caller tokens and single-slot recovery; owned schema removed.");
-    }
-
-    private static async Task<string> CreateSchemaAsync(string connectionString, string schema, CancellationToken token)
-    {
-        await using var resource = typeof(GatewayMetricsPersistenceProbe).Assembly.GetManifestResourceStream(SchemaResource)
-            ?? throw new InvalidOperationException("The production metrics schema resource is missing.");
-        using var bytes = new MemoryStream();
-        await resource.CopyToAsync(bytes, token);
-        var schemaBytes = bytes.ToArray();
-        var sql = new UTF8Encoding(false, true).GetString(schemaBytes);
-        Require(sql.Length > 0 && !sql.Contains('\0'), "bounded production schema resource");
-        await using var connection = new NpgsqlConnection(Unpooled(connectionString, "native_metrics_setup"));
-        await connection.OpenAsync(token);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"CREATE SCHEMA \"{schema}\"";
-        await command.ExecuteNonQueryAsync(token);
-        await using var transaction = await connection.BeginTransactionAsync(token);
-        command.Transaction = transaction;
-        command.CommandText = $"SET LOCAL search_path TO \"{schema}\"";
-        await command.ExecuteNonQueryAsync(token);
-        command.CommandText = sql; // Execute the exact resource; do not rewrite model SQL.
-        await command.ExecuteNonQueryAsync(token);
-        await transaction.CommitAsync(token);
-        return Convert.ToHexStringLower(SHA256.HashData(schemaBytes));
     }
 
     private static async Task AssertSchemaAbsentAsync(string connectionString, string schema)

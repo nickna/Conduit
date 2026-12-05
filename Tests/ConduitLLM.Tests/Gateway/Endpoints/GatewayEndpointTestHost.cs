@@ -125,7 +125,7 @@ internal sealed class GatewayEndpointTestHost : IAsyncDisposable
                 return Task.FromResult(AuthenticateResult.NoResult());
 
             var identity = new ClaimsIdentity([
-                new Claim("VirtualKeyId", "1"),
+                new Claim("VirtualKeyId", Request.Headers["X-Test-Key-Id"].FirstOrDefault() ?? "1"),
                 new Claim("VirtualKey", "test-key")
             ], Scheme.Name);
             return Task.FromResult(AuthenticateResult.Success(

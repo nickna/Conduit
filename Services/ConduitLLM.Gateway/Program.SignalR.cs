@@ -137,6 +137,8 @@ public partial class Program
 
             return batchService;
         });
+        builder.Services.AddSingleton<IBatchJobSpendService>(sp =>
+            ((ConduitLLM.Configuration.Services.BatchSpendUpdateService)sp.GetRequiredService<IBatchSpendUpdateService>()).JobSpend);
         builder.Services.AddSingleton<ConduitLLM.Configuration.Services.BatchSpendLeaderWorker>(sp =>
             new((ConduitLLM.Configuration.Services.BatchSpendUpdateService)sp.GetRequiredService<IBatchSpendUpdateService>()));
         builder.Services.AddLeaderElectedHostedService<ConduitLLM.Configuration.Services.BatchSpendLeaderWorker>(

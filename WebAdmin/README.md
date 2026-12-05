@@ -34,6 +34,12 @@ remain stable.
 - 🎯 **Type Safety** throughout the application
 - 🔐 **Automatic Virtual Key Management** for secure API access
 
+### Batch jobs
+
+Open **Core Management → Batch Jobs** to filter history, inspect request outcomes and billing, request cancellation, or download retained private files. Actual costs are settled amounts from the original billing group. The detail view labels the standard-price comparison and estimated savings. See [operator recovery](../docs/api-guides/batch-billing.md#operator-recovery) for jobs that need reconciliation.
+
+Every batch operation and Admin credential request checks the signed-in user's site administrator claim on the WebAdmin server. The Admin API receives the operator identity and deployment credentials from the server. In local development only, setting `CLERK_AUTH_ENABLED=false` explicitly enables access with the audit identity `development-siteadmin`. Leaving the flag unset or misspelling it requires authentication. The explicit development bypass allows the local Admin credential endpoint to return the configured development master key. Keep that instance private.
+
 ## Quick Start
 
 1. **Install dependencies:**

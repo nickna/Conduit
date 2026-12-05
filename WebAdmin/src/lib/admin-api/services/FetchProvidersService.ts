@@ -101,6 +101,8 @@ export class FetchProvidersService {
         requiresApiKey: entry.requiresApiKey ?? false,
         requiresEndpoint: entry.requiresEndpoint ?? false,
         supportsCustomEndpoint: entry.supportsCustomEndpoint ?? false,
+        defaultBatchProcessingMultiplier: entry.defaultBatchProcessingMultiplier ?? undefined,
+        batchUsesStandardInputForCache: entry.batchUsesStandardInputForCache,
         helpUrl: entry.helpUrl ?? undefined,
         helpText: entry.helpText ?? undefined,
         settings: (entry.settings ?? [])

@@ -35,7 +35,7 @@ export async function fetchModelCosts(page = 1, pageSize = 50, filters?: ModelCo
     page: result.page,
     pageSize: result.pageSize,
     totalPages: result.totalPages ?? Math.ceil(result.totalCount / result.pageSize),
-  } as ModelCostListResponse;
+  };
 }
 
 export async function fetchModelCostById(id: number): Promise<ModelCost> {
@@ -79,6 +79,7 @@ export interface ModelCostImportInput {
   outputCostPerMillionTokens: number;
   cachedInputCostPerMillionTokens?: number;
   cachedInputWriteCostPerMillionTokens?: number;
+  reasoningCostPerMillionTokens?: number;
   embeddingCostPerMillionTokens?: number;
   costPerSearchUnit?: number;
   supportsBatchProcessing?: boolean;
@@ -135,6 +136,7 @@ export function useImportModelCostsWithAliases() {
           outputCostPerMillionTokens: item.outputCostPerMillionTokens,
           cachedInputCostPerMillionTokens: item.cachedInputCostPerMillionTokens,
           cachedInputWriteCostPerMillionTokens: item.cachedInputWriteCostPerMillionTokens,
+          reasoningCostPerMillionTokens: item.reasoningCostPerMillionTokens,
           embeddingCostPerMillionTokens: item.embeddingCostPerMillionTokens,
           costPerSearchUnit: item.costPerSearchUnit,
           supportsBatchProcessing: item.supportsBatchProcessing,
