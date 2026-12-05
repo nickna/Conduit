@@ -1,3 +1,4 @@
+using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Core.Data;
 using ConduitLLM.Core.Data.Extensions;
 using ConduitLLM.Core.Data.Interfaces;
@@ -8,10 +9,12 @@ using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 using Npgsql;
+using SettingsContext = ConduitLLM.Configuration.ConduitDbContext;
 
 namespace ConduitLLM.Admin.Extensions
 {
@@ -67,6 +70,9 @@ namespace ConduitLLM.Admin.Extensions
                 configuration.GetSection(ConduitLLM.Configuration.Interceptors.QueryMonitoringOptions.SectionName));
             services.AddSingleton<ConduitLLM.Configuration.Interceptors.QueryMonitoringInterceptor>();
 
+#if !CONDUIT_NATIVE_AOT
+            var hasCustomFactory = services.Any(s => s.ServiceType == typeof(IDbContextFactory<SettingsContext>));
+#endif
             services.AddDbContextFactory<ConduitLLM.Configuration.ConduitDbContext>((sp, options) =>
             {
                 var interceptor = sp.GetRequiredService<ConduitLLM.Configuration.Interceptors.QueryMonitoringInterceptor>();
@@ -81,6 +87,26 @@ namespace ConduitLLM.Admin.Extensions
                        .AddInterceptors(interceptor);
             });
             startupLogger?.LogInformation("Query monitoring interceptor configured for performance tracking");
+
+#if !CONDUIT_NATIVE_AOT
+            if (!hasCustomFactory)
+            {
+                var factoryType = services.Single(s => s.ServiceType == typeof(IDbContextFactory<SettingsContext>)).ImplementationType;
+                // Retain at most the eight contexts exercised concurrently by the Admin read
+                // workload. Extra leases can run immediately. Each detached query disposes
+                // its lease and returns the connection to the host-owned data source.
+                services.AddSingleton(sp => new PooledDbContextFactory<SettingsContext>(
+                    sp.GetRequiredService<DbContextOptions<SettingsContext>>(), poolSize: 8));
+                services.AddScoped(sp =>
+                {
+                    var ordinary = sp.GetRequiredService<IDbContextFactory<SettingsContext>>();
+                    // A host can replace the factory after core registration.
+                    return new GlobalSettingReadFactory(ordinary.GetType() == factoryType
+                        ? sp.GetRequiredService<PooledDbContextFactory<SettingsContext>>()
+                        : ordinary);
+                });
+            }
+#endif
 
             // Also add scoped registration from factory for services that need direct injection
             // Note: This creates contexts from the factory on demand

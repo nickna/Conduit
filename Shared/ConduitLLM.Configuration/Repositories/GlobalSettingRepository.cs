@@ -7,6 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Configuration.Repositories;
 
+/// <summary>Optional factory for detached global-setting reads. The host owns the factory.</summary>
+public sealed record GlobalSettingReadFactory(IDbContextFactory<ConduitDbContext> Factory);
+
 /// <summary>
 /// EF Core implementation of the explicit global-setting persistence contract.
 /// </summary>
@@ -20,6 +23,7 @@ public sealed class GlobalSettingRepository : IGlobalSettingRepository
     private const int SlowQueryThresholdMs = 500;
 
     private readonly IDbContextFactory<ConduitDbContext> _dbContextFactory;
+    private readonly IDbContextFactory<ConduitDbContext> _readFactory;
     private readonly ILogger<GlobalSettingRepository> _logger;
 
     /// <summary>
@@ -30,7 +34,18 @@ public sealed class GlobalSettingRepository : IGlobalSettingRepository
         ILogger<GlobalSettingRepository> logger)
     {
         _dbContextFactory = dbContextFactory ?? throw new ArgumentNullException(nameof(dbContextFactory));
+        _readFactory = _dbContextFactory;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    /// <summary>Only detached reads can opt into a separate factory. Mutations always use the ordinary factory.</summary>
+    public GlobalSettingRepository(
+        IDbContextFactory<ConduitDbContext> dbContextFactory,
+        ILogger<GlobalSettingRepository> logger,
+        GlobalSettingReadFactory readFactory)
+        : this(dbContextFactory, logger)
+    {
+        _readFactory = readFactory?.Factory ?? throw new ArgumentNullException(nameof(readFactory));
     }
 
     /// <inheritdoc />
@@ -46,7 +61,7 @@ public sealed class GlobalSettingRepository : IGlobalSettingRepository
                     .ToListAsync(queryCancellationToken);
             },
             "listing all settings",
-            cancellationToken);
+            cancellationToken, _readFactory);
 
     /// <inheritdoc />
     public async Task<GlobalSetting?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
@@ -61,7 +76,7 @@ public sealed class GlobalSettingRepository : IGlobalSettingRepository
                     .FirstOrDefaultAsync(setting => setting.Id == queryId, queryCancellationToken);
             },
             $"getting by ID {id}",
-            cancellationToken);
+            cancellationToken, _readFactory);
 
     /// <inheritdoc />
     public async Task<GlobalSetting?> GetByKeyAsync(
@@ -81,7 +96,7 @@ public sealed class GlobalSettingRepository : IGlobalSettingRepository
                     .FirstOrDefaultAsync(setting => setting.Key == queryKey, queryCancellationToken);
             },
             $"getting by key {LoggingSanitizer.S(key)}",
-            cancellationToken);
+            cancellationToken, _readFactory);
     }
 
     /// <inheritdoc />
@@ -220,10 +235,11 @@ public sealed class GlobalSettingRepository : IGlobalSettingRepository
     private async Task<TResult> ExecuteAsync<TResult>(
         Func<ConduitDbContext, Task<TResult>> operation,
         string operationName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IDbContextFactory<ConduitDbContext>? factory = null)
     {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        await using var context = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var context = await (factory ?? _dbContextFactory).CreateDbContextAsync(cancellationToken);
         var result = await operation(context);
         stopwatch.Stop();
 
