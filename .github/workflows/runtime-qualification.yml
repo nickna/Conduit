@@ -7,6 +7,11 @@ on:
         description: 'Full reviewed candidate commit SHA (ancestor of this checkout)'
         required: true
         type: string
+      workload:
+        description: 'Original full matrix or one standard-stream CPU comparison with independent controls'
+        type: choice
+        default: full
+        options: [full, paced1000, burst10000]
   pull_request:
     branches: [master]
     paths:
@@ -17,11 +22,44 @@ permissions:
   contents: read
 
 concurrency:
-  group: runtime-qualification-${{ github.ref }}-${{ github.sha }}
+  group: runtime-qualification-${{ github.ref }}-${{ github.sha }}-${{ inputs.workload || 'full' }}
   cancel-in-progress: false
 
 jobs:
+  control-x64:
+    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full'
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: X64
+      profile: stream-control
+      workload: ${{ inputs.workload }}
+      candidate: ${{ inputs.candidate_revision }}
+  control-arm64:
+    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full'
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: Arm64
+      profile: stream-control
+      workload: ${{ inputs.workload }}
+      candidate: ${{ inputs.candidate_revision }}
+  compare-x64:
+    needs: control-x64
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: X64
+      profile: stream-comparison
+      workload: ${{ inputs.workload }}
+      candidate: ${{ inputs.candidate_revision }}
+  compare-arm64:
+    needs: control-arm64
+    uses: ./.github/workflows/stream-qualification.yml
+    with:
+      architecture: Arm64
+      profile: stream-comparison
+      workload: ${{ inputs.workload }}
+      candidate: ${{ inputs.candidate_revision }}
   matched:
+    if: github.event_name == 'pull_request' || inputs.workload == 'full'
     name: Matched JIT runtime (${{ matrix.arch }}, ${{ matrix.profile }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -70,7 +108,7 @@ jobs:
             11.0.100
       - name: Verify evidence-analysis failure boundaries
         working-directory: scripts/qualification
-        run: python -m unittest -q test_qualification.py
+        run: python -m unittest -q test_qualification.py test_stream_control.py
       - name: Verify frozen fixture bytes across checkouts
         shell: pwsh
         run: ./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath '${{ runner.temp }}/runtime-input-integrity.json'

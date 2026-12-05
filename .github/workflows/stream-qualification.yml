@@ -1,0 +1,70 @@
+name: Standard streaming CPU qualification
+
+on:
+  workflow_call:
+    inputs:
+      architecture:
+        required: true
+        type: string
+      profile:
+        required: true
+        type: string
+      workload:
+        required: true
+        type: string
+      candidate:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: ${{ inputs.architecture }} ${{ inputs.workload }} ${{ inputs.profile }} block ${{ matrix.block }}
+    runs-on: ${{ inputs.architecture == 'Arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [1, 2]
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      ARCHITECTURE: ${{ inputs.architecture }}
+      PROFILE: ${{ inputs.profile }}
+      WORKLOAD: ${{ inputs.workload }}
+      CANDIDATE_REVISION: ${{ inputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+      - name: Check analysis failure boundaries
+        working-directory: scripts/qualification
+        run: python -m unittest -q test_qualification.py test_stream_control.py
+      - name: Measure one independent block
+        shell: pwsh
+        run: >-
+          ./scripts/qualification/run-runtime-matrix.ps1
+          -CandidateRevision $env:CANDIDATE_REVISION
+          -Architecture $env:ARCHITECTURE
+          -Profile $env:PROFILE
+          -StreamCase $env:WORKLOAD
+          -OutputDirectory "$env:RUNNER_TEMP/stream"
+      - name: Retain independent evidence even for failed blocks
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: stream-${{ inputs.architecture }}-${{ inputs.workload }}-${{ inputs.profile }}-${{ matrix.block }}
+          path: |
+            ${{ runner.temp }}/stream
+            !${{ runner.temp }}/stream/work/fixed/**
+            !${{ runner.temp }}/stream/work/candidate/**
+          if-no-files-found: error
+          retention-days: 30

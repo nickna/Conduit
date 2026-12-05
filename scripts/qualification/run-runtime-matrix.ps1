@@ -2,7 +2,8 @@
 param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$CandidateRevision,
       [Parameter(Mandatory)][ValidateSet('X64','Arm64')][string]$Architecture,
       [Parameter(Mandatory)][string]$OutputDirectory,
-      [ValidateSet('main','pressure','pressure-diagnostic')][string]$Profile='main',
+      [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison')][string]$Profile='main',
+      [ValidateSet('paced1000','burst10000')][string]$StreamCase='paced1000',
       [ValidateRange(3,6)][int]$Runs=5)
 $ErrorActionPreference='Stop'
 if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $Architecture){throw 'Require matching native Linux hardware'}
@@ -31,6 +32,13 @@ $cohortDefinitions=@(
  @{id='legacy';sha='f68cb5fae1130bbe1ef4fc30aca7a3266094dbaa';sdk='10.0.404';runtime='10.0.15';db=2;known=$true},
  @{id='fixed';sha='911d7b6bbe54b4a6b77058b75ee2a86bc2d59097';sdk='10.0.404';runtime='10.0.15';db=3;known=$false},
  @{id='candidate';sha=$CandidateRevision;sdk='11.0.100';runtime='11.0.0';db=4;known=$false})
+$focused=$Profile -in 'stream-control','stream-comparison'
+if($focused){
+ $Runs=6
+ $fixed=$cohortDefinitions[1]
+ $copy=$fixed.Clone();$copy.id='copy';$copy.db=2
+ $cohortDefinitions=@($fixed,$copy)+@(if($Profile -eq 'stream-comparison'){$cohortDefinitions[2]})
+}
 $sourceBindings=[Collections.Generic.List[object]]::new();$cohorts=[Collections.Generic.List[object]]::new()
 function Invoke-Checked([string]$Program,[string[]]$Arguments,[string]$Log){
  & $Program @Arguments *> $Log
@@ -81,11 +89,17 @@ function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[
 foreach($definition in $cohortDefinitions){
  $source=Join-Path $work $definition.id;New-Item -ItemType Directory -Path $source | Out-Null
  $archive=Join-Path $work "$($definition.id).tar"
- Invoke-Checked 'git' @('archive','--format=tar',"--output=$archive",$definition.sha) "$out/$($definition.id)-archive.log"
- Invoke-Checked 'tar' @('-xf',$archive,'-C',$source) "$out/$($definition.id)-extract.log"
  $gateway=Join-Path $work "$($definition.id)-gateway";$migrator=Join-Path $work "$($definition.id)-migrator"
- Publish-Project $source 'Services/ConduitLLM.Gateway/ConduitLLM.Gateway.csproj' $gateway "$out/$($definition.id)-gateway-build.log" $definition.sdk $definition.sha
- Publish-Project $source 'tools/ConduitLLM.Migrator/ConduitLLM.Migrator.csproj' $migrator "$out/$($definition.id)-migrator-build.log" $definition.sdk $definition.sha
+ if($definition.id -eq 'copy'){
+  Copy-Item -LiteralPath "$work/fixed.tar" -Destination $archive
+  Copy-Item -LiteralPath "$work/fixed-gateway" -Destination $gateway -Recurse
+  Copy-Item -LiteralPath "$work/fixed-migrator" -Destination $migrator -Recurse
+ }else{
+  Invoke-Checked 'git' @('archive','--format=tar',"--output=$archive",$definition.sha) "$out/$($definition.id)-archive.log"
+  Invoke-Checked 'tar' @('-xf',$archive,'-C',$source) "$out/$($definition.id)-extract.log"
+  Publish-Project $source 'Services/ConduitLLM.Gateway/ConduitLLM.Gateway.csproj' $gateway "$out/$($definition.id)-gateway-build.log" $definition.sdk $definition.sha
+  Publish-Project $source 'tools/ConduitLLM.Migrator/ConduitLLM.Migrator.csproj' $migrator "$out/$($definition.id)-migrator-build.log" $definition.sdk $definition.sha
+ }
  $sourceBindings.Add([ordered]@{id=$definition.id;sourceSha=$definition.sha;sourceSdk=$definition.sdk;sourceTree=(& git rev-parse "$($definition.sha)^{tree}").Trim();
   archiveSha256=(Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant();
   files=@(foreach($directory in @($gateway,$migrator)){
@@ -99,7 +113,8 @@ foreach($definition in $cohortDefinitions){
   redisUrl="redis://127.0.0.1:16476/$($definition.db)";knownResponsesFailure=$definition.known})
 }
 $sourceBindings.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/source-bindings.json" -Encoding utf8NoBOM
-Publish-Project (Join-Path $work 'legacy') 'Tests/ConduitLLM.GatewayNativeAotTests/ConduitLLM.GatewayNativeAotTests.csproj' (Join-Path $work 'seed') "$out/seed-build.log" '10.0.404' 'f68cb5fae1130bbe1ef4fc30aca7a3266094dbaa'
+$seedSource=$cohortDefinitions[0]
+Publish-Project (Join-Path $work $seedSource.id) 'Tests/ConduitLLM.GatewayNativeAotTests/ConduitLLM.GatewayNativeAotTests.csproj' (Join-Path $work 'seed') "$out/seed-build.log" '10.0.404' $seedSource.sha
 $clientProject=if($Profile -in 'pressure','pressure-diagnostic'){'Pressure'}else{'Workload'}
 Publish-Project (Join-Path $PSScriptRoot $clientProject) "$clientProject.csproj" (Join-Path $work 'client') "$out/client-build.log" '10.0.404'
 Publish-Project (Join-Path $PSScriptRoot 'ProviderV2') 'Conduit.ProviderV2.csproj' (Join-Path $work 'provider') "$out/provider-build.log" '10.0.404'
@@ -126,22 +141,32 @@ $config=[ordered]@{schemaVersion=1;profile=$(if($Profile -eq 'pressure-diagnosti
  clientDotnet=(Get-Command dotnet).Source;workload=(Join-Path $work "client/Conduit.Phase0.$clientProject.dll");
  provider=(Join-Path $work 'provider/Conduit.Qualification.ProviderV2.dll');providerObservationVersion=2;
  observer=(Join-Path $work 'observer/Conduit.ServerObserver.dll');drainProbe=(Join-Path $work 'drain/DrainProbe.dll');catalog=$primaryCatalog;cohorts=$cohorts.ToArray()}
+if($focused){
+ $config.profile=$StreamCase
+ $config.catalog=Join-Path $PSScriptRoot "$StreamCase.json"
+ $config.comparisons=@(@{baseline='fixed';candidate='copy'},@{baseline='copy';candidate='fixed'})
+ if($Profile -eq 'stream-comparison'){
+  $config.comparisons+=@(@{baseline='fixed';candidate='candidate'},@{baseline='copy';candidate='candidate'})
+ }
+ Invoke-Checked 'python' @((Join-Path $PSScriptRoot 'stream_control.py'),'--verify-copies',$out) "$out/copy-verification.log"
+}
 $configPath=Join-Path $out 'configuration.json';$config|ConvertTo-Json -Depth 8|Set-Content $configPath -Encoding utf8NoBOM
+$databases=@($cohortDefinitions|ForEach-Object{"phase2_$($_.id)"})
 $before=Invoke-Docker @('ps','-aq');$before|Set-Content "$out/outside-containers-before.txt" -Encoding utf8NoBOM
 try{
  [void](Invoke-Docker @('network','create','--label','conduit.task=dotnet11-phase2',$task))
  $pg="$task-postgres";$redis="$task-redis"
  [void](Invoke-Docker @('run','--detach','--name',$pg,'--label','conduit.task=dotnet11-phase2','--network',$task,'--publish','127.0.0.1:15476:5432',
-  '--env','POSTGRES_USER=phase2','--env','POSTGRES_PASSWORD=isolated-phase2-fixture','--env','POSTGRES_DB=phase2_legacy',
+  '--env','POSTGRES_USER=phase2','--env','POSTGRES_PASSWORD=isolated-phase2-fixture','--env',"POSTGRES_DB=$($databases[0])",
   'postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657'));$containers.Add($pg)
  [void](Invoke-Docker @('run','--detach','--name',$redis,'--label','conduit.task=dotnet11-phase2','--network',$task,'--publish','127.0.0.1:16476:6379',
   'redis:7.4.2-alpine@sha256:02419de7eddf55aa5bcf49efb74e88fa8d931b4d77c07eff8a6b2144472b6952'));$containers.Add($redis)
  $deadline=[DateTime]::UtcNow.AddSeconds(60)
- while($true){& docker exec $pg pg_isready -h 127.0.0.1 -U phase2 -d phase2_legacy *> $null;if($LASTEXITCODE -eq 0){break};if([DateTime]::UtcNow -gt $deadline){throw 'PostgreSQL readiness failed'};Start-Sleep -Milliseconds 500}
- foreach($database in @('phase2_fixed','phase2_candidate')){[void](Invoke-Docker @('exec',$pg,'createdb','-U','phase2',$database))}
+ while($true){& docker exec $pg pg_isready -h 127.0.0.1 -U phase2 -d $databases[0] *> $null;if($LASTEXITCODE -eq 0){break};if([DateTime]::UtcNow -gt $deadline){throw 'PostgreSQL readiness failed'};Start-Sleep -Milliseconds 500}
+ foreach($database in ($databases|Select-Object -Skip 1)){[void](Invoke-Docker @('exec',$pg,'createdb','-U','phase2',$database))}
  Invoke-Docker (@('inspect')+$containers.ToArray())|Set-Content "$out/infrastructure.json" -Encoding utf8NoBOM
  & (Join-Path $PSScriptRoot 'run-matched.ps1') -ConfigurationPath $configPath -OutputDirectory (Join-Path $out 'prepare') -Stage prepare
- foreach($database in @('phase2_legacy','phase2_fixed','phase2_candidate')){
+ foreach($database in $databases){
   Get-Content -Raw (Join-Path $PSScriptRoot 'fixture-controls.sql')|& docker exec -i $pg psql -X -v ON_ERROR_STOP=1 -U phase2 -d $database *> "$out/$database-controls.log"
   if($LASTEXITCODE -ne 0){throw 'Fixture controls failed'}
  }
@@ -278,3 +303,6 @@ if(!$inputDelta.passed){throw 'Published input file set or content changed durin
  financial=$financialResults.ToArray();performanceAcceptanceGranted=$false;productionRolloutPerformed=$false;
  next='Review paired metrics and diagnose every working-budget breach; this successful evidence job does not grant a release/performance tradeoff or production approval'}|
  ConvertTo-Json -Depth 8|Set-Content "$out/qualification-state.json" -Encoding utf8NoBOM
+if($focused){
+ Invoke-Checked 'python' @((Join-Path $PSScriptRoot 'stream_control.py'),$out) "$out/stream-control.log"
+}

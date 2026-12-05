@@ -102,6 +102,11 @@ foreach($cohort in $cohorts){
 try{
  for($run=1;$run -le $configuration.runs;$run++){
   $order=if($run%2 -eq 1){@($cohorts)}else{@($cohorts[($cohorts.Count-1)..0])}
+  if($configuration.profile -in 'paced1000','burst10000' -and $cohorts.Count -eq 3){
+   # Each arm occupies each slot twice. Every pair goes first three times.
+   $slots=@(@(0,1,2),@(2,1,0),@(1,2,0),@(0,2,1),@(2,0,1),@(1,0,2))
+   $order=$cohorts[$slots[$run-1]]
+  }
   foreach($cohort in $order){
    # Cohort prefixes identify artifacts/control windows only. User/provider
    # payloads use the shared logical ID defined below.

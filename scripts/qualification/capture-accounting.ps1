@@ -2,7 +2,7 @@
 param(
   [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$Label='final',
   [string]$OutputDirectory='',
-  [ValidatePattern('^phase2_(legacy|fixed|candidate)$')][Parameter(Mandatory)][string]$Database,
+  [ValidatePattern('^phase2_(legacy|fixed|copy|candidate)$')][Parameter(Mandatory)][string]$Database,
   [ValidateRange(0,15)][Parameter(Mandatory)][int]$RedisDatabase,
   [ValidatePattern('^conduit-phase2-[a-z0-9-]+$')][Parameter(Mandatory)][string]$PostgresContainer,
   [ValidatePattern('^conduit-phase2-[a-z0-9-]+$')][Parameter(Mandatory)][string]$RedisContainer
