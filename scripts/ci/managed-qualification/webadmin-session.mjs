@@ -143,6 +143,7 @@ export function createWebAdminQualification({ output, report }) {
       const browser = await chromium.launch({
         headless: true,
         channel: process.env.QUALIFICATION_BROWSER_CHANNEL,
+        args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
       });
       const context = await browser.newContext({
         viewport: { width: 1440, height: 900 },
@@ -150,20 +151,59 @@ export function createWebAdminQualification({ output, report }) {
         timezoneId: 'UTC',
         serviceWorkers: 'block',
       });
-      // Only WebAdmin receives the simulated Clerk session. Let Chromium handle
-      // the cross-origin Admin requests with the application's one-use key.
-      const outsideAdmin = (url) => url.origin !== admin.url;
-      await context.route(outsideAdmin, (route) => {
-        const request = route.request();
-        if (new URL(request.url()).origin !== origin) return route.abort('blockedbyclient');
-        return route.continue({ headers: { ...request.headers(), authorization: `Bearer ${session}` } });
-      });
       const browserPage = await context.newPage();
       const errors = [];
       browserPage.on('pageerror', (error) => errors.push(error.message));
+      // Playwright routing can answer OPTIONS itself. Intercept only the exact
+      // WebAdmin origin so Chromium must perform real CORS requests to Admin.
+      const network = await context.newCDPSession(browserPage);
+      network.on('Fetch.requestPaused', ({ requestId, request }) => {
+        const headers = Object.entries(request.headers)
+          .filter(([name]) => name.toLowerCase() !== 'authorization')
+          .map(([name, value]) => ({ name, value }));
+        if (new URL(request.url).origin === origin)
+          headers.push({ name: 'Authorization', value: `Bearer ${session}` });
+        network.send('Fetch.continueRequest', { requestId, headers }).catch(() => {
+          errors.push('Could not continue the WebAdmin request');
+        });
+      });
+      await network.send('Fetch.enable', { patterns: [{ urlPattern: `${origin}/*` }] });
       // Record only known paths and status codes. Never persist tokens, response
       // bodies, query strings or browser traces in the public rehearsal report.
       stage.requests = [];
+      const observed = new Map();
+      stage.adminNetwork = [];
+      await network.send('Network.enable');
+      network.on('Network.requestWillBeSent', ({ requestId, request }) => {
+        const url = new URL(request.url);
+        if (
+          url.origin !== admin.url ||
+          !['/v1/admin/virtual-keys', '/v1/admin/virtual-key-groups'].includes(url.pathname)
+        )
+          return;
+        const entry = { method: request.method, path: url.pathname };
+        observed.set(requestId, entry);
+        stage.adminNetwork.push(entry);
+      });
+      network.on('Network.responseReceived', ({ requestId, response }) => {
+        const entry = observed.get(requestId);
+        if (entry) entry.status = response.status;
+      });
+      network.on('Network.responseReceivedExtraInfo', ({ requestId, statusCode }) => {
+        const entry = observed.get(requestId);
+        if (entry) entry.wireStatus = statusCode;
+      });
+      network.on(
+        'Network.loadingFailed',
+        ({ requestId, errorText, canceled, blockedReason, corsErrorStatus }) => {
+          const entry = observed.get(requestId);
+          if (!entry) return;
+          entry.error = errorText.match(/^net::ERR_[A-Z_]+/)?.[0] ?? 'failed';
+          entry.cancelled = Boolean(canceled);
+          entry.blocked = blockedReason;
+          entry.cors = corsErrorStatus?.corsError;
+        },
+      );
       function observe(request, status) {
         const url = new URL(request.url());
         if (![origin, admin.url].includes(url.origin)) return;
@@ -176,21 +216,45 @@ export function createWebAdminQualification({ output, report }) {
       browserPage.on('response', (response) => observe(response.request(), response.status()));
       browserPage.on('requestfailed', (request) => observe(request, 'failed'));
       try {
-        const response = await browserPage.goto(`${origin}/virtualkeys`, {
-          waitUntil: 'domcontentloaded',
-          timeout: 30000,
-        });
-        assert.equal(response.status(), 200);
-        await browserPage
-          .getByRole('heading', { name: 'Virtual Keys', exact: true })
-          .waitFor({ timeout: 30000 });
-        await browserPage.getByText('Phase2 rollback key', { exact: true }).waitFor({ timeout: 30000 });
+        // Require both the initial navigation and subsequent loads. A failure on
+        // any attempt fails the rehearsal even if a later load might succeed.
+        for (let visit = 0; visit < 3; visit++) {
+          const first = stage.requests.length;
+          // The page starts both reads concurrently. Let the group response
+          // finish before navigating away so the test cannot cancel it.
+          const [groups, response] = await Promise.all([
+            browserPage.waitForResponse((result) => {
+              const url = new URL(result.url());
+              return (
+                result.request().method() === 'GET' &&
+                url.origin === admin.url &&
+                url.pathname === '/v1/admin/virtual-key-groups'
+              );
+            }),
+            browserPage.goto(`${origin}/virtualkeys`, { waitUntil: 'domcontentloaded', timeout: 30000 }),
+          ]);
+          assert.equal(response.status(), 200);
+          assert.equal(groups.status(), 200);
+          assert.equal(await groups.finished(), null);
+          await browserPage
+            .getByRole('heading', { name: 'Virtual Keys', exact: true })
+            .waitFor({ timeout: 30000 });
+          await browserPage.getByText('Phase2 rollback key', { exact: true }).waitFor({ timeout: 30000 });
+          const reads = stage.requests
+            .slice(first)
+            .filter(({ method, path }) => method === 'GET' && path === '/v1/admin/virtual-keys');
+          assert.deepEqual(
+            reads.map(({ status }) => status),
+            [200],
+            'Each navigation must load the real list',
+          );
+        }
         assert.ok(
-          stage.requests.some(
+          stage.adminNetwork.some(
             ({ method, path, status }) =>
-              method === 'GET' && path === '/v1/admin/virtual-keys' && status === 200,
+              method === 'OPTIONS' && path === '/v1/admin/virtual-keys' && status === 204,
           ),
-          'The page must load the restored key from Admin before the separate credential probe',
+          'Chromium must complete a real Admin preflight',
         );
         await browserPage.getByRole('button', { name: 'Create Virtual Key', exact: true }).click();
         await browserPage.getByRole('dialog').waitFor();
@@ -215,7 +279,7 @@ export function createWebAdminQualification({ output, report }) {
         assert.equal(roundTrip.first, 200);
         assert.ok([401, 403].includes(roundTrip.replay));
         assert.deepEqual(errors, []);
-        await context.unroute(outsideAdmin);
+        await network.send('Fetch.disable');
         const signedOut = await context.request.get(`${origin}/virtualkeys`, { maxRedirects: 0 });
         assert.ok([302, 303, 307, 308, 401].includes(signedOut.status()));
         stage.browser = {
@@ -224,6 +288,7 @@ export function createWebAdminQualification({ output, report }) {
           headless: true,
           pageErrors: errors,
           uiRenderedRealKey: true,
+          successfulNavigations: 3,
           creationDialog: true,
           bffCredentialAcceptedOnce: true,
           authHeaderRemovalRejected: true,
@@ -233,6 +298,7 @@ export function createWebAdminQualification({ output, report }) {
         );
         await browserPage.screenshot({ path: join(output, `${stageName}-webadmin.png`), fullPage: true });
       } finally {
+        console.log('Admin browser network', JSON.stringify(stage.adminNetwork));
         save();
         await browser.close();
       }

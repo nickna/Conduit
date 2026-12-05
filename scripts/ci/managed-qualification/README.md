@@ -22,8 +22,11 @@ Three independent groups make accounting errors visible.
 * Twelve normal requests must settle exactly 0.00480000. The test checks each
   request cost and usage, ledger, balance, cache invalidation, encrypted provider
   credentials and ephemeral credentials. Only WebAdmin receives the browser's
-  offline signed session. Require the restored row to render from a successful
-  Admin request. The report records selected paths and statuses without headers.
+  offline signed session. Require the restored row to render and both Admin
+  reads to succeed on all three navigations. Intercept only WebAdmin requests
+  in Chromium so the Admin preflight goes over the network. Require its
+  successful response. The report keeps selected paths, statuses and browser
+  network errors without headers, bodies or query strings.
 * Cancelling an enhanced stream after usage must settle the known 0.00040000
   and preserve an unresolved hold. Compare its original bytes, owner and amount
   across restarts. This group deliberately remains unresolved.
