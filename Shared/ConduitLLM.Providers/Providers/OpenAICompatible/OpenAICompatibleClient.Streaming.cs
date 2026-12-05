@@ -114,23 +114,17 @@ namespace ConduitLLM.Providers.OpenAICompatible
                 cancellationToken);
             var reportedUsage = false;
 
-            await foreach (var chunk in CoreUtils.StreamHelper.ProcessSseStreamAsync<JsonElement>(
+            // Only these exact clients use the unmodified OpenAI wire model. Derived
+            // clients can override either mapping hook, including for accounting.
+            var direct = GetType() == typeof(OpenAIClient) || GetType() == typeof(OpenAICompatibleGenericClient);
+            await foreach (var mappedChunk in CoreUtils.StreamHelper.ProcessMappedSseStreamAsync(
                 response,
                 Serialization.ProvidersJsonContext.Default.JsonElement,
+                MapStreamingChunk,
+                direct ? Core.Serialization.CoreHttpJsonContext.Default.ChatCompletionChunk : null,
                 Logger,
                 cancellationToken))
             {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    yield break;
-                }
-
-                var mappedChunk = MapStreamingChunk(chunk);
-                if (mappedChunk is null)
-                {
-                    continue;
-                }
-
                 if (!string.IsNullOrEmpty(request.Model))
                 {
                     mappedChunk.Model = request.Model;
