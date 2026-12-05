@@ -56,6 +56,14 @@ CPU diagnostic, `burstWarm` keeps the same provider and concurrency as
 96 measured requests. Reconcile all 416. Keep the short run to show the cost
 soon after restart. A longer warmup alone cannot establish steady state.
 
+For `slowReader`, compare whole-process CPU per validated stream on each
+architecture with the same independent controls and 1.05 ceiling. Keep the
+original standard slow reader's payload and 2 ms delay per 256-byte read.
+Use eight concurrent clients and 80 measured requests after 16 warmups to
+increase the amount of server work in each window. Include time spent waiting
+for clients. Report this workload separately from the original two-client
+case and the small receive-buffer pressure tests.
+
 The [performance report](../../docs/operations/dotnet11-streaming-qualification.md)
 defines the workloads, limits and interpretation. Each architecture gets two independent control blocks.
 Both must pass before its two candidate blocks run. Retain each artifact, including failures.
