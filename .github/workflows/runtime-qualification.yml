@@ -42,7 +42,7 @@ jobs:
     with:
       architecture: X64
       block: control
-      metric: ${{ inputs.metric == 'allocation' && 'allocation' || 'throughput' }}
+      metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
       candidate: ${{ inputs.candidate_revision }}
   admin-control-arm64:
     if: inputs.workload == 'admin' && inputs.target != 'X64'
@@ -50,7 +50,7 @@ jobs:
     with:
       architecture: Arm64
       block: control
-      metric: ${{ inputs.metric == 'allocation' && 'allocation' || 'throughput' }}
+      metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
       candidate: ${{ inputs.candidate_revision }}
   admin-compare-x64:
     needs: admin-control-x64
@@ -58,7 +58,7 @@ jobs:
     with:
       architecture: X64
       block: comparison
-      metric: ${{ inputs.metric == 'allocation' && 'allocation' || 'throughput' }}
+      metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
       candidate: ${{ inputs.candidate_revision }}
   admin-compare-arm64:
     needs: admin-control-arm64
@@ -66,7 +66,7 @@ jobs:
     with:
       architecture: Arm64
       block: comparison
-      metric: ${{ inputs.metric == 'allocation' && 'allocation' || 'throughput' }}
+      metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
       candidate: ${{ inputs.candidate_revision }}
   control-x64:
     if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.target != 'Arm64'

@@ -38,6 +38,15 @@ latency, CPU and memory in those runs. The old .NET 10 Server GC process
 counter remains unusable. Replay a downloaded block with
 python scripts/qualification/admin_control.py PATH_TO_BLOCK
 
+Use metric=precise for a separate allocation comparison without a profiler.
+Keep the same 1.05 control and candidate ceilings. Each VM must reproduce the
+retired-heap omission on the pinned .NET 10 runtime and recover independent
+thread totals within 1%. The observer retains raw counters and brackets the
+.NET 10 reading with stable heap inventories. The analyzer restores omitted
+bytes on .NET 10 only. It uses the native precise total on .NET 11. Failed
+calibration or inconsistent inventories invalidate the block. Preserve any
+earlier profiler failures. This method cannot repair historical windows.
+
 Original broad matrix
 
 The standalone entrypoint is run-admin-cache-matrix.ps1. Required arguments:

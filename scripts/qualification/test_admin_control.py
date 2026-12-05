@@ -1,6 +1,6 @@
 import unittest
 
-from admin_control import BYTES, CPU, PEAK, RATE, READY, compare
+from admin_control import BYTES, CPU, PEAK, PRECISE, RATE, READY, compare
 from stream_control import FIXED, verify_copies
 
 
@@ -21,7 +21,7 @@ class AdminControlTests(unittest.TestCase):
                          {"candidate/fixed": True, "candidate/copy": False})
 
     def test_limits_are_inclusive(self):
-        for metric, boundary in [(CPU, 105), (BYTES, 105), (PEAK, 110), (READY, 150),
+        for metric, boundary in [(CPU, 105), (BYTES, 105), (PRECISE, 105), (PEAK, 110), (READY, 150),
                                  ("p50Milliseconds", 105), ("p95Milliseconds", 105), ("p99Milliseconds", 105)]:
             with self.subTest(metric=metric):
                 self.assertTrue(self.pair(metric, boundary)["candidateWithinBudgetInThisBlock"]["candidate/fixed"])

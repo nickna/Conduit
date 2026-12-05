@@ -5,10 +5,12 @@ from statistics import median
 
 from AdminCache.summarize import admin_run, number, read
 from qualification import require, sha256, write
+from retired_heaps import precise_delta, validate_calibration
 from stream_control import FIXED, allocation_delta, check_order, verify_copies
 
 RATE = "validatedRatePerSecond"
 BYTES = "profiledManagedBytesPerValidated"
+PRECISE = "correctedManagedBytesPerValidated"
 CPU = "serverWindowCpuMillisecondsPerValidated"
 PEAK = "serverWindowSampledPeakWorkingSetBytes"
 READY = "readyMilliseconds"
@@ -44,15 +46,18 @@ def evaluate(root, bindings):
     config = read(root / "configuration.json")
     require(config == read(directory / "configuration.source.json"), "Execution configuration changed")
     require(config["profile"] == "admin-control" and config["block"] in ("control", "comparison") and
-            config["metric"] in ("throughput", "allocation") and config["runs"] == 6 and
+            config["metric"] in ("throughput", "allocation", "precise") and config["runs"] == 6 and
             config["adminRequests"] == 20000 and config["adminWarmups"] == 5000 and
             config["infrastructurePrepared"] and not config["functionalSmoke"], "Unexpected Admin workload")
     require(read(root / "published-input-integrity.json")["passed"] and
             read(directory / "process-cleanup.json")["allJoined"] and read(directory / "result.json")["passed"],
             "Input integrity or cleanup failed")
-    allocation = config["metric"] == "allocation"
-    if allocation:
+    primary = {"throughput": RATE, "allocation": BYTES, "precise": PRECISE}[config["metric"]]
+    if primary == BYTES:
         require(sha256(root / "allocation/counter.so") == config["allocationProfilerSha256"], "Profiler changed")
+    elif primary == PRECISE:
+        require("allocationProfiler" not in config, "Keep precise and profiler runs separate")
+        validate_calibration(root / "calibration.json", config["architecture"])
     arms = {"fixed", "copy"}
     if config["block"] == "comparison":
         arms.add("candidate")
@@ -63,7 +68,7 @@ def evaluate(root, bindings):
     manifest = read(directory / "manifest.json")
     check_order(manifest, arms)
     fingerprints, processes = set(), set()
-    keys = [BYTES] if allocation else [RATE, CPU, PEAK, READY, *LATENCY]
+    keys = [RATE, CPU, PEAK, READY, *LATENCY] if primary == RATE else [primary]
     values = {k: {arm: [] for arm in sorted(arms)} for k in keys}
     for entry in manifest:
         arm = entry["cohort"]
@@ -79,8 +84,10 @@ def evaluate(root, bindings):
         processes.add(metadata["processId"])
         row = admin_run(directory, config, entry, cohort, fixed, fingerprints, {})
         window = read(directory / entry["steadyWindow"])["window"]
-        if allocation:
+        if primary == BYTES:
             row["metrics"][BYTES] = allocation_delta(window, arm == "candidate") / row["normalizer"]
+        elif primary == PRECISE:
+            row["metrics"][PRECISE] = precise_delta(window, config["architecture"], arm == "candidate") / row["normalizer"]
         else:
             require(not window["start"].get("profiledAllocation"), "Instrumented throughput window")
             row["metrics"][READY] = row["readyMilliseconds"]
@@ -88,8 +95,8 @@ def evaluate(root, bindings):
             values[k][arm].append(row["metrics"][k])
     require(len(fingerprints) == 1, "Authenticated read inputs differ")
     metrics = {k: compare(k, v) for k, v in values.items()}
-    primary = BYTES if allocation else RATE
     return {"architecture": config["architecture"], "block": config["block"], "primaryMetric": primary,
+            "calibrationSha256": sha256(root / "calibration.json") if primary == PRECISE else None,
             "controlsPassed": metrics[primary]["controlsPassed"], "metrics": metrics, "controlRevision": FIXED,
             "candidateRevision": config["candidateRevision"] if "candidate" in arms else None,
             "qualificationCheckout": config["qualificationCheckout"], "manifestSha256": sha256(directory / "manifest.json"),

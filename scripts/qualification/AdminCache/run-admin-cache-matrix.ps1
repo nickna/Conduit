@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateRange(3,6)][int]$Runs=5,
       [ValidateSet('full','control','comparison')][string]$Block='full',
-      [ValidateSet('throughput','allocation')][string]$Metric='throughput',
+      [ValidateSet('throughput','allocation','precise')][string]$Metric='throughput',
       [switch]$FunctionalSmoke,
       [switch]$BuildOnly,
       [string]$LegacyDotnet=(Get-Command dotnet).Source,
@@ -12,7 +12,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [string]$ObserverProject=(Join-Path $PSScriptRoot '../ObserverV2/Conduit.ServerObserver.csproj'))
 $ErrorActionPreference='Stop'
 $focused=$Block -ne 'full'
-if(($focused -and $FunctionalSmoke) -or (!$focused -and $Metric -eq 'allocation')){throw 'Admin controls require a separate full-length measurement'}
+if(($focused -and $FunctionalSmoke) -or (!$focused -and $Metric -ne 'throughput')){throw 'Admin controls require a separate full-length measurement'}
 if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $Architecture){throw 'Require the requested native Linux process architecture'}
 $repository=(& git rev-parse --show-toplevel).Trim();if($LASTEXITCODE -ne 0){throw 'Require Git checkout'}
 & git merge-base --is-ancestor $CandidateRevision HEAD;if($LASTEXITCODE -ne 0){throw 'Candidate must be an ancestor of the qualification checkout'}
@@ -30,7 +30,7 @@ $sourceCopy=Join-Path $out 'harness-source';New-Item -ItemType Directory -Path $
 foreach($name in @('run-admin-cache-matrix.ps1','run-admin-cache.ps1','summarize.py','test_summarize.py','README.txt')){Copy-Item (Join-Path $PSScriptRoot $name) $sourceCopy}
 foreach($name in @('frozen','MicroObserver')){$destination=Join-Path $sourceCopy $name;New-Item -ItemType Directory -Path $destination|Out-Null;Get-ChildItem (Join-Path $PSScriptRoot $name) -File|Copy-Item -Destination $destination}
 if($focused){
- foreach($name in @('admin_control.py','stream_control.py','qualification.py','test_admin_control.py')){Copy-Item "$PSScriptRoot/../$name" $sourceCopy}
+ foreach($name in @('admin_control.py','stream_control.py','qualification.py','retired_heaps.py','test_admin_control.py')){Copy-Item "$PSScriptRoot/../$name" $sourceCopy}
  New-Item -ItemType Directory -Path "$sourceCopy/AdminCache"|Out-Null
  Copy-Item "$PSScriptRoot/summarize.py" "$sourceCopy/AdminCache"
 }
@@ -55,6 +55,7 @@ function Publish([string]$Source,[string]$Project,[string]$Destination,[string]$
   if($Revision){$arguments+="-p:ConduitCommitSha=$Revision"}
   if(!$BuildReferences){$arguments+='-p:BuildProjectReferences=false'}
   if($Metric -eq 'allocation' -and $Project -eq 'Conduit.ServerObserver.csproj'){$arguments+='-p:ProfileAllocations=true'}
+  if($Metric -eq 'precise' -and $Project -eq 'Conduit.ServerObserver.csproj'){$arguments+='-p:AccountRetiredHeaps=true'}
   $arguments|ConvertTo-Json|Set-Content "$Log.arguments.json" -Encoding utf8NoBOM
   Checked $Dotnet $arguments $Log
  }finally{Pop-Location}
@@ -148,6 +149,10 @@ if($focused){
   Checked 'bash' @("$PSScriptRoot/../Allocation/build.sh","$out/allocation") "$out/allocation-build.log"
   $configuration.allocationProfiler="$out/allocation/counter.so"
   $configuration.allocationProfilerSha256=(Get-FileHash $configuration.allocationProfiler).Hash.ToLowerInvariant()
+ }elseif($Metric -eq 'precise'){
+  Copy-Item "$PSScriptRoot/../run-retired-calibration.ps1" $sourceCopy
+  Copy-Item "$PSScriptRoot/../ObserverV2/Calibration" "$sourceCopy/Calibration" -Recurse
+  & "$PSScriptRoot/../run-retired-calibration.ps1" -OutputDirectory $out -Architecture $Architecture
  }
 }
 $configPath=Join-Path $out 'configuration.json';$configuration|ConvertTo-Json -Depth 8|Set-Content $configPath -Encoding utf8NoBOM
