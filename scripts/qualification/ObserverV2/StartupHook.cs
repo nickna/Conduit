@@ -195,6 +195,9 @@ internal sealed class ObserverServer
             generations.Add(new(i, i == 3 ? "LOH" : i == 4 ? "POH" : "Gen" + i,
                 g.SizeBeforeBytes, g.FragmentationBeforeBytes, g.SizeAfterBytes, g.FragmentationAfterBytes));
         }
+#if ACCOUNT_RETIRED_HEAPS
+        var allocation = RetiredHeapCounter.Capture();
+#endif
         var snapshot = new ProcessSnapshot
         {
             ObserverVersion = 2, IsServerGc = GCSettings.IsServerGC, GcConfiguration = GcConfiguration,
@@ -202,7 +205,12 @@ internal sealed class ObserverServer
             Source = "in-process-startup-hook", Utc = utc, StopwatchTimestamp = started, StopwatchFrequency = Stopwatch.Frequency,
             Runtime = RuntimeInformation.FrameworkDescription, RuntimeVersion = Environment.Version.ToString(),
             Architecture = RuntimeInformation.ProcessArchitecture.ToString(), Os = RuntimeInformation.OSDescription,
-            TotalCpuMilliseconds = cpu, TotalAllocatedBytes = GC.GetTotalAllocatedBytes(precise: true),
+            TotalCpuMilliseconds = cpu,
+#if ACCOUNT_RETIRED_HEAPS
+            TotalAllocatedBytes = allocation.Raw, RetiredHeapEvidence = allocation.Evidence,
+#else
+            TotalAllocatedBytes = GC.GetTotalAllocatedBytes(precise: true),
+#endif
 #if PROFILE_ALLOCATIONS
             ProfiledAllocation = AllocationCounter.Capture(),
 #endif
@@ -323,6 +331,9 @@ internal sealed class ProcessSnapshot
     public string Os { get; init; } = "";
     public double TotalCpuMilliseconds { get; init; }
     public long TotalAllocatedBytes { get; init; }
+#if ACCOUNT_RETIRED_HEAPS
+    public RetiredHeapEvidence? RetiredHeapEvidence { get; init; }
+#endif
 #if PROFILE_ALLOCATIONS
     public required AllocationCounter ProfiledAllocation { get; init; }
 #endif

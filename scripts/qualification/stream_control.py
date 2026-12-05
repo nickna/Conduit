@@ -6,6 +6,7 @@ from pathlib import Path
 from statistics import median
 
 from qualification import integer, money, read, require, sha256, write
+from retired_heaps import precise_delta, validate_calibration
 
 FIXED = "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097"
 CPU = "serverWindowCpuMillisecondsPerValidated"
@@ -85,13 +86,18 @@ def allocation_delta(window, check_total):
 
 def allocation_checks(root, manifest, pairs):
     config = read(root / "configuration.json")
-    require(sha256(root / "allocation/counter.so") == config["allocationProfilerSha256"],
-            "Profiler binary differs from launch binding")
+    precise = config["metric"] == "precise"
+    if precise:
+        validate_calibration(root / "calibration.json", config["architecture"])
+    else:
+        require(sha256(root / "allocation/counter.so") == config["allocationProfilerSha256"],
+                "Profiler binary differs from launch binding")
     values = {}
     for row in manifest:
         arm = row["cohort"]
         window = read(root / "measure" / (row["caseId"] + "-server-end.json"))["window"]
-        count = allocation_delta(window, arm == "candidate")
+        count = (precise_delta(window, config["architecture"], arm == "candidate")
+                 if precise else allocation_delta(window, arm == "candidate"))
         values.setdefault(arm, {})[row["run"]] = Decimal(count) / row["requests"]
     ratios = {}
     for pair in pairs:
@@ -127,15 +133,17 @@ def evaluate(root, files):
         totals[arm] = receipt["ledgerDebit"]
     ratios = cpu_checks(summary["comparisons"], candidate)
     metric, allocations = CPU, None
-    if read(root / "configuration.json").get("metric", "cpu") == "allocation":
-        metric = "profiledManagedBytesPerValidated"
+    selected = read(root / "configuration.json").get("metric", "cpu")
+    if selected in ("allocation", "precise"):
+        metric = "preciseManagedBytesPerValidated" if selected == "precise" else "profiledManagedBytesPerValidated"
         ratios, allocations = allocation_checks(root, manifest, ratios)
     controls = max(ratios["copy/fixed"], ratios["fixed/copy"]) <= LIMIT
     return {"architecture": state["architecture"], "profile": state["profile"], "case": case,
             "candidateRevision": state["candidateRevision"] if candidate else None,
             "controlRevision": FIXED, "identicalPublishedFiles": files, "ledgerDebitIncludingWarmups": totals,
             "metric": metric, "maximumRatio": LIMIT, "medianPairedRatios": ratios, "controlsPassed": controls,
-            "profiledManagedBytesPerValidated": allocations,
+            "profiledManagedBytesPerValidated": allocations if selected == "allocation" else None,
+            "preciseManagedBytesPerValidated": allocations if selected == "precise" else None,
             "candidateExceededBothInThisBlock": (min(ratios["candidate/fixed"], ratios["candidate/copy"]) > LIMIT
                                                 if candidate and controls else None),
             "summarySha256": sha256(root / "summary.json"), "allocationGateSatisfied": False,

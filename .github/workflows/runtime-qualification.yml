@@ -18,10 +18,10 @@ on:
         default: both
         options: [both, X64, Arm64]
       metric:
-        description: 'Focused runs only. cpu selects stream CPU or Admin throughput. allocation instruments the service separately.'
+        description: 'Focused runs only. cpu selects stream CPU or Admin throughput. precise measures managed bytes. allocation reproduces the callback diagnostic.'
         type: choice
         default: cpu
-        options: [cpu, allocation]
+        options: [cpu, precise, allocation]
   pull_request:
     branches: [master]
     paths:

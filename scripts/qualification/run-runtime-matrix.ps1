@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison')][string]$Profile='main',
       [ValidateSet('paced1000','paced48','burst10000','burstWarm','slowReader')][string]$StreamCase='paced1000',
-      [ValidateSet('cpu','allocation')][string]$Metric='cpu',
+      [ValidateSet('cpu','allocation','precise')][string]$Metric='cpu',
       [ValidateRange(3,6)][int]$Runs=5)
 $ErrorActionPreference='Stop'
 if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $Architecture){throw 'Require matching native Linux hardware'}
@@ -34,7 +34,7 @@ $cohortDefinitions=@(
  @{id='fixed';sha='911d7b6bbe54b4a6b77058b75ee2a86bc2d59097';sdk='10.0.404';runtime='10.0.15';db=3;known=$false},
  @{id='candidate';sha=$CandidateRevision;sdk='11.0.100';runtime='11.0.0';db=4;known=$false})
 $focused=$Profile -in 'stream-control','stream-comparison'
-if($Metric -eq 'allocation' -and !$focused){throw 'Instrumented allocation is a separate focused workload'}
+if($Metric -ne 'cpu' -and !$focused){throw 'Instrumented allocation is a separate focused workload'}
 if($focused){
  $Runs=6
  $fixed=$cohortDefinitions[1]
@@ -86,6 +86,7 @@ function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[
   $arguments=@('publish',$projectPath,'-c','Release','-o',$Destination,'-m:1','-nr:false','-p:UseSharedCompilation=false')
   if($Revision){$arguments+="-p:ConduitCommitSha=$Revision"}
   if($Metric -eq 'allocation' -and $Project -eq 'Conduit.ServerObserver.csproj'){$arguments+='-p:ProfileAllocations=true'}
+  if($Metric -eq 'precise' -and $Project -eq 'Conduit.ServerObserver.csproj'){$arguments+='-p:AccountRetiredHeaps=true'}
   Invoke-Checked 'dotnet' $arguments $Log
  }finally{Pop-Location}
 }
@@ -147,6 +148,10 @@ $config=[ordered]@{schemaVersion=1;profile=$(if($Profile -eq 'pressure-diagnosti
 if($focused){
  $config.profile=$StreamCase
  $config.metric=$Metric
+ if($Metric -eq 'precise'){
+  & "$PSScriptRoot/run-retired-calibration.ps1" -OutputDirectory $out -Architecture $Architecture
+  $config.scope='Separate allocation diagnostic. Raw .NET 10 totals remain unavailable. See stream-control.json for the independently calibrated retired-heap comparison.'
+ }
  if($Metric -eq 'allocation'){
   Invoke-Checked 'bash' @((Join-Path $PSScriptRoot 'Allocation/build.sh'),"$out/allocation") "$out/allocation-build.log"
   $config.allocationProfiler="$out/allocation/counter.so"

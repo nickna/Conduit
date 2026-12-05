@@ -3,6 +3,7 @@ from decimal import Decimal
 from itertools import permutations
 
 from qualification import EvidenceError
+from retired_heaps import HASHES, precise_delta
 from stream_control import CPU, FIXED, allocation_delta, check_order, cpu_checks, verify_copies
 
 
@@ -21,6 +22,42 @@ def pair(left, right, ratio="1"):
 
 
 class StreamControls(unittest.TestCase):
+    @staticmethod
+    def precise_snapshot(raw, active, changes, retired):
+        bracket = dict(active=active, maximum=2, changes=changes, activeBytes=raw+100, retiredBytes=retired)
+        return dict(isServerGc=True, architecture="X64", runtimeVersion="10.0.15", totalAllocatedBytes=raw,
+                    retiredHeapEvidence=dict(runtimeSha256=HASHES["X64"], before=bracket, after=bracket.copy()))
+
+    def test_retirement_and_reactivation_restore_only_frozen_history(self):
+        start = self.precise_snapshot(1000, 2, 1, 0)
+        end = self.precise_snapshot(700, 1, 2, 500)
+        self.assertEqual(precise_delta(dict(start=start, end=end), "X64", False), 200)
+        resumed = self.precise_snapshot(1500, 2, 3, 0)
+        self.assertEqual(precise_delta(dict(start=end, end=resumed), "X64", False), 300)
+
+    def test_reject_wrong_build_unstable_bracket_and_inconsistent_transition(self):
+        for change in ({"changes": 3}, {"active": 2}, {"retiredBytes": 400}, {"activeBytes": 500}):
+            start = self.precise_snapshot(1000, 2, 1, 0)
+            end = self.precise_snapshot(700, 1, 2, 500)
+            end["retiredHeapEvidence"]["after"].update(change)
+            with self.assertRaises(EvidenceError):
+                precise_delta(dict(start=start, end=end), "X64", False)
+        end = self.precise_snapshot(700, 1, 1, 500)
+        with self.assertRaises(EvidenceError):
+            precise_delta(dict(start=start, end=end), "X64", False)
+        end = self.precise_snapshot(700, 1, 2, 500)
+        end["retiredHeapEvidence"]["runtimeSha256"] = HASHES["Arm64"]
+        with self.assertRaises(EvidenceError):
+            precise_delta(dict(start=start, end=end), "X64", False)
+
+    def test_fixed_runtime_never_adds_retired_history(self):
+        start = dict(isServerGc=True, architecture="Arm64", runtimeVersion="11.0.0", totalAllocatedBytes=500)
+        end = dict(start, totalAllocatedBytes=800)
+        self.assertEqual(precise_delta(dict(start=start, end=end), "Arm64", True), 300)
+        end["retiredHeapEvidence"] = {}
+        with self.assertRaises(EvidenceError):
+            precise_delta(dict(start=start, end=end), "Arm64", True)
+
     def test_retiring_heaps_do_not_change_independent_count(self):
         window = self.window()
         window["end"]["totalAllocatedBytes"] = 0
