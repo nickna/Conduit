@@ -1,0 +1,77 @@
+{
+  "scope": "Exploratory WSL2 x64, both arms .NET 11.0.0, SDK 11.0.100, no profiler. Each row is a fresh Gateway on CPUs 10–13, eight warmups then two consecutive batches of 16 validated streams. Compare adjacent pairs within each series. No release gate.",
+  "before": "726435fe04ba0c6fe42a05e791c24be020c79ac2",
+  "afterApplicationSources": "6ac75088ec5503c65c75b4730a6c58c6ae2bf622",
+  "afterSourceSha256": {
+    "Shared/ConduitLLM.Core/Utilities/StreamHelper.cs": "0a9b86f80dc1762953aa81f519ac62022f2ca15c37712da8b35f29187b5dd13f",
+    "Shared/ConduitLLM.Providers/Providers/OpenAICompatible/OpenAICompatibleClient.Streaming.cs": "33592e1f3e756a4d95686dc85b108b78b46419defc73dcbf3e4f5e3c754c1e74"
+  },
+  "publishedDllSha256": {
+    "before": {
+      "Core": "1ce3aa0ccef3ff17736fd5ae60715949e701d47dfca2b71673c6a3cec99cc98e",
+      "Providers": "cf23ce82a95f86f6a4c37acfa6a5fd133c5013464547bf223b1c84cdcdb60ed5",
+      "Gateway": "58c096e4053e1d8694eb33fb9e05d60e42a16d34050513ec921594b4a77cc71a"
+    },
+    "discarded": {
+      "Core": "2298f7094d6aa0a96d38d6c4fb726b427b37ae138e4c06c93e8f0aed73146665",
+      "Providers": "4d4127e2d9c91e08a6751f7a3d8f62abda3dadf237c5d1629af912027eaccd59",
+      "Gateway": "1e13c74e329f2ceeb7e75448166bef9c325be12fc08eb50c91d06fa70c0fd8e7"
+    },
+    "intermediate": {
+      "Core": "d245a610616384872f00668ed695160f1a59d0f9f71bd2dea64dba4412f56d4e",
+      "Providers": "7659380e7e8de9d7d9df83a2859c17cca7b540cbf3882483e8533888140165ba",
+      "Gateway": "34d97585f72a043330a5701d73229cfb0ba92f1eb0995a90a875c9e876c37642"
+    },
+    "after": {
+      "Core": "25ae64dbd3dd0f78b3cf080228b471093d74f0f374925b019ec6c910399ceb65",
+      "Providers": "336af10ff9613f85bd613f8466d329d8e8891b62b6eee012729b7c6e3a8446d8",
+      "Gateway": "34d97585f72a043330a5701d73229cfb0ba92f1eb0995a90a875c9e876c37642"
+    }
+  },
+  "perProcessChecks": {
+    "validatedIncludingWarmups": 40,
+    "loggedCostUsd": "0.00300000",
+    "ledgerDebitUsd": "0.00300000",
+    "lifetimeSpendUsd": "0.00300000",
+    "balanceUsd": "99.99700000",
+    "drainPassed": true
+  },
+  "series": [
+    {
+      "variant": "discarded",
+      "pairedCpuRatiosByWindow": [[0.5762,0.8202],[0.4561,0.5],[0.7083,0.5683]],
+      "processesInRunOrder": [
+        {"arm":"before","windows":[{"cpuSeconds":5.05,"validatedPerSecond":7.679,"firstContentP50Ms":48.562,"completionP50Ms":494.838},{"cpuSeconds":4.95,"validatedPerSecond":8.572,"firstContentP50Ms":41.679,"completionP50Ms":437.111}],"drainSha256":"652de3d41676f609176fb2e7adfa12a5fb5017671358be0bd4ebdea9c77d59f1"},
+        {"arm":"discarded","windows":[{"cpuSeconds":2.91,"validatedPerSecond":10.652,"firstContentP50Ms":53.058,"completionP50Ms":348.4},{"cpuSeconds":4.06,"validatedPerSecond":10.011,"firstContentP50Ms":51.136,"completionP50Ms":389.301}],"drainSha256":"a21e69f16d6a89f5c0ad1cc968849cd33395b747d746fe710adf86398bde36d5"},
+        {"arm":"discarded","windows":[{"cpuSeconds":2.18,"validatedPerSecond":12.034,"firstContentP50Ms":64.157,"completionP50Ms":279.193},{"cpuSeconds":2.53,"validatedPerSecond":12.947,"firstContentP50Ms":54.41,"completionP50Ms":273.234}],"drainSha256":"8a76ee08e57762dd91fe0634b39b9e066414163a1350d1c5ebd13ec5ef5756ac"},
+        {"arm":"before","windows":[{"cpuSeconds":4.78,"validatedPerSecond":8.147,"firstContentP50Ms":43.428,"completionP50Ms":424.014},{"cpuSeconds":5.06,"validatedPerSecond":8.683,"firstContentP50Ms":46.904,"completionP50Ms":440.315}],"drainSha256":"c7859a23a70cddf4290a41c17ad739417f02258813fcfd1bfefddef48b100efd"},
+        {"arm":"before","windows":[{"cpuSeconds":2.88,"validatedPerSecond":10.703,"firstContentP50Ms":45.436,"completionP50Ms":361.129},{"cpuSeconds":4.61,"validatedPerSecond":9.118,"firstContentP50Ms":41.692,"completionP50Ms":409.339}],"drainSha256":"acc7b4bd4446a5885ab0858b9f861dad600afd38e47574971a02905392bc27c5"},
+        {"arm":"discarded","windows":[{"cpuSeconds":2.04,"validatedPerSecond":12.847,"firstContentP50Ms":57.513,"completionP50Ms":287.566},{"cpuSeconds":2.62,"validatedPerSecond":12.098,"firstContentP50Ms":46.267,"completionP50Ms":286.033}],"drainSha256":"3d9b9697c5a38bf3a3a985ebea6900ee07515e70eeef4427b0cc67c05dc202b5"}
+      ]
+    },
+    {
+      "variant": "intermediate",
+      "pairedCpuRatiosByWindow": [[1.3613,2.304],[1.4419,1.5844],[1.1754,1.152]],
+      "processesInRunOrder": [
+        {"arm":"before","windows":[{"cpuSeconds":2.74,"validatedPerSecond":10.906,"firstContentP50Ms":40.851,"completionP50Ms":345.235},{"cpuSeconds":3.29,"validatedPerSecond":10.884,"firstContentP50Ms":55.994,"completionP50Ms":346.729}],"drainSha256":"d24fc245ff9e5ac793ceba9cee4f3c0a577afce26772d3ccb5560a915001a653"},
+        {"arm":"intermediate","windows":[{"cpuSeconds":3.73,"validatedPerSecond":8.914,"firstContentP50Ms":61.707,"completionP50Ms":441.282},{"cpuSeconds":7.58,"validatedPerSecond":5.308,"firstContentP50Ms":68.52,"completionP50Ms":723.589}],"drainSha256":"a8d675f9f21d68bc735c87ee5c7bdb13e411874882fbe6af31575fc06cd79e26"},
+        {"arm":"intermediate","windows":[{"cpuSeconds":4.47,"validatedPerSecond":7.113,"firstContentP50Ms":57.616,"completionP50Ms":508.886},{"cpuSeconds":6.1,"validatedPerSecond":5.886,"firstContentP50Ms":103.532,"completionP50Ms":531.061}],"drainSha256":"c368cb30c81b81d32fcb29d6b08fa62c0e2a5fe56cf618d3011bff3a91d1d0a3"},
+        {"arm":"before","windows":[{"cpuSeconds":3.1,"validatedPerSecond":10.517,"firstContentP50Ms":45.039,"completionP50Ms":324.531},{"cpuSeconds":3.85,"validatedPerSecond":9.558,"firstContentP50Ms":52.313,"completionP50Ms":367.622}],"drainSha256":"6e54cde9aeae726e9de03c9b56718ee3f23a9f3db3e044153cb2a145da659e21"},
+        {"arm":"before","windows":[{"cpuSeconds":2.68,"validatedPerSecond":11.534,"firstContentP50Ms":53.536,"completionP50Ms":348.99},{"cpuSeconds":2.96,"validatedPerSecond":11.745,"firstContentP50Ms":62.094,"completionP50Ms":328.948}],"drainSha256":"d0294a11676c3f9d7cf558ff317c845e91e02054cc21239b5941fa7d8d97f722"},
+        {"arm":"intermediate","windows":[{"cpuSeconds":3.15,"validatedPerSecond":10.015,"firstContentP50Ms":53.963,"completionP50Ms":373.25},{"cpuSeconds":3.41,"validatedPerSecond":10.963,"firstContentP50Ms":47.773,"completionP50Ms":351.608}],"drainSha256":"1c08b0744401937e985dbc74dd33d8318f9b4d46daef2b593ca279c5ad24d959"}
+      ]
+    },
+    {
+      "variant": "after",
+      "pairedCpuRatiosByWindow": [[1.0385,1.1599],[0.6993,0.7056],[0.4661,0.6029]],
+      "processesInRunOrder": [
+        {"arm":"after","windows":[{"cpuSeconds":3.24,"validatedPerSecond":9.858,"firstContentP50Ms":60.613,"completionP50Ms":375.271},{"cpuSeconds":3.41,"validatedPerSecond":9.928,"firstContentP50Ms":72.402,"completionP50Ms":353.104}],"drainSha256":"ae8b539148b75955847877692211c9eea535993f5b0e2fd7324cc9fd454d4e78"},
+        {"arm":"before","windows":[{"cpuSeconds":3.12,"validatedPerSecond":9.806,"firstContentP50Ms":52.816,"completionP50Ms":368.037},{"cpuSeconds":2.94,"validatedPerSecond":11.303,"firstContentP50Ms":58.082,"completionP50Ms":321.663}],"drainSha256":"fdf4c032f27207e511351febeb112a48594ea348b0aab0fc147c8a172a0bee0b"},
+        {"arm":"before","windows":[{"cpuSeconds":3.06,"validatedPerSecond":10.062,"firstContentP50Ms":54.328,"completionP50Ms":372.225},{"cpuSeconds":3.94,"validatedPerSecond":9.84,"firstContentP50Ms":56.498,"completionP50Ms":379.095}],"drainSha256":"e44f488b5426138571f086910db4c71b6d5319e607ec2beb28b1e1a1184defae"},
+        {"arm":"after","windows":[{"cpuSeconds":2.14,"validatedPerSecond":11.839,"firstContentP50Ms":51.066,"completionP50Ms":290.022},{"cpuSeconds":2.78,"validatedPerSecond":12.114,"firstContentP50Ms":55.642,"completionP50Ms":308.767}],"drainSha256":"b8ea819efafa46137a27df94b9ee63b47675c9f3b4125c191d6560428c8dd30c"},
+        {"arm":"before","windows":[{"cpuSeconds":4.72,"validatedPerSecond":8.023,"firstContentP50Ms":49.94,"completionP50Ms":477.78},{"cpuSeconds":4.86,"validatedPerSecond":8.696,"firstContentP50Ms":49.649,"completionP50Ms":426.168}],"drainSha256":"e028f23d02e6a9fadc64bb06107beee962ae6d51cad610435c3e6472c8de0487"},
+        {"arm":"after","windows":[{"cpuSeconds":2.2,"validatedPerSecond":12.899,"firstContentP50Ms":39.885,"completionP50Ms":258.374},{"cpuSeconds":2.93,"validatedPerSecond":11.756,"firstContentP50Ms":51.861,"completionP50Ms":328.674}],"drainSha256":"84325ed9ac3095ad219b1225a4de3522e1551106bf2865163d0a66c2f1f778d7"}
+      ]
+    }
+  ]
+}
