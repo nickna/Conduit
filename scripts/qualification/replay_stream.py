@@ -65,6 +65,11 @@ def replay(root, expected):
         raise EvidenceError("Expected a failed callback cross-check")
 
     block = evaluate(root, copies)
+    if "outerCpuDiagnostics" in block:
+        from thread_cpu import analyze
+
+        compare({"outerCpuComponentsMilliseconds": analyze(measure, read(measure / "manifest.json"), components=True)},
+                expected, "User/system CPU breakdown")
     for recorded in (read(root / "stream-control.json"), expected):
         # Earlier schemas predate one or both optional allocation series.
         for key in ("profiledManagedBytesPerValidated", "preciseManagedBytesPerValidated"):

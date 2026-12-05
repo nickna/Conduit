@@ -7,7 +7,6 @@ from statistics import median
 
 from qualification import integer, money, number, read, require, sha256, write
 from retired_heaps import precise_delta, validate_calibration
-from thread_cpu import analyze as thread_diagnostics
 
 FIXED = "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097"
 CPU = "serverWindowCpuMillisecondsPerValidated"
@@ -232,6 +231,9 @@ def evaluate(root, files):
     if selected == "peak":
         diagnostics["maximumControlRatio"] = LIMIT
     if selected == "threads":
+        # The standalone Admin replay bundle shares these controls without the Linux sampler.
+        from thread_cpu import analyze as thread_diagnostics
+
         diagnostics["outerCpuDiagnostics"] = thread_diagnostics(root / "measure", manifest)
     if selected in ("allocation", "precise"):
         metric = "preciseManagedBytesPerValidated" if selected == "precise" else "profiledManagedBytesPerValidated"

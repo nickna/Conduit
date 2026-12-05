@@ -108,6 +108,10 @@ class StreamControls(unittest.TestCase):
         result = delta(before, after, window)
         self.assertEqual(result["processMilliseconds"], 120)
         self.assertEqual(result["tieredThreadMilliseconds"], 50)
+        mixed = dict(after, process=dict(after["process"], system=36), threads=[dict(thread, user=25, system=32)])
+        self.assertEqual(delta(before, mixed, window, components=True),
+                         dict(hz=100, processUser=120, processSystem=60, tieredUser=50, tieredSystem=20,
+                              otherUser=70, otherSystem=40))
         for invalid in (dict(start=4), dict(hz=50), dict(threads=[]), dict(threads=[thread, thread]),
                         dict(threads=[dict(thread, born=902)]), dict(threads=[dict(thread, system=29)])):
             with self.assertRaises(EvidenceError):

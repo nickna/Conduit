@@ -117,14 +117,17 @@ and grant no exception. Replay pressure archives with `replay_stream.py`
 and `--index evidence/dotnet11-qualification/dotnet11-runtime-matrix.json`
 from the repository root.
 
-For a separate x64 diagnostic of the short paced result, dispatch `workload=paced1000`,
-`metric=threads`, `target=X64`. Keep the original warmups, measured count, ordinary
+For separate thread diagnostics use `metric=threads`. Dispatch `workload=paced1000`
+with `target=X64` and `workload=slowReader` with `target=Arm64`. Keep the original
+warmups, measured count, ordinary
 process CPU metric, both directions of both controls and the 1.05 ceiling. Immediately
 outside the ordinary observer window, the host reads Linux process and task CPU ticks
 from `/proc`. The diagnostic checks the Gateway PID, stable task identity and monotonic
 time boundaries. `outerCpuDiagnostics` retains user plus system time for the process and
-its persistent tiered compilation thread and the extra wall time at each end. Inspect the
-outer process delta against the ordinary inner window before interpreting the thread.
+its persistent tiered compilation thread and the extra wall time at each end. Offline
+replay also checks the reviewed index's separate user and system deltas against the
+original ticks. Inspect the outer process delta against the ordinary inner window before
+interpreting the thread.
 The dedicated thread can perform other work and other threads can compile code. Treat
 the breakdown as diagnostic. Never subtract this CPU from the release comparison.
 
