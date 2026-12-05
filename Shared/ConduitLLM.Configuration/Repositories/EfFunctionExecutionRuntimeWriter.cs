@@ -1,4 +1,5 @@
 #if !CONDUIT_NATIVE_AOT
+using ConduitLLM.Configuration.Utilities;
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Persistence.Interfaces;
 
@@ -41,7 +42,7 @@ public sealed class EfFunctionExecutionRuntimeWriter : IFunctionExecutionRuntime
             saved = await context.SaveChangesAsync(cancellationToken) > 0;
             return saved;
         }
-        catch (DbUpdateConcurrencyException) { return false; }
+        catch (DbUpdateConcurrencyException ex) when (DbUpdateExceptions.IsOptimisticConflict(ex)) { return false; }
         finally
         {
             if (!saved) execution.Version = originalVersion;

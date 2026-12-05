@@ -10,6 +10,12 @@ namespace ConduitLLM.Configuration.Utilities
     /// </summary>
     public static class DbUpdateExceptions
     {
+        // A row count mismatch has no underlying error. Npgsql 11 also uses this
+        // exception for transaction aborts (40001 and 40P01), with a provider
+        // cause. Let those propagate instead of reporting a stale or missing row.
+        internal static bool IsOptimisticConflict(DbUpdateConcurrencyException exception) =>
+            exception.InnerException is null;
+
         /// <summary>
         /// True when the exception chain carries a PostgreSQL unique violation (23505)
         /// whose constraint name contains <paramref name="constraintFragment"/>

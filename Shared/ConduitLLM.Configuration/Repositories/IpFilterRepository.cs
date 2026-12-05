@@ -128,7 +128,7 @@ public sealed class IpFilterRepository : IIpFilterRepository
                 return await context.SaveChangesAsync(cancellationToken) > 0;
             }, $"updating ID {filter.Id}", cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex) when (DbUpdateExceptions.IsOptimisticConflict(ex))
         {
             _logger.LogWarning("IP filter {FilterId} was changed by another writer", filter.Id);
             return false;

@@ -72,7 +72,7 @@ namespace ConduitLLM.Configuration.Repositories
 
                 return result;
             }
-            catch (DbUpdateConcurrencyException ex)
+            catch (DbUpdateConcurrencyException ex) when (DbUpdateExceptions.IsOptimisticConflict(ex))
             {
                 Logger.LogWarning(ex, "Concurrency conflict updating async task: {TaskId}", entity.Id);
                 return false;
