@@ -8,7 +8,8 @@ from qualification import EvidenceError, read
 from replay_stream import stream_review
 from retired_heaps import HASHES, precise_delta, validate_calibration
 from stream_control import (CPU, FIXED, LATENCY, PEAK, PEAK_LIMIT, RATE, READY, allocation_delta, check_order,
-                            checked_case, core_checks, cpu_checks, decision, mixed_cases, resource_checks, verify_copies)
+                            case_metrics, checked_case, checked_debit, core_checks, cpu_checks, decision, mixed_cases,
+                            resource_checks, verify_copies)
 from summarize import pressure_contrasts
 from thread_cpu import delta, stat
 
@@ -131,10 +132,57 @@ class StreamControls(unittest.TestCase):
             with self.assertRaises(EvidenceError):
                 checked_case(focused, None, profile, selected)
 
-    def test_only_focused_pressure_can_omit_fast_reader(self):
+    def test_original_cases_keep_counts_transport_and_exact_charges_including_warmups(self):
+        for profile, name, count, warm, debit in (
+                ("chat100", "chat-json", 100, 20, "0.162"),
+                ("audio1", "audio-1MiB-c1", 20, 2, "0.495"),
+                ("audio8", "audio-8MiB-c4", 10, 1, "0.2475"),
+                ("fast64", "pressure-standard-fast", 1, 0, "0.00135")):
+            filename = "pressure-native-catalog.json" if profile == "fast64" else "phase0-catalog.json"
+            case = next(c for c in read(Path(__file__).with_name(filename))["cases"] if c["id"] == name)
+            catalog = dict(schemaVersion=1, profile=profile, cases=[case])
+            self.assertEqual(checked_case(catalog, None, profile, "cpu"), case)
+            self.assertEqual((case["requests"], case["warmupRequests"]), (count, warm))
+            with self.assertRaises(EvidenceError):
+                checked_case(catalog, None, profile, "rate")
+            for change in (dict(requests=count+1), dict(warmupRequests=warm+1), dict(concurrency=42)):
+                with self.assertRaises(EvidenceError):
+                    checked_case(dict(catalog, cases=[dict(case, **change)]), None, profile, "cpu")
+            receipt = dict(cohort="fixed", financialInvariantsPassed=True, fullyReconciled=True,
+                           clientsIncludingWarmups=18*(count+warm), loggedCost=debit, ledgerDebit=debit)
+            self.assertEqual(checked_debit(receipt, "fixed", 18, [case]), debit)
+            with self.assertRaises(EvidenceError):
+                checked_debit(dict(receipt, loggedCost="0", ledgerDebit="0"), "fixed", 18, [case])
+
+    def test_short_repeated_windows_do_not_pool_tail_counts_or_require_first_content_quantiles(self):
+        arms = {"fixed", "copy", "candidate"}
+        for count in (1, 10, 20, 100):
+            rows = [dict(cohort=arm, run=i, validated=count, externalWarmups=0, readyMilliseconds=100,
+                         metrics={RATE: 94 if arm == "candidate" else 100, CPU: 100, PEAK: 100,
+                                  "p50Milliseconds": 106 if arm == "copy" else 100, "p95Milliseconds": 100,
+                                  "firstContentP50Milliseconds": None})
+                    for arm in arms for i in range(1, 19)]
+            summary = dict(runs=rows, lifecycle=rows)
+            metrics = case_metrics(summary, arms, 18, count, 0)
+            self.assertEqual(set(metrics), {CPU, RATE, PEAK, READY, "p50Milliseconds"} |
+                             ({"p95Milliseconds"} if count == 100 else set()))
+            self.assertTrue(metrics[CPU]["controlsPassed"])
+            self.assertFalse(metrics["p50Milliseconds"]["controlsPassed"])
+            self.assertIsNone(metrics["p50Milliseconds"]["candidateWithinBudgetInThisBlock"])
+            self.assertFalse(metrics[RATE]["candidateWithinBudgetInThisBlock"]["candidate/fixed"])
+            with self.assertRaises(EvidenceError):
+                case_metrics(summary, arms, 18, count, 1)
+
+    def test_only_focused_pressure_can_omit_one_reader_speed(self):
         row = dict(case="pressure-standard-paced", cohort="fixed", run=1,
                    pressureTransport=dict(actualReceiveBufferBytes=[131072]))
         self.assertEqual(pressure_contrasts([row], "standard64"), [])
+        fast = dict(row, case="pressure-standard-fast")
+        self.assertEqual(pressure_contrasts([fast], "fast64"), [])
+        with self.assertRaises(EvidenceError):
+            pressure_contrasts([row], "fast64")
+        with self.assertRaises(EvidenceError):
+            pressure_contrasts([fast], "pressure64")
         for profile in ("pressure64", "enhanced64"):
             with self.assertRaises(EvidenceError):
                 pressure_contrasts([row], profile)

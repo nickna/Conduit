@@ -83,6 +83,25 @@ For the candidate, keep the larger of 5% or 2 ms for p95 and the larger of
 10% or 50 ms for readiness. Report all other measured outcomes. Require
 both control blocks and both comparisons per architecture as usual.
 
+To examine a short case from the broad matrix, use `metric=cpu` and
+`extended=true` with one of the following workloads. Each keeps the original
+catalog entry and request markers for matching run numbers. The process
+starts fresh for this case, so preceding traffic from the matrix is absent.
+
+| Workload | Original case | Requests | Warmups | Clients |
+| --- | --- | ---: | ---: | ---: |
+| `chat100` | `chat-json` | 100 | 20 | 4 |
+| `audio1` | `audio-1MiB-c1` | 20 | 2 | 1 |
+| `audio8` | `audio-8MiB-c4` | 10 | 1 | 4 |
+| `fast64` | `pressure-standard-fast` with the native 64 KiB receive buffer | 1 | 0 | 1 |
+
+CPU controls govern the workflow. Replay also checks rate, sampled peak,
+completion p50 and readiness independently. Only `chat100` has the 100
+requests per process needed for p95. None reaches 1,000 for p99. Keep
+smaller tail samples descriptive and leave unavailable first-content
+values empty. Count warmups when reconciling spend at 0.00125 USD per
+audio request and 0.000075 USD per chat or pressure request.
+
 Dispatch each workload and metric separately. The default `full` matrix stays unchanged.
 
 ```powershell

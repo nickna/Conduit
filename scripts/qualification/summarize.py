@@ -174,10 +174,10 @@ def run_statistics(entry, report, server, identity, cohort, architecture):
 
 
 def pressure_contrasts(runs, profile=None):
-    if profile in ("standard64", "enhanced64"):
-        # A focused block contains the paced case alone. Only the broad profile
+    if profile in ("standard64", "enhanced64", "fast64"):
+        # A focused block contains one reader speed. Only the broad profile
         # can compare fast and paced reads in the same process.
-        expected = "pressure-" + profile.removesuffix("64") + "-paced"
+        expected = "pressure-standard-fast" if profile == "fast64" else "pressure-" + profile.removesuffix("64") + "-paced"
         require(runs and all(row["case"] == expected and "pressureTransport" in row for row in runs),
                 "Unexpected focused pressure case")
         buffers = {tuple(row["pressureTransport"]["actualReceiveBufferBytes"]) for row in runs}

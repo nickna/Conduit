@@ -16,6 +16,12 @@ READY = "readyMilliseconds"
 LATENCY = ("p50Milliseconds", "p95Milliseconds", "p99Milliseconds")
 LIMIT = Decimal("1.05")
 PEAK_LIMIT = Decimal("1.10")
+ORIGINAL_CASES = {
+    "chat100": ("phase0", "chat-json"),
+    "audio1": ("phase0", "audio-1MiB-c1"),
+    "audio8": ("phase0", "audio-8MiB-c4"),
+    "fast64": ("pressure64", "pressure-standard-fast"),
+}
 
 
 def compare(metric, values, repetitions=6):
@@ -157,6 +163,14 @@ def checked_case(catalog, digest, profile, selected):
                     if case["id"] == core[profile]]
         require(len(expected) == 1 and catalog == dict(schemaVersion=1, profile=profile, cases=expected),
                 "Changed expanded core workload")
+    elif profile in ORIGINAL_CASES:
+        require(selected == "cpu", "Original catalog cases require CPU as the primary metric")
+        origin, name = ORIGINAL_CASES[profile]
+        filename = "pressure-native-catalog.json" if origin == "pressure64" else "phase0-catalog.json"
+        source = read(Path(__file__).with_name(filename))
+        expected = [case for case in source["cases"] if case["id"] == name]
+        require(len(expected) == 1 and catalog == dict(schemaVersion=1, profile=profile, cases=expected),
+                "Changed original workload")
     elif profile in ("standard64", "enhanced64"):
         require(selected == ("peak" if profile == "enhanced64" else "cpu"), "Unexpected pressure metric")
         source = read(Path(__file__).with_name("pressure-native-catalog.json"))
@@ -177,20 +191,33 @@ def decision(ratios, candidate, limit):
             "candidateExceededBothInThisBlock": exceeded}
 
 
-def core_checks(summary, arms, repetitions=6):
+def case_metrics(summary, arms, repetitions, requests, warmups):
+    # Use the same per-process sample minima as the broad summary. Repeating
+    # short windows never makes their high percentiles eligible for decisions.
+    from summarize import DEFAULT_BUDGETS
+
     def series(rows, key):
         values = {}
         for arm in sorted(arms):
             ordered = sorted((r for r in rows if r["cohort"] == arm), key=lambda r: r["run"])
-            require([r["run"] for r in ordered] == list(range(1, repetitions + 1)), "Incomplete core series")
+            require([r["run"] for r in ordered] == list(range(1, repetitions + 1)), "Incomplete case series")
             values[arm] = [number(r[key] if key == READY else r["metrics"][key]) for r in ordered]
         return compare(key, values, repetitions)
 
     runs = summary["runs"]
-    require(len(runs) == repetitions * len(arms) and all(r["validated"] == 1000 and r["externalWarmups"] == 100
-                                             for r in runs), "Unexpected expanded core counts")
-    metrics = {key: series(runs, key) for key in (RATE, CPU, PEAK, *LATENCY)}
+    require(len(runs) == repetitions * len(arms) and all(r["validated"] == requests and r["externalWarmups"] == warmups
+                                                        for r in runs), "Unexpected case counts")
+    eligible = [RATE, CPU, PEAK, "p50Milliseconds"]
+    for tail in ("P95", "P99"):
+        if requests >= DEFAULT_BUDGETS[f"minimum{tail}SamplesPerRun"]:
+            eligible.append(tail.lower() + "Milliseconds")
+    metrics = {key: series(runs, key) for key in eligible}
     metrics[READY] = series(summary["lifecycle"], READY)
+    return metrics
+
+
+def core_checks(summary, arms, repetitions=6):
+    metrics = case_metrics(summary, arms, repetitions, 1000, 100)
     primary = metrics[RATE]
     return {"metric": RATE, "minimumRatio": Decimal("0.95"), "maximumControlRatio": LIMIT,
             "controlsPassed": primary["controlsPassed"], "medianPairedRatios": primary["medianPairedRatios"],
@@ -218,6 +245,17 @@ def mixed_cases(catalog, manifest, arms, repetitions=6):
         for key in ("run", "cohort", "gatewayProcessId", "providerInstanceId", "providerProcessId"):
             require(len({r[key] for r in group}) == 1, "Changed mixed process")
     return cases
+
+
+def checked_debit(receipt, arm, repetitions, cases):
+    count = repetitions * sum(case["requests"] + case["warmupRequests"] for case in cases)
+    expected = repetitions * sum((case["requests"] + case["warmupRequests"]) *
+                                 Decimal("0.001250" if case["endpoint"] == "audio" else "0.000075")
+                                 for case in cases)
+    require(receipt["cohort"] == arm and receipt["financialInvariantsPassed"] and receipt["fullyReconciled"] and
+            receipt["clientsIncludingWarmups"] == count and
+            money(receipt["loggedCost"]) == money(receipt["ledgerDebit"]) == expected, "Financial mismatch")
+    return receipt["ledgerDebit"]
 
 
 def evaluate(root, files):
@@ -250,12 +288,7 @@ def evaluate(root, files):
         revision = state["candidateRevision"] if arm == "candidate" else FIXED
         require(all(row["sourceSha"] == revision for row in manifest if row["cohort"] == arm), "Source mismatch")
         receipt = read(root / (arm + "-financial.json"))
-        count = repetitions * sum(case["requests"] + case["warmupRequests"] for case in cases)
-        require(receipt["cohort"] == arm and receipt["financialInvariantsPassed"] and receipt["fullyReconciled"] and
-                receipt["clientsIncludingWarmups"] == count and
-                money(receipt["loggedCost"]) == money(receipt["ledgerDebit"]) == count * Decimal("0.000075"),
-                "Financial mismatch")
-        totals[arm] = receipt["ledgerDebit"]
+        totals[arm] = checked_debit(receipt, arm, repetitions, cases)
     result = {"architecture": state["architecture"], "profile": state["profile"], "case": cases[0],
               "candidateRevision": state["candidateRevision"] if candidate else None,
               "controlRevision": FIXED, "identicalPublishedFiles": files, "ledgerDebitIncludingWarmups": totals,
@@ -277,6 +310,11 @@ def evaluate(root, files):
     limit = PEAK_LIMIT if metric == PEAK else LIMIT
     ratios = resource_checks(summary["comparisons"], candidate, metric, repetitions)
     diagnostics = {}
+    if summary["profile"] in ORIGINAL_CASES:
+        origin, name = ORIGINAL_CASES[summary["profile"]]
+        require(all(row["logicalCaseId"] == f"{origin}-r{row['run']}-{name}" for row in manifest),
+                "Changed original request markers")
+        diagnostics["metrics"] = case_metrics(summary, arms, repetitions, cases[0]["requests"], cases[0]["warmupRequests"])
     if selected == "peak":
         diagnostics["maximumControlRatio"] = LIMIT
     if selected == "threads":

@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][ValidateSet('X64','Arm64')][string]$Architecture,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison','stream-sample')][string]$Profile='main',
-      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool','mixed')][string]$StreamCase='paced1000',
+      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool','mixed','chat100','audio1','audio8','fast64')][string]$StreamCase='paced1000',
       [ValidateSet('cpu','peak','rate','threads','allocation','precise')][string]$Metric='cpu',
       [ValidateRange(3,6)][int]$Runs=5,
       [switch]$Extended)
@@ -46,14 +46,16 @@ if($Profile -eq 'stream-sample'){
   scope='Exploratory user CPU samples only. A missing completion receipt means collection failed.'}|
   ConvertTo-Json|Set-Content "$sampleOutput/scope.json"
 }
-$focusedPressure=$focused -and $StreamCase -in 'standard64','enhanced64'
+$focusedPressure=$focused -and $StreamCase -in 'standard64','enhanced64','fast64'
+$originalCases=@{chat100='chat-json';audio1='audio-1MiB-c1';audio8='audio-8MiB-c4';fast64='pressure-standard-fast'}
 $focusedCore=$focused -and $StreamCase -in 'resp','tool','mixed'
 $coreIds='chat-json','standard-short','enhanced-short','standard-tools','enhanced-tools','responses-json','responses-sse'
 if($Metric -ne 'cpu' -and !$focused){throw 'Additional diagnostics require a focused workload'}
 if($focused){
  if($focusedCore -ne ($Metric -eq 'rate')){throw 'Use rate only for resp, tool and mixed'}
- if(($StreamCase -eq 'enhanced64') -ne ($Metric -eq 'peak') -or ($StreamCase -eq 'standard64' -and $Metric -ne 'cpu')){
-  throw 'Use peak only for enhanced64 and cpu for standard64'
+ if(($StreamCase -eq 'enhanced64') -ne ($Metric -eq 'peak')){throw 'Use peak only for enhanced64'}
+ if(($StreamCase -eq 'standard64' -or $originalCases.ContainsKey($StreamCase)) -and $Metric -ne 'cpu'){
+  throw "Use cpu for $StreamCase"
  }
  $fixed=$cohortDefinitions[1]
  $copy=$fixed.Clone();$copy.id='copy';$copy.db=2
@@ -184,14 +186,16 @@ if($focused){
   $config.scope='Instrumented allocation only. Ignore CPU, throughput, latency and memory for release comparisons in this block.'
  }
  $config.catalog=Join-Path $PSScriptRoot "$StreamCase.json"
- if($focusedPressure -or $focusedCore){
+ if($focusedPressure -or $focusedCore -or $originalCases.ContainsKey($StreamCase)){
   $catalogName=if($focusedPressure){'pressure-native-catalog.json'}else{'phase0-catalog.json'}
   $catalog=Get-Content -Raw (Join-Path $PSScriptRoot $catalogName)|ConvertFrom-Json
   $ids=@(switch($StreamCase){
    'mixed' {$coreIds}
    'resp' {'responses-json'}
    'tool' {'standard-tools'}
-   default {'pressure-'+($StreamCase -replace '64$','')+'-paced'}
+   'standard64' {'pressure-standard-paced'}
+   'enhanced64' {'pressure-enhanced-paced'}
+   default {$originalCases[$StreamCase]}
   })
   $cases=@($catalog.cases|Where-Object{$_.id -cin $ids})
   if($cases.Count -ne $ids.Count){throw "Missing focused cases: $ids"}
