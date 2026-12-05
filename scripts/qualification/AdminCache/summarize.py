@@ -139,6 +139,46 @@ def paired(before, after, definitions=None, samples=None, functional=False):
     return {"metrics": metrics, "thresholdsAreDiagnosticsOnly": True, "performanceAcceptanceGranted": False}
 
 
+def admin_run(directory, configuration, entry, cohort, fixed_files, fingerprints, base):
+    raw = read(directory / entry["steady"])
+    result = raw["workloads"][0]
+    require(raw["schemaVersion"] == 2 and raw["service"] == "admin" and len(raw["workloads"]) == 1, "Admin report invalid")
+    require(result["requested"] == result["executed"] == result["completed"] == configuration["adminRequests"] and result["failures"] == 0, "Admin validated count mismatch")
+    require(result["warmupRequests"] == configuration["adminWarmups"] and result["concurrency"] == 8 and result["authenticated"], "Admin warmup/concurrency/auth mismatch")
+    fingerprints.add(result["inputFingerprint"])
+    for part in ("first", "steady"):
+        client_metadata = read(directory / (Path(entry[part]).name.removesuffix(".stdout.log") + ".process.json"))
+        require(client_metadata["framework"] == ".NET 10.0.15" and client_metadata["architecture"] == configuration["architecture"] and client_metadata["samplingIntervalMilliseconds"] == 0, "Fixed client runtime/architecture/instrumentation differs")
+        require(client_metadata["harnessAssemblySha256"] == fixed_files["seed/ConduitLLM.GatewayNativeAotTests.dll"], "Fixed client assembly changed")
+    host = read(directory / entry["steadyWindow"])["window"]["start"]
+    total = configuration["adminRequests"] + configuration["adminWarmups"]
+    require(entry["validatedWindowCalls"] == total, "Admin numerator/denominator scope differs")
+    metadata = read(directory / entry["runtimeMetadata"])
+    require(metadata["processId"] == host["processId"] and metadata["architecture"] == configuration["architecture"] and metadata["framework"] == ".NET " + cohort["expectedRuntime"], "Admin GC-mode metadata identity differs")
+    require(metadata["samplingIntervalMilliseconds"] == 0, "Admin metadata observer unexpectedly sampled")
+    require(type(metadata["serverGC"]) is bool, "Admin GC mode is not a boolean")
+    affected = cohort["expectedRuntime"] == "10.0.15" and metadata["serverGC"]
+    metrics, bad = observer_window(directory / entry["steadyWindow"], host["processId"], cohort["expectedRuntime"], configuration["architecture"], total, affected)
+    if affected:
+        metrics["serverWindowAllocatedBytesPerValidated"] = None
+        bad.append("Default.NET10ServerGC precise process-allocation counter affected by active-versus-maximum heap aggregation bug; positive deltas are also unqualified")
+    metrics.update(validatedRatePerSecond=result["throughputPerSecond"], p50Milliseconds=result["p50Milliseconds"], p95Milliseconds=result["p95Milliseconds"], p99Milliseconds=result["p99Milliseconds"])
+    first = read(directory / entry["first"])["workloads"][0]
+    require(first["completed"] == 1 and first["failures"] == first["warmupRequests"] == 0, "First-read result invalid")
+    first_metrics, first_bad = observer_window(directory / entry["firstWindow"] , host["processId"], cohort["expectedRuntime"], configuration["architecture"], 1, affected)
+    if affected:
+        first_metrics["serverWindowAllocatedBytesPerValidated"] = None
+    startup = read(directory / entry["startup"])["window"]
+    row = base | {"metrics": metrics, "measuredRequests": result["completed"], "warmupRequests": result["warmupRequests"],
+                  "normalizer": total, "readyMilliseconds": entry["readyMilliseconds"], "firstValidatedReadMilliseconds": first["p50Milliseconds"],
+                  "firstReadServerWindow": first_metrics, "startupCpuAtReadyMilliseconds": startup["end"]["totalCpuMilliseconds"],
+                  "startupLifetimePeakWorkingSetAtReadyBytes": startup["end"]["processLifetimePeakWorkingSetBytes"],
+                  "serverGC": metadata["serverGC"], "gcConfigurationVariables": metadata["gcConfigurationVariables"],
+                  "processAllocationCounterQualified": not affected,
+                  "counterIssues": bad + first_bad, "windowScope": entry["serverWindowIncludes"]}
+    return row
+
+
 def summarize(directory, configuration):
     manifest = read(directory / "manifest.json")
     cohorts = {cohort["id"]: cohort for cohort in configuration["cohorts"]}
@@ -162,42 +202,8 @@ def summarize(directory, configuration):
         require(entry["sourceSha"] == cohort["sourceSha"], "Source attribution mismatch")
         base = {"cohort": cohort["id"], "run": entry["run"], "sourceSha": cohort["sourceSha"]}
         if entry["kind"] == "admin":
-            raw = read(directory / entry["steady"])
-            result = raw["workloads"][0]
-            require(raw["schemaVersion"] == 2 and raw["service"] == "admin" and len(raw["workloads"]) == 1, "Admin report invalid")
-            require(result["requested"] == result["executed"] == result["completed"] == configuration["adminRequests"] and result["failures"] == 0, "Admin validated count mismatch")
-            require(result["warmupRequests"] == configuration["adminWarmups"] and result["concurrency"] == 8 and result["authenticated"], "Admin warmup/concurrency/auth mismatch")
-            fingerprints.add(result["inputFingerprint"])
-            for part in ("first", "steady"):
-                client_metadata = read(directory / (Path(entry[part]).name.removesuffix(".stdout.log") + ".process.json"))
-                require(client_metadata["framework"] == ".NET 10.0.15" and client_metadata["architecture"] == configuration["architecture"] and client_metadata["samplingIntervalMilliseconds"] == 0, "Fixed client runtime/architecture/instrumentation differs")
-                require(client_metadata["harnessAssemblySha256"] == fixed_files["seed/ConduitLLM.GatewayNativeAotTests.dll"], "Fixed client assembly changed")
-            host = read(directory / entry["steadyWindow"])["window"]["start"]
-            total = configuration["adminRequests"] + configuration["adminWarmups"]
-            require(entry["validatedWindowCalls"] == total, "Admin numerator/denominator scope differs")
-            metadata = read(directory / entry["runtimeMetadata"])
-            require(metadata["processId"] == host["processId"] and metadata["architecture"] == configuration["architecture"] and metadata["framework"] == ".NET " + cohort["expectedRuntime"], "Admin GC-mode metadata identity differs")
-            require(metadata["samplingIntervalMilliseconds"] == 0, "Admin metadata observer unexpectedly sampled")
-            require(type(metadata["serverGC"]) is bool, "Admin GC mode is not a boolean")
-            affected = cohort["expectedRuntime"] == "10.0.15" and metadata["serverGC"]
-            metrics, bad = observer_window(directory / entry["steadyWindow"], host["processId"], cohort["expectedRuntime"], configuration["architecture"], total, affected)
-            if affected:
-                metrics["serverWindowAllocatedBytesPerValidated"] = None
-                bad.append("Default.NET10ServerGC precise process-allocation counter affected by active-versus-maximum heap aggregation bug; positive deltas are also unqualified")
-            metrics.update(validatedRatePerSecond=result["throughputPerSecond"], p50Milliseconds=result["p50Milliseconds"], p95Milliseconds=result["p95Milliseconds"], p99Milliseconds=result["p99Milliseconds"])
-            first = read(directory / entry["first"])["workloads"][0]
-            require(first["completed"] == 1 and first["failures"] == first["warmupRequests"] == 0, "First-read result invalid")
-            first_metrics, first_bad = observer_window(directory / entry["firstWindow"] , host["processId"], cohort["expectedRuntime"], configuration["architecture"], 1, affected)
-            if affected:
-                first_metrics["serverWindowAllocatedBytesPerValidated"] = None
-            startup = read(directory / entry["startup"])["window"]
-            row = base | {"metrics": metrics, "measuredRequests": result["completed"], "warmupRequests": result["warmupRequests"],
-                          "normalizer": total, "readyMilliseconds": entry["readyMilliseconds"], "firstValidatedReadMilliseconds": first["p50Milliseconds"],
-                          "firstReadServerWindow": first_metrics, "startupCpuAtReadyMilliseconds": startup["end"]["totalCpuMilliseconds"],
-                          "startupLifetimePeakWorkingSetAtReadyBytes": startup["end"]["processLifetimePeakWorkingSetBytes"],
-                          "serverGC": metadata["serverGC"], "gcConfigurationVariables": metadata["gcConfigurationVariables"],
-                          "processAllocationCounterQualified": not affected,
-                          "counterIssues": bad + first_bad, "windowScope": entry["serverWindowIncludes"]}
+            row = admin_run(directory, configuration, entry, cohort, fixed_files, fingerprints, base)
+            bad = row["counterIssues"]
             admin.append(row)
             issues.extend({"cohort": cohort["id"], "run": entry["run"], "scope": "admin", "issue": value} for value in row["counterIssues"])
         else:

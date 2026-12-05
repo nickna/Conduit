@@ -1,5 +1,45 @@
 Admin/cache/collector supplemental matched qualification
 
+Focused Admin protocol for #1783
+
+Dispatch runtime-qualification.yml with workload=admin, target=both and a full
+candidate_revision. Use metric=cpu for ordinary Admin throughput and a separate
+metric=allocation dispatch for managed bytes. The original broad matrix keeps
+its sample sizes and historical results. Compare each target independently.
+
+One block runs six repetitions on one fresh native VM. Publish the corrected
+911d7b6b control once and copy its complete Admin and Migrator outputs. Verify
+the hashes before and after measurement. Alternate order in two independent
+control blocks. Only if both pass the primary control criterion, run two new
+comparison blocks, each using all six permutations of fixed, copy and candidate.
+Each arm starts a fresh Admin process against its own seeded database and Redis
+namespace. Retain the fixed .NET 10 authenticated setting read with eight clients.
+The first read is separate. Extend warmup to 5,000 and measure 20,000 reads with
+a 120 second deadline. This gives tiering and background work more time to settle.
+
+Decide each metric separately. Require both directions of the median paired
+fixed/copy ratio to be at most 1.05 in BOTH independent control blocks and BOTH
+comparison blocks. A failed primary control fails its job. A failed secondary
+control leaves that metric undecided even if the primary control passes.
+Against each copy in each comparison block require throughput at least 0.95,
+CPU and managed bytes at most 1.05, sampled peak working set at most 1.10.
+For p50/p95/p99 completion use the larger of 5% or 2 ms above baseline. For
+readiness use the larger of 10% or 50 ms. Evaluate the median of per-pair
+ratios to each bound. Only call a miss repeatable if it recurs against both
+copies in both valid comparison blocks. Report mixed results as inconclusive.
+Keep every block separate, including failures. No job accepts a tradeoff.
+
+Server windows cover 25,000 calls including warmups, the client lifecycle,
+observer and server background work. Client throughput and latency cover only
+the 20,000 measured calls. Allocation runs attach the same native profiler as
+the stream controls to Admin only. Require successful thread calibration and
+agreement within 1% of the .NET 11 precise process delta. Ignore throughput,
+latency, CPU and memory in those runs. The old .NET 10 Server GC process
+counter remains unusable. Replay a downloaded block with
+python scripts/qualification/admin_control.py PATH_TO_BLOCK
+
+Original broad matrix
+
 The standalone entrypoint is run-admin-cache-matrix.ps1. Required arguments:
   -CandidateRevision <40hex> -Architecture X64|Arm64 -OutputDirectory <freshpath>
 Optional: -Runs 3..6 (default5), -FunctionalSmoke, -BuildOnly,

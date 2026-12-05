@@ -8,17 +8,17 @@ on:
         required: true
         type: string
       workload:
-        description: 'Full matrix or one standard-stream workload with independent controls'
+        description: 'Full matrix or one stream or Admin workload with independent controls'
         type: choice
         default: full
-        options: [full, paced1000, paced48, burst10000, burstWarm]
+        options: [full, paced1000, paced48, burst10000, burstWarm, admin]
       target:
         description: 'Focused workloads only. The full matrix always uses both architectures.'
         type: choice
         default: both
         options: [both, X64, Arm64]
       metric:
-        description: 'Focused workloads only. Allocation loads a separate instrumented Gateway.'
+        description: 'Focused runs only. cpu selects stream CPU or Admin throughput. allocation instruments the service separately.'
         type: choice
         default: cpu
         options: [cpu, allocation]
@@ -36,8 +36,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  admin-control-x64:
+    if: inputs.workload == 'admin' && inputs.target != 'Arm64'
+    uses: ./.github/workflows/admin-qualification.yml
+    with:
+      architecture: X64
+      block: control
+      metric: ${{ inputs.metric == 'allocation' && 'allocation' || 'throughput' }}
+      candidate: ${{ inputs.candidate_revision }}
+  admin-control-arm64:
+    if: inputs.workload == 'admin' && inputs.target != 'X64'
+    uses: ./.github/workflows/admin-qualification.yml
+    with:
+      architecture: Arm64
+      block: control
+      metric: ${{ inputs.metric == 'allocation' && 'allocation' || 'throughput' }}
+      candidate: ${{ inputs.candidate_revision }}
+  admin-compare-x64:
+    needs: admin-control-x64
+    uses: ./.github/workflows/admin-qualification.yml
+    with:
+      architecture: X64
+      block: comparison
+      metric: ${{ inputs.metric == 'allocation' && 'allocation' || 'throughput' }}
+      candidate: ${{ inputs.candidate_revision }}
+  admin-compare-arm64:
+    needs: admin-control-arm64
+    uses: ./.github/workflows/admin-qualification.yml
+    with:
+      architecture: Arm64
+      block: comparison
+      metric: ${{ inputs.metric == 'allocation' && 'allocation' || 'throughput' }}
+      candidate: ${{ inputs.candidate_revision }}
   control-x64:
-    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.target != 'Arm64'
+    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.target != 'Arm64'
     uses: ./.github/workflows/stream-qualification.yml
     with:
       architecture: X64
@@ -46,7 +78,7 @@ jobs:
       metric: ${{ inputs.metric }}
       candidate: ${{ inputs.candidate_revision }}
   control-arm64:
-    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.target != 'X64'
+    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.target != 'X64'
     uses: ./.github/workflows/stream-qualification.yml
     with:
       architecture: Arm64

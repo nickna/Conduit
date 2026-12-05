@@ -4,7 +4,8 @@ param([Parameter(Mandatory)][string]$ConfigurationPath,
       [ValidateSet('prepare','measure')][string]$Stage='measure')
 $ErrorActionPreference='Stop'
 $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath|ConvertFrom-Json
-if(!$IsLinux -or $configuration.schemaVersion -ne 1 -or $configuration.profile -cne 'admin-cache'){throw 'Require Linux admin-cache configuration'}
+$focused=$configuration.profile -ceq 'admin-control'
+if(!$IsLinux -or $configuration.schemaVersion -ne 1 -or (!$focused -and $configuration.profile -cne 'admin-cache')){throw 'Require Linux admin-cache configuration'}
 if($configuration.runs -lt 1 -or $configuration.runs -gt 6 -or (!$configuration.functionalSmoke -and $configuration.runs -lt 3)){throw 'Invalid repeated-run inventory'}
 if([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $configuration.architecture){throw 'Native architecture mismatch'}
 if((Test-Path $OutputDirectory) -and @(Get-ChildItem $OutputDirectory -Force).Count){throw 'Fresh evidence directory required'}
@@ -13,16 +14,19 @@ $out=(Resolve-Path $OutputDirectory).Path
 $gcOverrides=@(Get-ChildItem Env:|Where-Object{$_.Name -match '^(DOTNET|COMPlus)_(GC|gc|Heap|heap)'})
 if($gcOverrides.Count){$gcOverrides|Select-Object Name,Value|ConvertTo-Json -AsArray|Set-Content "$out/external-gc-overrides.json" -Encoding utf8NoBOM;throw 'External GC overrides are not permitted'}
 $cohorts=@($configuration.cohorts)
-if($cohorts.Count -ne 3 -or (@($cohorts.id|Sort-Object)-join ',') -cne 'candidate,fixed,legacy'){throw 'Require all three explicit source cohorts'}
+$expected=if(!$focused){'candidate,fixed,legacy'}elseif($configuration.block -eq 'control'){'copy,fixed'}else{'candidate,copy,fixed'}
+if((@($cohorts.id|Sort-Object)-join ',') -cne $expected){throw 'Unexpected Admin source cohorts'}
 foreach($cohort in $cohorts){
- foreach($path in @($cohort.admin,$cohort.dotnet,$cohort.migrator,$cohort.seedProbe,$cohort.cache,$cohort.collector)){if(!(Test-Path $path -PathType Leaf)){throw "Missing input: $path"}}
+ $files=@($cohort.admin,$cohort.dotnet,$cohort.migrator,$cohort.seedProbe)
+ if(!$focused){$files+=@($cohort.cache,$cohort.collector)}
+ foreach($path in $files){if(!(Test-Path $path -PathType Leaf)){throw "Missing input: $path"}}
 }
 Copy-Item $PSCommandPath "$out/run-admin-cache.source.ps1"
 Copy-Item $ConfigurationPath "$out/configuration.source.json"
 $bindings=[ordered]@{schemaVersion=1;stage=$Stage;nativeArchitecture=[Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString();
  osRelease=@(Get-Content /etc/os-release);kernel=(& uname -a);glibc=(& ldd --version|Select-Object -First 1);
  cpu=@(Get-Content /proc/cpuinfo|Select-Object -First 35);processorCount=[Environment]::ProcessorCount;lscpu=@(& lscpu);cgroup=@(Get-Content /proc/self/cgroup);cgroupCpuMax=$(if(Test-Path /sys/fs/cgroup/cpu.max){Get-Content /sys/fs/cgroup/cpu.max});cgroupMemoryMax=$(if(Test-Path /sys/fs/cgroup/memory.max){Get-Content /sys/fs/cgroup/memory.max});externalGcOverrides=@();scope='Same native VM, fixed .NET10 workload client/server observer/micro observer; host-published managed applications, not production image capacity.';
- files=@(foreach($path in @($configuration.observer,$configuration.microObserver,$configuration.clientDotnet,$PSCommandPath)+@($cohorts|ForEach-Object{@($_.admin,$_.cache,$_.collector,$_.seedProbe)})){
+ files=@(foreach($path in @($configuration.observer,$configuration.microObserver,$configuration.clientDotnet,$PSCommandPath)+@($cohorts|ForEach-Object{$_.admin;if(!$focused){$_.cache;$_.collector};$_.seedProbe})){
   [ordered]@{path=$path;sha256=(Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()}})}
 $bindings|ConvertTo-Json -Depth 8|Set-Content "$out/bindings.json" -Encoding utf8NoBOM
 Remove-Item Env:DOTNET_STARTUP_HOOKS -ErrorAction SilentlyContinue
@@ -46,6 +50,12 @@ function Start-Owned([string]$Name,[string]$Program,[string[]]$Arguments,[Valida
  if($Observed -eq 'admin'){$psi.Environment['DOTNET_STARTUP_HOOKS']=$configuration.observer+[IO.Path]::PathSeparator+$configuration.microObserver;$psi.Environment['CONDUIT_OBSERVER_PORT']='18084';$psi.Environment['CONDUIT_OBSERVER_TOKEN']=$observerToken;$psi.Environment['CONDUIT_OBSERVER_SAMPLE_MS']='100';$psi.Environment['CONDUIT_MICRO_OBSERVER_OUTPUT']="$out/$Name.process.json";$psi.Environment['CONDUIT_MICRO_OBSERVER_SAMPLE_MS']='0'}
  if($Observed -eq 'micro'){$psi.Environment['DOTNET_STARTUP_HOOKS']=$configuration.microObserver;$psi.Environment['CONDUIT_MICRO_OBSERVER_OUTPUT']="$out/$Name.process.json";$psi.Environment['CONDUIT_MICRO_OBSERVER_SAMPLE_MS']='100'}
  if($Observed -eq 'client'){$psi.Environment['DOTNET_STARTUP_HOOKS']=$configuration.microObserver;$psi.Environment['CONDUIT_MICRO_OBSERVER_OUTPUT']="$out/$Name.process.json";$psi.Environment['CONDUIT_MICRO_OBSERVER_SAMPLE_MS']='0'}
+ if($Observed -eq 'admin' -and $configuration.allocationProfiler){
+  if((Get-FileHash $configuration.allocationProfiler).Hash.ToLowerInvariant() -cne $configuration.allocationProfilerSha256){throw 'Allocation profiler changed'}
+  $psi.Environment['CORECLR_ENABLE_PROFILING']='1'
+  $psi.Environment['CORECLR_PROFILER']='{a9d42c2f-e128-4762-91c0-d8bd369fc64a}'
+  $psi.Environment['CORECLR_PROFILER_PATH']=$configuration.allocationProfiler
+ }
  $stdout=[IO.File]::Create("$out/$Name.stdout.log");$stderr=[IO.File]::Create("$out/$Name.stderr.log")
  try{$p=[Diagnostics.Process]::Start($psi)}catch{$stdout.Dispose();$stderr.Dispose();throw}
  $owned=[pscustomobject]@{Process=$p;Out=$stdout;Err=$stderr;OutTask=$p.StandardOutput.BaseStream.CopyToAsync($stdout);ErrTask=$p.StandardError.BaseStream.CopyToAsync($stderr);Name=$Name;Closed=$false}
@@ -101,6 +111,7 @@ function Await-Ready([string]$Url,$owned,[int]$Seconds=120,[bool]$Observer=$fals
 }
 function Run-AdminRead($cohort,[string]$Name,[int]$Requests,[int]$Warmups,[int]$Concurrency){
  $request=[ordered]@{workload='admin-setting-read';baseUrl='http://127.0.0.1:18081';requests=$Requests;warmupRequests=$Warmups;concurrency=$Concurrency;timeoutSeconds=30;settingKey='IpFilter:Enabled';expectedValue='true'}
+ if($focused){$request.timeoutSeconds=120}
  $request|ConvertTo-Json|Set-Content "$out/$Name.configuration.json" -Encoding utf8NoBOM
  [void](Invoke-Owned $Name $configuration.clientDotnet @($cohort.seedProbe,'--benchmark-workload',"$out/$Name.configuration.json") 'client')
  $raw=Get-Content -Raw "$out/$Name.stdout.log"|ConvertFrom-Json;$values=@($raw.workloads)
@@ -115,6 +126,10 @@ $rows=[Collections.Generic.List[object]]::new();$ownedHost=$null
 try{
  for($run=1;$run -le $configuration.runs;$run++){
   $order=if($run%2 -eq 1){@($cohorts)}else{@($cohorts[($cohorts.Count-1)..0])}
+  if($focused -and $cohorts.Count -eq 3){
+   $permutations=@((0,1,2),(2,1,0),(1,2,0),(0,2,1),(2,0,1),(1,0,2))
+   $order=$cohorts[$permutations[$run-1]]
+  }
   foreach($cohort in $order){
    Select-Cohort $cohort;$prefix="$($cohort.id)-r$run";$clock=[Diagnostics.Stopwatch]::StartNew()
    $ownedHost=Start-Owned "$prefix-admin" $cohort.dotnet @($cohort.admin) 'admin'
@@ -135,6 +150,11 @@ try{
    $rows.Add([ordered]@{kind='admin';cohort=$cohort.id;run=$run;sourceSha=$cohort.sourceSha;actualRuntime=$startup.snapshot.runtimeVersion;
     readyMilliseconds=$ready;runtimeMetadata="$prefix-admin.process.json";startup="$prefix-startup-end.json";first="$prefix-first.stdout.log";firstWindow="$prefix-first-end.json";steady="$prefix-steady.stdout.log";steadyWindow="$prefix-steady-end.json";
     validatedWindowCalls=($configuration.adminRequests+$configuration.adminWarmups);serverWindowIncludes='Internal fixed-client warmups plus measured calls, client startup/EOF validation and server background/observer; no idle subtraction. Different from Gateway measured-only windows; do not compare cross-service CPU.'})
+   if($focused){
+    $rows.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/manifest.json" -Encoding utf8NoBOM
+    Write-Output "PASS Admin reads cohort=$($cohort.id) run=$run"
+    continue
+   }
    $env:CONDUIT_EXTENDED_CACHE_REDIS=$cohort.redisEndpoint
    $env:CONDUIT_EXTENDED_CACHE_ENVIRONMENT="phase2-cache-r$run"
    $env:CONDUIT_EXTENDED_CACHE_WARMUPS=[string]$configuration.cacheWarmups;$env:CONDUIT_EXTENDED_CACHE_SAMPLES=[string]$configuration.cacheSamples

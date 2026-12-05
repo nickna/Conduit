@@ -12,7 +12,7 @@ CPU = "serverWindowCpuMillisecondsPerValidated"
 LIMIT = Decimal("1.05")
 
 
-def verify_copies(bindings):
+def verify_copies(bindings, service="Gateway"):
     def inventory(name):
         matches = [item for item in bindings if item["id"] == name]
         require(len(matches) == 1, "Expected one published control")
@@ -23,8 +23,8 @@ def verify_copies(bindings):
             prefix, sep, path = row["path"].partition("-")
             require(prefix == name and sep and path not in files, "Invalid or duplicate control file")
             files[path] = (row["sha256"], row["bytes"])
-        require("gateway/ConduitLLM.Gateway.dll" in files and any(p.startswith("migrator/") for p in files),
-                "Missing Gateway or migrator files")
+        require(f"{service.lower()}/ConduitLLM.{service}.dll" in files and any(p.startswith("migrator/") for p in files),
+                f"Missing {service} or migrator files")
         return item["archiveSha256"], files
 
     original = inventory("fixed")
