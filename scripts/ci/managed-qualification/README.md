@@ -55,3 +55,32 @@ Require both database reports, cleanup, scans and the enclosing jobs to pass.
 Archive retention is limited. Retain approved release and fallback images
 separately for deployment. Follow the [managed runbook](../../../docs/operations/dotnet11-managed-qualification.md)
 for performance decisions and production authorization.
+
+## Reproduce the image receipts
+
+From the repository root, use Python 3.11 or newer and an authenticated GitHub
+CLI with read access to Actions. Replace RUN_ID with the completed manual CI
+run ID from its URL. Allow several GB for cached ZIPs and one temporary
+unpacked image tar. Docker is unnecessary.
+
+```sh
+python scripts/ci/managed-qualification/verify_receipts.py RUN_ID --cache artifacts/qualification/RUN_ID --output artifacts/qualification/RUN_ID/intake.json
+python -O scripts/ci/managed-qualification/test_verify_receipts.py
+```
+
+The first command reads live GitHub metadata, downloads missing archives and
+checks the size and SHA-256 of every cached `<artifact ID>.zip`. Keep the ZIPs
+before they expire. Rechecking still needs the run and artifact metadata on
+GitHub. A failed check exits nonzero and leaves any existing output untouched.
+The second command runs offline tests, including altered evidence, with Python
+assertions disabled.
+
+The verifier requires successful final CI and both packaged jobs on the same
+attempt. It matches Docker archive and layer hashes, registry config identities,
+Trivy results, patched Alpine package versions and running images. It retains
+HIGH findings and rejects CRITICAL findings. The CI policy steps must also pass.
+For PostgreSQL 16 and 17 it checks billing checkpoints, the hold and replay,
+host restarts, cleanup and the browser session through both swaps. Each database
+receipt includes a `navigation` summary for each stage. Only current reports
+with three successful visits and a real Chromium Admin preflight qualify.
+Earlier single-visit receipts remain historical evidence.
