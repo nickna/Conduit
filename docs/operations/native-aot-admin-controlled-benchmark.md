@@ -8,11 +8,11 @@ they do not establish production capacity or isolate the cause of the difference
 
 ## Original measurement
 
-The [original schema-4 report](benchmarks/2026-10-12-admin-controlled.json) retains
+The [original schema-4 report](../../evidence/native-aot-benchmarks/2026-10-12-admin-controlled.json) retains
 all five recorded pairs, image bindings, input fingerprints and environment
 metadata. Its SHA-256 is
 `cdde0278f4c5e7793c910d4c24594ce8c55f957b301875e9b1f7e8b6eece1156`.
-The [original successful attempt](benchmarks/2026-10-12-admin-controlled-attempt.json)
+The [original successful attempt](../../evidence/native-aot-benchmarks/2026-10-12-admin-controlled-attempt.json)
 is `7e869cca0b8541fe83204041b4513ad3`, collected from
 `2026-10-12T01:58:49.7926300+00:00` to
 `2026-10-12T02:01:15.6683633+00:00`. Both files preserve their original bytes.

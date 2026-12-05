@@ -15,7 +15,7 @@ network mechanism cannot be established retrospectively.
 
 ## Discriminating controls
 
-The [numeric receipt](benchmarks/2026-10-17-gateway-transport-root-cause.json)
+The [numeric receipt](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-17-gateway-transport-root-cause.json)
 retains control counts, capture hashes and the explicit inference bounds.
 
 The provider-only controls use application revision
@@ -72,7 +72,7 @@ alone is not a completeness proof.
 
 ## Gateway reproduction
 
-The [closed Gateway receipt](benchmarks/2026-10-17-gateway-causal-failure.json)
+The [closed Gateway receipt](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-17-gateway-causal-failure.json)
 confirms the same mechanism in the actual JIT request pipeline at the same
 application revision. Of 100 warmup and 1,000 measured JSON requests, 1,092 pass
 the original validator and eight reach the 30-second deadline without response
@@ -145,7 +145,7 @@ thread-pool, retry or timeout change is justified by these captures.
 
 ## Standard collection verification
 
-The [fresh direct-bridge receipt](benchmarks/2026-10-18-gateway-direct-bridge-verification.json)
+The [fresh direct-bridge receipt](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-18-gateway-direct-bridge-verification.json)
 records a complete collection using the same frozen JIT/native application
 images and original workload probe. The modified collector completes its
 discarded pair and five alternating recorded pairs. Every host runs both JSON

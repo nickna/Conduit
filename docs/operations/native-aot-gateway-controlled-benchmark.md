@@ -11,8 +11,8 @@ or isolate the cause of the differences.
 ## Original measurement and source roles
 
 Byte-preserving original measurement records:
-[original schema-4 report](benchmarks/2026-10-12-gateway-controlled.json) and
-[original successful attempt](benchmarks/2026-10-12-gateway-controlled-attempt.json).
+[original schema-4 report](../../evidence/native-aot-benchmarks/2026-10-12-gateway-controlled.json) and
+[original successful attempt](../../evidence/native-aot-benchmarks/2026-10-12-gateway-controlled-attempt.json).
 The retained original report is
 `artifacts/epic1368/unit113-gateway-performance/gateway-benchmark.json`, SHA-256
 `8a49e89c519cadbd6d0b3823464d5afb2238ce30e0ea1f27a287be6fc821f2da`.

@@ -56,6 +56,9 @@ thing that keeps it useful is being strict about what lands here.
 | Point-in-time decision records (ADRs) | A separate, dated ADR log — never mixed into reference docs |
 | Enumerations that mirror code (env-var tables, provider lists, hub/event catalogs) | Link to the source (`.env.example`, the Admin UI, the code) |
 
+Keep evidence that supports ongoing work in [`evidence/`](../evidence/). For archived
+evidence, link to the original file at a full Git commit SHA.
+
 **The one rule that prevents the rot:** if the code, the Admin UI, or `.env.example` already
 declares something, *describe the concept and link to it* — never re-tabulate it here. Copied lists
 are what go stale first (the last wipe cleared docs that still named a message broker the system had

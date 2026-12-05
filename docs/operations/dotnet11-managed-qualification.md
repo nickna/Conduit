@@ -27,7 +27,7 @@ changes; a difference cannot automatically be attributed to the CLR alone.
 The exact merged candidate's
 [required CI run](https://github.com/nickna/Conduit/actions/runs/43768423253)
 passed all 21 expanded jobs. The
-[authenticated evidence intake](dotnet11-phase2-master-ci.json) verifies selected
+[authenticated evidence intake](../../evidence/dotnet11-qualification/dotnet11-phase2-master-ci.json) verifies selected
 artifact ZIP digests and individual TRX outcomes: main 6,337 passed with three
 existing skips, serialization 290, fault injection 105, billing invariants 123
 with one existing diagnostic skip, and native ARM64 duration/serialization/OpenAPI
@@ -45,14 +45,14 @@ its existing feature matrix; it does not qualify native ARM64 AOT or production
 promotion.
 The phase-2 PR at `33637e19e1424032313f5d243b0bc972c7488d16` also passed its
 [complete ordinary CI](https://github.com/nickna/Conduit/actions/runs/43774398777).
-The [hosted image index](dotnet11-phase2-hosted-images.json) independently binds
+The [hosted image index](../../evidence/dotnet11-qualification/dotnet11-phase2-hosted-images.json) independently binds
 all six native-CI images to archive/config/registry/raw-scan and native boot
 evidence. Each platform passed 26 business/browser checks; all six scans reported
 zero HIGH/CRITICAL findings and zero exceptions under the unchanged policy.
 These ordinary CI identities remain distinct from production release images.
 The latest harness head `6e5bfc5343f2780ee52216945c208850da662c4b` passed
 [all 21 ordinary CI jobs](https://github.com/nickna/Conduit/actions/runs/43779951958)
-as well. Its [separate six-image index](dotnet11-phase2-hosted-images-v2.json)
+as well. Its [separate six-image index](../../evidence/dotnet11-qualification/dotnet11-phase2-hosted-images-v2.json)
 independently verifies both artifact ZIPs, all six image TAR hashes, genuine scan
 and configuration identities, native 26-check business flows and cleanup. These
 new API image bytes are not relabelled as the older `33637e19` archives.
@@ -84,7 +84,7 @@ Keep these pins under normal security maintenance after qualification.
 
 The local Linux amd64 results and their limits are recorded in the
 [phase-2 issue](https://github.com/nickna/Conduit/issues/1766#issuecomment-6902384561).
-The [packaged evidence index](dotnet11-phase2-packaged-evidence.json) retains
+The [packaged evidence index](../../evidence/dotnet11-qualification/dotnet11-phase2-packaged-evidence.json) retains
 source/image/archive/report identities, the final financial and browser checks,
 actual scan counts and cleanup limits. Its logical bundle paths identify locally
 retained evidence, not public download URLs or production deployment digests.
@@ -120,7 +120,7 @@ The initial [native measurement run](https://github.com/nickna/Conduit/actions/r
 used harness head `873587a32b22f4447dbbf2984779402a91b17604` to measure candidate
 `66c5c3dad682d40d13ed7391b327ea2397553d58`. Both Admin/cache jobs passed execution,
 artifact-digest verification and exact analyzer replay. The
-[compact native index](dotnet11-phase2-native-cache.json) retains source/hardware,
+[compact native index](../../evidence/dotnet11-qualification/dotnet11-phase2-native-cache.json) retains source/hardware,
 per-run observations, paired summaries and raw-artifact identities. New runs
 remain separate cohorts; their quantiles are not pooled with these results.
 
@@ -164,14 +164,14 @@ The collector's 10,000-chunk snapshot pattern still allocates approximately
 replacement remains [phase 3](https://github.com/nickna/Conduit/issues/1767).
 No result in this section grants performance acceptance.
 
-A [second independent native cohort](dotnet11-phase2-native-cache-repeat.json)
+A [second independent native cohort](../../evidence/dotnet11-qualification/dotnet11-phase2-native-cache-repeat.json)
 at harness head `33637e19` repeated the ARM64 throughput breach: paired fixed→11
 ratio 0.8833, versus 0.9189 previously. Its x64 ratio was 0.9979, versus 0.9641
 previously. Pricing-cache p50 increases repeated in all three states on both
 architectures. Keep the cohorts and their variability separate; do not pool
 their request quantiles or accept a tradeoff automatically.
 
-The [third cohort](dotnet11-phase2-native-cache-v2.json), at harness `6e5bfc53`,
+The [third cohort](../../evidence/dotnet11-qualification/dotnet11-phase2-native-cache-v2.json), at harness `6e5bfc53`,
 passed independent artifact/source/analyzer replay and unchanged financial-table
 checks. Its ARM64 Admin throughput ratio was 1.0045, so the earlier ARM breach
 did not repeat. Its x64 ratio was 0.8995 with CPU/call 1.0726, both outside the
@@ -184,7 +184,7 @@ claim. Pricing-cache cold/L1/L2 p50 ratios remained higher: x64
 
 The first complete native Gateway cohort at harness `873587a3` passed independent
 source/binary/artifact and exact financial replay on both architectures. Its
-[portable main index](dotnet11-phase2-native-main.json) retains the 23-case
+[portable main index](../../evidence/dotnet11-qualification/dotnet11-phase2-native-main.json) retains the 23-case
 primary profile, seven expanded core cases, first-content/relay/server-flush
 metrics, GC/memory, readiness/drain/shutdown and fixed-control-to-candidate
 working-budget statuses. Additional control comparisons remain in the artifacts.
@@ -192,7 +192,7 @@ Each architecture has 345 primary case/run observations and 70 expanded core
 observations. Core cases have 1,000 measured requests per run and five process
 pairs; primary small-sample tails retain their diagnostic limits.
 
-The [new ProviderV2 main cohort](dotnet11-phase2-native-main-v2.json) at harness
+The [new ProviderV2 main cohort](../../evidence/dotnet11-qualification/dotnet11-phase2-native-main-v2.json) at harness
 `6e5bfc53` also completed on both native architectures. Independent replay checks
 all three source archives, 578 published files and 86 harness files per artifact,
 345 primary/70 core observations and all 25 live drains. Each architecture has
@@ -214,7 +214,7 @@ indeterminate cost `0.004125` already included in spend; fully reconciled remain
 false. All 25 live drains per architecture passed. Legacy retains exactly five
 Responses failures and `0.000375` missing known charges, so it remains unqualified.
 
-A [separate x64 repeat](dotnet11-phase2-native-main-repeat-x64.json) at harness
+A [separate x64 repeat](../../evidence/dotnet11-qualification/dotnet11-phase2-native-main-repeat-x64.json) at harness
 `33637e19` passed the same strict source/artifact/analyzer and exact financial
 replay, with identical request counts and spend. Its 1,000/10,000-chunk standard
 stream CPU ratios were 1.474/1.407, versus 1.515/1.343 initially. The enhanced
@@ -241,7 +241,7 @@ Some checks improve or pass, but the dataset does not support a universal
 performance improvement or an accepted rollout tradeoff.
 
 The separately collected
-[64 KiB pressure index](dotnet11-phase2-native-pressure.json) contains 60 fully
+[64 KiB pressure index](../../evidence/dotnet11-qualification/dotnet11-phase2-native-pressure.json) contains 60 fully
 validated observations and 15 live drains per architecture. Each source cohort
 settles exactly 20 requests for `0.00150000`, with no unresolved holds. Enhanced
 fast-reader throughput ratios 0.9017/0.8813 and duration ratios 1.1124/1.1355
@@ -251,7 +251,7 @@ increase materially, supporting pressure propagation within this fixture.
 These single-request case/run samples do not establish population tails or
 production saturation capacity. The original 8 KiB failures remain separate.
 
-The [ProviderV2 pressure repeat](dotnet11-phase2-native-pressure-v2.json) also
+The [ProviderV2 pressure repeat](../../evidence/dotnet11-qualification/dotnet11-phase2-native-pressure-v2.json) also
 passed whole-artifact, source/binary, complete-response and exact financial
 replay on each architecture: 60 validated observations, 15 live drains and
 20 requests for `0.00150000` per source, with no holds. Enhanced-fast throughput
@@ -289,7 +289,7 @@ backpressure. Admin/cache/collector measurements use a
 separate profile. A list-based streaming-metrics microbenchmark is not evidence
 of durable queue throughput.
 
-The [new ProviderV2 8 KiB cohort](dotnet11-phase2-native-pressure8-v2.json) passed
+The [new ProviderV2 8 KiB cohort](../../evidence/dotnet11-qualification/dotnet11-phase2-native-pressure8-v2.json) passed
 independent ZIP/source/binary/identity and strict-policy replay on both native
 architectures. Four of six source/architecture observations remain failed 120-second deadlines; x64
 fixed and ARM64 candidate completed in 1.754/2.761 seconds. The collection's green
@@ -315,7 +315,7 @@ registration-disposal/negative/concurrency tests cover the helper. The strict
 validator continues to reject zero cancellation evidence. This changes the
 observation cohort; successful older datasets and failed reruns are not rewritten.
 
-A [retrospective V1 clock audit](dotnet11-phase2-historical-provider-audit.json)
+A [retrospective V1 clock audit](../../evidence/dotnet11-qualification/dotnet11-phase2-historical-provider-audit.json)
 found one external before-usage warmup in the
 original ARM64 main cohort with a genuine positive cancellation callback but a
 zero handler-end field and no error yet. The mutable snapshot was not finalized;

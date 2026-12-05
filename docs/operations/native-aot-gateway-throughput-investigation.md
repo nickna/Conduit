@@ -6,7 +6,7 @@ scheduler for two Native Gateway connection families produced median SSE
 throughput of 195.858 requests/s versus JIT's 177.075, with median per-run p99
 47.520 versus 58.629 ms. Both criteria pass with all five recorded groups
 included. Group 4 was worse in both metrics and remains in the result. The
-[complete report](benchmarks/2026-10-19-gateway-redis-scheduler-candidate.json)
+[complete report](../../evidence/native-aot-benchmarks/2026-10-19-gateway-redis-scheduler-candidate.json)
 retains all six groups, raw-report hashes, ranges, paired contrasts and JSON
 tradeoffs.
 
@@ -26,8 +26,8 @@ establish whether the historical SSE result reproduced, identify a runtime
 bottleneck, or justify an optimization.
 
 The [original comparison](native-aot-gateway-controlled-benchmark.md),
-[original report](benchmarks/2026-10-12-gateway-controlled.json), and
-[original attempt](benchmarks/2026-10-12-gateway-controlled-attempt.json) remain
+[original report](../../evidence/native-aot-benchmarks/2026-10-12-gateway-controlled.json), and
+[original attempt](../../evidence/native-aot-benchmarks/2026-10-12-gateway-controlled-attempt.json) remain
 unchanged. Their source roles, five alternating pairs and adverse SSE observation
 remain authoritative: native median SSE throughput was 4.18% lower and the median
 of five per-run p99 values was 7.70% higher. A failed follow-up does not replace
@@ -123,9 +123,9 @@ unchanged zero-failure requirements. Builds and tests stopped before collection.
 Collection attempt `db78cc2b445a4493b1fec5017941cdef` ran from
 `2026-10-16T21:28:07.3985013+00:00` to
 `2026-10-16T21:29:10.7590298+00:00`. The
-[original failed attempt](benchmarks/2026-10-16-gateway-investigation-failed-attempt.json)
+[original failed attempt](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-16-gateway-investigation-failed-attempt.json)
 has `reportSha256: null`. Its
-[closed failure diagnostic](benchmarks/2026-10-16-gateway-investigation-failed-diagnostic.json)
+[closed failure diagnostic](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-16-gateway-investigation-failed-diagnostic.json)
 records workload/probe-exit in the JIT discarded-warm-pair variant, with both
 owned-container and private-file cleanup confirmed. The phase name identifies
 the collector's unrecorded pair; it does not mean the probe failed its own
@@ -157,7 +157,7 @@ stdout report. Individual client results and latencies therefore cannot be
 reconstructed from this failed attempt. Provider counters count accepted fixture
 operations; persisted successful logs do not independently prove client EOF.
 No fresh throughput, latency percentile or complete-SSE comparison is reported.
-The [public numeric summary](benchmarks/2026-10-16-gateway-investigation-summary.json)
+The [public numeric summary](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-16-gateway-investigation-summary.json)
 retains the source/image identities, server-side accounting, unresolved holds,
 tooling checks and original receipt hashes without private input contents.
 
@@ -339,7 +339,7 @@ evidence resolves the streaming observation.
 A fresh uninstrumented three-variant comparison completed all 39,602 Gateway
 operations with complete JSON/SSE validation, exact financial/provider/Redis
 settlement, verified PostgreSQL/Redis archives and owned cleanup. The
-[retained report](benchmarks/2026-10-18-gateway-persistence-candidate.json)
+[retained report](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-18-gateway-persistence-candidate.json)
 preserves all eighteen host samples, including the predeclared discarded group,
 all five recorded groups and their execution orders, raw probe hashes, source and
 image identities, metric ranges, and final accounting receipts.
@@ -396,7 +396,7 @@ log writer. It used the same control, workload, six execution orders, discarded
 group and five recorded groups as the preceding comparison. All 39,602 responses
 passed complete validation and exact financial/provider/Redis settlement;
 archives and owned cleanup passed. The
-[full report](benchmarks/2026-10-18-gateway-provider-lookup-candidate.json)
+[full report](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-18-gateway-provider-lookup-candidate.json)
 retains all samples, ranges, raw hashes and independent closure evidence.
 
 | Median of five recorded runs | Native control | Native candidate | JIT reference |
@@ -439,7 +439,7 @@ pipelined Native billing-audit inserts in chunks of at most 100 commands within
 the existing single transaction. Native control remained source `234670`.
 The workload, six execution orders, discarded group, five recorded groups and
 resolution objective were unchanged. The
-[full report](benchmarks/2026-10-18-gateway-auth-audit-candidate.json) retains all
+[full report](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-18-gateway-auth-audit-candidate.json) retains all
 eighteen samples, all 36 raw report hashes, per-group directions and ranges,
 image/source identities and independent accounting and cleanup proofs.
 
@@ -492,7 +492,7 @@ changed before traffic to the preceding `7cc1b4e` Native image, with the same
 request-path code. The JIT reference came from `ea7c0a0`. The original fixture,
 JSON-then-SSE workload, six execution orders, discarded group, five recorded
 groups and resolution objective were unchanged. All samples and raw hashes are
-retained in the [full report](benchmarks/2026-10-18-gateway-speed-candidate.json).
+retained in the [full report](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-18-gateway-speed-candidate.json).
 
 The actual pinned Linux compiler invocation contained `--Ot` and no `--mibc`
 arguments. Although the evaluated `IlcPgoOptimize` property was true, its pinned
@@ -541,7 +541,7 @@ fourth candidate's `ea7c0a0` runtime code. Both images used the pinned .NET
 10.0.12 runtime and the same schema, provider, validators and JSON-then-SSE
 workload. It collected one Native-then-JIT pair, with 100 warmups and 1,000
 measured requests per workload and role. The
-[sanitized diagnostic](benchmarks/2026-10-18-gateway-current-source-diagnostic.json)
+[sanitized diagnostic](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-18-gateway-current-source-diagnostic.json)
 retains exact sources, image IDs, observations and raw evidence hashes.
 
 This is **diagnostic evidence, not a performance qualification**. Both arms
@@ -626,7 +626,7 @@ reference and median of five per-run p99 results no worse, retaining all five
 groups, the discarded warm group, the before/after contrast and JSON tradeoff.
 No production promotion is established.
 
-The intervening [socket experiment](benchmarks/2026-10-19-gateway-socket-experiment.json)
+The intervening [socket experiment](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-19-gateway-socket-experiment.json)
 failed during the single-engine inline-completion SSE warmup; the 28-engine
 arm never ran. All failed outcomes and the original failed planned-count
 check remain retained. Independent archive reconciliation accounted for the
@@ -637,7 +637,7 @@ diagnostic evidence only. No socket override is included in the candidate.
 
 ## Fifth candidate result, 2026-10-19
 
-The completed [fresh-read and durable-log comparison](benchmarks/2026-10-19-gateway-fresh-read-durable-candidate.json)
+The completed [fresh-read and durable-log comparison](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-19-gateway-fresh-read-durable-candidate.json)
 failed both unchanged SSE resolution criteria. Candidate `92d220c0` measured
 171.504 requests/s and 56.905 ms median per-run p99; its same-source JIT
 reference measured 183.629 requests/s and 55.573 ms. Native remained 6.60%
@@ -677,7 +677,7 @@ remains a draft, the issue remains unresolved, and production remains JIT.
 
 ## Current-source phase observations and direct-write candidate, 2026-10-19
 
-A fresh [phase-only diagnostic](benchmarks/2026-10-19-gateway-current92-phase-diagnostic.json)
+A fresh [phase-only diagnostic](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-19-gateway-current92-phase-diagnostic.json)
 used observer-only source `0e995c03`, based on runtime `92d220c0`. It retained
 one Native-then-JIT pair, JSON then SSE, with the same complete-response
 validators and 100 warmups plus 1,000 measured requests per workload. Both
@@ -726,7 +726,7 @@ performance result yet, and the fifth candidate's failed criteria stand.
 
 ## Sixth candidate result, 2026-10-19
 
-The [direct durable-write comparison](benchmarks/2026-10-19-gateway-direct-durable-candidate.json)
+The [direct durable-write comparison](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-19-gateway-direct-durable-candidate.json)
 failed both unchanged criteria. Direct writes measured 165.575 SSE requests/s
 and 60.471 ms median per-run p99, versus the matched coalescer control's
 171.567 requests/s and 58.230 ms. JIT measured 184.048 requests/s and
@@ -774,7 +774,7 @@ seventh performance result is available.
 
 ## Seventh candidate result, 2026-10-19
 
-The [speed-oriented LINQ comparison](benchmarks/2026-10-19-gateway-linq-speed-candidate.json)
+The [speed-oriented LINQ comparison](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-19-gateway-linq-speed-candidate.json)
 failed both unchanged SSE criteria. Native measured 165.459 requests/s and
 60.527 ms median per-run p99, versus the matched default-LINQ control's
 166.982 requests/s and 59.925 ms. JIT measured 182.318 requests/s and
@@ -801,7 +801,7 @@ remains JIT.
 
 ## Eighth candidate result, 2026-10-19
 
-The [positional-binding comparison](benchmarks/2026-10-19-gateway-positional-binding-candidate.json)
+The [positional-binding comparison](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-19-gateway-positional-binding-candidate.json)
 failed both unchanged SSE criteria. Candidate `af93f345` changed five Native
 persistence paths to positional SQL bindings and typed non-null scalar
 parameters, retaining fresh reads, nullable SQL types and all transaction,
@@ -834,7 +834,7 @@ The issue remains unresolved and the PR remains a draft.
 
 ## ThreadPool spinning diagnostic, 2026-10-19
 
-A separate [four-arm diagnostic](benchmarks/2026-10-19-gateway-threadpool-spin-diagnostic.json)
+A separate [four-arm diagnostic](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-19-gateway-threadpool-spin-diagnostic.json)
 reused the verified `0e995c03` observer images, whose runtime parent is
 `92d220c0`. It does not represent the later shared audit shutdown fix.
 The fixed order was Native default, JIT default, Native with semaphore
@@ -861,7 +861,7 @@ debits and every running balance. The performance regression remains open.
 
 ## Detailed current-runtime stage diagnostic, 2026-10-19
 
-The [32-stage diagnostic](benchmarks/2026-10-19-gateway-detailed-stage-diagnostic.json)
+The [32-stage diagnostic](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-19-gateway-detailed-stage-diagnostic.json)
 binds observer revision `899157f0` to the restored runtime at `98c32295`.
 Both images include the same 28 observer files. Native then JIT each run
 100 warmups and 1,000 measured JSON requests, then the same SSE population,
@@ -892,7 +892,7 @@ Eight production candidates still fail the resolution objective.
 
 ## Guarded implicit log batch and generation fast-path candidate, 2026-10-19
 
-The [ninth controlled candidate](benchmarks/2026-10-19-gateway-implicit-batch-candidate.json)
+The [ninth controlled candidate](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-19-gateway-implicit-batch-candidate.json)
 used source `284a9088`. It combined server-side generated-ID cardinality
 checks with a single implicit transaction for multirow request logs, and
 a synchronous healthy, unfenced generation-cache hit path. Single-row
@@ -935,7 +935,7 @@ a draft and the regression remained open.
 
 ## Security and rate-limit middleware wall diagnostic, 2026-10-19
 
-The [eight-stage diagnostic](benchmarks/2026-10-19-gateway-middleware-stage-diagnostic.json)
+The [eight-stage diagnostic](https://github.com/nickna/Conduit/blob/7d626e5f7a7509690af9df12b9923ecf3e3405d6/docs/operations/benchmarks/2026-10-19-gateway-middleware-stage-diagnostic.json)
 used an isolated observer commit `ef9ec3e7` over `cef486664`, whose production
 runtime retained the explicit request-log transaction and original generation
 cache paths. The main production checkout did not contain these observers.
@@ -991,7 +991,7 @@ required; nine production candidates had failed the objective.
 
 ## Native Redis scheduler candidate, 2026-10-19
 
-The [tenth controlled candidate](benchmarks/2026-10-19-gateway-redis-scheduler-candidate.json)
+The [tenth controlled candidate](../../evidence/native-aot-benchmarks/2026-10-19-gateway-redis-scheduler-candidate.json)
 used source `2d5e1771`. Native selects `SocketManager.ThreadPool` when no explicit
 socket manager is present in the shared Gateway `RedisConnectionFactory` or the
 host's legacy `IDistributedCache`. The Native factory delegates connection
