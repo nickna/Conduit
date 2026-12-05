@@ -1,3 +1,4 @@
+using System.Net;
 using System.Runtime.CompilerServices;
 
 using Amazon;
@@ -57,9 +58,20 @@ public sealed class S3BatchObjectStore : IBatchObjectStore, IDisposable
 
     public async Task<Stream> OpenAsync(string key, CancellationToken ct)
     {
-        var response = await Client.GetObjectAsync(_bucket, Prefix + key, ct);
-        // Disposing the returned SDK stream releases the HTTP connection.
-        return response.ResponseStream;
+        try
+        {
+            var response = await Client.GetObjectAsync(_bucket, Prefix + key, ct);
+            // Disposing the returned SDK stream releases the HTTP connection.
+            return response.ResponseStream;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound && ex.ErrorCode != "NoSuchBucket")
+        {
+            throw new FileNotFoundException("The private batch object is no longer available.", ex);
+        }
+        catch (AmazonServiceException ex)
+        {
+            throw new IOException("Private batch storage could not open the object.", ex);
+        }
     }
 
     public Task DeleteAsync(string key, CancellationToken ct) =>

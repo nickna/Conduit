@@ -1,7 +1,3 @@
-using System.Net;
-
-using Amazon.S3;
-
 using ConduitLLM.Admin.Auditing;
 using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Services;
@@ -73,11 +69,11 @@ public static class BatchManagementEndpoints
             var stream = await objects.OpenAsync(key, ct);
             return Results.Stream(stream, "application/octet-stream", $"batch-{kind}.jsonl");
         }
-        catch (AmazonS3Exception ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        catch (FileNotFoundException)
         {
             return AdminResults.NotFound("Batch file is no longer available.");
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested && ex is (Amazon.Runtime.AmazonServiceException or IOException or HttpRequestException or TimeoutException))
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is (IOException or HttpRequestException or TimeoutException))
         {
             return AdminResults.ServiceUnavailable("Private batch file storage is unavailable.");
         }

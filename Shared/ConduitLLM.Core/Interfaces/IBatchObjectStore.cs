@@ -5,6 +5,8 @@ public interface IBatchObjectStore
 {
     bool IsConfigured { get; }
     Task PutAsync(string key, Stream input, CancellationToken ct);
+    /// <exception cref="FileNotFoundException">The private object is no longer available.</exception>
+    /// <exception cref="IOException">The storage service could not open the object.</exception>
     Task<Stream> OpenAsync(string key, CancellationToken ct);
     Task DeleteAsync(string key, CancellationToken ct);
     IAsyncEnumerable<string> ListOlderThanAsync(DateTime cutoff, CancellationToken ct);

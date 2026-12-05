@@ -46,8 +46,20 @@ public sealed class BatchObjectStorageTests(S3StorageFixture fixture)
         Assert.Equal(new[] { "opaque" }, await objects.ListOlderThanAsync(DateTime.UtcNow.AddHours(1), default).ToListAsync());
         await objects.DeleteAsync("opaque", default);
         await objects.DeleteAsync("opaque", default);
+        await Assert.ThrowsAsync<FileNotFoundException>(() => objects.OpenAsync("opaque", default));
         Assert.Empty(await objects.ListOlderThanAsync(DateTime.UtcNow.AddHours(1), default).ToListAsync());
         using var outside = await admin.GetObjectAsync(options.BucketName, "outside");
         Assert.True(outside.ContentLength > 0);
+    }
+
+    [Fact]
+    public async Task MissingBucketIsAStorageFailure()
+    {
+        using var objects = new S3BatchObjectStore(new S3StorageOptions
+        {
+            ServiceUrl = fixture.Endpoint, AccessKey = "conduitci", SecretKey = "conduit-ci-storage-only",
+            BucketName = $"missing-{Guid.NewGuid():N}", ForcePathStyle = true
+        }, "media");
+        await Assert.ThrowsAsync<IOException>(() => objects.OpenAsync("opaque", default));
     }
 }

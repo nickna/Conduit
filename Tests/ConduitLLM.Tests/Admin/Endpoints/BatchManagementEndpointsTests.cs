@@ -120,13 +120,18 @@ public sealed class BatchManagementEndpointsTests : IDisposable
         _storage.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task StorageFailureDoesNotDisclosePrivateObjectDetails()
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task StorageFailureDoesNotDisclosePrivateObjectDetails(HttpStatusCode expected)
     {
         _storage.SetupGet(s => s.IsConfigured).Returns(true);
-        _storage.Setup(s => s.OpenAsync("private-Input", It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("private-bucket/internal-key"));
+        IOException failure = expected == HttpStatusCode.NotFound
+            ? new FileNotFoundException("private-bucket/internal-key")
+            : new IOException("private-bucket/internal-key");
+        _storage.Setup(s => s.OpenAsync("private-Input", It.IsAny<CancellationToken>())).ThrowsAsync(failure);
         using var response = await _host.Client.GetAsync("/v1/admin/batches/live/files/input");
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(expected, response.StatusCode);
         Assert.DoesNotContain("private-bucket", await response.Content.ReadAsStringAsync());
     }
 
