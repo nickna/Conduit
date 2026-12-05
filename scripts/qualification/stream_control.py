@@ -7,6 +7,7 @@ from statistics import median
 
 from qualification import integer, money, read, require, sha256, write
 from retired_heaps import precise_delta, validate_calibration
+from thread_cpu import analyze as thread_diagnostics
 
 FIXED = "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097"
 CPU = "serverWindowCpuMillisecondsPerValidated"
@@ -134,6 +135,10 @@ def evaluate(root, files):
     ratios = cpu_checks(summary["comparisons"], candidate)
     metric, allocations = CPU, None
     selected = read(root / "configuration.json").get("metric", "cpu")
+    require(selected in ("cpu", "threads", "allocation", "precise"), "Unknown focused metric")
+    diagnostics = {}
+    if selected == "threads":
+        diagnostics["outerCpuDiagnostics"] = thread_diagnostics(root / "measure", manifest)
     if selected in ("allocation", "precise"):
         metric = "preciseManagedBytesPerValidated" if selected == "precise" else "profiledManagedBytesPerValidated"
         ratios, allocations = allocation_checks(root, manifest, ratios)
@@ -146,7 +151,7 @@ def evaluate(root, files):
             "preciseManagedBytesPerValidated": allocations if selected == "precise" else None,
             "candidateExceededBothInThisBlock": (min(ratios["candidate/fixed"], ratios["candidate/copy"]) > LIMIT
                                                 if candidate and controls else None),
-            "summarySha256": sha256(root / "summary.json"), "allocationGateSatisfied": False,
+            **diagnostics, "summarySha256": sha256(root / "summary.json"), "allocationGateSatisfied": False,
             "performanceAcceptanceGranted": False}
 
 

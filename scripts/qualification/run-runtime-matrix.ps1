@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison')][string]$Profile='main',
       [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader')][string]$StreamCase='paced1000',
-      [ValidateSet('cpu','allocation','precise')][string]$Metric='cpu',
+      [ValidateSet('cpu','threads','allocation','precise')][string]$Metric='cpu',
       [ValidateRange(3,6)][int]$Runs=5)
 $ErrorActionPreference='Stop'
 if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $Architecture){throw 'Require matching native Linux hardware'}
@@ -34,7 +34,7 @@ $cohortDefinitions=@(
  @{id='fixed';sha='911d7b6bbe54b4a6b77058b75ee2a86bc2d59097';sdk='10.0.404';runtime='10.0.15';db=3;known=$false},
  @{id='candidate';sha=$CandidateRevision;sdk='11.0.100';runtime='11.0.0';db=4;known=$false})
 $focused=$Profile -in 'stream-control','stream-comparison'
-if($Metric -ne 'cpu' -and !$focused){throw 'Instrumented allocation is a separate focused workload'}
+if($Metric -ne 'cpu' -and !$focused){throw 'Additional diagnostics require a focused workload'}
 if($focused){
  $Runs=6
  $fixed=$cohortDefinitions[1]

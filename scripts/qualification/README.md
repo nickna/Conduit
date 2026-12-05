@@ -73,6 +73,17 @@ increase the amount of server work in each window. Include time spent waiting
 for clients. Report this workload separately from the original two-client
 case and the small receive-buffer pressure tests.
 
+For a separate x64 diagnostic of the short paced result, dispatch `workload=paced1000`,
+`metric=threads`, `target=X64`. Keep the original warmups, measured count, ordinary
+process CPU metric, both directions of both controls and the 1.05 ceiling. Immediately
+outside the ordinary observer window, the host reads Linux process and task CPU ticks
+from `/proc`. The diagnostic checks the Gateway PID, stable task identity and monotonic
+time boundaries. `outerCpuDiagnostics` retains user plus system time for the process and
+its persistent tiered compilation thread and the extra wall time at each end. Inspect the
+outer process delta against the ordinary inner window before interpreting the thread.
+The dedicated thread can perform other work and other threads can compile code. Treat
+the breakdown as diagnostic. Never subtract this CPU from the release comparison.
+
 The [performance report](../../docs/operations/dotnet11-streaming-qualification.md)
 defines the workloads, limits and interpretation. Each architecture gets two independent control blocks.
 Both must pass before its two candidate blocks run. Retain each artifact, including failures.

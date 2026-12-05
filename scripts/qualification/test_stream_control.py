@@ -6,6 +6,7 @@ from unittest.mock import patch
 from qualification import EvidenceError
 from retired_heaps import HASHES, precise_delta, validate_calibration
 from stream_control import CPU, FIXED, allocation_delta, check_order, cpu_checks, verify_copies
+from thread_cpu import delta, stat
 
 
 def binding(name):
@@ -23,6 +24,22 @@ def pair(left, right, ratio="1"):
 
 
 class StreamControls(unittest.TestCase):
+    def test_thread_diagnostic_requires_matching_tasks_and_outer_window(self):
+        process = stat("43 (dotnet) S " + "0 " * 10 + "20 30 " + "0 " * 6 + "901")
+        self.assertEqual(process, dict(id=43, name="dotnet", user=20, system=30, born=901))
+        thread = dict(process, id=44, name=".NET Tiered JIT")
+        before = dict(start=1, end=2, hz=100, process=process, threads=[thread])
+        after = dict(start=6, end=7, hz=100, process=dict(process, user=32), threads=[dict(thread, user=25)])
+        window = dict(start=dict(processId=43, stopwatchFrequency=10**9, stopwatchTimestamp=3),
+                      end=dict(processId=43, stopwatchFrequency=10**9, captureCompletedTimestamp=5))
+        result = delta(before, after, window)
+        self.assertEqual(result["processMilliseconds"], 120)
+        self.assertEqual(result["tieredThreadMilliseconds"], 50)
+        for invalid in (dict(start=4), dict(hz=50), dict(threads=[]), dict(threads=[thread, thread]),
+                        dict(threads=[dict(thread, born=902)]), dict(threads=[dict(thread, system=29)])):
+            with self.assertRaises(EvidenceError):
+                delta(before, dict(after, **invalid), window)
+
     @staticmethod
     def precise_snapshot(raw, active, changes, retired):
         bracket = dict(active=active, maximum=2, changes=changes, activeBytes=raw+100, retiredBytes=retired)

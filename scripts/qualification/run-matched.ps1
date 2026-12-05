@@ -149,12 +149,20 @@ try{
      $tcpSampler=Start-Owned "$id-tcp" '/bin/sh' @('-c',$sampleScript,'pressure-tcp',$tcpStop,$ssExecutable)
     }
     Save-Metrics "$out/$id-before.prometheus"
+    if($configuration.metric -eq 'threads'){
+     & python "$PSScriptRoot/thread_cpu.py" $hostOwned.Process.Id "$out/$id-threads-before.json"
+     if($LASTEXITCODE){throw 'Failed to capture initial thread CPU'}
+    }
     [void](Read-Json "http://127.0.0.1:18084/begin?id=$id" "$out/$id-server-begin.json" $true)
     $client=Start-Owned $id $configuration.clientDotnet @($configuration.workload,'--run',"$out/$id.configuration.json");$clientFailure=$null
     try{Finish-Owned $client 600}catch{$clientFailure=$_}finally{
      try{[void](Read-Json "http://127.0.0.1:18084/end?id=$id" "$out/$id-server-end.json" $true)}finally{
       if($tcpSampler){[IO.File]::WriteAllText($tcpStop,'stop');Finish-Owned $tcpSampler 10}
      }
+    }
+    if($configuration.metric -eq 'threads'){
+     & python "$PSScriptRoot/thread_cpu.py" $hostOwned.Process.Id "$out/$id-threads-after.json"
+     if($LASTEXITCODE){throw 'Failed to capture final thread CPU'}
     }
     $report=Get-Content -Raw "$out/$id.stdout.log"|ConvertFrom-Json
     $known=$false;$diagnosticDeadline=$false
