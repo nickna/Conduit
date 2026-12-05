@@ -7,6 +7,10 @@ on:
     branches: [master, dev]
   workflow_dispatch:
     inputs:
+      qualify_managed:
+        description: 'Rehearse managed .NET 11 upgrade and rollback against the corrected .NET 10 control'
+        type: boolean
+        default: false
       measure_previous_scheduling:
         description: 'Controlled measurement only: restore serialized packaged builds and duplicate lock-policy runs'
         type: boolean
@@ -647,6 +651,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ inputs.qualify_managed && '0' || '1' }}
       - name: Controlled previous scheduling barrier
         if: github.event_name == 'workflow_dispatch' && inputs.measure_previous_scheduling
         run: node scripts/ci/measure-scheduling.mjs
@@ -784,6 +789,37 @@ jobs:
         run: |
           mkdir -p artifacts/security
           node scripts/ci/security-check.mjs image artifacts/image-evidence/security/admin.json artifacts/image-evidence/security/http.json artifacts/image-evidence/security/webadmin.json
+      - name: Install qualification SDK
+        if: github.event_name == 'workflow_dispatch' && inputs.qualify_managed
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: '11.0.100'
+      - name: Prepare immutable .NET 10 rollback images and isolated host probes
+        id: rollback
+        if: github.event_name == 'workflow_dispatch' && inputs.qualify_managed
+        run: bash scripts/ci/managed-qualification/prepare.sh
+      - name: Rehearse upgrade and rollback on PostgreSQL 16
+        if: steps.rollback.outcome == 'success'
+        run: node scripts/ci/managed-qualification/rollback.mjs postgres:16
+      - name: Rehearse upgrade and rollback on PostgreSQL 17
+        if: ${{ !cancelled() && steps.rollback.outcome == 'success' }}
+        run: node scripts/ci/managed-qualification/rollback.mjs postgres:17
+      - name: Enforce the same image policy on the rollback set
+        if: ${{ !cancelled() && steps.rollback.outcome == 'success' }}
+        run: |
+          cp artifacts/security/image-findings.json "$RUNNER_TEMP/candidate-image-findings.json"
+          trap 'cp artifacts/security/image-findings.json artifacts/managed-qualification/fallback/image-findings.json; cp "$RUNNER_TEMP/candidate-image-findings.json" artifacts/security/image-findings.json' EXIT
+          node scripts/ci/security-check.mjs image artifacts/managed-qualification/fallback/*.scan.json artifacts/image-evidence/security/webadmin.json
+      - name: Retain rehearsal receipts and exact fallback archives
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.qualify_managed
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: managed-rollback-${{ matrix.arch }}
+          path: |
+            artifacts/managed-qualification/fallback
+            artifacts/managed-qualification/*/*/*.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Remove owned image scanning fixtures
         if: always()
         run: node scripts/ci/packaged-image-evidence.mjs cleanup

@@ -39,7 +39,29 @@ Run the workflow for a reviewed candidate that is an ancestor of the qualificati
 gh workflow run runtime-qualification.yml --ref <qualification-branch> -f candidate_revision=<full-reviewed-commit-sha>
 ```
 
-The workflow must already exist on the default branch for manual dispatch. A PR changing this fixture also starts qualification against its captured base revision. During initial implementation, retain the PR-triggered run separately from any later default-branch dispatch.
+The workflow must already exist on the default branch for manual dispatch. A PR changing this fixture runs the full matrix against its captured head revision. Earlier runs used the PR base revision. Keep each run tied to its recorded candidate and harness revisions.
+
+### Focused standard streaming checks
+
+Dispatch each workload and metric separately. The default `full` matrix stays unchanged.
+
+```powershell
+gh workflow run runtime-qualification.yml --ref <branch> -f candidate_revision=<full-sha> -f workload=paced1000 -f metric=cpu
+gh workflow run runtime-qualification.yml --ref <branch> -f candidate_revision=<full-sha> -f workload=burst10000 -f metric=allocation
+```
+
+Use both metrics for each workload. The [performance report](../../docs/operations/dotnet11-streaming-qualification.md)
+defines the workloads, limits and interpretation. Each architecture gets two independent control blocks.
+Both must pass before its two candidate blocks run. Retain each artifact, including failures.
+For a local native Linux block use `-Profile stream-control -StreamCase paced1000 -Metric cpu`
+with the same revision, architecture and fresh output arguments below. Run `stream-comparison`
+only after two successful controls for that architecture, workload and metric.
+Allocation blocks additionally require Clang++, Git and access to the pinned official runtime sources.
+
+Inspect `stream-control.json` for the selected metric, `summary.json` for all raw per-run diagnostics
+and each financial receipt for exact totals. A successful job verifies the selected controls and
+collection integrity. Review both independent candidate blocks before drawing any conclusion.
+Use only allocation results from instrumented blocks. Their timings include profiler overhead.
 
 On a native Linux host with exactly the declared SDKs, Docker and Python installed:
 
