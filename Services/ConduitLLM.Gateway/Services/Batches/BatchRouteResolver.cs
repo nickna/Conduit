@@ -1,0 +1,132 @@
+using ConduitLLM.Configuration;
+using ConduitLLM.Configuration.DTOs;
+using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Models;
+using ConduitLLM.Core.Exceptions;
+using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Models.Batches;
+using ConduitLLM.Persistence;
+using ConduitLLM.Providers.Batches;
+
+using Microsoft.Extensions.Options;
+
+namespace ConduitLLM.Gateway.Services.Batches;
+
+/// <summary>Explicit execution opt-in by provider instance and upstream model, independent of cost records.</summary>
+public sealed class BatchRoutingOptions
+{
+    public Dictionary<int, BatchProviderOptions> Providers { get; set; } = [];
+}
+
+public sealed class BatchProviderOptions
+{
+    public bool Enabled { get; set; }
+    public string[] Models { get; set; } = [];
+}
+
+internal sealed record BatchCandidate(
+    ModelProviderMapping Mapping, BatchProviderAccount Account, BatchRewriteTarget Target,
+    BatchPricingSnapshot Pricing, ModelCapabilitiesDto Capabilities)
+{
+    public long Bytes;
+    public decimal EstimatedCost { get; set; }
+}
+
+internal sealed class BatchRouteResolver(
+    BatchRoutePolicy policy, IProviderRepository providers, IBatchProviderClientFactory clients,
+    BatchJsonlProcessor jsonl, IOptionsSnapshot<BatchRoutingOptions> options, TimeProvider? clock = null)
+{
+    public async Task<List<BatchCandidate>> CandidatesAsync(string alias, string endpoint, string window, CancellationToken ct)
+    {
+        var candidates = new List<BatchCandidate>();
+        var accounts = new Dictionary<int, (Provider Provider, BatchProviderAccount Account)?>();
+        var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        foreach (var mapping in await policy.GetMappingsAsync(alias, ct))
+        {
+            if (!string.Equals(alias, mapping.ModelAlias, StringComparison.OrdinalIgnoreCase) ||
+                !options.Value.Providers.TryGetValue(mapping.ProviderId, out var config) || !config.Enabled ||
+                !config.Models.Contains(mapping.ProviderModelId, StringComparer.Ordinal))
+                continue;
+
+            var type = mapping.Provider.ProviderType;
+            if (!BatchProviderCatalog.TryGet(type, out var caps) || endpoint != BatchProviderCapabilities.ChatEndpoint ||
+                !caps.SupportedCompletionWindows.Contains(window) || !caps.SupportsModel(mapping.ProviderModelId, true))
+                continue;
+
+            var association = mapping.ModelProviderTypeAssociation;
+            if (association.Provider is { } expected && expected != type) continue;
+            if (association.Model is not { IsActive: true } model) continue;
+            var capabilities = ModelCapabilityResolver.Resolve(model, association);
+            if (!capabilities.SupportsChat) continue;
+            var limits = jsonl.ResolveLimits(capabilities.MaxOutputTokens);
+            if (limits.Maximum <= 0 || limits.Default <= 0) continue;
+
+            if (!accounts.TryGetValue(mapping.ProviderId, out var binding))
+                accounts[mapping.ProviderId] = binding = await SelectAccountAsync(mapping.ProviderId, ct);
+            if (binding is not { } selected || selected.Provider.ProviderType != type) continue;
+            var pricing = Snapshot(association, selected.Provider, now);
+            if (pricing == null) continue;
+
+            var target = new BatchRewriteTarget(type, alias, mapping.ProviderModelId, true, CompletionWindow: window)
+            {
+                FrozenLimits = limits
+            };
+            candidates.Add(new(mapping, selected.Account, target, pricing, capabilities));
+        }
+        return candidates;
+    }
+
+    public async Task<BatchCandidate?> SelectAsync(string alias, IReadOnlyList<BatchCandidate> candidates, CancellationToken ct)
+    {
+        var ranked = await policy.OrderAsync(alias, candidates.Select(c => c.Mapping).ToArray(),
+            candidates.ToDictionary(c => c.Mapping.Id, c => c.EstimatedCost), ct);
+        return ranked.Count == 0 ? null : candidates.Single(c => c.Mapping.Id == ranked[0].Id);
+    }
+
+    private async Task<(Provider, BatchProviderAccount)?> SelectAccountAsync(int providerId, CancellationToken ct)
+    {
+        var provider = await providers.GetByIdAsync(providerId, ct);
+        if (provider == null || provider.Id != providerId || !provider.IsEnabled ||
+            !BatchProviderCatalog.TryGet(provider.ProviderType, out _)) return null;
+        foreach (var key in BatchRoutePolicy.EnabledCredentials(provider.ProviderKeyCredentials))
+        {
+            if (key.ProviderId != providerId || key.Id <= 0) continue;
+            try
+            {
+                var account = BatchProviderClientFactory.Bind(provider, key);
+                // Check the current binding and protected secret locally before ranking.
+                // Only admission may choose another credential.
+                _ = await clients.CreateAsync(account, ct);
+                return (provider, account);
+            }
+            catch (ConfigurationException)
+            {
+                // A broken credential disqualifies this account before any job is pinned.
+                continue;
+            }
+        }
+        return null;
+    }
+
+    private static BatchPricingSnapshot? Snapshot(ModelProviderTypeAssociation association, Provider provider, DateTime now)
+    {
+        var cost = association.ModelCost;
+        // Only flat, explicitly discounted token rates can be represented by the frozen contract.
+        if (cost == null || cost.Id <= 0 || cost.Id != association.ModelCostId || !cost.IsActive ||
+            cost.EffectiveDate > now || cost.ExpiryDate <= now || cost.PricingModel != PricingModel.Standard ||
+            !cost.SupportsBatchProcessing || cost.BatchProcessingMultiplier is not (> 0 and < 1) ||
+            cost.InputCostPerMillionTokens <= 0 || cost.OutputCostPerMillionTokens <= 0 ||
+            cost.CachedInputCostPerMillionTokens < 0 || cost.CachedInputWriteCostPerMillionTokens < 0 ||
+            (cost.ReasoningCostPerMillionTokens is { } reasoning && reasoning != cost.OutputCostPerMillionTokens))
+            return null;
+
+        // Groq bills cached batch tokens at the same rate as uncached input.
+        var uniform = provider.ProviderType == ProviderType.Groq;
+        return new(cost.InputCostPerMillionTokens, cost.OutputCostPerMillionTokens, cost.BatchProcessingMultiplier.Value,
+            uniform ? cost.InputCostPerMillionTokens : cost.CachedInputCostPerMillionTokens,
+            uniform ? cost.InputCostPerMillionTokens : cost.CachedInputWriteCostPerMillionTokens,
+            provider.TrustProviderReportedCosts, provider.ProviderCostMarkupMultiplier > 0 ? provider.ProviderCostMarkupMultiplier : 1m,
+            cost.Id);
+    }
+}

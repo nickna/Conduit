@@ -36,6 +36,39 @@ namespace ConduitLLM.Tests.Core.Services
             logger.Invocations.Count(i =>
                 i.Method.Name == nameof(ILogger.Log) && (LogLevel)i.Arguments[0] == level);
 
+        [Fact]
+        public async Task BoundCounterUsesMappingVocabularyWithoutLookupsAndOrdinaryChatStillRefreshes()
+        {
+            var capabilities = new Mock<IModelCapabilityService>();
+            capabilities.Setup(c => c.GetTokenizerTypeAsync("alias")).ReturnsAsync("LLaMA3");
+            ITokenCounter counter = new TiktokenCounter(Mock.Of<ILogger<TiktokenCounter>>(), capabilities.Object);
+            var estimate = counter.BindMessages("alias", TokenizerType.Cl100KBase);
+            Assert.Equal(0, (await estimate([])).Tokens);
+            capabilities.VerifyNoOtherCalls();
+
+            var first = await estimate(Messages);
+            Assert.Equal(TokenCountFidelity.Exact, first.Fidelity);
+            for (var row = 0; row < 100; row++)
+                Assert.Equal(first, await estimate(Messages));
+
+            var nextFile = counter.BindMessages("alias", TokenizerType.LLaMA3);
+            Assert.Equal(TokenCountFidelity.ApproximateVocabulary, (await nextFile(Messages)).Fidelity);
+            capabilities.VerifyNoOtherCalls();
+            Assert.Equal(TokenCountFidelity.ApproximateVocabulary, (await counter.EstimateTokenCountAsync("alias", Messages)).Fidelity);
+            capabilities.Verify(c => c.GetTokenizerTypeAsync("alias"), Times.Once);
+        }
+
+        [Fact]
+        public async Task BindingOtherCountersForwardsModelMessagesAndTools()
+        {
+            var counter = new Mock<ITokenCounter>(MockBehavior.Strict);
+            var tools = new List<Tool>();
+            var expected = new TokenCount(17, TokenCountFidelity.ApproximateVocabulary);
+            counter.Setup(c => c.EstimateTokenCountAsync("alias", Messages, tools)).ReturnsAsync(expected);
+            var estimate = counter.Object.BindMessages("alias", TokenizerType.Cl100KBase);
+            Assert.Equal(expected, await estimate(Messages, tools));
+        }
+
         [Theory]
         [InlineData("Cl100KBase")]
         [InlineData("O200KBase")]

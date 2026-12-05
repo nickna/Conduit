@@ -456,7 +456,13 @@ or suspend the job for reconciliation. Other checkpoints release the claim.
 A pending cancellation wakes polling until the worker acknowledges it.
 
 The job keeps the original owner, billing group, route, credential reference and
-token rates. Each manifest entry can receive one final accounting result. Leave
+token rates. New jobs also retain a SHA-256 fingerprint of the provider URL and
+non-secret account headers, plus the maximum and default output tokens per row.
+The `FreezeBatchRoute` migration leaves these three fields null on older jobs.
+Such jobs need reconciliation because current settings cannot establish the
+account or token limits used at admission.
+
+Each manifest entry can receive one final accounting result. Leave
 uncertain rows pending for reconciliation. Settlement requires a terminal job,
 all rows accounted for and an exact match with the sum of recorded costs. The
 store records settlement evidence. The billing worker will own the actual debit.

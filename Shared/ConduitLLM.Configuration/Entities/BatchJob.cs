@@ -25,6 +25,11 @@ public sealed class BatchJob
     public ProviderType ProviderType { get; init; }
     public short ProviderAccountGroup { get; init; }
     public int ProviderKeyCredentialId { get; init; }
+    // All three are null only for jobs admitted before account and token policy pinning.
+    // Never reconstruct them from mutable provider configuration during an upgrade.
+    public string? AccountFingerprint { get; init; }
+    public int? MaximumOutputTokens { get; init; }
+    public int? DefaultOutputTokens { get; init; }
     public required string ProviderModel { get; init; }
     public required string Endpoint { get; init; }
     public required string CompletionWindow { get; init; }

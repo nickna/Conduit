@@ -33,7 +33,7 @@ public partial class BatchJobEntityType
             "ConduitLLM.Configuration.Entities.BatchJob",
             typeof(BatchJob),
             baseEntityType,
-            propertyCount: 37,
+            propertyCount: 40,
             foreignKeyCount: 3,
             unnamedIndexCount: 8,
             keyCount: 1);
@@ -76,1510 +76,1629 @@ public partial class BatchJobEntityType
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(id));
         id.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var billedAt = runtimeEntityType.AddProperty(
-            "BilledAt",
-            typeof(DateTime?),
-            propertyInfo: typeof(BatchJob).GetProperty("BilledAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<BilledAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        billedAt.SetGetter(
-            DateTime? (BatchJob instance) => BatchJobUnsafeAccessors.BilledAt(instance),
-            bool (BatchJob instance) => !(BatchJobUnsafeAccessors.BilledAt(instance).HasValue));
-        billedAt.SetSetter(
-            BatchJob (BatchJob instance, DateTime? value) =>
+        var accountFingerprint = runtimeEntityType.AddProperty(
+            "AccountFingerprint",
+            typeof(string),
+            propertyInfo: typeof(BatchJob).GetProperty("AccountFingerprint", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(BatchJob).GetField("<AccountFingerprint>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            nullable: true,
+            maxLength: 64);
+        accountFingerprint.SetGetter(
+            string (BatchJob instance) => BatchJobUnsafeAccessors.AccountFingerprint(instance),
+            bool (BatchJob instance) => BatchJobUnsafeAccessors.AccountFingerprint(instance) == null);
+        accountFingerprint.SetSetter(
+            BatchJob (BatchJob instance, string value) =>
             {
-                BatchJobUnsafeAccessors.BilledAt(instance) = value;
+                BatchJobUnsafeAccessors.AccountFingerprint(instance) = value;
                 return instance;
             });
-        billedAt.SetMaterializationSetter(
-            BatchJob (BatchJob instance, DateTime? value) =>
+        accountFingerprint.SetMaterializationSetter(
+            BatchJob (BatchJob instance, string value) =>
             {
-                BatchJobUnsafeAccessors.BilledAt(instance) = value;
+                BatchJobUnsafeAccessors.AccountFingerprint(instance) = value;
                 return instance;
             });
-        billedAt.SetAccessors(
-            DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.BilledAt(((BatchJob)(entry.Entity))),
-            DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.BilledAt(((BatchJob)(entry.Entity))),
-            DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(billedAt, 1),
-            DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(billedAt));
-        billedAt.SetPropertyIndexes(
+        accountFingerprint.SetAccessors(
+            string (IInternalEntry entry) => BatchJobUnsafeAccessors.AccountFingerprint(((BatchJob)(entry.Entity))),
+            string (IInternalEntry entry) => BatchJobUnsafeAccessors.AccountFingerprint(((BatchJob)(entry.Entity))),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(accountFingerprint, 1),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(accountFingerprint));
+        accountFingerprint.SetPropertyIndexes(
             index: 1,
             originalValueIndex: 1,
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        billedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<DateTime>.Default);
-        billedAt.SetComparer(new NullableValueComparer<DateTime>(billedAt.TypeMapping.Comparer));
-        billedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-
-        var billingRequestId = runtimeEntityType.AddProperty(
-            "BillingRequestId",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("BillingRequestId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<BillingRequestId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        billingRequestId.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.BillingRequestId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.BillingRequestId(instance) == null);
-        billingRequestId.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.BillingRequestId(instance) = value;
-                return instance;
-            });
-        billingRequestId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.BillingRequestId(instance) = value;
-                return instance;
-            });
-        billingRequestId.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.BillingRequestId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.BillingRequestId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(billingRequestId, 2),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(billingRequestId));
-        billingRequestId.SetPropertyIndexes(
-            index: 2,
-            originalValueIndex: 2,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        billingRequestId.TypeMapping = StringTypeMapping.Default.Clone(
+        accountFingerprint.TypeMapping = NpgsqlStringTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        billingRequestId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(billingRequestId));
-        billingRequestId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+                storeTypeName: "character varying(64)",
+                size: 64));
+        accountFingerprint.TypeMapping = ((NpgsqlStringTypeMapping)accountFingerprint.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
+    accountFingerprint.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var cancellationRequestedAt = runtimeEntityType.AddProperty(
-            "CancellationRequestedAt",
-            typeof(DateTime?),
-            propertyInfo: typeof(BatchJob).GetProperty("CancellationRequestedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<CancellationRequestedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        cancellationRequestedAt.SetGetter(
-            DateTime? (BatchJob instance) => BatchJobUnsafeAccessors.CancellationRequestedAt(instance),
-            bool (BatchJob instance) => !(BatchJobUnsafeAccessors.CancellationRequestedAt(instance).HasValue));
-        cancellationRequestedAt.SetSetter(
-            BatchJob (BatchJob instance, DateTime? value) =>
-            {
-                BatchJobUnsafeAccessors.CancellationRequestedAt(instance) = value;
-                return instance;
-            });
-        cancellationRequestedAt.SetMaterializationSetter(
-            BatchJob (BatchJob instance, DateTime? value) =>
-            {
-                BatchJobUnsafeAccessors.CancellationRequestedAt(instance) = value;
-                return instance;
-            });
-        cancellationRequestedAt.SetAccessors(
-            DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.CancellationRequestedAt(((BatchJob)(entry.Entity))),
-            DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.CancellationRequestedAt(((BatchJob)(entry.Entity))),
-            DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(cancellationRequestedAt, 3),
-            DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(cancellationRequestedAt));
-        cancellationRequestedAt.SetPropertyIndexes(
-            index: 3,
-            originalValueIndex: 3,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        cancellationRequestedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<DateTime>.Default);
-        cancellationRequestedAt.SetComparer(new NullableValueComparer<DateTime>(cancellationRequestedAt.TypeMapping.Comparer));
-        cancellationRequestedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var billedAt = runtimeEntityType.AddProperty(
+        "BilledAt",
+        typeof(DateTime?),
+        propertyInfo: typeof(BatchJob).GetProperty("BilledAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<BilledAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    billedAt.SetGetter(
+        DateTime? (BatchJob instance) => BatchJobUnsafeAccessors.BilledAt(instance),
+        bool (BatchJob instance) => !(BatchJobUnsafeAccessors.BilledAt(instance).HasValue));
+    billedAt.SetSetter(
+        BatchJob (BatchJob instance, DateTime? value) =>
+        {
+            BatchJobUnsafeAccessors.BilledAt(instance) = value;
+            return instance;
+        });
+    billedAt.SetMaterializationSetter(
+        BatchJob (BatchJob instance, DateTime? value) =>
+        {
+            BatchJobUnsafeAccessors.BilledAt(instance) = value;
+            return instance;
+        });
+    billedAt.SetAccessors(
+        DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.BilledAt(((BatchJob)(entry.Entity))),
+        DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.BilledAt(((BatchJob)(entry.Entity))),
+        DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(billedAt, 2),
+        DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(billedAt));
+    billedAt.SetPropertyIndexes(
+        index: 2,
+        originalValueIndex: 2,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    billedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<DateTime>.Default);
+    billedAt.SetComparer(new NullableValueComparer<DateTime>(billedAt.TypeMapping.Comparer));
+    billedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var completedAt = runtimeEntityType.AddProperty(
-            "CompletedAt",
-            typeof(DateTime?),
-            propertyInfo: typeof(BatchJob).GetProperty("CompletedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<CompletedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        completedAt.SetGetter(
-            DateTime? (BatchJob instance) => BatchJobUnsafeAccessors.CompletedAt(instance),
-            bool (BatchJob instance) => !(BatchJobUnsafeAccessors.CompletedAt(instance).HasValue));
-        completedAt.SetSetter(
-            BatchJob (BatchJob instance, DateTime? value) =>
-            {
-                BatchJobUnsafeAccessors.CompletedAt(instance) = value;
-                return instance;
-            });
-        completedAt.SetMaterializationSetter(
-            BatchJob (BatchJob instance, DateTime? value) =>
-            {
-                BatchJobUnsafeAccessors.CompletedAt(instance) = value;
-                return instance;
-            });
-        completedAt.SetAccessors(
-            DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletedAt(((BatchJob)(entry.Entity))),
-            DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletedAt(((BatchJob)(entry.Entity))),
-            DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(completedAt, 4),
-            DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(completedAt));
-        completedAt.SetPropertyIndexes(
-            index: 4,
-            originalValueIndex: 4,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        completedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<DateTime>.Default);
-        completedAt.SetComparer(new NullableValueComparer<DateTime>(completedAt.TypeMapping.Comparer));
-        completedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var billingRequestId = runtimeEntityType.AddProperty(
+        "BillingRequestId",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("BillingRequestId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<BillingRequestId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    billingRequestId.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.BillingRequestId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.BillingRequestId(instance) == null);
+    billingRequestId.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.BillingRequestId(instance) = value;
+            return instance;
+        });
+    billingRequestId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.BillingRequestId(instance) = value;
+            return instance;
+        });
+    billingRequestId.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.BillingRequestId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.BillingRequestId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(billingRequestId, 3),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(billingRequestId));
+    billingRequestId.SetPropertyIndexes(
+        index: 3,
+        originalValueIndex: 3,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    billingRequestId.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    billingRequestId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(billingRequestId));
+    billingRequestId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var completedCount = runtimeEntityType.AddProperty(
-            "CompletedCount",
-            typeof(int),
-            propertyInfo: typeof(BatchJob).GetProperty("CompletedCount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<CompletedCount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: 0);
-        completedCount.SetGetter(
-            int (BatchJob instance) => BatchJobUnsafeAccessors.CompletedCount(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.CompletedCount(instance) == 0);
-        completedCount.SetSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.CompletedCount(instance) = value;
-                return instance;
-            });
-        completedCount.SetMaterializationSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.CompletedCount(instance) = value;
-                return instance;
-            });
-        completedCount.SetAccessors(
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletedCount(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletedCount(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(completedCount, 5),
-            int (IInternalEntry entry) => entry.GetCurrentValue<int>(completedCount));
-        completedCount.SetPropertyIndexes(
-            index: 5,
-            originalValueIndex: 5,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        completedCount.TypeMapping = IntTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"));
-        completedCount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var cancellationRequestedAt = runtimeEntityType.AddProperty(
+        "CancellationRequestedAt",
+        typeof(DateTime?),
+        propertyInfo: typeof(BatchJob).GetProperty("CancellationRequestedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<CancellationRequestedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    cancellationRequestedAt.SetGetter(
+        DateTime? (BatchJob instance) => BatchJobUnsafeAccessors.CancellationRequestedAt(instance),
+        bool (BatchJob instance) => !(BatchJobUnsafeAccessors.CancellationRequestedAt(instance).HasValue));
+    cancellationRequestedAt.SetSetter(
+        BatchJob (BatchJob instance, DateTime? value) =>
+        {
+            BatchJobUnsafeAccessors.CancellationRequestedAt(instance) = value;
+            return instance;
+        });
+    cancellationRequestedAt.SetMaterializationSetter(
+        BatchJob (BatchJob instance, DateTime? value) =>
+        {
+            BatchJobUnsafeAccessors.CancellationRequestedAt(instance) = value;
+            return instance;
+        });
+    cancellationRequestedAt.SetAccessors(
+        DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.CancellationRequestedAt(((BatchJob)(entry.Entity))),
+        DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.CancellationRequestedAt(((BatchJob)(entry.Entity))),
+        DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(cancellationRequestedAt, 4),
+        DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(cancellationRequestedAt));
+    cancellationRequestedAt.SetPropertyIndexes(
+        index: 4,
+        originalValueIndex: 4,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    cancellationRequestedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<DateTime>.Default);
+    cancellationRequestedAt.SetComparer(new NullableValueComparer<DateTime>(cancellationRequestedAt.TypeMapping.Comparer));
+    cancellationRequestedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var completionWindow = runtimeEntityType.AddProperty(
-            "CompletionWindow",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("CompletionWindow", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<CompletionWindow>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        completionWindow.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.CompletionWindow(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.CompletionWindow(instance) == null);
-        completionWindow.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.CompletionWindow(instance) = value;
-                return instance;
-            });
-        completionWindow.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.CompletionWindow(instance) = value;
-                return instance;
-            });
-        completionWindow.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletionWindow(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletionWindow(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(completionWindow, 6),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(completionWindow));
-        completionWindow.SetPropertyIndexes(
-            index: 6,
-            originalValueIndex: 6,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        completionWindow.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        completionWindow.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var completedAt = runtimeEntityType.AddProperty(
+        "CompletedAt",
+        typeof(DateTime?),
+        propertyInfo: typeof(BatchJob).GetProperty("CompletedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<CompletedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    completedAt.SetGetter(
+        DateTime? (BatchJob instance) => BatchJobUnsafeAccessors.CompletedAt(instance),
+        bool (BatchJob instance) => !(BatchJobUnsafeAccessors.CompletedAt(instance).HasValue));
+    completedAt.SetSetter(
+        BatchJob (BatchJob instance, DateTime? value) =>
+        {
+            BatchJobUnsafeAccessors.CompletedAt(instance) = value;
+            return instance;
+        });
+    completedAt.SetMaterializationSetter(
+        BatchJob (BatchJob instance, DateTime? value) =>
+        {
+            BatchJobUnsafeAccessors.CompletedAt(instance) = value;
+            return instance;
+        });
+    completedAt.SetAccessors(
+        DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletedAt(((BatchJob)(entry.Entity))),
+        DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletedAt(((BatchJob)(entry.Entity))),
+        DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(completedAt, 5),
+        DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(completedAt));
+    completedAt.SetPropertyIndexes(
+        index: 5,
+        originalValueIndex: 5,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    completedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<DateTime>.Default);
+    completedAt.SetComparer(new NullableValueComparer<DateTime>(completedAt.TypeMapping.Comparer));
+    completedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var createdAt = runtimeEntityType.AddProperty(
-            "CreatedAt",
-            typeof(DateTime),
-            propertyInfo: typeof(BatchJob).GetProperty("CreatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<CreatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-        createdAt.SetGetter(
-            DateTime (BatchJob instance) => BatchJobUnsafeAccessors.CreatedAt(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.CreatedAt(instance) == default(DateTime));
-        createdAt.SetSetter(
-            BatchJob (BatchJob instance, DateTime value) =>
-            {
-                BatchJobUnsafeAccessors.CreatedAt(instance) = value;
-                return instance;
-            });
-        createdAt.SetMaterializationSetter(
-            BatchJob (BatchJob instance, DateTime value) =>
-            {
-                BatchJobUnsafeAccessors.CreatedAt(instance) = value;
-                return instance;
-            });
-        createdAt.SetAccessors(
-            DateTime (IInternalEntry entry) => BatchJobUnsafeAccessors.CreatedAt(((BatchJob)(entry.Entity))),
-            DateTime (IInternalEntry entry) => BatchJobUnsafeAccessors.CreatedAt(((BatchJob)(entry.Entity))),
-            DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(createdAt, 7),
-            DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(createdAt));
-        createdAt.SetPropertyIndexes(
-            index: 7,
-            originalValueIndex: 7,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        createdAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<DateTime>.Default);
-        createdAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var completedCount = runtimeEntityType.AddProperty(
+        "CompletedCount",
+        typeof(int),
+        propertyInfo: typeof(BatchJob).GetProperty("CompletedCount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<CompletedCount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0);
+    completedCount.SetGetter(
+        int (BatchJob instance) => BatchJobUnsafeAccessors.CompletedCount(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.CompletedCount(instance) == 0);
+    completedCount.SetSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.CompletedCount(instance) = value;
+            return instance;
+        });
+    completedCount.SetMaterializationSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.CompletedCount(instance) = value;
+            return instance;
+        });
+    completedCount.SetAccessors(
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletedCount(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletedCount(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(completedCount, 6),
+        int (IInternalEntry entry) => entry.GetCurrentValue<int>(completedCount));
+    completedCount.SetPropertyIndexes(
+        index: 6,
+        originalValueIndex: 6,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    completedCount.TypeMapping = IntTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"));
+    completedCount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var endpoint = runtimeEntityType.AddProperty(
-            "Endpoint",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("Endpoint", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<Endpoint>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        endpoint.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.Endpoint(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.Endpoint(instance) == null);
-        endpoint.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.Endpoint(instance) = value;
-                return instance;
-            });
-        endpoint.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.Endpoint(instance) = value;
-                return instance;
-            });
-        endpoint.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.Endpoint(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.Endpoint(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(endpoint, 8),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(endpoint));
-        endpoint.SetPropertyIndexes(
-            index: 8,
-            originalValueIndex: 8,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        endpoint.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        endpoint.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var completionWindow = runtimeEntityType.AddProperty(
+        "CompletionWindow",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("CompletionWindow", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<CompletionWindow>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    completionWindow.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.CompletionWindow(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.CompletionWindow(instance) == null);
+    completionWindow.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.CompletionWindow(instance) = value;
+            return instance;
+        });
+    completionWindow.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.CompletionWindow(instance) = value;
+            return instance;
+        });
+    completionWindow.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletionWindow(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.CompletionWindow(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(completionWindow, 7),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(completionWindow));
+    completionWindow.SetPropertyIndexes(
+        index: 7,
+        originalValueIndex: 7,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    completionWindow.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    completionWindow.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var errorFileId = runtimeEntityType.AddProperty(
-            "ErrorFileId",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("ErrorFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ErrorFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        errorFileId.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.ErrorFileId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ErrorFileId(instance) == null);
-        errorFileId.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ErrorFileId(instance) = value;
-                return instance;
-            });
-        errorFileId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ErrorFileId(instance) = value;
-                return instance;
-            });
-        errorFileId.SetAccessors(
-            string (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(9) ? entry.ReadStoreGeneratedValue<string>(0) : (entry.FlaggedAsTemporary(9) && BatchJobUnsafeAccessors.ErrorFileId(((BatchJob)(entry.Entity))) == null ? entry.ReadTemporaryValue<string>(0) : BatchJobUnsafeAccessors.ErrorFileId(((BatchJob)(entry.Entity))))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ErrorFileId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(errorFileId, 9),
-            string (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<string>(errorFileId, 1));
-        errorFileId.SetPropertyIndexes(
-            index: 9,
-            originalValueIndex: 9,
-            shadowIndex: -1,
-            relationshipIndex: 1,
-            storeGenerationIndex: 0);
-        errorFileId.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        errorFileId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(errorFileId));
-        errorFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var createdAt = runtimeEntityType.AddProperty(
+        "CreatedAt",
+        typeof(DateTime),
+        propertyInfo: typeof(BatchJob).GetProperty("CreatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<CreatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
+    createdAt.SetGetter(
+        DateTime (BatchJob instance) => BatchJobUnsafeAccessors.CreatedAt(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.CreatedAt(instance) == default(DateTime));
+    createdAt.SetSetter(
+        BatchJob (BatchJob instance, DateTime value) =>
+        {
+            BatchJobUnsafeAccessors.CreatedAt(instance) = value;
+            return instance;
+        });
+    createdAt.SetMaterializationSetter(
+        BatchJob (BatchJob instance, DateTime value) =>
+        {
+            BatchJobUnsafeAccessors.CreatedAt(instance) = value;
+            return instance;
+        });
+    createdAt.SetAccessors(
+        DateTime (IInternalEntry entry) => BatchJobUnsafeAccessors.CreatedAt(((BatchJob)(entry.Entity))),
+        DateTime (IInternalEntry entry) => BatchJobUnsafeAccessors.CreatedAt(((BatchJob)(entry.Entity))),
+        DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(createdAt, 8),
+        DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(createdAt));
+    createdAt.SetPropertyIndexes(
+        index: 8,
+        originalValueIndex: 8,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    createdAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<DateTime>.Default);
+    createdAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var failedCount = runtimeEntityType.AddProperty(
-            "FailedCount",
-            typeof(int),
-            propertyInfo: typeof(BatchJob).GetProperty("FailedCount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<FailedCount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: 0);
-        failedCount.SetGetter(
-            int (BatchJob instance) => BatchJobUnsafeAccessors.FailedCount(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.FailedCount(instance) == 0);
-        failedCount.SetSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.FailedCount(instance) = value;
-                return instance;
-            });
-        failedCount.SetMaterializationSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.FailedCount(instance) = value;
-                return instance;
-            });
-        failedCount.SetAccessors(
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.FailedCount(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.FailedCount(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(failedCount, 10),
-            int (IInternalEntry entry) => entry.GetCurrentValue<int>(failedCount));
-        failedCount.SetPropertyIndexes(
-            index: 10,
-            originalValueIndex: 10,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        failedCount.TypeMapping = IntTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"));
-        failedCount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var defaultOutputTokens = runtimeEntityType.AddProperty(
+        "DefaultOutputTokens",
+        typeof(int?),
+        propertyInfo: typeof(BatchJob).GetProperty("DefaultOutputTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<DefaultOutputTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    defaultOutputTokens.SetGetter(
+        int? (BatchJob instance) => BatchJobUnsafeAccessors.DefaultOutputTokens(instance),
+        bool (BatchJob instance) => !(BatchJobUnsafeAccessors.DefaultOutputTokens(instance).HasValue));
+    defaultOutputTokens.SetSetter(
+        BatchJob (BatchJob instance, int? value) =>
+        {
+            BatchJobUnsafeAccessors.DefaultOutputTokens(instance) = value;
+            return instance;
+        });
+    defaultOutputTokens.SetMaterializationSetter(
+        BatchJob (BatchJob instance, int? value) =>
+        {
+            BatchJobUnsafeAccessors.DefaultOutputTokens(instance) = value;
+            return instance;
+        });
+    defaultOutputTokens.SetAccessors(
+        int? (IInternalEntry entry) => BatchJobUnsafeAccessors.DefaultOutputTokens(((BatchJob)(entry.Entity))),
+        int? (IInternalEntry entry) => BatchJobUnsafeAccessors.DefaultOutputTokens(((BatchJob)(entry.Entity))),
+        int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(defaultOutputTokens, 9),
+        int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(defaultOutputTokens));
+    defaultOutputTokens.SetPropertyIndexes(
+        index: 9,
+        originalValueIndex: 9,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    defaultOutputTokens.TypeMapping = IntTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"));
+    defaultOutputTokens.SetComparer(new NullableValueComparer<int>(defaultOutputTokens.TypeMapping.Comparer));
+    defaultOutputTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var inputFileId = runtimeEntityType.AddProperty(
-            "InputFileId",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("InputFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<InputFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        inputFileId.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.InputFileId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.InputFileId(instance) == null);
-        inputFileId.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.InputFileId(instance) = value;
-                return instance;
-            });
-        inputFileId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.InputFileId(instance) = value;
-                return instance;
-            });
-        inputFileId.SetAccessors(
-            string (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(11) ? entry.ReadStoreGeneratedValue<string>(1) : (entry.FlaggedAsTemporary(11) && BatchJobUnsafeAccessors.InputFileId(((BatchJob)(entry.Entity))) == null ? entry.ReadTemporaryValue<string>(1) : BatchJobUnsafeAccessors.InputFileId(((BatchJob)(entry.Entity))))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.InputFileId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(inputFileId, 11),
-            string (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<string>(inputFileId, 2));
-        inputFileId.SetPropertyIndexes(
-            index: 11,
-            originalValueIndex: 11,
-            shadowIndex: -1,
-            relationshipIndex: 2,
-            storeGenerationIndex: 1);
-        inputFileId.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        inputFileId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(inputFileId));
-        inputFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var endpoint = runtimeEntityType.AddProperty(
+        "Endpoint",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("Endpoint", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<Endpoint>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    endpoint.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.Endpoint(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.Endpoint(instance) == null);
+    endpoint.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.Endpoint(instance) = value;
+            return instance;
+        });
+    endpoint.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.Endpoint(instance) = value;
+            return instance;
+        });
+    endpoint.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.Endpoint(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.Endpoint(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(endpoint, 10),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(endpoint));
+    endpoint.SetPropertyIndexes(
+        index: 10,
+        originalValueIndex: 10,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    endpoint.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    endpoint.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var leaseExpiresAt = runtimeEntityType.AddProperty(
-            "LeaseExpiresAt",
-            typeof(DateTime?),
-            propertyInfo: typeof(BatchJob).GetProperty("LeaseExpiresAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<LeaseExpiresAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        leaseExpiresAt.SetGetter(
-            DateTime? (BatchJob instance) => BatchJobUnsafeAccessors.LeaseExpiresAt(instance),
-            bool (BatchJob instance) => !(BatchJobUnsafeAccessors.LeaseExpiresAt(instance).HasValue));
-        leaseExpiresAt.SetSetter(
-            BatchJob (BatchJob instance, DateTime? value) =>
-            {
-                BatchJobUnsafeAccessors.LeaseExpiresAt(instance) = value;
-                return instance;
-            });
-        leaseExpiresAt.SetMaterializationSetter(
-            BatchJob (BatchJob instance, DateTime? value) =>
-            {
-                BatchJobUnsafeAccessors.LeaseExpiresAt(instance) = value;
-                return instance;
-            });
-        leaseExpiresAt.SetAccessors(
-            DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseExpiresAt(((BatchJob)(entry.Entity))),
-            DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseExpiresAt(((BatchJob)(entry.Entity))),
-            DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(leaseExpiresAt, 12),
-            DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(leaseExpiresAt));
-        leaseExpiresAt.SetPropertyIndexes(
-            index: 12,
-            originalValueIndex: 12,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        leaseExpiresAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<DateTime>.Default);
-        leaseExpiresAt.SetComparer(new NullableValueComparer<DateTime>(leaseExpiresAt.TypeMapping.Comparer));
-        leaseExpiresAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var errorFileId = runtimeEntityType.AddProperty(
+        "ErrorFileId",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("ErrorFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ErrorFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    errorFileId.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.ErrorFileId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ErrorFileId(instance) == null);
+    errorFileId.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ErrorFileId(instance) = value;
+            return instance;
+        });
+    errorFileId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ErrorFileId(instance) = value;
+            return instance;
+        });
+    errorFileId.SetAccessors(
+        string (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(11) ? entry.ReadStoreGeneratedValue<string>(0) : (entry.FlaggedAsTemporary(11) && BatchJobUnsafeAccessors.ErrorFileId(((BatchJob)(entry.Entity))) == null ? entry.ReadTemporaryValue<string>(0) : BatchJobUnsafeAccessors.ErrorFileId(((BatchJob)(entry.Entity))))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ErrorFileId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(errorFileId, 11),
+        string (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<string>(errorFileId, 1));
+    errorFileId.SetPropertyIndexes(
+        index: 11,
+        originalValueIndex: 11,
+        shadowIndex: -1,
+        relationshipIndex: 1,
+        storeGenerationIndex: 0);
+    errorFileId.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    errorFileId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(errorFileId));
+    errorFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var leaseOwner = runtimeEntityType.AddProperty(
-            "LeaseOwner",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("LeaseOwner", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<LeaseOwner>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        leaseOwner.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.LeaseOwner(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.LeaseOwner(instance) == null);
-        leaseOwner.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.LeaseOwner(instance) = value;
-                return instance;
-            });
-        leaseOwner.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.LeaseOwner(instance) = value;
-                return instance;
-            });
-        leaseOwner.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseOwner(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseOwner(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(leaseOwner, 13),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(leaseOwner));
-        leaseOwner.SetPropertyIndexes(
-            index: 13,
-            originalValueIndex: 13,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        leaseOwner.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        leaseOwner.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var failedCount = runtimeEntityType.AddProperty(
+        "FailedCount",
+        typeof(int),
+        propertyInfo: typeof(BatchJob).GetProperty("FailedCount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<FailedCount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0);
+    failedCount.SetGetter(
+        int (BatchJob instance) => BatchJobUnsafeAccessors.FailedCount(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.FailedCount(instance) == 0);
+    failedCount.SetSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.FailedCount(instance) = value;
+            return instance;
+        });
+    failedCount.SetMaterializationSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.FailedCount(instance) = value;
+            return instance;
+        });
+    failedCount.SetAccessors(
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.FailedCount(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.FailedCount(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(failedCount, 12),
+        int (IInternalEntry entry) => entry.GetCurrentValue<int>(failedCount));
+    failedCount.SetPropertyIndexes(
+        index: 12,
+        originalValueIndex: 12,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    failedCount.TypeMapping = IntTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"));
+    failedCount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var leaseToken = runtimeEntityType.AddProperty(
-            "LeaseToken",
-            typeof(Guid?),
-            propertyInfo: typeof(BatchJob).GetProperty("LeaseToken", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<LeaseToken>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        leaseToken.SetGetter(
-            Guid? (BatchJob instance) => BatchJobUnsafeAccessors.LeaseToken(instance),
-            bool (BatchJob instance) => !(BatchJobUnsafeAccessors.LeaseToken(instance).HasValue));
-        leaseToken.SetSetter(
-            BatchJob (BatchJob instance, Guid? value) =>
-            {
-                BatchJobUnsafeAccessors.LeaseToken(instance) = value;
-                return instance;
-            });
-        leaseToken.SetMaterializationSetter(
-            BatchJob (BatchJob instance, Guid? value) =>
-            {
-                BatchJobUnsafeAccessors.LeaseToken(instance) = value;
-                return instance;
-            });
-        leaseToken.SetAccessors(
-            Guid? (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseToken(((BatchJob)(entry.Entity))),
-            Guid? (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseToken(((BatchJob)(entry.Entity))),
-            Guid? (IInternalEntry entry) => entry.ReadOriginalValue<Guid?>(leaseToken, 14),
-            Guid? (IInternalEntry entry) => entry.GetCurrentValue<Guid?>(leaseToken));
-        leaseToken.SetPropertyIndexes(
-            index: 14,
-            originalValueIndex: 14,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        leaseToken.TypeMapping = GuidTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "uuid"));
-        leaseToken.SetComparer(new NullableValueComparer<Guid>(leaseToken.TypeMapping.Comparer));
-        leaseToken.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var inputFileId = runtimeEntityType.AddProperty(
+        "InputFileId",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("InputFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<InputFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    inputFileId.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.InputFileId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.InputFileId(instance) == null);
+    inputFileId.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.InputFileId(instance) = value;
+            return instance;
+        });
+    inputFileId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.InputFileId(instance) = value;
+            return instance;
+        });
+    inputFileId.SetAccessors(
+        string (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(13) ? entry.ReadStoreGeneratedValue<string>(1) : (entry.FlaggedAsTemporary(13) && BatchJobUnsafeAccessors.InputFileId(((BatchJob)(entry.Entity))) == null ? entry.ReadTemporaryValue<string>(1) : BatchJobUnsafeAccessors.InputFileId(((BatchJob)(entry.Entity))))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.InputFileId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(inputFileId, 13),
+        string (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<string>(inputFileId, 2));
+    inputFileId.SetPropertyIndexes(
+        index: 13,
+        originalValueIndex: 13,
+        shadowIndex: -1,
+        relationshipIndex: 2,
+        storeGenerationIndex: 1);
+    inputFileId.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    inputFileId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(inputFileId));
+    inputFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var mappingId = runtimeEntityType.AddProperty(
-            "MappingId",
-            typeof(int),
-            propertyInfo: typeof(BatchJob).GetProperty("MappingId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<MappingId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: 0);
-        mappingId.SetGetter(
-            int (BatchJob instance) => BatchJobUnsafeAccessors.MappingId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.MappingId(instance) == 0);
-        mappingId.SetSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.MappingId(instance) = value;
-                return instance;
-            });
-        mappingId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.MappingId(instance) = value;
-                return instance;
-            });
-        mappingId.SetAccessors(
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.MappingId(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.MappingId(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(mappingId, 15),
-            int (IInternalEntry entry) => entry.GetCurrentValue<int>(mappingId));
-        mappingId.SetPropertyIndexes(
-            index: 15,
-            originalValueIndex: 15,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        mappingId.TypeMapping = IntTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"));
-        mappingId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var leaseExpiresAt = runtimeEntityType.AddProperty(
+        "LeaseExpiresAt",
+        typeof(DateTime?),
+        propertyInfo: typeof(BatchJob).GetProperty("LeaseExpiresAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<LeaseExpiresAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    leaseExpiresAt.SetGetter(
+        DateTime? (BatchJob instance) => BatchJobUnsafeAccessors.LeaseExpiresAt(instance),
+        bool (BatchJob instance) => !(BatchJobUnsafeAccessors.LeaseExpiresAt(instance).HasValue));
+    leaseExpiresAt.SetSetter(
+        BatchJob (BatchJob instance, DateTime? value) =>
+        {
+            BatchJobUnsafeAccessors.LeaseExpiresAt(instance) = value;
+            return instance;
+        });
+    leaseExpiresAt.SetMaterializationSetter(
+        BatchJob (BatchJob instance, DateTime? value) =>
+        {
+            BatchJobUnsafeAccessors.LeaseExpiresAt(instance) = value;
+            return instance;
+        });
+    leaseExpiresAt.SetAccessors(
+        DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseExpiresAt(((BatchJob)(entry.Entity))),
+        DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseExpiresAt(((BatchJob)(entry.Entity))),
+        DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(leaseExpiresAt, 14),
+        DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(leaseExpiresAt));
+    leaseExpiresAt.SetPropertyIndexes(
+        index: 14,
+        originalValueIndex: 14,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    leaseExpiresAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<DateTime>.Default);
+    leaseExpiresAt.SetComparer(new NullableValueComparer<DateTime>(leaseExpiresAt.TypeMapping.Comparer));
+    leaseExpiresAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var modelAlias = runtimeEntityType.AddProperty(
-            "ModelAlias",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("ModelAlias", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ModelAlias>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        modelAlias.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.ModelAlias(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ModelAlias(instance) == null);
-        modelAlias.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ModelAlias(instance) = value;
-                return instance;
-            });
-        modelAlias.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ModelAlias(instance) = value;
-                return instance;
-            });
-        modelAlias.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ModelAlias(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ModelAlias(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(modelAlias, 16),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(modelAlias));
-        modelAlias.SetPropertyIndexes(
-            index: 16,
-            originalValueIndex: 16,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        modelAlias.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        modelAlias.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var leaseOwner = runtimeEntityType.AddProperty(
+        "LeaseOwner",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("LeaseOwner", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<LeaseOwner>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    leaseOwner.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.LeaseOwner(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.LeaseOwner(instance) == null);
+    leaseOwner.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.LeaseOwner(instance) = value;
+            return instance;
+        });
+    leaseOwner.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.LeaseOwner(instance) = value;
+            return instance;
+        });
+    leaseOwner.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseOwner(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseOwner(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(leaseOwner, 15),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(leaseOwner));
+    leaseOwner.SetPropertyIndexes(
+        index: 15,
+        originalValueIndex: 15,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    leaseOwner.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    leaseOwner.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var nextActionAt = runtimeEntityType.AddProperty(
-            "NextActionAt",
-            typeof(DateTime?),
-            propertyInfo: typeof(BatchJob).GetProperty("NextActionAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<NextActionAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        nextActionAt.SetGetter(
-            DateTime? (BatchJob instance) => BatchJobUnsafeAccessors.NextActionAt(instance),
-            bool (BatchJob instance) => !(BatchJobUnsafeAccessors.NextActionAt(instance).HasValue));
-        nextActionAt.SetSetter(
-            BatchJob (BatchJob instance, DateTime? value) =>
-            {
-                BatchJobUnsafeAccessors.NextActionAt(instance) = value;
-                return instance;
-            });
-        nextActionAt.SetMaterializationSetter(
-            BatchJob (BatchJob instance, DateTime? value) =>
-            {
-                BatchJobUnsafeAccessors.NextActionAt(instance) = value;
-                return instance;
-            });
-        nextActionAt.SetAccessors(
-            DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.NextActionAt(((BatchJob)(entry.Entity))),
-            DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.NextActionAt(((BatchJob)(entry.Entity))),
-            DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(nextActionAt, 17),
-            DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(nextActionAt));
-        nextActionAt.SetPropertyIndexes(
-            index: 17,
-            originalValueIndex: 17,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        nextActionAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<DateTime>.Default);
-        nextActionAt.SetComparer(new NullableValueComparer<DateTime>(nextActionAt.TypeMapping.Comparer));
-        nextActionAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var leaseToken = runtimeEntityType.AddProperty(
+        "LeaseToken",
+        typeof(Guid?),
+        propertyInfo: typeof(BatchJob).GetProperty("LeaseToken", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<LeaseToken>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    leaseToken.SetGetter(
+        Guid? (BatchJob instance) => BatchJobUnsafeAccessors.LeaseToken(instance),
+        bool (BatchJob instance) => !(BatchJobUnsafeAccessors.LeaseToken(instance).HasValue));
+    leaseToken.SetSetter(
+        BatchJob (BatchJob instance, Guid? value) =>
+        {
+            BatchJobUnsafeAccessors.LeaseToken(instance) = value;
+            return instance;
+        });
+    leaseToken.SetMaterializationSetter(
+        BatchJob (BatchJob instance, Guid? value) =>
+        {
+            BatchJobUnsafeAccessors.LeaseToken(instance) = value;
+            return instance;
+        });
+    leaseToken.SetAccessors(
+        Guid? (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseToken(((BatchJob)(entry.Entity))),
+        Guid? (IInternalEntry entry) => BatchJobUnsafeAccessors.LeaseToken(((BatchJob)(entry.Entity))),
+        Guid? (IInternalEntry entry) => entry.ReadOriginalValue<Guid?>(leaseToken, 16),
+        Guid? (IInternalEntry entry) => entry.GetCurrentValue<Guid?>(leaseToken));
+    leaseToken.SetPropertyIndexes(
+        index: 16,
+        originalValueIndex: 16,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    leaseToken.TypeMapping = GuidTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "uuid"));
+    leaseToken.SetComparer(new NullableValueComparer<Guid>(leaseToken.TypeMapping.Comparer));
+    leaseToken.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var outputFileId = runtimeEntityType.AddProperty(
-            "OutputFileId",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("OutputFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<OutputFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        outputFileId.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.OutputFileId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.OutputFileId(instance) == null);
-        outputFileId.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.OutputFileId(instance) = value;
-                return instance;
-            });
-        outputFileId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.OutputFileId(instance) = value;
-                return instance;
-            });
-        outputFileId.SetAccessors(
-            string (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(18) ? entry.ReadStoreGeneratedValue<string>(2) : (entry.FlaggedAsTemporary(18) && BatchJobUnsafeAccessors.OutputFileId(((BatchJob)(entry.Entity))) == null ? entry.ReadTemporaryValue<string>(2) : BatchJobUnsafeAccessors.OutputFileId(((BatchJob)(entry.Entity))))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.OutputFileId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(outputFileId, 18),
-            string (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<string>(outputFileId, 3));
-        outputFileId.SetPropertyIndexes(
-            index: 18,
-            originalValueIndex: 18,
-            shadowIndex: -1,
-            relationshipIndex: 3,
-            storeGenerationIndex: 2);
-        outputFileId.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        outputFileId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(outputFileId));
-        outputFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var mappingId = runtimeEntityType.AddProperty(
+        "MappingId",
+        typeof(int),
+        propertyInfo: typeof(BatchJob).GetProperty("MappingId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<MappingId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0);
+    mappingId.SetGetter(
+        int (BatchJob instance) => BatchJobUnsafeAccessors.MappingId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.MappingId(instance) == 0);
+    mappingId.SetSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.MappingId(instance) = value;
+            return instance;
+        });
+    mappingId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.MappingId(instance) = value;
+            return instance;
+        });
+    mappingId.SetAccessors(
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.MappingId(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.MappingId(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(mappingId, 17),
+        int (IInternalEntry entry) => entry.GetCurrentValue<int>(mappingId));
+    mappingId.SetPropertyIndexes(
+        index: 17,
+        originalValueIndex: 17,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    mappingId.TypeMapping = IntTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"));
+    mappingId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var pricingJson = runtimeEntityType.AddProperty(
-            "PricingJson",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("PricingJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<PricingJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        pricingJson.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.PricingJson(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.PricingJson(instance) == null);
-        pricingJson.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.PricingJson(instance) = value;
-                return instance;
-            });
-        pricingJson.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.PricingJson(instance) = value;
-                return instance;
-            });
-        pricingJson.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.PricingJson(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.PricingJson(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(pricingJson, 19),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(pricingJson));
-        pricingJson.SetPropertyIndexes(
-            index: 19,
-            originalValueIndex: 19,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        pricingJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<string>.Default,
-            jsonValueReaderWriter: JsonStringReaderWriter.Instance);
-        pricingJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
-        pricingJson.AddAnnotation("Relational:ColumnType", "jsonb");
+    var maximumOutputTokens = runtimeEntityType.AddProperty(
+        "MaximumOutputTokens",
+        typeof(int?),
+        propertyInfo: typeof(BatchJob).GetProperty("MaximumOutputTokens", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<MaximumOutputTokens>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    maximumOutputTokens.SetGetter(
+        int? (BatchJob instance) => BatchJobUnsafeAccessors.MaximumOutputTokens(instance),
+        bool (BatchJob instance) => !(BatchJobUnsafeAccessors.MaximumOutputTokens(instance).HasValue));
+    maximumOutputTokens.SetSetter(
+        BatchJob (BatchJob instance, int? value) =>
+        {
+            BatchJobUnsafeAccessors.MaximumOutputTokens(instance) = value;
+            return instance;
+        });
+    maximumOutputTokens.SetMaterializationSetter(
+        BatchJob (BatchJob instance, int? value) =>
+        {
+            BatchJobUnsafeAccessors.MaximumOutputTokens(instance) = value;
+            return instance;
+        });
+    maximumOutputTokens.SetAccessors(
+        int? (IInternalEntry entry) => BatchJobUnsafeAccessors.MaximumOutputTokens(((BatchJob)(entry.Entity))),
+        int? (IInternalEntry entry) => BatchJobUnsafeAccessors.MaximumOutputTokens(((BatchJob)(entry.Entity))),
+        int? (IInternalEntry entry) => entry.ReadOriginalValue<int?>(maximumOutputTokens, 18),
+        int? (IInternalEntry entry) => entry.GetCurrentValue<int?>(maximumOutputTokens));
+    maximumOutputTokens.SetPropertyIndexes(
+        index: 18,
+        originalValueIndex: 18,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    maximumOutputTokens.TypeMapping = IntTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"));
+    maximumOutputTokens.SetComparer(new NullableValueComparer<int>(maximumOutputTokens.TypeMapping.Comparer));
+    maximumOutputTokens.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var providerAccountGroup = runtimeEntityType.AddProperty(
-            "ProviderAccountGroup",
-            typeof(short),
-            propertyInfo: typeof(BatchJob).GetProperty("ProviderAccountGroup", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ProviderAccountGroup>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: (short)0);
-        providerAccountGroup.SetGetter(
-            short (BatchJob instance) => BatchJobUnsafeAccessors.ProviderAccountGroup(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderAccountGroup(instance) == 0);
-        providerAccountGroup.SetSetter(
-            BatchJob (BatchJob instance, short value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderAccountGroup(instance) = value;
-                return instance;
-            });
-        providerAccountGroup.SetMaterializationSetter(
-            BatchJob (BatchJob instance, short value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderAccountGroup(instance) = value;
-                return instance;
-            });
-        providerAccountGroup.SetAccessors(
-            short (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderAccountGroup(((BatchJob)(entry.Entity))),
-            short (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderAccountGroup(((BatchJob)(entry.Entity))),
-            short (IInternalEntry entry) => entry.ReadOriginalValue<short>(providerAccountGroup, 20),
-            short (IInternalEntry entry) => entry.GetCurrentValue<short>(providerAccountGroup));
-        providerAccountGroup.SetPropertyIndexes(
-            index: 20,
-            originalValueIndex: 20,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        providerAccountGroup.TypeMapping = ShortTypeMapping.Default.Clone(
-            );
-        providerAccountGroup.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var modelAlias = runtimeEntityType.AddProperty(
+        "ModelAlias",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("ModelAlias", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ModelAlias>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    modelAlias.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.ModelAlias(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ModelAlias(instance) == null);
+    modelAlias.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ModelAlias(instance) = value;
+            return instance;
+        });
+    modelAlias.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ModelAlias(instance) = value;
+            return instance;
+        });
+    modelAlias.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ModelAlias(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ModelAlias(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(modelAlias, 19),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(modelAlias));
+    modelAlias.SetPropertyIndexes(
+        index: 19,
+        originalValueIndex: 19,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    modelAlias.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    modelAlias.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var providerErrorFileId = runtimeEntityType.AddProperty(
-            "ProviderErrorFileId",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("ProviderErrorFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ProviderErrorFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        providerErrorFileId.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.ProviderErrorFileId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderErrorFileId(instance) == null);
-        providerErrorFileId.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderErrorFileId(instance) = value;
-                return instance;
-            });
-        providerErrorFileId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderErrorFileId(instance) = value;
-                return instance;
-            });
-        providerErrorFileId.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderErrorFileId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderErrorFileId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerErrorFileId, 21),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerErrorFileId));
-        providerErrorFileId.SetPropertyIndexes(
-            index: 21,
-            originalValueIndex: 21,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        providerErrorFileId.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        providerErrorFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var nextActionAt = runtimeEntityType.AddProperty(
+        "NextActionAt",
+        typeof(DateTime?),
+        propertyInfo: typeof(BatchJob).GetProperty("NextActionAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<NextActionAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    nextActionAt.SetGetter(
+        DateTime? (BatchJob instance) => BatchJobUnsafeAccessors.NextActionAt(instance),
+        bool (BatchJob instance) => !(BatchJobUnsafeAccessors.NextActionAt(instance).HasValue));
+    nextActionAt.SetSetter(
+        BatchJob (BatchJob instance, DateTime? value) =>
+        {
+            BatchJobUnsafeAccessors.NextActionAt(instance) = value;
+            return instance;
+        });
+    nextActionAt.SetMaterializationSetter(
+        BatchJob (BatchJob instance, DateTime? value) =>
+        {
+            BatchJobUnsafeAccessors.NextActionAt(instance) = value;
+            return instance;
+        });
+    nextActionAt.SetAccessors(
+        DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.NextActionAt(((BatchJob)(entry.Entity))),
+        DateTime? (IInternalEntry entry) => BatchJobUnsafeAccessors.NextActionAt(((BatchJob)(entry.Entity))),
+        DateTime? (IInternalEntry entry) => entry.ReadOriginalValue<DateTime?>(nextActionAt, 20),
+        DateTime? (IInternalEntry entry) => entry.GetCurrentValue<DateTime?>(nextActionAt));
+    nextActionAt.SetPropertyIndexes(
+        index: 20,
+        originalValueIndex: 20,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    nextActionAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<DateTime>.Default);
+    nextActionAt.SetComparer(new NullableValueComparer<DateTime>(nextActionAt.TypeMapping.Comparer));
+    nextActionAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var providerId = runtimeEntityType.AddProperty(
-            "ProviderId",
-            typeof(int),
-            propertyInfo: typeof(BatchJob).GetProperty("ProviderId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ProviderId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: 0);
-        providerId.SetGetter(
-            int (BatchJob instance) => BatchJobUnsafeAccessors.ProviderId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderId(instance) == 0);
-        providerId.SetSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderId(instance) = value;
-                return instance;
-            });
-        providerId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderId(instance) = value;
-                return instance;
-            });
-        providerId.SetAccessors(
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderId(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderId(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(providerId, 22),
-            int (IInternalEntry entry) => entry.GetCurrentValue<int>(providerId));
-        providerId.SetPropertyIndexes(
-            index: 22,
-            originalValueIndex: 22,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        providerId.TypeMapping = IntTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"));
-        providerId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(providerId));
-        providerId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var outputFileId = runtimeEntityType.AddProperty(
+        "OutputFileId",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("OutputFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<OutputFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    outputFileId.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.OutputFileId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.OutputFileId(instance) == null);
+    outputFileId.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.OutputFileId(instance) = value;
+            return instance;
+        });
+    outputFileId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.OutputFileId(instance) = value;
+            return instance;
+        });
+    outputFileId.SetAccessors(
+        string (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(21) ? entry.ReadStoreGeneratedValue<string>(2) : (entry.FlaggedAsTemporary(21) && BatchJobUnsafeAccessors.OutputFileId(((BatchJob)(entry.Entity))) == null ? entry.ReadTemporaryValue<string>(2) : BatchJobUnsafeAccessors.OutputFileId(((BatchJob)(entry.Entity))))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.OutputFileId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(outputFileId, 21),
+        string (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<string>(outputFileId, 3));
+    outputFileId.SetPropertyIndexes(
+        index: 21,
+        originalValueIndex: 21,
+        shadowIndex: -1,
+        relationshipIndex: 3,
+        storeGenerationIndex: 2);
+    outputFileId.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    outputFileId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(outputFileId));
+    outputFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var providerInputFileId = runtimeEntityType.AddProperty(
-            "ProviderInputFileId",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("ProviderInputFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ProviderInputFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        providerInputFileId.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.ProviderInputFileId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderInputFileId(instance) == null);
-        providerInputFileId.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderInputFileId(instance) = value;
-                return instance;
-            });
-        providerInputFileId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderInputFileId(instance) = value;
-                return instance;
-            });
-        providerInputFileId.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderInputFileId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderInputFileId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerInputFileId, 23),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerInputFileId));
-        providerInputFileId.SetPropertyIndexes(
-            index: 23,
-            originalValueIndex: 23,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        providerInputFileId.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        providerInputFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var pricingJson = runtimeEntityType.AddProperty(
+        "PricingJson",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("PricingJson", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<PricingJson>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    pricingJson.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.PricingJson(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.PricingJson(instance) == null);
+    pricingJson.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.PricingJson(instance) = value;
+            return instance;
+        });
+    pricingJson.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.PricingJson(instance) = value;
+            return instance;
+        });
+    pricingJson.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.PricingJson(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.PricingJson(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(pricingJson, 22),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(pricingJson));
+    pricingJson.SetPropertyIndexes(
+        index: 22,
+        originalValueIndex: 22,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    pricingJson.TypeMapping = NpgsqlJsonTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<string>.Default,
+        jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+    pricingJson.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    pricingJson.AddAnnotation("Relational:ColumnType", "jsonb");
 
-        var providerJobId = runtimeEntityType.AddProperty(
-            "ProviderJobId",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("ProviderJobId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ProviderJobId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        providerJobId.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.ProviderJobId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderJobId(instance) == null);
-        providerJobId.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderJobId(instance) = value;
-                return instance;
-            });
-        providerJobId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderJobId(instance) = value;
-                return instance;
-            });
-        providerJobId.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderJobId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderJobId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerJobId, 24),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerJobId));
-        providerJobId.SetPropertyIndexes(
-            index: 24,
-            originalValueIndex: 24,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        providerJobId.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        providerJobId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(providerJobId));
-        providerJobId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var providerAccountGroup = runtimeEntityType.AddProperty(
+        "ProviderAccountGroup",
+        typeof(short),
+        propertyInfo: typeof(BatchJob).GetProperty("ProviderAccountGroup", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ProviderAccountGroup>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: (short)0);
+    providerAccountGroup.SetGetter(
+        short (BatchJob instance) => BatchJobUnsafeAccessors.ProviderAccountGroup(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderAccountGroup(instance) == 0);
+    providerAccountGroup.SetSetter(
+        BatchJob (BatchJob instance, short value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderAccountGroup(instance) = value;
+            return instance;
+        });
+    providerAccountGroup.SetMaterializationSetter(
+        BatchJob (BatchJob instance, short value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderAccountGroup(instance) = value;
+            return instance;
+        });
+    providerAccountGroup.SetAccessors(
+        short (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderAccountGroup(((BatchJob)(entry.Entity))),
+        short (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderAccountGroup(((BatchJob)(entry.Entity))),
+        short (IInternalEntry entry) => entry.ReadOriginalValue<short>(providerAccountGroup, 23),
+        short (IInternalEntry entry) => entry.GetCurrentValue<short>(providerAccountGroup));
+    providerAccountGroup.SetPropertyIndexes(
+        index: 23,
+        originalValueIndex: 23,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    providerAccountGroup.TypeMapping = ShortTypeMapping.Default.Clone(
+        );
+    providerAccountGroup.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var providerKeyCredentialId = runtimeEntityType.AddProperty(
-            "ProviderKeyCredentialId",
-            typeof(int),
-            propertyInfo: typeof(BatchJob).GetProperty("ProviderKeyCredentialId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ProviderKeyCredentialId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: 0);
-        providerKeyCredentialId.SetGetter(
-            int (BatchJob instance) => BatchJobUnsafeAccessors.ProviderKeyCredentialId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderKeyCredentialId(instance) == 0);
-        providerKeyCredentialId.SetSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderKeyCredentialId(instance) = value;
-                return instance;
-            });
-        providerKeyCredentialId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderKeyCredentialId(instance) = value;
-                return instance;
-            });
-        providerKeyCredentialId.SetAccessors(
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderKeyCredentialId(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderKeyCredentialId(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(providerKeyCredentialId, 25),
-            int (IInternalEntry entry) => entry.GetCurrentValue<int>(providerKeyCredentialId));
-        providerKeyCredentialId.SetPropertyIndexes(
-            index: 25,
-            originalValueIndex: 25,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        providerKeyCredentialId.TypeMapping = IntTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"));
-        providerKeyCredentialId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(providerKeyCredentialId));
-        providerKeyCredentialId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var providerErrorFileId = runtimeEntityType.AddProperty(
+        "ProviderErrorFileId",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("ProviderErrorFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ProviderErrorFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    providerErrorFileId.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.ProviderErrorFileId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderErrorFileId(instance) == null);
+    providerErrorFileId.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderErrorFileId(instance) = value;
+            return instance;
+        });
+    providerErrorFileId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderErrorFileId(instance) = value;
+            return instance;
+        });
+    providerErrorFileId.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderErrorFileId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderErrorFileId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerErrorFileId, 24),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerErrorFileId));
+    providerErrorFileId.SetPropertyIndexes(
+        index: 24,
+        originalValueIndex: 24,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    providerErrorFileId.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    providerErrorFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var providerModel = runtimeEntityType.AddProperty(
-            "ProviderModel",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("ProviderModel", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ProviderModel>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        providerModel.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.ProviderModel(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderModel(instance) == null);
-        providerModel.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderModel(instance) = value;
-                return instance;
-            });
-        providerModel.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderModel(instance) = value;
-                return instance;
-            });
-        providerModel.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderModel(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderModel(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerModel, 26),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerModel));
-        providerModel.SetPropertyIndexes(
-            index: 26,
-            originalValueIndex: 26,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        providerModel.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        providerModel.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var providerId = runtimeEntityType.AddProperty(
+        "ProviderId",
+        typeof(int),
+        propertyInfo: typeof(BatchJob).GetProperty("ProviderId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ProviderId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0);
+    providerId.SetGetter(
+        int (BatchJob instance) => BatchJobUnsafeAccessors.ProviderId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderId(instance) == 0);
+    providerId.SetSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderId(instance) = value;
+            return instance;
+        });
+    providerId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderId(instance) = value;
+            return instance;
+        });
+    providerId.SetAccessors(
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderId(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderId(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(providerId, 25),
+        int (IInternalEntry entry) => entry.GetCurrentValue<int>(providerId));
+    providerId.SetPropertyIndexes(
+        index: 25,
+        originalValueIndex: 25,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    providerId.TypeMapping = IntTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"));
+    providerId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(providerId));
+    providerId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var providerOutputFileId = runtimeEntityType.AddProperty(
-            "ProviderOutputFileId",
-            typeof(string),
-            propertyInfo: typeof(BatchJob).GetProperty("ProviderOutputFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ProviderOutputFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true);
-        providerOutputFileId.SetGetter(
-            string (BatchJob instance) => BatchJobUnsafeAccessors.ProviderOutputFileId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderOutputFileId(instance) == null);
-        providerOutputFileId.SetSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderOutputFileId(instance) = value;
-                return instance;
-            });
-        providerOutputFileId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, string value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderOutputFileId(instance) = value;
-                return instance;
-            });
-        providerOutputFileId.SetAccessors(
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderOutputFileId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderOutputFileId(((BatchJob)(entry.Entity))),
-            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerOutputFileId, 27),
-            string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerOutputFileId));
-        providerOutputFileId.SetPropertyIndexes(
-            index: 27,
-            originalValueIndex: 27,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        providerOutputFileId.TypeMapping = StringTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                dbType: System.Data.DbType.String));
-        providerOutputFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var providerInputFileId = runtimeEntityType.AddProperty(
+        "ProviderInputFileId",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("ProviderInputFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ProviderInputFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    providerInputFileId.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.ProviderInputFileId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderInputFileId(instance) == null);
+    providerInputFileId.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderInputFileId(instance) = value;
+            return instance;
+        });
+    providerInputFileId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderInputFileId(instance) = value;
+            return instance;
+        });
+    providerInputFileId.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderInputFileId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderInputFileId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerInputFileId, 26),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerInputFileId));
+    providerInputFileId.SetPropertyIndexes(
+        index: 26,
+        originalValueIndex: 26,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    providerInputFileId.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    providerInputFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var providerType = runtimeEntityType.AddProperty(
-            "ProviderType",
-            typeof(ProviderType),
-            propertyInfo: typeof(BatchJob).GetProperty("ProviderType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ProviderType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        providerType.SetGetter(
-            ProviderType (BatchJob instance) => BatchJobUnsafeAccessors.ProviderType(instance),
-            bool (BatchJob instance) => object.Equals(((object)(BatchJobUnsafeAccessors.ProviderType(instance))), ((object)(ProviderType.Unknown))));
-        providerType.SetSetter(
-            BatchJob (BatchJob instance, ProviderType value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderType(instance) = value;
-                return instance;
-            });
-        providerType.SetMaterializationSetter(
-            BatchJob (BatchJob instance, ProviderType value) =>
-            {
-                BatchJobUnsafeAccessors.ProviderType(instance) = value;
-                return instance;
-            });
-        providerType.SetAccessors(
-            ProviderType (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderType(((BatchJob)(entry.Entity))),
-            ProviderType (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderType(((BatchJob)(entry.Entity))),
-            ProviderType (IInternalEntry entry) => entry.ReadOriginalValue<ProviderType>(providerType, 28),
-            ProviderType (IInternalEntry entry) => entry.GetCurrentValue<ProviderType>(providerType));
-        providerType.SetPropertyIndexes(
-            index: 28,
-            originalValueIndex: 28,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        providerType.TypeMapping = IntTypeMapping.Default.Clone(
-            comparer: ValueComparer<ProviderType>.Default,
-            providerValueComparer: DefaultValueComparer<int>.Default,
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"),
-            converter: EnumToNumberConverter<ProviderType, int>.Instance,
-            jsonValueReaderWriter: new JsonConvertedValueReaderWriter<ProviderType, int>(
-                JsonInt32ReaderWriter.Instance,
-                EnumToNumberConverter<ProviderType, int>.Instance));
-        providerType.SetSentinelFromProviderValue(0);
-        providerType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var providerJobId = runtimeEntityType.AddProperty(
+        "ProviderJobId",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("ProviderJobId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ProviderJobId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    providerJobId.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.ProviderJobId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderJobId(instance) == null);
+    providerJobId.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderJobId(instance) = value;
+            return instance;
+        });
+    providerJobId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderJobId(instance) = value;
+            return instance;
+        });
+    providerJobId.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderJobId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderJobId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerJobId, 27),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerJobId));
+    providerJobId.SetPropertyIndexes(
+        index: 27,
+        originalValueIndex: 27,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    providerJobId.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    providerJobId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(providerJobId));
+    providerJobId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var reservedAmount = runtimeEntityType.AddProperty(
-            "ReservedAmount",
-            typeof(decimal),
-            propertyInfo: typeof(BatchJob).GetProperty("ReservedAmount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<ReservedAmount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: 0m);
-        reservedAmount.SetGetter(
-            decimal (BatchJob instance) => BatchJobUnsafeAccessors.ReservedAmount(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.ReservedAmount(instance) == 0M);
-        reservedAmount.SetSetter(
-            BatchJob (BatchJob instance, decimal value) =>
-            {
-                BatchJobUnsafeAccessors.ReservedAmount(instance) = value;
-                return instance;
-            });
-        reservedAmount.SetMaterializationSetter(
-            BatchJob (BatchJob instance, decimal value) =>
-            {
-                BatchJobUnsafeAccessors.ReservedAmount(instance) = value;
-                return instance;
-            });
-        reservedAmount.SetAccessors(
-            decimal (IInternalEntry entry) => BatchJobUnsafeAccessors.ReservedAmount(((BatchJob)(entry.Entity))),
-            decimal (IInternalEntry entry) => BatchJobUnsafeAccessors.ReservedAmount(((BatchJob)(entry.Entity))),
-            decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(reservedAmount, 29),
-            decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(reservedAmount));
-        reservedAmount.SetPropertyIndexes(
-            index: 29,
-            originalValueIndex: 29,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        reservedAmount.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<decimal>.Default);
-        reservedAmount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var providerKeyCredentialId = runtimeEntityType.AddProperty(
+        "ProviderKeyCredentialId",
+        typeof(int),
+        propertyInfo: typeof(BatchJob).GetProperty("ProviderKeyCredentialId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ProviderKeyCredentialId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0);
+    providerKeyCredentialId.SetGetter(
+        int (BatchJob instance) => BatchJobUnsafeAccessors.ProviderKeyCredentialId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderKeyCredentialId(instance) == 0);
+    providerKeyCredentialId.SetSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderKeyCredentialId(instance) = value;
+            return instance;
+        });
+    providerKeyCredentialId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderKeyCredentialId(instance) = value;
+            return instance;
+        });
+    providerKeyCredentialId.SetAccessors(
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderKeyCredentialId(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderKeyCredentialId(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(providerKeyCredentialId, 28),
+        int (IInternalEntry entry) => entry.GetCurrentValue<int>(providerKeyCredentialId));
+    providerKeyCredentialId.SetPropertyIndexes(
+        index: 28,
+        originalValueIndex: 28,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    providerKeyCredentialId.TypeMapping = IntTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"));
+    providerKeyCredentialId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(providerKeyCredentialId));
+    providerKeyCredentialId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var settledAmount = runtimeEntityType.AddProperty(
-            "SettledAmount",
-            typeof(decimal?),
-            propertyInfo: typeof(BatchJob).GetProperty("SettledAmount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<SettledAmount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            nullable: true,
+    var providerModel = runtimeEntityType.AddProperty(
+        "ProviderModel",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("ProviderModel", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ProviderModel>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    providerModel.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.ProviderModel(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderModel(instance) == null);
+    providerModel.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderModel(instance) = value;
+            return instance;
+        });
+    providerModel.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderModel(instance) = value;
+            return instance;
+        });
+    providerModel.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderModel(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderModel(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerModel, 29),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerModel));
+    providerModel.SetPropertyIndexes(
+        index: 29,
+        originalValueIndex: 29,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    providerModel.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    providerModel.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var providerOutputFileId = runtimeEntityType.AddProperty(
+        "ProviderOutputFileId",
+        typeof(string),
+        propertyInfo: typeof(BatchJob).GetProperty("ProviderOutputFileId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ProviderOutputFileId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true);
+    providerOutputFileId.SetGetter(
+        string (BatchJob instance) => BatchJobUnsafeAccessors.ProviderOutputFileId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ProviderOutputFileId(instance) == null);
+    providerOutputFileId.SetSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderOutputFileId(instance) = value;
+            return instance;
+        });
+    providerOutputFileId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, string value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderOutputFileId(instance) = value;
+            return instance;
+        });
+    providerOutputFileId.SetAccessors(
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderOutputFileId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderOutputFileId(((BatchJob)(entry.Entity))),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerOutputFileId, 30),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerOutputFileId));
+    providerOutputFileId.SetPropertyIndexes(
+        index: 30,
+        originalValueIndex: 30,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    providerOutputFileId.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    providerOutputFileId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var providerType = runtimeEntityType.AddProperty(
+        "ProviderType",
+        typeof(ProviderType),
+        propertyInfo: typeof(BatchJob).GetProperty("ProviderType", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ProviderType>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    providerType.SetGetter(
+        ProviderType (BatchJob instance) => BatchJobUnsafeAccessors.ProviderType(instance),
+        bool (BatchJob instance) => object.Equals(((object)(BatchJobUnsafeAccessors.ProviderType(instance))), ((object)(ProviderType.Unknown))));
+    providerType.SetSetter(
+        BatchJob (BatchJob instance, ProviderType value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderType(instance) = value;
+            return instance;
+        });
+    providerType.SetMaterializationSetter(
+        BatchJob (BatchJob instance, ProviderType value) =>
+        {
+            BatchJobUnsafeAccessors.ProviderType(instance) = value;
+            return instance;
+        });
+    providerType.SetAccessors(
+        ProviderType (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderType(((BatchJob)(entry.Entity))),
+        ProviderType (IInternalEntry entry) => BatchJobUnsafeAccessors.ProviderType(((BatchJob)(entry.Entity))),
+        ProviderType (IInternalEntry entry) => entry.ReadOriginalValue<ProviderType>(providerType, 31),
+        ProviderType (IInternalEntry entry) => entry.GetCurrentValue<ProviderType>(providerType));
+    providerType.SetPropertyIndexes(
+        index: 31,
+        originalValueIndex: 31,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    providerType.TypeMapping = IntTypeMapping.Default.Clone(
+        comparer: ValueComparer<ProviderType>.Default,
+        providerValueComparer: DefaultValueComparer<int>.Default,
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"),
+        converter: EnumToNumberConverter<ProviderType, int>.Instance,
+        jsonValueReaderWriter: new JsonConvertedValueReaderWriter<ProviderType, int>(
+            JsonInt32ReaderWriter.Instance,
+            EnumToNumberConverter<ProviderType, int>.Instance));
+    providerType.SetSentinelFromProviderValue(0);
+    providerType.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var reservedAmount = runtimeEntityType.AddProperty(
+        "ReservedAmount",
+        typeof(decimal),
+        propertyInfo: typeof(BatchJob).GetProperty("ReservedAmount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<ReservedAmount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0m);
+    reservedAmount.SetGetter(
+        decimal (BatchJob instance) => BatchJobUnsafeAccessors.ReservedAmount(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.ReservedAmount(instance) == 0M);
+    reservedAmount.SetSetter(
+        BatchJob (BatchJob instance, decimal value) =>
+        {
+            BatchJobUnsafeAccessors.ReservedAmount(instance) = value;
+            return instance;
+        });
+    reservedAmount.SetMaterializationSetter(
+        BatchJob (BatchJob instance, decimal value) =>
+        {
+            BatchJobUnsafeAccessors.ReservedAmount(instance) = value;
+            return instance;
+        });
+    reservedAmount.SetAccessors(
+        decimal (IInternalEntry entry) => BatchJobUnsafeAccessors.ReservedAmount(((BatchJob)(entry.Entity))),
+        decimal (IInternalEntry entry) => BatchJobUnsafeAccessors.ReservedAmount(((BatchJob)(entry.Entity))),
+        decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(reservedAmount, 32),
+        decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(reservedAmount));
+    reservedAmount.SetPropertyIndexes(
+        index: 32,
+        originalValueIndex: 32,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    reservedAmount.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<decimal>.Default);
+    reservedAmount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var settledAmount = runtimeEntityType.AddProperty(
+        "SettledAmount",
+        typeof(decimal?),
+        propertyInfo: typeof(BatchJob).GetProperty("SettledAmount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<SettledAmount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        nullable: true,
+        precision: 20,
+        scale: 8);
+    settledAmount.SetGetter(
+        decimal? (BatchJob instance) => BatchJobUnsafeAccessors.SettledAmount(instance),
+        bool (BatchJob instance) => !(BatchJobUnsafeAccessors.SettledAmount(instance).HasValue));
+    settledAmount.SetSetter(
+        BatchJob (BatchJob instance, decimal? value) =>
+        {
+            BatchJobUnsafeAccessors.SettledAmount(instance) = value;
+            return instance;
+        });
+    settledAmount.SetMaterializationSetter(
+        BatchJob (BatchJob instance, decimal? value) =>
+        {
+            BatchJobUnsafeAccessors.SettledAmount(instance) = value;
+            return instance;
+        });
+    settledAmount.SetAccessors(
+        decimal? (IInternalEntry entry) => BatchJobUnsafeAccessors.SettledAmount(((BatchJob)(entry.Entity))),
+        decimal? (IInternalEntry entry) => BatchJobUnsafeAccessors.SettledAmount(((BatchJob)(entry.Entity))),
+        decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(settledAmount, 33),
+        decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(settledAmount));
+    settledAmount.SetPropertyIndexes(
+        index: 33,
+        originalValueIndex: 33,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    settledAmount.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<decimal>.Default,
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "numeric(20,8)",
             precision: 20,
-            scale: 8);
-        settledAmount.SetGetter(
-            decimal? (BatchJob instance) => BatchJobUnsafeAccessors.SettledAmount(instance),
-            bool (BatchJob instance) => !(BatchJobUnsafeAccessors.SettledAmount(instance).HasValue));
-        settledAmount.SetSetter(
-            BatchJob (BatchJob instance, decimal? value) =>
-            {
-                BatchJobUnsafeAccessors.SettledAmount(instance) = value;
-                return instance;
-            });
-        settledAmount.SetMaterializationSetter(
-            BatchJob (BatchJob instance, decimal? value) =>
-            {
-                BatchJobUnsafeAccessors.SettledAmount(instance) = value;
-                return instance;
-            });
-        settledAmount.SetAccessors(
-            decimal? (IInternalEntry entry) => BatchJobUnsafeAccessors.SettledAmount(((BatchJob)(entry.Entity))),
-            decimal? (IInternalEntry entry) => BatchJobUnsafeAccessors.SettledAmount(((BatchJob)(entry.Entity))),
-            decimal? (IInternalEntry entry) => entry.ReadOriginalValue<decimal?>(settledAmount, 30),
-            decimal? (IInternalEntry entry) => entry.GetCurrentValue<decimal?>(settledAmount));
-        settledAmount.SetPropertyIndexes(
-            index: 30,
-            originalValueIndex: 30,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        settledAmount.TypeMapping = NpgsqlDecimalTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<decimal>.Default,
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "numeric(20,8)",
-                precision: 20,
-                scale: 8));
-        settledAmount.SetComparer(new NullableValueComparer<decimal>(settledAmount.TypeMapping.Comparer));
-        settledAmount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+            scale: 8));
+    settledAmount.SetComparer(new NullableValueComparer<decimal>(settledAmount.TypeMapping.Comparer));
+    settledAmount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var settlement = runtimeEntityType.AddProperty(
-            "Settlement",
-            typeof(BatchSettlementState),
-            propertyInfo: typeof(BatchJob).GetProperty("Settlement", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<Settlement>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        settlement.SetGetter(
-            BatchSettlementState (BatchJob instance) => BatchJobUnsafeAccessors.Settlement(instance),
-            bool (BatchJob instance) => object.Equals(((object)(BatchJobUnsafeAccessors.Settlement(instance))), ((object)(BatchSettlementState.Pending))));
-        settlement.SetSetter(
-            BatchJob (BatchJob instance, BatchSettlementState value) =>
-            {
-                BatchJobUnsafeAccessors.Settlement(instance) = value;
-                return instance;
-            });
-        settlement.SetMaterializationSetter(
-            BatchJob (BatchJob instance, BatchSettlementState value) =>
-            {
-                BatchJobUnsafeAccessors.Settlement(instance) = value;
-                return instance;
-            });
-        settlement.SetAccessors(
-            BatchSettlementState (IInternalEntry entry) => BatchJobUnsafeAccessors.Settlement(((BatchJob)(entry.Entity))),
-            BatchSettlementState (IInternalEntry entry) => BatchJobUnsafeAccessors.Settlement(((BatchJob)(entry.Entity))),
-            BatchSettlementState (IInternalEntry entry) => entry.ReadOriginalValue<BatchSettlementState>(settlement, 31),
-            BatchSettlementState (IInternalEntry entry) => entry.GetCurrentValue<BatchSettlementState>(settlement));
-        settlement.SetPropertyIndexes(
-            index: 31,
-            originalValueIndex: 31,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        settlement.TypeMapping = IntTypeMapping.Default.Clone(
-            comparer: ValueComparer<BatchSettlementState>.Default,
-            providerValueComparer: DefaultValueComparer<int>.Default,
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"),
-            converter: EnumToNumberConverter<BatchSettlementState, int>.Instance,
-            jsonValueReaderWriter: new JsonConvertedValueReaderWriter<BatchSettlementState, int>(
-                JsonInt32ReaderWriter.Instance,
-                EnumToNumberConverter<BatchSettlementState, int>.Instance));
-        settlement.SetSentinelFromProviderValue(0);
-        settlement.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var settlement = runtimeEntityType.AddProperty(
+        "Settlement",
+        typeof(BatchSettlementState),
+        propertyInfo: typeof(BatchJob).GetProperty("Settlement", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<Settlement>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    settlement.SetGetter(
+        BatchSettlementState (BatchJob instance) => BatchJobUnsafeAccessors.Settlement(instance),
+        bool (BatchJob instance) => object.Equals(((object)(BatchJobUnsafeAccessors.Settlement(instance))), ((object)(BatchSettlementState.Pending))));
+    settlement.SetSetter(
+        BatchJob (BatchJob instance, BatchSettlementState value) =>
+        {
+            BatchJobUnsafeAccessors.Settlement(instance) = value;
+            return instance;
+        });
+    settlement.SetMaterializationSetter(
+        BatchJob (BatchJob instance, BatchSettlementState value) =>
+        {
+            BatchJobUnsafeAccessors.Settlement(instance) = value;
+            return instance;
+        });
+    settlement.SetAccessors(
+        BatchSettlementState (IInternalEntry entry) => BatchJobUnsafeAccessors.Settlement(((BatchJob)(entry.Entity))),
+        BatchSettlementState (IInternalEntry entry) => BatchJobUnsafeAccessors.Settlement(((BatchJob)(entry.Entity))),
+        BatchSettlementState (IInternalEntry entry) => entry.ReadOriginalValue<BatchSettlementState>(settlement, 34),
+        BatchSettlementState (IInternalEntry entry) => entry.GetCurrentValue<BatchSettlementState>(settlement));
+    settlement.SetPropertyIndexes(
+        index: 34,
+        originalValueIndex: 34,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    settlement.TypeMapping = IntTypeMapping.Default.Clone(
+        comparer: ValueComparer<BatchSettlementState>.Default,
+        providerValueComparer: DefaultValueComparer<int>.Default,
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"),
+        converter: EnumToNumberConverter<BatchSettlementState, int>.Instance,
+        jsonValueReaderWriter: new JsonConvertedValueReaderWriter<BatchSettlementState, int>(
+            JsonInt32ReaderWriter.Instance,
+            EnumToNumberConverter<BatchSettlementState, int>.Instance));
+    settlement.SetSentinelFromProviderValue(0);
+    settlement.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var state = runtimeEntityType.AddProperty(
-            "State",
-            typeof(BatchJobState),
-            propertyInfo: typeof(BatchJob).GetProperty("State", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<State>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        state.SetGetter(
-            BatchJobState (BatchJob instance) => BatchJobUnsafeAccessors.State(instance),
-            bool (BatchJob instance) => object.Equals(((object)(BatchJobUnsafeAccessors.State(instance))), ((object)(BatchJobState.Ready))));
-        state.SetSetter(
-            BatchJob (BatchJob instance, BatchJobState value) =>
-            {
-                BatchJobUnsafeAccessors.State(instance) = value;
-                return instance;
-            });
-        state.SetMaterializationSetter(
-            BatchJob (BatchJob instance, BatchJobState value) =>
-            {
-                BatchJobUnsafeAccessors.State(instance) = value;
-                return instance;
-            });
-        state.SetAccessors(
-            BatchJobState (IInternalEntry entry) => BatchJobUnsafeAccessors.State(((BatchJob)(entry.Entity))),
-            BatchJobState (IInternalEntry entry) => BatchJobUnsafeAccessors.State(((BatchJob)(entry.Entity))),
-            BatchJobState (IInternalEntry entry) => entry.ReadOriginalValue<BatchJobState>(state, 32),
-            BatchJobState (IInternalEntry entry) => entry.GetCurrentValue<BatchJobState>(state));
-        state.SetPropertyIndexes(
-            index: 32,
-            originalValueIndex: 32,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        state.TypeMapping = IntTypeMapping.Default.Clone(
-            comparer: ValueComparer<BatchJobState>.Default,
-            providerValueComparer: DefaultValueComparer<int>.Default,
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"),
-            converter: EnumToNumberConverter<BatchJobState, int>.Instance,
-            jsonValueReaderWriter: new JsonConvertedValueReaderWriter<BatchJobState, int>(
-                JsonInt32ReaderWriter.Instance,
-                EnumToNumberConverter<BatchJobState, int>.Instance));
-        state.SetSentinelFromProviderValue(0);
-        state.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var state = runtimeEntityType.AddProperty(
+        "State",
+        typeof(BatchJobState),
+        propertyInfo: typeof(BatchJob).GetProperty("State", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<State>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+    state.SetGetter(
+        BatchJobState (BatchJob instance) => BatchJobUnsafeAccessors.State(instance),
+        bool (BatchJob instance) => object.Equals(((object)(BatchJobUnsafeAccessors.State(instance))), ((object)(BatchJobState.Ready))));
+    state.SetSetter(
+        BatchJob (BatchJob instance, BatchJobState value) =>
+        {
+            BatchJobUnsafeAccessors.State(instance) = value;
+            return instance;
+        });
+    state.SetMaterializationSetter(
+        BatchJob (BatchJob instance, BatchJobState value) =>
+        {
+            BatchJobUnsafeAccessors.State(instance) = value;
+            return instance;
+        });
+    state.SetAccessors(
+        BatchJobState (IInternalEntry entry) => BatchJobUnsafeAccessors.State(((BatchJob)(entry.Entity))),
+        BatchJobState (IInternalEntry entry) => BatchJobUnsafeAccessors.State(((BatchJob)(entry.Entity))),
+        BatchJobState (IInternalEntry entry) => entry.ReadOriginalValue<BatchJobState>(state, 35),
+        BatchJobState (IInternalEntry entry) => entry.GetCurrentValue<BatchJobState>(state));
+    state.SetPropertyIndexes(
+        index: 35,
+        originalValueIndex: 35,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    state.TypeMapping = IntTypeMapping.Default.Clone(
+        comparer: ValueComparer<BatchJobState>.Default,
+        providerValueComparer: DefaultValueComparer<int>.Default,
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"),
+        converter: EnumToNumberConverter<BatchJobState, int>.Instance,
+        jsonValueReaderWriter: new JsonConvertedValueReaderWriter<BatchJobState, int>(
+            JsonInt32ReaderWriter.Instance,
+            EnumToNumberConverter<BatchJobState, int>.Instance));
+    state.SetSentinelFromProviderValue(0);
+    state.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var totalCount = runtimeEntityType.AddProperty(
-            "TotalCount",
-            typeof(int),
-            propertyInfo: typeof(BatchJob).GetProperty("TotalCount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<TotalCount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: 0);
-        totalCount.SetGetter(
-            int (BatchJob instance) => BatchJobUnsafeAccessors.TotalCount(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.TotalCount(instance) == 0);
-        totalCount.SetSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.TotalCount(instance) = value;
-                return instance;
-            });
-        totalCount.SetMaterializationSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.TotalCount(instance) = value;
-                return instance;
-            });
-        totalCount.SetAccessors(
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.TotalCount(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.TotalCount(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(totalCount, 33),
-            int (IInternalEntry entry) => entry.GetCurrentValue<int>(totalCount));
-        totalCount.SetPropertyIndexes(
-            index: 33,
-            originalValueIndex: 33,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        totalCount.TypeMapping = IntTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"));
-        totalCount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var totalCount = runtimeEntityType.AddProperty(
+        "TotalCount",
+        typeof(int),
+        propertyInfo: typeof(BatchJob).GetProperty("TotalCount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<TotalCount>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0);
+    totalCount.SetGetter(
+        int (BatchJob instance) => BatchJobUnsafeAccessors.TotalCount(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.TotalCount(instance) == 0);
+    totalCount.SetSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.TotalCount(instance) = value;
+            return instance;
+        });
+    totalCount.SetMaterializationSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.TotalCount(instance) = value;
+            return instance;
+        });
+    totalCount.SetAccessors(
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.TotalCount(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.TotalCount(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(totalCount, 36),
+        int (IInternalEntry entry) => entry.GetCurrentValue<int>(totalCount));
+    totalCount.SetPropertyIndexes(
+        index: 36,
+        originalValueIndex: 36,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    totalCount.TypeMapping = IntTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"));
+    totalCount.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var updatedAt = runtimeEntityType.AddProperty(
-            "UpdatedAt",
-            typeof(DateTime),
-            propertyInfo: typeof(BatchJob).GetProperty("UpdatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<UpdatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-        updatedAt.SetGetter(
-            DateTime (BatchJob instance) => BatchJobUnsafeAccessors.UpdatedAt(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.UpdatedAt(instance) == default(DateTime));
-        updatedAt.SetSetter(
-            BatchJob (BatchJob instance, DateTime value) =>
-            {
-                BatchJobUnsafeAccessors.UpdatedAt(instance) = value;
-                return instance;
-            });
-        updatedAt.SetMaterializationSetter(
-            BatchJob (BatchJob instance, DateTime value) =>
-            {
-                BatchJobUnsafeAccessors.UpdatedAt(instance) = value;
-                return instance;
-            });
-        updatedAt.SetAccessors(
-            DateTime (IInternalEntry entry) => BatchJobUnsafeAccessors.UpdatedAt(((BatchJob)(entry.Entity))),
-            DateTime (IInternalEntry entry) => BatchJobUnsafeAccessors.UpdatedAt(((BatchJob)(entry.Entity))),
-            DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(updatedAt, 34),
-            DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(updatedAt));
-        updatedAt.SetPropertyIndexes(
-            index: 34,
-            originalValueIndex: 34,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        updatedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
-            comparer: DefaultValueComparer<DateTime>.Default);
-        updatedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var updatedAt = runtimeEntityType.AddProperty(
+        "UpdatedAt",
+        typeof(DateTime),
+        propertyInfo: typeof(BatchJob).GetProperty("UpdatedAt", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<UpdatedAt>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
+    updatedAt.SetGetter(
+        DateTime (BatchJob instance) => BatchJobUnsafeAccessors.UpdatedAt(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.UpdatedAt(instance) == default(DateTime));
+    updatedAt.SetSetter(
+        BatchJob (BatchJob instance, DateTime value) =>
+        {
+            BatchJobUnsafeAccessors.UpdatedAt(instance) = value;
+            return instance;
+        });
+    updatedAt.SetMaterializationSetter(
+        BatchJob (BatchJob instance, DateTime value) =>
+        {
+            BatchJobUnsafeAccessors.UpdatedAt(instance) = value;
+            return instance;
+        });
+    updatedAt.SetAccessors(
+        DateTime (IInternalEntry entry) => BatchJobUnsafeAccessors.UpdatedAt(((BatchJob)(entry.Entity))),
+        DateTime (IInternalEntry entry) => BatchJobUnsafeAccessors.UpdatedAt(((BatchJob)(entry.Entity))),
+        DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(updatedAt, 37),
+        DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(updatedAt));
+    updatedAt.SetPropertyIndexes(
+        index: 37,
+        originalValueIndex: 37,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    updatedAt.TypeMapping = NpgsqlTimestampTzTypeMapping.Default.Clone(
+        comparer: DefaultValueComparer<DateTime>.Default);
+    updatedAt.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var virtualKeyGroupId = runtimeEntityType.AddProperty(
-            "VirtualKeyGroupId",
-            typeof(int),
-            propertyInfo: typeof(BatchJob).GetProperty("VirtualKeyGroupId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<VirtualKeyGroupId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: 0);
-        virtualKeyGroupId.SetGetter(
-            int (BatchJob instance) => BatchJobUnsafeAccessors.VirtualKeyGroupId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.VirtualKeyGroupId(instance) == 0);
-        virtualKeyGroupId.SetSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.VirtualKeyGroupId(instance) = value;
-                return instance;
-            });
-        virtualKeyGroupId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.VirtualKeyGroupId(instance) = value;
-                return instance;
-            });
-        virtualKeyGroupId.SetAccessors(
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.VirtualKeyGroupId(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.VirtualKeyGroupId(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(virtualKeyGroupId, 35),
-            int (IInternalEntry entry) => entry.GetCurrentValue<int>(virtualKeyGroupId));
-        virtualKeyGroupId.SetPropertyIndexes(
-            index: 35,
-            originalValueIndex: 35,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        virtualKeyGroupId.TypeMapping = IntTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"));
-        virtualKeyGroupId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var virtualKeyGroupId = runtimeEntityType.AddProperty(
+        "VirtualKeyGroupId",
+        typeof(int),
+        propertyInfo: typeof(BatchJob).GetProperty("VirtualKeyGroupId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<VirtualKeyGroupId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0);
+    virtualKeyGroupId.SetGetter(
+        int (BatchJob instance) => BatchJobUnsafeAccessors.VirtualKeyGroupId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.VirtualKeyGroupId(instance) == 0);
+    virtualKeyGroupId.SetSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.VirtualKeyGroupId(instance) = value;
+            return instance;
+        });
+    virtualKeyGroupId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.VirtualKeyGroupId(instance) = value;
+            return instance;
+        });
+    virtualKeyGroupId.SetAccessors(
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.VirtualKeyGroupId(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.VirtualKeyGroupId(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(virtualKeyGroupId, 38),
+        int (IInternalEntry entry) => entry.GetCurrentValue<int>(virtualKeyGroupId));
+    virtualKeyGroupId.SetPropertyIndexes(
+        index: 38,
+        originalValueIndex: 38,
+        shadowIndex: -1,
+        relationshipIndex: -1,
+        storeGenerationIndex: -1);
+    virtualKeyGroupId.TypeMapping = IntTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"));
+    virtualKeyGroupId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var virtualKeyId = runtimeEntityType.AddProperty(
-            "VirtualKeyId",
-            typeof(int),
-            propertyInfo: typeof(BatchJob).GetProperty("VirtualKeyId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(BatchJob).GetField("<VirtualKeyId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: 0);
-        virtualKeyId.SetGetter(
-            int (BatchJob instance) => BatchJobUnsafeAccessors.VirtualKeyId(instance),
-            bool (BatchJob instance) => BatchJobUnsafeAccessors.VirtualKeyId(instance) == 0);
-        virtualKeyId.SetSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.VirtualKeyId(instance) = value;
-                return instance;
-            });
-        virtualKeyId.SetMaterializationSetter(
-            BatchJob (BatchJob instance, int value) =>
-            {
-                BatchJobUnsafeAccessors.VirtualKeyId(instance) = value;
-                return instance;
-            });
-        virtualKeyId.SetAccessors(
-            int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(36) ? entry.ReadStoreGeneratedValue<int>(3) : (entry.FlaggedAsTemporary(36) && BatchJobUnsafeAccessors.VirtualKeyId(((BatchJob)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(3) : BatchJobUnsafeAccessors.VirtualKeyId(((BatchJob)(entry.Entity))))),
-            int (IInternalEntry entry) => BatchJobUnsafeAccessors.VirtualKeyId(((BatchJob)(entry.Entity))),
-            int (IInternalEntry entry) => entry.ReadOriginalValue<int>(virtualKeyId, 36),
-            int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(virtualKeyId, 4));
-        virtualKeyId.SetPropertyIndexes(
-            index: 36,
-            originalValueIndex: 36,
-            shadowIndex: -1,
-            relationshipIndex: 4,
-            storeGenerationIndex: 3);
-        virtualKeyId.TypeMapping = IntTypeMapping.Default.Clone(
-            mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "integer"));
-        virtualKeyId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(virtualKeyId));
-        virtualKeyId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    var virtualKeyId = runtimeEntityType.AddProperty(
+        "VirtualKeyId",
+        typeof(int),
+        propertyInfo: typeof(BatchJob).GetProperty("VirtualKeyId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        fieldInfo: typeof(BatchJob).GetField("<VirtualKeyId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+        sentinel: 0);
+    virtualKeyId.SetGetter(
+        int (BatchJob instance) => BatchJobUnsafeAccessors.VirtualKeyId(instance),
+        bool (BatchJob instance) => BatchJobUnsafeAccessors.VirtualKeyId(instance) == 0);
+    virtualKeyId.SetSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.VirtualKeyId(instance) = value;
+            return instance;
+        });
+    virtualKeyId.SetMaterializationSetter(
+        BatchJob (BatchJob instance, int value) =>
+        {
+            BatchJobUnsafeAccessors.VirtualKeyId(instance) = value;
+            return instance;
+        });
+    virtualKeyId.SetAccessors(
+        int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(39) ? entry.ReadStoreGeneratedValue<int>(3) : (entry.FlaggedAsTemporary(39) && BatchJobUnsafeAccessors.VirtualKeyId(((BatchJob)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(3) : BatchJobUnsafeAccessors.VirtualKeyId(((BatchJob)(entry.Entity))))),
+        int (IInternalEntry entry) => BatchJobUnsafeAccessors.VirtualKeyId(((BatchJob)(entry.Entity))),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(virtualKeyId, 39),
+        int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(virtualKeyId, 4));
+    virtualKeyId.SetPropertyIndexes(
+        index: 39,
+        originalValueIndex: 39,
+        shadowIndex: -1,
+        relationshipIndex: 4,
+        storeGenerationIndex: 3);
+    virtualKeyId.TypeMapping = IntTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            storeTypeName: "integer"));
+    virtualKeyId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(virtualKeyId));
+    virtualKeyId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
-        var key = runtimeEntityType.AddKey(
-            new[] { id });
-        runtimeEntityType.SetPrimaryKey(key);
+    var key = runtimeEntityType.AddKey(
+        new[] { id });
+    runtimeEntityType.SetPrimaryKey(key);
 
-        var index = runtimeEntityType.AddIndex(
-            new[] { billingRequestId },
-            unique: true);
+    var index = runtimeEntityType.AddIndex(
+        new[] { billingRequestId },
+        unique: true);
 
-        var index0 = runtimeEntityType.AddIndex(
-            new[] { nextActionAt, id });
-        index0.AddAnnotation("Relational:Filter", "\"NextActionAt\" IS NOT NULL");
+    var index0 = runtimeEntityType.AddIndex(
+        new[] { nextActionAt, id });
+    index0.AddAnnotation("Relational:Filter", "\"NextActionAt\" IS NOT NULL");
 
-        var index1 = runtimeEntityType.AddIndex(
-            new[] { updatedAt, id });
-        index1.AddAnnotation("Relational:Filter", "\"State\" = 8 OR \"Settlement\" = 3");
+    var index1 = runtimeEntityType.AddIndex(
+        new[] { updatedAt, id });
+    index1.AddAnnotation("Relational:Filter", "\"State\" = 8 OR \"Settlement\" = 3");
 
-        var index2 = runtimeEntityType.AddIndex(
-            new[] { virtualKeyId, errorFileId });
+    var index2 = runtimeEntityType.AddIndex(
+        new[] { virtualKeyId, errorFileId });
 
-        var index3 = runtimeEntityType.AddIndex(
-            new[] { virtualKeyId, inputFileId });
+    var index3 = runtimeEntityType.AddIndex(
+        new[] { virtualKeyId, inputFileId });
 
-        var index4 = runtimeEntityType.AddIndex(
-            new[] { virtualKeyId, outputFileId });
+    var index4 = runtimeEntityType.AddIndex(
+        new[] { virtualKeyId, outputFileId });
 
-        var index5 = runtimeEntityType.AddIndex(
-            new[] { providerId, providerKeyCredentialId, providerJobId },
-            unique: true);
-        index5.AddAnnotation("Relational:Filter", "\"ProviderJobId\" IS NOT NULL");
+    var index5 = runtimeEntityType.AddIndex(
+        new[] { providerId, providerKeyCredentialId, providerJobId },
+        unique: true);
+    index5.AddAnnotation("Relational:Filter", "\"ProviderJobId\" IS NOT NULL");
 
-        var index6 = runtimeEntityType.AddIndex(
-            new[] { virtualKeyId, createdAt, id });
+    var index6 = runtimeEntityType.AddIndex(
+        new[] { virtualKeyId, createdAt, id });
 
-        return runtimeEntityType;
-    }
+    return runtimeEntityType;
+}
 
-    public static RuntimeForeignKey CreateForeignKey1(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
-    {
-        var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("VirtualKeyId"), declaringEntityType.FindProperty("ErrorFileId") },
-            principalEntityType.FindKey(new[] { principalEntityType.FindProperty("VirtualKeyId"), principalEntityType.FindProperty("Id") }),
-            principalEntityType,
-            deleteBehavior: DeleteBehavior.Restrict);
+public static RuntimeForeignKey CreateForeignKey1(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
+{
+    var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("VirtualKeyId"), declaringEntityType.FindProperty("ErrorFileId") },
+        principalEntityType.FindKey(new[] { principalEntityType.FindProperty("VirtualKeyId"), principalEntityType.FindProperty("Id") }),
+        principalEntityType,
+        deleteBehavior: DeleteBehavior.Restrict);
 
-        return runtimeForeignKey;
-    }
+    return runtimeForeignKey;
+}
 
-    public static RuntimeForeignKey CreateForeignKey2(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
-    {
-        var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("VirtualKeyId"), declaringEntityType.FindProperty("InputFileId") },
-            principalEntityType.FindKey(new[] { principalEntityType.FindProperty("VirtualKeyId"), principalEntityType.FindProperty("Id") }),
-            principalEntityType,
-            deleteBehavior: DeleteBehavior.Restrict,
-            required: true);
+public static RuntimeForeignKey CreateForeignKey2(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
+{
+    var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("VirtualKeyId"), declaringEntityType.FindProperty("InputFileId") },
+        principalEntityType.FindKey(new[] { principalEntityType.FindProperty("VirtualKeyId"), principalEntityType.FindProperty("Id") }),
+        principalEntityType,
+        deleteBehavior: DeleteBehavior.Restrict,
+        required: true);
 
-        return runtimeForeignKey;
-    }
+    return runtimeForeignKey;
+}
 
-    public static RuntimeForeignKey CreateForeignKey3(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
-    {
-        var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("VirtualKeyId"), declaringEntityType.FindProperty("OutputFileId") },
-            principalEntityType.FindKey(new[] { principalEntityType.FindProperty("VirtualKeyId"), principalEntityType.FindProperty("Id") }),
-            principalEntityType,
-            deleteBehavior: DeleteBehavior.Restrict);
+public static RuntimeForeignKey CreateForeignKey3(RuntimeEntityType declaringEntityType, RuntimeEntityType principalEntityType)
+{
+    var runtimeForeignKey = declaringEntityType.AddForeignKey(new[] { declaringEntityType.FindProperty("VirtualKeyId"), declaringEntityType.FindProperty("OutputFileId") },
+        principalEntityType.FindKey(new[] { principalEntityType.FindProperty("VirtualKeyId"), principalEntityType.FindProperty("Id") }),
+        principalEntityType,
+        deleteBehavior: DeleteBehavior.Restrict);
 
-        return runtimeForeignKey;
-    }
+    return runtimeForeignKey;
+}
 
-    public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
-    {
-        var id = runtimeEntityType.FindProperty("Id");
-        var billedAt = runtimeEntityType.FindProperty("BilledAt");
-        var billingRequestId = runtimeEntityType.FindProperty("BillingRequestId");
-        var cancellationRequestedAt = runtimeEntityType.FindProperty("CancellationRequestedAt");
-        var completedAt = runtimeEntityType.FindProperty("CompletedAt");
-        var completedCount = runtimeEntityType.FindProperty("CompletedCount");
-        var completionWindow = runtimeEntityType.FindProperty("CompletionWindow");
-        var createdAt = runtimeEntityType.FindProperty("CreatedAt");
-        var endpoint = runtimeEntityType.FindProperty("Endpoint");
-        var errorFileId = runtimeEntityType.FindProperty("ErrorFileId");
-        var failedCount = runtimeEntityType.FindProperty("FailedCount");
-        var inputFileId = runtimeEntityType.FindProperty("InputFileId");
-        var leaseExpiresAt = runtimeEntityType.FindProperty("LeaseExpiresAt");
-        var leaseOwner = runtimeEntityType.FindProperty("LeaseOwner");
-        var leaseToken = runtimeEntityType.FindProperty("LeaseToken");
-        var mappingId = runtimeEntityType.FindProperty("MappingId");
-        var modelAlias = runtimeEntityType.FindProperty("ModelAlias");
-        var nextActionAt = runtimeEntityType.FindProperty("NextActionAt");
-        var outputFileId = runtimeEntityType.FindProperty("OutputFileId");
-        var pricingJson = runtimeEntityType.FindProperty("PricingJson");
-        var providerAccountGroup = runtimeEntityType.FindProperty("ProviderAccountGroup");
-        var providerErrorFileId = runtimeEntityType.FindProperty("ProviderErrorFileId");
-        var providerId = runtimeEntityType.FindProperty("ProviderId");
-        var providerInputFileId = runtimeEntityType.FindProperty("ProviderInputFileId");
-        var providerJobId = runtimeEntityType.FindProperty("ProviderJobId");
-        var providerKeyCredentialId = runtimeEntityType.FindProperty("ProviderKeyCredentialId");
-        var providerModel = runtimeEntityType.FindProperty("ProviderModel");
-        var providerOutputFileId = runtimeEntityType.FindProperty("ProviderOutputFileId");
-        var providerType = runtimeEntityType.FindProperty("ProviderType");
-        var reservedAmount = runtimeEntityType.FindProperty("ReservedAmount");
-        var settledAmount = runtimeEntityType.FindProperty("SettledAmount");
-        var settlement = runtimeEntityType.FindProperty("Settlement");
-        var state = runtimeEntityType.FindProperty("State");
-        var totalCount = runtimeEntityType.FindProperty("TotalCount");
-        var updatedAt = runtimeEntityType.FindProperty("UpdatedAt");
-        var virtualKeyGroupId = runtimeEntityType.FindProperty("VirtualKeyGroupId");
-        var virtualKeyId = runtimeEntityType.FindProperty("VirtualKeyId");
-        var key = runtimeEntityType.FindKey(new[] { id });
-        key.SetPrincipalKeyValueFactory(KeyValueFactoryFactory.CreateSimpleNullableFactory<string, int>(key));
-        key.SetIdentityMapFactory(IdentityMapFactoryFactory.CreateFactory<string>(key));
-        runtimeEntityType.SetOriginalValuesFactory(
-            ISnapshot (IInternalEntry source) =>
-            {
-                var structuralType = ((BatchJob)(source.Entity));
-                var liftedArg = ((ISnapshot)(new Snapshot<string, DateTime?, string, DateTime?, DateTime?, int, string, DateTime, string, string, int, string, DateTime?, string, Guid?, int, string, DateTime?, string, string, short, string, int, string, string, int, string, string, ProviderType, decimal>((source.GetCurrentValue<string>(id) == null ? null : ((ValueComparer<string>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(id))), (source.GetCurrentValue<DateTime?>(billedAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)billedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(billedAt))), (source.GetCurrentValue<string>(billingRequestId) == null ? null : ((ValueComparer<string>)(((IProperty)billingRequestId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(billingRequestId))), (source.GetCurrentValue<DateTime?>(cancellationRequestedAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)cancellationRequestedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(cancellationRequestedAt))), (source.GetCurrentValue<DateTime?>(completedAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)completedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(completedAt))), ((ValueComparer<int>)(((IProperty)completedCount).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(completedCount)), (source.GetCurrentValue<string>(completionWindow) == null ? null : ((ValueComparer<string>)(((IProperty)completionWindow).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(completionWindow))), ((ValueComparer<DateTime>)(((IProperty)createdAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(createdAt)), (source.GetCurrentValue<string>(endpoint) == null ? null : ((ValueComparer<string>)(((IProperty)endpoint).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(endpoint))), (source.GetCurrentValue<string>(errorFileId) == null ? null : ((ValueComparer<string>)(((IProperty)errorFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(errorFileId))), ((ValueComparer<int>)(((IProperty)failedCount).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(failedCount)), (source.GetCurrentValue<string>(inputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)inputFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(inputFileId))), (source.GetCurrentValue<DateTime?>(leaseExpiresAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)leaseExpiresAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(leaseExpiresAt))), (source.GetCurrentValue<string>(leaseOwner) == null ? null : ((ValueComparer<string>)(((IProperty)leaseOwner).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(leaseOwner))), (source.GetCurrentValue<Guid?>(leaseToken) == null ? null : ((ValueComparer<Guid?>)(((IProperty)leaseToken).GetValueComparer())).Snapshot(source.GetCurrentValue<Guid?>(leaseToken))), ((ValueComparer<int>)(((IProperty)mappingId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(mappingId)), (source.GetCurrentValue<string>(modelAlias) == null ? null : ((ValueComparer<string>)(((IProperty)modelAlias).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(modelAlias))), (source.GetCurrentValue<DateTime?>(nextActionAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)nextActionAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(nextActionAt))), (source.GetCurrentValue<string>(outputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)outputFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(outputFileId))), (source.GetCurrentValue<string>(pricingJson) == null ? null : ((ValueComparer<string>)(((IProperty)pricingJson).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(pricingJson))), ((ValueComparer<short>)(((IProperty)providerAccountGroup).GetValueComparer())).Snapshot(source.GetCurrentValue<short>(providerAccountGroup)), (source.GetCurrentValue<string>(providerErrorFileId) == null ? null : ((ValueComparer<string>)(((IProperty)providerErrorFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerErrorFileId))), ((ValueComparer<int>)(((IProperty)providerId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(providerId)), (source.GetCurrentValue<string>(providerInputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)providerInputFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerInputFileId))), (source.GetCurrentValue<string>(providerJobId) == null ? null : ((ValueComparer<string>)(((IProperty)providerJobId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerJobId))), ((ValueComparer<int>)(((IProperty)providerKeyCredentialId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(providerKeyCredentialId)), (source.GetCurrentValue<string>(providerModel) == null ? null : ((ValueComparer<string>)(((IProperty)providerModel).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerModel))), (source.GetCurrentValue<string>(providerOutputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)providerOutputFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerOutputFileId))), ((ValueComparer<ProviderType>)(((IProperty)providerType).GetValueComparer())).Snapshot(source.GetCurrentValue<ProviderType>(providerType)), ((ValueComparer<decimal>)(((IProperty)reservedAmount).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal>(reservedAmount)))));
-                var structuralType0 = ((BatchJob)(source.Entity));
-                return ((ISnapshot)(new MultiSnapshot(new ISnapshot[] { liftedArg, ((ISnapshot)(new Snapshot<decimal?, BatchSettlementState, BatchJobState, int, DateTime, int, int>((source.GetCurrentValue<decimal?>(settledAmount) == null ? null : ((ValueComparer<decimal?>)(((IProperty)settledAmount).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal?>(settledAmount))), ((ValueComparer<BatchSettlementState>)(((IProperty)settlement).GetValueComparer())).Snapshot(source.GetCurrentValue<BatchSettlementState>(settlement)), ((ValueComparer<BatchJobState>)(((IProperty)state).GetValueComparer())).Snapshot(source.GetCurrentValue<BatchJobState>(state)), ((ValueComparer<int>)(((IProperty)totalCount).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(totalCount)), ((ValueComparer<DateTime>)(((IProperty)updatedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(updatedAt)), ((ValueComparer<int>)(((IProperty)virtualKeyGroupId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyGroupId)), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyId))))) })));
-            });
-        runtimeEntityType.SetStoreGeneratedValuesFactory(
-            ISnapshot () => ((ISnapshot)(new Snapshot<string, string, string, int>((default(string) == null ? null : ((ValueComparer<string>)(((IProperty)errorFileId).GetValueComparer())).Snapshot(default(string))), (default(string) == null ? null : ((ValueComparer<string>)(((IProperty)inputFileId).GetValueComparer())).Snapshot(default(string))), (default(string) == null ? null : ((ValueComparer<string>)(((IProperty)outputFileId).GetValueComparer())).Snapshot(default(string))), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetValueComparer())).Snapshot(default(int))))));
-        runtimeEntityType.SetTemporaryValuesFactory(
-            ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<string, string, string, int>(default(string), default(string), default(string), default(int)))));
-        runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => Snapshot.Empty);
-        runtimeEntityType.SetEmptyShadowValuesFactory(
-            ISnapshot () => Snapshot.Empty);
-        runtimeEntityType.SetRelationshipSnapshotFactory(
-            ISnapshot (IInternalEntry source) =>
-            {
-                var structuralType1 = ((BatchJob)(source.Entity));
-                return ((ISnapshot)(new Snapshot<string, string, string, string, int>((source.GetCurrentValue<string>(id) == null ? null : ((ValueComparer<string>)(((IProperty)id).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(id))), (source.GetCurrentValue<string>(errorFileId) == null ? null : ((ValueComparer<string>)(((IProperty)errorFileId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(errorFileId))), (source.GetCurrentValue<string>(inputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)inputFileId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(inputFileId))), (source.GetCurrentValue<string>(outputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)outputFileId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(outputFileId))), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyId)))));
-            });
-        runtimeEntityType.SetCounts(new PropertyCounts(
-            propertyCount: 37,
-            navigationCount: 0,
-            complexPropertyCount: 0,
-            complexCollectionCount: 0,
-            originalValueCount: 37,
-            shadowCount: 0,
-            relationshipCount: 5,
-            storeGeneratedCount: 4));
-        runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
-        runtimeEntityType.AddAnnotation("Relational:Schema", null);
-        runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);
-        runtimeEntityType.AddAnnotation("Relational:TableName", "BatchJobs");
-        runtimeEntityType.AddAnnotation("Relational:ViewName", null);
-        runtimeEntityType.AddAnnotation("Relational:ViewSchema", null);
+public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
+{
+    var id = runtimeEntityType.FindProperty("Id");
+    var accountFingerprint = runtimeEntityType.FindProperty("AccountFingerprint");
+    var billedAt = runtimeEntityType.FindProperty("BilledAt");
+    var billingRequestId = runtimeEntityType.FindProperty("BillingRequestId");
+    var cancellationRequestedAt = runtimeEntityType.FindProperty("CancellationRequestedAt");
+    var completedAt = runtimeEntityType.FindProperty("CompletedAt");
+    var completedCount = runtimeEntityType.FindProperty("CompletedCount");
+    var completionWindow = runtimeEntityType.FindProperty("CompletionWindow");
+    var createdAt = runtimeEntityType.FindProperty("CreatedAt");
+    var defaultOutputTokens = runtimeEntityType.FindProperty("DefaultOutputTokens");
+    var endpoint = runtimeEntityType.FindProperty("Endpoint");
+    var errorFileId = runtimeEntityType.FindProperty("ErrorFileId");
+    var failedCount = runtimeEntityType.FindProperty("FailedCount");
+    var inputFileId = runtimeEntityType.FindProperty("InputFileId");
+    var leaseExpiresAt = runtimeEntityType.FindProperty("LeaseExpiresAt");
+    var leaseOwner = runtimeEntityType.FindProperty("LeaseOwner");
+    var leaseToken = runtimeEntityType.FindProperty("LeaseToken");
+    var mappingId = runtimeEntityType.FindProperty("MappingId");
+    var maximumOutputTokens = runtimeEntityType.FindProperty("MaximumOutputTokens");
+    var modelAlias = runtimeEntityType.FindProperty("ModelAlias");
+    var nextActionAt = runtimeEntityType.FindProperty("NextActionAt");
+    var outputFileId = runtimeEntityType.FindProperty("OutputFileId");
+    var pricingJson = runtimeEntityType.FindProperty("PricingJson");
+    var providerAccountGroup = runtimeEntityType.FindProperty("ProviderAccountGroup");
+    var providerErrorFileId = runtimeEntityType.FindProperty("ProviderErrorFileId");
+    var providerId = runtimeEntityType.FindProperty("ProviderId");
+    var providerInputFileId = runtimeEntityType.FindProperty("ProviderInputFileId");
+    var providerJobId = runtimeEntityType.FindProperty("ProviderJobId");
+    var providerKeyCredentialId = runtimeEntityType.FindProperty("ProviderKeyCredentialId");
+    var providerModel = runtimeEntityType.FindProperty("ProviderModel");
+    var providerOutputFileId = runtimeEntityType.FindProperty("ProviderOutputFileId");
+    var providerType = runtimeEntityType.FindProperty("ProviderType");
+    var reservedAmount = runtimeEntityType.FindProperty("ReservedAmount");
+    var settledAmount = runtimeEntityType.FindProperty("SettledAmount");
+    var settlement = runtimeEntityType.FindProperty("Settlement");
+    var state = runtimeEntityType.FindProperty("State");
+    var totalCount = runtimeEntityType.FindProperty("TotalCount");
+    var updatedAt = runtimeEntityType.FindProperty("UpdatedAt");
+    var virtualKeyGroupId = runtimeEntityType.FindProperty("VirtualKeyGroupId");
+    var virtualKeyId = runtimeEntityType.FindProperty("VirtualKeyId");
+    var key = runtimeEntityType.FindKey(new[] { id });
+    key.SetPrincipalKeyValueFactory(KeyValueFactoryFactory.CreateSimpleNullableFactory<string, int>(key));
+    key.SetIdentityMapFactory(IdentityMapFactoryFactory.CreateFactory<string>(key));
+    runtimeEntityType.SetOriginalValuesFactory(
+        ISnapshot (IInternalEntry source) =>
+        {
+            var structuralType = ((BatchJob)(source.Entity));
+            var liftedArg = ((ISnapshot)(new Snapshot<string, string, DateTime?, string, DateTime?, DateTime?, int, string, DateTime, int?, string, string, int, string, DateTime?, string, Guid?, int, int?, string, DateTime?, string, string, short, string, int, string, string, int, string>((source.GetCurrentValue<string>(id) == null ? null : ((ValueComparer<string>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(id))), (source.GetCurrentValue<string>(accountFingerprint) == null ? null : ((ValueComparer<string>)(((IProperty)accountFingerprint).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(accountFingerprint))), (source.GetCurrentValue<DateTime?>(billedAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)billedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(billedAt))), (source.GetCurrentValue<string>(billingRequestId) == null ? null : ((ValueComparer<string>)(((IProperty)billingRequestId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(billingRequestId))), (source.GetCurrentValue<DateTime?>(cancellationRequestedAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)cancellationRequestedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(cancellationRequestedAt))), (source.GetCurrentValue<DateTime?>(completedAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)completedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(completedAt))), ((ValueComparer<int>)(((IProperty)completedCount).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(completedCount)), (source.GetCurrentValue<string>(completionWindow) == null ? null : ((ValueComparer<string>)(((IProperty)completionWindow).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(completionWindow))), ((ValueComparer<DateTime>)(((IProperty)createdAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(createdAt)), (source.GetCurrentValue<int?>(defaultOutputTokens) == null ? null : ((ValueComparer<int?>)(((IProperty)defaultOutputTokens).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(defaultOutputTokens))), (source.GetCurrentValue<string>(endpoint) == null ? null : ((ValueComparer<string>)(((IProperty)endpoint).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(endpoint))), (source.GetCurrentValue<string>(errorFileId) == null ? null : ((ValueComparer<string>)(((IProperty)errorFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(errorFileId))), ((ValueComparer<int>)(((IProperty)failedCount).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(failedCount)), (source.GetCurrentValue<string>(inputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)inputFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(inputFileId))), (source.GetCurrentValue<DateTime?>(leaseExpiresAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)leaseExpiresAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(leaseExpiresAt))), (source.GetCurrentValue<string>(leaseOwner) == null ? null : ((ValueComparer<string>)(((IProperty)leaseOwner).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(leaseOwner))), (source.GetCurrentValue<Guid?>(leaseToken) == null ? null : ((ValueComparer<Guid?>)(((IProperty)leaseToken).GetValueComparer())).Snapshot(source.GetCurrentValue<Guid?>(leaseToken))), ((ValueComparer<int>)(((IProperty)mappingId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(mappingId)), (source.GetCurrentValue<int?>(maximumOutputTokens) == null ? null : ((ValueComparer<int?>)(((IProperty)maximumOutputTokens).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(maximumOutputTokens))), (source.GetCurrentValue<string>(modelAlias) == null ? null : ((ValueComparer<string>)(((IProperty)modelAlias).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(modelAlias))), (source.GetCurrentValue<DateTime?>(nextActionAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)nextActionAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(nextActionAt))), (source.GetCurrentValue<string>(outputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)outputFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(outputFileId))), (source.GetCurrentValue<string>(pricingJson) == null ? null : ((ValueComparer<string>)(((IProperty)pricingJson).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(pricingJson))), ((ValueComparer<short>)(((IProperty)providerAccountGroup).GetValueComparer())).Snapshot(source.GetCurrentValue<short>(providerAccountGroup)), (source.GetCurrentValue<string>(providerErrorFileId) == null ? null : ((ValueComparer<string>)(((IProperty)providerErrorFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerErrorFileId))), ((ValueComparer<int>)(((IProperty)providerId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(providerId)), (source.GetCurrentValue<string>(providerInputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)providerInputFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerInputFileId))), (source.GetCurrentValue<string>(providerJobId) == null ? null : ((ValueComparer<string>)(((IProperty)providerJobId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerJobId))), ((ValueComparer<int>)(((IProperty)providerKeyCredentialId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(providerKeyCredentialId)), (source.GetCurrentValue<string>(providerModel) == null ? null : ((ValueComparer<string>)(((IProperty)providerModel).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerModel))))));
+            var structuralType0 = ((BatchJob)(source.Entity));
+            return ((ISnapshot)(new MultiSnapshot(new ISnapshot[] { liftedArg, ((ISnapshot)(new Snapshot<string, ProviderType, decimal, decimal?, BatchSettlementState, BatchJobState, int, DateTime, int, int>((source.GetCurrentValue<string>(providerOutputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)providerOutputFileId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerOutputFileId))), ((ValueComparer<ProviderType>)(((IProperty)providerType).GetValueComparer())).Snapshot(source.GetCurrentValue<ProviderType>(providerType)), ((ValueComparer<decimal>)(((IProperty)reservedAmount).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal>(reservedAmount)), (source.GetCurrentValue<decimal?>(settledAmount) == null ? null : ((ValueComparer<decimal?>)(((IProperty)settledAmount).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal?>(settledAmount))), ((ValueComparer<BatchSettlementState>)(((IProperty)settlement).GetValueComparer())).Snapshot(source.GetCurrentValue<BatchSettlementState>(settlement)), ((ValueComparer<BatchJobState>)(((IProperty)state).GetValueComparer())).Snapshot(source.GetCurrentValue<BatchJobState>(state)), ((ValueComparer<int>)(((IProperty)totalCount).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(totalCount)), ((ValueComparer<DateTime>)(((IProperty)updatedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(updatedAt)), ((ValueComparer<int>)(((IProperty)virtualKeyGroupId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyGroupId)), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyId))))) })));
+        });
+    runtimeEntityType.SetStoreGeneratedValuesFactory(
+        ISnapshot () => ((ISnapshot)(new Snapshot<string, string, string, int>((default(string) == null ? null : ((ValueComparer<string>)(((IProperty)errorFileId).GetValueComparer())).Snapshot(default(string))), (default(string) == null ? null : ((ValueComparer<string>)(((IProperty)inputFileId).GetValueComparer())).Snapshot(default(string))), (default(string) == null ? null : ((ValueComparer<string>)(((IProperty)outputFileId).GetValueComparer())).Snapshot(default(string))), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetValueComparer())).Snapshot(default(int))))));
+    runtimeEntityType.SetTemporaryValuesFactory(
+        ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<string, string, string, int>(default(string), default(string), default(string), default(int)))));
+    runtimeEntityType.SetShadowValuesFactory(
+        ISnapshot (IDictionary<string, object> source) => Snapshot.Empty);
+    runtimeEntityType.SetEmptyShadowValuesFactory(
+        ISnapshot () => Snapshot.Empty);
+    runtimeEntityType.SetRelationshipSnapshotFactory(
+        ISnapshot (IInternalEntry source) =>
+        {
+            var structuralType1 = ((BatchJob)(source.Entity));
+            return ((ISnapshot)(new Snapshot<string, string, string, string, int>((source.GetCurrentValue<string>(id) == null ? null : ((ValueComparer<string>)(((IProperty)id).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(id))), (source.GetCurrentValue<string>(errorFileId) == null ? null : ((ValueComparer<string>)(((IProperty)errorFileId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(errorFileId))), (source.GetCurrentValue<string>(inputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)inputFileId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(inputFileId))), (source.GetCurrentValue<string>(outputFileId) == null ? null : ((ValueComparer<string>)(((IProperty)outputFileId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<string>(outputFileId))), ((ValueComparer<int>)(((IProperty)virtualKeyId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyId)))));
+        });
+    runtimeEntityType.SetCounts(new PropertyCounts(
+        propertyCount: 40,
+        navigationCount: 0,
+        complexPropertyCount: 0,
+        complexCollectionCount: 0,
+        originalValueCount: 40,
+        shadowCount: 0,
+        relationshipCount: 5,
+        storeGeneratedCount: 4));
+    runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
+    runtimeEntityType.AddAnnotation("Relational:Schema", null);
+    runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);
+    runtimeEntityType.AddAnnotation("Relational:TableName", "BatchJobs");
+    runtimeEntityType.AddAnnotation("Relational:ViewName", null);
+    runtimeEntityType.AddAnnotation("Relational:ViewSchema", null);
 
-        Customize(runtimeEntityType);
-    }
+    Customize(runtimeEntityType);
+}
 
-    static partial void Customize(RuntimeEntityType runtimeEntityType);
+static partial void Customize(RuntimeEntityType runtimeEntityType);
 }

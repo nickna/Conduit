@@ -4,6 +4,7 @@ using ConduitLLM.Core.Options;
 using ConduitLLM.Gateway.Services.Batches;
 using ConduitLLM.Media;
 using ConduitLLM.Persistence.Interfaces;
+using ConduitLLM.Providers.Batches;
 
 using Microsoft.Extensions.Options;
 
@@ -41,5 +42,9 @@ public partial class Program
         builder.Services.AddSingleton<BatchJsonlProcessor>();
         builder.Services.AddScoped<IBatchFileService, BatchFileService>();
         builder.Services.AddHostedService<BatchFileCleanup>();
+        builder.Services.AddOptions<BatchRoutingOptions>().Bind(builder.Configuration.GetSection("BatchRouting"));
+        builder.Services.AddScoped<BatchRoutePolicy>();
+        builder.Services.AddScoped<BatchRouteResolver>();
+        builder.Services.AddScoped<BatchRoutingService>();
     }
 }

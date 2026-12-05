@@ -7,7 +7,6 @@ using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models.Batches;
 using ConduitLLM.Providers.Authentication;
-using ConduitLLM.Providers.Configuration;
 using ConduitLLM.Providers.Http;
 
 namespace ConduitLLM.Providers.Batches;
@@ -18,25 +17,23 @@ internal sealed class OpenAICompatibleBatchClient : IBatchProviderClient
     private readonly IHttpClientFactory _clients;
     private readonly Uri _baseUri;
     private readonly string _apiKey;
+    private readonly string? _modelAlias;
     private readonly IReadOnlyList<KeyValuePair<string, string>> _headers;
 
     public BatchProviderCapabilities Capabilities { get; }
 
     internal OpenAICompatibleBatchClient(Provider provider, ProviderKeyCredential credential, IHttpClientFactory httpClientFactory, string? apiKey)
+        : this(BatchProviderEndpoint.Resolve(provider, credential), httpClientFactory, apiKey, null) { }
+
+    internal OpenAICompatibleBatchClient(BatchProviderEndpoint endpoint, IHttpClientFactory httpClientFactory, string? apiKey, string? modelAlias)
     {
-        Capabilities = BatchProviderCatalog.Get(provider.ProviderType);
-        if (!provider.IsEnabled || !credential.IsEnabled || credential.ProviderId != provider.Id || string.IsNullOrWhiteSpace(apiKey))
-            throw new ConfigurationException("An enabled batch provider and its selected credential are required.");
-
-        var address = string.IsNullOrWhiteSpace(credential.BaseUrl)
-            ? ProviderConfigurationRegistry.ResolveBaseUrl(provider) : credential.BaseUrl;
-        if (!Uri.TryCreate(address.TrimEnd('/') + "/", UriKind.Absolute, out var uri) ||
-            uri.Scheme is not ("https" or "http") || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.UserInfo.Length != 0)
-            throw new ConfigurationException("The batch base URL must be an HTTP(S) service root without credentials, query or fragment.");
-
-        _baseUri = uri;
-        _headers = ProviderConfigurationRegistry.GetHeaderSettings(provider.ProviderType, provider.Settings);
+        Capabilities = BatchProviderCatalog.Get(endpoint.Account.ProviderType);
+        if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Any(c => c <= ' ' || c > '~'))
+            throw new ConfigurationException("The pinned batch credential has no usable API key.");
+        _baseUri = endpoint.BaseUri;
+        _headers = endpoint.Headers;
         _apiKey = apiKey;
+        _modelAlias = modelAlias;
         _clients = httpClientFactory;
     }
 
@@ -114,7 +111,15 @@ internal sealed class OpenAICompatibleBatchClient : IBatchProviderClient
         using var response = await SendAsync(client, request, false, cancellationToken);
         try
         {
-            await response.Content.CopyToAsync(destination, cancellationToken);
+            if (_modelAlias is null)
+                await response.Content.CopyToAsync(destination, cancellationToken);
+            else
+                await BatchResponseParser.CopyResultsAsync(await response.Content.ReadAsStreamAsync(cancellationToken),
+                    destination, _modelAlias, cancellationToken);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        {
+            throw InvalidResponse(ex, false, response.StatusCode);
         }
         catch (Exception ex) when (TransportFailure(ex, cancellationToken))
         {
@@ -137,7 +142,7 @@ internal sealed class OpenAICompatibleBatchClient : IBatchProviderClient
         {
             throw TransportError(ex, false);
         }
-        await using var rows = BatchResponseParser.ParseRowsAsync(stream, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        await using var rows = BatchResponseParser.ParseRowsAsync(stream, cancellationToken, _modelAlias).GetAsyncEnumerator(cancellationToken);
         while (true)
         {
             try

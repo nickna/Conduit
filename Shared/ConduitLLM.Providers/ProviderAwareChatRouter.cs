@@ -19,13 +19,19 @@ public static class BalancedRouteScorer
 {
     public static IReadOnlyList<ScoredRoute> Score(
         IEnumerable<ModelProviderMapping> mappings,
-        ModelRoutePolicy policy)
+        ModelRoutePolicy policy) => Score(mappings, policy, null);
+
+    internal static IReadOnlyList<ScoredRoute> Score(
+        IEnumerable<ModelProviderMapping> mappings,
+        ModelRoutePolicy policy,
+        IReadOnlyDictionary<int, decimal>? estimatedCosts)
     {
-        var eligible = mappings.Where(mapping => mapping.IsEnabled && mapping.Provider?.IsEnabled == true &&
-            mapping.ModelProviderTypeAssociation?.IsEnabled == true && RouteCircuitRegistry.IsAvailable(mapping.Id)).ToList();
+        var eligible = mappings.Where(mapping => ChatRouteSelection.IsConfigured(mapping) &&
+            RouteCircuitRegistry.IsAvailable(mapping.Id)).ToList();
         if (eligible.Count == 0) return [];
 
-        var prices = eligible.ToDictionary(mapping => mapping.Id, mapping => EffectivePrice(mapping));
+        var prices = eligible.ToDictionary(mapping => mapping.Id,
+            mapping => estimatedCosts is null ? EffectivePrice(mapping) : estimatedCosts[mapping.Id]);
         var speeds = eligible.ToDictionary(mapping => mapping.Id, mapping => mapping.ModelProviderTypeAssociation?.SpeedScore);
         var qualities = eligible.ToDictionary(mapping => mapping.Id, mapping => mapping.ModelProviderTypeAssociation?.QualityScore);
 

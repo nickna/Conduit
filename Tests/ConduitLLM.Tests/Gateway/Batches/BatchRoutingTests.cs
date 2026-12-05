@@ -1,0 +1,309 @@
+using System.Text;
+using System.Text.Json;
+
+using ConduitLLM.Configuration;
+using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Security;
+using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Models.Batches;
+using ConduitLLM.Gateway.Options;
+using ConduitLLM.Gateway.Services.Batches;
+using ConduitLLM.Persistence;
+using ConduitLLM.Persistence.Interfaces;
+using ConduitLLM.Providers;
+using ConduitLLM.Providers.Batches;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Moq;
+
+namespace ConduitLLM.Tests.Gateway.Batches;
+
+[Trait("Category", "Unit")]
+public sealed class BatchRoutingTests
+{
+    private const string Alias = "shared-chat";
+    private readonly VirtualKey _key = new() { Id = 51, VirtualKeyGroupId = 7, AllowedModels = "shared-*" };
+    private readonly BatchFile _file = new()
+    {
+        Id = "file-local", VirtualKeyId = 51, ObjectKey = "private", FileName = "test.jsonl", Purpose = BatchFilePurpose.Input
+    };
+    private readonly Mock<IVirtualKeyRuntimeService> _keys = new(MockBehavior.Strict);
+    private readonly Mock<IModelProviderMappingService> _mappings = new(MockBehavior.Strict);
+    private readonly Mock<IProviderRepository> _providers = new(MockBehavior.Strict);
+    private readonly Mock<IBatchRuntimeStore> _store = new(MockBehavior.Strict);
+    private readonly Mock<IBatchObjectStore> _objects = new(MockBehavior.Strict);
+    private readonly Mock<ITokenCounter> _counter = new(MockBehavior.Strict);
+    private readonly BatchRoutingOptions _options = new();
+    private readonly BillingAdmissionOptions _billing = new() { MaximumOutputTokensCap = 1024, DefaultMaximumOutputTokens = 128 };
+    private readonly List<ModelProviderMapping> _routes = [];
+    private readonly BatchRoutePolicy _policy;
+    private readonly IBatchProviderClientFactory _clients;
+    private BatchJob? _saved;
+    private BatchItem[] _items = [];
+    private string _input = Row("first") + "\n" + Row("second", 64);
+    private int _promptTokens = 100;
+
+    private static string Row(string id, int? max = null) =>
+        "{\"custom_id\":\"" + id + "\",\"method\":\"POST\",\"url\":\"/v1/chat/completions\",\"body\":{" +
+        (max.HasValue ? $"\"max_tokens\":{max}," : "") +
+        "\"model\":\"shared-chat\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}}";
+
+    public BatchRoutingTests()
+    {
+        _keys.Setup(x => x.GetVirtualKeyInfoForValidationAsync(51, default)).ReturnsAsync(_key);
+        _mappings.Setup(x => x.GetMappingsByModelAliasAsync(Alias)).ReturnsAsync(_routes);
+        _store.Setup(x => x.GetFileAsync(51, _file.Id, default)).ReturnsAsync(_file);
+        _objects.Setup(x => x.OpenAsync(_file.ObjectKey, default))
+            .ReturnsAsync(() => new MemoryStream(Encoding.UTF8.GetBytes(_input)));
+        _store.Setup(x => x.TryCreateJobAsync(It.IsAny<BatchJob>(), It.IsAny<IReadOnlyList<BatchItem>>(), 20, default))
+            .ReturnsAsync((BatchJob job, IReadOnlyList<BatchItem> items, int _, CancellationToken _) =>
+            {
+                _saved = job;
+                _items = items.ToArray();
+                return true;
+            });
+        _counter.Setup(x => x.EstimateTokenCountAsync(Alias, It.IsAny<List<Message>>(), It.IsAny<IReadOnlyList<Tool>?>()))
+            .ReturnsAsync(() => new TokenCount(_promptTokens, TokenCountFidelity.Exact));
+        var protector = new Mock<IProviderSecretProtector>();
+        protector.Setup(x => x.Reveal(It.IsAny<string>())).Returns((string value) => value);
+        _clients = new BatchProviderClientFactory(_providers.Object, protector.Object, new Mock<IHttpClientFactory>(MockBehavior.Strict).Object);
+        _policy = new BatchRoutePolicy(_mappings.Object, NullLogger<BatchRoutePolicy>.Instance);
+    }
+
+    private BatchRoutingService Service()
+    {
+        var files = Options.Create(new BatchFileOptions());
+        var jsonl = new BatchJsonlProcessor(Options.Create(_billing), files);
+        var options = new Mock<IOptionsSnapshot<BatchRoutingOptions>>();
+        options.SetupGet(x => x.Value).Returns(_options);
+        var resolver = new BatchRouteResolver(_policy, _providers.Object, _clients, jsonl, options.Object);
+        return new(_store.Object, _objects.Object, _keys.Object, resolver, jsonl, _counter.Object,
+            files, Options.Create(new BatchAdmissionLimits()), NullLogger<BatchRoutingService>.Instance);
+    }
+
+    private ModelProviderMapping Add(int id, ProviderType type, decimal input, decimal output, decimal multiplier)
+    {
+        var model = type == ProviderType.Groq ? "openai/gpt-oss-20b" : $"upstream-{id}";
+        var provider = new Provider
+        {
+            Id = id, ProviderName = "instance", ProviderType = type, IsEnabled = true,
+            ProviderKeyCredentials =
+            [
+                new() { Id = id * 10, ProviderId = id, ApiKey = "secondary" },
+                new() { Id = id * 10 + 1, ProviderId = id, ApiKey = "primary", IsPrimary = true, ProviderAccountGroup = 3 }
+            ]
+        };
+        var mapping = new ModelProviderMapping
+        {
+            Id = id + 1000, ModelAlias = Alias, ProviderId = id, Provider = provider, ProviderModelId = model,
+            ModelProviderTypeAssociationId = id,
+            ModelProviderTypeAssociation = new()
+            {
+                Id = id, Provider = type, Model = new() { SupportsChat = true }, ModelCostId = id,
+                ModelCost = new()
+                {
+                    Id = id, InputCostPerMillionTokens = input, OutputCostPerMillionTokens = output,
+                    SupportsBatchProcessing = true, BatchProcessingMultiplier = multiplier
+                }
+            }
+        };
+        _routes.Add(mapping);
+        _providers.Setup(x => x.GetByIdAsync(id, default)).ReturnsAsync(provider);
+        _options.Providers[id] = new() { Enabled = true, Models = [model] };
+        return mapping;
+    }
+
+    [Fact]
+    public async Task GatewayOptInIsPerInstanceEvenForTheSameProviderType()
+    {
+        Add(1, ProviderType.OpenAI, 1, 1, .5m);
+        Add(2, ProviderType.OpenAI, 4, 4, .5m);
+        var builder = WebApplication.CreateBuilder();
+        builder.Configuration["BatchRouting:Providers:1:Models:0"] = "upstream-1";
+        builder.Configuration["BatchRouting:Providers:2:Enabled"] = "true";
+        builder.Configuration["BatchRouting:Providers:2:Models:0"] = "upstream-2";
+        global::Program.ConfigureMediaServices(builder);
+        using var services = builder.Services.BuildServiceProvider();
+        using var scope = services.CreateScope();
+        _options.Providers = scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<BatchRoutingOptions>>().Value.Providers;
+        Assert.Equal(2, (await Service().AdmitAsync(51, _file.Id)).ProviderId);
+    }
+
+    [Fact]
+    public async Task APhotoOnTheLastLineRequiresOneImageCapableRouteForTheWholeFile()
+    {
+        Add(1, ProviderType.OpenAI, 1, 1, .5m).ModelProviderTypeAssociation.InputModalitiesJson = """["text"]""";
+        Add(2, ProviderType.OpenAI, 4, 4, .5m).ModelProviderTypeAssociation.InputModalitiesJson = """["text","image"]""";
+        _input += "\n" + Row("photo").Replace("\"hello\"",
+            """[{"type":"image_url","image_url":{"url":"https://example.org/photo.jpg"}}]""");
+        var job = await Service().AdmitAsync(51, _file.Id);
+        Assert.Equal(2, job.ProviderId);
+        Assert.Equal(3, job.TotalCount);
+    }
+
+    [Fact]
+    public async Task BatchRankingCanReverseChatRankingAndPersistsOneCompleteRoute()
+    {
+        var ordinary = Add(1, ProviderType.DeepInfra, 3, 3, .8m);
+        var discounted = Add(2, ProviderType.OpenAI, 4, 4, .5m);
+        Assert.Same(ordinary, BalancedRouteScorer.Score(_routes, new ModelRoutePolicy())[0].Mapping);
+        var job = await Service().AdmitAsync(51, _file.Id);
+        Assert.Same(job, _saved);
+        Assert.Equal(discounted.Id, job.MappingId);
+        Assert.Equal((51, 7, 2, 21), (job.VirtualKeyId, job.VirtualKeyGroupId, job.ProviderId, job.ProviderKeyCredentialId));
+        Assert.Equal(3, job.ProviderAccountGroup);
+        Assert.Equal(64, job.AccountFingerprint!.Length);
+        Assert.Equal((Alias, "upstream-2", "/v1/chat/completions", "24h"),
+            (job.ModelAlias, job.ProviderModel, job.Endpoint, job.CompletionWindow));
+        Assert.Equal(BatchJobState.Ready, job.State);
+        Assert.NotNull(job.NextActionAt);
+        Assert.NotEmpty(job.BillingRequestId);
+        Assert.Equal(2, job.TotalCount);
+        Assert.Equal(new[] { ("first", 1), ("second", 2) }, _items.Select(i => (i.CustomId, i.LineNumber)));
+        Assert.All(_items, i => Assert.Equal(job.Id, i.JobId));
+        Assert.Equal(new BatchPricingSnapshot(4, 4, .5m, ModelCostId: 2), BatchExecutionRoute.FromJob(job).Pricing);
+        _mappings.Verify(x => x.GetMappingsByModelAliasAsync(Alias), Times.Once);
+        _counter.Verify(x => x.EstimateTokenCountAsync(Alias, It.IsAny<List<Message>>(), It.IsAny<IReadOnlyList<Tool>?>()), Times.Exactly(2));
+        Assert.Same(ordinary, BalancedRouteScorer.Score(_routes, new ModelRoutePolicy())[0].Mapping);
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(10000, 1)]
+    public async Task ActualFileMixDrivesCostScore(int prompt, int expectedProvider)
+    {
+        Add(1, ProviderType.OpenAI, 1, 10, .5m);
+        Add(2, ProviderType.OpenAI, 10, 1, .5m);
+        _promptTokens = prompt;
+        Assert.Equal(expectedProvider, (await Service().AdmitAsync(51, _file.Id)).ProviderId);
+    }
+
+    [Fact]
+    public async Task LaterRowEliminatesRouteForWholeFileWithoutChangingOtherCandidatesTokenFields()
+    {
+        Add(1, ProviderType.OpenAI, 1, 1, .5m).ModelProviderTypeAssociation.MaxOutputTokens = 32;
+        Add(2, ProviderType.DeepInfra, 10, 10, .8m);
+        var job = await Service().AdmitAsync(51, _file.Id);
+        Assert.Equal(2, job.ProviderId);
+        Assert.Equal(2, job.TotalCount);
+        Assert.Equal(128, job.DefaultOutputTokens);
+    }
+
+    [Fact]
+    public async Task LongerWindowAndCacheRuleSelectOnlyGroq()
+    {
+        Add(1, ProviderType.OpenAI, 1, 1, .5m);
+        var groq = Add(2, ProviderType.Groq, 4, 8, .5m);
+        groq.ModelProviderTypeAssociation.ModelCost!.CachedInputCostPerMillionTokens = .1m;
+        var job = await Service().AdmitAsync(51, _file.Id, completionWindow: "3d");
+        Assert.Equal(2, job.ProviderId);
+        Assert.Equal("3d", job.CompletionWindow);
+        Assert.Equal(4m, BatchExecutionRoute.FromJob(job).Pricing.CachedInputPerMillion);
+    }
+
+    [Fact]
+    public async Task AuthorizationUsesFileAliasBeforeRouteDiscoveryAndChecksGroupAgainAtCommit()
+    {
+        _key.AllowedModels = "upstream-*";
+        var denied = await Assert.ThrowsAsync<BatchRoutingException>(() => Service().AdmitAsync(51, _file.Id));
+        Assert.Equal(403, denied.StatusCode);
+        _mappings.VerifyNoOtherCalls();
+        _key.AllowedModels = "SHARED-*";
+        Add(1, ProviderType.OpenAI, 1, 1, .5m);
+        _keys.SetupSequence(x => x.GetVirtualKeyInfoForValidationAsync(51, default))
+            .ReturnsAsync(_key).ReturnsAsync(new VirtualKey { Id = 51, VirtualKeyGroupId = 99 });
+        var changed = await Assert.ThrowsAsync<BatchRoutingException>(() => Service().AdmitAsync(51, _file.Id));
+        Assert.Equal(409, changed.StatusCode);
+        Assert.Null(_saved);
+    }
+
+    [Theory]
+    [InlineData("no-opt-in")]
+    [InlineData("wrong-model")]
+    [InlineData("disabled-instance")]
+    [InlineData("disabled-provider")]
+    [InlineData("disabled-mapping")]
+    [InlineData("disabled-association")]
+    [InlineData("not-chat")]
+    [InlineData("no-key")]
+    [InlineData("no-price")]
+    [InlineData("expired-price")]
+    [InlineData("zero-price")]
+    [InlineData("missing-multiplier")]
+    [InlineData("discount-disabled")]
+    [InlineData("tiered")]
+    [InlineData("window")]
+    public async Task IneligibleRouteNeverAdmitsOrFallsBackToChat(string reason)
+    {
+        var mapping = Add(1, ProviderType.OpenAI, 1, 1, .5m);
+        var association = mapping.ModelProviderTypeAssociation;
+        var price = association.ModelCost!;
+        switch (reason)
+        {
+            case "no-opt-in": _options.Providers.Clear(); break;
+            case "wrong-model": _options.Providers[1].Models = ["different"]; break;
+            case "disabled-instance": _options.Providers[1].Enabled = false; break;
+            case "disabled-provider": mapping.Provider.IsEnabled = false; break;
+            case "disabled-mapping": mapping.IsEnabled = false; break;
+            case "disabled-association": association.IsEnabled = false; break;
+            case "not-chat": association.Model.SupportsChat = false; break;
+            case "no-key": mapping.Provider.ProviderKeyCredentials.Clear(); break;
+            case "no-price": association.ModelCost = null; break;
+            case "expired-price": price.ExpiryDate = DateTime.UtcNow.AddDays(-1); break;
+            case "zero-price": price.OutputCostPerMillionTokens = 0; break;
+            case "missing-multiplier": price.BatchProcessingMultiplier = null; break;
+            case "discount-disabled": price.SupportsBatchProcessing = false; break;
+            case "tiered": price.PricingModel = PricingModel.TieredTokens; break;
+        }
+        var error = await Assert.ThrowsAsync<BatchRoutingException>(() =>
+            Service().AdmitAsync(51, _file.Id, completionWindow: reason == "window" ? "8d" : "24h"));
+        Assert.Contains("No eligible batch route", error.Message);
+        Assert.Null(_saved);
+    }
+
+    [Fact]
+    public async Task RestartUsesFrozenPricesAliasAndTokenLimitsAfterConfigurationChanges()
+    {
+        var mapping = Add(7, ProviderType.OpenAI, 3, 9, .5m);
+        var price = mapping.ModelProviderTypeAssociation.ModelCost!;
+        price.CachedInputCostPerMillionTokens = .25m;
+        mapping.Provider.TrustProviderReportedCosts = true;
+        mapping.Provider.ProviderCostMarkupMultiplier = 1.2m;
+        var job = await Service().AdmitAsync(51, _file.Id);
+        _routes.Clear();
+        _options.Providers.Clear();
+        mapping.ProviderModelId = "replacement";
+        price.InputCostPerMillionTokens = 999;
+        price.BatchProcessingMultiplier = .9m;
+        mapping.Provider.ProviderCostMarkupMultiplier = 2;
+        _billing.MaximumOutputTokensCap = 1;
+        _billing.DefaultMaximumOutputTokens = 1;
+
+        var lease = new BatchLease(job.Id, Guid.NewGuid());
+        _store.Setup(x => x.GetLeasedFileAsync(lease, _file.Id, default)).ReturnsAsync(_file);
+        var seen = new List<int>();
+        using var rewritten = new MemoryStream();
+        var prepared = await Service().RewriteForWorkerAsync(job, lease, rewritten, (row, prices, _) =>
+        {
+            Assert.Equal(new BatchPricingSnapshot(3, 9, .5m, .25m, null, true, 1.2m, 7), prices);
+            seen.Add(row.MaximumOutputTokens);
+            return ValueTask.CompletedTask;
+        });
+        Assert.Equal(new[] { 128, 64 }, seen);
+        var submission = prepared.Submission("upstream-file");
+        Assert.Equal("upstream-7", submission.Model);
+        Assert.Equal(rewritten.Length, submission.Bytes);
+        Assert.Equal(2, submission.RequestCount);
+        foreach (var line in Encoding.UTF8.GetString(rewritten.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            using var doc = JsonDocument.Parse(line);
+            Assert.Equal("upstream-7", doc.RootElement.GetProperty("body").GetProperty("model").GetString());
+        }
+        _mappings.Verify(x => x.GetMappingsByModelAliasAsync(Alias), Times.Once);
+    }
+}

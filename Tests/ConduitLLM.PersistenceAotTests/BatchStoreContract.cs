@@ -12,6 +12,7 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
 {
     private const int Owner = 41, Other = 42;
     private const decimal Cost = 0.01234567m;
+    private const string Fingerprint = "0123456789abcdef0123456789ABCDEF0123456789abcdef0123456789ABCDEF";
     private static readonly DateTime Created = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     private static readonly TimeSpan Duration = TimeSpan.FromMinutes(5);
 
@@ -23,6 +24,7 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
         await PaginationAndCancellationAsync();
         await QuotasAsync();
         await OrphansAsync();
+        await LegacyRouteAsync();
     }
 
     private async Task AdmissionAsync()
@@ -45,6 +47,19 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
         await RejectAsync<ArgumentException>(() => store.CreateJobAsync(Job("duplicate", "input"),
             [Item("duplicate", "a", 1), Item("duplicate", "b", 1)], token));
         await RejectPartialManifestAsync();
+        foreach (var invalid in new[]
+        {
+            Job("invalid", "input", fingerprint: null, maximum: null, fallback: null),
+            Job("invalid", "input", fingerprint: null),
+            Job("invalid", "input", fingerprint: Fingerprint[..63]),
+            Job("invalid", "input", fingerprint: new string('g', 64)),
+            Job("invalid", "input", maximum: null),
+            Job("invalid", "input", fallback: null),
+            Job("invalid", "input", maximum: 0),
+            Job("invalid", "input", fallback: 0),
+            Job("invalid", "input", maximum: 511)
+        })
+            await RejectAsync<ArgumentException>(() => store.CreateJobAsync(invalid, [Item("invalid", "a", 1)], token));
         Check((await store.ListJobsAsync(Owner, null, 10, token)).Count == 0, "rejected admissions leave no jobs");
 
         await AdmitAsync("batch", "input");
@@ -96,6 +111,8 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
         var winner = contenders.OfType<BatchJob>().Single();
         var original = Lease(winner);
         Check(winner.Id == "batch" && winner.LeaseOwner is not null, "one due claim");
+        Check(winner is { AccountFingerprint: Fingerprint, MaximumOutputTokens: 4096, DefaultOutputTokens: 512 },
+            "worker receives admitted route snapshot");
         Check(await store.RenewAsync(original, Duration + Duration, token), "live renewal");
         Check((await ReadAsync()).LeaseExpiresAt > winner.LeaseExpiresAt, "renewal extends deadline");
         Check((await store.GetLeasedFileAsync(original, "input", token))?.ObjectKey == "private/input",
@@ -209,6 +226,7 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
             ProviderErrorFileId: "up-error" } && job.BilledAt == Created, "durable terminal counts, files and settlement");
         Check(job is { VirtualKeyId: Owner, VirtualKeyGroupId: 9, MappingId: 3, ProviderId: 4,
             ProviderType: ProviderType.OpenAI, ProviderAccountGroup: 2, ProviderKeyCredentialId: 5,
+            AccountFingerprint: Fingerprint, MaximumOutputTokens: 4096, DefaultOutputTokens: 512,
             ModelAlias: "alias", ProviderModel: "up-model", Endpoint: "/v1/chat/completions", CompletionWindow: "24h",
             BillingRequestId: "bill-batch" } && JsonNumber(job.PricingJson, "multiplier") == 0.5m, "immutable route and pricing");
         Check(await store.TryClaimAsync("terminal", Duration, token) is null, "terminal job unscheduled");
@@ -243,7 +261,8 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
         Check(await store.TryClaimAsync("early", Duration, token) is null, "future work cannot be claimed");
         await AdmitAsync("other-job", "foreign", Other);
         var head = (await store.ListJobsAsync(Owner, null, 1, token)).Single();
-        Check(head.Id == "second", "job tie-break order");
+        Check(head is { Id: "second", AccountFingerprint: Fingerprint, MaximumOutputTokens: 4096, DefaultOutputTokens: 512 },
+            "job tie-break order and admitted route");
         Check((await store.ListJobsAsync(Owner, new(head.CreatedAt, head.Id), 10, token)).Single().Id == "batch",
             "job cursor isolates owner");
         Check(await store.RequestCancellationAsync(Owner, "second", token), "owner cancellation accepted");
@@ -279,11 +298,13 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
     private Task FileAsync(string id, int owner = Owner, BatchFilePurpose purpose = BatchFilePurpose.Input) =>
         store.CreateFileAsync(File(id, owner, purpose), token);
 
-    private static BatchJob Job(string id, string input, int owner = Owner) => new()
+    private static BatchJob Job(string id, string input, int owner = Owner,
+        string? fingerprint = Fingerprint, int? maximum = 4096, int? fallback = 512) => new()
     {
         Id = id, VirtualKeyId = owner, VirtualKeyGroupId = 9, InputFileId = input,
         ModelAlias = "alias", MappingId = 3, ProviderId = 4, ProviderType = ProviderType.OpenAI,
         ProviderAccountGroup = 2, ProviderKeyCredentialId = 5, ProviderModel = "up-model",
+        AccountFingerprint = fingerprint, MaximumOutputTokens = maximum, DefaultOutputTokens = fallback,
         Endpoint = "/v1/chat/completions", CompletionWindow = "24h",
         PricingJson = JsonSerializer.Serialize(new BatchPricingSnapshot(1m, 2m, 0.5m), BatchAccountingJsonContext.Default.BatchPricingSnapshot),
         BillingRequestId = $"bill-{id}", CreatedAt = Created
@@ -362,7 +383,7 @@ internal sealed partial class BatchStoreContract(IBatchRuntimeStore store, Npgsq
     private async Task UpdateOneAsync(string sql)
     {
         await using var command = source.CreateCommand(sql);
-        Check(await command.ExecuteNonQueryAsync(token) == 1, "advance exactly one database deadline");
+        Check(await command.ExecuteNonQueryAsync(token) == 1, "update exactly one fixture row");
     }
 
     private async Task<T[]> RaceAsync<T>(Func<int, Task<T>> action, bool files = false)

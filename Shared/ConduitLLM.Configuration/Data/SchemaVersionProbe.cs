@@ -7,7 +7,7 @@ namespace ConduitLLM.Configuration.Data;
 /// </summary>
 public static class ConduitSchemaVersion
 {
-    public const string Current = "20261204080802_AddInferenceBatches";
+    public const string Current = "20261205034759_FreezeBatchRoute";
 }
 
 public sealed record SchemaVersionStatus(string? AppliedVersion, string ExpectedVersion)

@@ -13,6 +13,9 @@ public static class BatchJobUnsafeAccessors
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Id>k__BackingField")]
     public static extern ref string Id(BatchJob @this);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<AccountFingerprint>k__BackingField")]
+    public static extern ref string AccountFingerprint(BatchJob @this);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<BilledAt>k__BackingField")]
     public static extern ref DateTime? BilledAt(BatchJob @this);
 
@@ -33,6 +36,9 @@ public static class BatchJobUnsafeAccessors
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<CreatedAt>k__BackingField")]
     public static extern ref DateTime CreatedAt(BatchJob @this);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<DefaultOutputTokens>k__BackingField")]
+    public static extern ref int? DefaultOutputTokens(BatchJob @this);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Endpoint>k__BackingField")]
     public static extern ref string Endpoint(BatchJob @this);
@@ -57,6 +63,9 @@ public static class BatchJobUnsafeAccessors
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<MappingId>k__BackingField")]
     public static extern ref int MappingId(BatchJob @this);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<MaximumOutputTokens>k__BackingField")]
+    public static extern ref int? MaximumOutputTokens(BatchJob @this);
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<ModelAlias>k__BackingField")]
     public static extern ref string ModelAlias(BatchJob @this);

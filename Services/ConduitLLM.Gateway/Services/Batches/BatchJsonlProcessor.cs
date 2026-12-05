@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -28,7 +29,13 @@ public sealed class BatchInputException(int line, string message, bool tooLarge 
 
 public sealed record BatchRewriteTarget(
     ProviderType ProviderType, string ModelAlias, string ProviderModel, bool ModelSupportsBatch,
-    int? ModelMaxOutputTokens = null, string CompletionWindow = BatchProviderCapabilities.DefaultCompletionWindow);
+    int? ModelMaxOutputTokens = null, string CompletionWindow = BatchProviderCapabilities.DefaultCompletionWindow)
+{
+    internal BatchOutputLimits? FrozenLimits { get; init; }
+}
+
+internal sealed record BatchOutputLimits(int Maximum, int Default);
+internal sealed record BatchInputRow(string CustomId, int Number, ChatCompletionRequest Request, long EndOffset);
 
 public sealed record BatchRewriteItem(
     string CustomId, int LineNumber, ChatCompletionRequest Request, int MaximumOutputTokens);
@@ -46,15 +53,19 @@ public sealed class BatchJsonlProcessor(
     public Task ValidateAsync(Stream input, int maxLineBytes, CancellationToken ct) =>
         InspectAsync(input, maxLineBytes, ct);
 
-    public Task<BatchFileSummary> InspectAsync(Stream input, int maxLineBytes, CancellationToken ct) =>
-        ProcessAsync(input, maxLineBytes, null, null, null, ct);
+    public async Task<BatchFileSummary> InspectAsync(Stream input, int maxLineBytes, CancellationToken ct)
+    {
+        BatchInputRow? last = null;
+        await foreach (var row in ReadAsync(input, maxLineBytes, ct)) last = row;
+        return new(last!.Request.Model, last.Number, last.EndOffset);
+    }
 
     /// <summary>
     /// Only publish the destination and manifest after successful completion. On failure discard
     /// both. The optional observer can accumulate accounting evidence without retaining prompts.
     /// MaximumOutputTokens includes every requested choice.
     /// </summary>
-    public Task<BatchFileSummary> RewriteAsync(
+    public async Task<BatchFileSummary> RewriteAsync(
         Stream input, Stream destination, int maxLineBytes, BatchRewriteTarget target, CancellationToken ct,
         Func<BatchRewriteItem, CancellationToken, ValueTask>? observe = null)
     {
@@ -62,21 +73,27 @@ public sealed class BatchJsonlProcessor(
         ArgumentNullException.ThrowIfNull(destination);
         if (ReferenceEquals(input, destination))
             throw new ArgumentException("Batch rewriting requires a separate destination.", nameof(destination));
-        return ProcessAsync(input, maxLineBytes, destination, target, observe, ct);
+        var output = new ArrayBufferWriter<byte>();
+        long bytes = 0;
+        int count = 0;
+        await foreach (var row in ReadAsync(input, maxLineBytes, ct))
+        {
+            var bound = Project(row, target, output, ref bytes, maxLineBytes);
+            await destination.WriteAsync(output.WrittenMemory, ct);
+            if (observe != null)
+                await observe(new(row.CustomId, row.Number, row.Request, bound), ct);
+            count++;
+        }
+        return new(target.ModelAlias, count, bytes);
     }
 
-    private async Task<BatchFileSummary> ProcessAsync(Stream input, int maxLineBytes, Stream? destination,
-        BatchRewriteTarget? target, Func<BatchRewriteItem, CancellationToken, ValueTask>? observe, CancellationToken ct)
+    internal async IAsyncEnumerable<BatchInputRow> ReadAsync(Stream input, int maxLineBytes,
+        [EnumeratorCancellation] CancellationToken ct)
     {
-        maxLineBytes = Math.Min(maxLineBytes, _maxLineBytes);
-        var caps = target is null ? null : BatchProviderCatalog.Get(target.ProviderType);
-        var output = new ArrayBufferWriter<byte>();
-        // Retaining unbounded caller IDs could keep nearly the whole file alive.
-        // Hash the decoded, case-sensitive value so escaped spellings compare equally.
+        // Hash decoded IDs so escaped spellings compare equally without retaining arbitrary input strings.
         var ids = new HashSet<string>(StringComparer.Ordinal);
         string? alias = null;
-        long bytes = 0;
-        await foreach (var line in BatchJsonLines.ReadAsync(input, maxLineBytes,
+        await foreach (var line in BatchJsonLines.ReadAsync(input, Math.Min(maxLineBytes, _maxLineBytes),
             static n => new BatchInputException(n, "The input line exceeds the byte limit.", true), ct))
         {
             int n = line.Number;
@@ -84,51 +101,63 @@ public sealed class BatchJsonlProcessor(
                 throw new BatchInputException(n, "The input file exceeds the byte limit.", true);
             if (n > MaxRequests)
                 throw new BatchInputException(n, "The batch exceeds the request limit.", true);
-
             var (id, request) = Parse(line);
-            if (!ids.Add(Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(id)))))
+            // The manifest indexes (job ID, custom ID). Leave space for the other key
+            // and tuple overhead on a standard PostgreSQL 8 KiB B-tree page.
+            var idBytes = Encoding.UTF8.GetBytes(id);
+            if (idBytes.Length > 2048)
+                throw new BatchInputException(n, "The custom_id exceeds 2048 UTF-8 bytes.");
+            if (!ids.Add(Convert.ToBase64String(SHA256.HashData(idBytes))))
                 throw new BatchInputException(n, "Duplicate custom_id.");
             alias ??= request.Model;
-            if (request.Model != alias || (target != null && target.ModelAlias != alias))
+            if (request.Model != alias)
                 throw new BatchInputException(n, "All rows must use the same selected model alias.");
-
-            if (target is null)
-            {
-                bytes = line.EndOffset;
-                continue;
-            }
-
-            var bound = ApplyOutputBound(request, target, n);
-            output.ResetWrittenCount();
-            WriteRow(output, id, request, target.ProviderModel, n);
-            if (output.WrittenCount > maxLineBytes)
-                throw new BatchInputException(n, "The rewritten line exceeds the byte limit.", true);
-            output.Write("\n"u8);
-            bytes += output.WrittenCount;
-            if (bytes > _maxBytes)
-                throw new BatchInputException(n, "The rewritten file exceeds the Gateway byte limit.", true);
-            // Check cumulative wire bytes including each newline. The last check covers
-            // the complete submission, even when mapping expanded the original request.
-            try
-            {
-                caps!.Validate(target.ProviderModel, target.ModelSupportsBatch, BatchProviderCapabilities.ChatEndpoint,
-                    target.CompletionWindow, bytes, n);
-            }
-            catch (ArgumentOutOfRangeException)
-            {
-                throw new BatchInputException(n, "The rewritten file exceeds the provider's batch limits.", true);
-            }
-            catch (ArgumentException)
-            {
-                throw new BatchInputException(n, "The selected model or completion window is ineligible for this provider.");
-            }
-            await destination!.WriteAsync(output.WrittenMemory, ct);
-            if (observe != null)
-                await observe(new(id, n, request, bound), ct);
+            yield return new(id, n, request, line.EndOffset);
         }
         if (alias is null)
             throw new BatchInputException(1, "A batch must contain at least one request.");
-        return new(alias, ids.Count, bytes);
+    }
+
+    // Measure the exact same projection used by the worker. Restore the original token
+    // fields before evaluating another candidate, even when this projection is rejected.
+    internal int Measure(BatchInputRow row, BatchRewriteTarget target, ArrayBufferWriter<byte> output, ref long bytes)
+    {
+        var request = row.Request;
+        var original = (request.MaxTokens, request.MaxCompletionTokens);
+        try { return Project(row, target, output, ref bytes, _maxLineBytes); }
+        finally { (request.MaxTokens, request.MaxCompletionTokens) = original; }
+    }
+
+    private int Project(BatchInputRow row, BatchRewriteTarget target, ArrayBufferWriter<byte> output,
+        ref long bytes, int maxLineBytes)
+    {
+        var n = row.Number;
+        if (target.ModelAlias != row.Request.Model)
+            throw new BatchInputException(n, "All rows must use the same selected model alias.");
+        var caps = BatchProviderCatalog.Get(target.ProviderType);
+        var bound = ApplyOutputBound(row.Request, target, n);
+        output.ResetWrittenCount();
+        WriteRow(output, row.CustomId, row.Request, target.ProviderModel, n);
+        if (output.WrittenCount > Math.Min(maxLineBytes, _maxLineBytes))
+            throw new BatchInputException(n, "The rewritten line exceeds the byte limit.", true);
+        output.Write("\n"u8);
+        bytes += output.WrittenCount;
+        if (bytes > _maxBytes)
+            throw new BatchInputException(n, "The rewritten file exceeds the Gateway byte limit.", true);
+        try
+        {
+            caps.Validate(target.ProviderModel, target.ModelSupportsBatch, BatchProviderCapabilities.ChatEndpoint,
+                target.CompletionWindow, bytes, n);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new BatchInputException(n, "The rewritten file exceeds the provider's batch limits.", true);
+        }
+        catch (ArgumentException)
+        {
+            throw new BatchInputException(n, "The selected model or completion window is ineligible for this provider.");
+        }
+        return bound;
     }
 
     private static (string Id, ChatCompletionRequest Request) Parse(BatchJsonLine line)
@@ -247,11 +276,17 @@ public sealed class BatchJsonlProcessor(
         "maxagenticiterations" or "maxiterations" or "functionconfigurationids" or "maxtokens" or
         "maxcompletiontokens" or "maxoutputtokens" or "maxnewtokens" or "n" or "bestof";
 
+    internal BatchOutputLimits ResolveLimits(int? modelMaximum)
+    {
+        int cap = Math.Min(billing.Value.MaximumOutputTokensCap, modelMaximum ?? int.MaxValue);
+        return new(cap, Math.Min(cap, modelMaximum ?? billing.Value.DefaultMaximumOutputTokens));
+    }
+
     private int ApplyOutputBound(ChatCompletionRequest request, BatchRewriteTarget target, int line)
     {
-        int cap = Math.Min(billing.Value.MaximumOutputTokensCap, target.ModelMaxOutputTokens ?? int.MaxValue);
-        int tokens = request.MaxCompletionTokens ?? request.MaxTokens ??
-            Math.Min(cap, target.ModelMaxOutputTokens ?? billing.Value.DefaultMaximumOutputTokens);
+        var limits = target.FrozenLimits ?? ResolveLimits(target.ModelMaxOutputTokens);
+        int cap = limits.Maximum;
+        int tokens = request.MaxCompletionTokens ?? request.MaxTokens ?? limits.Default;
         int choices = request.N ?? 1;
         if (tokens <= 0 || tokens > cap || choices > int.MaxValue / tokens)
             throw new BatchInputException(line, "Output-token limit exceeds the selected route or Gateway limit.");

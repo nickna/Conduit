@@ -34,6 +34,14 @@ internal static class BatchEntityConfiguration
                 table.HasCheckConstraint("CK_BatchJobs_State", "\"State\" BETWEEN 0 AND 8");
                 table.HasCheckConstraint("CK_BatchJobs_Settlement", "\"Settlement\" BETWEEN 0 AND 3");
                 table.HasCheckConstraint("CK_BatchJobs_AccountGroup", "\"ProviderAccountGroup\" BETWEEN 0 AND 32");
+                var fingerprint = postgres
+                    ? "\"AccountFingerprint\" ~ '^[0-9A-Fa-f]{64}$'"
+                    : "length(\"AccountFingerprint\") = 64 AND \"AccountFingerprint\" NOT GLOB '*[^0-9A-Fa-f]*'";
+                table.HasCheckConstraint("CK_BatchJobs_RouteSnapshot",
+                    "(\"AccountFingerprint\" IS NULL AND \"MaximumOutputTokens\" IS NULL AND \"DefaultOutputTokens\" IS NULL) OR " +
+                    $"(\"AccountFingerprint\" IS NOT NULL AND {fingerprint} AND " +
+                    "\"MaximumOutputTokens\" IS NOT NULL AND \"DefaultOutputTokens\" IS NOT NULL AND " +
+                    "\"DefaultOutputTokens\" BETWEEN 1 AND \"MaximumOutputTokens\")");
                 if (postgres)
                     table.HasCheckConstraint("CK_BatchJobs_Pricing", "jsonb_typeof(\"PricingJson\") = 'object'");
                 table.HasCheckConstraint("CK_BatchJobs_Amounts", "\"ReservedAmount\" >= 0 AND \"SettledAmount\" >= 0");
@@ -49,6 +57,7 @@ internal static class BatchEntityConfiguration
             job.Property(j => j.OutputFileId).UseCollation(ordinal);
             job.Property(j => j.ErrorFileId).UseCollation(ordinal);
             job.Property(j => j.PricingJson).HasColumnType("jsonb");
+            job.Property(j => j.AccountFingerprint).HasMaxLength(64);
             // Reservation replay compares the original decimal bound exactly.
             job.Property(j => j.SettledAmount).HasPrecision(20, 8);
             job.HasIndex(j => j.BillingRequestId).IsUnique();

@@ -16,7 +16,7 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261204080802_AddInferenceBatches";
+    public override string LastMigrationId => "20261205034759_FreezeBatchRoute";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -242,6 +242,10 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .UseCollation("C");
 
+                b.Property<string>("AccountFingerprint")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
                 b.Property<DateTime?>("BilledAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -264,6 +268,9 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("DefaultOutputTokens")
+                    .HasColumnType("integer");
 
                 b.Property<string>("Endpoint")
                     .IsRequired()
@@ -291,6 +298,9 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.Property<int>("MappingId")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("MaximumOutputTokens")
                     .HasColumnType("integer");
 
                 b.Property<string>("ModelAlias")
@@ -395,6 +405,8 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("CK_BatchJobs_Lease", "(\"LeaseOwner\" IS NULL AND \"LeaseToken\" IS NULL AND \"LeaseExpiresAt\" IS NULL) OR (\"LeaseOwner\" IS NOT NULL AND \"LeaseToken\" IS NOT NULL AND \"LeaseExpiresAt\" IS NOT NULL)");
 
                         t.HasCheckConstraint("CK_BatchJobs_Pricing", "jsonb_typeof(\"PricingJson\") = 'object'");
+
+                        t.HasCheckConstraint("CK_BatchJobs_RouteSnapshot", "(\"AccountFingerprint\" IS NULL AND \"MaximumOutputTokens\" IS NULL AND \"DefaultOutputTokens\" IS NULL) OR (\"AccountFingerprint\" IS NOT NULL AND \"AccountFingerprint\" ~ '^[0-9A-Fa-f]{64}$' AND \"MaximumOutputTokens\" IS NOT NULL AND \"DefaultOutputTokens\" IS NOT NULL AND \"DefaultOutputTokens\" BETWEEN 1 AND \"MaximumOutputTokens\")");
 
                         t.HasCheckConstraint("CK_BatchJobs_Settlement", "\"Settlement\" BETWEEN 0 AND 3");
 

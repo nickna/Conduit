@@ -47,7 +47,8 @@ public sealed class SchemaStartupDatabaseTests
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "VirtualKeyGroupTransactions"));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
             foreach (var table in new[] { "BatchFiles", "BatchJobs", "BatchItems" })
-                Assert.False(await TableExistsAsync(fixture.ConnectionString, table));
+                Assert.True(await TableExistsAsync(fixture.ConnectionString, table));
+            await SeedLegacyBatchAsync(fixture.ConnectionString);
             Environment.SetEnvironmentVariable(variables[0], fixture.ConnectionString);
             Environment.SetEnvironmentVariable(variables[1], "Wolverine");
             Environment.SetEnvironmentVariable(variables[2], "InMemory");
@@ -59,6 +60,11 @@ public sealed class SchemaStartupDatabaseTests
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
             foreach (var table in new[] { "BatchFiles", "BatchJobs", "BatchItems" })
                 Assert.True(await TableExistsAsync(fixture.ConnectionString, table));
+            await using (var preserved = dataSource.CreateCommand("""
+                SELECT count(*) FROM "BatchJobs" WHERE "Id" = 'legacy' AND "ProviderJobId" = 'remote'
+                    AND "AccountFingerprint" IS NULL AND "MaximumOutputTokens" IS NULL AND "DefaultOutputTokens" IS NULL
+                """))
+                Assert.Equal(1L, await preserved.ExecuteScalarAsync());
             var upgradedHistory = await ReadAppliedMigrationsAsync(fixture.ConnectionString);
             Assert.Equal(previousHistory.Append(ConduitSchemaVersion.Current), upgradedHistory);
             Assert.Equal(0, await MigrationRunner.RunAsync());
@@ -115,6 +121,25 @@ public sealed class SchemaStartupDatabaseTests
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await SchemaStartupDatabase.DropAsync(management, name, deadline.Token);
+    }
+
+    private static async Task SeedLegacyBatchAsync(string connectionString)
+    {
+        // An already submitted job must keep its upstream identity without guessing
+        // which account settings or token limits were in effect before the upgrade.
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var seed = new NpgsqlCommand("""
+            INSERT INTO "BatchFiles" ("Id", "VirtualKeyId", "Purpose", "ObjectKey", "FileName", "SizeBytes", "CreatedAt", "ExpiresAt")
+            VALUES ('input', 1, 0, 'private/input', 'input.jsonl', 1, now(), now() + interval '1 day');
+            INSERT INTO "BatchJobs" ("Id", "VirtualKeyId", "VirtualKeyGroupId", "InputFileId", "ModelAlias",
+                "MappingId", "ProviderId", "ProviderType", "ProviderAccountGroup", "ProviderKeyCredentialId",
+                "ProviderModel", "Endpoint", "CompletionWindow", "PricingJson", "BillingRequestId", "ProviderJobId",
+                "State", "Settlement", "ReservedAmount", "TotalCount", "CompletedCount", "FailedCount", "CreatedAt", "UpdatedAt")
+            VALUES ('legacy', 1, 1, 'input', 'alias', 1, 1, 1, 0, 1, 'model', '/v1/chat/completions',
+                '24h', '{}', 'bill-legacy', 'remote', 2, 1, 1, 1, 0, 0, now(), now());
+            """, connection);
+        await seed.ExecuteNonQueryAsync();
     }
 
     private static async Task<bool> DatabaseExistsAsync(string management, string name)

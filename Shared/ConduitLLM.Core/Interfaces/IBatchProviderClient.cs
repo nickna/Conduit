@@ -1,3 +1,4 @@
+using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Models.Batches;
 
 namespace ConduitLLM.Core.Interfaces;
@@ -6,6 +7,8 @@ namespace ConduitLLM.Core.Interfaces;
 public interface IBatchProviderClientFactory
 {
     Task<IBatchProviderClient> CreateAsync(BatchProviderAccount account, CancellationToken cancellationToken = default);
+    /// <summary>Bind a persisted job and restore its original model alias in both result download paths.</summary>
+    Task<IBatchProviderClient> CreateForJobAsync(BatchJob job, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

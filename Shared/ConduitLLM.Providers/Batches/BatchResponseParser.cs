@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Unicode;
@@ -76,18 +77,50 @@ internal static class BatchResponseParser
 
     /// <summary>Reads one JSONL row at a time. The caller owns the stream and any transport retries.</summary>
     internal static async IAsyncEnumerable<BatchProviderRow> ParseRowsAsync(
-        Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken = default, string? modelAlias = null)
     {
-        await foreach (var line in BatchJsonLines.ReadAsync(stream, MaxRowBytes,
-            static number => new InvalidDataException($"Batch result line {number} exceeds {MaxRowBytes} bytes."),
-            cancellationToken))
+        await foreach (var (number, row) in ReadDocumentsAsync(stream, cancellationToken))
         {
-            if (ParseLine(line.Bytes, line.Number) is { } row)
-                yield return row;
+            BatchProviderRow result;
+            try
+            {
+                result = ParseRow(row, modelAlias);
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new InvalidDataException($"Invalid batch result line {number}. {ex.Message}", ex);
+            }
+            yield return result;
         }
     }
 
-    private static BatchProviderRow? ParseLine(ReadOnlyMemory<byte> bytes, int number)
+    internal static async Task CopyResultsAsync(Stream input, Stream destination, string alias, CancellationToken ct)
+    {
+        var output = new ArrayBufferWriter<byte>();
+        await foreach (var (_, row) in ReadDocumentsAsync(input, ct))
+        {
+            output.ResetWrittenCount();
+            using (var writer = new Utf8JsonWriter(output))
+                BatchResultAlias.WriteRow(writer, row, alias);
+            output.Write("\n"u8);
+            await destination.WriteAsync(output.WrittenMemory, ct);
+        }
+    }
+
+    // Each document is borrowed until the next read. Normalized rows own their returned body.
+    private static async IAsyncEnumerable<(int Number, JsonElement Row)> ReadDocumentsAsync(
+        Stream stream, [EnumeratorCancellation] CancellationToken ct)
+    {
+        await foreach (var line in BatchJsonLines.ReadAsync(stream, MaxRowBytes,
+            static number => new InvalidDataException($"Batch result line {number} exceeds {MaxRowBytes} bytes."), ct))
+        {
+            using var document = ParseLine(line.Bytes, line.Number);
+            if (document != null)
+                yield return (line.Number, document.RootElement);
+        }
+    }
+
+    private static JsonDocument? ParseLine(ReadOnlyMemory<byte> bytes, int number)
     {
         if (number == 1 && bytes.Span.StartsWith(System.Text.Encoding.UTF8.Preamble))
             bytes = bytes[System.Text.Encoding.UTF8.Preamble.Length..];
@@ -98,20 +131,15 @@ internal static class BatchResponseParser
         try
         {
             // Duplicate identifiers or usage fields would make accounting ambiguous.
-            using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
-            return ParseRow(document.RootElement);
+            return JsonDocument.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
         }
         catch (JsonException ex)
         {
             throw new InvalidDataException($"Invalid JSON on batch result line {number}.", ex);
         }
-        catch (InvalidDataException ex)
-        {
-            throw new InvalidDataException($"Invalid batch result line {number}. {ex.Message}", ex);
-        }
     }
 
-    private static BatchProviderRow ParseRow(JsonElement row)
+    private static BatchProviderRow ParseRow(JsonElement row, string? modelAlias)
     {
         var customId = RequiredId(row, "custom_id");
         var response = Field(row, "response");
@@ -136,7 +164,10 @@ internal static class BatchResponseParser
         };
         var usage = Field(body, "usage");
         if (!Present(usage)) usage = Field(groq, "usage");
-        return new(customId, Text(row, "id"), requestId, status, Present(body) ? body.Clone() : null,
+        JsonElement? resultBody = modelAlias != null && body.ValueKind == JsonValueKind.Object
+            ? BatchResultAlias.RestoreBody(body, modelAlias, error is null)
+            : Present(body) ? body.Clone() : null;
+        return new(customId, Text(row, "id"), requestId, status, resultBody,
             ParseUsage(usage), error, outcome, Amount(usage, "estimated_cost"));
     }
 

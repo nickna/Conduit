@@ -28,6 +28,16 @@ public sealed class BatchJsonlProcessorTests(ITestOutputHelper output)
         "\"body\":{\"model\":\"alias\",\"messages\":" + messages + extra + "}}";
 
     [Fact]
+    public async Task Inspect_bounds_decoded_custom_ids_by_utf8_bytes()
+    {
+        var id = new string('λ', 1024);
+        using var input = Input(Row(id) + "\n" + Row(id + "a"));
+        var error = await Assert.ThrowsAsync<BatchInputException>(() => Processor().InspectAsync(input, 4096, default));
+        Assert.Equal(2, error.Line);
+        Assert.Contains("2048 UTF-8 bytes", error.Message);
+    }
+
+    [Fact]
     public async Task Inspect_counts_original_bytes_and_accepts_distinct_case_sensitive_ids()
     {
         using var input = Input("\uFEFF" + Row() + "\r\n" + Row("a") + "\n" + Row("λ"));

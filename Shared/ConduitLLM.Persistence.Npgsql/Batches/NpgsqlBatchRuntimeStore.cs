@@ -40,10 +40,12 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
             INSERT INTO "BatchJobs" (
                 "Id", "VirtualKeyId", "VirtualKeyGroupId", "InputFileId", "ModelAlias", "MappingId",
                 "ProviderId", "ProviderType", "ProviderAccountGroup", "ProviderKeyCredentialId",
+                "AccountFingerprint", "MaximumOutputTokens", "DefaultOutputTokens",
                 "ProviderModel", "Endpoint", "CompletionWindow", "PricingJson", "BillingRequestId",
                 "State", "Settlement", "ReservedAmount", "TotalCount", "CompletedCount", "FailedCount",
                 "CreatedAt", "UpdatedAt", "NextActionAt")
             VALUES (@id, @owner, @group, @input, @alias, @mapping, @provider, @type, @account, @credential,
+                @fingerprint, @maximum, @fallback,
                 @model, @endpoint, @window, @pricing, @billing, 0, 0, 0, @count, 0, 0, @created, @created, @due)
             """, connection);
         cmd.Parameters.AddWithValue("id", job.Id);
@@ -56,6 +58,9 @@ public sealed class NpgsqlBatchRuntimeStore(NpgsqlDataSource source, IOptions<Ba
         cmd.Parameters.AddWithValue("type", (int)job.ProviderType);
         cmd.Parameters.AddWithValue("account", job.ProviderAccountGroup);
         cmd.Parameters.AddWithValue("credential", job.ProviderKeyCredentialId);
+        cmd.Parameters.AddWithValue("fingerprint", job.AccountFingerprint!);
+        cmd.Parameters.AddWithValue("maximum", job.MaximumOutputTokens!.Value);
+        cmd.Parameters.AddWithValue("fallback", job.DefaultOutputTokens!.Value);
         cmd.Parameters.AddWithValue("model", job.ProviderModel);
         cmd.Parameters.AddWithValue("endpoint", job.Endpoint);
         cmd.Parameters.AddWithValue("window", job.CompletionWindow);

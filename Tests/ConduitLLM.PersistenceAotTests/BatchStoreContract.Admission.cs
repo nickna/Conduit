@@ -1,6 +1,7 @@
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 internal sealed partial class BatchStoreContract
 {
@@ -71,6 +72,26 @@ internal sealed partial class BatchStoreContract
         await RejectAsync<InvalidOperationException>(() => AdmitAsync("over-default", "fresh", owner));
         Check(await store.TryCreateFileAsync(File("independent", 52), 123, 1, token), "independent owner file budget");
         Check(await TryAdmitAsync("independent", "independent", 52, 1), "independent owner job budget");
+    }
+
+    private async Task LegacyRouteAsync()
+    {
+        // Old rows lack all three values. They must remain readable for reconciliation,
+        // while a partially written route must fail at the database boundary too.
+        try
+        {
+            await UpdateOneAsync("""UPDATE "BatchJobs" SET "AccountFingerprint" = NULL WHERE "Id" = 'second'""");
+            throw new InvalidOperationException("The database accepted a partial route snapshot.");
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.CheckViolation &&
+                                          e.ConstraintName == "CK_BatchJobs_RouteSnapshot") { }
+        await UpdateOneAsync("""
+            UPDATE "BatchJobs" SET "AccountFingerprint" = NULL, "MaximumOutputTokens" = NULL,
+                "DefaultOutputTokens" = NULL WHERE "Id" = 'second'
+            """);
+        Check(await store.GetJobAsync(Owner, "second", token) is
+            { AccountFingerprint: null, MaximumOutputTokens: null, DefaultOutputTokens: null },
+            "legacy route is readable without inventing admission policy");
     }
 
     private async Task OrphansAsync()

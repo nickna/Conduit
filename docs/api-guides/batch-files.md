@@ -1,6 +1,6 @@
 # Private batch files
 
-The Gateway Files API accepts chat batch inputs under a Conduit virtual key. Upload validates and stores the original bytes. It makes no inference calls. Public job submission, routing and billing are later steps in [the batch rollout](https://github.com/nickna/Conduit/issues/1795).
+The Gateway Files API accepts chat batch inputs under a Conduit virtual key. Upload validates and stores the original bytes. It makes no inference calls. [Batch routing](batch-routing.md) is available internally. Public job submission and billing are later steps in [the batch rollout](https://github.com/nickna/Conduit/issues/1795).
 
 ## Use the OpenAI SDK
 
@@ -44,7 +44,7 @@ client.files.delete(file.id)
 
 Another key's file ID, including a pagination cursor, returns 404. Expired files disappear from public reads even when an active job retains them. Local IDs and provider file IDs are independent.
 
-Each UTF-8 JSONL line must contain a unique nonblank string `custom_id`, `POST`, the exact chat path and a valid non-streaming chat request. Use one model alias per file. Supply file content inline because provider file IDs have no verified virtual-key owner. Automatic agentic execution and configured function execution are unavailable. Invalid rows return a line number. Size limits return 413 and per-key admission limits return 429.
+Each UTF-8 JSONL line must contain a unique nonblank string `custom_id` (at most 2,048 UTF-8 bytes after decoding), `POST`, the exact chat path and a valid non-streaming chat request. Use one model alias per file. Supply file content inline because provider file IDs have no verified virtual-key owner. Automatic agentic execution and configured function execution are unavailable. Invalid rows return a line number. File and line size limits return 413 and per-key admission limits return 429.
 
 ## Configure private storage
 
@@ -69,7 +69,7 @@ Provide private temporary disk space for one file per concurrent upload. The Gat
 
 Cleanup retries failed deletes. It checks active references before expiring a file and reserves an orphan's storage key in the database before deleting it. This prevents a delayed upload from publishing a reference to an object that cleanup removed.
 
-At submission, workers must use `BatchJsonlProcessor.RewriteAsync` with the selected provider and model, staging the rewritten bytes separately. Discard partial output and manifest data on failure. The processor applies the provider mapping, bounds output tokens and checks the final encoded sizes and provider capabilities. Publish or dispatch only after the entire rewrite succeeds.
+Workers use `BatchRoutingService.RewriteForWorkerAsync` with a claimed job to stage a separate copy using its persisted route. Discard partial output and manifest data on failure. Publish or dispatch only after the entire rewrite succeeds.
 
 ## Verify bounded memory
 

@@ -17,7 +17,7 @@ namespace ConduitLLM.Configuration.Data.CompiledModels;
 public partial class ConduitDbContextModel
 {
     private ConduitDbContextModel()
-        : base(skipDetectChanges: false, modelId: new Guid("378b1dac-2d34-41b7-b91f-12e65f1b8e35"), entityTypeCount: 42)
+        : base(skipDetectChanges: false, modelId: new Guid("d2eaaed6-ec0d-4106-a9ca-04f6cbd94e78"), entityTypeCount: 42)
     {
     }
 
@@ -614,6 +614,11 @@ public partial class ConduitDbContextModel
         var defaultTableMappings2 = new List<TableMappingBase<ColumnMappingBase>>();
         batchJob.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings2);
         var conduitLLMConfigurationEntitiesBatchJobTableBase = new TableBase("ConduitLLM.Configuration.Entities.BatchJob", null, relationalModel);
+        var accountFingerprintColumnBase = new ColumnBase<ColumnMappingBase>("AccountFingerprint", "character varying(64)", conduitLLMConfigurationEntitiesBatchJobTableBase)
+        {
+            IsNullable = true
+        };
+        conduitLLMConfigurationEntitiesBatchJobTableBase.Columns.Add("AccountFingerprint", accountFingerprintColumnBase);
         var billedAtColumnBase = new ColumnBase<ColumnMappingBase>("BilledAt", "timestamp with time zone", conduitLLMConfigurationEntitiesBatchJobTableBase)
         {
             IsNullable = true
@@ -637,6 +642,11 @@ public partial class ConduitDbContextModel
         conduitLLMConfigurationEntitiesBatchJobTableBase.Columns.Add("CompletionWindow", completionWindowColumnBase);
         var createdAtColumnBase1 = new ColumnBase<ColumnMappingBase>("CreatedAt", "timestamp with time zone", conduitLLMConfigurationEntitiesBatchJobTableBase);
         conduitLLMConfigurationEntitiesBatchJobTableBase.Columns.Add("CreatedAt", createdAtColumnBase1);
+        var defaultOutputTokensColumnBase = new ColumnBase<ColumnMappingBase>("DefaultOutputTokens", "integer", conduitLLMConfigurationEntitiesBatchJobTableBase)
+        {
+            IsNullable = true
+        };
+        conduitLLMConfigurationEntitiesBatchJobTableBase.Columns.Add("DefaultOutputTokens", defaultOutputTokensColumnBase);
         var endpointColumnBase = new ColumnBase<ColumnMappingBase>("Endpoint", "text", conduitLLMConfigurationEntitiesBatchJobTableBase);
         conduitLLMConfigurationEntitiesBatchJobTableBase.Columns.Add("Endpoint", endpointColumnBase);
         var errorFileIdColumnBase = new ColumnBase<ColumnMappingBase>("ErrorFileId", "text", conduitLLMConfigurationEntitiesBatchJobTableBase)
@@ -667,6 +677,11 @@ public partial class ConduitDbContextModel
         conduitLLMConfigurationEntitiesBatchJobTableBase.Columns.Add("LeaseToken", leaseTokenColumnBase);
         var mappingIdColumnBase = new ColumnBase<ColumnMappingBase>("MappingId", "integer", conduitLLMConfigurationEntitiesBatchJobTableBase);
         conduitLLMConfigurationEntitiesBatchJobTableBase.Columns.Add("MappingId", mappingIdColumnBase);
+        var maximumOutputTokensColumnBase = new ColumnBase<ColumnMappingBase>("MaximumOutputTokens", "integer", conduitLLMConfigurationEntitiesBatchJobTableBase)
+        {
+            IsNullable = true
+        };
+        conduitLLMConfigurationEntitiesBatchJobTableBase.Columns.Add("MaximumOutputTokens", maximumOutputTokensColumnBase);
         var modelAliasColumnBase = new ColumnBase<ColumnMappingBase>("ModelAlias", "text", conduitLLMConfigurationEntitiesBatchJobTableBase);
         conduitLLMConfigurationEntitiesBatchJobTableBase.Columns.Add("ModelAlias", modelAliasColumnBase);
         var nextActionAtColumnBase = new ColumnBase<ColumnMappingBase>("NextActionAt", "timestamp with time zone", conduitLLMConfigurationEntitiesBatchJobTableBase)
@@ -735,6 +750,7 @@ public partial class ConduitDbContextModel
         conduitLLMConfigurationEntitiesBatchJobTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesBatchJobMappingBase, false);
         defaultTableMappings2.Add(conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase1, batchJob.FindProperty("Id")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)accountFingerprintColumnBase, batchJob.FindProperty("AccountFingerprint")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)billedAtColumnBase, batchJob.FindProperty("BilledAt")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)billingRequestIdColumnBase, batchJob.FindProperty("BillingRequestId")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)cancellationRequestedAtColumnBase, batchJob.FindProperty("CancellationRequestedAt")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
@@ -742,6 +758,7 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)completedCountColumnBase, batchJob.FindProperty("CompletedCount")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)completionWindowColumnBase, batchJob.FindProperty("CompletionWindow")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)createdAtColumnBase1, batchJob.FindProperty("CreatedAt")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)defaultOutputTokensColumnBase, batchJob.FindProperty("DefaultOutputTokens")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)endpointColumnBase, batchJob.FindProperty("Endpoint")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)errorFileIdColumnBase, batchJob.FindProperty("ErrorFileId")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)failedCountColumnBase, batchJob.FindProperty("FailedCount")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
@@ -750,6 +767,7 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)leaseOwnerColumnBase, batchJob.FindProperty("LeaseOwner")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)leaseTokenColumnBase, batchJob.FindProperty("LeaseToken")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)mappingIdColumnBase, batchJob.FindProperty("MappingId")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)maximumOutputTokensColumnBase, batchJob.FindProperty("MaximumOutputTokens")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelAliasColumnBase, batchJob.FindProperty("ModelAlias")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)nextActionAtColumnBase, batchJob.FindProperty("NextActionAt")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)outputFileIdColumnBase, batchJob.FindProperty("OutputFileId")!, conduitLLMConfigurationEntitiesBatchJobMappingBase);
@@ -778,6 +796,12 @@ public partial class ConduitDbContextModel
         var idColumn1 = new Column("Id", "text", batchJobsTable);
         batchJobsTable.Columns.Add("Id", idColumn1);
         idColumn1.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(idColumn1);
+        var accountFingerprintColumn = new Column("AccountFingerprint", "character varying(64)", batchJobsTable)
+        {
+            IsNullable = true
+        };
+        batchJobsTable.Columns.Add("AccountFingerprint", accountFingerprintColumn);
+        accountFingerprintColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(accountFingerprintColumn);
         var billedAtColumn = new Column("BilledAt", "timestamp with time zone", batchJobsTable)
         {
             IsNullable = true
@@ -808,6 +832,12 @@ public partial class ConduitDbContextModel
         var createdAtColumn1 = new Column("CreatedAt", "timestamp with time zone", batchJobsTable);
         batchJobsTable.Columns.Add("CreatedAt", createdAtColumn1);
         createdAtColumn1.Accessors = ColumnAccessorsFactory.CreateGeneric<DateTime>(createdAtColumn1);
+        var defaultOutputTokensColumn = new Column("DefaultOutputTokens", "integer", batchJobsTable)
+        {
+            IsNullable = true
+        };
+        batchJobsTable.Columns.Add("DefaultOutputTokens", defaultOutputTokensColumn);
+        defaultOutputTokensColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(defaultOutputTokensColumn);
         var endpointColumn = new Column("Endpoint", "text", batchJobsTable);
         batchJobsTable.Columns.Add("Endpoint", endpointColumn);
         endpointColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(endpointColumn);
@@ -844,6 +874,12 @@ public partial class ConduitDbContextModel
         var mappingIdColumn = new Column("MappingId", "integer", batchJobsTable);
         batchJobsTable.Columns.Add("MappingId", mappingIdColumn);
         mappingIdColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(mappingIdColumn);
+        var maximumOutputTokensColumn = new Column("MaximumOutputTokens", "integer", batchJobsTable)
+        {
+            IsNullable = true
+        };
+        batchJobsTable.Columns.Add("MaximumOutputTokens", maximumOutputTokensColumn);
+        maximumOutputTokensColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(maximumOutputTokensColumn);
         var modelAliasColumn = new Column("ModelAlias", "text", batchJobsTable);
         batchJobsTable.Columns.Add("ModelAlias", modelAliasColumn);
         modelAliasColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(modelAliasColumn);
@@ -933,6 +969,7 @@ public partial class ConduitDbContextModel
         batchJobsTable.AddTypeMapping(batchJobsTableMapping, false);
         tableMappings2.Add(batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn1, batchJob.FindProperty("Id")!, batchJobsTableMapping);
+        RelationalModel.CreateColumnMapping(accountFingerprintColumn, batchJob.FindProperty("AccountFingerprint")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(billedAtColumn, batchJob.FindProperty("BilledAt")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(billingRequestIdColumn, batchJob.FindProperty("BillingRequestId")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(cancellationRequestedAtColumn, batchJob.FindProperty("CancellationRequestedAt")!, batchJobsTableMapping);
@@ -940,6 +977,7 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping(completedCountColumn, batchJob.FindProperty("CompletedCount")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(completionWindowColumn, batchJob.FindProperty("CompletionWindow")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(createdAtColumn1, batchJob.FindProperty("CreatedAt")!, batchJobsTableMapping);
+        RelationalModel.CreateColumnMapping(defaultOutputTokensColumn, batchJob.FindProperty("DefaultOutputTokens")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(endpointColumn, batchJob.FindProperty("Endpoint")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(errorFileIdColumn, batchJob.FindProperty("ErrorFileId")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(failedCountColumn, batchJob.FindProperty("FailedCount")!, batchJobsTableMapping);
@@ -948,6 +986,7 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping(leaseOwnerColumn, batchJob.FindProperty("LeaseOwner")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(leaseTokenColumn, batchJob.FindProperty("LeaseToken")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(mappingIdColumn, batchJob.FindProperty("MappingId")!, batchJobsTableMapping);
+        RelationalModel.CreateColumnMapping(maximumOutputTokensColumn, batchJob.FindProperty("MaximumOutputTokens")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(modelAliasColumn, batchJob.FindProperty("ModelAlias")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(nextActionAtColumn, batchJob.FindProperty("NextActionAt")!, batchJobsTableMapping);
         RelationalModel.CreateColumnMapping(outputFileIdColumn, batchJob.FindProperty("OutputFileId")!, batchJobsTableMapping);

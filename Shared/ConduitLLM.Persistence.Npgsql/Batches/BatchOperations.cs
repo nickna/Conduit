@@ -19,6 +19,10 @@ internal static class BatchOperations
 
     internal static void ValidateAdmission(BatchJob job, IReadOnlyList<BatchItem> items)
     {
+        if (job.AccountFingerprint is not { Length: 64 } fingerprint || !fingerprint.All(char.IsAsciiHexDigit) ||
+            job.MaximumOutputTokens is not > 0 || job.DefaultOutputTokens is not > 0 ||
+            job.DefaultOutputTokens > job.MaximumOutputTokens)
+            throw new ArgumentException("A new batch requires a SHA-256 account fingerprint and valid output token limits.", nameof(job));
         var pricing = JsonSerializer.Deserialize(job.PricingJson, BatchAccountingJsonContext.Default.BatchPricingSnapshot);
         if (pricing is null || pricing.InputPerMillion < 0 || pricing.OutputPerMillion < 0 ||
             pricing.Multiplier is < 0 or > 1 || pricing.CachedInputPerMillion < 0 ||
