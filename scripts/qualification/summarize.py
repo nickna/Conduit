@@ -287,6 +287,14 @@ def compare_runs(before, after, budgets=None):
             "rateMeaning": "Validated cancellation scenarios/s, not completed responses/s" if eligible and b[eligible[0]]["kind"] == "cancellation-scenario" else "Validated completed responses/s"}
 
 
+def verify_warmup(measured, warm, count):
+    # run-matched.ps1 launches a separate client with the same payload and
+    # transport. Only the request identity, count and available slots change.
+    expected = dict(measured, caseId=measured["caseId"] + "-warm", requests=count,
+                    warmupRequests=0, concurrency=min(measured["concurrency"], count))
+    require(warm == expected, "External warmup configuration differs from measured workload")
+
+
 def summarize(directory, configuration, catalog=None):
     directory = Path(directory)
     manifest, bindings, execution = read(directory / "manifest.json"), read(directory / "bindings.json"), read(directory / "execution.json")
@@ -320,7 +328,7 @@ def summarize(directory, configuration, catalog=None):
             warm = read(warm_path)
             warm_rows = report_rows(warm, entry["warmups"])
             require(warm["passed"] and all(row["validated"] for row in warm_rows), "External warmup protocol failed")
-            require(warm["configuration"]["caseId"] == entry.get("logicalCaseId", entry["caseId"]) + "-warm", "External warmup logical case identity differs")
+            verify_warmup(report["configuration"], warm["configuration"], entry["warmups"])
             register_scoped_ids(global_ids, instances, entry, warm_rows)
             client_runtimes.add((warm["runtime"]["runtime"], warm["runtime"]["architecture"]))
             sources.append({"file": warm_path.name, "sha256": sha256(warm_path), "phase": "external-warmup"})

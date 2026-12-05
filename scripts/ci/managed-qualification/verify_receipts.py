@@ -170,8 +170,11 @@ def gateway_tiering(image, layers, config, mode="disabled"):
                 "Expected default Gateway tiering")
         return dict(runtimeConfigSha256=sha(raw), tiering="runtime-default")
     require(mode == "disabled", "Unknown Gateway tiering mode")
+    allowed = {"System.Runtime.TieredPGO", "System.Runtime.TieredCompilation"}
     require(options["tfm"] == "net11.0" and properties.get("System.Runtime.TieredPGO") is False and
-            properties.get("System.Runtime.TieredCompilation", True) is True, "Wrong Gateway tiering")
+            properties.get("System.Runtime.TieredCompilation", True) is True and
+            all(key in allowed or not key.startswith("System.Runtime.Tiered") for key in properties),
+            "Wrong Gateway tiering")
     return dict(runtimeConfigSha256=sha(raw), tieredPGO=False)
 
 

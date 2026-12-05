@@ -172,7 +172,8 @@ class GateTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Expected default"):
                     verify.gateway_tiering(image, image.getnames(), launch, "default")
         for bad in ({}, {"System.Runtime.TieredPGO": "false"}, {"System.Runtime.TieredPGO": True},
-                    expected | {"System.Runtime.TieredCompilation": False}):
+                    expected | {"System.Runtime.TieredCompilation": False},
+                    expected | {"System.Runtime.TieredCompilation.CallCountThreshold": 300}):
             with self.assertRaisesRegex(ValueError, "Wrong Gateway tiering"):
                 check(bad)
         with self.assertRaisesRegex(ValueError, "overrides"):
