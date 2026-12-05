@@ -104,6 +104,29 @@ public sealed class HostCompositionTests
         var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => repository.GetByKeyAsync("setting"));
         Assert.Same(failure, actual);
     }
+
+    [Fact]
+    public async Task AdminSettingsHonorSameTypeFactoryPointingAtAnotherDatabase()
+    {
+        using var variables = new CompositionEnvironment(null);
+        var builder = ConfigureHost(false, "Production");
+        var alternate = new ServiceCollection();
+        alternate.AddDbContextFactory<ConduitDbContext>(options => options.UseNpgsql(
+            "Host=localhost;Database=alternate;Username=test;Password=test"));
+        await using var otherProvider = alternate.BuildServiceProvider();
+        var replacement = otherProvider.GetRequiredService<IDbContextFactory<ConduitDbContext>>();
+        builder.Services.AddSingleton(replacement);
+
+        await using var app = builder.Build();
+        await using var scope = app.Services.CreateAsyncScope();
+        var factories = scope.ServiceProvider.GetServices<IDbContextFactory<ConduitDbContext>>().ToArray();
+        Assert.Equal(2, factories.Length);
+        Assert.Equal(factories[0].GetType(), replacement.GetType());
+        Assert.NotSame(factories[0], replacement);
+        Assert.Same(replacement, scope.ServiceProvider.GetRequiredService<GlobalSettingReadFactory>().Factory);
+        await using var context = await replacement.CreateDbContextAsync();
+        Assert.Equal("alternate", context.Database.GetDbConnection().Database);
+    }
 #endif
 
     [Theory]

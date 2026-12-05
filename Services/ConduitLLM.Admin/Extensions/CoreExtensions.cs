@@ -91,20 +91,7 @@ namespace ConduitLLM.Admin.Extensions
 #if !CONDUIT_NATIVE_AOT
             if (!hasCustomFactory)
             {
-                var factoryType = services.Single(s => s.ServiceType == typeof(IDbContextFactory<SettingsContext>)).ImplementationType;
-                // Retain at most the eight contexts exercised concurrently by the Admin read
-                // workload. Extra leases can run immediately. Each detached query disposes
-                // its lease and returns the connection to the host-owned data source.
-                services.AddSingleton(sp => new PooledDbContextFactory<SettingsContext>(
-                    sp.GetRequiredService<DbContextOptions<SettingsContext>>(), poolSize: 8));
-                services.AddScoped(sp =>
-                {
-                    var ordinary = sp.GetRequiredService<IDbContextFactory<SettingsContext>>();
-                    // A host can replace the factory after core registration.
-                    return new GlobalSettingReadFactory(ordinary.GetType() == factoryType
-                        ? sp.GetRequiredService<PooledDbContextFactory<SettingsContext>>()
-                        : ordinary);
-                });
+                AddSettingReadPool(services);
             }
 #endif
 
@@ -138,5 +125,36 @@ namespace ConduitLLM.Admin.Extensions
 
             return services;
         }
+
+#if !CONDUIT_NATIVE_AOT
+        private static void AddSettingReadPool(IServiceCollection services)
+        {
+            var contract = typeof(IDbContextFactory<SettingsContext>);
+            var original = services.Single(s => s.ServiceType == contract);
+            if (original.Lifetime != ServiceLifetime.Singleton || original.ImplementationType is not { } implementation)
+                return;
+
+            // Preserve the original singleton under a private key. A later replacement can
+            // have the very same CLR type and point to a different database.
+            var key = new object();
+            services.Remove(original);
+            services.AddKeyedSingleton(implementation, key, implementation);
+            services.AddSingleton(sp => (IDbContextFactory<SettingsContext>)sp.GetRequiredKeyedService(implementation, key));
+
+            // Retain at most the eight contexts exercised concurrently by the Admin read
+            // workload. Extra leases can run immediately. Each detached query disposes
+            // its lease and returns the connection to the host-owned data source.
+            services.AddSingleton(sp => new PooledDbContextFactory<SettingsContext>(
+                sp.GetRequiredService<DbContextOptions<SettingsContext>>(), poolSize: 8));
+            services.AddScoped(sp =>
+            {
+                var ordinary = sp.GetRequiredService<IDbContextFactory<SettingsContext>>();
+                var originalFactory = sp.GetRequiredKeyedService(implementation, key);
+                return new GlobalSettingReadFactory(ReferenceEquals(ordinary, originalFactory)
+                    ? sp.GetRequiredService<PooledDbContextFactory<SettingsContext>>()
+                    : ordinary);
+            });
+        }
+#endif
     }
 }
