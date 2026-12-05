@@ -6,8 +6,10 @@ Gateway `Program.Caching` and Admin `MediaLifecycleExtensions` both call
 `AddConduitDistributedLocks`. It selects one singleton `PostgresDistributedLockProvider`
 with no runtime backend flag or compatibility bridge. The configuration-owned
 `DATABASE_URL` is parsed by `ConnectionStringManager`; no scoped EF context or
-transaction owns a locking session. Pins: DistributedLock.Postgres 1.3.1 (MIT),
-DistributedLock.Core 1.0.9 and Npgsql 10.0.3; the application targets .NET 11.
+transaction owns a locking session. The .NET 11 application uses
+DistributedLock.Postgres 1.3.2 (MIT), DistributedLock.Core 1.0.9 and Npgsql 11.0.0.
+See the [database compatibility review](dotnet11-database-compatibility.md) for
+current provider checks.
 
 Each ownership retains one independently opened Npgsql session until all protected
 work completes/stops. Npgsql built-in keepalive is one second; connection/command

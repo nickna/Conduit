@@ -154,9 +154,9 @@ Production deployments should terminate HTTPS in front of the stack and set
 
 The services target `net11.0`. Run CLI commands from the repository root so
 `global.json` selects the .NET 11 compiler and its stable SDK roll-forward policy.
-EF Core and Npgsql remain on their pinned 10.x versions in
-[`Directory.Packages.props`](Directory.Packages.props); the runtime upgrade does
-not upgrade the PostgreSQL provider to EF 11.
+[`Directory.Packages.props`](Directory.Packages.props) pins EF Core, the PostgreSQL
+provider and Npgsql to 11.x. Use the repository's [EF 11 migration tools](scripts/migrations/README.md).
+The comparison fixtures and isolated EF 10 reproducers retain their original versions.
 
 ```bash
 dotnet --version
