@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { verifyHosts } from './hosts.mjs';
-import { cancelAfterUsage, verifyHold, verifyQueue } from './accounting.mjs';
+import { cancelAfterUsage, units, verifyDrained, verifyHold, verifyQueue } from './accounting.mjs';
 import { createWebAdminQualification } from './webadmin-session.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -196,13 +196,6 @@ function sql(query) {
 function redis(...args) {
   return docker(['exec', `${id}-redis`, 'redis-cli', '-n', '2', '--raw', ...args]);
 }
-function units(value) {
-  assert.match(String(value), /^-?\d+(?:\.\d{1,8})?$/);
-  const negative = String(value).startsWith('-');
-  const [whole, part = ''] = String(value).replace(/^-/, '').split('.');
-  const amount = BigInt(whole) * 100_000_000n + BigInt(part.padEnd(8, '0'));
-  return negative ? -amount : amount;
-}
 function formatUnits(value) {
   assert.ok(value >= 0n);
   return `${value / 100_000_000n}.${String(value % 100_000_000n).padStart(8, '0')}`;
@@ -297,31 +290,12 @@ function checkpoint(name, key, group, providerKeyId) {
     indeterminate: Number(redis('HLEN', `spend_reservations_indeterminate:group:${group.id}`)),
     settledTombstones: Number(redis('HLEN', `spend_reservations_settled:group:${group.id}`)),
     reservedSpend: redis('GET', `reserved_spend:group:${group.id}`) || '0',
-    pendingSpend: redis('GET', `pending_spend:group:${group.id}`) || '0',
-    pendingUnits: redis('GET', `pending_spend_units:group:${group.id}`) || '0',
-    pendingWindowUnits: redis('GET', `pending_spend_window_total_units:group:${group.id}`) || '0',
-    windows: [],
+    ...verifyDrained(group.id, redis),
   };
   assert.equal(result.reservations.active, 0);
   assert.equal(result.reservations.started, 0);
   assert.equal(result.reservations.indeterminate, 0);
   assert.equal(units(result.reservations.reservedSpend), 0n);
-  assert.equal(units(result.reservations.pendingSpend), 0n);
-  assert.equal(BigInt(result.reservations.pendingUnits), 0n);
-  assert.equal(BigInt(result.reservations.pendingWindowUnits), 0n);
-  for (const prefix of [
-    'pending_spend_window_units',
-    'processing_spend_window_units',
-    'processing_spend_units',
-    'processing_spend',
-  ]) {
-    const keys = redis('--scan', '--pattern', `${prefix}:group:${group.id}:*`).split('\n').filter(Boolean);
-    for (const key of keys) {
-      const value = redis('GET', key) || '0';
-      assert.equal(prefix.endsWith('_units') ? BigInt(value) : units(value), 0n);
-      result.reservations.windows.push({ key, value });
-    }
-  }
   result.snapshotScope =
     'Read-only per-store checkpoints after request completion and exact durable flush; not a cross-store atomic transaction.';
   save(`${name}-checkpoint.json`, result);
@@ -562,7 +536,7 @@ try {
     await until('Gateway readiness', async () => (await api(gateway.url, '/health/ready')).status === 200);
     if (index === 0) await cancelAfterUsage(gateway.url, held.token);
     stage.hold = await until('Cancelled usage settles known cost and retains a hold', () =>
-      verifyHold(held.group, sql, redis),
+      verifyHold(held.group, held.id, sql, redis),
     );
     originalHold ??= stage.hold;
     assert.deepEqual(stage.hold, originalHold);
@@ -673,17 +647,15 @@ try {
       const probe = `rollback-${index}-${id}`;
       const patterns = [
         `Spend update request for non-existent virtual key 2147483647`,
-        `Processing batch spend flush request static-codegen-batch-${probe}`,
+        `Batch spend flush request static-codegen-batch-${probe} completed successfully`,
         `Received cancellation request for image generation task static-codegen-image-${probe}`,
         `Received cancellation request for video generation task static-codegen-video-${probe}`,
       ];
+      if (index === 2) patterns.push('rollback-replayed-debit was already applied');
       await until('Queued cross-version messages delivered', () => {
         const logs = docker(['logs', gateway.id]);
         return patterns.every((p) => logs.includes(p));
       });
-      if (index === 2) {
-        assert.match(docker(['logs', gateway.id]), /rollback-replayed-debit was already applied/);
-      }
       check(`${stageName} queued cross-version spend/batch/image/video static adapters delivered`, true);
     }
     // Rotate only after this stage's Gateway requests have used the prior
@@ -720,6 +692,9 @@ try {
     await stopHost(gateway, stageName);
     await stopHost(admin, stageName);
     checkpoint(`${stageName}-after-shutdown`, key, group, providerKeyId);
+    assert.deepEqual(verifyHold(held.group, held.id, sql, redis), originalHold);
+    if (index > 0) assert.deepEqual(verifyQueue(queued.group, sql), stage.queue);
+    stage.drained = { cancelled: verifyDrained(held.group, redis), queued: verifyDrained(queued.group, redis) };
     if (index < 2) {
       const ring = redis('LRANGE', 'Conduit-DataProtection-Keys', '0', '-1');
       docker(['restart', `${id}-redis`]);
@@ -731,6 +706,9 @@ try {
       stage.queuedBeforeSwap = Number(sql(`SELECT count(*) FROM wolverine_queues.wolverine_queue_spend_update_events
         WHERE message_type='ConduitLLM.Core.Events.SpendUpdateRequested'`));
       assert.equal(stage.queuedBeforeSwap, 2);
+      stage.batchBeforeSwap = Number(sql(`SELECT count(*) FROM wolverine_queues.wolverine_queue_gateway_events
+        WHERE message_type='ConduitLLM.Configuration.Events.BatchSpendFlushRequestedEvent'`));
+      assert.equal(stage.batchBeforeSwap, 1);
     }
   }
   const providerStats = (await api(provider.url, '/stats')).data;
@@ -742,8 +720,10 @@ try {
   report.rollbackExercised = true;
   report.hosts = await verifyHosts({ start, docker, inspect, until, env, images: pairs[candidate], output });
   checkpoint('after-host-tests', key, group, providerKeyId);
-  assert.deepEqual(verifyHold(held.group, sql, redis), originalHold);
+  assert.deepEqual(verifyHold(held.group, held.id, sql, redis), originalHold);
   verifyQueue(queued.group, sql);
+  verifyDrained(held.group, redis);
+  verifyDrained(queued.group, redis);
   report.status = 'passed';
 } catch (error) {
   report.status = 'failed';

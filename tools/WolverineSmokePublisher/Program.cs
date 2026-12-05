@@ -27,6 +27,18 @@ if (string.IsNullOrWhiteSpace(probeId) || (args.Length != 1 && !mediaNotificatio
 var (_, connectionString) = new ConnectionStringManager()
     .GetProviderAndConnectionString("CoreAPI");
 
+if (rollback)
+{
+    // This mode creates a real debit. Reject ambient application settings before
+    // Wolverine can provision storage or send any messages.
+    var target = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+    if (target.Host != "postgres" || target.Database != "phase2_rollback" || target.Username != "phase2")
+    {
+        Console.Error.WriteLine("Rollback spend requires the isolated phase2_rollback fixture.");
+        return 2;
+    }
+}
+
 using var host = Host.CreateDefaultBuilder()
     .UseWolverine(options =>
     {

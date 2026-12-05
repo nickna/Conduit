@@ -98,7 +98,13 @@ export function createWebAdminQualification({ output, report }) {
         ['nonadmin', token(origin, false)],
         ['forged', parts.join('.')],
       ]) {
-        const response = await request(origin, '/api/auth/ephemeral-master-key', 'POST', undefined, authorization);
+        const response = await request(
+          origin,
+          '/api/auth/ephemeral-master-key',
+          'POST',
+          undefined,
+          authorization,
+        );
         assert.ok(
           [302, 303, 307, 308, 400, 401, 403].includes(response.status),
           `Unauthorized BFF issuance ${label} must fail`,
@@ -139,22 +145,53 @@ export function createWebAdminQualification({ output, report }) {
         channel: process.env.QUALIFICATION_BROWSER_CHANNEL,
       });
       const context = await browser.newContext({
-        extraHTTPHeaders: { Authorization: `Bearer ${session}` },
         viewport: { width: 1440, height: 900 },
         locale: 'en-US',
         timezoneId: 'UTC',
+        serviceWorkers: 'block',
+      });
+      // Only WebAdmin receives the simulated Clerk session. Let Chromium handle
+      // the cross-origin Admin requests with the application's one-use key.
+      const outsideAdmin = (url) => url.origin !== admin.url;
+      await context.route(outsideAdmin, (route) => {
+        const request = route.request();
+        if (new URL(request.url()).origin !== origin) return route.abort('blockedbyclient');
+        return route.continue({ headers: { ...request.headers(), authorization: `Bearer ${session}` } });
       });
       const browserPage = await context.newPage();
       const errors = [];
       browserPage.on('pageerror', (error) => errors.push(error.message));
+      // Record only known paths and status codes. Never persist tokens, response
+      // bodies, query strings or browser traces in the public rehearsal report.
+      stage.requests = [];
+      function observe(request, status) {
+        const url = new URL(request.url());
+        if (![origin, admin.url].includes(url.origin)) return;
+        if (
+          !['/virtualkeys', '/api/auth/ephemeral-master-key', '/v1/admin/virtual-keys'].includes(url.pathname)
+        )
+          return;
+        stage.requests.push({ method: request.method(), path: url.pathname, status });
+      }
+      browserPage.on('response', (response) => observe(response.request(), response.status()));
+      browserPage.on('requestfailed', (request) => observe(request, 'failed'));
       try {
         const response = await browserPage.goto(`${origin}/virtualkeys`, {
           waitUntil: 'domcontentloaded',
           timeout: 30000,
         });
         assert.equal(response.status(), 200);
-        await browserPage.getByRole('heading', { name: 'Virtual Keys', exact: true }).waitFor({ timeout: 30000 });
+        await browserPage
+          .getByRole('heading', { name: 'Virtual Keys', exact: true })
+          .waitFor({ timeout: 30000 });
         await browserPage.getByText('Phase2 rollback key', { exact: true }).waitFor({ timeout: 30000 });
+        assert.ok(
+          stage.requests.some(
+            ({ method, path, status }) =>
+              method === 'GET' && path === '/v1/admin/virtual-keys' && status === 200,
+          ),
+          'The page must load the restored key from Admin before the separate credential probe',
+        );
         await browserPage.getByRole('button', { name: 'Create Virtual Key', exact: true }).click();
         await browserPage.getByRole('dialog').waitFor();
         const browserIssuance = await browserPage.evaluate(async () => {
@@ -178,7 +215,7 @@ export function createWebAdminQualification({ output, report }) {
         assert.equal(roundTrip.first, 200);
         assert.ok([401, 403].includes(roundTrip.replay));
         assert.deepEqual(errors, []);
-        await context.setExtraHTTPHeaders({});
+        await context.unroute(outsideAdmin);
         const signedOut = await context.request.get(`${origin}/virtualkeys`, { maxRedirects: 0 });
         assert.ok([302, 303, 307, 308, 401].includes(signedOut.status()));
         stage.browser = {
@@ -196,6 +233,7 @@ export function createWebAdminQualification({ output, report }) {
         );
         await browserPage.screenshot({ path: join(output, `${stageName}-webadmin.png`), fullPage: true });
       } finally {
+        save();
         await browser.close();
       }
       report.webadmin.sessionOriginPreserved = true;

@@ -48,5 +48,11 @@ docker run --rm -v "$source_dir:/src" -v "$PWD/artifacts/managed-publisher-10:/p
   dotnet publish tools/WolverineSmokePublisher -c Release -o /publisher
 dotnet publish scripts/ci/managed-qualification/HostProbe -c Release -o artifacts/managed-probe
 dotnet publish tools/WolverineSmokePublisher -c Release -o artifacts/managed-publisher
+# A non-fixture connection must be rejected before opening a socket or sending a debit.
+status=0
+output=$(DATABASE_URL=postgresql://phase2:unused@postgres:5432/other_database \
+  dotnet artifacts/managed-publisher/WolverineSmokePublisher.dll probe --rollback-spend 1 2>&1) || status=$?
+test "$status" = 2
+grep -F 'Rollback spend requires the isolated phase2_rollback fixture.' <<< "$output"
 docker pull redis:7.4
 docker pull postgres:17

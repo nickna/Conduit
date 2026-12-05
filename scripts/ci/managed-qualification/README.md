@@ -21,7 +21,9 @@ Three independent groups make accounting errors visible.
 
 * Twelve normal requests must settle exactly 0.00480000. The test checks each
   request cost and usage, ledger, balance, cache invalidation, encrypted provider
-  credentials and ephemeral credentials. The browser uses offline signed tokens.
+  credentials and ephemeral credentials. Only WebAdmin receives the browser's
+  offline signed session. Require the restored row to render from a successful
+  Admin request. The report records selected paths and statuses without headers.
 * Cancelling an enhanced stream after usage must settle the known 0.00040000
   and preserve an unresolved hold. Compare its original bytes, owner and amount
   across restarts. This group deliberately remains unresolved.
@@ -29,6 +31,13 @@ Three independent groups make accounting errors visible.
   missing-key control. Both messages must be queued before the next boot.
   The same logical debit crosses the reverse swap in a new envelope. Its original
   billing hour, one ledger row and 0.00000100 spend must survive replay.
+  Require the separate batch flush request to complete successfully. After
+  stopping both APIs verify that all three groups have drained pending and
+  processing spend. Keep the cancelled group's unresolved reservation intact.
+
+The debit mode refuses connections outside the named fixture database, host
+and user. The preparation step verifies rejection with a different database name.
+Keep the entire rehearsal isolated even with this check.
 
 After rollback the [host checks](hosts.mjs) mount a test-only hosting startup
 assembly into each candidate image. Invalid environment options must stop startup
