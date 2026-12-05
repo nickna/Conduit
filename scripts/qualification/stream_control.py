@@ -3,8 +3,9 @@ import argparse
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
+from statistics import median
 
-from qualification import money, read, require, sha256, write
+from qualification import integer, money, read, require, sha256, write
 
 FIXED = "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097"
 CPU = "serverWindowCpuMillisecondsPerValidated"
@@ -65,6 +66,40 @@ def cpu_checks(comparisons, candidate):
     return results
 
 
+def allocation_delta(window, check_total):
+    start, end = window["start"], window["end"]
+    for snapshot in (start, end):
+        probe = snapshot["profiledAllocation"]
+        require(snapshot["isServerGc"] is True and integer(probe["calibrationBytes"]) ==
+                integer(probe["calibrationThreadBytes"]) > 0, "Missing Server GC or failed thread calibration")
+    count = integer(end["profiledAllocation"]["bytes"]) - integer(start["profiledAllocation"]["bytes"])
+    require(count > 0, "Nonpositive profiler allocation delta")
+    if check_total:
+        # The two reads are adjacent but asynchronous application threads can
+        # allocate between them. Reject a materially inconsistent window.
+        reliable = integer(end["totalAllocatedBytes"]) - integer(start["totalAllocatedBytes"])
+        require(reliable > 0 and abs(count - reliable) * 100 <= reliable,
+                "Profiler disagrees with the .NET 11 precise process delta by more than 1%")
+    return count
+
+
+def allocation_checks(root, manifest, pairs):
+    config = read(root / "configuration.json")
+    require(sha256(root / "allocation/counter.so") == config["allocationProfilerSha256"],
+            "Profiler binary differs from launch binding")
+    values = {}
+    for row in manifest:
+        arm = row["cohort"]
+        window = read(root / "measure" / (row["caseId"] + "-server-end.json"))["window"]
+        count = allocation_delta(window, arm == "candidate")
+        values.setdefault(arm, {})[row["run"]] = Decimal(count) / row["requests"]
+    ratios = {}
+    for pair in pairs:
+        after, before = pair.split("/")
+        ratios[pair] = median(values[after][i] / values[before][i] for i in range(1, 7))
+    return ratios, values
+
+
 def evaluate(root, files):
     state = read(root / "qualification-state.json")
     summary = read(root / "summary.json")
@@ -91,11 +126,16 @@ def evaluate(root, files):
                 "Financial mismatch")
         totals[arm] = receipt["ledgerDebit"]
     ratios = cpu_checks(summary["comparisons"], candidate)
+    metric, allocations = CPU, None
+    if read(root / "configuration.json").get("metric", "cpu") == "allocation":
+        metric = "profiledManagedBytesPerValidated"
+        ratios, allocations = allocation_checks(root, manifest, ratios)
     controls = max(ratios["copy/fixed"], ratios["fixed/copy"]) <= LIMIT
     return {"architecture": state["architecture"], "profile": state["profile"], "case": case,
             "candidateRevision": state["candidateRevision"] if candidate else None,
             "controlRevision": FIXED, "identicalPublishedFiles": files, "ledgerDebitIncludingWarmups": totals,
-            "metric": CPU, "maximumRatio": LIMIT, "medianPairedRatios": ratios, "controlsPassed": controls,
+            "metric": metric, "maximumRatio": LIMIT, "medianPairedRatios": ratios, "controlsPassed": controls,
+            "profiledManagedBytesPerValidated": allocations,
             "candidateExceededBothInThisBlock": (min(ratios["candidate/fixed"], ratios["candidate/copy"]) > LIMIT
                                                 if candidate and controls else None),
             "summarySha256": sha256(root / "summary.json"), "allocationGateSatisfied": False,
@@ -111,4 +151,4 @@ if __name__ == "__main__":
     if not args.verify_copies:
         result = evaluate(args.directory, files)
         write(args.directory / "stream-control.json", result)
-        require(result["controlsPassed"], "Identical copies exceeded the CPU limit. Investigate measurement first.")
+        require(result["controlsPassed"], "Identical copies exceeded the selected limit. Investigate measurement first.")

@@ -203,6 +203,9 @@ internal sealed class ObserverServer
             Runtime = RuntimeInformation.FrameworkDescription, RuntimeVersion = Environment.Version.ToString(),
             Architecture = RuntimeInformation.ProcessArchitecture.ToString(), Os = RuntimeInformation.OSDescription,
             TotalCpuMilliseconds = cpu, TotalAllocatedBytes = GC.GetTotalAllocatedBytes(precise: true),
+#if PROFILE_ALLOCATIONS
+            ProfiledAllocation = AllocationCounter.Capture(),
+#endif
             Gen0Collections = GC.CollectionCount(0), Gen1Collections = GC.CollectionCount(1), Gen2Collections = GC.CollectionCount(2),
             TotalGcPauseMilliseconds = GC.GetTotalPauseDuration().TotalMilliseconds,
             WorkingSetBytes = working, ProcessLifetimePeakWorkingSetBytes = peak,
@@ -320,6 +323,9 @@ internal sealed class ProcessSnapshot
     public string Os { get; init; } = "";
     public double TotalCpuMilliseconds { get; init; }
     public long TotalAllocatedBytes { get; init; }
+#if PROFILE_ALLOCATIONS
+    public required AllocationCounter ProfiledAllocation { get; init; }
+#endif
     public int Gen0Collections { get; init; }
     public int Gen1Collections { get; init; }
     public int Gen2Collections { get; init; }

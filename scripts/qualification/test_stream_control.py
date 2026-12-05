@@ -3,7 +3,7 @@ from decimal import Decimal
 from itertools import permutations
 
 from qualification import EvidenceError
-from stream_control import CPU, FIXED, check_order, cpu_checks, verify_copies
+from stream_control import CPU, FIXED, allocation_delta, check_order, cpu_checks, verify_copies
 
 
 def binding(name):
@@ -21,6 +21,31 @@ def pair(left, right, ratio="1"):
 
 
 class StreamControls(unittest.TestCase):
+    def test_retiring_heaps_do_not_change_independent_count(self):
+        window = self.window()
+        window["end"]["totalAllocatedBytes"] = 0
+        self.assertEqual(allocation_delta(window, False), 1000)
+        with self.assertRaises(EvidenceError):
+            allocation_delta(window, True)
+
+    @staticmethod
+    def window():
+        return {key: dict(isServerGc=True, totalAllocatedBytes=value,
+                          profiledAllocation=dict(bytes=value, calibrationBytes=123, calibrationThreadBytes=123))
+                for key, value in (("start", 1000), ("end", 2000))}
+
+    def test_reliable_runtime_cross_check_and_calibration(self):
+        window = self.window()
+        probe = window["end"]["profiledAllocation"]
+        probe["bytes"] += 10
+        self.assertEqual(allocation_delta(window, True), 1010)
+        probe["bytes"] += 1
+        with self.assertRaises(EvidenceError):
+            allocation_delta(window, True)
+        probe["calibrationThreadBytes"] = 0
+        with self.assertRaises(EvidenceError):
+            allocation_delta(window, False)
+
     def test_identical_copy_includes_migrator(self):
         a, b = binding("fixed"), binding("copy")
         self.assertEqual(verify_copies([a, b]), 2)

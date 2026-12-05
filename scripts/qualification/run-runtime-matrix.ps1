@@ -4,6 +4,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison')][string]$Profile='main',
       [ValidateSet('paced1000','burst10000')][string]$StreamCase='paced1000',
+      [ValidateSet('cpu','allocation')][string]$Metric='cpu',
       [ValidateRange(3,6)][int]$Runs=5)
 $ErrorActionPreference='Stop'
 if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $Architecture){throw 'Require matching native Linux hardware'}
@@ -16,7 +17,7 @@ New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $out=(Resolve-Path $OutputDirectory).Path
 $harnessSource=Join-Path $out 'harness-source';New-Item -ItemType Directory -Path $harnessSource|Out-Null
 $sourceFiles=@(Get-ChildItem $PSScriptRoot -Recurse -File|Where-Object{
- $_.FullName -notmatch '[\\/](bin|obj|published|__pycache__)[\\/]' -and $_.Extension -in @('.ps1','.py','.cs','.csproj','.props','.targets','.json','.sql','.md')
+ $_.FullName -notmatch '[\\/](bin|obj|published|__pycache__)[\\/]' -and $_.Extension -in @('.ps1','.py','.cs','.csproj','.props','.targets','.json','.sql','.md','.cpp','.sh')
 })
 $harnessBindings=@(foreach($file in $sourceFiles){
  $relative=[IO.Path]::GetRelativePath($PSScriptRoot,$file.FullName);$copy=Join-Path $harnessSource $relative
@@ -33,6 +34,7 @@ $cohortDefinitions=@(
  @{id='fixed';sha='911d7b6bbe54b4a6b77058b75ee2a86bc2d59097';sdk='10.0.404';runtime='10.0.15';db=3;known=$false},
  @{id='candidate';sha=$CandidateRevision;sdk='11.0.100';runtime='11.0.0';db=4;known=$false})
 $focused=$Profile -in 'stream-control','stream-comparison'
+if($Metric -eq 'allocation' -and !$focused){throw 'Instrumented allocation is a separate focused workload'}
 if($focused){
  $Runs=6
  $fixed=$cohortDefinitions[1]
@@ -83,6 +85,7 @@ function Publish-Project([string]$Source,[string]$Project,[string]$Destination,[
   Invoke-Checked 'dotnet' @('--info') "$Log.toolchain.txt"
   $arguments=@('publish',$projectPath,'-c','Release','-o',$Destination,'-m:1','-nr:false','-p:UseSharedCompilation=false')
   if($Revision){$arguments+="-p:ConduitCommitSha=$Revision"}
+  if($Metric -eq 'allocation' -and $Project -eq 'Conduit.ServerObserver.csproj'){$arguments+='-p:ProfileAllocations=true'}
   Invoke-Checked 'dotnet' $arguments $Log
  }finally{Pop-Location}
 }
@@ -143,6 +146,13 @@ $config=[ordered]@{schemaVersion=1;profile=$(if($Profile -eq 'pressure-diagnosti
  observer=(Join-Path $work 'observer/Conduit.ServerObserver.dll');drainProbe=(Join-Path $work 'drain/DrainProbe.dll');catalog=$primaryCatalog;cohorts=$cohorts.ToArray()}
 if($focused){
  $config.profile=$StreamCase
+ $config.metric=$Metric
+ if($Metric -eq 'allocation'){
+  Invoke-Checked 'bash' @((Join-Path $PSScriptRoot 'Allocation/build.sh'),"$out/allocation") "$out/allocation-build.log"
+  $config.allocationProfiler="$out/allocation/counter.so"
+  $config.allocationProfilerSha256=(Get-FileHash $config.allocationProfiler).Hash.ToLowerInvariant()
+  $config.scope='Instrumented allocation only. Ignore CPU, throughput, latency and memory for release comparisons in this block.'
+ }
  $config.catalog=Join-Path $PSScriptRoot "$StreamCase.json"
  $config.comparisons=@(@{baseline='fixed';candidate='copy'},@{baseline='copy';candidate='fixed'})
  if($Profile -eq 'stream-comparison'){

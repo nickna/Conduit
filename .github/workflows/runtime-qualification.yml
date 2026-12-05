@@ -12,6 +12,11 @@ on:
         type: choice
         default: full
         options: [full, paced1000, burst10000]
+      metric:
+        description: 'Focused workloads only. Allocation loads a separate instrumented Gateway.'
+        type: choice
+        default: cpu
+        options: [cpu, allocation]
   pull_request:
     branches: [master]
     paths:
@@ -22,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: runtime-qualification-${{ github.ref }}-${{ github.sha }}-${{ inputs.workload || 'full' }}
+  group: runtime-qualification-${{ github.ref }}-${{ github.sha }}-${{ inputs.workload || 'full' }}-${{ inputs.metric || 'cpu' }}
   cancel-in-progress: false
 
 jobs:
@@ -33,6 +38,7 @@ jobs:
       architecture: X64
       profile: stream-control
       workload: ${{ inputs.workload }}
+      metric: ${{ inputs.metric }}
       candidate: ${{ inputs.candidate_revision }}
   control-arm64:
     if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full'
@@ -41,6 +47,7 @@ jobs:
       architecture: Arm64
       profile: stream-control
       workload: ${{ inputs.workload }}
+      metric: ${{ inputs.metric }}
       candidate: ${{ inputs.candidate_revision }}
   compare-x64:
     needs: control-x64
@@ -49,6 +56,7 @@ jobs:
       architecture: X64
       profile: stream-comparison
       workload: ${{ inputs.workload }}
+      metric: ${{ inputs.metric }}
       candidate: ${{ inputs.candidate_revision }}
   compare-arm64:
     needs: control-arm64
@@ -57,6 +65,7 @@ jobs:
       architecture: Arm64
       profile: stream-comparison
       workload: ${{ inputs.workload }}
+      metric: ${{ inputs.metric }}
       candidate: ${{ inputs.candidate_revision }}
   matched:
     if: github.event_name == 'pull_request' || inputs.workload == 'full'

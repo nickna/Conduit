@@ -7,5 +7,11 @@
     <AssemblyName>Conduit.ServerObserver</AssemblyName>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
-  <ItemGroup><Compile Include="StartupHook.cs" /></ItemGroup>
+  <PropertyGroup Condition="'$(ProfileAllocations)' == 'true'">
+    <DefineConstants>$(DefineConstants);PROFILE_ALLOCATIONS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="StartupHook.cs" />
+    <Compile Include="AllocationCounter.cs" Condition="'$(ProfileAllocations)' == 'true'" />
+  </ItemGroup>
 </Project>

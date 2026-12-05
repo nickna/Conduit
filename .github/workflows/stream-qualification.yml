@@ -12,6 +12,9 @@ on:
       workload:
         required: true
         type: string
+      metric:
+        required: true
+        type: string
       candidate:
         required: true
         type: string
@@ -34,6 +37,7 @@ jobs:
       ARCHITECTURE: ${{ inputs.architecture }}
       PROFILE: ${{ inputs.profile }}
       WORKLOAD: ${{ inputs.workload }}
+      METRIC: ${{ inputs.metric }}
       CANDIDATE_REVISION: ${{ inputs.candidate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,15 +60,17 @@ jobs:
           -Architecture $env:ARCHITECTURE
           -Profile $env:PROFILE
           -StreamCase $env:WORKLOAD
+          -Metric $env:METRIC
           -OutputDirectory "$env:RUNNER_TEMP/stream"
       - name: Retain independent evidence even for failed blocks
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: stream-${{ inputs.architecture }}-${{ inputs.workload }}-${{ inputs.profile }}-${{ matrix.block }}
+          name: stream-${{ inputs.architecture }}-${{ inputs.workload }}-${{ inputs.metric }}-${{ inputs.profile }}-${{ matrix.block }}
           path: |
             ${{ runner.temp }}/stream
             !${{ runner.temp }}/stream/work/fixed/**
             !${{ runner.temp }}/stream/work/candidate/**
+            !${{ runner.temp }}/stream/allocation/runtime/**
           if-no-files-found: error
           retention-days: 30
