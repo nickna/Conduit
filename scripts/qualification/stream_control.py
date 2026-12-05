@@ -1,4 +1,4 @@
-"""Check one native standard-stream block. Never pool blocks or accept a release."""
+"""Check one native streaming block. Never pool blocks or accept a release."""
 import argparse
 from collections import Counter
 from decimal import Decimal
@@ -11,7 +11,9 @@ from thread_cpu import analyze as thread_diagnostics
 
 FIXED = "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097"
 CPU = "serverWindowCpuMillisecondsPerValidated"
+PEAK = "serverWindowSampledPeakWorkingSetBytes"
 LIMIT = Decimal("1.05")
+PEAK_LIMIT = Decimal("1.10")
 
 
 def verify_copies(bindings, service="Gateway"):
@@ -47,7 +49,8 @@ def check_order(manifest, arms):
             all(set(order) == arms for order in orders), "Missing execution permutations")
 
 
-def cpu_checks(comparisons, candidate):
+def resource_checks(comparisons, candidate, name):
+    limit = PEAK_LIMIT if name == PEAK else LIMIT
     expected = {("fixed", "copy"), ("copy", "fixed")}
     if candidate:
         expected.update({("fixed", "candidate"), ("copy", "candidate")})
@@ -56,16 +59,20 @@ def cpu_checks(comparisons, candidate):
         key = pair["baseline"], pair["candidate"]
         require(key in expected, "Unexpected or duplicated comparison")
         expected.remove(key)
-        metric = pair["metrics"][CPU]
+        metric = pair["metrics"][name]
         require(pair["pairedRuns"] == list(range(1, 7)) and metric["pairs"] == 6 and
-                metric["workingThreshold"] == LIMIT and metric["thresholdDirection"] == "maximum",
-                "Incomplete pairs or changed CPU budget")
+                metric["workingThreshold"] == limit and metric["thresholdDirection"] == "maximum",
+                "Incomplete pairs or changed resource budget")
         ratio = metric["medianPairedRatio"]
-        require(ratio > 0 and metric["status"] == ("within-working-threshold" if ratio <= LIMIT else "outside-working-threshold"),
-                "Invalid CPU result")
+        require(ratio > 0 and metric["status"] == ("within-working-threshold" if ratio <= limit else "outside-working-threshold"),
+                "Invalid resource result")
         results["/".join(reversed(key))] = ratio
     require(not expected, "Missing comparison")
     return results
+
+
+def cpu_checks(comparisons, candidate):
+    return resource_checks(comparisons, candidate, CPU)
 
 
 def allocation_delta(window, check_total):
@@ -107,6 +114,28 @@ def allocation_checks(root, manifest, pairs):
     return ratios, values
 
 
+def checked_case(catalog, digest, profile, selected):
+    require((selected == "peak") == (profile == "enhanced64"), "Use peak only for enhanced64")
+    if profile in ("standard64", "enhanced64"):
+        require(selected == ("peak" if profile == "enhanced64" else "cpu"), "Unexpected pressure metric")
+        source = read(Path(__file__).with_name("pressure-native-catalog.json"))
+        name = "pressure-" + profile.removesuffix("64") + "-paced"
+        expected = [case for case in source["cases"] if case["id"] == name]
+        require(len(expected) == 1 and catalog == dict(schemaVersion=1, profile=profile, cases=expected),
+                "Changed focused pressure workload")
+    else:
+        require(digest == sha256(Path(__file__).with_name(profile + ".json")), "Unexpected workload catalog")
+    return catalog["cases"][0]
+
+
+def decision(ratios, candidate, limit):
+    controls = max(ratios["copy/fixed"], ratios["fixed/copy"]) <= LIMIT
+    exceeded = (min(ratios["candidate/fixed"], ratios["candidate/copy"]) > limit
+                if candidate and controls else None)
+    return {"maximumRatio": limit, "medianPairedRatios": ratios, "controlsPassed": controls,
+            "candidateExceededBothInThisBlock": exceeded}
+
+
 def evaluate(root, files):
     state = read(root / "qualification-state.json")
     summary = read(root / "summary.json")
@@ -116,9 +145,10 @@ def evaluate(root, files):
     require(state["primaryCollectionValidated"] and summary["allWorkloadsPassed"] and
             summary["knownPersistedSpendDrain"]["qualified"] and read(root / "published-input-integrity.json")["passed"],
             "Protocol, drain or published input validation failed")
-    case = read(root / "measure/catalog.source.json")["cases"][0]
-    require(summary["catalogSha256"] == sha256(Path(__file__).with_name(summary["profile"] + ".json")),
-            "Unexpected workload catalog")
+    selected = read(root / "configuration.json").get("metric", "cpu")
+    catalog = root / "measure/catalog.source.json"
+    require(summary["catalogSha256"] == sha256(catalog), "Unexpected workload catalog")
+    case = checked_case(read(catalog), summary["catalogSha256"], summary["profile"], selected)
     manifest = read(root / "measure/manifest.json")
     check_order(manifest, arms)
     totals = {}
@@ -132,25 +162,24 @@ def evaluate(root, files):
                 money(receipt["loggedCost"]) == money(receipt["ledgerDebit"]) == count * Decimal("0.000075"),
                 "Financial mismatch")
         totals[arm] = receipt["ledgerDebit"]
-    ratios = cpu_checks(summary["comparisons"], candidate)
-    metric, allocations = CPU, None
-    selected = read(root / "configuration.json").get("metric", "cpu")
-    require(selected in ("cpu", "threads", "allocation", "precise"), "Unknown focused metric")
+    require(selected in ("cpu", "peak", "threads", "allocation", "precise"), "Unknown focused metric")
+    metric, allocations = PEAK if selected == "peak" else CPU, None
+    limit = PEAK_LIMIT if metric == PEAK else LIMIT
+    ratios = resource_checks(summary["comparisons"], candidate, metric)
     diagnostics = {}
+    if selected == "peak":
+        diagnostics["maximumControlRatio"] = LIMIT
     if selected == "threads":
         diagnostics["outerCpuDiagnostics"] = thread_diagnostics(root / "measure", manifest)
     if selected in ("allocation", "precise"):
         metric = "preciseManagedBytesPerValidated" if selected == "precise" else "profiledManagedBytesPerValidated"
         ratios, allocations = allocation_checks(root, manifest, ratios)
-    controls = max(ratios["copy/fixed"], ratios["fixed/copy"]) <= LIMIT
     return {"architecture": state["architecture"], "profile": state["profile"], "case": case,
             "candidateRevision": state["candidateRevision"] if candidate else None,
             "controlRevision": FIXED, "identicalPublishedFiles": files, "ledgerDebitIncludingWarmups": totals,
-            "metric": metric, "maximumRatio": LIMIT, "medianPairedRatios": ratios, "controlsPassed": controls,
+            "metric": metric, **decision(ratios, candidate, limit),
             "profiledManagedBytesPerValidated": allocations if selected == "allocation" else None,
             "preciseManagedBytesPerValidated": allocations if selected == "precise" else None,
-            "candidateExceededBothInThisBlock": (min(ratios["candidate/fixed"], ratios["candidate/copy"]) > LIMIT
-                                                if candidate and controls else None),
             **diagnostics, "summarySha256": sha256(root / "summary.json"), "allocationGateSatisfied": False,
             "performanceAcceptanceGranted": False}
 

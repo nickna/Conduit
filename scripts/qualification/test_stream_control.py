@@ -1,11 +1,14 @@
 import unittest
 from decimal import Decimal
 from itertools import permutations
+from pathlib import Path
 from unittest.mock import patch
 
-from qualification import EvidenceError
+from qualification import EvidenceError, read
 from retired_heaps import HASHES, precise_delta, validate_calibration
-from stream_control import CPU, FIXED, allocation_delta, check_order, cpu_checks, verify_copies
+from stream_control import (CPU, FIXED, PEAK, PEAK_LIMIT, allocation_delta, check_order,
+                            checked_case, cpu_checks, decision, resource_checks, verify_copies)
+from summarize import pressure_contrasts
 from thread_cpu import delta, stat
 
 
@@ -24,6 +27,45 @@ def pair(left, right, ratio="1"):
 
 
 class StreamControls(unittest.TestCase):
+    def test_pressure_profiles_keep_the_exact_case_and_metric(self):
+        catalog = read(Path(__file__).with_name("pressure-native-catalog.json"))
+        for profile, selected, name in (("standard64", "cpu", "pressure-standard-paced"),
+                                       ("enhanced64", "peak", "pressure-enhanced-paced")):
+            case = next(c for c in catalog["cases"] if c["id"] == name)
+            focused = dict(schemaVersion=1, profile=profile, cases=[case])
+            self.assertEqual(checked_case(focused, None, profile, selected), case)
+            with self.assertRaises(EvidenceError):
+                checked_case(focused, None, profile, "cpu" if selected == "peak" else "peak")
+            focused["cases"] = [dict(case, receiveBufferBytes=8192)]
+            with self.assertRaises(EvidenceError):
+                checked_case(focused, None, profile, selected)
+
+    def test_only_focused_pressure_can_omit_fast_reader(self):
+        row = dict(case="pressure-standard-paced", cohort="fixed", run=1,
+                   pressureTransport=dict(actualReceiveBufferBytes=[131072]))
+        self.assertEqual(pressure_contrasts([row], "standard64"), [])
+        for profile in ("pressure64", "enhanced64"):
+            with self.assertRaises(EvidenceError):
+                pressure_contrasts([row], profile)
+        other = dict(row, pressureTransport=dict(actualReceiveBufferBytes=[65536]))
+        with self.assertRaises(EvidenceError):
+            pressure_contrasts([row, other], "standard64")
+
+    def test_peak_keeps_stricter_identical_copy_limit(self):
+        rows = [pair("fixed", "copy"), pair("copy", "fixed"),
+                pair("fixed", "candidate"), pair("copy", "candidate")]
+        for row in rows:
+            row["metrics"][PEAK] = dict(row["metrics"][CPU], workingThreshold=Decimal("1.10"))
+        ratios = resource_checks(rows, True, PEAK)
+        ratios["candidate/fixed"] = ratios["candidate/copy"] = Decimal("1.10")
+        self.assertFalse(decision(ratios, True, PEAK_LIMIT)["candidateExceededBothInThisBlock"])
+        ratios["candidate/fixed"] = ratios["candidate/copy"] = Decimal("1.11")
+        self.assertTrue(decision(ratios, True, PEAK_LIMIT)["candidateExceededBothInThisBlock"])
+        ratios["fixed/copy"] = Decimal("1.06")
+        result = decision(ratios, True, PEAK_LIMIT)
+        self.assertFalse(result["controlsPassed"])
+        self.assertIsNone(result["candidateExceededBothInThisBlock"])
+
     def test_thread_diagnostic_requires_matching_tasks_and_outer_window(self):
         process = stat("43 (dotnet) S " + "0 " * 10 + "20 30 " + "0 " * 6 + "901")
         self.assertEqual(process, dict(id=43, name="dotnet", user=20, system=30, born=901))

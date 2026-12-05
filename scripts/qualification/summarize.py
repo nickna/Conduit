@@ -173,7 +173,16 @@ def run_statistics(entry, report, server, identity, cohort, architecture):
     return result
 
 
-def pressure_contrasts(runs):
+def pressure_contrasts(runs, profile=None):
+    if profile in ("standard64", "enhanced64"):
+        # A focused block contains the paced case alone. Only the broad profile
+        # can compare fast and paced reads in the same process.
+        expected = "pressure-" + profile.removesuffix("64") + "-paced"
+        require(runs and all(row["case"] == expected and "pressureTransport" in row for row in runs),
+                "Unexpected focused pressure case")
+        buffers = {tuple(row["pressureTransport"]["actualReceiveBufferBytes"]) for row in runs}
+        require(len(buffers) == 1 and len(next(iter(buffers))) == 1, "Different effective receive buffers")
+        return []
     groups = defaultdict(dict)
     for row in runs:
         match = re.fullmatch(r"pressure-(standard|enhanced)-(fast|paced)", row["case"])
@@ -386,7 +395,7 @@ def summarize(directory, configuration, catalog=None):
             "profile": configuration.get("profile"), "measurementScope": configuration.get("scope"),
             "runs": runs, "cohortSummaries": cohort_summaries, "comparisons": comparisons, "reportSources": sources, "lifecycle": lifecycle,
             "knownPersistedSpendDrain": validate_drains(directory, manifest, configuration, next(iter(client_runtimes))[0]),
-            "pressureContrasts": pressure_contrasts(runs),
+            "pressureContrasts": pressure_contrasts(runs, configuration.get("profile")),
             "providerInstances": validate_provider_instances(directory, manifest, configuration),
             "budgetPolicy": "Working diagnostic thresholds only; violations and low evidence require review, never automatic tradeoff acceptance",
             "financialQualification": "Requires separate exact reconciliation; validated HTTP/cancellation is not durable settlement proof",

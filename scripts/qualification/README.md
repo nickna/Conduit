@@ -73,6 +73,27 @@ increase the amount of server work in each window. Include time spent waiting
 for clients. Report this workload separately from the original two-client
 case and the small receive-buffer pressure tests.
 
+For the separate 64 KiB comparisons dispatch `workload=standard64`,
+`metric=cpu`, `target=both` and `workload=enhanced64`, `metric=peak`,
+`target=X64`. Use the exact paced case from `pressure-native-catalog.json`
+with the pressure client. Each fresh process serves one 10,000-chunk stream,
+without preceding cases or warmups. Keep the 120-second deadline, 4,096-byte
+reads and 2 ms delay. Require equal observed receive buffers, complete wire
+validation, spend drain and exact reconciliation of six charges per arm.
+There is no fast-reader contrast inside these blocks.
+
+Use six balanced repetitions per VM. For standard streams test process CPU
+per validated stream against 1.05. For enhanced streams test sampled peak
+working set against 1.10. For both, the two identical corrected controls
+must agree within **1.05** in both directions on two independent control VMs
+and again on each of two comparison VMs. Use median paired ratios. Call a
+miss repeatable only if both comparisons against both controls exceed the
+candidate limit. All four within the limit supports this case and target
+only. A mixed result or failed control stays undecided. Retain every block
+and grant no exception. Replay pressure archives with `replay_stream.py`
+and `--index evidence/dotnet11-qualification/dotnet11-runtime-matrix.json`
+from the repository root.
+
 For a separate x64 diagnostic of the short paced result, dispatch `workload=paced1000`,
 `metric=threads`, `target=X64`. Keep the original warmups, measured count, ordinary
 process CPU metric, both directions of both controls and the 1.05 ceiling. Immediately

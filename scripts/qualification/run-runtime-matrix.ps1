@@ -3,8 +3,8 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][ValidateSet('X64','Arm64')][string]$Architecture,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateSet('main','pressure','pressure-diagnostic','stream-control','stream-comparison')][string]$Profile='main',
-      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader')][string]$StreamCase='paced1000',
-      [ValidateSet('cpu','threads','allocation','precise')][string]$Metric='cpu',
+      [ValidateSet('paced1000','paced48','burst10000','burst48','burstWarm','slowReader','standard64','enhanced64')][string]$StreamCase='paced1000',
+      [ValidateSet('cpu','peak','threads','allocation','precise')][string]$Metric='cpu',
       [ValidateRange(3,6)][int]$Runs=5)
 $ErrorActionPreference='Stop'
 if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $Architecture){throw 'Require matching native Linux hardware'}
@@ -34,8 +34,12 @@ $cohortDefinitions=@(
  @{id='fixed';sha='911d7b6bbe54b4a6b77058b75ee2a86bc2d59097';sdk='10.0.404';runtime='10.0.15';db=3;known=$false},
  @{id='candidate';sha=$CandidateRevision;sdk='11.0.100';runtime='11.0.0';db=4;known=$false})
 $focused=$Profile -in 'stream-control','stream-comparison'
+$focusedPressure=$focused -and $StreamCase -in 'standard64','enhanced64'
 if($Metric -ne 'cpu' -and !$focused){throw 'Additional diagnostics require a focused workload'}
 if($focused){
+ if(($StreamCase -eq 'enhanced64') -ne ($Metric -eq 'peak') -or ($StreamCase -eq 'standard64' -and $Metric -ne 'cpu')){
+  throw 'Use peak only for enhanced64 and cpu for standard64'
+ }
  $Runs=6
  $fixed=$cohortDefinitions[1]
  $copy=$fixed.Clone();$copy.id='copy';$copy.db=2
@@ -119,7 +123,7 @@ foreach($definition in $cohortDefinitions){
 $sourceBindings.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/source-bindings.json" -Encoding utf8NoBOM
 $seedSource=$cohortDefinitions[0]
 Publish-Project (Join-Path $work $seedSource.id) 'Tests/ConduitLLM.GatewayNativeAotTests/ConduitLLM.GatewayNativeAotTests.csproj' (Join-Path $work 'seed') "$out/seed-build.log" '10.0.404' $seedSource.sha
-$clientProject=if($Profile -in 'pressure','pressure-diagnostic'){'Pressure'}else{'Workload'}
+$clientProject=if($focusedPressure -or $Profile -in 'pressure','pressure-diagnostic'){'Pressure'}else{'Workload'}
 Publish-Project (Join-Path $PSScriptRoot $clientProject) "$clientProject.csproj" (Join-Path $work 'client') "$out/client-build.log" '10.0.404'
 Publish-Project (Join-Path $PSScriptRoot 'ProviderV2') 'Conduit.ProviderV2.csproj' (Join-Path $work 'provider') "$out/provider-build.log" '10.0.404'
 Publish-Project (Join-Path $PSScriptRoot 'ObserverV2') 'Conduit.ServerObserver.csproj' (Join-Path $work 'observer') "$out/observer-build.log" '10.0.404'
@@ -159,6 +163,14 @@ if($focused){
   $config.scope='Instrumented allocation only. Ignore CPU, throughput, latency and memory for release comparisons in this block.'
  }
  $config.catalog=Join-Path $PSScriptRoot "$StreamCase.json"
+ if($focusedPressure){
+  $catalog=Get-Content -Raw (Join-Path $PSScriptRoot 'pressure-native-catalog.json')|ConvertFrom-Json
+  $id='pressure-'+($StreamCase -replace '64$','')+'-paced'
+  $cases=@($catalog.cases|Where-Object{$_.id -ceq $id})
+  if($cases.Count -ne 1){throw "Expected one pressure case: $id"}
+  $config.catalog=Join-Path $out "$StreamCase.json"
+  [ordered]@{schemaVersion=1;profile=$StreamCase;cases=$cases}|ConvertTo-Json -Depth 8|Set-Content $config.catalog -Encoding utf8NoBOM
+ }
  $config.comparisons=@(@{baseline='fixed';candidate='copy'},@{baseline='copy';candidate='fixed'})
  if($Profile -eq 'stream-comparison'){
   $config.comparisons+=@(@{baseline='fixed';candidate='candidate'},@{baseline='copy';candidate='candidate'})

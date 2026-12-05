@@ -1,4 +1,4 @@
-name: Standard streaming CPU qualification
+name: Streaming qualification
 
 on:
   workflow_call:

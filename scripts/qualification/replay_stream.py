@@ -76,8 +76,9 @@ def replay(root, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path, nargs="+")
+    parser.add_argument("--index", type=Path, default=INDEX, help="Evidence JSON containing nativeBlocks")
     args = parser.parse_args()
-    blocks = read(INDEX)["nativeBlocks"]
+    blocks = read(args.index)["nativeBlocks"]
     for archive in args.archive:
         with archive.open("rb") as source:
             digest = "sha256:" + hashlib.file_digest(source, "sha256").hexdigest()
