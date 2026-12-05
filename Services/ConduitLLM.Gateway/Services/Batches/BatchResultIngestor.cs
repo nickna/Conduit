@@ -105,6 +105,7 @@ internal sealed class BatchResultIngestor(IBatchRuntimeStore store, IBatchObject
                 JobId = job.Id, CustomId = item.CustomId, LineNumber = item.LineNumber,
                 Outcome = result.Outcome, UsageJson = result.UsageJson, ResultDigest = result.Digest
             }, ct);
+            BatchWorkerMetrics.Item(job.ProviderType, result.Outcome, write);
             if (write == BatchWriteResult.LeaseLost) throw new BatchLeaseLostException();
             if (write is not (BatchWriteResult.Applied or BatchWriteResult.AlreadyApplied))
             {
@@ -165,6 +166,7 @@ internal sealed class BatchResultIngestor(IBatchRuntimeStore store, IBatchObject
             }
             catch (BatchProviderException ex) when (ex.Kind is BatchFailureKind.InvalidResponse or BatchFailureKind.Rejected)
             {
+                BatchWorkerMetrics.FailedOperation(job.ProviderType, ex.Kind);
                 flag("batch_file_unavailable", "A provider result file could not be read.");
             }
             catch (InvalidDataException)

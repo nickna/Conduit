@@ -16,6 +16,29 @@ public partial class BatchSpendUpdateService
     private static RedisKey GroupGeneration(int group) => $"spend_balance_generation:group:{group}";
     private static RedisKey JobHoldTotal(int group) => $"batch_job_reserved_units:group:{group}";
 
+    /// <summary>Read batch-only holds for distinct unsettled billing groups without changing any receipt.</summary>
+    public static async Task<decimal> ReadJobHoldsAsync(IDatabase redis,
+        IReadOnlyDictionary<int, bool> groups, CancellationToken ct)
+    {
+        decimal amount = 0;
+        // An empty work queue still needs a successful source check to publish a fresh sample.
+        if (groups.Count == 0) await redis.PingAsync().WaitAsync(ct);
+        foreach (var page in groups.Chunk(256))
+        {
+            var values = await Task.WhenAll(page.Select(g => redis.StringGetAsync(JobHoldTotal(g.Key)))).WaitAsync(ct);
+            for (int i = 0; i < page.Length; i++)
+            {
+                // No key exists before the first reservation. Once reserved, even releasing the
+                // last hold leaves a zero total. A missing expected key is unknown, not zero.
+                if (values[i].IsNull && !page[i].Value) continue;
+                if (values[i].IsNull || !values[i].TryParse(out long units) || units < 0)
+                    throw new InvalidDataException("The batch hold total could not be verified.");
+                amount += units / SpendUnitScale;
+            }
+        }
+        return amount;
+    }
+
     public IBatchJobSpendService JobSpend => new JobSpendService(this);
 
     // Keep batch holds out of the ordinary short-lived reservation sweeper. Even a queued

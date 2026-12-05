@@ -13,6 +13,13 @@ using NpgsqlTypes;
 
 using StackExchange.Redis;
 
+if (args is ["--batch-files"])
+{
+    await NativeBatchFileProbe.RunAsync(ProbeSettings.RequiredUri("CONDUIT_NATIVE_GATEWAY_URL"),
+        ProbeSettings.RequiredUri("CONDUIT_NATIVE_GATEWAY_SECONDARY_URL"));
+    return;
+}
+
 if (args is ["--responses-accounting"])
 {
     try
@@ -410,6 +417,7 @@ internal sealed class GatewayNativeParityProbe(ProbeSettings settings)
     {
         await AssertRuntimeAndOperationsAsync();
         await AssertModelDiscoveryBoundaryAsync();
+        await NativeBatchFileProbe.RunAsync(settings.Gateway, settings.SecondaryGateway);
         await using (var source = NpgsqlDataSource.Create(settings.DatabaseConnectionString))
             await NativeAdminRuntimeProfileProbe.RunAsync(settings.Admin, settings.Provider, source,
                 ProbeSettings.FunctionFixtureOwnerFromEnvironment(), settings.RedisConnectionString,

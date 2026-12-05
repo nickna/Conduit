@@ -58,6 +58,8 @@ public sealed class BatchJobSpendTests(BillingFaultFixture fixture)
         Assert.Equal(new BatchJobSpendReceipt("held", 7.00000001m), await spend.InspectAsync(job, default));
         Assert.Equal(before, await db.HashGetAllAsync(receipt));
         Assert.Equal(7.00000001m, await batch.GetPendingSpendForGroupAsync(account.GroupId));
+        Assert.Equal(7.00000001m, await BatchSpendUpdateService.ReadJobHoldsAsync(
+            db, new Dictionary<int, bool> { [account.GroupId] = true }, default));
     }
 
     [Fact(Timeout = 90_000)]

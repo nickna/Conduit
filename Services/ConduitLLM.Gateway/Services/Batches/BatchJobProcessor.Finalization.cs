@@ -69,6 +69,7 @@ internal sealed partial class BatchJobProcessor
                     if (item.Outcome != BatchItemOutcome.Pending) continue;
                     item.Outcome = job.State == BatchJobState.Cancelled ? BatchItemOutcome.Cancelled : BatchItemOutcome.Failed;
                     var written = await store.RecordItemAsync(lease, item, ct);
+                    BatchWorkerMetrics.Item(job.ProviderType, item.Outcome, written);
                     if (written == BatchWriteResult.LeaseLost) throw new BatchLeaseLostException();
                     if (written is not (BatchWriteResult.Applied or BatchWriteResult.AlreadyApplied))
                         throw new InvalidDataException("Conflicting batch item.");
@@ -121,6 +122,7 @@ internal sealed partial class BatchJobProcessor
 
     private async Task ThrottleAsync(BatchJob job, BatchProviderException ex, CancellationToken ct)
     {
+        BatchWorkerMetrics.FailedOperation(job.ProviderType, ex.Kind);
         if (ex.StatusCode != HttpStatusCode.TooManyRequests && ex.RetryAfter == null) return;
         await store.TryAcquireProviderSlotAsync(job.ProviderId, Now + (ex.RetryAfter ?? TimeSpan.FromSeconds(30)), 0, ct);
     }

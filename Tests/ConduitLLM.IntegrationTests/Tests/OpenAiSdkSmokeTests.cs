@@ -105,12 +105,14 @@ public sealed class OpenAiSdkSmokeTests
         }
     }
 
-    private static async Task RunSdkAsync(
+    internal static async Task RunSdkAsync(
         string sdk,
         string executable,
         string script,
         string workingDirectory,
-        string baseUrl)
+        string baseUrl,
+        IReadOnlyDictionary<string, string>? additionalEnvironment = null,
+        TimeSpan? processTimeout = null)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -128,6 +130,8 @@ public sealed class OpenAiSdkSmokeTests
         startInfo.Environment["CONDUIT_SMOKE_EMBEDDING_MODEL"] = "embedding-model";
         startInfo.Environment["CONDUIT_SMOKE_IMAGE_MODEL"] = "image-model";
         startInfo.Environment["CONDUIT_SMOKE_SPEECH_MODEL"] = "speech-model";
+        if (additionalEnvironment != null)
+            foreach (var (key, value) in additionalEnvironment) startInfo.Environment[key] = value;
 
         using var process = new Process { StartInfo = startInfo };
         try
@@ -144,7 +148,8 @@ public sealed class OpenAiSdkSmokeTests
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
         var stderrTask = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(ProcessTimeout);
+        var deadline = processTimeout ?? ProcessTimeout;
+        using var timeout = new CancellationTokenSource(deadline);
         try
         {
             await process.WaitForExitAsync(timeout.Token);
@@ -155,7 +160,7 @@ public sealed class OpenAiSdkSmokeTests
             await process.WaitForExitAsync();
             Assert.Fail(BuildProcessFailure(
                 sdk,
-                $"timed out after {ProcessTimeout.TotalSeconds:0} seconds",
+                $"timed out after {deadline.TotalSeconds:0} seconds",
                 await stdoutTask,
                 await stderrTask));
         }
@@ -234,17 +239,18 @@ public sealed class OpenAiSdkSmokeTests
         }
     }
 
-    private static string FindRepositoryRoot()
+    internal static string FindRepositoryRoot([CallerFilePath] string source = "")
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
+        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory(), Path.GetDirectoryName(source)! })
         {
-            if (Directory.Exists(Path.Combine(directory.FullName, "tools", "openapi", "sdk-smoke")) &&
-                Directory.Exists(Path.Combine(directory.FullName, "Services", "ConduitLLM.Gateway")))
+            var directory = new DirectoryInfo(start);
+            while (directory is not null)
             {
-                return directory.FullName;
+                if (Directory.Exists(Path.Combine(directory.FullName, "tools", "openapi", "sdk-smoke")) &&
+                    Directory.Exists(Path.Combine(directory.FullName, "Services", "ConduitLLM.Gateway")))
+                    return directory.FullName;
+                directory = directory.Parent;
             }
-            directory = directory.Parent;
         }
 
         throw new DirectoryNotFoundException(
@@ -252,7 +258,8 @@ public sealed class OpenAiSdkSmokeTests
     }
 }
 
-internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : WebApplicationFactory<Program>
+internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters,
+    Action<IServiceCollection>? configureBatch = null, VirtualKey? owner = null, VirtualKey? other = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -262,16 +269,21 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : 
             logging.ClearProviders();
             logging.AddConsole();
         });
-        builder.ConfigureTestServices(services => ConfigureSmokeServices(services, counters));
+        builder.ConfigureTestServices(services =>
+        {
+            ConfigureSmokeServices(services, counters, configureBatch == null, owner, other);
+            configureBatch?.Invoke(services);
+        });
     }
 
-    private static void ConfigureSmokeServices(IServiceCollection services, GatewayInvocationCounters counters)
+    private static void ConfigureSmokeServices(IServiceCollection services, GatewayInvocationCounters counters,
+        bool simulateBatch, VirtualKey? owner, VirtualKey? other)
     {
         services.RemoveAll<IHostedService>();
         services.AddHealthChecks();
-        new BatchJobTestStorage().Register(services, observe: counters.Increment);
+        if (simulateBatch) new BatchJobTestStorage().Register(services, observe: counters.Increment);
 
-        var key = new VirtualKey
+        var key = owner ?? new VirtualKey
         {
             Id = 1,
             KeyName = "SDK smoke",
@@ -282,27 +294,32 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : 
         };
         var virtualKeys = new Mock<IVirtualKeyService>();
         virtualKeys.Setup(service => service.ValidateVirtualKeyForAuthenticationAsync(It.IsAny<string>(), It.IsAny<string?>()))
-            .ReturnsAsync((string candidate, string? _) => ValidateSmokeKey(candidate, key));
+            .ReturnsAsync((string candidate, string? _) => ValidateSmokeKey(candidate, key, other));
         virtualKeys.Setup(service => service.ValidateVirtualKeyAsync(It.IsAny<string>(), It.IsAny<string?>()))
-            .ReturnsAsync((string candidate, string? _) => ValidateSmokeKey(candidate, key));
+            .ReturnsAsync((string candidate, string? _) => ValidateSmokeKey(candidate, key, other));
         virtualKeys.Setup(service => service.UpdateSpendAsync(It.IsAny<int>(), It.IsAny<decimal>()))
             .ReturnsAsync(true);
-        virtualKeys.Setup(service => service.GetVirtualKeyInfoForValidationAsync(1, It.IsAny<CancellationToken>()))
+        virtualKeys.Setup(service => service.GetVirtualKeyInfoForValidationAsync(key.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(key);
+        if (other != null)
+            virtualKeys.Setup(service => service.GetVirtualKeyInfoForValidationAsync(other.Id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(other);
         services.RemoveAll<IVirtualKeyService>();
         services.AddSingleton(virtualKeys.Object);
         services.RemoveAll<IVirtualKeyRateLimitService>();
         services.AddSingleton(Mock.Of<IVirtualKeyRateLimitService>());
-        services.RemoveAll<IRedisCircuitBreaker>();
-        services.AddSingleton(Mock.Of<IRedisCircuitBreaker>());
-
-        var batchSpend = new Mock<IBatchSpendUpdateService>();
-        batchSpend.SetupGet(service => service.IsHealthy).Returns(true);
-        batchSpend.Setup(service => service.QueueSpendUpdateAsync(
-                It.IsAny<int>(), It.IsAny<decimal>(), It.IsAny<DateTime?>()))
-            .Returns(Task.CompletedTask);
-        services.RemoveAll<IBatchSpendUpdateService>();
-        services.AddSingleton(batchSpend.Object);
+        if (simulateBatch)
+        {
+            services.RemoveAll<IRedisCircuitBreaker>();
+            services.AddSingleton(Mock.Of<IRedisCircuitBreaker>());
+            var batchSpend = new Mock<IBatchSpendUpdateService>();
+            batchSpend.SetupGet(service => service.IsHealthy).Returns(true);
+            batchSpend.Setup(service => service.QueueSpendUpdateAsync(
+                    It.IsAny<int>(), It.IsAny<decimal>(), It.IsAny<DateTime?>()))
+                .Returns(Task.CompletedTask);
+            services.RemoveAll<IBatchSpendUpdateService>();
+            services.AddSingleton(batchSpend.Object);
+        }
 
         var mappings = CreateMappings();
         var mappingRepository = new Mock<IModelProviderMappingRepository>();
@@ -468,13 +485,16 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters) : 
         }).ToList();
     }
 
-    private static VirtualKeyValidationOutcome ValidateSmokeKey(string candidate, VirtualKey key) =>
-        candidate == "smoke-key"
-            ? VirtualKeyValidationOutcome.Success(key)
-            : VirtualKeyValidationOutcome.Failure(
+    private static VirtualKeyValidationOutcome ValidateSmokeKey(string candidate, VirtualKey key, VirtualKey? other) =>
+        candidate switch
+        {
+            "smoke-key" => VirtualKeyValidationOutcome.Success(key),
+            "other-smoke-key" when other != null => VirtualKeyValidationOutcome.Success(other),
+            _ => VirtualKeyValidationOutcome.Failure(
                 VirtualKeyValidationFailureCodes.KeyNotFound,
                 StatusCodes.Status401Unauthorized,
-                "Invalid virtual key.");
+                "Invalid virtual key.")
+        };
 }
 
 [CollectionDefinition("OpenAiSdkSmoke", DisableParallelization = true)]

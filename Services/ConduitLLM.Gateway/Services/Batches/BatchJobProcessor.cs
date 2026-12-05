@@ -192,7 +192,7 @@ internal sealed partial class BatchJobProcessor(IBatchRuntimeStore store, IBatch
         await SaveRemoteAsync(job, lease, progress, remote, ct);
     }
 
-    private Task SaveRemoteAsync(BatchJob job, BatchLease lease, BatchProgress progress, BatchProviderJob remote, CancellationToken ct)
+    private async Task SaveRemoteAsync(BatchJob job, BatchLease lease, BatchProgress progress, BatchProviderJob remote, CancellationToken ct)
     {
         if ((job.ProviderJobId != null && remote.Id != job.ProviderJobId) ||
             (remote.InputFileId != null && remote.InputFileId != job.ProviderInputFileId))
@@ -228,8 +228,9 @@ internal sealed partial class BatchJobProcessor(IBatchRuntimeStore store, IBatch
             next = null;
             updated = updated.Error("unknown_status", "The provider repeatedly returned an unknown batch status.");
         }
-        return SaveIdentityAsync(lease, new(state, next,
+        await SaveIdentityAsync(lease, new(state, next,
             ProviderJobId: remote.Id, ProviderOutputFileId: remote.OutputFileId, ProviderErrorFileId: remote.ErrorFileId,
             CancellationObserved: job.CancellationRequestedAt != null, ProgressJson: updated.Serialize()), ct);
+        if (remote.Status == BatchProviderStatus.Failed) BatchWorkerMetrics.FailedJob(job.ProviderType);
     }
 }

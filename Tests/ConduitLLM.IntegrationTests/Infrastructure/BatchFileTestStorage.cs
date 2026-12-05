@@ -56,6 +56,13 @@ internal sealed class BatchFileTestStorage
                     Files.TryRemove(id, out _);
             });
 
+        services.RemoveAll<IBatchRuntimeStore>();
+        services.AddSingleton(store.Object);
+        RegisterObjects(services, observe);
+    }
+
+    public void RegisterObjects(IServiceCollection services, Action<string>? observe = null)
+    {
         var objects = new Mock<IBatchObjectStore>(MockBehavior.Strict);
         objects.SetupGet(s => s.IsConfigured).Returns(true);
         objects.Setup(s => s.ListOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
@@ -79,9 +86,7 @@ internal sealed class BatchFileTestStorage
                 Objects.TryRemove(key, out _);
                 return Task.CompletedTask;
             });
-        services.RemoveAll<IBatchRuntimeStore>();
         services.RemoveAll<IBatchObjectStore>();
-        services.AddSingleton(store.Object);
         services.AddSingleton(objects.Object);
     }
 }

@@ -159,7 +159,9 @@ internal sealed class BatchAccountingRecovery(IBatchRuntimeStore store, IBatchJo
             if (item.Outcome == BatchItemOutcome.Pending)
             {
                 item.Outcome = outcome;
-                Check(await store.RecordItemAsync(lease, item, ct));
+                var write = await store.RecordItemAsync(lease, item, ct);
+                BatchWorkerMetrics.Item(job.ProviderType, item.Outcome, write);
+                Check(write);
             }
             Check(await store.RecordBilledItemAsync(lease, item.CustomId, known.Value, time, ct));
         }

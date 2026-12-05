@@ -96,6 +96,7 @@ jobs:
           docker run --pull=always --detach --name native-aot-s3 --publish 127.0.0.1:9000:9090 \
             adobe/s3mock:5.2.3@sha256:ab01a6946750f451ca215a47e91030695b260e4003b8a5a6201d25029b8fca92
           curl --fail --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:9000/favicon.ico
+          curl --fail --request PUT --data-binary '' http://127.0.0.1:9000/conduit-native-aot-batch
 
       - name: Verify generated compiled-model normalization
         shell: pwsh
@@ -269,6 +270,7 @@ jobs:
           CONDUIT_S3_ACCESS_KEY_ID: nativeaots3
           CONDUIT_S3_SECRET_ACCESS_KEY: nativeaots3secret
           CONDUIT_S3_BUCKET_NAME: conduit-native-aot-media
+          BatchFiles__BucketName: conduit-native-aot-batch
           ConduitLLM__Storage__S3__AutoConfigureCors: 'false'
 
       - name: Publish native baseline summary
