@@ -3,6 +3,9 @@ name: Streaming qualification
 on:
   workflow_call:
     inputs:
+      processor:
+        type: string
+        default: ''
       extended:
         type: boolean
         default: false
@@ -48,6 +51,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check assigned processor before measurement
+        id: processor
+        if: inputs.processor != ''
+        env:
+          REQUIRED_PROCESSOR: ${{ inputs.processor }}
+          BLOCK_PROFILE: ${{ inputs.profile }}
+          BLOCK_NUMBER: ${{ matrix.block }}
+        run: python scripts/qualification/check_processor.py
+      - name: Retain processor assignment
+        if: always() && inputs.processor != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: processor-${{ inputs.profile }}-${{ matrix.block }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/processor.json
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: |
@@ -55,7 +74,7 @@ jobs:
             11.0.100
       - name: Check analysis failure boundaries
         working-directory: scripts/qualification
-        run: python -m unittest -q test_qualification.py test_stream_control.py
+        run: python -m unittest -q test_qualification.py test_stream_control.py test_check_processor.py
       - name: Measure one independent block
         shell: pwsh
         run: >-
@@ -68,7 +87,7 @@ jobs:
           -Extended:([bool]::Parse($env:EXTENDED))
           -OutputDirectory "$env:RUNNER_TEMP/stream"
       - name: Retain independent evidence even for failed blocks
-        if: always()
+        if: always() && (inputs.processor == '' || steps.processor.outcome == 'success')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: stream-${{ inputs.architecture }}-${{ inputs.workload }}-${{ inputs.metric }}-${{ inputs.profile }}-${{ matrix.block }}

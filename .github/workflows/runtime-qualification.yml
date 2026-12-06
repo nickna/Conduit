@@ -20,7 +20,7 @@ on:
         description: 'Focused workloads only. The full matrix always uses both architectures.'
         type: choice
         default: both
-        options: [both, X64, Arm64]
+        options: [both, X64, Arm64, Arm64-V3]
       metric:
         description: 'Use rate for resp, tool and mixed, cpu for chat100, audio1, audio1c4, audio8, fast64 and standard64, and peak for enhanced64. For Admin, cpu selects throughput. threads adds CPU diagnostics. precise measures bytes. allocation reproduces the callback diagnostic.'
         type: choice
@@ -41,7 +41,7 @@ concurrency:
 
 jobs:
   sample-x64:
-    if: inputs.workload == 'userSamples' && inputs.target != 'Arm64'
+    if: inputs.workload == 'userSamples' && (inputs.target == 'both' || inputs.target == 'X64')
     uses: ./.github/workflows/stream-qualification.yml
     with:
       architecture: X64
@@ -55,11 +55,12 @@ jobs:
     with:
       architecture: Arm64
       profile: stream-sample
+      processor: ${{ inputs.target == 'Arm64-V3' && 'Neoverse-V3' || '' }}
       workload: slowReader
       metric: cpu
       candidate: ${{ inputs.candidate_revision }}
   admin-control-x64:
-    if: inputs.workload == 'admin' && inputs.target != 'Arm64'
+    if: inputs.workload == 'admin' && (inputs.target == 'both' || inputs.target == 'X64')
     uses: ./.github/workflows/admin-qualification.yml
     with:
       architecture: X64
@@ -72,6 +73,7 @@ jobs:
     with:
       architecture: Arm64
       block: control
+      processor: ${{ inputs.target == 'Arm64-V3' && 'Neoverse-V3' || '' }}
       metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
       candidate: ${{ inputs.candidate_revision }}
   admin-compare-x64:
@@ -88,10 +90,11 @@ jobs:
     with:
       architecture: Arm64
       block: comparison
+      processor: ${{ inputs.target == 'Arm64-V3' && 'Neoverse-V3' || '' }}
       metric: ${{ inputs.metric != 'cpu' && inputs.metric || 'throughput' }}
       candidate: ${{ inputs.candidate_revision }}
   control-x64:
-    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.workload != 'userSamples' && inputs.target != 'Arm64'
+    if: github.event_name == 'workflow_dispatch' && inputs.workload != 'full' && inputs.workload != 'admin' && inputs.workload != 'userSamples' && (inputs.target == 'both' || inputs.target == 'X64')
     uses: ./.github/workflows/stream-qualification.yml
     with:
       architecture: X64
@@ -106,6 +109,7 @@ jobs:
     with:
       architecture: Arm64
       profile: stream-control
+      processor: ${{ inputs.target == 'Arm64-V3' && 'Neoverse-V3' || '' }}
       extended: ${{ inputs.extended }}
       workload: ${{ inputs.workload }}
       metric: ${{ inputs.metric }}
@@ -126,6 +130,7 @@ jobs:
     with:
       architecture: Arm64
       profile: stream-comparison
+      processor: ${{ inputs.target == 'Arm64-V3' && 'Neoverse-V3' || '' }}
       extended: ${{ inputs.extended }}
       workload: ${{ inputs.workload }}
       metric: ${{ inputs.metric }}

@@ -3,6 +3,9 @@ name: Admin setting read qualification
 on:
   workflow_call:
     inputs:
+      processor:
+        type: string
+        default: ''
       architecture:
         required: true
         type: string
@@ -40,6 +43,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check assigned processor before measurement
+        id: processor
+        if: inputs.processor != ''
+        env:
+          REQUIRED_PROCESSOR: ${{ inputs.processor }}
+          BLOCK_PROFILE: ${{ inputs.block }}
+          BLOCK_NUMBER: ${{ matrix.repeat }}
+        run: python scripts/qualification/check_processor.py
+      - name: Retain processor assignment
+        if: always() && inputs.processor != ''
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: processor-${{ inputs.block }}-${{ matrix.repeat }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/processor.json
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           dotnet-version: |
@@ -60,7 +79,7 @@ jobs:
           -Metric $env:METRIC
           -OutputDirectory "$env:RUNNER_TEMP/admin"
       - name: Retain each block including failures
-        if: always()
+        if: always() && (inputs.processor == '' || steps.processor.outcome == 'success')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: admin-${{ inputs.architecture }}-${{ inputs.metric }}-${{ inputs.block }}-${{ matrix.repeat }}
