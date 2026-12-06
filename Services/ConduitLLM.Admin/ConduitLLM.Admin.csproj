@@ -22,6 +22,11 @@
     <InternalsVisibleTo Include="ConduitLLM.SerializationTests" />
   </ItemGroup>
 
+  <!-- Favor a smaller managed heap during bursts of short Admin requests. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(PublishAot)' != 'true'">
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.StackExchangeRedis" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
