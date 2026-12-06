@@ -16,6 +16,9 @@ public static class ReadContextFactoryExtensions
         AddFactory(services, configure, settings: false);
 
 #if !CONDUIT_NATIVE_AOT
+    // An embedding host can register its own unkeyed pool for a different database.
+    private static readonly object ReadPoolKey = new();
+
     private sealed class FactoryRegistration
     {
         public IDbContextFactory<ConduitDbContext>? Original { get; set; }
@@ -24,7 +27,7 @@ public static class ReadContextFactoryExtensions
     private static IDbContextFactory<ConduitDbContext> Select(
         IServiceProvider provider, IDbContextFactory<ConduitDbContext> ordinary) =>
         ReferenceEquals(ordinary, provider.GetRequiredService<FactoryRegistration>().Original)
-            ? provider.GetRequiredService<PooledDbContextFactory<ConduitDbContext>>()
+            ? provider.GetRequiredKeyedService<PooledDbContextFactory<ConduitDbContext>>(ReadPoolKey)
             : ordinary;
 #endif
 
@@ -60,7 +63,7 @@ public static class ReadContextFactoryExtensions
 
         // Bound idle contexts only. Every read still executes fresh SQL and disposes
         // its own lease, returning the connection to the host-owned data source.
-        services.AddSingleton(sp => new PooledDbContextFactory<ConduitDbContext>(
+        services.AddKeyedSingleton(ReadPoolKey, (sp, _) => new PooledDbContextFactory<ConduitDbContext>(
             sp.GetRequiredService<DbContextOptions<ConduitDbContext>>(), poolSize: 8));
         if (settings)
             services.AddSingleton<SelectGlobalSettingReadFactory>(sp => ordinary => Select(sp, ordinary));

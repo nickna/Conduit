@@ -129,13 +129,48 @@ public sealed class HostCompositionTests
         var select = first.GetRequiredService<SelectSpendReadFactory>();
         Assert.Equal(ordinary.GetType(), other.GetType());
         Assert.Same(other, select(other));
-        var pool = first.GetRequiredService<PooledDbContextFactory<ConduitDbContext>>();
+        Assert.Null(first.GetService<PooledDbContextFactory<ConduitDbContext>>());
+        var pool = Assert.IsType<PooledDbContextFactory<ConduitDbContext>>(select(ordinary));
         Assert.Same(pool, select(ordinary));
+        Assert.NotSame(pool, second.Services.GetRequiredService<SelectSpendReadFactory>()(other));
         var store = Assert.IsType<EfVirtualKeyRuntimeStore>(first.GetRequiredService<IVirtualKeyRuntimeStore>());
         const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         Assert.Same(pool, typeof(EfVirtualKeyRuntimeStore).GetField("_spendReadFactory", fields)!.GetValue(store));
         Assert.Same(ordinary, typeof(EfVirtualKeyRuntimeStore).GetField("_dbContextFactory", fields)!.GetValue(store));
         Assert.Null(first.GetService<SelectGlobalSettingReadFactory>());
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task DetachedReadsStayOnTheHostDatabaseWithAnUnrelatedPool(bool gateway, bool registerFirst)
+    {
+        using var variables = new CompositionEnvironment(gateway ? "127.0.0.1:6379,abortConnect=false" : null);
+        var builder = CreateBuilder(gateway, "Production");
+        var unrelated = new PooledDbContextFactory<ConduitDbContext>(
+            new DbContextOptionsBuilder<ConduitDbContext>()
+                .UseNpgsql("Host=localhost;Database=unrelated;Username=test;Password=test")
+                .Options);
+        if (registerFirst)
+            builder.Services.AddSingleton(unrelated);
+        ConfigureHost(builder, gateway);
+        if (!registerFirst)
+            builder.Services.AddSingleton(unrelated);
+
+        await using var app = builder.Build();
+        Assert.Same(unrelated, Assert.Single(app.Services.GetServices<PooledDbContextFactory<ConduitDbContext>>()));
+        var ordinary = app.Services.GetRequiredService<IDbContextFactory<ConduitDbContext>>();
+        var selected = gateway
+            ? app.Services.GetRequiredService<SelectSpendReadFactory>()(ordinary)
+            : app.Services.GetRequiredService<SelectGlobalSettingReadFactory>()(ordinary);
+        Assert.IsType<PooledDbContextFactory<ConduitDbContext>>(selected);
+        Assert.NotSame(unrelated, selected);
+        await using var write = await ordinary.CreateDbContextAsync();
+        await using var read = await selected.CreateDbContextAsync();
+        Assert.NotEqual("unrelated", read.Database.GetDbConnection().Database);
+        Assert.Equal(write.Database.GetDbConnection().Database, read.Database.GetDbConnection().Database);
     }
 
     [Theory]
@@ -326,6 +361,12 @@ public sealed class HostCompositionTests
     private static WebApplicationBuilder ConfigureHost(bool gateway, string environment)
     {
         var builder = CreateBuilder(gateway, environment);
+        ConfigureHost(builder, gateway);
+        return builder;
+    }
+
+    private static void ConfigureHost(WebApplicationBuilder builder, bool gateway)
+    {
         if (gateway)
         {
             global::Program.ConfigureBasicSettings(builder);
@@ -336,7 +377,6 @@ public sealed class HostCompositionTests
             ConduitLLM.Admin.Program.ConfigureHttpServices(builder);
             ConduitLLM.Admin.Program.ConfigureRuntimeServices(builder, NullLogger.Instance);
         }
-        return builder;
     }
 
     private static WebApplicationBuilder CreateBuilder(bool gateway, string environment)
@@ -844,10 +884,11 @@ public sealed class HostCompositionTests
         Assert.Equal(ServiceLifetime.Scoped, repositoryDescriptor.Lifetime);
         Assert.Equal(typeof(GlobalSettingRepository), repositoryDescriptor.ImplementationType);
         Assert.Null(provider.GetService<SelectSpendReadFactory>());
-        var readPool = provider.GetRequiredService<PooledDbContextFactory<ConduitDbContext>>();
-        Assert.NotSame(readPool, provider.GetRequiredService<IDbContextFactory<ConduitDbContext>>());
+        Assert.Null(provider.GetService<PooledDbContextFactory<ConduitDbContext>>());
         var ordinary = first.ServiceProvider.GetRequiredService<IDbContextFactory<ConduitDbContext>>();
-        Assert.Same(readPool, first.ServiceProvider.GetRequiredService<SelectGlobalSettingReadFactory>()(ordinary));
+        var readPool = Assert.IsType<PooledDbContextFactory<ConduitDbContext>>(
+            first.ServiceProvider.GetRequiredService<SelectGlobalSettingReadFactory>()(ordinary));
+        Assert.Same(readPool, second.ServiceProvider.GetRequiredService<SelectGlobalSettingReadFactory>()(ordinary));
         Assert.IsType<GlobalSettingRepository>(firstRepository);
         Assert.IsType<GlobalSettingRepository>(secondRepository);
         Assert.NotSame(firstRepository, secondRepository);
