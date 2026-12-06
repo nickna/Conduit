@@ -134,7 +134,7 @@ public sealed class ProviderRuntimeSelectionTests
         var service = new Mock<IProviderService>(MockBehavior.Strict);
         if (declinesSnapshot)
             service.As<IProviderRuntimeSelectionSource>().SetupGet(value => value.SelectionReader)
-                .Returns((IProviderRuntimeSelectionReader?)null);
+                .Returns(() => null);
         var provider = Snapshot("fallback.invalid", []);
         service.Setup(value => value.GetProviderByIdAsync(7)).ReturnsAsync(provider);
         service.Setup(value => value.GetKeyCredentialsByProviderIdAsync(7))
