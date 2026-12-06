@@ -13,9 +13,9 @@ as Gateway. Scraping runtime metrics leaves async profiling available for
 explicit tracing sessions.
 
 Managed Release builds keep tiered compilation on and default dynamic
-profile-guided optimization off. In the [Admin comparisons](../../evidence/dotnet11-qualification/dotnet11-admin-runtime.md)
-this brought ARM64 peak memory inside the agreed limit. Keep Server GC
-enabled. Verify memory headroom, first launch and sustained traffic on
+profile-guided optimization off. [Admin measurements](../../evidence/dotnet11-qualification/dotnet11-pooled-admin.md)
+show little ARM64 memory headroom. Keep Server GC enabled with its default
+heap policy. Verify peak memory, first launch and sustained traffic on
 the deployment hardware, especially if overriding runtime settings.
 
 ## Configuration and prerequisites

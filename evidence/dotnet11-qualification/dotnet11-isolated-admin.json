@@ -1,0 +1,5842 @@
+{
+  "protocol": "scripts/qualification/AdminCache/README.txt at the checkout in each block. The first two independent blocks compare identical corrected .NET 10 copies both ways. Require ratios at most 1.05 on both, then repeat control checks per metric in both comparison blocks. Report candidate bounds against each copy separately. No cross-block pooling.",
+  "scope": "Authenticated reads with eight clients. Each host had one initial read and 5000 warmups before 20000 measured reads. Server windows normalize by all 25000 calls. Time and resource limits use the managed runbook. Instrumented blocks report only calibrated allocation.",
+  "verification": "Checked uploaded ZIP digests and every bound published file hash. Replayed the archived block analysis and checked that each database snapshot of logs, ledger and groups was unchanged across the reads.",
+  "blocks": [
+    {
+      "architecture": "Arm64",
+      "metric": "throughput",
+      "block": "comparison",
+      "repeat": 1,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598507773/job/145925944379",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598507773/artifacts/15967074021",
+      "zipDigest": "sha256:295ddf26cfcf48783cf548509683e0117e90c2526df8cbc54f8de33d38ae2ce7",
+      "host": {
+        "model": [
+          "Neoverse-N2"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "36b9a05fd0b7fcac13a5ea399560de920946992ffc20765310a06e22dd4dfedf",
+        "fixed-harness-bindings.json": "f314c314a3846c8fbb6846f41831c3079f76f1343ba3512ba420a4dcc3665043",
+        "admin-control.json": "665fd007341387ec989c95bc5b6c0aaeca406076c81e9666375e2739337f202f",
+        "configuration.json": "9d10befad6498951527587cacce1cd998e59f8345c0872d025710e6ce7ca9655",
+        "measure/manifest.json": "79deb0ea28e7925898d486b1ca2e2f31b9121f7079f807840b894e3be9f879c2"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "validatedRatePerSecond": {
+          "valuesInRunOrder": {
+            "candidate": [
+              2147.717289014643,
+              2297.8487390744617,
+              2302.0321948870987,
+              2369.1444521862823,
+              2339.1707260830376,
+              2327.7146104570766,
+              1987.9303405751084,
+              2036.812472804098,
+              2111.353791288856,
+              2246.511176567208,
+              2265.585169950719,
+              2339.706475399718,
+              2342.160542153017,
+              2355.8511237786797,
+              2351.452375147373,
+              2333.909054239136,
+              2309.6870956026605,
+              2294.7919318466074
+            ],
+            "copy": [
+              1834.3987704832177,
+              1872.5874461119658,
+              1896.0671727301553,
+              1838.978542311039,
+              1826.0947015451366,
+              1904.4427201620056,
+              1662.2069653785559,
+              1670.8225034795714,
+              1748.100974542694,
+              1837.3841698090605,
+              1855.7674524443817,
+              1909.0814105431273,
+              1869.3292145779637,
+              1854.8183074239485,
+              1911.566389302844,
+              1914.9114644035528,
+              1851.1134803923906,
+              1914.9156996661536
+            ],
+            "fixed": [
+              1926.5092772161986,
+              1869.9400241046487,
+              1826.6999191813154,
+              1857.7423399802983,
+              1821.9137932702477,
+              1854.4716708496749,
+              1822.934706124696,
+              1717.694016738396,
+              1759.9092083958299,
+              1848.8230859062949,
+              1950.6575134923812,
+              1844.2491566963254,
+              1873.3991336053557,
+              1936.088142813451,
+              1953.598366041584,
+              1955.334355966684,
+              1936.3813524926647,
+              1865.6105221627442
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9915950535536253,
+            "fixed/copy": 1.0084791363764567,
+            "candidate/fixed": 1.2159566141736213,
+            "candidate/copy": 1.22246158786752
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -15.286015761197518,
+            "fixed/copy": 15.286015761197518,
+            "candidate/fixed": 408.8084950355088,
+            "candidate/copy": 421.13474006532704
+          }
+        },
+        "serverWindowCpuMillisecondsPerValidated": {
+          "valuesInRunOrder": {
+            "candidate": [
+              1.03717304,
+              0.97782464,
+              0.9752540399999999,
+              0.9597824799999999,
+              0.9482239200000001,
+              0.9506466799999999,
+              1.14835452,
+              1.1004462799999999,
+              1.0922075599999999,
+              0.9968976399999999,
+              0.9961478,
+              0.9528502399999998,
+              0.9423518799999999,
+              0.9341020000000001,
+              0.9363194,
+              0.9483474399999999,
+              0.9760604799999999,
+              0.9830481600000001
+            ],
+            "copy": [
+              1.56396848,
+              1.5309364799999998,
+              1.5284042000000002,
+              1.58418796,
+              1.6160215599999999,
+              1.53538596,
+              1.70197204,
+              1.72857844,
+              1.64847856,
+              1.5729172400000002,
+              1.54203388,
+              1.51524636,
+              1.5491561200000001,
+              1.5552120799999998,
+              1.52441488,
+              1.5235566799999998,
+              1.56924592,
+              1.5199492000000001
+            ],
+            "fixed": [
+              1.49174024,
+              1.5576208000000002,
+              1.5948834,
+              1.56061948,
+              1.5866942000000002,
+              1.5658484400000001,
+              1.57329696,
+              1.67883864,
+              1.6403972,
+              1.5620500800000001,
+              1.4795182,
+              1.5851430000000002,
+              1.5480868399999999,
+              1.50266644,
+              1.48271744,
+              1.4851868799999999,
+              1.48128324,
+              1.5837621599999998
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0167926562341105,
+            "fixed/copy": 0.9834873988839726,
+            "candidate/fixed": 0.6296284275501036,
+            "candidate/copy": 0.6313153957370861
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 0.026447919999999847,
+            "fixed/copy": -0.026447919999999847,
+            "candidate/fixed": -0.5734783999999999,
+            "candidate/copy": -0.5756144200000001
+          }
+        },
+        "serverWindowSampledPeakWorkingSetBytes": {
+          "valuesInRunOrder": {
+            "candidate": [
+              292466688,
+              270618624,
+              296415232,
+              295792640,
+              294281216,
+              298815488,
+              300060672,
+              298213376,
+              301293568,
+              274481152,
+              274259968,
+              300527616,
+              275755008,
+              271036416,
+              302301184,
+              297164800,
+              296214528,
+              296783872
+            ],
+            "copy": [
+              260235264,
+              257851392,
+              271884288,
+              272166912,
+              270991360,
+              272695296,
+              271228928,
+              271183872,
+              272781312,
+              274935808,
+              272019456,
+              270127104,
+              258301952,
+              270204928,
+              270786560,
+              272265216,
+              271720448,
+              268464128
+            ],
+            "fixed": [
+              269590528,
+              270000128,
+              273408000,
+              270221312,
+              272723968,
+              271966208,
+              271794176,
+              264642560,
+              271384576,
+              270168064,
+              271155200,
+              271433728,
+              270921728,
+              272183296,
+              272232448,
+              271839232,
+              270761984,
+              270430208
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9965532610976628,
+            "fixed/copy": 1.0034605482808137,
+            "candidate/fixed": 1.0935835798755535,
+            "candidate/copy": 1.0908395464787497
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -935936.0,
+            "fixed/copy": 935936.0,
+            "candidate/fixed": 25389056.0,
+            "candidate/copy": 24715264.0
+          }
+        },
+        "readyMilliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              4111.9385,
+              2849.6493,
+              2840.3828,
+              2725.354,
+              2720.7607,
+              2829.4162,
+              3058.5716,
+              2949.3147,
+              2966.8825,
+              2833.5719,
+              2834.2523,
+              2717.9063,
+              2721.9072,
+              2731.0901,
+              2823.4409,
+              2743.3567,
+              2727.4381,
+              2733.9415
+            ],
+            "copy": [
+              2626.5702,
+              2662.2864,
+              2649.3717,
+              2654.3698,
+              2645.5049,
+              2638.8996,
+              2865.7072,
+              2855.078,
+              2860.5485,
+              2738.554,
+              2655.0658,
+              2627.8839,
+              2735.2623,
+              2636.5539,
+              2634.9094,
+              2636.5802,
+              2628.6493,
+              2632.5559
+            ],
+            "fixed": [
+              3401.9026,
+              2641.7242,
+              2734.0789,
+              2738.0043,
+              2636.1363,
+              2636.027,
+              2648.7324,
+              2962.2926,
+              2754.7656,
+              2750.6934,
+              2741.3936,
+              2636.4116,
+              2632.7007,
+              2638.0174,
+              2635.6896,
+              2630.8503,
+              2623.8216,
+              2628.1892
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.00039686621666,
+            "fixed/copy": 0.9996037707352068,
+            "candidate/fixed": 1.0391858727607146,
+            "candidate/copy": 1.038046906470135
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 1.046199999999999,
+            "fixed/copy": -1.046199999999999,
+            "candidate/fixed": 104.68439999999987,
+            "candidate/copy": 103.85980000000018
+          }
+        },
+        "p50Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              3.535845,
+              3.328021,
+              3.314517,
+              3.232083,
+              3.273963,
+              3.286475,
+              3.83953,
+              3.734049,
+              3.604322,
+              3.404735,
+              3.377772,
+              3.26817,
+              3.260039,
+              3.255415,
+              3.251322,
+              3.265495,
+              3.297072,
+              3.334688
+            ],
+            "copy": [
+              4.073182,
+              3.948032,
+              3.954576,
+              4.096581,
+              4.124079,
+              3.928511,
+              4.550114,
+              4.520425,
+              4.325462,
+              4.119288,
+              4.041011,
+              3.949426,
+              4.036608,
+              4.079216,
+              3.954699,
+              3.931652,
+              4.065918,
+              3.932748
+            ],
+            "fixed": [
+              3.91353,
+              4.025376,
+              4.152238,
+              4.062572,
+              4.135722,
+              4.077196,
+              4.146028,
+              4.391079,
+              4.282286,
+              4.07044,
+              3.837542,
+              4.108189,
+              4.012593,
+              3.90241,
+              3.839697,
+              3.829168,
+              3.887049,
+              4.055564
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0110415667662513,
+            "fixed/copy": 0.9890799080523359,
+            "candidate/fixed": 0.8353300483829407,
+            "candidate/copy": 0.8290353425302506
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 0.046012000000000164,
+            "fixed/copy": -0.046012000000000164,
+            "candidate/fixed": -0.6718344999999999,
+            "candidate/copy": -0.7069805
+          }
+        },
+        "p95Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              5.770643,
+              5.276033,
+              5.241344,
+              5.081859,
+              5.143142,
+              5.171085,
+              6.116017,
+              5.929043,
+              5.77321,
+              5.394383,
+              5.351836,
+              5.219272,
+              5.150183,
+              5.101145,
+              5.130208,
+              5.23806,
+              5.298127,
+              5.290045
+            ],
+            "copy": [
+              7.003863,
+              7.186017,
+              6.754709,
+              6.938356,
+              7.141164,
+              6.747237,
+              7.726283,
+              7.640159,
+              7.375722,
+              6.907956,
+              7.076558,
+              6.707,
+              6.882522,
+              6.838357,
+              6.711625,
+              6.680105,
+              6.949722,
+              6.730307
+            ],
+            "fixed": [
+              6.672895,
+              6.857053,
+              7.011122,
+              6.880681,
+              7.020822,
+              6.847928,
+              6.910206,
+              7.544351,
+              7.298287,
+              6.876797,
+              6.604416,
+              6.927865,
+              6.837527,
+              6.613272,
+              6.604736,
+              6.647896,
+              6.603791,
+              6.791437
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0116546635315495,
+            "fixed/copy": 0.9884806568114346,
+            "candidate/fixed": 0.7778377696021379,
+            "candidate/copy": 0.7711772293698018
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 0.08662149999999968,
+            "fixed/copy": -0.08662149999999968,
+            "candidate/fixed": -1.5186020000000005,
+            "candidate/copy": -1.6063889999999996
+          }
+        },
+        "p99Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              7.109403,
+              6.591137,
+              6.468262,
+              6.217686,
+              6.313186,
+              6.326792,
+              7.404056,
+              7.386952,
+              7.116697,
+              6.748651,
+              6.453114,
+              6.333916,
+              6.405347,
+              6.240734,
+              6.34363,
+              6.480228,
+              6.629504,
+              6.476315
+            ],
+            "copy": [
+              9.368999,
+              9.316698,
+              8.486981,
+              8.72244,
+              8.946873,
+              8.544364,
+              9.476056,
+              9.529057,
+              9.19645,
+              8.943879,
+              9.282031,
+              8.385144,
+              8.632567,
+              8.654589,
+              8.446665,
+              8.568804,
+              8.739178,
+              8.583821
+            ],
+            "fixed": [
+              8.422806,
+              8.678002,
+              8.826489,
+              8.60516,
+              9.075549,
+              8.496105,
+              8.70642,
+              9.335598,
+              9.092037,
+              8.803382,
+              8.37181,
+              8.54363,
+              8.484265,
+              8.360373,
+              8.493979,
+              8.432513,
+              8.335934,
+              8.534166
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0160609974997565,
+            "fixed/copy": 0.9841928904388657,
+            "candidate/fixed": 0.7591957629204558,
+            "candidate/copy": 0.7545172680063288
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 0.1383940000000008,
+            "fixed/copy": -0.1383940000000008,
+            "candidate/fixed": -2.068384500000001,
+            "candidate/copy": -2.1686665000000005
+          }
+        }
+      },
+      "dispatch": "47598507773",
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "215b1e9f2e1d5da8a8ad7e28396153f2cb5d12d264a174281bbb3473109f2247",
+        "copy": "215b1e9f2e1d5da8a8ad7e28396153f2cb5d12d264a174281bbb3473109f2247",
+        "candidate": "5f39c7eeaafe8807b5b0e3510ba3372c06397d9966e0e87744e34f7bc2070d9f"
+      },
+      "repetitions": 18,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "candidate": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a"
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "metric": "throughput",
+      "block": "comparison",
+      "repeat": 2,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598507773/job/145925944392",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598507773/artifacts/15967665758",
+      "zipDigest": "sha256:a2056bdc6adc0738b109b69a7aab55311b9bd216cab5836cef6bdd8d350098ac",
+      "host": {
+        "model": [
+          "Neoverse-N2"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "c22b2171a712eef12e85176c27828c3dcf3b3f4ca01af08cb2d4735157a5becd",
+        "fixed-harness-bindings.json": "f314c314a3846c8fbb6846f41831c3079f76f1343ba3512ba420a4dcc3665043",
+        "admin-control.json": "cc57ca89d9859e9e05351bdcf6238158b4653ed01adc3babc34053071c56c93e",
+        "configuration.json": "9d10befad6498951527587cacce1cd998e59f8345c0872d025710e6ce7ca9655",
+        "measure/manifest.json": "75a5ca8efc7ef7623e7d376cc65f86468f431ed1736c7b9b0523c6caa0447e14"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "validatedRatePerSecond": {
+          "valuesInRunOrder": {
+            "candidate": [
+              2332.4406150123436,
+              2498.388757860196,
+              2444.625026178878,
+              2450.1978602152567,
+              2430.589562710566,
+              2487.1007143226834,
+              2433.3341866225214,
+              2444.4664881000194,
+              2510.367535505289,
+              2415.0418466375977,
+              2438.147846359626,
+              2413.514076253674,
+              2162.2540521154474,
+              2223.859056616527,
+              2226.461950021317,
+              2233.089652263391,
+              2239.154660002166,
+              2258.917712992645
+            ],
+            "copy": [
+              2027.789702026138,
+              2031.6937727123047,
+              2058.5181966730106,
+              1921.4461326227467,
+              2052.5798922849176,
+              2039.2833472968161,
+              2046.019228161343,
+              1963.6275116035415,
+              1984.1485184372932,
+              2095.147981925703,
+              2048.5838667239686,
+              2006.3259658335326,
+              2101.3989727437206,
+              1805.642403193394,
+              1878.465992824598,
+              1877.4831122271537,
+              1911.585025323436,
+              1840.4149340617057
+            ],
+            "fixed": [
+              2065.187967987728,
+              2000.811328993907,
+              1965.974041888203,
+              1990.2564408604303,
+              2007.2716023247294,
+              1937.9645155596456,
+              2032.298114883963,
+              1965.187624863723,
+              2052.1856444073273,
+              2029.1474655628565,
+              2022.0203475300966,
+              2052.6649790476276,
+              2016.5660904329063,
+              1808.9839079394342,
+              1915.2032279601287,
+              1833.8427855565772,
+              1852.4502275799941,
+              1913.284859942526
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.009944321754305,
+            "fixed/copy": 0.9901634899529188,
+            "candidate/fixed": 1.2098225793376638,
+            "candidate/copy": 1.1897842796212035
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 20.142316235626026,
+            "fixed/copy": -20.142316235626026,
+            "candidate/fixed": 407.95561020782566,
+            "candidate/copy": 388.4394690484178
+          }
+        },
+        "serverWindowCpuMillisecondsPerValidated": {
+          "valuesInRunOrder": {
+            "candidate": [
+              1.01974396,
+              0.8981469999999999,
+              0.92293072,
+              0.93108284,
+              0.9437810799999999,
+              0.9073842,
+              0.93536544,
+              0.9315290400000001,
+              0.8934844000000001,
+              0.9489616000000001,
+              0.93005512,
+              0.9272058400000001,
+              1.0650625599999999,
+              1.0058511600000002,
+              1.00387644,
+              1.00361912,
+              1.00111992,
+              0.9715854800000001
+            ],
+            "copy": [
+              1.43037832,
+              1.42181124,
+              1.395121,
+              1.5148802000000001,
+              1.4107892800000001,
+              1.4116218,
+              1.4130508399999997,
+              1.47705644,
+              1.45032668,
+              1.3781778400000002,
+              1.4222226799999997,
+              1.4394650799999997,
+              1.3595401999999999,
+              1.6057938,
+              1.5585348399999999,
+              1.54181576,
+              1.5108700800000001,
+              1.57923848
+            ],
+            "fixed": [
+              1.42609524,
+              1.44900148,
+              1.4732578,
+              1.4530246,
+              1.4288424400000002,
+              1.5034716399999999,
+              1.4226615599999999,
+              1.45628924,
+              1.4171982400000003,
+              1.42717212,
+              1.4374893600000003,
+              1.3997104,
+              1.4187480000000001,
+              1.59261424,
+              1.5132394400000002,
+              1.55941016,
+              1.5700347600000002,
+              1.5013417199999999
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.991312085791173,
+            "fixed/copy": 1.0087678890505116,
+            "candidate/fixed": 0.6452942936893834,
+            "candidate/copy": 0.6475327281964169
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.012438700000000358,
+            "fixed/copy": 0.012438700000000358,
+            "candidate/fixed": -0.5228278000000002,
+            "candidate/copy": -0.5110046999999999
+          }
+        },
+        "serverWindowSampledPeakWorkingSetBytes": {
+          "valuesInRunOrder": {
+            "candidate": [
+              303329280,
+              297123840,
+              297451520,
+              296828928,
+              292737024,
+              272035840,
+              293105664,
+              273428480,
+              272130048,
+              293875712,
+              270819328,
+              295034880,
+              300912640,
+              297295872,
+              298561536,
+              297988096,
+              296734720,
+              296599552
+            ],
+            "copy": [
+              264847360,
+              272318464,
+              270544896,
+              259923968,
+              270356480,
+              268070912,
+              271671296,
+              268599296,
+              271134720,
+              271523840,
+              271917056,
+              269123584,
+              260382720,
+              272121856,
+              270413824,
+              271405056,
+              274784256,
+              272736256
+            ],
+            "fixed": [
+              272990208,
+              266813440,
+              269799424,
+              271634432,
+              269008896,
+              270499840,
+              269729792,
+              270766080,
+              269066240,
+              271994880,
+              270602240,
+              270340096,
+              269570048,
+              265805824,
+              271867904,
+              271142912,
+              273461248,
+              258486272
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0018649355989266,
+            "fixed/copy": 0.9981393380436814,
+            "candidate/fixed": 1.092049291161039,
+            "candidate/copy": 1.0892927277334374
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 503808.0,
+            "fixed/copy": -503808.0,
+            "candidate/fixed": 24944640.0,
+            "candidate/copy": 24334336.0
+          }
+        },
+        "readyMilliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              4306.2368,
+              2602.786,
+              2601.0467,
+              2603.5888,
+              2601.5221,
+              2600.6695,
+              2601.9966,
+              2601.5341,
+              2607.4728,
+              2602.5909,
+              2600.4692,
+              2601.2815,
+              2612.61,
+              2831.9242,
+              2834.4344,
+              2830.8694,
+              2832.8729,
+              2834.2926
+            ],
+            "copy": [
+              2518.8742,
+              2426.2553,
+              2517.5482,
+              2516.8215,
+              2511.27,
+              2506.926,
+              2513.3273,
+              2525.0559,
+              2508.2001,
+              2511.4228,
+              2527.9409,
+              2510.2151,
+              2519.7405,
+              2740.5212,
+              2747.0975,
+              2746.1617,
+              2749.1455,
+              2742.0446
+            ],
+            "fixed": [
+              3183.1926,
+              2510.418,
+              2509.1423,
+              2521.9397,
+              2506.0621,
+              2509.9744,
+              2509.9298,
+              2512.3191,
+              2524.7064,
+              2507.6319,
+              2517.392,
+              2506.9726,
+              2623.3203,
+              2740.9197,
+              2746.5274,
+              2748.8414,
+              2743.7147,
+              2739.7436
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.000523715408709,
+            "fixed/copy": 0.9994766585158525,
+            "candidate/fixed": 1.0350105890781487,
+            "candidate/copy": 1.034877299431571
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 1.4355500000001484,
+            "fixed/copy": -1.4355500000001484,
+            "candidate/fixed": 90.84979999999996,
+            "candidate/copy": 90.65925000000016
+          }
+        },
+        "p50Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              3.24384,
+              3.020039,
+              3.102234,
+              3.126761,
+              3.137528,
+              3.063669,
+              3.1374,
+              3.120553,
+              3.04147,
+              3.162711,
+              3.129439,
+              3.162422,
+              3.525524,
+              3.441653,
+              3.437484,
+              3.421328,
+              3.421328,
+              3.393457
+            ],
+            "copy": [
+              3.733811,
+              3.709411,
+              3.651119,
+              3.935661,
+              3.661751,
+              3.702219,
+              3.706029,
+              3.834804,
+              3.807462,
+              3.626881,
+              3.671741,
+              3.747648,
+              3.561409,
+              4.170859,
+              4.001723,
+              4.025512,
+              3.947654,
+              4.098092
+            ],
+            "fixed": [
+              3.648719,
+              3.797214,
+              3.826268,
+              3.787342,
+              3.785895,
+              3.902143,
+              3.714179,
+              3.848403,
+              3.666246,
+              3.71497,
+              3.734465,
+              3.667658,
+              3.722368,
+              4.158749,
+              3.907324,
+              4.104081,
+              4.057254,
+              3.930689
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.989835173137273,
+            "fixed/copy": 1.0103145544881378,
+            "candidate/fixed": 0.8358145203234654,
+            "candidate/copy": 0.8481165683009144
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.03816149999999996,
+            "fixed/copy": 0.03816149999999996,
+            "candidate/fixed": -0.6303510000000003,
+            "candidate/copy": -0.5769275
+          }
+        },
+        "p95Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              5.387145,
+              5.021528,
+              5.043198,
+              4.952891,
+              5.032031,
+              4.874689,
+              5.01936,
+              5.019168,
+              4.845219,
+              5.057645,
+              4.971138,
+              5.067772,
+              5.62894,
+              5.43668,
+              5.428575,
+              5.387524,
+              5.38673,
+              5.312736
+            ],
+            "copy": [
+              6.186743,
+              6.265976,
+              6.161847,
+              6.613802,
+              6.249593,
+              6.120641,
+              6.2047,
+              6.590731,
+              6.366345,
+              5.907118,
+              6.331858,
+              6.429435,
+              6.093399,
+              7.066943,
+              6.711895,
+              6.697574,
+              6.62407,
+              7.015331
+            ],
+            "fixed": [
+              6.206109,
+              6.321812,
+              6.433502,
+              6.395487,
+              6.235155,
+              6.510624,
+              6.288879,
+              6.509433,
+              6.314877,
+              6.315204,
+              6.299669,
+              6.141586,
+              6.300833,
+              7.061546,
+              6.767951,
+              6.948983,
+              6.973376,
+              6.670493
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9942984802052826,
+            "fixed/copy": 1.005740990630117,
+            "candidate/fixed": 0.7917144075548699,
+            "candidate/copy": 0.8028976539675496
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.037600999999999996,
+            "fixed/copy": 0.037600999999999996,
+            "candidate/fixed": -1.3485664999999996,
+            "candidate/copy": -1.2646359999999999
+          }
+        },
+        "p99Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              6.840714,
+              6.336171,
+              6.391512,
+              6.083348,
+              6.263241,
+              5.981554,
+              6.190909,
+              6.154103,
+              6.00596,
+              6.195413,
+              6.126728,
+              6.303853,
+              6.835461,
+              6.689461,
+              6.734307,
+              6.640267,
+              6.630988,
+              6.531546
+            ],
+            "copy": [
+              7.698877,
+              7.915471,
+              7.763449,
+              8.161392,
+              7.900896,
+              7.621585,
+              7.747554,
+              8.338164,
+              7.897984,
+              7.380073,
+              8.024365,
+              8.07181,
+              7.769553,
+              8.85038,
+              8.376238,
+              8.410177,
+              8.472665,
+              8.878052
+            ],
+            "fixed": [
+              7.804919,
+              7.842075,
+              8.150657,
+              7.973147,
+              7.713622,
+              8.21054,
+              7.905104,
+              8.227556,
+              7.89424,
+              7.906454,
+              8.008624,
+              7.819553,
+              8.021074,
+              9.06672,
+              8.627783,
+              8.730638,
+              8.821612,
+              8.41117
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9832416392301799,
+            "fixed/copy": 1.0170545737567591,
+            "candidate/fixed": 0.7785348804013867,
+            "candidate/copy": 0.7871844953954885
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.13179599999999958,
+            "fixed/copy": 0.13179599999999958,
+            "candidate/fixed": -1.88076,
+            "candidate/copy": -1.7049439999999998
+          }
+        }
+      },
+      "dispatch": "47598507773",
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "e9322f3c834dcef72bc2c45cab793ff61d7d0b9ae6324572479de3bb369c3c26",
+        "copy": "e9322f3c834dcef72bc2c45cab793ff61d7d0b9ae6324572479de3bb369c3c26",
+        "candidate": "204648c4c3d37f11ceffc6293eda8bacd035e9199e4778a2190f34c64bd1c13a"
+      },
+      "repetitions": 18,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "candidate": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a"
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "metric": "throughput",
+      "block": "control",
+      "repeat": 1,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598507773/job/145921102302",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598507773/artifacts/15967155337",
+      "zipDigest": "sha256:6b2dd99024418354f228c6abf0df11c74e66132c894c66af01519726adae8419",
+      "host": {
+        "model": [
+          "Neoverse-N2"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "c62e88bd107cff40f8289b9e6cb449307dfe10b840e45c07c7856266f0e00cf5",
+        "fixed-harness-bindings.json": "f314c314a3846c8fbb6846f41831c3079f76f1343ba3512ba420a4dcc3665043",
+        "admin-control.json": "7db4f8af8f164e0063502a39f76bf9b5e87bf74aeb2be0965098047ccd067e5e",
+        "configuration.json": "ba4a0ba99b743725f5c4e6a4c634c45854ae1b6337f7d638a7e510ec84ba03b3",
+        "measure/manifest.json": "0a854a21ae633b83b8169d2ed91a6ea4042e96b56a335c8e166051903f4ad5b2"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": null,
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "validatedRatePerSecond": {
+          "valuesInRunOrder": {
+            "copy": [
+              1824.5953537865303,
+              1745.6802422312887,
+              1808.1465554857843,
+              1741.2736246428387,
+              1854.2955042772387,
+              1810.1789675975522,
+              1839.02896695904,
+              1819.5198600046865,
+              1887.9567165532796,
+              1974.5233764661712,
+              1854.1972740555861,
+              1807.6596123443232,
+              1880.3283451920315,
+              1906.667773550865,
+              1893.2845792359146,
+              1898.3018389713643,
+              1913.7676945525714,
+              1796.4726385495164
+            ],
+            "fixed": [
+              1740.4266894467635,
+              1840.195559054217,
+              1803.5667299580316,
+              1789.507850624626,
+              1757.6436803842375,
+              1828.2273624500237,
+              1745.9995461972578,
+              1879.3477182491672,
+              1836.899270680269,
+              1842.1927236813892,
+              1873.651492035056,
+              1847.356054316443,
+              1852.3888216373982,
+              1916.8257120854173,
+              1857.7574736445288,
+              1907.741306120014,
+              1886.8090959104215,
+              1816.9218324434323
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9987956675632632,
+            "fixed/copy": 1.001219850460128
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -2.4298208104485184,
+            "fixed/copy": 2.4298208104485184
+          }
+        },
+        "serverWindowCpuMillisecondsPerValidated": {
+          "valuesInRunOrder": {
+            "copy": [
+              1.5823952000000001,
+              1.6370163199999999,
+              1.6164095600000001,
+              1.66756288,
+              1.5624675999999997,
+              1.5875406,
+              1.58453728,
+              1.5897840800000003,
+              1.53008028,
+              1.4489142799999999,
+              1.55812912,
+              1.6201795200000002,
+              1.53852676,
+              1.53224284,
+              1.5385142,
+              1.5307094,
+              1.5198272799999997,
+              1.61741892
+            ],
+            "fixed": [
+              1.6559576,
+              1.5546996400000002,
+              1.59788804,
+              1.6072494800000001,
+              1.6635020400000002,
+              1.5765906,
+              1.65624276,
+              1.54749516,
+              1.5813292,
+              1.5541981599999999,
+              1.5354032800000001,
+              1.5783645199999998,
+              1.56010484,
+              1.49701324,
+              1.5499885999999998,
+              1.5034303999999998,
+              1.5295472399999999,
+              1.5938801999999999
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.009268308476907,
+            "fixed/copy": 0.9908220530021219
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 0.014735760000000098,
+            "fixed/copy": -0.014735760000000098
+          }
+        },
+        "serverWindowSampledPeakWorkingSetBytes": {
+          "valuesInRunOrder": {
+            "copy": [
+              270467072,
+              271228928,
+              271634432,
+              271220736,
+              271597568,
+              271101952,
+              271441920,
+              271384576,
+              266924032,
+              270807040,
+              271364096,
+              270958592,
+              270487552,
+              271814656,
+              265695232,
+              272601088,
+              271663104,
+              263213056
+            ],
+            "fixed": [
+              278216704,
+              271081472,
+              270393344,
+              270716928,
+              271499264,
+              269041664,
+              266342400,
+              271429632,
+              270614528,
+              272498688,
+              262000640,
+              272359424,
+              270143488,
+              268644352,
+              271912960,
+              270319616,
+              257466368,
+              270647296
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.000908794402136,
+            "fixed/copy": 0.9990921635011215
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 245760.0,
+            "fixed/copy": -245760.0
+          }
+        },
+        "readyMilliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              2637.8076,
+              2671.2005,
+              2749.1292,
+              2742.2812,
+              2756.5252,
+              2748.0767,
+              2743.0237,
+              2761.3285,
+              2633.843,
+              2634.1818,
+              2640.7126,
+              2733.6311,
+              2634.1344,
+              2626.8134,
+              2519.0753,
+              2617.255,
+              2626.805,
+              2647.4867
+            ],
+            "fixed": [
+              4709.9949,
+              2761.4688,
+              2766.2122,
+              2751.0271,
+              2846.2738,
+              2753.3059,
+              2763.6665,
+              2638.2938,
+              2639.7544,
+              2632.954,
+              2659.3893,
+              2629.8102,
+              2630.7926,
+              2657.2151,
+              2626.8426,
+              2624.6721,
+              2528.136,
+              2740.0413
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9953226336798768,
+            "fixed/copy": 1.004701623369135
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -12.914449999999988,
+            "fixed/copy": 12.914449999999988
+          }
+        },
+        "p50Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              4.131475,
+              4.318972,
+              4.151112,
+              4.357512,
+              4.081566,
+              4.155649,
+              4.090733,
+              4.141235,
+              4.010009,
+              3.809286,
+              4.065398,
+              4.169002,
+              4.035739,
+              3.92785,
+              3.956641,
+              3.9941,
+              3.95807,
+              4.239159
+            ],
+            "fixed": [
+              4.339014,
+              4.111986,
+              4.166513,
+              4.207399,
+              4.322695,
+              4.133219,
+              4.365165,
+              3.9729,
+              4.11901,
+              4.088026,
+              4.010738,
+              4.048769,
+              4.079204,
+              3.949752,
+              4.065384,
+              3.957583,
+              4.010094,
+              4.176347
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9953792326996747,
+            "fixed/copy": 1.0046430843641043
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -0.018651500000000043,
+            "fixed/copy": 0.018651500000000043
+          }
+        },
+        "p95Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              6.879154,
+              7.291181,
+              7.209166,
+              7.276926,
+              6.913084,
+              7.108222,
+              7.071641,
+              7.007341,
+              6.671887,
+              6.436503,
+              7.018565,
+              7.057776,
+              6.765586,
+              6.797681,
+              6.818558,
+              6.704401,
+              6.662294,
+              7.013089
+            ],
+            "fixed": [
+              7.327752,
+              6.95748,
+              7.016785,
+              7.117087,
+              7.102769,
+              7.019843,
+              7.23152,
+              6.932816,
+              6.927064,
+              6.888511,
+              6.868877,
+              7.052925,
+              6.906431,
+              6.528847,
+              6.945723,
+              6.701387,
+              6.643845,
+              6.907433
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0017323278072618,
+            "fixed/copy": 0.9982717533522498
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 0.011649999999999938,
+            "fixed/copy": -0.011649999999999938
+          }
+        },
+        "p99Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              8.743676,
+              9.124248,
+              9.049528,
+              9.138646,
+              8.580106,
+              8.995622,
+              9.000032,
+              8.788557,
+              8.460969,
+              8.041554,
+              8.884997,
+              8.834494,
+              8.600226,
+              8.572758,
+              8.627957,
+              8.411685,
+              8.526438,
+              8.749365
+            ],
+            "fixed": [
+              9.374967,
+              8.700408,
+              8.928821,
+              8.934178,
+              8.952812,
+              8.758157,
+              8.955529,
+              8.765652,
+              8.648098,
+              8.698856,
+              8.641645,
+              9.174327,
+              8.650931,
+              8.217021,
+              8.71572,
+              8.464484,
+              8.347256,
+              8.756741
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0008853587881525,
+            "fixed/copy": 0.9991184013561041
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 0.007764500000000396,
+            "fixed/copy": -0.007764500000000396
+          }
+        }
+      },
+      "dispatch": "47598507773",
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "9db5a148b98051bd10d67a691fdf786a79c4dbc306aa1f34c64ebcfa374747b2",
+        "copy": "9db5a148b98051bd10d67a691fdf786a79c4dbc306aa1f34c64ebcfa374747b2"
+      },
+      "repetitions": 18,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d"
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "metric": "throughput",
+      "block": "control",
+      "repeat": 2,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598507773/job/145921102301",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598507773/artifacts/15966785835",
+      "zipDigest": "sha256:701a292b223cc0a5c1eab2a94ccf6837b311941a9fdd001fb66186dd89757362",
+      "host": {
+        "model": [
+          "Neoverse-N2"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "94b6b7bb6f6039f664c68ec6e46ca3f4e386eaebb2b07281997b93ea381c5213",
+        "fixed-harness-bindings.json": "f314c314a3846c8fbb6846f41831c3079f76f1343ba3512ba420a4dcc3665043",
+        "admin-control.json": "79cfc7d86fca2331eae6e855665caea20c57706a9bbbbd3c37a0143573187e2c",
+        "configuration.json": "ba4a0ba99b743725f5c4e6a4c634c45854ae1b6337f7d638a7e510ec84ba03b3",
+        "measure/manifest.json": "0367d4779787ae01582de6e1649bb45c220d70611e0ae88345d447c0dea6e591"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": null,
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "validatedRatePerSecond": {
+          "valuesInRunOrder": {
+            "copy": [
+              1688.819816908964,
+              1826.0052546953214,
+              1713.1090090749638,
+              1733.0865891740684,
+              1767.4357648668854,
+              1821.8737459530605,
+              1685.391222701613,
+              1702.4492123861319,
+              1743.4888992977114,
+              1774.5711041316636,
+              1851.8584019436069,
+              1830.6075327834121,
+              1849.3851829922253,
+              1856.5187618393684,
+              1841.0579845906946,
+              1801.624950401265,
+              1806.8160908391967,
+              1823.74498646804
+            ],
+            "fixed": [
+              1627.917124725239,
+              1833.2816592342983,
+              1771.5998076857543,
+              1700.467569065128,
+              1785.928070871841,
+              1733.6023838003596,
+              1774.3509619359843,
+              1770.490627208521,
+              1733.8809218264614,
+              1805.363817142101,
+              1785.0424085020286,
+              1747.9352405724783,
+              1744.3608629091534,
+              1865.0006938735082,
+              1842.5713488538952,
+              1862.8060136221418,
+              1825.7942848731684,
+              1859.4221793513846
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9957414945284917,
+            "fixed/copy": 1.0042768027563787
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -7.879168286558411,
+            "fixed/copy": 7.879168286558411
+          }
+        },
+        "serverWindowCpuMillisecondsPerValidated": {
+          "valuesInRunOrder": {
+            "copy": [
+              1.7259678400000003,
+              1.58111516,
+              1.7322082,
+              1.6701872,
+              1.64962068,
+              1.59979632,
+              1.71398148,
+              1.70998964,
+              1.67768788,
+              1.6535118399999997,
+              1.56863164,
+              1.5879326,
+              1.58129068,
+              1.5535294800000001,
+              1.56601472,
+              1.6123129200000001,
+              1.5874812800000002,
+              1.6162512
+            ],
+            "fixed": [
+              1.73772224,
+              1.56284092,
+              1.63141668,
+              1.68712348,
+              1.6071340800000002,
+              1.6752665999999998,
+              1.61575828,
+              1.6161784,
+              1.67033848,
+              1.60017464,
+              1.6538910800000002,
+              1.6562029200000001,
+              1.6346880799999999,
+              1.54167476,
+              1.57697864,
+              1.56392052,
+              1.58365544,
+              1.55128432
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0060447271354342,
+            "fixed/copy": 0.9939942488901834
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 0.009602059999999968,
+            "fixed/copy": -0.009602059999999968
+          }
+        },
+        "serverWindowSampledPeakWorkingSetBytes": {
+          "valuesInRunOrder": {
+            "copy": [
+              280043520,
+              268771328,
+              267026432,
+              271757312,
+              274804736,
+              269631488,
+              270192640,
+              269299712,
+              270434304,
+              275972096,
+              272658432,
+              273207296,
+              271695872,
+              270336000,
+              279756800,
+              268767232,
+              271319040,
+              269766656
+            ],
+            "fixed": [
+              272818176,
+              272211968,
+              272117760,
+              269295616,
+              272121856,
+              262770688,
+              269123584,
+              270995456,
+              258486272,
+              264646656,
+              271278080,
+              272699392,
+              268767232,
+              274190336,
+              270413824,
+              271507456,
+              272158720,
+              270069760
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0045303447216427,
+            "fixed/copy": 0.9954903938926785
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 1224704.0,
+            "fixed/copy": -1224704.0
+          }
+        },
+        "readyMilliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              2980.9726,
+              2758.6135,
+              2750.8403,
+              2883.068,
+              2960.2019,
+              2760.5747,
+              2864.8129,
+              2860.5433,
+              2864.1198,
+              2748.218,
+              2749.5369,
+              2752.4763,
+              2863.8958,
+              2752.48,
+              2745.0369,
+              2838.5764,
+              2752.7703,
+              2756.1475
+            ],
+            "fixed": [
+              3636.4295,
+              2757.4867,
+              2844.3005,
+              2876.3307,
+              2854.0294,
+              2850.12,
+              2849.8241,
+              2853.9242,
+              2753.1056,
+              2756.2408,
+              2745.4666,
+              2748.417,
+              2858.1362,
+              2741.1024,
+              2741.9943,
+              2739.8095,
+              2743.779,
+              2747.5661
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0021672285740193,
+            "fixed/copy": 0.9978374811238088
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 6.189349999999877,
+            "fixed/copy": -6.189349999999877
+          }
+        },
+        "p50Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              4.431569,
+              4.131874,
+              4.418641,
+              4.354982,
+              4.233509,
+              4.153193,
+              4.47575,
+              4.444312,
+              4.316376,
+              4.25171,
+              4.067647,
+              4.097821,
+              4.107333,
+              4.043585,
+              4.115011,
+              4.18736,
+              4.170873,
+              4.118924
+            ],
+            "fixed": [
+              4.667702,
+              4.089693,
+              4.270961,
+              4.433048,
+              4.245139,
+              4.386899,
+              4.2421,
+              4.269451,
+              4.352741,
+              4.175392,
+              4.263755,
+              4.334047,
+              4.329112,
+              4.061705,
+              4.100285,
+              4.022042,
+              4.116805,
+              4.064895
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0004259268081552,
+            "fixed/copy": 0.9995842624208637
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 0.0015479999999996608,
+            "fixed/copy": -0.0015479999999996608
+          }
+        },
+        "p95Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              7.96059,
+              6.962313,
+              7.462996,
+              7.369562,
+              7.478171,
+              6.908437,
+              7.554295,
+              7.648226,
+              7.298118,
+              7.195477,
+              6.936919,
+              7.035432,
+              6.791535,
+              6.958317,
+              6.966985,
+              7.056398,
+              7.060534,
+              7.148914
+            ],
+            "fixed": [
+              7.663194,
+              6.994936,
+              7.096946,
+              7.596277,
+              7.148103,
+              7.33462,
+              7.138663,
+              7.178701,
+              7.328965,
+              6.96314,
+              7.236987,
+              7.261313,
+              7.363084,
+              6.829838,
+              6.832578,
+              6.980323,
+              6.980861,
+              6.829068
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.01511224461874,
+            "fixed/copy": 0.9851258173946336
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 0.10407600000000006,
+            "fixed/copy": -0.10407600000000006
+          }
+        },
+        "p99Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              10.152731,
+              8.853449,
+              9.219907,
+              9.169928,
+              9.400473,
+              8.799509,
+              9.414393,
+              9.569464,
+              9.110723,
+              8.84453,
+              8.728005,
+              9.044569,
+              8.485491,
+              8.832757,
+              8.675318,
+              8.897849,
+              8.911168,
+              9.052369
+            ],
+            "fixed": [
+              9.465628,
+              8.838666,
+              8.767167,
+              9.380722,
+              8.893855,
+              8.973899,
+              8.9367,
+              8.880761,
+              9.095412,
+              9.00193,
+              8.880154,
+              9.060735,
+              9.1964,
+              8.610389,
+              8.542437,
+              8.875531,
+              8.921578,
+              8.644872
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0020989649836132,
+            "fixed/copy": 0.9979056030735072
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 0.0188145000000004,
+            "fixed/copy": -0.0188145000000004
+          }
+        }
+      },
+      "dispatch": "47598507773",
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "745e0bf99c866be1d37033bee5849d83ed1a1f3c6986380148ef06d1493cb184",
+        "copy": "745e0bf99c866be1d37033bee5849d83ed1a1f3c6986380148ef06d1493cb184"
+      },
+      "repetitions": 18,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d"
+      }
+    },
+    {
+      "architecture": "X64",
+      "metric": "throughput",
+      "block": "comparison",
+      "repeat": 1,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598507773/job/145925959783",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598507773/artifacts/15967546127",
+      "zipDigest": "sha256:3187d5456ff1d9f035100437cc197e9fa40a34ed2cb8aaffb4303992a600aea5",
+      "host": {
+        "model": [
+          "Intel(R) Xeon(R) 6975P-C"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1018-aws"
+      },
+      "inputHashes": {
+        "source-bindings.json": "02f0b050694b0fd93590d75dcb5a59e75b2dad9250f982705478486582680abb",
+        "fixed-harness-bindings.json": "62dee078b8391201b290038db60dd31625495cdda300738e9fb43bf20025b87f",
+        "admin-control.json": "d0a1584df4e3b7a65555cdf2e1e440f4943330aecb5600663cd0dde19f3863bb",
+        "configuration.json": "1a9e05149994954efd3626be75756b613645028e674e47e78cf85a6a8657385a",
+        "measure/manifest.json": "3a2167b3d464ef9ddbd8a49a01a44bff418460e97e111fc6a78c8585462efdeb"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "validatedRatePerSecond": {
+          "valuesInRunOrder": {
+            "candidate": [
+              3204.086466246359,
+              3311.785093231387,
+              3204.6895118940606,
+              3357.1934668343697,
+              3272.3446285452806,
+              3195.5915663928645,
+              3246.1732040834845,
+              3237.4504119720395,
+              3287.760479810504,
+              3232.3985112930063,
+              3256.777512771982,
+              3201.404520191098,
+              3157.75544658738,
+              3335.4353803005883,
+              3210.4047935196054,
+              3342.601308270754,
+              3190.908005420204,
+              3229.9599195888554
+            ],
+            "copy": [
+              2196.9679052757956,
+              2253.272949373745,
+              2287.6740249358527,
+              2271.7576710640055,
+              2249.9377807830947,
+              2285.2810747750023,
+              2313.1010585872295,
+              2272.9649525396962,
+              2371.3508097540534,
+              2221.273565643971,
+              2226.84026831332,
+              2243.8360980946804,
+              2267.403563755273,
+              2273.722077811817,
+              2239.232677659881,
+              2217.53558396194,
+              2205.0094286203166,
+              2253.1710791792707
+            ],
+            "fixed": [
+              2126.278759993351,
+              2163.9058491922297,
+              2307.0535023240795,
+              2197.6780169190883,
+              2255.0379097241803,
+              2180.9714969598404,
+              2203.2159836974356,
+              2320.542714606836,
+              2203.0368554627394,
+              2230.0560125398724,
+              2327.520111344838,
+              2254.041880278459,
+              2296.440130847025,
+              2263.3402490826315,
+              2222.9622463540336,
+              2265.7371646102915,
+              2129.6197988708263,
+              2189.7699531701273
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0059531033861977,
+            "fixed/copy": 0.9940839597666365,
+            "candidate/fixed": 1.4692971020649408,
+            "candidate/copy": 1.4404125864489736
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 13.326130017516562,
+            "fixed/copy": -13.326130017516562,
+            "candidate/fixed": 1028.7483426199142,
+            "candidate/copy": 981.3437086047361
+          }
+        },
+        "serverWindowCpuMillisecondsPerValidated": {
+          "valuesInRunOrder": {
+            "candidate": [
+              0.77138852,
+              0.73966812,
+              0.76880196,
+              0.74410628,
+              0.75439248,
+              0.77015148,
+              0.74836676,
+              0.73595064,
+              0.75637696,
+              0.76428316,
+              0.74427996,
+              0.7464627600000001,
+              0.76457064,
+              0.7174456,
+              0.7454289199999999,
+              0.72919068,
+              0.73781532,
+              0.7540423999999999
+            ],
+            "copy": [
+              1.35443116,
+              1.3229569199999998,
+              1.2962838399999999,
+              1.31523772,
+              1.32907968,
+              1.30628724,
+              1.2975944,
+              1.3243156400000002,
+              1.26851812,
+              1.3362076,
+              1.3079336400000001,
+              1.30641004,
+              1.30196876,
+              1.306303,
+              1.3088196,
+              1.3490253999999997,
+              1.33131816,
+              1.30940956
+            ],
+            "fixed": [
+              1.40885016,
+              1.36147172,
+              1.28017376,
+              1.3517377600000002,
+              1.3119561200000003,
+              1.3456708,
+              1.3643880000000002,
+              1.2915726,
+              1.3392681999999998,
+              1.3460130799999999,
+              1.26504248,
+              1.29972752,
+              1.28996352,
+              1.30299956,
+              1.32966104,
+              1.293774,
+              1.3554300400000001,
+              1.33778776
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9885204585201999,
+            "fixed/copy": 1.0116310677538363,
+            "candidate/fixed": 0.5642088000584574,
+            "candidate/copy": 0.5695362104947707
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.015323459999999844,
+            "fixed/copy": 0.015323459999999844,
+            "candidate/fixed": -0.5823105799999999,
+            "candidate/copy": -0.56739256
+          }
+        },
+        "serverWindowSampledPeakWorkingSetBytes": {
+          "valuesInRunOrder": {
+            "candidate": [
+              280993792,
+              284397568,
+              282226688,
+              285155328,
+              284897280,
+              281731072,
+              260247552,
+              284053504,
+              286081024,
+              283181056,
+              284889088,
+              282595328,
+              282914816,
+              260505600,
+              282398720,
+              260038656,
+              281616384,
+              283299840
+            ],
+            "copy": [
+              261861376,
+              262144000,
+              259690496,
+              261472256,
+              263098368,
+              250486784,
+              260890624,
+              261939200,
+              263380992,
+              254578688,
+              264355840,
+              263192576,
+              261808128,
+              262459392,
+              263192576,
+              263319552,
+              261955584,
+              262926336
+            ],
+            "fixed": [
+              261554176,
+              264204288,
+              264404992,
+              262537216,
+              263507968,
+              263581696,
+              263254016,
+              262041600,
+              258408448,
+              264929280,
+              251375616,
+              250810368,
+              263749632,
+              261394432,
+              263856128,
+              261582848,
+              262385664,
+              261496832
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.998403236929569,
+            "fixed/copy": 1.0015993186026515,
+            "candidate/fixed": 1.07380764346929,
+            "candidate/copy": 1.079145839533537
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -419840.0,
+            "fixed/copy": 419840.0,
+            "candidate/fixed": 19335168.0,
+            "candidate/copy": 20819968.0
+          }
+        },
+        "readyMilliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              2351.1775,
+              1875.2222,
+              1853.0214,
+              1856.1523,
+              1855.5323,
+              1889.3438,
+              1849.3594,
+              1853.0482,
+              1853.71,
+              1856.5818,
+              1856.5196,
+              1856.3083,
+              1851.474,
+              1856.411,
+              1857.6212,
+              1883.6715,
+              1867.1511,
+              1853.4963
+            ],
+            "copy": [
+              1864.4812,
+              1859.8569,
+              1865.5353,
+              1858.4158,
+              1861.3169,
+              1854.2274,
+              1854.7981,
+              1858.1648,
+              1863.5556,
+              1854.9734,
+              1858.0831,
+              1856.2222,
+              1855.8756,
+              1765.7705,
+              1855.6509,
+              1859.592,
+              1872.1548,
+              1866.7946
+            ],
+            "fixed": [
+              2476.6477,
+              1863.3275,
+              1861.9041,
+              1858.24,
+              1752.5227,
+              1855.6034,
+              1872.4091,
+              1861.9317,
+              1861.9098,
+              1856.8417,
+              1856.8871,
+              1863.0652,
+              1853.4923,
+              1860.7245,
+              1858.2399,
+              1855.9682,
+              1858.3099,
+              1863.2472
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9996765339411287,
+            "fixed/copy": 1.0003237456767207,
+            "candidate/fixed": 0.9988938000868837,
+            "candidate/copy": 0.9989702842729611
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.6000999999999976,
+            "fixed/copy": 0.6000999999999976,
+            "candidate/fixed": -2.0529999999999973,
+            "candidate/copy": -1.913499999999999
+          }
+        },
+        "p50Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              2.279037,
+              2.209963,
+              2.309139,
+              2.204563,
+              2.282232,
+              2.303427,
+              2.282184,
+              2.259831,
+              2.239845,
+              2.280333,
+              2.263246,
+              2.291924,
+              2.337434,
+              2.204653,
+              2.267137,
+              2.209302,
+              2.319029,
+              2.306656
+            ],
+            "copy": [
+              3.42087,
+              3.350162,
+              3.290789,
+              3.308354,
+              3.341566,
+              3.295352,
+              3.267297,
+              3.315696,
+              3.183914,
+              3.379271,
+              3.367838,
+              3.362975,
+              3.307434,
+              3.293433,
+              3.335066,
+              3.38885,
+              3.405227,
+              3.304688
+            ],
+            "fixed": [
+              3.559436,
+              3.4845,
+              3.232729,
+              3.433976,
+              3.319958,
+              3.422374,
+              3.41386,
+              3.261487,
+              3.41085,
+              3.403419,
+              3.208769,
+              3.339118,
+              3.266531,
+              3.338243,
+              3.397029,
+              3.300483,
+              3.483905,
+              3.428578
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9841682102308149,
+            "fixed/copy": 1.0160925530284952,
+            "candidate/fixed": 0.6696999502116681,
+            "candidate/copy": 0.6812685980009738
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.0533865,
+            "fixed/copy": 0.0533865,
+            "candidate/fixed": -1.122504,
+            "candidate/copy": -1.06949
+          }
+        },
+        "p95Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              4.230141,
+              4.105463,
+              4.132081,
+              3.954116,
+              3.920955,
+              4.193469,
+              4.077552,
+              4.238162,
+              4.025737,
+              4.097381,
+              4.154061,
+              4.20823,
+              4.266903,
+              4.046561,
+              4.348735,
+              3.987037,
+              4.209152,
+              4.031211
+            ],
+            "copy": [
+              5.844614,
+              5.556146,
+              5.533518,
+              5.567573,
+              5.707931,
+              5.62879,
+              5.515827,
+              5.600239,
+              5.337292,
+              5.75794,
+              5.80251,
+              5.630602,
+              5.670469,
+              5.711869,
+              5.797925,
+              5.835985,
+              5.794905,
+              5.713162
+            ],
+            "fixed": [
+              5.931113,
+              5.813535,
+              5.598525,
+              5.690759,
+              5.750367,
+              5.904378,
+              5.816583,
+              5.40776,
+              5.881148,
+              5.68547,
+              5.521497,
+              5.636838,
+              5.546089,
+              5.733753,
+              5.67157,
+              5.719062,
+              6.134678,
+              5.889845
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9905044229370286,
+            "fixed/copy": 1.0095912143709322,
+            "candidate/fixed": 0.7082104550764929,
+            "candidate/copy": 0.7326293678100881
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.05372149999999998,
+            "fixed/copy": 0.05372149999999998,
+            "candidate/fixed": -1.7045219999999999,
+            "candidate/copy": -1.518218
+          }
+        },
+        "p99Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              5.920059,
+              5.412811,
+              5.435822,
+              5.399972,
+              5.061097,
+              5.726449,
+              5.326822,
+              5.849957,
+              5.371444,
+              5.469171,
+              5.655228,
+              5.709402,
+              5.723714,
+              5.348711,
+              5.926883,
+              5.267183,
+              5.41411,
+              5.160909
+            ],
+            "copy": [
+              7.517717,
+              6.933811,
+              6.90807,
+              7.073934,
+              7.184026,
+              7.164208,
+              6.977334,
+              7.009667,
+              6.800416,
+              7.482455,
+              7.311768,
+              7.172649,
+              7.391196,
+              7.408423,
+              7.388103,
+              7.42941,
+              7.424052,
+              7.59561
+            ],
+            "fixed": [
+              7.555626,
+              7.339531,
+              7.346106,
+              7.208152,
+              7.48975,
+              7.532262,
+              7.520698,
+              6.756845,
+              7.601535,
+              7.283473,
+              7.168734,
+              7.080901,
+              7.120501,
+              7.109227,
+              7.199754,
+              7.325838,
+              8.195325,
+              7.509821
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0032031268376673,
+            "fixed/copy": 0.9968740354561549,
+            "candidate/fixed": 0.7500247182675694,
+            "candidate/copy": 0.7739190616863452
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 0.023940000000000072,
+            "fixed/copy": -0.023940000000000072,
+            "candidate/fixed": -1.8112409999999999,
+            "candidate/copy": -1.6535259999999998
+          }
+        }
+      },
+      "dispatch": "47598507773",
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "2cbde1b7ee491c6b24dd82d492f1a90cf9da71bdf63f2cd5f1a625ef012afbdd",
+        "copy": "2cbde1b7ee491c6b24dd82d492f1a90cf9da71bdf63f2cd5f1a625ef012afbdd",
+        "candidate": "87a9fc0b885041c74217042de79911e469c92abb957613f7839c25edbef7e44f"
+      },
+      "repetitions": 18,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "candidate": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a"
+      }
+    },
+    {
+      "architecture": "X64",
+      "metric": "throughput",
+      "block": "comparison",
+      "repeat": 2,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598507773/job/145925959816",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598507773/artifacts/15967626456",
+      "zipDigest": "sha256:8da321891448e826925f16840db35d15d4cdf393032a6308776ac75a9c5980e3",
+      "host": {
+        "model": [
+          "AMD EPYC 9V74 80-Core Processor"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "470d9f5ccf4a75eb99aac123907c070b23eeacef9433d0ceb5c674ebde16a344",
+        "fixed-harness-bindings.json": "62dee078b8391201b290038db60dd31625495cdda300738e9fb43bf20025b87f",
+        "admin-control.json": "d5824070d6737b15375ae4cdd8eea8f106a5795284d953e92f12048d915c4d3b",
+        "configuration.json": "1a9e05149994954efd3626be75756b613645028e674e47e78cf85a6a8657385a",
+        "measure/manifest.json": "5de6b0bd580de41c7377c8f3e0eaac67608205354e7b7cc29c0024ae3de3021e"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "validatedRatePerSecond": {
+          "valuesInRunOrder": {
+            "candidate": [
+              2751.3944651820866,
+              2883.5030178742586,
+              2891.8382650959993,
+              2826.9147785691084,
+              2848.00860189734,
+              2881.91891994901,
+              2798.1542870654744,
+              2837.146446335765,
+              2749.764929470592,
+              2807.943988031869,
+              2783.54683323114,
+              2801.01182070404,
+              2773.9808914326295,
+              2900.445135665638,
+              2827.1877128386423,
+              2956.5972120589195,
+              2792.653389070599,
+              2868.312187729541
+            ],
+            "copy": [
+              2065.581681331023,
+              2226.8208051244314,
+              2233.5498190327685,
+              2264.5757778121438,
+              2198.061858955866,
+              2107.81334579304,
+              2004.7572890469085,
+              2094.411197761091,
+              2104.910175536774,
+              2121.9412813225717,
+              2156.5803958668575,
+              2118.1076749779872,
+              2145.055173232243,
+              2134.2203039091296,
+              2144.2302772948615,
+              2231.4598461352653,
+              2118.040830023771,
+              2120.328223840591
+            ],
+            "fixed": [
+              1974.6198945560873,
+              2133.9775327803222,
+              2196.7079958237946,
+              2125.521932538144,
+              2110.256669358053,
+              2150.236924930692,
+              2146.862667213229,
+              2138.317769159787,
+              2175.40295804768,
+              2063.882040555633,
+              2094.8281792599773,
+              2069.490618373006,
+              2070.1922274922645,
+              2182.135281782293,
+              2007.9213098048194,
+              2165.6833994801623,
+              2105.3784439859537,
+              2193.5932467862817
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.025811683271674,
+            "fixed/copy": 0.9748427792711686,
+            "candidate/fixed": 1.334974562745105,
+            "candidate/copy": 1.3204608773412896
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 53.33814868596005,
+            "fixed/copy": -53.33814868596005,
+            "candidate/fixed": 711.0492589118551,
+            "candidate/copy": 682.9307906349168
+          }
+        },
+        "serverWindowCpuMillisecondsPerValidated": {
+          "valuesInRunOrder": {
+            "candidate": [
+              0.78369192,
+              0.72545092,
+              0.75940536,
+              0.74579528,
+              0.7305578,
+              0.7532648399999999,
+              0.76237276,
+              0.72272076,
+              0.7745874399999999,
+              0.73457412,
+              0.7539846000000001,
+              0.7512821199999999,
+              0.7681933999999999,
+              0.7111434,
+              0.76208224,
+              0.7268918,
+              0.78131644,
+              0.76138268
+            ],
+            "copy": [
+              1.3054328,
+              1.2475938,
+              1.2481145200000001,
+              1.2322716000000002,
+              1.2467829200000002,
+              1.30887664,
+              1.36753332,
+              1.29668476,
+              1.3016313999999998,
+              1.29121212,
+              1.2663951999999998,
+              1.29229296,
+              1.2834308399999999,
+              1.29943132,
+              1.310403,
+              1.23998552,
+              1.3064318799999999,
+              1.32505496
+            ],
+            "fixed": [
+              1.39054272,
+              1.2940748,
+              1.2542900399999999,
+              1.2946424799999998,
+              1.2907938,
+              1.28006352,
+              1.27935668,
+              1.28608052,
+              1.26449676,
+              1.31591228,
+              1.3051428399999998,
+              1.31365424,
+              1.3174222,
+              1.27096424,
+              1.3780132799999998,
+              1.2727392000000002,
+              1.3255847600000001,
+              1.26576312
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9824843347841732,
+            "fixed/copy": 1.0178295933222183,
+            "candidate/fixed": 0.5739826053266136,
+            "candidate/copy": 0.583758774503651
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.02303072000000006,
+            "fixed/copy": 0.02303072000000006,
+            "candidate/fixed": -0.5501935199999999,
+            "candidate/copy": -0.5260796999999999
+          }
+        },
+        "serverWindowSampledPeakWorkingSetBytes": {
+          "valuesInRunOrder": {
+            "candidate": [
+              281051136,
+              284966912,
+              284073984,
+              284803072,
+              285016064,
+              284585984,
+              261967872,
+              286461952,
+              284811264,
+              283930624,
+              283136000,
+              289177600,
+              283594752,
+              288141312,
+              283729920,
+              287264768,
+              284024832,
+              284770304
+            ],
+            "copy": [
+              262299648,
+              263753728,
+              264826880,
+              263847936,
+              254464000,
+              255512576,
+              262610944,
+              262934528,
+              259547136,
+              263589888,
+              263266304,
+              263000064,
+              264839168,
+              261218304,
+              260087808,
+              265404416,
+              263954432,
+              260046848
+            ],
+            "fixed": [
+              263122944,
+              263819264,
+              263499776,
+              261033984,
+              261890048,
+              262914048,
+              264114176,
+              262275072,
+              263868416,
+              257236992,
+              257658880,
+              260411392,
+              255627264,
+              259907584,
+              264851456,
+              257265664,
+              256540672,
+              260538368
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0037754099576954,
+            "fixed/copy": 0.9962403625050537,
+            "candidate/fixed": 1.0916384808084354,
+            "candidate/copy": 1.0813970961380583
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 985088.0,
+            "fixed/copy": -985088.0,
+            "candidate/fixed": 23977984.0,
+            "candidate/copy": 21536768.0
+          }
+        },
+        "readyMilliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              4057.2858,
+              2282.8139,
+              2283.3969,
+              2289.3544,
+              2297.9307,
+              2289.8209,
+              2393.6531,
+              2291.0757,
+              2410.338,
+              2383.8678,
+              2391.8293,
+              2401.0166,
+              2395.2307,
+              2382.0278,
+              2289.1567,
+              2284.2641,
+              2312.7923,
+              2391.2618
+            ],
+            "copy": [
+              2202.2073,
+              2203.6624,
+              2205.29,
+              2299.1567,
+              2193.5084,
+              2200.1142,
+              2290.3999,
+              2289.4258,
+              2300.3974,
+              2200.4985,
+              2297.4982,
+              2294.0323,
+              2295.5516,
+              2196.013,
+              2193.324,
+              2299.5009,
+              2191.5531,
+              2203.0961
+            ],
+            "fixed": [
+              4015.6983,
+              2211.6412,
+              2194.8685,
+              2191.9681,
+              2302.0794,
+              2208.8519,
+              2290.401,
+              2296.0839,
+              2299.4044,
+              2292.9482,
+              2303.1729,
+              2298.6195,
+              2303.5005,
+              2291.6224,
+              2312.7047,
+              2193.0359,
+              2193.6407,
+              2310.569
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.996824722550516,
+            "fixed/copy": 1.0031854685884336,
+            "candidate/fixed": 1.0395511122598755,
+            "candidate/copy": 1.0443868837494081
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -7.303500000000213,
+            "fixed/copy": 7.303500000000213,
+            "candidate/fixed": 89.53089999999975,
+            "candidate/copy": 101.4661500000002
+          }
+        },
+        "p50Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              2.698616,
+              2.575305,
+              2.587519,
+              2.623359,
+              2.593077,
+              2.559682,
+              2.649882,
+              2.625776,
+              2.682838,
+              2.61183,
+              2.653328,
+              2.651379,
+              2.67513,
+              2.55173,
+              2.619182,
+              2.516158,
+              2.64179,
+              2.603538
+            ],
+            "copy": [
+              3.57768,
+              3.335522,
+              3.324826,
+              3.289844,
+              3.351892,
+              3.533925,
+              3.717671,
+              3.484551,
+              3.539202,
+              3.524941,
+              3.417742,
+              3.510641,
+              3.460459,
+              3.471097,
+              3.494185,
+              3.348542,
+              3.516369,
+              3.522648
+            ],
+            "fixed": [
+              3.794686,
+              3.506063,
+              3.379032,
+              3.499693,
+              3.505351,
+              3.452713,
+              3.447035,
+              3.456349,
+              3.423415,
+              3.607792,
+              3.56439,
+              3.586263,
+              3.591401,
+              3.401216,
+              3.708708,
+              3.41658,
+              3.569598,
+              3.41124
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9794996799620894,
+            "fixed/copy": 1.0209297447342078,
+            "candidate/fixed": 0.7428763647446807,
+            "candidate/copy": 0.7539200207975583
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.07183000000000006,
+            "fixed/copy": 0.07183000000000006,
+            "candidate/fixed": -0.905742,
+            "candidate/copy": -0.8590185000000001
+          }
+        },
+        "p95Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              4.828974,
+              4.607206,
+              4.48429,
+              4.676699,
+              4.66345,
+              4.628988,
+              4.713981,
+              4.617172,
+              4.925209,
+              4.868684,
+              4.760437,
+              4.680178,
+              4.714708,
+              4.552154,
+              4.723676,
+              4.441858,
+              4.803837,
+              4.486675
+            ],
+            "copy": [
+              6.378675,
+              5.860797,
+              5.877653,
+              5.666982,
+              5.979606,
+              6.079155,
+              6.414208,
+              6.307833,
+              6.206026,
+              6.006421,
+              6.209799,
+              6.257786,
+              5.962616,
+              6.083973,
+              5.964363,
+              5.875194,
+              6.086507,
+              6.115361
+            ],
+            "fixed": [
+              6.384964,
+              6.064709,
+              5.993547,
+              6.039094,
+              6.153637,
+              6.076822,
+              6.208539,
+              6.192225,
+              5.939661,
+              6.35546,
+              6.121329,
+              6.313615,
+              6.288045,
+              5.898376,
+              6.333369,
+              5.962821,
+              5.94251,
+              5.799158
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9950861967863878,
+            "fixed/copy": 1.0049537336787755,
+            "candidate/fixed": 0.7594742508933511,
+            "candidate/copy": 0.7647698498304505
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -0.031058999999999948,
+            "fixed/copy": 0.031058999999999948,
+            "candidate/fixed": -1.4884814999999998,
+            "candidate/copy": -1.4133494999999998
+          }
+        },
+        "p99Milliseconds": {
+          "valuesInRunOrder": {
+            "candidate": [
+              6.531379,
+              6.066837,
+              5.857758,
+              6.202901,
+              6.154402,
+              6.213147,
+              6.154428,
+              6.058513,
+              6.663642,
+              6.544765,
+              6.21517,
+              6.164599,
+              6.416322,
+              6.099731,
+              6.325441,
+              5.794203,
+              6.437613,
+              5.950462
+            ],
+            "copy": [
+              8.397465,
+              7.766164,
+              7.523302,
+              7.36126,
+              7.908425,
+              8.134592,
+              8.288341,
+              9.320391,
+              8.142809,
+              7.742622,
+              8.524967,
+              8.35583,
+              8.060787,
+              7.972049,
+              7.397433,
+              7.628061,
+              7.919468,
+              7.810686
+            ],
+            "fixed": [
+              8.147936,
+              7.816874,
+              8.025738,
+              8.076233,
+              8.205002,
+              7.867273,
+              8.085716,
+              8.281496,
+              7.633994,
+              8.518392,
+              7.976835,
+              8.602957,
+              8.373892,
+              7.415731,
+              8.307712,
+              7.837987,
+              7.59069,
+              7.410595
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0092861878453834,
+            "fixed/copy": 0.9910413079453382,
+            "candidate/fixed": 0.7681768751613611,
+            "candidate/copy": 0.7779940725315575
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 0.07595750000000034,
+            "fixed/copy": -0.07595750000000034,
+            "candidate/fixed": -1.90231,
+            "candidate/copy": -1.7939404999999997
+          }
+        }
+      },
+      "dispatch": "47598507773",
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "b2ceb7a111def5f7a1beb69e3b012676ce3982dd79c7749a93dcf86f7c28886b",
+        "copy": "b2ceb7a111def5f7a1beb69e3b012676ce3982dd79c7749a93dcf86f7c28886b",
+        "candidate": "335fffc1f080bcc4cd810287d47e63134f7e48afe281cc5b18c8c1943038e037"
+      },
+      "repetitions": 18,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "candidate": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a"
+      }
+    },
+    {
+      "architecture": "X64",
+      "metric": "throughput",
+      "block": "control",
+      "repeat": 1,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598507773/job/145921102276",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598507773/artifacts/15966965195",
+      "zipDigest": "sha256:d0d1a48a859d67bd3caf7635bb8b59c52463378764bdfb3eafb96bbe28257b03",
+      "host": {
+        "model": [
+          "AMD EPYC 9V74 80-Core Processor"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "17eba23a03ab28c72754d107cfedb714ffce4028b8a381125767fb94fa331a5d",
+        "fixed-harness-bindings.json": "62dee078b8391201b290038db60dd31625495cdda300738e9fb43bf20025b87f",
+        "admin-control.json": "4ac05a0389c28b43c73e4af970308f06115e0d758dc90de173c85b7d4e01b7da",
+        "configuration.json": "ce2e402659ede8bbf311dcbde7617772bc1c14077a03518c81d515cd5921285c",
+        "measure/manifest.json": "deb970120bb718488613c84656acd6d9206a50c47757e473d2d324227a2ef2f2"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": null,
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "validatedRatePerSecond": {
+          "valuesInRunOrder": {
+            "copy": [
+              2048.1287103067666,
+              2101.804627318355,
+              2202.5707635051867,
+              2304.407667045446,
+              2223.1633366662627,
+              2136.61350797186,
+              2186.9318966007227,
+              2198.1700168664483,
+              2121.5186356530626,
+              2102.7843956491456,
+              2221.3225865746595,
+              2308.298653358186,
+              2253.1121139237475,
+              2149.761570481658,
+              2281.3257189828987,
+              2228.319995129784,
+              2145.732025277925,
+              2235.0911069513336
+            ],
+            "fixed": [
+              2029.115370630097,
+              2157.4098896273417,
+              2201.7940261761164,
+              2228.0955067345917,
+              2146.9905290236193,
+              2154.9615387313233,
+              2122.2463111326842,
+              2219.4123229207203,
+              2189.690932898224,
+              2124.936468383851,
+              2210.6102549878137,
+              2265.2653086091555,
+              2178.213926876879,
+              2115.2709277079084,
+              2199.784638884069,
+              2155.2079468551583,
+              2187.5322387563688,
+              2149.996297706375
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0128379021701857,
+            "fixed/copy": 0.9873363937493931
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 26.751991225209622,
+            "fixed/copy": -26.751991225209622
+          }
+        },
+        "serverWindowCpuMillisecondsPerValidated": {
+          "valuesInRunOrder": {
+            "copy": [
+              1.3828124400000001,
+              1.3117491199999998,
+              1.26659564,
+              1.22836184,
+              1.2651911599999999,
+              1.26296408,
+              1.27769852,
+              1.2937582399999998,
+              1.33304804,
+              1.3255444,
+              1.2536736,
+              1.2267680800000003,
+              1.2604371600000002,
+              1.3171749599999998,
+              1.21976768,
+              1.2450028800000001,
+              1.32888888,
+              1.25648444
+            ],
+            "fixed": [
+              1.3615562399999999,
+              1.2848487199999998,
+              1.254051,
+              1.2468671199999999,
+              1.30728804,
+              1.28900388,
+              1.31163016,
+              1.2499687199999998,
+              1.26912,
+              1.31863832,
+              1.265928,
+              1.250829,
+              1.2767423599999999,
+              1.3359370799999999,
+              1.2691777199999998,
+              1.2810878,
+              1.2872913599999998,
+              1.30470712
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9865924478217348,
+            "fixed/copy": 1.0135901795855122
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -0.017405239999999766,
+            "fixed/copy": 0.017405239999999766
+          }
+        },
+        "serverWindowSampledPeakWorkingSetBytes": {
+          "valuesInRunOrder": {
+            "copy": [
+              264929280,
+              262012928,
+              264851456,
+              260870144,
+              252715008,
+              264224768,
+              263577600,
+              261832704,
+              262492160,
+              263098368,
+              256491520,
+              263249920,
+              258174976,
+              262414336,
+              255791104,
+              264269824,
+              262889472,
+              259690496
+            ],
+            "fixed": [
+              260583424,
+              262062080,
+              264540160,
+              264732672,
+              263286784,
+              262234112,
+              260370432,
+              262049792,
+              262021120,
+              261971968,
+              262340608,
+              257044480,
+              262684672,
+              260960256,
+              262971392,
+              263389184,
+              262414336,
+              262692864
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0014872307530642,
+            "fixed/copy": 0.9985150737908952
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 391168.0,
+            "fixed/copy": -391168.0
+          }
+        },
+        "readyMilliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              2309.6916,
+              2308.1431,
+              2297.1609,
+              2201.9423,
+              2290.7781,
+              2193.1244,
+              2196.3339,
+              2199.0243,
+              2182.2762,
+              2186.5085,
+              2177.8866,
+              2201.6147,
+              2195.7495,
+              2196.6538,
+              2192.9908,
+              2197.4004,
+              2188.9647,
+              2186.3733
+            ],
+            "fixed": [
+              4314.7,
+              2299.7059,
+              2290.2452,
+              2199.5968,
+              2199.0944,
+              2311.8777,
+              2200.1459,
+              2190.1104,
+              2192.3228,
+              2178.4329,
+              2092.7351,
+              2190.867,
+              2196.8274,
+              2188.1208,
+              2205.2002,
+              2198.1855,
+              2206.2695,
+              2190.3517
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0003545867912287,
+            "fixed/copy": 0.999646044938702
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 0.7802000000001499,
+            "fixed/copy": -0.7802000000001499
+          }
+        },
+        "p50Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              3.637025,
+              3.529352,
+              3.340526,
+              3.251784,
+              3.359787,
+              3.450187,
+              3.417659,
+              3.400181,
+              3.517063,
+              3.534135,
+              3.352981,
+              3.233921,
+              3.348199,
+              3.497372,
+              3.266039,
+              3.336164,
+              3.492805,
+              3.341186
+            ],
+            "fixed": [
+              3.674296,
+              3.459761,
+              3.38226,
+              3.339055,
+              3.472625,
+              3.442295,
+              3.49579,
+              3.323497,
+              3.41178,
+              3.501304,
+              3.385278,
+              3.300416,
+              3.441139,
+              3.534839,
+              3.398414,
+              3.422303,
+              3.433016,
+              3.492556
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9885307809581312,
+            "fixed/copy": 1.0116030715416646
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -0.03960049999999993,
+            "fixed/copy": 0.03960049999999993
+          }
+        },
+        "p95Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              6.223064,
+              6.152398,
+              5.972376,
+              5.530125,
+              5.753024,
+              6.224134,
+              5.834096,
+              5.901934,
+              5.997508,
+              6.041839,
+              5.75059,
+              5.524089,
+              5.642627,
+              5.837941,
+              5.592041,
+              5.79825,
+              5.885954,
+              5.73098
+            ],
+            "fixed": [
+              6.339689,
+              5.987801,
+              5.866231,
+              5.796911,
+              5.960628,
+              6.020817,
+              6.014994,
+              5.839518,
+              5.833966,
+              6.03353,
+              5.719483,
+              5.686794,
+              5.854547,
+              5.982448,
+              5.858657,
+              6.151408,
+              5.731896,
+              5.915713
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9787244126492312,
+            "fixed/copy": 1.0217469223415776
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -0.13056599999999996,
+            "fixed/copy": 0.13056599999999996
+          }
+        },
+        "p99Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              8.310801,
+              8.243691,
+              8.101396,
+              7.100657,
+              7.425972,
+              8.319795,
+              7.586148,
+              7.683831,
+              7.676394,
+              7.873445,
+              7.346646,
+              7.253486,
+              7.194337,
+              7.520378,
+              7.282129,
+              7.439588,
+              7.486456,
+              7.024143
+            ],
+            "fixed": [
+              8.304843,
+              7.588059,
+              7.84485,
+              7.867338,
+              7.773752,
+              8.146146,
+              7.725668,
+              7.741472,
+              7.347143,
+              7.685597,
+              7.303527,
+              7.208008,
+              7.361271,
+              7.659788,
+              7.574801,
+              7.979605,
+              7.247827,
+              7.578519
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9966358355671192,
+            "fixed/copy": 1.003392349063534
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -0.025841500000000295,
+            "fixed/copy": 0.025841500000000295
+          }
+        }
+      },
+      "dispatch": "47598507773",
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "8f9c69881de3027f7b684b135de6dd4c36b366b9e2ea3bd6e0dd966ae640bae5",
+        "copy": "8f9c69881de3027f7b684b135de6dd4c36b366b9e2ea3bd6e0dd966ae640bae5"
+      },
+      "repetitions": 18,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d"
+      }
+    },
+    {
+      "architecture": "X64",
+      "metric": "throughput",
+      "block": "control",
+      "repeat": 2,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598507773/job/145921102126",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598507773/artifacts/15966471443",
+      "zipDigest": "sha256:52bdc4cc431072f06cc712aa44f300b6c3cc12185b55c6d0c812e2769b94dbd0",
+      "host": {
+        "model": [
+          "AMD EPYC 7763 64-Core Processor"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "ce2b94c5904206c7d872463f965e1efe9fe18427fe76c717b98556307c830243",
+        "fixed-harness-bindings.json": "62dee078b8391201b290038db60dd31625495cdda300738e9fb43bf20025b87f",
+        "admin-control.json": "5be5620e585258d1569139ce907b6b9891ce6a6187fa6fdac3f7d44dcced7a12",
+        "configuration.json": "ce2e402659ede8bbf311dcbde7617772bc1c14077a03518c81d515cd5921285c",
+        "measure/manifest.json": "d0dc28c4b5f76aadf076fb0854bb955832d8b77e23493326e6445b43ec39b5a2"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": null,
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "validatedRatePerSecond": {
+          "valuesInRunOrder": {
+            "copy": [
+              1560.305734731314,
+              1534.8523332000186,
+              1475.6930155073276,
+              1533.2458136179644,
+              1627.2005446565663,
+              1685.367319866445,
+              1659.3917686983107,
+              1626.4772540652946,
+              1710.9519342187573,
+              1625.2834423217257,
+              1674.985033171236,
+              1590.0260843779142,
+              1610.3213482402605,
+              1659.217072374692,
+              1610.3987440693443,
+              1672.3699918591535,
+              1577.2155442477965,
+              1583.1627600793065
+            ],
+            "fixed": [
+              1549.1902649720312,
+              1551.3943074890358,
+              1458.064511801873,
+              1684.069206318813,
+              1620.9550848907147,
+              1656.6245125858652,
+              1661.2592815490518,
+              1629.4638745292611,
+              1646.9983224992686,
+              1557.012867699293,
+              1554.004657181017,
+              1536.4047770235336,
+              1646.3921702856835,
+              1621.0368172556646,
+              1638.4494405919902,
+              1621.1026321859651,
+              1576.97941845525,
+              1606.613592722169
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0055139848248245,
+            "fixed/copy": 0.9945189663770133
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 8.680464762567226,
+            "fixed/copy": -8.680464762567226
+          }
+        },
+        "serverWindowCpuMillisecondsPerValidated": {
+          "valuesInRunOrder": {
+            "copy": [
+              1.7996311999999999,
+              1.8308819199999997,
+              1.8766364000000002,
+              1.83115788,
+              1.7276382799999999,
+              1.68332164,
+              1.69889548,
+              1.7409595599999999,
+              1.6483739599999998,
+              1.72307316,
+              1.6763254799999998,
+              1.7782548799999998,
+              1.7431689200000002,
+              1.6977050799999998,
+              1.7416121599999999,
+              1.69878108,
+              1.7802438399999998,
+              1.79478976
+            ],
+            "fixed": [
+              1.7908951199999998,
+              1.8078402800000002,
+              1.91256652,
+              1.6895165600000002,
+              1.74355744,
+              1.70704052,
+              1.71018348,
+              1.73770888,
+              1.7211120800000002,
+              1.7811876000000002,
+              1.81391,
+              1.8432926799999998,
+              1.71587964,
+              1.74048604,
+              1.71516096,
+              1.7395501199999999,
+              1.77923212,
+              1.76095172
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9921346314997701,
+            "fixed/copy": 1.0079293613107063
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -0.01360358000000006,
+            "fixed/copy": 0.01360358000000006
+          }
+        },
+        "serverWindowSampledPeakWorkingSetBytes": {
+          "valuesInRunOrder": {
+            "copy": [
+              264171520,
+              264560640,
+              265408512,
+              263786496,
+              264372224,
+              263278592,
+              256364544,
+              257720320,
+              265138176,
+              261345280,
+              264388608,
+              265498624,
+              263385088,
+              264814592,
+              262017024,
+              265859072,
+              269414400,
+              266522624
+            ],
+            "fixed": [
+              255832064,
+              263761920,
+              263868416,
+              264904704,
+              267194368,
+              264536064,
+              262889472,
+              263200768,
+              254144512,
+              250384384,
+              264609792,
+              266940416,
+              264089600,
+              261971968,
+              264499200,
+              266678272,
+              264212480,
+              264712192
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.998248205953502,
+            "fixed/copy": 1.0017557115239732
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -462848.0,
+            "fixed/copy": 462848.0
+          }
+        },
+        "readyMilliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              2963.5287,
+              2968.2079,
+              3064.3794,
+              2968.2733,
+              2856.9441,
+              2856.4503,
+              2848.9487,
+              2962.7269,
+              2861.8465,
+              2866.0639,
+              2864.8365,
+              2957.7272,
+              2956.0719,
+              2948.2699,
+              2946.9369,
+              2880.8589,
+              2956.5521,
+              2977.6299
+            ],
+            "fixed": [
+              4782.6088,
+              3068.1404,
+              2979.2542,
+              2971.998,
+              2971.558,
+              2866.9163,
+              2956.8142,
+              2968.1355,
+              2978.1247,
+              2857.9665,
+              2956.8873,
+              2953.0806,
+              2877.9316,
+              2851.4908,
+              2865.0251,
+              2859.0057,
+              2987.6168,
+              2955.8852
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9984622569850108,
+            "fixed/copy": 1.0015401926128424
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -4.5666499999999814,
+            "fixed/copy": 4.5666499999999814
+          }
+        },
+        "p50Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              4.825986,
+              4.924479,
+              5.050303,
+              4.885074,
+              4.637826,
+              4.491758,
+              4.544581,
+              4.626609,
+              4.395479,
+              4.62132,
+              4.462402,
+              4.738583,
+              4.683719,
+              4.533335,
+              4.674072,
+              4.513628,
+              4.738739,
+              4.766702
+            ],
+            "fixed": [
+              4.834311,
+              4.856294,
+              5.141533,
+              4.477551,
+              4.647783,
+              4.581638,
+              4.549385,
+              4.592634,
+              4.54976,
+              4.82166,
+              4.795034,
+              4.919457,
+              4.561407,
+              4.648874,
+              4.601112,
+              4.640224,
+              4.748276,
+              4.683856
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.997924584909151,
+            "fixed/copy": 1.0020797358999136
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -0.009747000000000394,
+            "fixed/copy": 0.009747000000000394
+          }
+        },
+        "p95Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              8.105291,
+              8.351836,
+              8.945765,
+              8.55709,
+              7.929585,
+              7.516759,
+              7.772568,
+              7.950302,
+              7.461186,
+              7.92744,
+              7.779587,
+              8.095153,
+              7.944308,
+              7.719497,
+              7.947111,
+              7.543385,
+              8.334659,
+              8.057929
+            ],
+            "fixed": [
+              8.331954,
+              8.339995,
+              8.893979,
+              7.518333,
+              7.945489,
+              7.565841,
+              7.59015,
+              7.939672,
+              7.898191,
+              8.184806,
+              8.310823,
+              8.235821,
+              7.774536,
+              7.953504,
+              7.899716,
+              7.892953,
+              8.200097,
+              7.942014
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9996686036610569,
+            "fixed/copy": 1.0003342986922885
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -0.0026370000000000005,
+            "fixed/copy": 0.0026370000000000005
+          }
+        },
+        "p99Milliseconds": {
+          "valuesInRunOrder": {
+            "copy": [
+              10.42196,
+              10.290166,
+              11.57073,
+              10.891567,
+              9.949393,
+              9.549122,
+              9.818213,
+              10.038545,
+              9.662801,
+              10.302516,
+              10.091909,
+              10.367269,
+              10.024261,
+              9.580762,
+              10.148467,
+              9.566604,
+              10.722617,
+              10.426264
+            ],
+            "fixed": [
+              10.797634,
+              10.489756,
+              11.224101,
+              9.57896,
+              9.937793,
+              9.426394,
+              9.757163,
+              10.261404,
+              10.094223,
+              10.563922,
+              11.056417,
+              10.473451,
+              9.938535,
+              10.274182,
+              9.963073,
+              10.005587,
+              11.042794,
+              10.180857
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9854173298481412,
+            "fixed/copy": 1.0148191150594323
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -0.15288600000000052,
+            "fixed/copy": 0.15288600000000052
+          }
+        }
+      },
+      "dispatch": "47598507773",
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "7c8a924acad115bc1fd4cd766e03db889be5d671b422da98ed009f0c925a78a1",
+        "copy": "7c8a924acad115bc1fd4cd766e03db889be5d671b422da98ed009f0c925a78a1"
+      },
+      "repetitions": 18,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d"
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "metric": "precise",
+      "block": "comparison",
+      "repeat": 1,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598510055/job/145924837820",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598510055/artifacts/15967475403",
+      "zipDigest": "sha256:78c77e83a11676de69983c7e3a968968215d352ef93e54ddc89916f71d58e2e8",
+      "host": {
+        "model": [
+          "Neoverse-N2"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "38dd6cc24eaa9b1832572d567826a937e1d4010ac1755d9eed184c6de6b2ecd2",
+        "fixed-harness-bindings.json": "d9a19a6228dfd4c1f84ade2a7691528ad138e25f0a644cfbb04ef4dab7733098",
+        "admin-control.json": "578eb43c7439fb3cb49a742eb18902ec6f8e59910b3dd51a5b4e1ff8611a865a",
+        "configuration.json": "685c32f91a5861a90d1210434138be54976d18e620f90d5676f67d851a3ddf45",
+        "measure/manifest.json": "c9299e99359fa4f565b8591dd33b5861fe7ad34c495e2e18ed0d945c891c44a3"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "correctedManagedBytesPerValidated": {
+          "valuesInRunOrder": {
+            "candidate": [
+              33305.92416,
+              33073.0704,
+              33045.75584,
+              33044.46208,
+              33057.70848,
+              33208.40576
+            ],
+            "copy": [
+              86473.20928,
+              86269.0976,
+              86019.69472,
+              86476.9808,
+              86015.13056,
+              86210.02016
+            ],
+            "fixed": [
+              86485.51392,
+              86306.6032,
+              86130.9744,
+              86437.83904,
+              86258.5456,
+              86555.50752
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9991367277604108,
+            "fixed/copy": 1.0008642023914662,
+            "candidate/fixed": 0.38345290652911457,
+            "candidate/copy": 0.3842446700896065
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -74.39264000000549,
+            "fixed/copy": 74.39264000000549,
+            "candidate/fixed": -53217.18496,
+            "candidate/copy": -53084.449759999996
+          }
+        }
+      },
+      "dispatch": "47598510055",
+      "calibrationSha256": "7f3b45747338e75fa4a85c4d1ee4c6c3f60682c28ee455f38255bf2b067c745d",
+      "calibrationAttempts": 5,
+      "exercisedCalibrationBytes": {
+        "threadTotal": 2251814040,
+        "raw": -497586040,
+        "restored": 2749403472,
+        "corrected": 2251817432
+      },
+      "allocationColumns": [
+        "rawStart",
+        "retiredStart",
+        "rawEnd",
+        "retiredEnd",
+        "validatedIncludingWarmups"
+      ],
+      "allocationByRun": {
+        "fixed": [
+          [
+            56213504,
+            0,
+            2218351352,
+            0,
+            25000
+          ],
+          [
+            56062400,
+            0,
+            2213727480,
+            0,
+            25000
+          ],
+          [
+            56095008,
+            0,
+            2209369368,
+            0,
+            25000
+          ],
+          [
+            56052408,
+            0,
+            2216998384,
+            0,
+            25000
+          ],
+          [
+            56087976,
+            0,
+            2212551616,
+            0,
+            25000
+          ],
+          [
+            56043376,
+            0,
+            2219931064,
+            0,
+            25000
+          ]
+        ],
+        "copy": [
+          [
+            56228328,
+            0,
+            2218058560,
+            0,
+            25000
+          ],
+          [
+            55987784,
+            0,
+            2212715224,
+            0,
+            25000
+          ],
+          [
+            56044224,
+            0,
+            2206536592,
+            0,
+            25000
+          ],
+          [
+            56091232,
+            0,
+            2218015752,
+            0,
+            25000
+          ],
+          [
+            56108224,
+            0,
+            2206486488,
+            0,
+            25000
+          ],
+          [
+            56088920,
+            0,
+            2211339424,
+            0,
+            25000
+          ]
+        ],
+        "candidate": [
+          [
+            58609240,
+            0,
+            891257344,
+            0,
+            25000
+          ],
+          [
+            58334608,
+            0,
+            885161368,
+            0,
+            25000
+          ],
+          [
+            58286896,
+            0,
+            884430792,
+            0,
+            25000
+          ],
+          [
+            58293096,
+            0,
+            884404648,
+            0,
+            25000
+          ],
+          [
+            58368568,
+            0,
+            884811280,
+            0,
+            25000
+          ],
+          [
+            58410768,
+            0,
+            888620912,
+            0,
+            25000
+          ]
+        ]
+      },
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "c031df173da70c5d3b6f24162e6277b1f1752fc85cd2a5ff60c72b8b66029399",
+        "copy": "c031df173da70c5d3b6f24162e6277b1f1752fc85cd2a5ff60c72b8b66029399",
+        "candidate": "772dd4c5095fb07ea60f467f94e35371e6955736f9fc8cb3ec59a0b2498e25d4"
+      },
+      "repetitions": 6,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "candidate": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a"
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "metric": "precise",
+      "block": "comparison",
+      "repeat": 2,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598510055/job/145924837856",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598510055/artifacts/15966970987",
+      "zipDigest": "sha256:4d7b76ecdc5dd10c8b4af044c44537f7744176912f71b53afb6cafbce869f14f",
+      "host": {
+        "model": [
+          "Neoverse-V3"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "bb8eeb674aef50ae65bb680bbe21215819da8c479585f6b92713b9364a647cfc",
+        "fixed-harness-bindings.json": "d9a19a6228dfd4c1f84ade2a7691528ad138e25f0a644cfbb04ef4dab7733098",
+        "admin-control.json": "cb19db60bd11173063033494939d244c1374c9f1905fbede9f4f6922b2e687c1",
+        "configuration.json": "685c32f91a5861a90d1210434138be54976d18e620f90d5676f67d851a3ddf45",
+        "measure/manifest.json": "5c6e2234219447488a7e94ea56860b2f19b3a35edde0e1e369385ec192cf9df8"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "correctedManagedBytesPerValidated": {
+          "valuesInRunOrder": {
+            "candidate": [
+              32934.77632,
+              32869.83424,
+              33169.08128,
+              32822.94464,
+              32874.96992,
+              32851.83712
+            ],
+            "copy": [
+              86871.05088,
+              86871.26432,
+              86847.37536,
+              86500.93792,
+              86745.64896,
+              86560.2048
+            ],
+            "fixed": [
+              86675.19104,
+              86829.2528,
+              86625.58816,
+              86626.40896,
+              86697.40608,
+              86810.38144
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0005201459379147,
+            "fixed/copy": 0.9994801257892498,
+            "candidate/fixed": 0.3790471855099712,
+            "candidate/copy": 0.3792872329490102
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 45.12720000000263,
+            "fixed/copy": -45.12720000000263,
+            "candidate/fixed": -53812.95024,
+            "candidate/copy": -53789.52336000001
+          }
+        }
+      },
+      "dispatch": "47598510055",
+      "calibrationSha256": "2786c42d5b11ef81dd14f93c47b8695b90998fc72168479bdba203311f1fc9ff",
+      "calibrationAttempts": 3,
+      "exercisedCalibrationBytes": {
+        "threadTotal": 2251815560,
+        "raw": 640497224,
+        "restored": 1611322064,
+        "corrected": 2251819288
+      },
+      "allocationColumns": [
+        "rawStart",
+        "retiredStart",
+        "rawEnd",
+        "retiredEnd",
+        "validatedIncludingWarmups"
+      ],
+      "allocationByRun": {
+        "fixed": [
+          [
+            55623072,
+            0,
+            2222502848,
+            0,
+            25000
+          ],
+          [
+            55557080,
+            0,
+            2226288400,
+            0,
+            25000
+          ],
+          [
+            55548264,
+            0,
+            2221187968,
+            0,
+            25000
+          ],
+          [
+            55589800,
+            0,
+            2221250024,
+            0,
+            25000
+          ],
+          [
+            55768480,
+            0,
+            2223203632,
+            0,
+            25000
+          ],
+          [
+            55532824,
+            0,
+            2225792360,
+            0,
+            25000
+          ]
+        ],
+        "copy": [
+          [
+            55849448,
+            0,
+            2227625720,
+            0,
+            25000
+          ],
+          [
+            55502672,
+            0,
+            2227284280,
+            0,
+            25000
+          ],
+          [
+            55504728,
+            0,
+            2226689112,
+            0,
+            25000
+          ],
+          [
+            55837904,
+            0,
+            2218361352,
+            0,
+            25000
+          ],
+          [
+            55489016,
+            0,
+            2224130240,
+            0,
+            25000
+          ],
+          [
+            55879032,
+            0,
+            2219884152,
+            0,
+            25000
+          ]
+        ],
+        "candidate": [
+          [
+            58050840,
+            0,
+            881420248,
+            0,
+            25000
+          ],
+          [
+            58047680,
+            0,
+            879793536,
+            0,
+            25000
+          ],
+          [
+            57858784,
+            0,
+            887085816,
+            0,
+            25000
+          ],
+          [
+            57803360,
+            0,
+            878376976,
+            0,
+            25000
+          ],
+          [
+            57872640,
+            0,
+            879746888,
+            0,
+            25000
+          ],
+          [
+            57828080,
+            0,
+            879124008,
+            0,
+            25000
+          ]
+        ]
+      },
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "3f9dcb206cab1f06563147c8294a4e6f20933cf5ab017141354249e2540e5b21",
+        "copy": "3f9dcb206cab1f06563147c8294a4e6f20933cf5ab017141354249e2540e5b21",
+        "candidate": "b358b42dd5320786098180c97a696c6139f12c42738e15a5b6ee847d09aab23b"
+      },
+      "repetitions": 6,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "candidate": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a"
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "metric": "precise",
+      "block": "control",
+      "repeat": 1,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598510055/job/145921109628",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598510055/artifacts/15966224372",
+      "zipDigest": "sha256:3cffc015b93644f433dd110455cbea6e49359a2712392f76dfb7eaed58d64cf6",
+      "host": {
+        "model": [
+          "Neoverse-N2"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "54fe9949ce9a9118fc6d895df3afa07da19a6df1696231f614c2c73a1e747762",
+        "fixed-harness-bindings.json": "d9a19a6228dfd4c1f84ade2a7691528ad138e25f0a644cfbb04ef4dab7733098",
+        "admin-control.json": "005b731050354b3553c0815c4da0d080209f9269c96caebc0415bf5844ab3f2d",
+        "configuration.json": "8f94bac4940b3fa7f3b09577515ac367481c8148988dc6737d5d72fb55efd05c",
+        "measure/manifest.json": "e38377ea040ced575df5fc2ff9c2c1e27146490d285ba5f481cf2e3647cd7718"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": null,
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "correctedManagedBytesPerValidated": {
+          "valuesInRunOrder": {
+            "copy": [
+              86546.58272,
+              86404.7152,
+              86720.93632,
+              86563.1808,
+              86097.68512,
+              86574.17632
+            ],
+            "fixed": [
+              86420.78464,
+              86329.64864,
+              86299.23936,
+              86294.08448,
+              86318.93184,
+              86344.904
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0020554770935912,
+            "fixed/copy": 0.9979490968136907
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 177.53520000000572,
+            "fixed/copy": -177.53520000000572
+          }
+        }
+      },
+      "dispatch": "47598510055",
+      "calibrationSha256": "8c7a0c286d4bffb96c21f46d9f2a884dedd94530010111b7d3edef6330ef4b5a",
+      "calibrationAttempts": 7,
+      "exercisedCalibrationBytes": {
+        "threadTotal": 2251818784,
+        "raw": -1619543272,
+        "restored": 3871365784,
+        "corrected": 2251822512
+      },
+      "allocationColumns": [
+        "rawStart",
+        "retiredStart",
+        "rawEnd",
+        "retiredEnd",
+        "validatedIncludingWarmups"
+      ],
+      "allocationByRun": {
+        "fixed": [
+          [
+            56297272,
+            0,
+            2216816888,
+            0,
+            25000
+          ],
+          [
+            56030568,
+            0,
+            2214271784,
+            0,
+            25000
+          ],
+          [
+            56017024,
+            0,
+            2213498008,
+            0,
+            25000
+          ],
+          [
+            56110224,
+            0,
+            2213462336,
+            0,
+            25000
+          ],
+          [
+            56013608,
+            0,
+            2213986904,
+            0,
+            25000
+          ],
+          [
+            56176816,
+            0,
+            2214799416,
+            0,
+            25000
+          ]
+        ],
+        "copy": [
+          [
+            56075672,
+            0,
+            2219740240,
+            0,
+            25000
+          ],
+          [
+            56082560,
+            0,
+            2216200440,
+            0,
+            25000
+          ],
+          [
+            56165176,
+            0,
+            2224188584,
+            0,
+            25000
+          ],
+          [
+            55980832,
+            0,
+            2220060352,
+            0,
+            25000
+          ],
+          [
+            56052128,
+            0,
+            2208494256,
+            0,
+            25000
+          ],
+          [
+            56051496,
+            0,
+            2220405904,
+            0,
+            25000
+          ]
+        ]
+      },
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "e9322f3c834dcef72bc2c45cab793ff61d7d0b9ae6324572479de3bb369c3c26",
+        "copy": "e9322f3c834dcef72bc2c45cab793ff61d7d0b9ae6324572479de3bb369c3c26"
+      },
+      "repetitions": 6,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d"
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "metric": "precise",
+      "block": "control",
+      "repeat": 2,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598510055/job/145921109496",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598510055/artifacts/15966780068",
+      "zipDigest": "sha256:71b9f59984762f6d494521bc21d32a39804605678a90c892d9975580dcaf7447",
+      "host": {
+        "model": [
+          "Neoverse-N2"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "35424856c40f13a039f446e505ed663c9f98f6bc78660a0ee1f71777ea1ab851",
+        "fixed-harness-bindings.json": "d9a19a6228dfd4c1f84ade2a7691528ad138e25f0a644cfbb04ef4dab7733098",
+        "admin-control.json": "f2e725c87da3155159c6abb73bd3d845dc1b974e34ff753882d68db76df9f97f",
+        "configuration.json": "8f94bac4940b3fa7f3b09577515ac367481c8148988dc6737d5d72fb55efd05c",
+        "measure/manifest.json": "8402b62421a6f0c0851af40b290b2791385d6b6ee08d52d7a25eddb725dbc36f"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": null,
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "correctedManagedBytesPerValidated": {
+          "valuesInRunOrder": {
+            "copy": [
+              86515.69408,
+              86240.1856,
+              86484.36864,
+              86267.9888,
+              86244.4976,
+              86094.12224
+            ],
+            "fixed": [
+              86665.16992,
+              86093.67296,
+              86113.6336,
+              85973.51712,
+              86250.0496,
+              86193.488
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0008187053779356,
+            "fixed/copy": 0.9991827422644977
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": 70.4803200000024,
+            "fixed/copy": -70.4803200000024
+          }
+        }
+      },
+      "dispatch": "47598510055",
+      "calibrationSha256": "a5e6e44139b1f19a30f5b0ca7df2e8ee91d5559d0b4f11916262aae9a9be74f2",
+      "calibrationAttempts": 4,
+      "exercisedCalibrationBytes": {
+        "threadTotal": 2251814448,
+        "raw": 118145736,
+        "restored": 2133679968,
+        "corrected": 2251825704
+      },
+      "allocationColumns": [
+        "rawStart",
+        "retiredStart",
+        "rawEnd",
+        "retiredEnd",
+        "validatedIncludingWarmups"
+      ],
+      "allocationByRun": {
+        "fixed": [
+          [
+            56643752,
+            0,
+            2223273000,
+            0,
+            25000
+          ],
+          [
+            56012272,
+            0,
+            2208354096,
+            0,
+            25000
+          ],
+          [
+            56069416,
+            0,
+            2208910256,
+            0,
+            25000
+          ],
+          [
+            56045976,
+            0,
+            2205383904,
+            0,
+            25000
+          ],
+          [
+            55968840,
+            0,
+            2212220080,
+            0,
+            25000
+          ],
+          [
+            55973872,
+            0,
+            2210811072,
+            0,
+            25000
+          ]
+        ],
+        "copy": [
+          [
+            56052768,
+            0,
+            2218945120,
+            0,
+            25000
+          ],
+          [
+            56010072,
+            0,
+            2212014712,
+            0,
+            25000
+          ],
+          [
+            56107016,
+            0,
+            2218216232,
+            0,
+            25000
+          ],
+          [
+            56010440,
+            0,
+            2212710160,
+            0,
+            25000
+          ],
+          [
+            56069352,
+            0,
+            2212181792,
+            0,
+            25000
+          ],
+          [
+            56229072,
+            0,
+            2208582128,
+            0,
+            25000
+          ]
+        ]
+      },
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "e0896ad961a88c4415c6423351344b12226cb97fc66509d07ff8eb793826b1a7",
+        "copy": "e0896ad961a88c4415c6423351344b12226cb97fc66509d07ff8eb793826b1a7"
+      },
+      "repetitions": 6,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d"
+      }
+    },
+    {
+      "architecture": "X64",
+      "metric": "precise",
+      "block": "comparison",
+      "repeat": 1,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598510055/job/145924959052",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598510055/artifacts/15967270646",
+      "zipDigest": "sha256:e8a167cfff331347f0df08f859c68701a7690aebbead0a1dd81af6f6dcd804b6",
+      "host": {
+        "model": [
+          "Intel(R) Xeon(R) 6975P-C"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1018-aws"
+      },
+      "inputHashes": {
+        "source-bindings.json": "da42c9f09abb26a0f0bbca979ed32495633136bc594be05f131bad9d6586f53a",
+        "fixed-harness-bindings.json": "d03a287278eb090896770cc3ced0e3b7afe8206ae527c77d962e60782a1992c2",
+        "admin-control.json": "07ec9c61c76447d56cbfc93be11f786dc385579e8e3255e899e13d535301d25e",
+        "configuration.json": "50acc103a4e0c76fc1df4569de85b48a1bd242cfc6bf644b56179b2dc0994410",
+        "measure/manifest.json": "ef934951e6e78c80d246a0f37eaa47bd7c7ebd734358496de40dc8c2e39e297e"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "correctedManagedBytesPerValidated": {
+          "valuesInRunOrder": {
+            "candidate": [
+              33197.0192,
+              33058.80416,
+              33046.14976,
+              33023.87648,
+              33030.92736,
+              33056.6128
+            ],
+            "copy": [
+              87172.83296,
+              86835.31424,
+              87106.92256,
+              86932.60768,
+              86876.0,
+              87096.17824
+            ],
+            "fixed": [
+              87207.344,
+              87036.10464,
+              86993.70176,
+              87240.78336,
+              86917.16256,
+              87124.87168
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9995653403615377,
+            "fixed/copy": 1.0004348501666869,
+            "candidate/fixed": 0.3798484646314907,
+            "candidate/copy": 0.3800433938501974
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": -37.83679999999731,
+            "fixed/copy": 37.83679999999731,
+            "candidate/fixed": -53993.812640000004,
+            "candidate/copy": -53942.27248
+          }
+        }
+      },
+      "dispatch": "47598510055",
+      "calibrationSha256": "4bee6935a5e080745ad052ac1d389a6ebde78c69c0196e3abb8653f99cc14858",
+      "calibrationAttempts": 4,
+      "exercisedCalibrationBytes": {
+        "threadTotal": 2251814416,
+        "raw": 78276704,
+        "restored": 2173540768,
+        "corrected": 2251817472
+      },
+      "allocationColumns": [
+        "rawStart",
+        "retiredStart",
+        "rawEnd",
+        "retiredEnd",
+        "validatedIncludingWarmups"
+      ],
+      "allocationByRun": {
+        "fixed": [
+          [
+            55802344,
+            0,
+            2235985944,
+            0,
+            25000
+          ],
+          [
+            55788688,
+            0,
+            2231691304,
+            0,
+            25000
+          ],
+          [
+            55880072,
+            0,
+            2230722616,
+            0,
+            25000
+          ],
+          [
+            55757264,
+            0,
+            2236776848,
+            0,
+            25000
+          ],
+          [
+            55790776,
+            0,
+            2228719840,
+            0,
+            25000
+          ],
+          [
+            55814600,
+            0,
+            2233936392,
+            0,
+            25000
+          ]
+        ],
+        "copy": [
+          [
+            56033696,
+            0,
+            2235354520,
+            0,
+            25000
+          ],
+          [
+            55811080,
+            0,
+            2226693936,
+            0,
+            25000
+          ],
+          [
+            56007424,
+            0,
+            2233680488,
+            0,
+            25000
+          ],
+          [
+            55697776,
+            0,
+            2229012968,
+            0,
+            25000
+          ],
+          [
+            55771912,
+            0,
+            2227671912,
+            0,
+            25000
+          ],
+          [
+            55783248,
+            0,
+            2233187704,
+            0,
+            25000
+          ]
+        ],
+        "candidate": [
+          [
+            58080480,
+            0,
+            888005960,
+            0,
+            25000
+          ],
+          [
+            58075824,
+            0,
+            884545928,
+            0,
+            25000
+          ],
+          [
+            58028520,
+            0,
+            884182264,
+            0,
+            25000
+          ],
+          [
+            58047832,
+            0,
+            883644744,
+            0,
+            25000
+          ],
+          [
+            58094056,
+            0,
+            883867240,
+            0,
+            25000
+          ],
+          [
+            58003608,
+            0,
+            884418928,
+            0,
+            25000
+          ]
+        ]
+      },
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "7b257ef76a98506d2cfd002d1c3bb4de3b0453758c708f7eaf4338a1fbeef2d5",
+        "copy": "7b257ef76a98506d2cfd002d1c3bb4de3b0453758c708f7eaf4338a1fbeef2d5",
+        "candidate": "772dd4c5095fb07ea60f467f94e35371e6955736f9fc8cb3ec59a0b2498e25d4"
+      },
+      "repetitions": 6,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "candidate": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a"
+      }
+    },
+    {
+      "architecture": "X64",
+      "metric": "precise",
+      "block": "comparison",
+      "repeat": 2,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598510055/job/145924959048",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598510055/artifacts/15967335344",
+      "zipDigest": "sha256:28b3bc55a6fc3fcd9f9cd913e122d2b91408c5c8698a4fbcc146802473669eee",
+      "host": {
+        "model": [
+          "Intel(R) Xeon(R) 6975P-C"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1018-aws"
+      },
+      "inputHashes": {
+        "source-bindings.json": "74f7b8ad97cfbb7eb4e600442e27a723f5b985d5b9b0ccb44254c5e6b09e3d19",
+        "fixed-harness-bindings.json": "d03a287278eb090896770cc3ced0e3b7afe8206ae527c77d962e60782a1992c2",
+        "admin-control.json": "a4db1f49bc19140e89e53fa389c2a499eb296d70be049084e1a163b32b689839",
+        "configuration.json": "50acc103a4e0c76fc1df4569de85b48a1bd242cfc6bf644b56179b2dc0994410",
+        "measure/manifest.json": "8941040c1d4b13f146a31ad5e4e11fb00ff596972d53e959e15e7eb01a266d16"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "correctedManagedBytesPerValidated": {
+          "valuesInRunOrder": {
+            "candidate": [
+              33143.73856,
+              33011.41504,
+              33027.4128,
+              33025.3744,
+              32991.67232,
+              33272.49504
+            ],
+            "copy": [
+              87210.9472,
+              87298.36832,
+              86992.98912,
+              87123.13248,
+              87261.6752,
+              87059.48608
+            ],
+            "fixed": [
+              87246.78784,
+              87109.71936,
+              87128.2512,
+              86989.42624,
+              87216.24,
+              87106.01408
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 1.0000550763764493,
+            "fixed/copy": 0.9999451436581435,
+            "candidate/fixed": 0.37935738941293423,
+            "candidate/copy": 0.379360768085517
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": {
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedDifferences": {
+            "copy/fixed": 4.797279999991588,
+            "fixed/copy": -4.797279999991588,
+            "candidate/fixed": -54099.57136,
+            "candidate/copy": -54082.48336
+          }
+        }
+      },
+      "dispatch": "47598510055",
+      "calibrationSha256": "56d8c1afbbcf53830e9b212d56a690a93daef8e2b68a9c884d236de8e269145c",
+      "calibrationAttempts": 2,
+      "exercisedCalibrationBytes": {
+        "threadTotal": 2251812288,
+        "raw": 1204777432,
+        "restored": 1047038248,
+        "corrected": 2251815680
+      },
+      "allocationColumns": [
+        "rawStart",
+        "retiredStart",
+        "rawEnd",
+        "retiredEnd",
+        "validatedIncludingWarmups"
+      ],
+      "allocationByRun": {
+        "fixed": [
+          [
+            55777816,
+            0,
+            2236947512,
+            0,
+            25000
+          ],
+          [
+            55826544,
+            0,
+            2233569528,
+            0,
+            25000
+          ],
+          [
+            55885712,
+            0,
+            2234091992,
+            0,
+            25000
+          ],
+          [
+            55904936,
+            0,
+            2230640592,
+            0,
+            25000
+          ],
+          [
+            55598464,
+            0,
+            2236004464,
+            0,
+            25000
+          ],
+          [
+            55757504,
+            0,
+            2233407856,
+            0,
+            25000
+          ]
+        ],
+        "copy": [
+          [
+            55905936,
+            0,
+            2236179616,
+            0,
+            25000
+          ],
+          [
+            55849888,
+            0,
+            2238309096,
+            0,
+            25000
+          ],
+          [
+            55832720,
+            0,
+            2230657448,
+            0,
+            25000
+          ],
+          [
+            55811704,
+            0,
+            2233890016,
+            0,
+            25000
+          ],
+          [
+            55777168,
+            0,
+            2237319048,
+            0,
+            25000
+          ],
+          [
+            55953080,
+            0,
+            2232440232,
+            0,
+            25000
+          ]
+        ],
+        "candidate": [
+          [
+            58021184,
+            0,
+            886614648,
+            0,
+            25000
+          ],
+          [
+            58009512,
+            0,
+            883294888,
+            0,
+            25000
+          ],
+          [
+            58060512,
+            0,
+            883745832,
+            0,
+            25000
+          ],
+          [
+            57955384,
+            0,
+            883589744,
+            0,
+            25000
+          ],
+          [
+            57984376,
+            0,
+            882776184,
+            0,
+            25000
+          ],
+          [
+            57984920,
+            0,
+            889797296,
+            0,
+            25000
+          ]
+        ]
+      },
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "e9322f3c834dcef72bc2c45cab793ff61d7d0b9ae6324572479de3bb369c3c26",
+        "copy": "e9322f3c834dcef72bc2c45cab793ff61d7d0b9ae6324572479de3bb369c3c26",
+        "candidate": "772dd4c5095fb07ea60f467f94e35371e6955736f9fc8cb3ec59a0b2498e25d4"
+      },
+      "repetitions": 6,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "candidate": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a"
+      }
+    },
+    {
+      "architecture": "X64",
+      "metric": "precise",
+      "block": "control",
+      "repeat": 1,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598510055/job/145921109610",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598510055/artifacts/15965998818",
+      "zipDigest": "sha256:c71f936357a90bbc49048149f0a7305226793b758be5c9026fd1d864731b9d2c",
+      "host": {
+        "model": [
+          "Intel(R) Xeon(R) 6975P-C"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1018-aws"
+      },
+      "inputHashes": {
+        "source-bindings.json": "9652a01507195552083295849e409053f33a16dad871ea6aaa41d1338bd9d375",
+        "fixed-harness-bindings.json": "d03a287278eb090896770cc3ced0e3b7afe8206ae527c77d962e60782a1992c2",
+        "admin-control.json": "e00918ee34a889c6d0be2da5e305d2165e24cea048a3823acfcc614a71fb200e",
+        "configuration.json": "2e68e0ae95162fbefbbfa6ff7e44ebacf1eaece62f57d99d4b95e8cfd998fb72",
+        "measure/manifest.json": "0b90b02db619046f7e9c22d73232e4331274b19f9db79833b3a229c954ec1f0b"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": null,
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "correctedManagedBytesPerValidated": {
+          "valuesInRunOrder": {
+            "copy": [
+              86936.26912,
+              87031.08928,
+              87012.5024,
+              87048.62368,
+              87000.89056,
+              87125.79488
+            ],
+            "fixed": [
+              87412.76992,
+              87070.0272,
+              87176.76416,
+              86988.78176,
+              87103.63392,
+              87008.25024
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.999186622287573,
+            "fixed/copy": 1.0008141742464227
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -70.84063999999489,
+            "fixed/copy": 70.84063999999489
+          }
+        }
+      },
+      "dispatch": "47598510055",
+      "calibrationSha256": "924e6721587b25ecc182bb1e0b66feec35e87d3b4c6ee38dc32f68ebca1069cd",
+      "calibrationAttempts": 3,
+      "exercisedCalibrationBytes": {
+        "threadTotal": 2251813968,
+        "raw": 620749064,
+        "restored": 1631068632,
+        "corrected": 2251817696
+      },
+      "allocationColumns": [
+        "rawStart",
+        "retiredStart",
+        "rawEnd",
+        "retiredEnd",
+        "validatedIncludingWarmups"
+      ],
+      "allocationByRun": {
+        "fixed": [
+          [
+            55808704,
+            0,
+            2241127952,
+            0,
+            25000
+          ],
+          [
+            55843352,
+            0,
+            2232594032,
+            0,
+            25000
+          ],
+          [
+            55795336,
+            0,
+            2235214440,
+            0,
+            25000
+          ],
+          [
+            55997120,
+            0,
+            2230716664,
+            0,
+            25000
+          ],
+          [
+            55700296,
+            0,
+            2233291144,
+            0,
+            25000
+          ],
+          [
+            55807160,
+            0,
+            2231013416,
+            0,
+            25000
+          ]
+        ],
+        "copy": [
+          [
+            56083640,
+            0,
+            2229490368,
+            0,
+            25000
+          ],
+          [
+            55800400,
+            0,
+            2231577632,
+            0,
+            25000
+          ],
+          [
+            55793688,
+            0,
+            2231106248,
+            0,
+            25000
+          ],
+          [
+            55736264,
+            0,
+            2231951856,
+            0,
+            25000
+          ],
+          [
+            55734472,
+            0,
+            2230756736,
+            0,
+            25000
+          ],
+          [
+            55836360,
+            0,
+            2233981232,
+            0,
+            25000
+          ]
+        ]
+      },
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "e9322f3c834dcef72bc2c45cab793ff61d7d0b9ae6324572479de3bb369c3c26",
+        "copy": "e9322f3c834dcef72bc2c45cab793ff61d7d0b9ae6324572479de3bb369c3c26"
+      },
+      "repetitions": 6,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d"
+      }
+    },
+    {
+      "architecture": "X64",
+      "metric": "precise",
+      "block": "control",
+      "repeat": 2,
+      "result": "success",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47598510055/job/145921109680",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47598510055/artifacts/15966470967",
+      "zipDigest": "sha256:9449c881652bdefcf9bb1c3fec4d5d2141c8278937e1d4670927dd261d0a973b",
+      "host": {
+        "model": [
+          "AMD EPYC 9V74 80-Core Processor"
+        ],
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "inputHashes": {
+        "source-bindings.json": "c26f3ca4665e099bae439de9e7ec6f00a363492b93cbfc4d21389a1d2616b241",
+        "fixed-harness-bindings.json": "d03a287278eb090896770cc3ced0e3b7afe8206ae527c77d962e60782a1992c2",
+        "admin-control.json": "77a3fe99be54307bdcdfe47a92a3bc91234a7e493164d8a7c74ed912ec8747e3",
+        "configuration.json": "2e68e0ae95162fbefbbfa6ff7e44ebacf1eaece62f57d99d4b95e8cfd998fb72",
+        "measure/manifest.json": "b93d7fa825c1e56f501af3f01f72d30b52945887318061c8afddfd310402ad99"
+      },
+      "counterSha256": null,
+      "identicalPublishedFiles": 147,
+      "candidateRevision": null,
+      "checkout": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "controlsPassedForPrimaryMetric": true,
+      "metrics": {
+        "correctedManagedBytesPerValidated": {
+          "valuesInRunOrder": {
+            "copy": [
+              87252.05024,
+              87060.32384,
+              87140.91808,
+              86966.92992,
+              87094.76096,
+              87128.7504
+            ],
+            "fixed": [
+              87253.41696,
+              87254.36992,
+              87152.52512,
+              87034.22944,
+              86892.87456,
+              87042.52736
+            ]
+          },
+          "medianPairedRatios": {
+            "copy/fixed": 0.9999255777177274,
+            "fixed/copy": 1.0000744312746912
+          },
+          "controlsPassed": true,
+          "candidateWithinBudgetInThisBlock": null,
+          "medianPairedDifferences": {
+            "copy/fixed": -6.486880000004021,
+            "fixed/copy": 6.486880000004021
+          }
+        }
+      },
+      "dispatch": "47598510055",
+      "calibrationSha256": "e73bd2e1fd9809b559c6b4aa092eb6ea87dbc08dc61fb2b5ecf4df0cbfb1fa25",
+      "calibrationAttempts": 9,
+      "exercisedCalibrationBytes": {
+        "threadTotal": 2251814688,
+        "raw": -2697096288,
+        "restored": 4948914368,
+        "corrected": 2251818080
+      },
+      "allocationColumns": [
+        "rawStart",
+        "retiredStart",
+        "rawEnd",
+        "retiredEnd",
+        "validatedIncludingWarmups"
+      ],
+      "allocationByRun": {
+        "fixed": [
+          [
+            56025952,
+            0,
+            2237361376,
+            0,
+            25000
+          ],
+          [
+            55965728,
+            0,
+            2237324976,
+            0,
+            25000
+          ],
+          [
+            55967640,
+            0,
+            2234780768,
+            0,
+            25000
+          ],
+          [
+            55898648,
+            0,
+            2231754384,
+            0,
+            25000
+          ],
+          [
+            55993688,
+            0,
+            2228315552,
+            0,
+            25000
+          ],
+          [
+            56003024,
+            0,
+            2232066208,
+            0,
+            25000
+          ]
+        ],
+        "copy": [
+          [
+            56020000,
+            0,
+            2237321256,
+            0,
+            25000
+          ],
+          [
+            55850128,
+            0,
+            2232358224,
+            0,
+            25000
+          ],
+          [
+            56046272,
+            0,
+            2234569224,
+            0,
+            25000
+          ],
+          [
+            55975056,
+            0,
+            2230148304,
+            0,
+            25000
+          ],
+          [
+            55956304,
+            0,
+            2233325328,
+            0,
+            25000
+          ],
+          [
+            56116464,
+            0,
+            2234335224,
+            0,
+            25000
+          ]
+        ]
+      },
+      "requestedSource": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "entryAssemblySha256": {
+        "fixed": "b1125db4e0c933cced0bcd9892f6eb42c7bebaf0584fad19434205ed97887d6c",
+        "copy": "b1125db4e0c933cced0bcd9892f6eb42c7bebaf0584fad19434205ed97887d6c"
+      },
+      "repetitions": 6,
+      "runtimeConfigSha256": {
+        "fixed": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+        "copy": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "dispatch": "47598507773",
+      "source": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "architecture": "Arm64",
+      "metric": "throughput",
+      "findings": {
+        "p50Milliseconds": "within limits in both blocks",
+        "p95Milliseconds": "within limits in both blocks",
+        "p99Milliseconds": "within limits in both blocks",
+        "readyMilliseconds": "within limits in both blocks",
+        "serverWindowCpuMillisecondsPerValidated": "within limits in both blocks",
+        "serverWindowSampledPeakWorkingSetBytes": "within limits in both blocks",
+        "validatedRatePerSecond": "within limits in both blocks"
+      }
+    },
+    {
+      "dispatch": "47598507773",
+      "source": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "architecture": "X64",
+      "metric": "throughput",
+      "findings": {
+        "p50Milliseconds": "within limits in both blocks",
+        "p95Milliseconds": "within limits in both blocks",
+        "p99Milliseconds": "within limits in both blocks",
+        "readyMilliseconds": "within limits in both blocks",
+        "serverWindowCpuMillisecondsPerValidated": "within limits in both blocks",
+        "serverWindowSampledPeakWorkingSetBytes": "within limits in both blocks",
+        "validatedRatePerSecond": "within limits in both blocks"
+      }
+    },
+    {
+      "dispatch": "47598510055",
+      "source": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "architecture": "Arm64",
+      "metric": "precise",
+      "findings": {
+        "correctedManagedBytesPerValidated": "within limits in both blocks"
+      }
+    },
+    {
+      "dispatch": "47598510055",
+      "source": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+      "architecture": "X64",
+      "metric": "precise",
+      "findings": {
+        "correctedManagedBytesPerValidated": "within limits in both blocks"
+      }
+    }
+  ],
+  "failedCalibrations": []
+}

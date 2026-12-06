@@ -22,12 +22,14 @@ Core 10 and remain useful for reproducing earlier findings.
    rollback after the four batch migrations. Preserve the exact frontend
    digest in both sets. Keep corrected .NET 10 as the performance reference.
 2. Follow the [standard streaming procedure](dotnet11-streaming-qualification.md).
-   Check the [stream controls](../../evidence/dotnet11-qualification/dotnet11-integrated-streaming.md),
-   [Responses and tools](../../evidence/dotnet11-qualification/dotnet11-integrated-core.md),
-   [mixed workloads](../../evidence/dotnet11-qualification/dotnet11-integrated-mixed.md),
-   [short workloads](../../evidence/dotnet11-qualification/dotnet11-integrated-short.md),
-   [ARM64 audio](../../evidence/dotnet11-qualification/dotnet11-integrated-audio.md)
-   and [Admin](../../evidence/dotnet11-qualification/dotnet11-admin-runtime.md).
+   Check the [stream controls](../../evidence/dotnet11-qualification/dotnet11-isolated-streaming.md),
+   [mixed workloads](../../evidence/dotnet11-qualification/dotnet11-isolated-mixed.md),
+   [V3 comparisons](../../evidence/dotnet11-qualification/dotnet11-isolated-mixed-v3.md),
+   [audio](../../evidence/dotnet11-qualification/dotnet11-isolated-audio.md)
+   and [Admin](../../evidence/dotnet11-qualification/dotnet11-isolated-admin.md).
+   Keep the earlier [Responses and tools](../../evidence/dotnet11-qualification/dotnet11-pooled-core.md)
+   and [short workloads](../../evidence/dotnet11-qualification/dotnet11-pooled-short.md)
+   tied to their own source revision.
    Evaluate the [pre-batch build](../../evidence/dotnet11-qualification/managed-release-8bb7f0552.md)
    separately. Keep the original failures, warmups, raw samples, invalid
    allocation counters and unresolved accounting evidence.
@@ -70,7 +72,7 @@ and the [earlier assessment](../../evidence/dotnet11-qualification/managed-relea
 ## Staging checks for the managed candidate
 
 Use the [target decisions and measured ranges](../../evidence/dotnet11-qualification/managed-release.md#decision-by-target)
-with the [full workload results](../../evidence/dotnet11-qualification/dotnet11-integrated-matrix.md).
+with the [full workload results](../../evidence/dotnet11-qualification/dotnet11-isolated-matrix.md).
 Record a row for each deployed architecture, CPU model, request shape and
 measurement window. Include control and candidate digests, service quotas,
 request count, concurrency, provider pacing, network conditions, warmups,
@@ -95,6 +97,9 @@ the two control directions, candidate comparisons, applicable limit and outcome.
    for the current rehearsal. Keep tiered compilation on and dynamic PGO off
    in both managed Release APIs. The [earlier Admin build](../../evidence/dotnet11-qualification/dotnet11-integrated-admin.md)
    exceeded the ARM64 memory limit with dynamic PGO enabled.
+   Even with that setting off, [short Admin studies](../../evidence/dotnet11-qualification/dotnet11-pooled-admin.md)
+   straddled the limit. Check memory over multiple balanced launch cycles
+   and inspect individual peaks before setting replica limits.
    Inspect deployment overrides, including `DOTNET_` and
    `COMPlus_` runtime settings. Requalify any difference. Record any future
    exception with the owner, build, target, workload, metric and exact limit.
@@ -105,6 +110,10 @@ the two control directions, candidate comparisons, applicable limit and outcome.
    traffic. Follow the [stop and rollback rules](#when-to-stop-or-roll-back).
 
 ## Historical candidate and evidence boundaries
+
+The sections below through the profiling handoff describe earlier builds.
+For the current lab decision use the [managed assessment](../../evidence/dotnet11-qualification/managed-release.md).
+For the batch schema skip to the [rollout and rollback procedure](#managed-rollout-and-rollback-procedure).
 
 [PR #1771](https://github.com/nickna/Conduit/pull/1771) merged as
 `66c5c3dad682d40d13ed7391b327ea2397553d58`. Its reviewed head was
@@ -436,8 +445,8 @@ before rollout. Collection success explicitly writes
 
 This heading describes the historical data. For new builds, see the
 [calibrated method](../../scripts/qualification/Allocation/README.md),
-[Gateway results](../../evidence/dotnet11-qualification/dotnet11-streaming-results.md)
-and [Admin results](../../evidence/dotnet11-qualification/dotnet11-runtime-matrix.md).
+[Gateway results](../../evidence/dotnet11-qualification/dotnet11-isolated-streaming.md)
+and [Admin results](../../evidence/dotnet11-qualification/dotnet11-isolated-admin.md).
 Those comparisons apply only to their workloads and instrumented windows.
 
 The complete smoke exposed four decreasing .NET 10 process allocation counters

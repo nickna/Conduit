@@ -31,6 +31,17 @@ image-specific rollback and workload evidence. Confirm each deployment separatel
 
 ## Checks on the intended database versions
 
+The [private pool registration](https://github.com/nickna/Conduit/commit/4f333a6d6886411af1243c46863d04d9b4b26c32)
+passed **705 cases on each of PostgreSQL 16.15, 16.16, 17.11 and 17.12**
+with Redis 7.4.11. The [test record](../../evidence/dotnet11-qualification/dotnet11-isolated-database.json)
+covers 627 persistence, 18 migration, 23 composition and 37 provider tests
+per version, plus ten separate metrics tests. None failed or skipped.
+The four additional [composition cases](../../Tests/ConduitLLM.Tests/HostCompositionTests.cs)
+register an unrelated pool before and after each host configures its services.
+Each detached reader still selects the same database as its writer.
+
+### Before isolating the read pool
+
 The [pooled spend build](https://github.com/nickna/Conduit/commit/ba8640fa226633c96ec85fadac4de7d45111f520)
 passed **701 cases on each of PostgreSQL 16.15, 16.16, 17.11 and 17.12**
 with Redis 7.4.11. Each run covered 627 persistence, 18 migration, 19 host
@@ -90,7 +101,10 @@ membership and balance. No balance or membership is cached. Full reads,
 writes and transactions retain the ordinary factory. The
 [shared registration](../../Shared/ConduitLLM.Configuration/Repositories/ReadContextFactoryExtensions.cs)
 uses the same factory identity check as Admin. Custom factories retain
-control of reads. Native AOT keeps its typed store.
+control of reads. Both services use a private registration key for their
+own pool. A host can supply an unrelated pool before or after composition
+without changing which database handles these reads. Native AOT keeps its
+typed store.
 
 The [PostgreSQL tests](../../Tests/ConduitLLM.IntegrationTests/Tests/VirtualKeyRuntimePersistenceParityTests.SpendProjection.cs)
 observe distinct leases on one context, interleave ordinary reads, change

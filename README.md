@@ -201,7 +201,8 @@ build explicitly. Qualify the final images on each architecture before rollout,
 including their business and browser flows. An emulated build does not establish
 native ARM64 performance. The separate NativeAOT images remain x64 canaries; see
 the [canary runbook](docs/operations/native-aot-canary.md). For managed services,
-check [PostgreSQL compatibility](docs/operations/dotnet11-database-compatibility.md)
+check the [decision for each target](evidence/dotnet11-qualification/managed-release.md)
+and [PostgreSQL compatibility](docs/operations/dotnet11-database-compatibility.md)
 and follow the [qualification and rollback runbook](docs/operations/dotnet11-managed-qualification.md).
 
 The obsolete combined .NET WebAdmin/SQLite root `Dockerfile` has been removed.
