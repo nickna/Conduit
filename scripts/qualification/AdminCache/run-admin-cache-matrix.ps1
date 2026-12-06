@@ -5,6 +5,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [ValidateRange(3,6)][int]$Runs=5,
       [ValidateSet('full','control','comparison')][string]$Block='full',
       [ValidateSet('throughput','allocation','precise')][string]$Metric='throughput',
+      [switch]$Extended,
       [switch]$FunctionalSmoke,
       [switch]$BuildOnly,
       [string]$LegacyDotnet=(Get-Command dotnet).Source,
@@ -12,6 +13,7 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [string]$ObserverProject=(Join-Path $PSScriptRoot '../ObserverV2/Conduit.ServerObserver.csproj'))
 $ErrorActionPreference='Stop'
 $focused=$Block -ne 'full'
+if($Extended -and (!$focused -or $Metric -ne 'throughput')){throw 'Extended Admin runs require a focused throughput block'}
 if(($focused -and $FunctionalSmoke) -or (!$focused -and $Metric -ne 'throughput')){throw 'Admin controls require a separate full-length measurement'}
 if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $Architecture){throw 'Require the requested native Linux process architecture'}
 $repository=(& git rev-parse --show-toplevel).Trim();if($LASTEXITCODE -ne 0){throw 'Require Git checkout'}
@@ -140,7 +142,8 @@ if($focused){
  $configuration.profile='admin-control'
  $configuration.block=$Block
  $configuration.metric=$Metric
- $configuration.runs=6
+ $configuration.extended=[bool]$Extended
+ $configuration.runs=if($Extended){18}else{6}
  $configuration.adminWarmups=5000
  $configuration.adminRequests=20000
  $configuration.candidateRevision=$CandidateRevision

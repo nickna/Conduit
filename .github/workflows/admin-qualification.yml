@@ -3,6 +3,9 @@ name: Admin setting read qualification
 on:
   workflow_call:
     inputs:
+      extended:
+        type: boolean
+        default: false
       processor:
         type: string
         default: ''
@@ -26,7 +29,7 @@ jobs:
   measure:
     name: ${{ inputs.architecture }} Admin ${{ inputs.metric }} ${{ inputs.block }} block ${{ matrix.repeat }}
     runs-on: ${{ inputs.architecture == 'Arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +39,7 @@ jobs:
       DOTNET_NOLOGO: '1'
       CANDIDATE_REVISION: ${{ inputs.candidate }}
       ARCHITECTURE: ${{ inputs.architecture }}
+      EXTENDED: ${{ inputs.extended }}
       BLOCK: ${{ inputs.block }}
       METRIC: ${{ inputs.metric }}
     steps:
@@ -77,6 +81,7 @@ jobs:
           -Architecture $env:ARCHITECTURE
           -Block $env:BLOCK
           -Metric $env:METRIC
+          -Extended:([bool]::Parse($env:EXTENDED))
           -OutputDirectory "$env:RUNNER_TEMP/admin"
       - name: Retain each block including failures
         if: always() && (inputs.processor == '' || steps.processor.outcome == 'success')

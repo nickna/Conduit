@@ -6,7 +6,10 @@ $ErrorActionPreference='Stop'
 $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath|ConvertFrom-Json
 $focused=$configuration.profile -ceq 'admin-control'
 if(!$IsLinux -or $configuration.schemaVersion -ne 1 -or (!$focused -and $configuration.profile -cne 'admin-cache')){throw 'Require Linux admin-cache configuration'}
-if($configuration.runs -lt 1 -or $configuration.runs -gt 6 -or (!$configuration.functionalSmoke -and $configuration.runs -lt 3)){throw 'Invalid repeated-run inventory'}
+if($focused){
+ $expectedRuns=if($configuration.extended){18}else{6}
+ if($configuration.runs -ne $expectedRuns -or ($configuration.extended -and $configuration.metric -ne 'throughput')){throw 'Invalid focused Admin repetitions'}
+}elseif($configuration.runs -lt 1 -or $configuration.runs -gt 6 -or (!$configuration.functionalSmoke -and $configuration.runs -lt 3)){throw 'Invalid repeated-run inventory'}
 if([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $configuration.architecture){throw 'Native architecture mismatch'}
 if((Test-Path $OutputDirectory) -and @(Get-ChildItem $OutputDirectory -Force).Count){throw 'Fresh evidence directory required'}
 New-Item -ItemType Directory -Force -Path $OutputDirectory|Out-Null
@@ -128,7 +131,7 @@ try{
   $order=if($run%2 -eq 1){@($cohorts)}else{@($cohorts[($cohorts.Count-1)..0])}
   if($focused -and $cohorts.Count -eq 3){
    $permutations=@((0,1,2),(2,1,0),(1,2,0),(0,2,1),(2,0,1),(1,0,2))
-   $order=$cohorts[$permutations[$run-1]]
+   $order=$cohorts[$permutations[($run-1)%6]]
   }
   foreach($cohort in $order){
    Select-Cohort $cohort;$prefix="$($cohort.id)-r$run";$clock=[Diagnostics.Stopwatch]::StartNew()

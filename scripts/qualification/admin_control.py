@@ -11,12 +11,21 @@ BYTES = "profiledManagedBytesPerValidated"
 PRECISE = "correctedManagedBytesPerValidated"
 
 
+def repetitions(config):
+    extended = config.get("extended", False)
+    require(isinstance(extended, bool) and (not extended or config["metric"] == "throughput"),
+            "Only Admin timing blocks can use three balanced cycles")
+    count = 18 if extended else 6
+    require(config["runs"] == count, "Unexpected Admin repetition count")
+    return count
+
+
 def evaluate(root, bindings):
     directory = root / "measure"
     config = read(root / "configuration.json")
     require(config == read(directory / "configuration.source.json"), "Execution configuration changed")
     require(config["profile"] == "admin-control" and config["block"] in ("control", "comparison") and
-            config["metric"] in ("throughput", "allocation", "precise") and config["runs"] == 6 and
+            config["metric"] in ("throughput", "allocation", "precise") and
             config["adminRequests"] == 20000 and config["adminWarmups"] == 5000 and
             config["infrastructurePrepared"] and not config["functionalSmoke"], "Unexpected Admin workload")
     require(read(root / "published-input-integrity.json")["passed"] and
@@ -36,7 +45,8 @@ def evaluate(root, bindings):
     files = {f["path"]: f["sha256"] for b in bindings for f in b["files"]}
     fixed = {f["path"]: f["sha256"] for f in read(root / "fixed-harness-bindings.json")["files"]}
     manifest = read(directory / "manifest.json")
-    check_order(manifest, arms)
+    count = repetitions(config)
+    check_order(manifest, arms, count)
     fingerprints, processes = set(), set()
     keys = [RATE, CPU, PEAK, READY, *LATENCY] if primary == RATE else [primary]
     values = {k: {arm: [] for arm in sorted(arms)} for k in keys}
@@ -64,7 +74,7 @@ def evaluate(root, bindings):
         for k in keys:
             values[k][arm].append(row["metrics"][k])
     require(len(fingerprints) == 1, "Authenticated read inputs differ")
-    metrics = {k: compare(k, v) for k, v in values.items()}
+    metrics = {k: compare(k, v, count) for k, v in values.items()}
     return {"architecture": config["architecture"], "block": config["block"], "primaryMetric": primary,
             "calibrationSha256": sha256(root / "calibration.json") if primary == PRECISE else None,
             "controlsPassed": metrics[primary]["controlsPassed"], "metrics": metrics, "controlRevision": FIXED,

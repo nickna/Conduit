@@ -1,10 +1,19 @@
 import unittest
 
-from admin_control import BYTES, CPU, PEAK, PRECISE, RATE, READY, compare
+from admin_control import BYTES, CPU, PEAK, PRECISE, RATE, READY, compare, repetitions
 from stream_control import FIXED, verify_copies
 
 
 class AdminControlTests(unittest.TestCase):
+    def test_extended_timing_requires_three_complete_cycles(self):
+        self.assertEqual(repetitions(dict(metric="precise", runs=6)), 6)
+        self.assertEqual(repetitions(dict(metric="throughput", runs=18, extended=True)), 18)
+        for metric, runs, extended in (("precise", 18, True), ("allocation", 18, True),
+                                       ("throughput", 6, True), ("throughput", 18, False),
+                                       ("throughput", 12, True), ("throughput", 18, "true")):
+            with self.subTest(metric=metric, runs=runs, extended=extended), self.assertRaises(ValueError):
+                repetitions(dict(metric=metric, runs=runs, extended=extended))
+
     def pair(self, metric, candidate, copy=100):
         return compare(metric, {"fixed": [100] * 6, "copy": [copy] * 6, "candidate": [candidate] * 6})
 

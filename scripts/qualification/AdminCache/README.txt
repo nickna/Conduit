@@ -4,10 +4,11 @@ Focused Admin protocol for #1783
 
 Dispatch runtime-qualification.yml with workload=admin, target=both and a full
 candidate_revision. Use metric=cpu for ordinary Admin throughput and a separate
-metric=allocation dispatch for managed bytes. The original broad matrix keeps
+metric=precise dispatch for calibrated managed bytes. Use metric=allocation
+only to reproduce the profiler diagnostic. The original broad matrix keeps
 its sample sizes and historical results. Compare each target independently.
 
-One block runs six repetitions on one fresh native VM. Publish the corrected
+By default a block runs six repetitions on one fresh native VM. Publish the corrected
 911d7b6b control once and copy its complete Admin and Migrator outputs. Verify
 the hashes before and after measurement. Alternate order in two independent
 control blocks. Only if both pass the primary control criterion, run two new
@@ -16,6 +17,12 @@ Each arm starts a fresh Admin process against its own seeded database and Redis
 namespace. Retain the fixed .NET 10 authenticated setting read with eight clients.
 The first read is separate. Extend warmup to 5,000 and measure 20,000 reads with
 a 120 second deadline. This gives tiering and background work more time to settle.
+
+For a split timing or peak result, dispatch workload=admin with metric=cpu
+and extended=true (or pass -Extended to the focused matrix script). Each
+host runs three balanced six-repetition cycles. Verify every cycle's order
+and apply the same paired median limits over all 18 repetitions on that
+host. Retain the original result separately. Allocation runs stay at six.
 
 Decide each metric separately. Require both directions of the median paired
 fixed/copy ratio to be at most 1.05 in BOTH independent control blocks and BOTH
