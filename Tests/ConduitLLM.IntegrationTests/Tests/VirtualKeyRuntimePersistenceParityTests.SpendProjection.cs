@@ -9,6 +9,7 @@ using ConduitLLM.Persistence.Interfaces;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 using Npgsql;
 
@@ -19,16 +20,19 @@ namespace ConduitLLM.IntegrationTests.Tests;
 public sealed partial class VirtualKeyRuntimePersistenceParityTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GetSpendSnapshotAsync_ChangedBalanceMembershipAndMissingRows_RemainFreshAsync(bool typedNpgsql)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task GetSpendSnapshotAsync_ChangedBalanceMembershipAndMissingRows_RemainFreshAsync(bool typedNpgsql, bool pooled)
     {
         var schema = $"vk_spend_projection_{Guid.NewGuid():N}";
         try
         {
             var ids = await CreateAndSeedSchemaAsync(schema);
             await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
-            var store = CreateRuntimeMatrixStore(source, typedNpgsql);
+            IVirtualKeyRuntimeStore store = pooled
+                ? CreatePooledSpendStore(source)
+                : CreateRuntimeMatrixStore(source, typedNpgsql);
             var projection = Assert.IsAssignableFrom<IVirtualKeySpendSnapshotStore>(store);
 
             async Task AssertProjectionAsync(int keyId, VirtualKeySpendSnapshot? expected)
@@ -114,9 +118,10 @@ public sealed partial class VirtualKeyRuntimePersistenceParityTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GetSpendSnapshotAsync_CancellationDuringPoolAndSqlWaits_ReusesConnectionAsync(bool typedNpgsql)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task GetSpendSnapshotAsync_CancellationDuringPoolAndSqlWaits_ReusesConnectionAsync(bool typedNpgsql, bool pooled)
     {
         var schema = $"vk_spend_cancel_{Guid.NewGuid():N}";
         try
@@ -127,7 +132,9 @@ public sealed partial class VirtualKeyRuntimePersistenceParityTests
             var connectionString = new NpgsqlConnectionStringBuilder(WithSearchPath(schema))
                 { ApplicationName = applicationName, MaxPoolSize = 1 }.ConnectionString;
             await using var source = NpgsqlDataSource.Create(connectionString);
-            var store = CreateRuntimeMatrixStore(source, typedNpgsql);
+            IVirtualKeyRuntimeStore store = pooled
+                ? CreatePooledSpendStore(source)
+                : CreateRuntimeMatrixStore(source, typedNpgsql);
             var projection = Assert.IsAssignableFrom<IVirtualKeySpendSnapshotStore>(store);
 
             using (var cancelled = new CancellationTokenSource())
@@ -178,15 +185,20 @@ public sealed partial class VirtualKeyRuntimePersistenceParityTests
         finally { await DropSchemaAsync(schema); }
     }
 
-    [Fact]
-    public async Task GetSpendSnapshotAsync_EfAndFullReadSeeOnlyCommittedBalances()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetSpendSnapshotAsync_EfAndFullReadSeeOnlyCommittedBalances(bool pooled)
     {
         var schema = $"vk_spend_visibility_{Guid.NewGuid():N}";
         try
         {
             var ids = await CreateAndSeedSchemaAsync(schema);
             await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
-            var store = new EfVirtualKeyRuntimeStore(new TestDbContextFactory(source));
+            var leases = new SpendReadLeases();
+            var store = pooled
+                ? CreatePooledSpendStore(source, leases)
+                : new EfVirtualKeyRuntimeStore(new TestDbContextFactory(source));
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var token = deadline.Token;
 
@@ -221,12 +233,23 @@ public sealed partial class VirtualKeyRuntimePersistenceParityTests
                     await transaction.RollbackAsync(token);
                 await AssertBalanceAsync(commit ? -2.12345678m : 100m);
             }
+
+            if (pooled)
+            {
+                // Five snapshot commands reused one physical context with separate leases.
+                // The five interleaved full reads must never reach the pool interceptor.
+                Assert.Equal(5, leases.Ids.Count);
+                Assert.Single(leases.Ids.Select(id => id.InstanceId).Distinct());
+                Assert.Equal(5, leases.Ids.Select(id => id.Lease).Distinct().Count());
+            }
         }
         finally { await DropSchemaAsync(schema); }
     }
 
-    [Fact]
-    public async Task GetSpendSnapshotAsync_EfUsesTheConfiguredRetryStrategy()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetSpendSnapshotAsync_EfUsesTheConfiguredRetryStrategy(bool pooled)
     {
         var schema = $"vk_spend_retry_{Guid.NewGuid():N}";
         try
@@ -234,13 +257,38 @@ public sealed partial class VirtualKeyRuntimePersistenceParityTests
             var ids = await CreateAndSeedSchemaAsync(schema);
             await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
             var failure = new FailFirstSpendRead();
-            var store = new EfVirtualKeyRuntimeStore(new RetryingSpendReadFactory(source, failure));
+            var store = pooled
+                ? CreatePooledSpendStore(source, failure)
+                : new EfVirtualKeyRuntimeStore(new RetryingSpendReadFactory(source, failure));
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             Assert.Equal(new VirtualKeySpendSnapshot(ids.GroupId, 100m),
                 await store.GetSpendSnapshotAsync(ids.KeyId, deadline.Token));
             Assert.Equal(2, failure.Attempts);
         }
         finally { await DropSchemaAsync(schema); }
+    }
+
+    private static EfVirtualKeyRuntimeStore CreatePooledSpendStore(NpgsqlDataSource source, params IInterceptor[] interceptors)
+    {
+        var options = new DbContextOptionsBuilder<ConduitDbContext>()
+            .UseNpgsql(source, pg => pg.EnableRetryOnFailure(1, TimeSpan.Zero, null))
+            .AddInterceptors(interceptors)
+            .Options;
+        var pool = new PooledDbContextFactory<ConduitDbContext>(options, poolSize: 1);
+        return new EfVirtualKeyRuntimeStore(new TestDbContextFactory(source), _ => pool);
+    }
+
+    private sealed class SpendReadLeases : DbCommandInterceptor
+    {
+        public List<DbContextId> Ids { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Ids.Add(eventData.Context!.ContextId);
+            return ValueTask.FromResult(result);
+        }
     }
 
     private sealed class RetryingSpendReadFactory(NpgsqlDataSource source, FailFirstSpendRead failure)

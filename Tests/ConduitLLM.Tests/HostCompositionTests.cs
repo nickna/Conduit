@@ -84,6 +84,63 @@ public sealed class HostCompositionTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task GatewaySpendReadsHonorReplacementFactoryWithoutActivatingDefaultOptions(bool registerFirst)
+    {
+        using var variables = new CompositionEnvironment("127.0.0.1:6379,abortConnect=false");
+        var builder = CreateBuilder(true, "Production");
+        global::Program.ConfigureBasicSettings(builder);
+        var created = 0;
+        var failure = new InvalidOperationException("replacement spend factory");
+        void ReplaceFactory() => builder.Services.AddTransient<IDbContextFactory<ConduitDbContext>>(_ =>
+        {
+            created++;
+            var replacement = new Moq.Mock<IDbContextFactory<ConduitDbContext>>();
+            replacement.Setup(f => f.CreateDbContextAsync(Moq.It.IsAny<CancellationToken>()))
+                .Returns(Task.FromException<ConduitDbContext>(failure));
+            return replacement.Object;
+        });
+
+        if (registerFirst)
+            ReplaceFactory();
+        global::Program.ConfigureRuntimeServices(builder);
+        if (!registerFirst)
+        {
+            builder.Services.RemoveAll<IDbContextFactory<ConduitDbContext>>();
+            ReplaceFactory();
+        }
+        builder.Services.RemoveAll<DbContextOptions<ConduitDbContext>>();
+
+        await using var app = builder.Build();
+        var store = Assert.IsType<EfVirtualKeyRuntimeStore>(app.Services.GetRequiredService<IVirtualKeyRuntimeStore>());
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => store.GetSpendSnapshotAsync(1)));
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => store.GetByIdAsync(1)));
+        Assert.Equal(1, created);
+    }
+
+    [Fact]
+    public async Task GatewaySelectsOnlyItsOwnFactoryForSpendReads()
+    {
+        using var variables = new CompositionEnvironment("127.0.0.1:6379,abortConnect=false");
+        var builder = ConfigureHost(true, "Production");
+        await using var first = builder.Services.BuildServiceProvider();
+        await using var second = builder.Build();
+        var ordinary = first.GetRequiredService<IDbContextFactory<ConduitDbContext>>();
+        var other = second.Services.GetRequiredService<IDbContextFactory<ConduitDbContext>>();
+        var select = first.GetRequiredService<SelectSpendReadFactory>();
+        Assert.Equal(ordinary.GetType(), other.GetType());
+        Assert.Same(other, select(other));
+        var pool = first.GetRequiredService<PooledDbContextFactory<ConduitDbContext>>();
+        Assert.Same(pool, select(ordinary));
+        var store = Assert.IsType<EfVirtualKeyRuntimeStore>(first.GetRequiredService<IVirtualKeyRuntimeStore>());
+        const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        Assert.Same(pool, typeof(EfVirtualKeyRuntimeStore).GetField("_spendReadFactory", fields)!.GetValue(store));
+        Assert.Same(ordinary, typeof(EfVirtualKeyRuntimeStore).GetField("_dbContextFactory", fields)!.GetValue(store));
+        Assert.Null(first.GetService<SelectGlobalSettingReadFactory>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task AdminSettingsHonorCustomContextFactory(bool registerBeforeCore)
     {
         using var variables = new CompositionEnvironment(null);
@@ -786,6 +843,7 @@ public sealed class HostCompositionTests
 #else
         Assert.Equal(ServiceLifetime.Scoped, repositoryDescriptor.Lifetime);
         Assert.Equal(typeof(GlobalSettingRepository), repositoryDescriptor.ImplementationType);
+        Assert.Null(provider.GetService<SelectSpendReadFactory>());
         var readPool = provider.GetRequiredService<PooledDbContextFactory<ConduitDbContext>>();
         Assert.NotSame(readPool, provider.GetRequiredService<IDbContextFactory<ConduitDbContext>>());
         var ordinary = first.ServiceProvider.GetRequiredService<IDbContextFactory<ConduitDbContext>>();

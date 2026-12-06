@@ -8,16 +8,31 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ConduitLLM.Configuration.Repositories;
 
+/// <summary>Selects a factory only for fresh, detached spend snapshots.</summary>
+public delegate IDbContextFactory<ConduitDbContext> SelectSpendReadFactory(
+    IDbContextFactory<ConduitDbContext> ordinary);
+
 /// <summary>
 /// Fixed-query EF reference adapter for Gateway virtual-key authentication and billing.
 /// </summary>
 public sealed class EfVirtualKeyRuntimeStore : IVirtualKeyRuntimeStore, IVirtualKeySpendSnapshotStore
 {
     private readonly IDbContextFactory<ConduitDbContext> _dbContextFactory;
+    private readonly IDbContextFactory<ConduitDbContext> _spendReadFactory;
 
     public EfVirtualKeyRuntimeStore(IDbContextFactory<ConduitDbContext> dbContextFactory)
     {
         _dbContextFactory = dbContextFactory ?? throw new ArgumentNullException(nameof(dbContextFactory));
+        _spendReadFactory = _dbContextFactory;
+    }
+
+    public EfVirtualKeyRuntimeStore(
+        IDbContextFactory<ConduitDbContext> dbContextFactory,
+        SelectSpendReadFactory selectReadFactory)
+        : this(dbContextFactory)
+    {
+        ArgumentNullException.ThrowIfNull(selectReadFactory);
+        _spendReadFactory = selectReadFactory(dbContextFactory);
     }
 
     /// <inheritdoc />
@@ -25,7 +40,7 @@ public sealed class EfVirtualKeyRuntimeStore : IVirtualKeyRuntimeStore, IVirtual
         int virtualKeyId,
         CancellationToken cancellationToken = default)
     {
-        await using var context = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var context = await _spendReadFactory.CreateDbContextAsync(cancellationToken);
         var snapshot = await context.VirtualKeys
             .AsNoTracking()
             .Where(key => key.Id == virtualKeyId)
