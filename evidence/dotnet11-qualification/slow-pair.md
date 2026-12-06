@@ -21,7 +21,7 @@ Replay verified all eight ZIP digests, published files, client validation record
 
 ## Mixed traffic remains a separate risk
 
-The broad [x64 EPYC](https://github.com/nickna/Conduit/actions/runs/47507678888/artifacts/15929580451) and [ARM64 N2](https://github.com/nickna/Conduit/actions/runs/47507678888/artifacts/15929555109) runs saw +55.25% and +26.70% respectively. Each had five pairs on one host without identical-copy controls. The processes had already served 446–926 requests across 7–11 other workloads. The isolated runs confirm the direction of the change. Host and process history limit comparisons of its size. The [eight-reader and larger-transfer findings](managed-release.md#decision-by-target) also remain separate.
+The broad [x64 EPYC](https://github.com/nickna/Conduit/actions/runs/47507678888/artifacts/15929580451) and [ARM64 N2](https://github.com/nickna/Conduit/actions/runs/47507678888/artifacts/15929555109) runs saw +55.25% and +26.70% respectively. Each had five pairs on one host without identical-copy controls. The processes had already served 446–926 requests across 7–11 other workloads. The isolated runs confirm the direction of the change. Host and process history limit comparisons of its size. The [eight-reader and larger-transfer findings](managed-release-bd5ae502a.md#decision-by-target) also remain separate.
 
 The [later mixed runs](https://github.com/nickna/Conduit/issues/1766#issuecomment-7437870031)
 also showed higher CPU costs. Repeat both fresh and mixed traffic on the

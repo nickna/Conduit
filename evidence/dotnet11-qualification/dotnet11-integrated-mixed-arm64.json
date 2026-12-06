@@ -1,0 +1,3846 @@
+{
+  "schemaVersion": 1,
+  "workflow": "https://github.com/nickna/Conduit/actions/runs/47582758610",
+  "checkout": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+  "candidate": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+  "reference": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+  "primary": "chat-json validatedRatePerSecond across all twelve rotations",
+  "performanceAcceptanceGranted": false,
+  "allocationGateSatisfied": false,
+  "releaseApprovalGranted": false,
+  "scope": "Two ARM64 reference-only controls on Neoverse-N2. The failed primary copy control prevented the candidate comparison.",
+  "method": "Use the twelve paired values in run order. Both median directional ratios of the identical copies must be at most 1.05 on every host. Candidate rate floor 0.95. Upper limits 1.05 CPU and 1.10 peak. For latency use the larger of 1.05 times reference or reference plus 2 ms within each pair. For readiness use 1.10 or 50 ms. Differences are candidate or numerator minus reference or denominator. Classify before rounding. All four within, all four outside, or mixed. Any invalid control leaves that metric undecided.",
+  "additionalWindowColumns": ["measuredClientSeconds", "observedServerSeconds", "first250RatePerSecond", "first250P50Ms", "last250RatePerSecond", "last250P50Ms"],
+  "additionalWindowMethod": "Descriptive only. Sort measured requests by start ticks. In each subset divide 250 by the span from first start to latest validated completion. Take nearest-rank p50 over start-to-completion intervals. Values use eight significant digits. Position diagnostics compare corresponding windows against each copy. No within-case CPU snapshots were taken.",
+  "replaySourceSha256": {
+    "replay_stream.py": "0c57e2da265d37b004e424ac2ac659996497b1b8e3f00d70537e027e4814cf19",
+    "qualification.py": "d04a4a6b26e007740ac0dd20fe2bec0ad26d2c1370055ea3573368d16b2d08a1",
+    "summarize.py": "dff986815b47ebb86d2d0c52bf4e2c302fc6ccce2ba74c92277a6e8794f61c20",
+    "reconcile.py": "457361c60fde7c4b8efa8ec70d479091dfca6b74233325308832f9cdfc775011",
+    "stream_control.py": "2b14fbcf13155c12c32f94cdf0abba4ee10c39683ff36d0deee4e5718738f1bf",
+    "phase0-catalog.json": "9ce90adef468e9b6cf778aa95868163cdfe3754c0f64e9f58c5145e60d9ea5bc"
+  },
+  "nativeBlocks": [
+    {
+      "architecture": "Arm64",
+      "profile": "stream-control",
+      "case": {
+        "id": "chat-json",
+        "endpoint": "chat-json",
+        "requests": 1000,
+        "warmupRequests": 100,
+        "concurrency": 4,
+        "chunks": 10,
+        "chunkCharacters": 32,
+        "gapMilliseconds": 2,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "copy": "6.93000000",
+        "fixed": "6.93000000"
+      },
+      "summarySha256": "526f82d17a1848dcf7b8d1080c4078d1b30b135ff35da7eea88fd10e3c817639",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "validatedRatePerSecond",
+      "controlsPassed": false,
+      "medianPairedRatios": {
+        "copy/fixed": 1.0513743191566318,
+        "fixed/copy": 0.9511382114621232
+      },
+      "byCase": {
+        "chat-json": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": false,
+          "medianPairedRatios": {
+            "copy/fixed": 1.0513743191566318,
+            "fixed/copy": 0.9511382114621232
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [113.63371519602426, 172.4193164670689, 160.28137973224963, 165.75580261752611, 153.38702400689456, 164.3961584431763, 95.54792074586618, 149.95124185419868, 147.4432492776571, 164.74790547338506, 171.58996012043417, 139.5494208761831],
+                "fixed": [104.16373055151175, 156.7701904367456, 152.68041771652267, 157.41812612422123, 172.64418975129536, 147.2241064045151, 100.46404139793624, 156.08077186187083, 150.40631740224106, 155.8659268729442, 150.61827219243136, 156.56560935875314]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0513743191566318,
+                "fixed/copy": 0.9511382114621232
+              },
+              "controlsPassed": false,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [20.798735, 9.95368300000002, 10.486213000000003, 10.347591, 11.155267999999996, 11.068451000000001, 24.886050000000004, 11.473209999999991, 11.599051999999997, 10.561331999999995, 9.945877999999997, 13.054748000000007],
+                "fixed": [22.594093, 10.868803, 11.149227, 10.93198599999999, 9.962136999999988, 12.376504, 23.635850000000005, 10.866917, 11.311830000000002, 10.985176000000006, 11.624802000000011, 11.220086999999992]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.95397969061043,
+                "fixed/copy": 1.0483040552389524
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [354340864.0, 379023360.0, 381739008.0, 381124608.0, 396996608.0, 396689408.0, 357376000.0, 385687552.0, 402198528.0, 383283200.0, 381022208.0, 379121664.0],
+                "fixed": [356573184.0, 375861248.0, 386887680.0, 391770112.0, 383750144.0, 387514368.0, 358084608.0, 377090048.0, 390373376.0, 388083712.0, 385597440.0, 384139264.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9958803168625083,
+                "fixed/copy": 1.004141365287167
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [33.230561, 22.115951, 23.635773, 23.043479, 24.795279, 23.135211, 39.198411, 24.916114, 25.914759, 23.118379, 22.279001, 27.155012],
+                "fixed": [36.15944, 24.445707, 25.046074, 23.81271, 21.95109, 25.919174, 37.541722, 24.533249, 25.4427, 24.540574, 25.076309, 24.085723]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.955694177360162,
+                "fixed/copy": 1.0465248966766612
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [44.680568, 29.259788, 32.34648, 29.944231, 33.914647, 31.079171, 55.251916, 36.67077, 33.820197, 30.45635, 28.825189, 36.73573],
+                "fixed": [51.798173, 30.865887, 32.592166, 34.26365, 29.919065, 35.542948, 53.413334, 32.570208, 33.396699, 32.958284, 34.487981, 34.295745]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9702135244369056,
+                "fixed/copy": 1.0312432234996556
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [78.258442, 44.779445, 45.699938, 44.123075, 49.443237, 45.658291, 94.63543, 49.728274, 48.787389, 42.895158, 44.964517, 53.208922],
+                "fixed": [81.193736, 45.696432, 47.689029, 49.617302, 42.758924, 47.518527, 90.152255, 46.911625, 48.660223, 46.592987, 48.968496, 47.340895]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9718906712509701,
+                "fixed/copy": 1.02899277665022
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2797.2155, 2796.3557, 2895.6037, 2893.2249, 2801.2539, 2993.95, 3016.4473, 2786.8943, 2841.2918, 2896.338, 2784.0733, 2909.9117],
+                "fixed": [3816.6657, 2773.9925, 2891.8264, 2794.3351, 2877.0078, 2874.3253, 3004.9983, 2993.9202, 2884.5175, 2898.5494, 2786.8503, 2901.9014]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0002716326956735,
+                "fixed/copy": 0.9997295105249215
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "standard-short": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9903894291282795,
+            "fixed/copy": 1.0097350594362036
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [82.0844067716418, 69.68752080825816, 89.92812710268822, 90.41270951710128, 87.5399021099051, 92.56936796671827, 78.20010081087796, 70.98476655552156, 85.47534329953612, 91.0426894345496, 93.53430988141346, 85.01471685512743],
+                "fixed": [83.51500840282083, 72.47583796890001, 87.8667324565897, 90.78517492256002, 88.88368386036203, 87.68078638301955, 79.44955568153783, 68.36945582254626, 87.52280264398335, 89.51151747828297, 90.15813023794506, 87.00779883963963]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9903894291282795,
+                "fixed/copy": 1.0097350594362036
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [24.160013, 28.952051, 15.036481000000014, 14.721015, 16.30376999999999, 15.015891999999992, 25.380623999999997, 28.446849999999998, 16.52708300000001, 15.090043999999994, 14.537045000000013, 17.051921000000004],
+                "fixed": [23.88918, 27.704567, 15.962830000000002, 15.174258000000002, 15.622536999999996, 15.964496999999989, 25.372859000000005, 29.892847999999997, 15.997949999999982, 15.330868999999991, 15.702146000000008, 16.341493000000003]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9922987663916565,
+                "fixed/copy": 1.007826627976877
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [372822016.0, 369463296.0, 386768896.0, 398823424.0, 387149824.0, 388165632.0, 362442752.0, 370802688.0, 390537216.0, 389271552.0, 383852544.0, 391598080.0],
+                "fixed": [392462336.0, 359481344.0, 364961792.0, 395689984.0, 384950272.0, 367190016.0, 374075392.0, 358838272.0, 380694528.0, 394731520.0, 384036864.0, 387735552.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.00894034271538,
+                "fixed/copy": 0.9911398945479455
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [46.759149, 55.626685, 43.56289, 43.270542, 44.570355, 41.824142, 49.825107, 54.793861, 45.7783, 42.951956, 41.689325, 45.931747],
+                "fixed": [46.0181, 53.414299, 44.507774, 43.119996, 44.047129, 44.663669, 48.540882, 56.639301, 44.747519, 43.60639, 43.364677, 44.717329]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0076850516675058,
+                "fixed/copy": 0.9923907462340865
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [60.193144, 68.953828, 50.172698, 49.890734, 51.195196, 49.378966, 60.531858, 65.532409, 52.427755, 48.796116, 48.673647, 53.573991],
+                "fixed": [59.488931, 67.479039, 51.028672, 49.768654, 50.737933, 50.825567, 60.686865, 72.366231, 52.030681, 49.79569, 50.617622, 52.312345]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9999493697797894,
+                "fixed/copy": 1.0000569016871141
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [85.443288, 99.048712, 60.274283, 61.724879, 66.856893, 63.96394, 77.312986, 103.290924, 63.967861, 64.521113, 62.567321, 70.025089],
+                "fixed": [79.377364, 100.815456, 67.177737, 63.065093, 64.473291, 64.243843, 87.612294, 102.7571, 62.957393, 63.190736, 63.775442, 70.353611]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9954867664636458,
+                "fixed/copy": 1.0045337199404292
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2797.2155, 2796.3557, 2895.6037, 2893.2249, 2801.2539, 2993.95, 3016.4473, 2786.8943, 2841.2918, 2896.338, 2784.0733, 2909.9117],
+                "fixed": [3816.6657, 2773.9925, 2891.8264, 2794.3351, 2877.0078, 2874.3253, 3004.9983, 2993.9202, 2884.5175, 2898.5494, 2786.8503, 2901.9014]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0002716326956735,
+                "fixed/copy": 0.9997295105249215
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "enhanced-short": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9949919739354429,
+            "fixed/copy": 1.0050582206839884
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [94.14668145234023, 86.26430098208111, 66.8669702422658, 91.68357288829834, 86.16834735873981, 93.21571374572898, 85.79829548301488, 87.29459091725097, 68.31555924162024, 92.11059745227061, 89.79460113552457, 85.22636574441455],
+                "fixed": [91.78414172506807, 89.63420085436094, 70.50703690193772, 91.68786260830514, 89.33579417711974, 85.54146653385156, 87.94171595939088, 83.92143728217405, 67.82585483875278, 88.27052444166686, 90.69880161487401, 88.08128295814436]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9949919739354429,
+                "fixed/copy": 1.0050582206839884
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [14.675415000000001, 20.606409, 31.164967, 15.004244999999981, 16.332793999999993, 14.84691200000001, 16.34087000000001, 20.449754999999996, 29.877881000000002, 14.3575, 15.204410999999993, 16.886428],
+                "fixed": [14.901987000000002, 20.135875, 28.783583999999994, 14.663684999999997, 15.515171000000002, 17.046766999999992, 16.298784, 21.703441999999995, 30.012654, 15.63852399999999, 14.904694000000003, 16.18639]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0113455278716175,
+                "fixed/copy": 0.9888559956832952
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [399966208.0, 379154432.0, 365113344.0, 403197952.0, 383684608.0, 395595776.0, 367882240.0, 394436608.0, 362356736.0, 386117632.0, 400396288.0, 388665344.0],
+                "fixed": [400388096.0, 387330048.0, 357535744.0, 384024576.0, 385531904.0, 381075456.0, 379027456.0, 384688128.0, 362835968.0, 382255104.0, 392740864.0, 389021696.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.004594280498636,
+                "fixed/copy": 0.9954566800291278
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [41.446652, 44.892758, 57.482944, 42.680858, 45.264012, 42.006113, 45.583526, 44.285722, 57.113656, 42.339544, 43.301943, 45.392549],
+                "fixed": [42.399257, 43.190455, 54.683548, 42.841541, 43.62942, 45.536054, 44.419659, 46.123196, 57.008794, 44.099486, 43.132032, 44.201509]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0028893616472583,
+                "fixed/copy": 0.9971200556302489
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [49.428993, 54.909383, 72.731063, 49.53252, 51.965126, 47.410077, 53.088097, 55.617602, 70.304902, 49.210311, 51.051135, 55.050912],
+                "fixed": [49.758882, 53.998843, 69.587981, 48.837327, 50.261383, 53.555398, 51.4479, 56.721294, 72.45531, 52.385135, 49.76284, 51.328665]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0155485415600296,
+                "fixed/copy": 0.9846911618430199
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [62.275012, 71.497509, 108.455195, 63.582029, 66.766741, 62.382441, 64.743496, 75.768288, 102.454514, 62.28032, 67.135698, 68.507952],
+                "fixed": [64.314846, 68.234788, 99.029745, 64.282335, 68.146702, 65.412934, 65.151737, 81.374798, 104.899149, 62.20261, 63.061871, 63.569613]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9914198875617524,
+                "fixed/copy": 1.0086598632605575
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2797.2155, 2796.3557, 2895.6037, 2893.2249, 2801.2539, 2993.95, 3016.4473, 2786.8943, 2841.2918, 2896.338, 2784.0733, 2909.9117],
+                "fixed": [3816.6657, 2773.9925, 2891.8264, 2794.3351, 2877.0078, 2874.3253, 3004.9983, 2993.9202, 2884.5175, 2898.5494, 2786.8503, 2901.9014]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0002716326956735,
+                "fixed/copy": 0.9997295105249215
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "standard-tools": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9927604955843197,
+            "fixed/copy": 1.007302077932312
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [90.80729263196712, 89.3267790821552, 85.79962937992093, 69.53737873663364, 86.89229850792542, 91.32558706050862, 84.85138038898435, 92.67890325379966, 84.46543553170143, 67.06537209216451, 91.36118926248753, 88.62067624594734],
+                "fixed": [92.14044407676721, 95.67531136477655, 87.08749527376163, 70.7471200085519, 87.7995339267101, 86.30881312323433, 86.82743727568567, 89.66125323998783, 84.42987762632221, 66.10729100948446, 88.43501288962422, 88.98962514455253]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9927604955843197,
+                "fixed/copy": 1.007302077932312
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [15.309305000000007, 16.021494999999994, 20.579068999999997, 29.118398, 16.381346999999995, 15.037336999999999, 16.935524999999995, 14.415882000000005, 21.020200000000003, 31.370341, 14.229580000000002, 16.04617200000002],
+                "fixed": [14.432691999999996, 14.493063999999992, 21.496256000000002, 28.864288000000002, 15.565342000000005, 15.928168999999995, 16.663308000000004, 15.508247999999993, 21.645218, 31.392218, 15.572737999999998, 15.762023000000001]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0040533599054,
+                "fixed/copy": 0.9959852967094132
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [390205440.0, 384339968.0, 388677632.0, 373903360.0, 369348608.0, 393449472.0, 376893440.0, 388833280.0, 383811584.0, 369201152.0, 381100032.0, 380071936.0],
+                "fixed": [384622592.0, 368828416.0, 388341760.0, 367046656.0, 380866560.0, 384847872.0, 391036928.0, 383836160.0, 376066048.0, 376045568.0, 404529152.0, 399314944.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0069418878644911,
+                "fixed/copy": 0.9931421424347895
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [42.947494, 43.400492, 44.554391, 55.938528, 45.17811, 42.902301, 46.035899, 42.28617, 45.703349, 58.193004, 42.666063, 44.135659],
+                "fixed": [42.410303, 40.772243, 44.363098, 54.58095, 44.618509, 45.318563, 44.730448, 43.355994, 45.747139, 58.339792, 44.076688, 43.867763]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0052094418748527,
+                "fixed/copy": 0.994818348739659
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [49.206635, 52.027956, 55.868317, 69.162387, 51.148803, 49.295094, 52.488588, 47.939976, 56.373429, 72.458924, 49.871003, 50.72706],
+                "fixed": [48.764982, 47.012587, 54.974668, 70.248338, 50.924733, 51.811331, 52.302074, 50.328649, 56.938978, 75.038207, 50.617102, 50.84502]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9938737315494375,
+                "fixed/copy": 1.0061787884852968
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [63.671676, 66.268414, 66.881393, 104.360154, 63.693073, 62.584063, 65.24066, 64.317811, 70.428768, 106.482774, 64.67189, 61.144371],
+                "fixed": [63.378092, 66.706533, 73.06643, 100.597245, 66.007293, 69.894852, 68.955178, 65.751866, 86.147113, 115.811176, 63.372663, 67.072169]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9555356739092942,
+                "fixed/copy": 1.0466347820982231
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2797.2155, 2796.3557, 2895.6037, 2893.2249, 2801.2539, 2993.95, 3016.4473, 2786.8943, 2841.2918, 2896.338, 2784.0733, 2909.9117],
+                "fixed": [3816.6657, 2773.9925, 2891.8264, 2794.3351, 2877.0078, 2874.3253, 3004.9983, 2993.9202, 2884.5175, 2898.5494, 2786.8503, 2901.9014]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0002716326956735,
+                "fixed/copy": 0.9997295105249215
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "enhanced-tools": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9911337801864054,
+            "fixed/copy": 1.008949930966859
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [90.4714729920171, 90.26910837022203, 90.42145458064329, 84.47467774388747, 67.68839272063592, 90.05734085978554, 83.98849045243617, 94.3913000973448, 87.40982300052782, 81.59848893959818, 70.67313917659885, 89.51843664429326],
+                "fixed": [91.47176701043281, 93.8822522220873, 91.04024514151897, 85.81916629820923, 70.6081301731488, 83.80309437227359, 87.21980648070549, 88.97533415999129, 90.83619651295646, 82.04598398445984, 66.19106094752425, 88.27544516534587]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9911337801864054,
+                "fixed/copy": 1.008949930966859
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [15.436680999999997, 15.244690000000002, 15.548906000000002, 20.904797, 30.459349999999997, 15.016399000000005, 17.143866999999997, 14.32932800000001, 16.033198000000002, 21.880534, 28.313750999999996, 15.997962],
+                "fixed": [14.950068, 14.251116999999999, 14.772088000000004, 21.002582000000004, 28.216939999999997, 17.14335100000001, 16.665630999999994, 15.463194000000003, 15.432445000000007, 21.683996, 31.527106, 15.958908999999984]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0188798392331788,
+                "fixed/copy": 0.9815611106813049
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [398983168.0, 392613888.0, 383238144.0, 380833792.0, 357412864.0, 377937920.0, 381779968.0, 376938496.0, 362786816.0, 394846208.0, 355983360.0, 388886528.0],
+                "fixed": [390545408.0, 380608512.0, 392605696.0, 389586944.0, 357785600.0, 385585152.0, 401203200.0, 396111872.0, 379514880.0, 392499200.0, 361836544.0, 396095488.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9809835736388891,
+                "fixed/copy": 1.0193857669207285
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [43.009418, 43.100778, 43.219295, 45.857841, 57.129388, 43.341288, 46.41398, 41.420616, 44.608916, 47.042132, 54.996713, 43.6727],
+                "fixed": [42.860264, 41.791513, 42.868029, 44.753585, 54.567525, 46.460858, 44.54312, 43.821972, 43.024014, 47.125408, 58.700443, 44.253309]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0058370659198137,
+                "fixed/copy": 0.9942022672923305
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [51.21515, 50.694124, 49.498075, 55.715824, 68.392764, 49.454825, 54.683474, 47.600278, 51.877507, 60.149458, 66.206216, 50.698609],
+                "fixed": [48.576517, 47.386398, 50.26076, 57.485007, 67.866584, 54.274012, 52.30391, 50.205573, 48.894963, 59.128557, 69.98585, 51.140846]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9995528603158986,
+                "fixed/copy": 1.000514679321756
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [65.939253, 64.549238, 67.291479, 70.70056, 96.396922, 61.057817, 67.45794, 62.498589, 64.489434, 74.895608, 99.7418, 65.467193],
+                "fixed": [63.59708, 61.932426, 66.052615, 78.450164, 100.495926, 65.788529, 67.059069, 64.749212, 65.081889, 75.15657, 107.799516, 66.888397]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9848246920419121,
+                "fixed/copy": 1.0154477489890037
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2797.2155, 2796.3557, 2895.6037, 2893.2249, 2801.2539, 2993.95, 3016.4473, 2786.8943, 2841.2918, 2896.338, 2784.0733, 2909.9117],
+                "fixed": [3816.6657, 2773.9925, 2891.8264, 2794.3351, 2877.0078, 2874.3253, 3004.9983, 2993.9202, 2884.5175, 2898.5494, 2786.8503, 2901.9014]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0002716326956735,
+                "fixed/copy": 0.9997295105249215
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "responses-json": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9623783584045826,
+            "fixed/copy": 1.0390934738083943
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [172.78984338535943, 173.11088077362007, 165.20956784117783, 163.49455351411353, 142.91222531198454, 103.75877578755765, 153.08803129756205, 163.5077727998018, 162.55535456850282, 165.17359645883667, 151.7535678667526, 109.52425075007685],
+                "fixed": [183.5233304492642, 175.04265308088287, 178.62999688165615, 170.06198249075842, 151.34673928444656, 110.42618777361471, 164.34876293207003, 161.5373705399128, 168.7353593601663, 160.2921497544797, 134.99503036044985, 110.30761816400249]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9623783584045826,
+                "fixed/copy": 1.0390934738083943
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [10.117896999999997, 10.366842000000004, 10.659856, 10.802739999999998, 15.518098000000005, 22.744042999999998, 11.207832000000009, 10.94292300000001, 10.837679000000003, 10.91803899999999, 14.569992, 21.327801],
+                "fixed": [9.509406000000002, 10.104112000000008, 9.87070700000001, 10.536968999999997, 14.838527000000003, 21.368118, 10.593378999999986, 10.883987000000008, 10.403232000000004, 11.118525999999997, 16.410885, 21.387625]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.033881528523649,
+                "fixed/copy": 0.9672849895287107
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [384020480.0, 383520768.0, 377704448.0, 355913728.0, 380649472.0, 354463744.0, 384569344.0, 373952512.0, 394219520.0, 381915136.0, 380211200.0, 359518208.0],
+                "fixed": [404676608.0, 389771264.0, 372129792.0, 388792320.0, 386043904.0, 351100928.0, 383860736.0, 384200704.0, 365068288.0, 388644864.0, 392146944.0, 354852864.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9849950293877263,
+                "fixed/copy": 1.01523466261001
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [22.118949, 21.833303, 23.064411, 23.517098, 26.49951, 36.449509, 24.900449, 23.12563, 23.610303, 22.875318, 25.115634, 34.655423],
+                "fixed": [20.716231, 21.674184, 21.343218, 22.360525, 24.740342, 34.446541, 23.338998, 23.626151, 22.468397, 23.748475, 27.632135, 34.433275]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0512733186493866,
+                "fixed/copy": 0.9512275884323976
+              },
+              "controlsPassed": false,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [28.967115, 30.680471, 30.959681, 30.881721, 37.207856, 53.691626, 34.070289, 32.310492, 30.765618, 31.25672, 35.681645, 49.863643],
+                "fixed": [27.815945, 29.156881, 28.721482, 30.463508, 37.358265, 47.756102, 30.724827, 32.42489, 29.801149, 31.545534, 42.35234, 46.277058]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.036874369767023,
+                "fixed/copy": 0.9644552474877575
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [41.651392, 44.866082, 44.610388, 43.408986, 65.642327, 83.741831, 47.868967, 46.741614, 45.429378, 46.963591, 69.015754, 84.612653],
+                "fixed": [45.554788, 44.703181, 42.675667, 44.437746, 67.583599, 81.108899, 42.501073, 48.173624, 43.577509, 44.241816, 68.317965, 79.454194]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0213377671270094,
+                "fixed/copy": 0.979224181788313
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2797.2155, 2796.3557, 2895.6037, 2893.2249, 2801.2539, 2993.95, 3016.4473, 2786.8943, 2841.2918, 2896.338, 2784.0733, 2909.9117],
+                "fixed": [3816.6657, 2773.9925, 2891.8264, 2794.3351, 2877.0078, 2874.3253, 3004.9983, 2993.9202, 2884.5175, 2898.5494, 2786.8503, 2901.9014]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0002716326956735,
+                "fixed/copy": 0.9997295105249215
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "responses-sse": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9811026902012456,
+            "fixed/copy": 1.019261321364707
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [93.21743423300276, 94.42832736506959, 90.81007243165755, 91.77063361749192, 89.27114555358547, 82.10681893518557, 86.92874687065205, 90.89581929314848, 90.25897683290349, 92.74056703697171, 89.09450395694975, 77.93290816723551],
+                "fixed": [94.50951419246067, 93.78562036477466, 92.64948452328346, 93.7610488605984, 94.08417877062763, 84.28715345273642, 88.58926660241701, 92.66106740545953, 89.3083930357708, 91.53939456430287, 88.63244960724525, 81.84385095157677]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9811026902012456,
+                "fixed/copy": 1.019261321364707
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [13.904549999999988, 14.294120999999999, 15.085962, 14.419953999999997, 16.845046999999997, 24.065058000000004, 16.645006000000024, 14.594236000000004, 15.509627999999998, 14.741933999999993, 16.434687000000004, 26.412989000000003],
+                "fixed": [13.542749999999986, 14.49120700000001, 14.783369999999996, 14.112752000000008, 15.669290000000007, 22.917589, 15.6145, 14.304971999999994, 15.254726999999999, 14.809007999999988, 16.732381999999998, 23.629601]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.021118046975403,
+                "fixed/copy": 0.9793190980429135
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [374153216.0, 367812608.0, 384868352.0, 372690944.0, 378019840.0, 368721920.0, 397914112.0, 389054464.0, 382148608.0, 383377408.0, 395165696.0, 363732992.0],
+                "fixed": [378662912.0, 397512704.0, 372080640.0, 391536640.0, 388001792.0, 387076096.0, 373915648.0, 367218688.0, 373096448.0, 384557056.0, 379158528.0, 365051904.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9966597531143997,
+                "fixed/copy": 1.0033515166415028
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [41.989802, 41.413523, 43.10638, 42.48723, 43.681162, 46.80076, 44.993135, 43.156684, 43.442307, 41.989071, 43.291452, 49.099009],
+                "fixed": [41.347846, 41.908925, 42.090549, 41.669185, 41.356138, 45.622417, 44.42662, 42.361043, 43.554599, 42.669928, 43.890366, 46.99729]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0171540586887882,
+                "fixed/copy": 0.9831377599114581
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [48.58612, 48.076387, 49.713318, 49.824314, 52.020767, 60.26448, 51.806295, 48.98812, 49.347347, 49.404678, 55.513772, 63.518998],
+                "fixed": [47.510774, 47.203465, 48.507793, 48.814083, 48.637112, 58.200164, 50.164625, 48.171567, 52.454663, 49.136014, 52.436644, 60.049259]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0237429608290403,
+                "fixed/copy": 0.9768088399616162
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [62.645284, 63.025027, 63.338403, 61.101507, 67.499581, 83.992156, 64.154132, 62.436822, 62.37843, 64.254087, 65.673506, 80.94331],
+                "fixed": [62.354057, 63.709102, 62.215921, 59.550853, 62.576608, 82.116248, 61.722931, 63.649378, 63.213417, 59.847147, 68.341136, 83.794215]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0113561272406995,
+                "fixed/copy": 0.9888145964988154
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2797.2155, 2796.3557, 2895.6037, 2893.2249, 2801.2539, 2993.95, 3016.4473, 2786.8943, 2841.2918, 2896.338, 2784.0733, 2909.9117],
+                "fixed": [3816.6657, 2773.9925, 2891.8264, 2794.3351, 2877.0078, 2874.3253, 3004.9983, 2993.9202, 2884.5175, 2898.5494, 2786.8503, 2901.9014]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0002716326956735,
+                "fixed/copy": 0.9997295105249215
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        }
+      },
+      "digest": "sha256:76d6b2cca9b8ab8fb854f4fd3e5ca9e1ebca68eb95416dc070605cd6fb3ca923",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+      "result": "failure",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47582758610/artifacts/15960428717",
+      "blockNumber": 1,
+      "workload": "mixed",
+      "requestedSource": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "checkout": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "sourceBindingsSha256": "4211dc7ebbdef24b0fdd7fb6f26af8de87b5eb287cf2563f7635434fce8245a9",
+      "harnessBindingsSha256": "bce9d7607e7e01ab7a114b49bebbdf152aef4a6d200543fa5575596c9f0dbc15",
+      "manifestSha256": "201dc0ee66f7599de183a51319c33c8e9de0ba4a561e2f56bba7239ead4e135b",
+      "host": {
+        "model": "Neoverse-N2",
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "identities": {
+        "fixed": {
+          "source": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+          "tree": "cfd0d6a99ea308d7634f4fb8cbc78960b247e4a2",
+          "sdk": "10.0.404",
+          "sourceArchiveSha256": "0aca796eb41fac505bb07b7ece8aa13dd2b6249fdc0eb270faec07f84f57f783",
+          "gatewaySha256": "1ef65c413adb0b8868904fd579e4cbf02e5c14fa063d5eb09ce2fd5ea3f73eed",
+          "runtimeconfigSha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+          "tieredPgo": "absent",
+          "callCountThreshold": "absent"
+        },
+        "copy": {
+          "source": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+          "tree": "cfd0d6a99ea308d7634f4fb8cbc78960b247e4a2",
+          "sdk": "10.0.404",
+          "sourceArchiveSha256": "0aca796eb41fac505bb07b7ece8aa13dd2b6249fdc0eb270faec07f84f57f783",
+          "gatewaySha256": "1ef65c413adb0b8868904fd579e4cbf02e5c14fa063d5eb09ce2fd5ea3f73eed",
+          "runtimeconfigSha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+          "tieredPgo": "absent",
+          "callCountThreshold": "absent"
+        }
+      },
+      "receipts": {
+        "fixed": {
+          "clientsIncludingWarmups": 92400,
+          "fullyReconciled": true,
+          "heldAmount": "0",
+          "receiptSha256": "4f7b3ae1c1755df47a6b4f4863d103847e3dd0064d0cf4ae82dfd7fade2d682d"
+        },
+        "copy": {
+          "clientsIncludingWarmups": 92400,
+          "fullyReconciled": true,
+          "heldAmount": "0",
+          "receiptSha256": "77d2536d0f3c79bc4958741791a432eec6ffe7c3ab2ff63b0702a0692c1f3eac"
+        }
+      },
+      "processOrder": [
+        ["fixed", "copy"],
+        ["copy", "fixed"],
+        ["fixed", "copy"],
+        ["copy", "fixed"],
+        ["fixed", "copy"],
+        ["copy", "fixed"],
+        ["copy", "fixed"],
+        ["fixed", "copy"],
+        ["copy", "fixed"],
+        ["fixed", "copy"],
+        ["copy", "fixed"],
+        ["fixed", "copy"]
+      ],
+      "additionalWindows": {
+        "fixed": {
+          "chat-json": [
+            [9.6002706, 9.8038792, 90.075794, 40.593064, 110.38469, 35.157032],
+            [6.3787637, 6.5836762, 150.88902, 25.355016, 162.11341, 23.786014],
+            [6.5496284, 6.7520478, 150.73045, 24.897389, 159.0614, 24.415566],
+            [6.3525086, 6.563029, 162.51843, 22.360442, 146.83178, 25.191766],
+            [5.7922598, 5.9890402, 171.48963, 21.630952, 174.37074, 21.965159],
+            [6.7923659, 6.9979425, 138.09072, 27.2263, 151.66237, 25.532811],
+            [9.9538102, 10.161228, 87.018126, 41.740569, 109.17609, 34.508962],
+            [6.4069391, 6.6005438, 154.02555, 24.156662, 148.37504, 25.991925],
+            [6.6486569, 6.8560491, 151.06064, 24.630568, 146.14896, 26.19897],
+            [6.4157704, 6.6100054, 149.10616, 25.091414, 156.19114, 24.192124],
+            [6.6393007, 6.8510926, 141.53451, 25.80117, 164.22149, 23.38726],
+            [6.3870987, 6.5896284, 149.64967, 25.096673, 170.06349, 22.650426]
+          ],
+          "standard-short": [
+            [11.973896, 12.18792, 73.541515, 52.319501, 90.14071, 43.163329],
+            [13.797702, 13.996213, 65.645107, 58.232657, 77.314602, 50.26695],
+            [11.380872, 11.579881, 83.676793, 46.072057, 88.935956, 43.787376],
+            [11.015014, 11.211407, 87.136146, 44.326409, 93.28533, 42.026493],
+            [11.250659, 11.452174, 86.126139, 45.027766, 88.609789, 43.854683],
+            [11.405007, 11.606581, 83.945044, 45.417098, 90.168892, 43.420081],
+            [12.586603, 12.798361, 71.213884, 53.302506, 82.360363, 46.872311],
+            [14.626415, 14.841162, 60.12061, 62.742099, 75.375023, 51.70212],
+            [11.425594, 11.62891, 83.039426, 46.38773, 88.432303, 44.038474],
+            [11.171747, 11.374751, 86.200243, 45.095111, 89.551235, 43.368168],
+            [11.091623, 11.296368, 86.437996, 44.321993, 90.738562, 42.988734],
+            [11.493223, 11.696418, 83.388224, 45.808064, 89.401977, 43.42371]
+          ],
+          "enhanced-short": [
+            [10.895128, 11.101684, 90.46376, 42.692945, 90.463705, 43.03285],
+            [11.156456, 11.348898, 83.464683, 45.761159, 96.088205, 40.593338],
+            [14.182982, 14.375756, 63.230159, 59.763891, 75.255477, 51.361697],
+            [10.906569, 11.105265, 88.972453, 43.493088, 92.098828, 42.601061],
+            [11.193721, 11.392244, 86.537488, 43.758784, 90.468798, 43.111006],
+            [11.690237, 11.900706, 84.241823, 45.753493, 87.582756, 44.438822],
+            [11.371168, 11.579099, 83.190607, 46.39231, 90.329122, 43.389503],
+            [11.915906, 12.119203, 78.251402, 48.649737, 91.352503, 42.673622],
+            [14.74364, 14.953644, 58.99319, 65.391301, 73.794882, 52.974771],
+            [11.32881, 11.530167, 85.056703, 45.408204, 89.616637, 43.566798],
+            [11.025504, 11.231152, 87.315819, 44.374789, 91.760827, 42.135011],
+            [11.35315, 11.552169, 86.537463, 44.807767, 87.690322, 44.335136]
+          ],
+          "standard-tools": [
+            [10.852997, 11.051392, 87.678631, 43.563169, 93.900405, 41.847775],
+            [10.452017, 10.648484, 93.182132, 40.8869, 95.453974, 40.88255],
+            [11.482705, 11.685692, 80.136091, 47.738649, 93.597715, 41.64258],
+            [14.134851, 14.340864, 63.117966, 59.384893, 78.564737, 49.98703],
+            [11.389582, 11.597288, 84.366031, 45.777103, 89.103326, 43.961646],
+            [11.586302, 11.785898, 86.304579, 44.930989, 87.006035, 44.997441],
+            [11.517097, 11.723075, 82.940795, 46.01599, 87.255962, 44.277338],
+            [11.15309, 11.360481, 85.11649, 45.051911, 90.783096, 42.691525],
+            [11.844148, 12.049479, 77.607093, 48.539326, 89.195384, 43.515498],
+            [15.126924, 15.339952, 58.861365, 63.726541, 72.321656, 53.100887],
+            [11.307738, 11.511373, 86.658935, 44.178541, 90.147212, 43.296793],
+            [11.237265, 11.44303, 86.447376, 44.709498, 90.493064, 43.08434]
+          ],
+          "enhanced-tools": [
+            [10.932335, 11.132092, 88.769577, 43.507011, 92.553637, 41.548213],
+            [10.65164, 10.848177, 92.157053, 42.127116, 93.495796, 41.648043],
+            [10.984153, 11.180284, 89.617573, 42.600796, 90.890676, 42.405641],
+            [11.652409, 11.85759, 80.235797, 47.273893, 89.379705, 43.491266],
+            [14.162675, 14.361667, 64.164228, 60.099458, 72.952627, 53.434284],
+            [11.932734, 12.138826, 81.536346, 46.959167, 84.720493, 45.772102],
+            [11.465286, 11.667392, 83.840756, 45.850723, 89.787347, 43.695886],
+            [11.23907, 11.442004, 86.426299, 44.558226, 88.710827, 44.153709],
+            [11.008827, 11.211475, 87.512861, 43.660505, 92.050192, 42.471822],
+            [12.188287, 12.392469, 74.606916, 51.573962, 87.343264, 44.072799],
+            [15.10778, 15.310641, 62.983739, 60.507023, 67.063362, 58.600849],
+            [11.328178, 11.536251, 85.24833, 45.221188, 88.522026, 44.171978]
+          ],
+          "responses-json": [
+            [5.4488985, 5.6514906, 174.35832, 21.31155, 190.08285, 19.963466],
+            [5.7128933, 5.9255269, 163.57343, 22.320457, 178.81822, 20.963841],
+            [5.5981639, 5.802866, 170.26148, 21.736849, 185.55821, 20.599355],
+            [5.880209, 6.0884831, 160.15615, 23.092705, 173.61326, 21.788892],
+            [6.6073442, 6.8060534, 138.38884, 26.458646, 162.9278, 23.347662],
+            [9.0558229, 9.2642303, 99.70202, 36.908996, 114.18987, 33.50505],
+            [6.0846214, 6.2869815, 154.22571, 23.990138, 178.86662, 21.494832],
+            [6.190518, 6.3942974, 149.18662, 24.743537, 170.51782, 22.523053],
+            [5.9264401, 6.1380961, 160.3591, 23.100122, 175.17384, 21.616636],
+            [6.2386087, 6.4567624, 149.39882, 24.839171, 164.21065, 23.477772],
+            [7.4076801, 7.6167739, 129.02267, 28.695445, 148.42631, 25.737785],
+            [9.065557, 9.2806935, 99.209334, 37.66221, 118.02936, 32.299077]
+          ],
+          "responses-sse": [
+            [10.580945, 10.812537, 91.690432, 42.150979, 95.779129, 40.324704],
+            [10.662615, 10.889488, 92.998712, 41.430634, 91.581438, 42.922093],
+            [10.793368, 11.021051, 89.276549, 43.357905, 94.241647, 41.210196],
+            [10.66541, 10.897371, 90.538572, 42.528377, 94.2241, 41.287574],
+            [10.62878, 10.863225, 87.585711, 44.321993, 96.051062, 40.5054],
+            [11.864204, 12.097621, 74.572268, 52.061907, 88.234557, 44.50396],
+            [11.288049, 11.518569, 85.7364, 45.017319, 87.871654, 44.547658],
+            [10.792019, 11.022495, 87.659074, 43.843447, 93.834503, 41.955594],
+            [11.197156, 11.42958, 84.940811, 44.831624, 92.302626, 42.425861],
+            [10.924258, 11.162689, 89.179214, 43.025326, 91.453509, 42.998858],
+            [11.28255, 11.534317, 81.205066, 46.759713, 91.96615, 42.242214],
+            [12.218389, 12.452927, 73.883316, 51.824389, 86.915293, 44.829278]
+          ]
+        },
+        "copy": {
+          "chat-json": [
+            [8.8002051, 8.9977336, 101.71674, 35.933557, 125.97464, 30.269649],
+            [5.7998142, 5.9943454, 169.07405, 22.098556, 170.79953, 22.713656],
+            [6.2390279, 6.43371, 158.70298, 23.317859, 165.8368, 23.178902],
+            [6.0329713, 6.2341075, 167.6782, 22.3831, 173.34491, 21.908926],
+            [6.5194563, 6.7218163, 149.39819, 24.506239, 157.96308, 23.824816],
+            [6.0828672, 6.2803811, 151.63139, 25.120516, 178.92381, 21.46309],
+            [10.465953, 10.684248, 87.401457, 41.19483, 99.083085, 38.479343],
+            [6.6688344, 6.8690769, 156.24394, 23.669597, 161.53141, 23.595051],
+            [6.7822705, 6.9877851, 141.86702, 26.215445, 152.7359, 25.156296],
+            [6.0698799, 6.2923653, 154.83109, 24.249122, 172.55791, 22.208786],
+            [5.8278468, 6.0284072, 160.24936, 23.065784, 177.83242, 21.791929],
+            [7.1659201, 7.3930406, 129.13545, 28.912167, 152.63548, 24.812269]
+          ],
+          "standard-short": [
+            [12.182582, 12.382052, 72.844681, 52.695159, 86.780585, 45.302715],
+            [14.349772, 14.541806, 63.244819, 60.522609, 74.068193, 52.336125],
+            [11.119991, 11.316658, 87.016735, 44.322078, 88.68583, 43.838994],
+            [11.060392, 11.259887, 86.50952, 44.408241, 92.187924, 42.404058],
+            [11.423362, 11.626224, 85.834684, 44.653497, 87.219099, 44.485088],
+            [10.80271, 10.99872, 86.157834, 44.36339, 94.431139, 41.094978],
+            [12.787707, 12.991322, 70.832603, 54.189521, 83.683496, 46.478881],
+            [14.08753, 14.295801, 65.536028, 57.753806, 74.345831, 52.353203],
+            [11.69928, 11.901557, 81.466203, 47.414965, 86.329069, 44.879042],
+            [10.983858, 11.181949, 87.603867, 44.067396, 92.806965, 42.29148],
+            [10.691264, 10.889018, 89.142049, 42.740634, 95.08551, 40.933887],
+            [11.762669, 11.967532, 82.636925, 46.467609, 86.264807, 45.16205]
+          ],
+          "enhanced-short": [
+            [10.621723, 10.820295, 89.935672, 42.626261, 97.802547, 40.30153],
+            [11.592281, 11.830045, 80.594194, 47.149048, 90.720547, 42.382925],
+            [14.955067, 15.164392, 59.822807, 62.482624, 71.529608, 54.448259],
+            [10.907079, 11.098591, 89.536452, 43.145504, 92.413358, 42.105867],
+            [11.605189, 11.82025, 84.560245, 45.320614, 86.093465, 45.064062],
+            [10.727805, 10.92953, 89.79046, 42.743374, 93.592567, 41.731329],
+            [11.655243, 11.864712, 81.221501, 47.364667, 86.13163, 45.552077],
+            [11.455464, 11.667947, 82.330778, 46.449865, 92.926328, 42.182851],
+            [14.637954, 14.842062, 62.708503, 60.690903, 73.673359, 52.415568],
+            [10.856514, 11.053908, 89.279459, 43.289171, 91.543652, 42.16709],
+            [11.136527, 11.334949, 84.682778, 45.065778, 90.653291, 42.763231],
+            [11.733458, 11.936095, 81.125272, 46.696932, 85.955914, 45.32534]
+          ],
+          "standard-tools": [
+            [11.012331, 11.212517, 88.439117, 43.309145, 90.511269, 42.943358],
+            [11.194851, 11.398769, 83.20204, 45.150341, 91.954824, 42.614918],
+            [11.655062, 11.857023, 76.616457, 50.452797, 90.226177, 42.870962],
+            [14.380755, 14.590145, 63.009705, 60.237556, 75.768029, 50.354469],
+            [11.5085, 11.723621, 83.533503, 46.441546, 85.240167, 45.519794],
+            [10.949834, 11.142221, 88.76539, 43.263425, 90.350659, 43.367626],
+            [11.785312, 11.994113, 83.701125, 45.964281, 82.562626, 46.929667],
+            [10.789942, 10.990637, 90.862637, 42.38927, 91.466519, 42.547379],
+            [11.839162, 12.049754, 77.379446, 49.412672, 87.991271, 44.17044],
+            [14.910825, 15.115613, 60.96748, 62.342543, 72.493108, 53.441676],
+            [10.945567, 11.139147, 88.391155, 43.379176, 93.070281, 42.229082],
+            [11.284048, 11.491342, 84.872619, 45.626453, 91.859748, 42.618594]
+          ],
+          "enhanced-tools": [
+            [11.053208, 11.257819, 85.336919, 45.036476, 91.548205, 42.760481],
+            [11.077987, 11.278631, 86.831682, 44.107753, 90.047653, 43.171499],
+            [11.059322, 11.255178, 86.843834, 44.435928, 91.139809, 42.865797],
+            [11.837867, 12.040322, 79.036422, 48.498691, 87.573193, 44.315455],
+            [14.773582, 14.973745, 63.554979, 59.779178, 70.517684, 54.710296],
+            [11.104036, 11.299791, 87.173268, 44.316428, 90.086589, 43.469523],
+            [11.906393, 12.111994, 81.02689, 47.599798, 85.113475, 45.759426],
+            [10.594197, 10.793049, 89.927744, 43.088688, 94.077193, 41.706384],
+            [11.440362, 11.648196, 84.095353, 46.334255, 90.063499, 43.044477],
+            [12.255129, 12.459337, 75.236952, 50.571841, 85.085512, 45.103731],
+            [14.149647, 14.35002, 65.429963, 58.998589, 73.035715, 52.495228],
+            [11.170883, 11.367639, 86.004705, 44.734351, 91.574257, 42.680487]
+          ],
+          "responses-json": [
+            [5.7873772, 6.0001063, 172.30992, 21.437586, 174.85436, 22.017619],
+            [5.7766444, 5.9755086, 164.62594, 22.055542, 178.20069, 21.457229],
+            [6.0529182, 6.2618895, 157.41941, 23.910075, 166.94102, 22.836646],
+            [6.1164117, 6.3700235, 154.22809, 24.25776, 168.94761, 22.907016],
+            [6.997302, 7.2102953, 139.04514, 26.758526, 146.55544, 25.710422],
+            [9.637739, 9.8412429, 92.067802, 39.415661, 122.24261, 30.697689],
+            [6.5321893, 6.7566102, 148.76808, 25.010626, 157.22039, 24.566056],
+            [6.1159172, 6.3207586, 165.1091, 22.643864, 170.12087, 22.493509],
+            [6.1517506, 6.3548027, 152.44379, 24.368507, 169.16536, 22.956253],
+            [6.0542364, 6.2626068, 151.46143, 24.872904, 177.24494, 21.158709],
+            [6.5896309, 6.7913508, 144.96466, 25.475036, 158.13608, 23.857845],
+            [9.130398, 9.3449656, 95.366963, 38.639821, 118.72788, 32.026599]
+          ],
+          "responses-sse": [
+            [10.727607, 10.956773, 88.877636, 43.049633, 94.137658, 41.425731],
+            [10.590042, 10.819899, 87.468624, 44.014943, 96.63722, 40.769268],
+            [11.011994, 11.235693, 86.850507, 44.314058, 92.27448, 42.535952],
+            [10.896732, 11.135477, 87.220636, 43.874704, 92.384002, 41.911421],
+            [11.201828, 11.442723, 82.257994, 46.324064, 90.922761, 42.918684],
+            [12.179256, 12.43244, 72.421056, 53.152065, 87.054921, 44.568007],
+            [11.503674, 11.74581, 84.70893, 45.427971, 88.192755, 44.182532],
+            [11.001606, 11.243094, 87.910853, 43.784335, 90.679388, 42.873628],
+            [11.07923, 11.312268, 86.191034, 44.549944, 89.403036, 43.658639],
+            [10.782768, 11.017751, 89.190808, 43.264412, 94.595069, 40.968129],
+            [11.224037, 11.458332, 85.996823, 44.527319, 89.199045, 43.706834],
+            [12.83155, 13.077632, 69.831512, 55.371815, 80.289324, 48.138613]
+          ]
+        }
+      },
+      "scrapeCheck": {
+        "byArmAndPhase": {
+          "fixed before": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 72,
+            "system_runtime_gc_heap_size": 72,
+            "system_net_http_requests_started": 72
+          },
+          "fixed after": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 82,
+            "system_runtime_gc_heap_size": 82,
+            "system_net_http_requests_started": 82
+          },
+          "copy before": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 72,
+            "system_runtime_gc_heap_size": 72,
+            "system_net_http_requests_started": 72
+          },
+          "copy after": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 82,
+            "system_runtime_gc_heap_size": 82,
+            "system_net_http_requests_started": 82
+          }
+        },
+        "fileListSha256": "fe944336c12e8c29765292154b9bf158b2dbd9d1325b580f0f202c62909c537f"
+      },
+      "previousScrapeCheck": {
+        "byArmAndPhase": {
+          "fixed before": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 68,
+            "system_runtime_gc_heap_size": 68,
+            "system_net_http_requests_started": 68
+          },
+          "fixed after": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 80,
+            "system_runtime_gc_heap_size": 80,
+            "system_net_http_requests_started": 80
+          },
+          "copy before": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 68,
+            "system_runtime_gc_heap_size": 68,
+            "system_net_http_requests_started": 68
+          },
+          "copy after": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 80,
+            "system_runtime_gc_heap_size": 80,
+            "system_net_http_requests_started": 80
+          }
+        },
+        "fileListSha256": "d11acbb6e4da814a48c4dc7de3520c89b1280ccfeead0b30c7413cefbedde2b7"
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "profile": "stream-control",
+      "case": {
+        "id": "chat-json",
+        "endpoint": "chat-json",
+        "requests": 1000,
+        "warmupRequests": 100,
+        "concurrency": 4,
+        "chunks": 10,
+        "chunkCharacters": 32,
+        "gapMilliseconds": 2,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "copy": "6.93000000",
+        "fixed": "6.93000000"
+      },
+      "summarySha256": "fc68fce90cab04ad9b104b354c94b50d568ad51d7ff1fbef84e6a6672a31b1af",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "validatedRatePerSecond",
+      "controlsPassed": true,
+      "medianPairedRatios": {
+        "copy/fixed": 0.9762029937155519,
+        "fixed/copy": 1.0243812494139521
+      },
+      "byCase": {
+        "chat-json": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9762029937155519,
+            "fixed/copy": 1.0243812494139521
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [110.83678637028511, 165.34802170516866, 174.06543398168066, 179.26301568255604, 179.53701389837317, 175.95934973025783, 101.40964373869326, 170.48487432622247, 164.13992942114348, 158.35306980014877, 168.81249860729687, 144.53688445426602],
+                "fixed": [103.31551151091321, 188.2568679117524, 174.44240792624433, 186.91646082802947, 184.61282048531794, 159.04224505559927, 107.00749953499891, 174.29038063677095, 161.44248993914618, 168.48317929646345, 165.77998688083497, 148.35856014872175]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9762029937155519,
+                "fixed/copy": 1.0243812494139521
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [21.408381999999996, 10.233397999999987, 9.704414000000003, 9.384990999999994, 9.494791000000012, 10.018585, 23.076490999999997, 9.893710000000006, 10.399137999999992, 10.699017999999997, 9.954118000000003, 12.450731],
+                "fixed": [22.551614, 8.982303, 9.592330000000002, 8.952490000000004, 9.297088000000004, 11.029912999999993, 21.459259, 9.586791000000012, 10.056407999999996, 9.865909, 10.373786999999997, 12.024434999999997]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0330477683833799,
+                "fixed/copy": 0.9680104158706049
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [358641664.0, 384892928.0, 402186240.0, 374784000.0, 399331328.0, 373682176.0, 356085760.0, 404959232.0, 399278080.0, 379957248.0, 383463424.0, 378101760.0],
+                "fixed": [357060608.0, 380362752.0, 372293632.0, 384684032.0, 376053760.0, 372985856.0, 362024960.0, 395010048.0, 365182976.0, 369274880.0, 387092480.0, 391880704.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0081690613954386,
+                "fixed/copy": 0.9919107898721681
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [34.006841, 23.007831, 21.944886, 21.22977, 21.173327, 21.423145, 37.36663, 22.207914, 23.270407, 23.951832, 22.433147, 25.773713],
+                "fixed": [36.503299, 20.34856, 21.906323, 20.297045, 20.435845, 23.813803, 35.071728, 21.712658, 23.529091, 22.714461, 22.94177, 25.457141]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0176225205219795,
+                "fixed/copy": 0.982708186989538
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [46.919793, 30.882908, 28.523136, 27.979406, 28.248164, 30.896128, 50.754509, 29.784824, 30.555373, 32.417314, 30.889956, 40.102107],
+                "fixed": [52.123211, 26.314495, 29.283744, 27.506996, 27.733056, 32.251065, 49.441591, 29.621906, 32.267873, 30.047764, 30.480575, 35.706901]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0153025290716968,
+                "fixed/copy": 0.9849314560356264
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [79.730186, 41.110441, 43.792466, 44.605374, 41.732846, 40.886252, 87.040414, 43.31191, 42.40159, 43.450019, 44.898752, 51.337651],
+                "fixed": [90.185445, 36.908347, 43.152841, 40.814438, 45.135992, 46.581077, 87.785744, 43.495869, 43.083762, 43.222549, 47.00305, 51.231155]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.993640162549357,
+                "fixed/copy": 1.0064051706074082
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2774.5502, 2911.1874, 2891.3415, 2767.0345, 2784.3523, 2777.2385, 2894.4283, 2784.9329, 2882.8158, 2892.2343, 2754.6072, 2904.5384],
+                "fixed": [3401.0229, 2758.6644, 2779.5045, 2662.6592, 2671.6363, 2773.3996, 2887.3282, 2765.098, 2670.7908, 2805.7636, 2891.3691, 2909.6484]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0189961311921691,
+                "fixed/copy": 0.9814901192492939
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "standard-short": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 1.002764205634817,
+            "fixed/copy": 0.9972656664715515
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [84.11524693910715, 66.24352510944259, 93.28762600371306, 95.65336933062957, 95.53283130957857, 96.54924781618877, 83.20353858658953, 69.35774726036898, 91.52038970406964, 88.8391539666136, 93.83726836633923, 90.02823663619505],
+                "fixed": [80.61493719008092, 76.81061672657485, 90.82243474712318, 96.64025701051135, 95.7216472696161, 92.97420262464871, 80.83986933108193, 71.54096432755757, 93.8817983096019, 91.21189533000843, 90.20254666143913, 89.35796578592506]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.002764205634817,
+                "fixed/copy": 0.9972656664715515
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [23.474558000000005, 31.214087000000003, 14.091573999999992, 13.437902000000001, 13.188489999999991, 13.380903999999996, 23.509977, 28.952513, 14.45646100000001, 15.337739999999991, 14.085203000000009, 15.498388000000006],
+                "fixed": [25.108289000000003, 25.78743, 15.200153000000006, 13.084285999999993, 13.073986999999994, 14.418053, 24.542047, 27.941243, 14.173813999999998, 14.826009000000006, 14.914245999999999, 15.472277000000002]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0052228386057438,
+                "fixed/copy": 0.9948166019836604
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [370704384.0, 367837184.0, 386531328.0, 394354688.0, 375160832.0, 363806720.0, 377028608.0, 363618304.0, 400596992.0, 390696960.0, 385490944.0, 388083712.0],
+                "fixed": [390709248.0, 363917312.0, 376164352.0, 394932224.0, 369885184.0, 382795776.0, 396468224.0, 356085760.0, 370335744.0, 399794176.0, 383164416.0, 378335232.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0084216025314534,
+                "fixed/copy": 0.9916541126116849
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [45.596416, 58.172026, 42.000491, 40.837754, 40.893149, 40.524691, 46.68634, 55.214526, 42.70063, 44.099497, 41.713394, 43.435014],
+                "fixed": [47.098585, 50.041457, 42.984766, 40.55873, 40.839421, 41.919955, 47.218394, 54.178557, 41.846245, 42.745401, 43.163311, 43.625947]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9984694994730114,
+                "fixed/copy": 1.0015409841624674
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [59.645646, 74.321088, 47.979315, 48.413573, 46.980082, 46.115133, 58.176078, 69.000787, 49.33881, 50.587636, 48.293495, 49.763114],
+                "fixed": [62.457714, 64.146633, 49.00492, 46.432621, 47.217062, 48.716292, 61.777226, 66.449185, 47.364405, 50.08705, 50.564866, 50.565883]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.989552673687539,
+                "fixed/copy": 1.010588036672092
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [83.736389, 103.726687, 61.936379, 59.737254, 60.940952, 62.159498, 77.709294, 107.915721, 61.129234, 64.044639, 59.765867, 62.392615],
+                "fixed": [80.984299, 94.429645, 61.717774, 56.948488, 61.705248, 61.182862, 91.177244, 105.106969, 61.145692, 62.895424, 62.802729, 66.011519]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.009752292530138,
+                "fixed/copy": 0.9903793584329383
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2774.5502, 2911.1874, 2891.3415, 2767.0345, 2784.3523, 2777.2385, 2894.4283, 2784.9329, 2882.8158, 2892.2343, 2754.6072, 2904.5384],
+                "fixed": [3401.0229, 2758.6644, 2779.5045, 2662.6592, 2671.6363, 2773.3996, 2887.3282, 2765.098, 2670.7908, 2805.7636, 2891.3691, 2909.6484]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0189961311921691,
+                "fixed/copy": 0.9814901192492939
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "enhanced-short": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9908143573173207,
+            "fixed/copy": 1.0092850576967116
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [94.13193828043673, 83.25467708957501, 72.14003500407634, 96.65982034825123, 93.79023835701112, 96.23016037218132, 91.44865543453433, 82.41479842757839, 71.60321473802668, 94.43692742241649, 90.89190242405249, 87.9315580848658],
+                "fixed": [89.89415727081699, 90.71777372196755, 72.32346897146712, 97.19065267342863, 95.23464230206434, 94.43335130620353, 94.59998500401038, 86.31395636513597, 76.3488303542427, 90.35189488026862, 88.31757934656666, 89.08155844266908]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9908143573173207,
+                "fixed/copy": 1.0092850576967116
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [14.673776999999994, 20.966173, 27.583074, 12.906824999999998, 13.535694000000003, 13.316735000000001, 15.098869999999994, 22.087825000000006, 28.337044, 13.782411000000007, 14.915678, 16.154637],
+                "fixed": [15.723059000000001, 19.233772000000005, 27.144655, 12.98936600000001, 13.607271000000008, 13.616847999999997, 14.794331000000005, 20.819218, 25.893056000000005, 15.035115000000005, 16.054106, 15.948580000000002]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0038299409949145,
+                "fixed/copy": 0.9962663667088225
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [376492032.0, 385925120.0, 353525760.0, 384638976.0, 390660096.0, 374353920.0, 387436544.0, 372654080.0, 360009728.0, 388628480.0, 377044992.0, 388722688.0],
+                "fixed": [376127488.0, 374931456.0, 376602624.0, 396627968.0, 380891136.0, 387092480.0, 404381696.0, 381579264.0, 354779136.0, 385884160.0, 405733376.0, 373022720.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9887895426613807,
+                "fixed/copy": 1.0114910269518698
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [41.485339, 46.134697, 53.773428, 40.572107, 41.577915, 40.701622, 42.648565, 46.141941, 53.901886, 41.275559, 43.079407, 44.435753],
+                "fixed": [43.315173, 42.919689, 53.602011, 40.294318, 41.213426, 41.455967, 41.070393, 44.851735, 50.658742, 43.302354, 44.236936, 43.926876]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0078689688392646,
+                "fixed/copy": 0.9921933968588779
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [47.793253, 58.291194, 64.443763, 45.769809, 48.70115, 46.36253, 49.566296, 58.338059, 65.586331, 47.365432, 50.610982, 51.245545],
+                "fixed": [50.014067, 52.224437, 66.34507, 46.001767, 47.35687, 47.523032, 47.646179, 55.684204, 61.259536, 49.41222, 51.559676, 51.188351]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9980374765005489,
+                "fixed/copy": 1.001975924192433
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [65.807687, 79.878715, 102.484216, 60.26766, 62.076565, 61.934356, 65.178025, 117.212412, 102.937148, 62.094551, 66.703336, 66.558839],
+                "fixed": [66.844569, 66.415067, 96.511983, 58.612904, 60.587724, 59.75609, 60.781463, 63.554086, 93.218224, 66.446725, 65.326486, 65.612393]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0323422797473554,
+                "fixed/copy": 0.9686863288877219
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2774.5502, 2911.1874, 2891.3415, 2767.0345, 2784.3523, 2777.2385, 2894.4283, 2784.9329, 2882.8158, 2892.2343, 2754.6072, 2904.5384],
+                "fixed": [3401.0229, 2758.6644, 2779.5045, 2662.6592, 2671.6363, 2773.3996, 2887.3282, 2765.098, 2670.7908, 2805.7636, 2891.3691, 2909.6484]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0189961311921691,
+                "fixed/copy": 0.9814901192492939
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "standard-tools": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9919782058291061,
+            "fixed/copy": 1.0080923920681701
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [93.17214750582075, 89.1089285364215, 87.5303164533423, 71.34025626789784, 94.90078891215624, 95.01051970725777, 88.04104656716338, 92.41671929721817, 88.05396045317006, 68.7686553459202, 88.7094859785609, 90.54916948482847],
+                "fixed": [90.82875040221242, 96.59492831806284, 87.9840337133701, 74.94700684513498, 93.0117422581002, 93.66378365794017, 92.40134234756476, 90.3881699167797, 91.6953451499902, 74.11863639438212, 89.21418362776988, 91.49952402862596]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9919782058291061,
+                "fixed/copy": 1.0080923920681701
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [14.571562999999994, 15.91556700000001, 21.218045000000007, 28.081381, 13.766963999999993, 13.417202000000005, 16.044852, 14.71287999999999, 19.977444000000002, 29.520977999999996, 15.345502999999997, 15.197389999999999],
+                "fixed": [15.416225000000006, 13.612326000000001, 19.326771, 26.570321000000003, 14.134661000000007, 13.743784, 14.699808999999993, 15.097526000000006, 19.397528999999995, 26.50736, 15.561666999999987, 14.758421000000002]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0298199813905287,
+                "fixed/copy": 0.9710435062123051
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [394346496.0, 391897088.0, 377352192.0, 366813184.0, 393441280.0, 368930816.0, 367484928.0, 365625344.0, 375861248.0, 362930176.0, 400519168.0, 400662528.0],
+                "fixed": [366276608.0, 381489152.0, 388890624.0, 369381376.0, 384339968.0, 392753152.0, 378138624.0, 370278400.0, 391655424.0, 373657600.0, 369733632.0, 393650176.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9902404721360277,
+                "fixed/copy": 1.0098638286707469
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [41.695718, 43.815903, 44.072058, 53.917322, 41.336141, 41.059808, 44.09137, 42.097249, 43.906591, 56.165396, 43.976553, 42.810555],
+                "fixed": [42.982927, 40.433622, 43.999826, 51.83893, 42.121221, 41.726731, 42.32348, 43.157041, 42.125365, 52.189264, 43.711667, 42.768793]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.00385074476611,
+                "fixed/copy": 0.9961688507980335
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [48.168704, 50.983132, 54.079032, 68.670483, 47.086244, 47.963589, 53.283177, 49.237097, 53.965448, 68.493586, 50.438194, 51.615075],
+                "fixed": [50.105186, 45.940778, 53.94754, 64.751691, 48.216161, 48.357815, 48.957964, 49.776747, 52.37702, 64.306511, 50.260396, 49.387237]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0169321740266395,
+                "fixed/copy": 0.9835203832111957
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [65.166699, 65.68893, 82.060616, 103.078619, 61.161418, 60.834215, 65.056145, 63.74037, 70.570267, 103.551596, 65.740196, 60.952543],
+                "fixed": [63.751319, 63.307341, 78.768279, 97.117049, 60.036751, 63.766624, 63.290143, 62.404066, 73.628624, 100.513567, 62.933618, 60.067744]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0250524253374351,
+                "fixed/copy": 0.9755674053836836
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2774.5502, 2911.1874, 2891.3415, 2767.0345, 2784.3523, 2777.2385, 2894.4283, 2784.9329, 2882.8158, 2892.2343, 2754.6072, 2904.5384],
+                "fixed": [3401.0229, 2758.6644, 2779.5045, 2662.6592, 2671.6363, 2773.3996, 2887.3282, 2765.098, 2670.7908, 2805.7636, 2891.3691, 2909.6484]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0189961311921691,
+                "fixed/copy": 0.9814901192492939
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "enhanced-tools": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9893408045174039,
+            "fixed/copy": 1.0107909225370284
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [88.07567638266151, 88.10458966322592, 94.1119959102691, 86.48144157990525, 74.19917993730748, 95.48944984335958, 87.4490048779842, 93.42610657827883, 92.04393065358721, 87.8151199476383, 69.2589876332052, 92.80255321354083],
+                "fixed": [89.38995094976734, 95.24053702405399, 94.66879407642965, 92.78138466957037, 74.69332712522234, 89.5771832438605, 90.8251907263157, 92.52485668709292, 94.11303308433567, 89.42455309028854, 68.30693335250845, 89.24043910508189]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9893408045174039,
+                "fixed/copy": 1.0107909225370284
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [16.436533999999998, 15.977850000000005, 14.436445000000006, 19.996149, 26.969077, 13.441990999999994, 16.174210000000006, 14.702413, 14.455304000000003, 20.052784999999997, 29.467395, 14.88758600000001],
+                "fixed": [15.722542, 13.28095700000001, 13.355975000000006, 18.848805, 25.984419000000003, 15.182694000000017, 15.555095000000001, 14.883972999999997, 14.087720999999998, 19.597706, 30.206684999999997, 15.524977999999988]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0319933046445215,
+                "fixed/copy": 0.9690302168573264
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [382812160.0, 389947392.0, 373788672.0, 381661184.0, 358670336.0, 374427648.0, 394821632.0, 364113920.0, 364834816.0, 380944384.0, 366358528.0, 409042944.0],
+                "fixed": [382767104.0, 376299520.0, 374571008.0, 369029120.0, 370700288.0, 373522432.0, 367636480.0, 373755904.0, 378355712.0, 383717376.0, 367312896.0, 380293120.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9990145462982175,
+                "fixed/copy": 1.0009876463580638
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [44.211149, 44.311004, 41.338904, 44.679732, 52.306871, 40.956515, 44.564339, 41.869851, 42.209905, 43.894177, 55.57855, 42.117885],
+                "fixed": [43.768929, 40.958626, 41.160884, 41.482442, 51.934207, 43.478272, 42.910096, 42.273186, 41.486686, 43.032139, 56.807801, 43.831125]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0086396043654586,
+                "fixed/copy": 0.9914364874759725
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [51.597466, 50.703085, 48.091414, 54.156857, 62.936966, 46.591606, 51.996651, 48.229137, 49.213551, 55.811974, 69.677799, 48.140063],
+                "fixed": [49.824127, 46.350435, 47.597081, 51.504953, 64.188302, 50.465212, 50.078494, 48.721179, 49.08091, 54.378792, 69.100089, 50.114249]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0093731326120345,
+                "fixed/copy": 0.9907149043281054
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [67.458846, 66.755119, 64.499337, 79.211672, 93.003363, 63.126743, 66.167357, 61.100603, 65.166879, 70.916876, 105.521683, 60.893782],
+                "fixed": [62.255869, 63.840395, 61.559481, 65.981943, 96.478001, 65.330475, 63.702215, 61.752857, 62.548006, 71.94241, 104.358077, 66.129186]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0249240148256575,
+                "fixed/copy": 0.9758583300800872
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2774.5502, 2911.1874, 2891.3415, 2767.0345, 2784.3523, 2777.2385, 2894.4283, 2784.9329, 2882.8158, 2892.2343, 2754.6072, 2904.5384],
+                "fixed": [3401.0229, 2758.6644, 2779.5045, 2662.6592, 2671.6363, 2773.3996, 2887.3282, 2765.098, 2670.7908, 2805.7636, 2891.3691, 2909.6484]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0189961311921691,
+                "fixed/copy": 0.9814901192492939
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "responses-json": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.994188289041958,
+            "fixed/copy": 1.0058492452212444
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [167.8471383884046, 169.78274888083882, 181.2854695218427, 176.620753277622, 164.2921818821572, 125.99953382692475, 156.3137784640161, 171.95791192539295, 184.6283085969864, 171.0316363203809, 155.85842518901575, 103.97404283861573],
+                "fixed": [165.67511216536445, 189.62770582143784, 186.96814806890134, 190.41087048043136, 164.94223953690553, 115.36969896999778, 177.47993646999186, 160.44830282678944, 177.69797322311888, 184.81266445785963, 142.4781692455714, 104.77898633120402]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.994188289041958,
+                "fixed/copy": 1.0058492452212444
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [10.331683000000005, 10.38867899999999, 9.573305999999997, 10.004167, 13.288788, 18.609735, 10.944745999999999, 10.208184999999999, 9.510539999999994, 10.446932000000007, 14.23068, 22.619484999999997],
+                "fixed": [10.326524000000004, 9.139096000000006, 9.328672999999995, 9.313428, 13.267827000000004, 20.331523, 9.669260999999999, 10.958973999999987, 9.934600000000005, 9.271206999999995, 15.481383999999998, 22.172023]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.01088060786354,
+                "fixed/copy": 0.9893202536234391
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [373501952.0, 371388416.0, 374726656.0, 386158592.0, 362819584.0, 352186368.0, 386961408.0, 396095488.0, 386048000.0, 389865472.0, 368386048.0, 356106240.0],
+                "fixed": [395919360.0, 349298688.0, 385318912.0, 372682752.0, 358227968.0, 350572544.0, 389050368.0, 384126976.0, 383270912.0, 382341120.0, 376954880.0, 357064704.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0059245762869713,
+                "fixed/copy": 0.9941120324475959
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [22.920577, 22.526043, 21.176657, 21.584837, 22.889106, 29.757386, 24.563459, 22.075944, 20.624183, 22.23581, 24.018257, 36.709577],
+                "fixed": [23.29075, 19.973013, 20.189414, 19.835363, 22.693804, 32.405976, 21.526009, 23.641824, 21.18824, 20.383063, 26.201266, 36.076423]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0130781577460133,
+                "fixed/copy": 0.9871099087669548
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [29.440618, 30.616198, 27.633766, 30.481614, 32.100588, 42.773893, 32.292853, 30.707272, 27.684567, 30.519096, 34.105849, 48.995854],
+                "fixed": [30.28799, 27.092011, 28.926273, 28.531465, 33.949393, 45.170269, 28.703986, 33.184547, 29.536222, 28.433691, 37.951082, 52.540583]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9511325657945944,
+                "fixed/copy": 1.051398504338275
+              },
+              "controlsPassed": false,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [45.472607, 43.971409, 37.646699, 42.93551, 66.781817, 75.270352, 49.204888, 44.208534, 41.836951, 43.758424, 64.739793, 84.296417],
+                "fixed": [43.593019, 40.129559, 40.964012, 39.977567, 62.609983, 81.97743, 41.294803, 43.631918, 40.810982, 45.16489, 69.792509, 85.009083]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0191774976712638,
+                "fixed/copy": 0.9812169363935512
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2774.5502, 2911.1874, 2891.3415, 2767.0345, 2784.3523, 2777.2385, 2894.4283, 2784.9329, 2882.8158, 2892.2343, 2754.6072, 2904.5384],
+                "fixed": [3401.0229, 2758.6644, 2779.5045, 2662.6592, 2671.6363, 2773.3996, 2887.3282, 2765.098, 2670.7908, 2805.7636, 2891.3691, 2909.6484]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0189961311921691,
+                "fixed/copy": 0.9814901192492939
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        },
+        "responses-sse": {
+          "metric": "validatedRatePerSecond",
+          "minimumRatio": "0.95",
+          "maximumControlRatio": "1.05",
+          "controlsPassed": true,
+          "medianPairedRatios": {
+            "copy/fixed": 0.9801131470454092,
+            "fixed/copy": 1.0203497494674107
+          },
+          "metrics": {
+            "validatedRatePerSecond": {
+              "valuesInRunOrder": {
+                "copy": [90.93477254221632, 91.1648098582854, 94.81624691940829, 95.37950125314835, 94.31747494086082, 90.03790703931844, 90.29247864736377, 94.30883703415985, 92.35062284446143, 93.99311259827849, 94.76300946394386, 78.98941074278734],
+                "fixed": [95.89081764105673, 97.95143871318061, 95.86566750482979, 98.28339403381271, 96.97236752992761, 85.81373647940221, 94.27492602882911, 94.84392568948071, 93.51106082959029, 94.35936778430965, 91.1390280485645, 81.21169340860801]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9801131470454092,
+                "fixed/copy": 1.0203497494674107
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowCpuMillisecondsPerValidated": {
+              "valuesInRunOrder": {
+                "copy": [15.559072000000015, 14.887170999999988, 13.663986999999993, 12.974541999999987, 15.555824000000008, 21.216806000000002, 14.869030000000013, 13.419259999999994, 14.242719000000012, 13.930877999999996, 14.194934000000009, 26.337464],
+                "fixed": [13.202486000000018, 12.862740999999994, 13.611566000000007, 12.51778899999999, 14.437706999999994, 22.858527000000002, 13.90533600000001, 13.834577999999993, 14.306971999999995, 13.721580999999992, 15.923713000000003, 24.721405999999995]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0258707192336214,
+                "fixed/copy": 0.9748861253437537
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "serverWindowSampledPeakWorkingSetBytes": {
+              "valuesInRunOrder": {
+                "copy": [390139904.0, 369803264.0, 382435328.0, 376033280.0, 380813312.0, 380956672.0, 370487296.0, 398233600.0, 387342336.0, 399642624.0, 385077248.0, 381931520.0],
+                "fixed": [394264576.0, 396443648.0, 379752448.0, 387469312.0, 364146688.0, 385138688.0, 394575872.0, 396877824.0, 390467584.0, 385036288.0, 382812160.0, 357957632.0]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 0.9977061219405046,
+                "fixed/copy": 1.0023319824079786
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p50Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [43.048213, 43.058416, 41.235526, 41.040087, 41.224025, 42.925895, 43.586169, 41.282783, 42.283587, 41.560869, 40.958278, 48.38847],
+                "fixed": [40.825263, 39.967437, 40.836317, 40.064754, 40.170697, 44.971586, 41.536974, 41.213461, 41.639628, 41.395322, 42.370123, 47.763814]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0142715346511217,
+                "fixed/copy": 0.9859306413680032
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p95Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [49.77618, 48.659407, 46.877174, 46.90984, 50.375335, 54.911924, 49.347286, 49.419166, 48.997489, 47.331017, 49.451706, 62.992317],
+                "fixed": [46.710354, 45.426505, 47.09975, 45.617914, 47.62762, 57.010669, 48.077256, 47.141894, 49.154192, 49.006384, 51.57365, 58.41348]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0273685129155896,
+                "fixed/copy": 0.9733614046168702
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "p99Milliseconds": {
+              "valuesInRunOrder": {
+                "copy": [61.265611, 63.174353, 59.897581, 61.21551, 66.547208, 75.658968, 61.101422, 63.936149, 63.067807, 62.435318, 60.38292, 88.712818],
+                "fixed": [60.53732, 60.727806, 61.111334, 58.299939, 64.507504, 82.35623, 57.892098, 62.152171, 61.122091, 61.747939, 59.596661, 86.403098]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0277176509003971,
+                "fixed/copy": 0.9730307921638611
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            },
+            "readyMilliseconds": {
+              "valuesInRunOrder": {
+                "copy": [2774.5502, 2911.1874, 2891.3415, 2767.0345, 2784.3523, 2777.2385, 2894.4283, 2784.9329, 2882.8158, 2892.2343, 2754.6072, 2904.5384],
+                "fixed": [3401.0229, 2758.6644, 2779.5045, 2662.6592, 2671.6363, 2773.3996, 2887.3282, 2765.098, 2670.7908, 2805.7636, 2891.3691, 2909.6484]
+              },
+              "medianPairedRatios": {
+                "copy/fixed": 1.0189961311921691,
+                "fixed/copy": 0.9814901192492939
+              },
+              "controlsPassed": true,
+              "candidateWithinBudgetInThisBlock": null
+            }
+          }
+        }
+      },
+      "digest": "sha256:058fa0da7836c480164affac1998add76a9d8c4ece86d800d9d1f3149a5b0538",
+      "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+      "result": "success",
+      "artifact": "https://github.com/nickna/Conduit/actions/runs/47582758610/artifacts/15960303586",
+      "blockNumber": 2,
+      "workload": "mixed",
+      "requestedSource": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "checkout": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "sourceBindingsSha256": "4211dc7ebbdef24b0fdd7fb6f26af8de87b5eb287cf2563f7635434fce8245a9",
+      "harnessBindingsSha256": "bce9d7607e7e01ab7a114b49bebbdf152aef4a6d200543fa5575596c9f0dbc15",
+      "manifestSha256": "bc2b327dc22c519a794f159c1bc039e6cff6ed65ab4aadd8cb93c05429b6642c",
+      "host": {
+        "model": "Neoverse-N2",
+        "logicalProcessors": 4,
+        "kernel": "7.0.0-1020-azure"
+      },
+      "identities": {
+        "fixed": {
+          "source": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+          "tree": "cfd0d6a99ea308d7634f4fb8cbc78960b247e4a2",
+          "sdk": "10.0.404",
+          "sourceArchiveSha256": "0aca796eb41fac505bb07b7ece8aa13dd2b6249fdc0eb270faec07f84f57f783",
+          "gatewaySha256": "1ef65c413adb0b8868904fd579e4cbf02e5c14fa063d5eb09ce2fd5ea3f73eed",
+          "runtimeconfigSha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+          "tieredPgo": "absent",
+          "callCountThreshold": "absent"
+        },
+        "copy": {
+          "source": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+          "tree": "cfd0d6a99ea308d7634f4fb8cbc78960b247e4a2",
+          "sdk": "10.0.404",
+          "sourceArchiveSha256": "0aca796eb41fac505bb07b7ece8aa13dd2b6249fdc0eb270faec07f84f57f783",
+          "gatewaySha256": "1ef65c413adb0b8868904fd579e4cbf02e5c14fa063d5eb09ce2fd5ea3f73eed",
+          "runtimeconfigSha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+          "tieredPgo": "absent",
+          "callCountThreshold": "absent"
+        }
+      },
+      "receipts": {
+        "fixed": {
+          "clientsIncludingWarmups": 92400,
+          "fullyReconciled": true,
+          "heldAmount": "0",
+          "receiptSha256": "658b700b295a0cb5afaa7daf6e90e64111ffa7820b231e173a24e5d82d40d561"
+        },
+        "copy": {
+          "clientsIncludingWarmups": 92400,
+          "fullyReconciled": true,
+          "heldAmount": "0",
+          "receiptSha256": "c6e95d419a6ca961c8c4e21184c61f694cf8e5206d842c5869af4a1e8692b22e"
+        }
+      },
+      "processOrder": [
+        ["fixed", "copy"],
+        ["copy", "fixed"],
+        ["fixed", "copy"],
+        ["copy", "fixed"],
+        ["fixed", "copy"],
+        ["copy", "fixed"],
+        ["copy", "fixed"],
+        ["fixed", "copy"],
+        ["copy", "fixed"],
+        ["fixed", "copy"],
+        ["copy", "fixed"],
+        ["fixed", "copy"]
+      ],
+      "additionalWindows": {
+        "fixed": {
+          "chat-json": [
+            [9.6790887, 9.8935886, 88.649734, 40.622924, 110.71241, 34.615911],
+            [5.3118912, 5.504806, 189.7405, 19.741695, 195.06876, 19.790777],
+            [5.732551, 5.9235473, 169.40619, 21.987165, 177.40524, 21.391776],
+            [5.3499836, 5.54318, 186.01252, 19.722508, 183.15047, 20.410927],
+            [5.4167419, 5.6059575, 187.46085, 19.818716, 189.21442, 19.953304],
+            [6.2876376, 6.4864594, 152.69636, 24.120013, 158.22963, 23.99612],
+            [9.3451394, 9.5472986, 96.429786, 37.979352, 109.96656, 34.33118],
+            [5.7375513, 5.933784, 167.77591, 21.802742, 176.06572, 21.932776],
+            [6.1941562, 6.3916232, 170.28518, 22.002257, 168.4869, 23.03104],
+            [5.9353106, 6.1289935, 167.29225, 22.538097, 167.66016, 22.981201],
+            [6.0320912, 6.2330957, 159.93752, 23.32798, 172.29409, 22.30184],
+            [6.7404267, 6.9445996, 136.53464, 27.189141, 160.59184, 23.586786]
+          ],
+          "standard-short": [
+            [12.404649, 12.622518, 69.264286, 56.077472, 88.300899, 44.247075],
+            [13.019034, 13.218002, 68.362486, 55.461926, 80.342147, 48.410994],
+            [11.010495, 11.209997, 89.719653, 43.015054, 90.601875, 42.943292],
+            [10.347655, 10.543555, 93.654013, 41.151139, 97.624858, 40.131516],
+            [10.446958, 10.642009, 93.171414, 41.366699, 98.155103, 40.013693],
+            [10.755672, 10.948116, 87.799422, 43.702171, 95.657584, 41.234035],
+            [12.370134, 12.573386, 71.530907, 54.231384, 88.089848, 44.627705],
+            [13.978006, 14.178974, 66.692088, 56.381033, 76.47359, 51.169474],
+            [10.651692, 10.844975, 89.995818, 42.530017, 96.385809, 40.62713],
+            [10.963482, 11.151153, 90.887861, 42.61908, 92.864519, 41.783951],
+            [11.086161, 11.281187, 87.552298, 43.404733, 89.982047, 43.340452],
+            [11.190944, 11.388553, 85.195666, 44.566988, 91.284826, 43.151349]
+          ],
+          "enhanced-short": [
+            [11.124193, 11.326126, 87.161451, 43.634381, 90.754673, 43.085094],
+            [11.023198, 11.222977, 84.821563, 44.996185, 98.903096, 39.654769],
+            [13.82677, 14.018883, 65.520095, 58.827717, 76.701124, 51.206479],
+            [10.289055, 10.47645, 94.893953, 40.838448, 97.722536, 39.535744],
+            [10.500381, 10.701227, 94.412165, 40.868238, 92.778029, 42.374393],
+            [10.589479, 10.773223, 89.052002, 43.486556, 93.96529, 41.205516],
+            [10.570826, 10.769235, 91.124412, 41.453739, 94.673419, 41.17846],
+            [11.585612, 11.789937, 81.998438, 45.995278, 88.565093, 43.847908],
+            [13.097778, 13.290716, 70.172878, 54.210783, 79.057863, 48.842069],
+            [11.067837, 11.269478, 87.024752, 44.083823, 90.696289, 42.7694],
+            [11.322774, 11.526438, 84.700172, 45.15544, 89.739301, 43.848316],
+            [11.225668, 11.419725, 88.646157, 43.530848, 89.038502, 43.697219]
+          ],
+          "standard-tools": [
+            [11.00973, 11.214821, 88.675468, 42.93547, 91.844747, 42.261032],
+            [10.35251, 10.55347, 93.895715, 40.481335, 94.255934, 40.893418],
+            [11.365699, 11.559658, 79.444459, 47.457682, 94.583652, 40.897591],
+            [13.342761, 13.531572, 68.522165, 56.177742, 82.972032, 46.611024],
+            [10.751331, 10.939364, 89.328792, 43.599102, 94.095244, 41.783073],
+            [10.676485, 10.872677, 89.605871, 43.00543, 94.110207, 41.302221],
+            [10.822354, 11.019683, 87.999, 43.382461, 94.727634, 41.449041],
+            [11.063395, 11.2648, 85.064468, 44.884039, 91.105849, 42.696855],
+            [10.905679, 11.100258, 84.52568, 44.981634, 98.987619, 39.054144],
+            [13.491883, 13.681394, 68.762417, 54.615705, 77.802043, 50.297263],
+            [11.20898, 11.410706, 86.234394, 45.040544, 89.517118, 43.502497],
+            [10.929019, 11.125239, 87.834748, 44.140071, 92.712697, 42.142848]
+          ],
+          "enhanced-tools": [
+            [11.18694, 11.394322, 85.473757, 45.068634, 90.605375, 43.179473],
+            [10.499731, 10.690322, 92.765395, 41.12924, 95.25832, 40.762964],
+            [10.563143, 10.753017, 91.611771, 42.05615, 95.828016, 40.540387],
+            [10.778024, 10.979013, 85.304747, 44.938957, 97.150896, 39.402014],
+            [13.388077, 13.582208, 69.504495, 54.460679, 76.728636, 50.444511],
+            [11.163557, 11.368156, 88.224453, 43.626876, 89.529253, 43.14588],
+            [11.010161, 11.204598, 86.444091, 44.122537, 92.436782, 42.434394],
+            [10.807906, 11.003371, 88.704481, 43.496013, 93.247444, 41.636104],
+            [10.625521, 10.830324, 93.197292, 41.185946, 93.617607, 41.418852],
+            [11.182611, 11.38492, 83.161046, 45.356492, 92.463839, 41.656545],
+            [14.639802, 14.849684, 62.903091, 60.632321, 71.710727, 54.728656],
+            [11.205682, 11.40903, 88.195691, 43.957907, 87.763401, 44.631651]
+          ],
+          "responses-json": [
+            [6.0359096, 6.2439897, 162.7745, 23.068272, 175.42466, 22.068308],
+            [5.273491, 5.4789443, 175.37941, 21.227733, 203.46919, 18.959426],
+            [5.3485046, 5.5906346, 172.9993, 21.35551, 197.53365, 19.347303],
+            [5.251801, 5.441785, 183.3291, 20.402851, 196.06019, 19.237041],
+            [6.0627284, 6.2613451, 161.16071, 23.066256, 177.03007, 21.011207],
+            [8.6677872, 8.8749367, 100.27734, 36.859077, 122.92167, 31.108164],
+            [5.6344397, 5.8450379, 162.01018, 22.767186, 194.20497, 19.590301],
+            [6.2325371, 6.4416031, 148.88298, 25.168034, 177.22001, 21.990955],
+            [5.6275262, 5.8286054, 164.91824, 22.381065, 188.2988, 20.187461],
+            [5.4108846, 5.6147634, 173.15494, 20.815555, 188.13015, 20.350766],
+            [7.0186191, 7.2314264, 139.27265, 26.173177, 151.40778, 24.175986],
+            [9.5438984, 9.7569754, 90.892835, 40.14822, 109.69355, 34.368683]
+          ],
+          "responses-sse": [
+            [10.428527, 10.652413, 91.500174, 42.094402, 96.695474, 40.195808],
+            [10.209141, 10.43582, 93.139962, 41.121069, 97.681425, 39.698854],
+            [10.431263, 10.660066, 93.297925, 41.193014, 93.647549, 41.517057],
+            [10.174659, 10.397606, 94.529512, 40.585311, 99.220398, 39.983448],
+            [10.312216, 10.542084, 90.749444, 42.738616, 98.006859, 40.204754],
+            [11.653146, 11.91275, 77.726816, 48.871629, 88.121926, 43.918005],
+            [10.607274, 10.833292, 92.313615, 41.647969, 95.951361, 40.583781],
+            [10.543638, 10.768637, 91.615276, 41.96245, 96.366012, 40.939085],
+            [10.693922, 10.920531, 88.555908, 43.224166, 92.506488, 41.305815],
+            [10.597782, 10.828473, 92.268168, 41.507772, 96.053118, 41.12853],
+            [10.972248, 11.227358, 85.215961, 45.296063, 92.236584, 41.481603],
+            [12.313498, 12.549014, 74.665517, 51.96313, 83.490861, 46.473474]
+          ]
+        },
+        "copy": {
+          "chat-json": [
+            [9.0222753, 9.2335909, 100.12218, 36.809567, 119.2018, 32.259906],
+            [6.0478498, 6.2395209, 161.28312, 22.979214, 171.55617, 22.373038],
+            [5.744966, 5.946054, 170.02454, 21.85258, 178.96871, 21.498482],
+            [5.5783955, 5.7682056, 175.74595, 21.245489, 183.87961, 20.851102],
+            [5.5698821, 5.7624727, 179.43733, 20.829343, 186.16703, 20.350936],
+            [5.6831308, 5.8773866, 152.3963, 24.623858, 197.98624, 19.434987],
+            [9.8609951, 10.064095, 92.426477, 39.740232, 106.7963, 35.58211],
+            [5.865623, 6.0554738, 167.67213, 22.038637, 175.21182, 22.042701],
+            [6.0923628, 6.2856032, 159.50921, 23.471372, 171.12423, 22.668039],
+            [6.3150023, 6.5124222, 152.83003, 24.505997, 166.17363, 23.226291],
+            [5.923732, 6.1192037, 161.53253, 22.856064, 178.32782, 21.51961],
+            [6.9186492, 7.1338719, 133.62471, 27.904474, 159.29314, 23.903894]
+          ],
+          "standard-short": [
+            [11.888451, 12.093608, 74.91935, 51.126999, 86.130167, 44.92056],
+            [15.095815, 15.313398, 59.391427, 62.76719, 71.845794, 53.429205],
+            [10.719535, 10.913231, 88.191897, 43.668655, 95.392507, 40.86118],
+            [10.454415, 10.647696, 90.499759, 41.881761, 96.305631, 40.304454],
+            [10.467606, 10.662408, 93.515369, 41.060555, 94.906463, 41.160504],
+            [10.357409, 10.546634, 94.396703, 40.724337, 96.652369, 40.320549],
+            [12.01872, 12.21817, 75.385906, 50.469531, 89.710328, 43.645352],
+            [14.418, 14.621907, 65.415628, 58.546721, 70.739644, 54.546544],
+            [10.926527, 11.12105, 88.767687, 43.184475, 94.697166, 41.606144],
+            [11.256298, 11.460648, 85.073206, 45.153894, 92.073576, 42.615532],
+            [10.656747, 10.850676, 90.903692, 42.341617, 94.490196, 40.768183],
+            [11.107626, 11.305042, 87.44337, 43.758248, 89.240926, 43.507544]
+          ],
+          "enhanced-short": [
+            [10.623387, 10.827675, 90.971877, 42.49911, 96.572624, 40.389261],
+            [12.011337, 12.219015, 74.152761, 51.57202, 89.536963, 43.123015],
+            [13.861928, 14.057759, 66.872219, 57.620911, 75.263821, 51.775915],
+            [10.34556, 10.534527, 93.18146, 41.435468, 96.383481, 40.716739],
+            [10.66209, 10.861056, 91.10447, 41.966958, 93.877304, 41.460643],
+            [10.391752, 10.585932, 94.147993, 40.657462, 97.493775, 39.964937],
+            [10.935098, 11.138611, 88.035135, 43.783196, 92.40719, 42.121087],
+            [12.133743, 12.33854, 78.066285, 49.191458, 90.293244, 43.347446],
+            [13.965853, 14.165815, 65.467494, 58.700538, 74.379088, 52.695373],
+            [10.589078, 10.785902, 91.38043, 42.178033, 95.702855, 40.411527],
+            [11.00208, 11.191124, 90.326984, 43.007877, 90.017042, 43.378516],
+            [11.372481, 11.579772, 85.530875, 45.043049, 89.366457, 43.706397]
+          ],
+          "standard-tools": [
+            [10.732821, 10.93374, 88.697607, 42.944442, 93.934202, 41.089493],
+            [11.22222, 11.478358, 88.13063, 43.983423, 88.58557, 43.857312],
+            [11.424613, 11.634497, 81.089688, 46.82095, 92.504941, 42.096669],
+            [14.017331, 14.218284, 63.931686, 59.585678, 75.727566, 50.92376],
+            [10.53732, 10.730401, 90.992387, 42.390234, 95.416059, 41.030958],
+            [10.52515, 10.717038, 91.846981, 42.130087, 96.85115, 40.590257],
+            [11.358338, 11.56762, 80.845152, 46.620718, 90.049507, 43.560275],
+            [10.820553, 11.026041, 87.387379, 43.916638, 94.016738, 41.505999],
+            [11.356673, 11.596362, 81.503444, 47.01521, 93.425448, 41.733716],
+            [14.541509, 14.740929, 63.685112, 58.755871, 72.001758, 54.499518],
+            [11.272752, 11.472059, 86.962402, 44.3757, 87.724182, 44.122249],
+            [11.043724, 11.243562, 85.322354, 44.981303, 91.47833, 42.306309]
+          ],
+          "enhanced-tools": [
+            [11.353872, 11.561017, 85.808608, 44.701048, 89.36057, 43.777129],
+            [11.350147, 11.556955, 86.21864, 44.731778, 89.386476, 43.481009],
+            [10.625638, 10.822301, 90.954096, 42.656884, 94.416236, 41.120051],
+            [11.563174, 11.758778, 79.538608, 48.298018, 90.523772, 42.877635],
+            [13.477238, 13.675618, 68.131891, 55.980157, 78.469757, 49.791017],
+            [10.472361, 10.669205, 91.656353, 41.925613, 94.224258, 41.176349],
+            [11.435236, 11.633691, 84.530504, 45.780858, 87.544187, 44.437456],
+            [10.703646, 10.894796, 89.554432, 42.850463, 95.446041, 41.00377],
+            [10.864377, 11.058603, 87.990448, 43.672937, 92.435552, 41.44518],
+            [11.387561, 11.577904, 80.033986, 46.865972, 94.393778, 41.005857],
+            [14.438559, 14.636702, 63.017334, 60.347908, 72.498798, 53.811253],
+            [10.775566, 10.974234, 89.536239, 42.792975, 92.201513, 42.124101]
+          ],
+          "responses-json": [
+            [5.9578019, 6.1748866, 159.68597, 23.327691, 168.07059, 23.170987],
+            [5.8898799, 6.0862462, 151.50254, 24.743358, 183.36172, 21.138205],
+            [5.5161619, 5.7200366, 172.07956, 21.728791, 191.939, 19.88083],
+            [5.6618488, 5.8600114, 159.51964, 22.942314, 192.06837, 19.258479],
+            [6.0867169, 6.2929505, 157.00342, 23.280901, 173.4217, 22.001146],
+            [7.9365373, 8.1406664, 114.93536, 32.378704, 131.5783, 28.446167],
+            [6.3973887, 6.6090993, 147.35413, 25.584279, 161.70382, 23.882417],
+            [5.8153765, 6.0156017, 160.47895, 23.174285, 185.32385, 20.619462],
+            [5.4162875, 5.614118, 177.41752, 20.888431, 187.34642, 20.336807],
+            [5.8468715, 6.0563454, 165.5036, 22.276452, 180.29224, 21.592248],
+            [6.4160792, 6.6197815, 144.61682, 25.797235, 158.36471, 23.656111],
+            [9.6177851, 9.8331548, 92.206425, 39.999378, 111.27324, 34.974242]
+          ],
+          "responses-sse": [
+            [10.996893, 11.233964, 87.9675, 43.959974, 92.372572, 42.291987],
+            [10.969145, 11.205405, 90.459414, 42.539658, 89.613437, 43.742888],
+            [10.546716, 10.774839, 92.310203, 41.38709, 95.414029, 41.052369],
+            [10.484433, 10.713681, 91.398328, 41.815969, 95.756377, 40.437283],
+            [10.602489, 10.824685, 87.503342, 43.496624, 96.692473, 40.558471],
+            [11.106433, 11.331239, 81.990741, 46.657232, 93.534419, 41.443699],
+            [11.07512, 11.309642, 86.77723, 44.819843, 90.817628, 42.848437],
+            [10.60346, 10.827105, 90.059338, 42.674756, 95.576993, 40.479257],
+            [10.828297, 11.05552, 91.88226, 41.800277, 90.519995, 43.004806],
+            [10.639077, 10.867816, 90.948612, 42.291637, 92.552262, 41.535045],
+            [10.552641, 10.778956, 89.437361, 42.897836, 95.479078, 40.519362],
+            [12.659925, 12.91318, 69.023848, 55.635991, 85.231221, 45.241761]
+          ]
+        }
+      },
+      "scrapeCheck": {
+        "byArmAndPhase": {
+          "fixed before": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 72,
+            "system_runtime_gc_heap_size": 72,
+            "system_net_http_requests_started": 72
+          },
+          "fixed after": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 83,
+            "system_runtime_gc_heap_size": 83,
+            "system_net_http_requests_started": 83
+          },
+          "copy before": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 72,
+            "system_runtime_gc_heap_size": 72,
+            "system_net_http_requests_started": 72
+          },
+          "copy after": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 82,
+            "system_runtime_gc_heap_size": 82,
+            "system_net_http_requests_started": 82
+          }
+        },
+        "fileListSha256": "353f314fe5b8980806da36b3643ceeaf02fad4b4db0342404981afdb33487f3f"
+      },
+      "previousScrapeCheck": {
+        "byArmAndPhase": {
+          "fixed before": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 68,
+            "system_runtime_gc_heap_size": 68,
+            "system_net_http_requests_started": 68
+          },
+          "fixed after": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 80,
+            "system_runtime_gc_heap_size": 80,
+            "system_net_http_requests_started": 80
+          },
+          "copy before": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 68,
+            "system_runtime_gc_heap_size": 68,
+            "system_net_http_requests_started": 68
+          },
+          "copy after": {
+            "files": 84,
+            "connected 5": 84,
+            "dotnet_total_memory_bytes": 84,
+            "system_runtime_dotnet_process_cpu_count": 84,
+            "system_runtime_cpu_usage": 80,
+            "system_runtime_gc_heap_size": 80,
+            "system_net_http_requests_started": 80
+          }
+        },
+        "fileListSha256": "0a1879e05b0a16f1d70277208dfb7ee2675d8f34aa1c16a24a3372f24d4fc0e5"
+      }
+    }
+  ],
+  "decisions": [
+    {
+      "architecture": "Arm64",
+      "case": "chat-json",
+      "metric": "validatedRatePerSecond",
+      "disposition": "Control failed",
+      "maximumControlRatio": 1.05137432,
+      "failedControls": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "block": "control 1",
+          "direction": "copy/fixed",
+          "ratio": 1.05137432
+        }
+      ],
+      "differenceUnit": "requests/s",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.05137432,
+          "difference": 7.96931925
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.951138211,
+          "difference": -7.96931925
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.976202994,
+          "difference": -3.813591
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.02438125,
+          "difference": 3.813591
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "chat-json",
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.04830406,
+      "failedControls": [],
+      "differenceUnit": "CPU ms/validated request",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.953979691,
+          "difference": -0.5041195
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.04830406,
+          "difference": 0.5041195
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.03304777,
+          "difference": 0.3248245
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.968010416,
+          "difference": -0.3248245
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "chat-json",
+      "metric": "serverWindowSampledPeakWorkingSetBytes",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00816906,
+      "failedControls": [],
+      "differenceUnit": "MiB",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.995880317,
+          "difference": -1.40234375
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00414137,
+          "difference": 1.40234375
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.00816906,
+          "difference": 2.9140625
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.99191079,
+          "difference": -2.9140625
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "chat-json",
+      "metric": "p50Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.0465249,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.955694177,
+          "difference": -1.089766
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.0465249,
+          "difference": 1.089766
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.01762252,
+          "difference": 0.405914
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.982708187,
+          "difference": -0.405914
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "chat-json",
+      "metric": "p95Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.03124322,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.970213524,
+          "difference": -0.9258925
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.03124322,
+          "difference": 0.9258925
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.01530253,
+          "difference": 0.4408955
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.984931456,
+          "difference": -0.4408955
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "chat-json",
+      "metric": "p99Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.02899278,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.971890671,
+          "difference": -1.3886115
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.02899278,
+          "difference": 1.3886115
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.993640163,
+          "difference": -0.4330655
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.00640517,
+          "difference": 0.4330655
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-short",
+      "metric": "validatedRatePerSecond",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00973506,
+      "failedControls": [],
+      "differenceUnit": "requests/s",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.990389429,
+          "difference": -0.810960138
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00973506,
+          "difference": 0.810960138
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.00276421,
+          "difference": 0.240727445
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.997265666,
+          "difference": -0.240727445
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-short",
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00782663,
+      "failedControls": [],
+      "differenceUnit": "CPU ms/validated request",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.992298766,
+          "difference": -0.11653
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00782663,
+          "difference": 0.11653
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.00522284,
+          "difference": 0.070307
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.994816602,
+          "difference": -0.070307
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-short",
+      "metric": "serverWindowSampledPeakWorkingSetBytes",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00894034,
+      "failedControls": [],
+      "differenceUnit": "MiB",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.00894034,
+          "difference": 3.3359375
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.991139895,
+          "difference": -3.3359375
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.0084216,
+          "difference": 2.97851562
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.991654113,
+          "difference": -2.97851562
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-short",
+      "metric": "p50Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00768505,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.00768505,
+          "difference": 0.336886
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.992390746,
+          "difference": -0.336886
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.998469499,
+          "difference": -0.0686025
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.00154098,
+          "difference": 0.0686025
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-short",
+      "metric": "p95Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.01058804,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.99994937,
+          "difference": -0.0164635
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.0000569,
+          "difference": 0.0164635
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.989552674,
+          "difference": -0.5198745
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.01058804,
+          "difference": 0.5198745
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-short",
+      "metric": "p99Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00975229,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.995486766,
+          "difference": -0.3042125
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00453372,
+          "difference": 0.3042125
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.00975229,
+          "difference": 0.5976205
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.990379358,
+          "difference": -0.5976205
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-short",
+      "metric": "validatedRatePerSecond",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00928506,
+      "failedControls": [],
+      "differenceUnit": "requests/s",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.994991974,
+          "difference": -0.4542451
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00505822,
+          "difference": 0.4542451
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.990814357,
+          "difference": -0.840416341
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.00928506,
+          "difference": 0.840416341
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-short",
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.01134553,
+      "failedControls": [],
+      "differenceUnit": "CPU ms/validated request",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.01134553,
+          "difference": 0.1709015
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.988855996,
+          "difference": -0.1709015
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.00382994,
+          "difference": 0.06724
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.996266367,
+          "difference": -0.06724
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-short",
+      "metric": "serverWindowSampledPeakWorkingSetBytes",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.01149103,
+      "failedControls": [],
+      "differenceUnit": "MiB",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.00459428,
+          "difference": 1.671875
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.99545668,
+          "difference": -1.671875
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.988789543,
+          "difference": -4.08203125
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.01149103,
+          "difference": 4.08203125
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-short",
+      "metric": "p50Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00786897,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.00288936,
+          "difference": 0.1373865
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.997120056,
+          "difference": -0.1373865
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.00786897,
+          "difference": 0.321139
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.992193397,
+          "difference": -0.321139
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-short",
+      "metric": "p95Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.01554854,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.01554854,
+          "difference": 0.8028665
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.984691162,
+          "difference": -0.8028665
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.998037477,
+          "difference": -0.087382
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.00197592,
+          "difference": 0.087382
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-short",
+      "metric": "p99Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.03234228,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.991419888,
+          "difference": -0.5542735
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00865986,
+          "difference": 0.5542735
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.03234228,
+          "difference": 1.916511
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.968686329,
+          "difference": -1.916511
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-tools",
+      "metric": "validatedRatePerSecond",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00809239,
+      "failedControls": [],
+      "differenceUnit": "requests/s",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.992760496,
+          "difference": -0.638092159
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00730208,
+          "difference": 0.638092159
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.991978206,
+          "difference": -0.727526097
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.00809239,
+          "difference": 0.727526097
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-tools",
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.02981998,
+      "failedControls": [],
+      "differenceUnit": "CPU ms/validated request",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.00405336,
+          "difference": 0.1161165
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.995985297,
+          "difference": -0.1161165
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.02981998,
+          "difference": 0.509442
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.971043506,
+          "difference": -0.509442
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-tools",
+      "metric": "serverWindowSampledPeakWorkingSetBytes",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00986383,
+      "failedControls": [],
+      "differenceUnit": "MiB",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.00694189,
+          "difference": 2.54296875
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.993142142,
+          "difference": -2.54296875
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.990240472,
+          "difference": -3.44335938
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.00986383,
+          "difference": 3.44335938
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-tools",
+      "metric": "p50Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00520944,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.00520944,
+          "difference": 0.2295945
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.994818349,
+          "difference": -0.2295945
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.00385074,
+          "difference": 0.168559
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.996168851,
+          "difference": -0.168559
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-tools",
+      "metric": "p95Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.01693217,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.993873732,
+          "difference": -0.3417545
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00617879,
+          "difference": 0.3417545
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.01693217,
+          "difference": 0.883113
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.983520383,
+          "difference": -0.883113
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "standard-tools",
+      "metric": "p99Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.04663478,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.955535674,
+          "difference": -3.014369
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.04663478,
+          "difference": 3.014369
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.02505243,
+          "difference": 1.590691
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.975567405,
+          "difference": -1.590691
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-tools",
+      "metric": "validatedRatePerSecond",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.01079092,
+      "failedControls": [],
+      "differenceUnit": "requests/s",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.99113378,
+          "difference": -0.80954229
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00894993,
+          "difference": 0.80954229
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.989340805,
+          "difference": -0.935536367
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.01079092,
+          "difference": 0.935536367
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-tools",
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.0319933,
+      "failedControls": [],
+      "differenceUnit": "CPU ms/validated request",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.01887984,
+          "difference": 0.337387
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.981561111,
+          "difference": -0.337387
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.0319933,
+          "difference": 0.537097
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.969030217,
+          "difference": -0.537097
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-tools",
+      "metric": "serverWindowSampledPeakWorkingSetBytes",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.01938577,
+      "failedControls": [],
+      "differenceUnit": "MiB",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.980983574,
+          "difference": -7.08398438
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.01938577,
+          "difference": 7.08398438
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.999014546,
+          "difference": -0.3515625
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.00098765,
+          "difference": 0.3515625
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-tools",
+      "metric": "p50Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.0086396,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.00583707,
+          "difference": 0.25021
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.994202267,
+          "difference": -0.25021
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.0086396,
+          "difference": 0.407442
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.991436487,
+          "difference": -0.407442
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-tools",
+      "metric": "p95Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00937313,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.99955286,
+          "difference": 0.0419715
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00051468,
+          "difference": -0.0419715
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.00937313,
+          "difference": 0.5360215
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.990714904,
+          "difference": -0.5360215
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "enhanced-tools",
+      "metric": "p99Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.02492401,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.984824692,
+          "difference": -1.0068295
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.01544775,
+          "difference": 1.0068295
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.02492401,
+          "difference": 1.814374
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.97585833,
+          "difference": -1.814374
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-json",
+      "metric": "validatedRatePerSecond",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.03909347,
+      "failedControls": [],
+      "differenceUnit": "requests/s",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.962378358,
+          "difference": -6.37371688
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.03909347,
+          "difference": 6.37371688
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.994188289,
+          "difference": -0.727500574
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.00584925,
+          "difference": 0.727500574
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-json",
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.03388153,
+      "failedControls": [],
+      "differenceUnit": "CPU ms/validated request",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.03388153,
+          "difference": 0.350109
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.96728499,
+          "difference": -0.350109
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.01088061,
+          "difference": 0.132797
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.989320254,
+          "difference": -0.132797
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-json",
+      "metric": "serverWindowSampledPeakWorkingSetBytes",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.01523466,
+      "failedControls": [],
+      "differenceUnit": "MiB",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.984995029,
+          "difference": -5.55273438
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.01523466,
+          "difference": 5.55273438
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.00592458,
+          "difference": 2.09375
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.994112032,
+          "difference": -2.09375
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-json",
+      "metric": "p50Milliseconds",
+      "disposition": "Control failed",
+      "maximumControlRatio": 1.05127332,
+      "failedControls": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "block": "control 1",
+          "direction": "copy/fixed",
+          "ratio": 1.05127332
+        }
+      ],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.05127332,
+          "difference": 1.1492395
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.951227588,
+          "difference": -1.1492395
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.01307816,
+          "difference": 0.414228
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.987109909,
+          "difference": -0.414228
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-json",
+      "metric": "p95Milliseconds",
+      "disposition": "Control failed",
+      "maximumControlRatio": 1.0513985,
+      "failedControls": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "block": "control 2",
+          "direction": "fixed/copy",
+          "ratio": 1.0513985
+        }
+      ],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.03687437,
+          "difference": 1.0578195
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.964455247,
+          "difference": -1.0578195
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.951132566,
+          "difference": -1.570656
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.0513985,
+          "difference": 1.570656
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-json",
+      "metric": "p99Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.02133777,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.02133777,
+          "difference": 1.274829
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.979224182,
+          "difference": -1.274829
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.0191775,
+          "difference": 0.8012925
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.981216936,
+          "difference": -0.8012925
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-sse",
+      "metric": "validatedRatePerSecond",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.02034975,
+      "failedControls": [],
+      "differenceUnit": "requests/s",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.98110269,
+          "difference": -1.71288392
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.01926132,
+          "difference": 1.71288392
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.980113147,
+          "difference": -1.69136033
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.02034975,
+          "difference": 1.69136033
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-sse",
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.02587072,
+      "failedControls": [],
+      "differenceUnit": "CPU ms/validated request",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.02111805,
+          "difference": 0.304897
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.979319098,
+          "difference": -0.304897
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.02587072,
+          "difference": 0.333025
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.974886125,
+          "difference": -0.333025
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-sse",
+      "metric": "serverWindowSampledPeakWorkingSetBytes",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.00335152,
+      "failedControls": [],
+      "differenceUnit": "MiB",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 0.996659753,
+          "difference": -1.19140625
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 1.00335152,
+          "difference": 1.19140625
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 0.997706122,
+          "difference": -0.84375
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 1.00233198,
+          "difference": 0.84375
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-sse",
+      "metric": "p50Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.01715406,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.01715406,
+          "difference": 0.7187985
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.98313776,
+          "difference": -0.7187985
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.01427153,
+          "difference": 0.6343075
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.985930641,
+          "difference": -0.6343075
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-sse",
+      "metric": "p95Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.02736851,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.02374296,
+          "difference": 1.1404355
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.97680884,
+          "difference": -1.1404355
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.02736851,
+          "difference": 1.280978
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.973361405,
+          "difference": -1.280978
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "responses-sse",
+      "metric": "p99Milliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.02771765,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.01135613,
+          "difference": 0.7068545
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.988814596,
+          "difference": -0.7068545
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.02771765,
+          "difference": 1.864847
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.973030792,
+          "difference": -1.864847
+        }
+      ]
+    },
+    {
+      "architecture": "Arm64",
+      "case": "process",
+      "metric": "readyMilliseconds",
+      "disposition": "No comparison",
+      "maximumControlRatio": 1.01899613,
+      "failedControls": [],
+      "differenceUnit": "ms",
+      "candidateInsideBeforeControlCheck": 0,
+      "candidateComparisons": 0,
+      "observations": [
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "copy/fixed",
+          "ratio": 1.00027163,
+          "difference": 0.78295
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870798184",
+          "pair": "fixed/copy",
+          "ratio": 0.999729511,
+          "difference": -0.78295
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "copy/fixed",
+          "ratio": 1.01899613,
+          "difference": 53.1528
+        },
+        {
+          "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145870797950",
+          "pair": "fixed/copy",
+          "ratio": 0.981490119,
+          "difference": -53.1528
+        }
+      ]
+    }
+  ],
+  "positionDiagnostics": [],
+  "streamPositionSummary": [],
+  "allArmsIncludingReferences": {
+    "calls": 369600,
+    "ledgerDebit": "27.72000000"
+  },
+  "sourceChangesFromPreviousStudy": ["Services/ConduitLLM.Admin/ConduitLLM.Admin.csproj"],
+  "candidateMeasured": false,
+  "comparisonJob": {
+    "job": "https://github.com/nickna/Conduit/actions/runs/47582758610/job/145883432740",
+    "status": "skipped"
+  },
+  "scrapeMethod": "Read the archived Prometheus responses immediately before and after each measured Gateway case. Count files, reported prometheus_net_eventcounteradapter_sources_connected_total values and files with selected metric samples. Source totals do not identify an individual source. The per-job digest hashes lines of relative path, space, lowercase response SHA-256 and LF, ordered by manifest path, manifest row and before then after. Previous means the corresponding job in the previous study.",
+  "scrapeTotals": {
+    "fixed before": {
+      "files": 168,
+      "connected 5": 168,
+      "dotnet_total_memory_bytes": 168,
+      "system_runtime_dotnet_process_cpu_count": 168,
+      "system_runtime_cpu_usage": 144,
+      "system_runtime_gc_heap_size": 144,
+      "system_net_http_requests_started": 144
+    },
+    "fixed after": {
+      "files": 168,
+      "connected 5": 168,
+      "dotnet_total_memory_bytes": 168,
+      "system_runtime_dotnet_process_cpu_count": 168,
+      "system_runtime_cpu_usage": 165,
+      "system_runtime_gc_heap_size": 165,
+      "system_net_http_requests_started": 165
+    },
+    "copy before": {
+      "files": 168,
+      "connected 5": 168,
+      "dotnet_total_memory_bytes": 168,
+      "system_runtime_dotnet_process_cpu_count": 168,
+      "system_runtime_cpu_usage": 144,
+      "system_runtime_gc_heap_size": 144,
+      "system_net_http_requests_started": 144
+    },
+    "copy after": {
+      "files": 168,
+      "connected 5": 168,
+      "dotnet_total_memory_bytes": 168,
+      "system_runtime_dotnet_process_cpu_count": 168,
+      "system_runtime_cpu_usage": 164,
+      "system_runtime_gc_heap_size": 164,
+      "system_net_http_requests_started": 164
+    }
+  },
+  "previousScrapeTotals": {
+    "fixed before": {
+      "files": 168,
+      "connected 5": 168,
+      "dotnet_total_memory_bytes": 168,
+      "system_runtime_dotnet_process_cpu_count": 168,
+      "system_runtime_cpu_usage": 136,
+      "system_runtime_gc_heap_size": 136,
+      "system_net_http_requests_started": 136
+    },
+    "fixed after": {
+      "files": 168,
+      "connected 5": 168,
+      "dotnet_total_memory_bytes": 168,
+      "system_runtime_dotnet_process_cpu_count": 168,
+      "system_runtime_cpu_usage": 160,
+      "system_runtime_gc_heap_size": 160,
+      "system_net_http_requests_started": 160
+    },
+    "copy before": {
+      "files": 168,
+      "connected 5": 168,
+      "dotnet_total_memory_bytes": 168,
+      "system_runtime_dotnet_process_cpu_count": 168,
+      "system_runtime_cpu_usage": 136,
+      "system_runtime_gc_heap_size": 136,
+      "system_net_http_requests_started": 136
+    },
+    "copy after": {
+      "files": 168,
+      "connected 5": 168,
+      "dotnet_total_memory_bytes": 168,
+      "system_runtime_dotnet_process_cpu_count": 168,
+      "system_runtime_cpu_usage": 160,
+      "system_runtime_gc_heap_size": 160,
+      "system_net_http_requests_started": 160
+    }
+  },
+  "processOrderMethod": "Each arm uses twelve fresh Gateways. Each cycle balances launch permutations. The second cycle reverses the first cycle list of permutations and repeats the original case rotations. Decisions use all twelve pairs in each job.",
+  "previousStudy": {
+    "candidate": "d5a5852bea5ca3b6428d71ad0c912c580ca655f1",
+    "workflow": "https://github.com/nickna/Conduit/actions/runs/47572185122",
+    "index": "dotnet11-integrated-mixed.json"
+  }
+}

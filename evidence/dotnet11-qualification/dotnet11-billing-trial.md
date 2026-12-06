@@ -15,7 +15,7 @@ measure the effect of the projection alone.
 
 See the [streaming trials](dotnet11-projection-streaming.md),
 [database checks](../../docs/operations/dotnet11-database-compatibility.md)
-and [release decision](managed-release.md). This study grants no exception.
+and [release decision](managed-release-bd5ae502a.md). This study grants no exception.
 
 ## Independent comparisons
 

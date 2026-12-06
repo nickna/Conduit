@@ -25,10 +25,41 @@ image-specific rollback and workload evidence. Confirm each deployment separatel
   If dashboards group by pool name, check the [Npgsql 11 application-name
   label change](https://www.npgsql.org/doc/release-notes/11.0.html).
 - Use the [standalone migrator](../../scripts/migrations/README.md). This fix
-  changes neither schema nor compiled model. Retain migration history and test
+  changes neither schema nor compiled model. The separate batch feature
+  adds four migrations and requires a compatible fallback. Retain migration history and test
   fallback application images against the migrated database before promotion.
 
 ## Checks on the intended database versions
+
+The [pooled spend build](https://github.com/nickna/Conduit/commit/ba8640fa226633c96ec85fadac4de7d45111f520)
+passed **701 cases on each of PostgreSQL 16.15, 16.16, 17.11 and 17.12**
+with Redis 7.4.11. Each run covered 627 persistence, 18 migration, 19 host
+composition and 37 provider cases. None failed or skipped. Ten separate
+metrics tests passed. The [result hashes and image IDs](../../evidence/dotnet11-qualification/dotnet11-pooled-database.json)
+identify the four local Release runs.
+
+After [batch inference](https://github.com/nickna/Conduit/pull/1805) merged,
+the [integrated application](https://github.com/nickna/Conduit/commit/4c27aed236e2ff7f83af1bcb824950eed3c3d1b0)
+passed **694 cases on each of PostgreSQL 16.15, 16.16, 17.11 and 17.12**.
+The [test record](../../evidence/dotnet11-qualification/dotnet11-integrated-database.json)
+includes local image IDs, result hashes and both attempts on 17.11. The first
+concurrent run had two Windows socket address conflicts opening connections.
+All suites passed on fresh 17.11 containers. Each completed set includes
+623 persistence, 18 migration, 16 composition and 37 provider cases with
+no skips. Ten metrics endpoint tests passed separately.
+
+We repeated the same checks at the [Admin tiering revision](https://github.com/nickna/Conduit/commit/e6ea6b85f91e3014be5531b93d0f01e8b544fdab)
+after changing the managed Release Admin tiering default. All 694 cases
+passed on each of the four versions in sequence. The ten metrics tests
+also passed again. See the [separate result hashes](../../evidence/dotnet11-qualification/dotnet11-release-database.json).
+
+These tests cover upgrading from the pre-batch schema with existing synchronous
+accounting data. The [packaged rehearsal](../../scripts/ci/managed-qualification/README.md)
+checks the standalone upgrade and swaps between two builds that recognize
+all 58 migrations. The historical .NET 10 fallback expects the earlier
+schema. Keep the upgraded schema and use compatible rollback binaries.
+
+### Earlier builds
 
 The [evidence file](../../evidence/dotnet11-qualification/dotnet11-database-evidence.json) records source revisions,
 immutable server images, local TRX hashes, SQL hashes and individual read
@@ -50,6 +81,22 @@ probe used the managed build. The earlier [managed CI](https://github.com/nickna
 and [Native AOT workflow](https://github.com/nickna/Conduit/actions/runs/46378111742)
 cover the original EF 11 merge, including compiled-model checks. Native
 promotion and isolated query precompiler failures remain separate work.
+
+## Managed Gateway spend reads
+
+Gateway can reuse up to eight idle EF contexts for the detached spend
+snapshot. Each call leases its own context and queries current group
+membership and balance. No balance or membership is cached. Full reads,
+writes and transactions retain the ordinary factory. The
+[shared registration](../../Shared/ConduitLLM.Configuration/Repositories/ReadContextFactoryExtensions.cs)
+uses the same factory identity check as Admin. Custom factories retain
+control of reads. Native AOT keeps its typed store.
+
+The [PostgreSQL tests](../../Tests/ConduitLLM.IntegrationTests/Tests/VirtualKeyRuntimePersistenceParityTests.SpendProjection.cs)
+observe distinct leases on one context, interleave ordinary reads, change
+membership and balances, commit and roll back writes, and cancel waits for
+connections and SQL. Keep those checks when changing context state,
+interceptors or factory lifetimes.
 
 ## Managed Admin settings reads
 
@@ -87,6 +134,41 @@ and the pooled read case. The PostgreSQL 16 setup passed 16 host composition
 cases. The two added cases exercise transient factories and removal of the
 original options. Neither repeat had skips. The SQL and timing study below
 remains the original run.
+
+## Managed Gateway provider selection
+
+The [provider read](../../evidence/dotnet11-qualification/provider-selection.md)
+at `aa77c9b3d` uses one database statement per managed chat route for
+provider status and credentials. Both now reflect the same snapshot.
+Rotation committed after the read takes effect on the next selection.
+There is no new cache or migration. Explicit readers and custom credential
+policies keep their existing paths.
+
+We tested the same product with the added tests at
+[`924abc3e7`](https://github.com/nickna/Conduit/commit/924abc3e7fe28374fe19788826a68b09620ee079).
+On each of PostgreSQL 16.16 and 17.12, the Release build passed all 616
+persistence cases, 18 migration cases, 16 host composition cases and 35
+focused provider selection and client factory tests. The same counts passed
+on 16.15 and 17.11. There were no skips. These runs used disposable Linux
+containers with Redis 7.4.11 and the Windows x64 .NET 11 test host.
+After adding the Configuration type forwarder, we repeated all four suites
+at [`7b13a4e52`](https://github.com/nickna/Conduit/commit/7b13a4e52c8c71d84efe20406aac4f4f25a72924)
+on 16.16 and 17.12. All 685 cases passed on each version without skips.
+The two contract boundary checks also passed with the forwarder.
+
+After changing the Prometheus subscription, we rebuilt and tested both
+[`5bb966c66`](https://github.com/nickna/Conduit/commit/5bb966c663541fd7411cbf9602cd6516e825dc9d)
+with normal tiering and [`8bb7f0552`](https://github.com/nickna/Conduit/commit/8bb7f055257d940a31f9cc6930446a97909e3b7e)
+with Gateway dynamic PGO off. All 685 cases passed for each build on
+**each** of 16.15, 16.16, 17.11 and 17.12 with Redis 7.4.11. None were
+skipped. All ten scrape endpoint tests passed separately on both. See the
+[earlier packaged assessment](../../evidence/dotnet11-qualification/managed-release-8bb7f0552.md)
+for image, host and rollback evidence.
+
+The [shared snapshot test](../../Tests/ConduitLLM.IntegrationTests/Tests/ProviderPersistenceParityTests.RuntimeSelection.cs)
+now covers both the EF and typed Npgsql readers, including deletion and
+fresh credential rotation. The EF test enables split queries by default
+and checks that the selection still executes one command.
 
 ## Managed Gateway spend reads
 
@@ -199,6 +281,7 @@ also runs the 11 recovery cases and retains their TRX results.
 $env:CONDUIT_CI_REQUIRED_INFRASTRUCTURE = 'true'
 dotnet test Tests/ConduitLLM.Tests --filter 'Component=ReleaseMigration'
 dotnet test Tests/ConduitLLM.Tests -c Release --filter 'FullyQualifiedName~HostCompositionTests'
+dotnet test Tests/ConduitLLM.Tests -c Release --filter 'FullyQualifiedName~ProviderRuntimeSelectionTests|FullyQualifiedName~DatabaseAwareLLMClientFactoryTests'
 $selector = Select-String .github/workflows/native-aot.yml -Pattern 'filter: FullyQualifiedName~PersistenceParityTests'
 if (@($selector).Count -ne 1) { throw 'Check the shared persistence selector in native-aot.yml' }
 dotnet test Tests/ConduitLLM.IntegrationTests --filter $selector.Line.Trim().Substring(8)

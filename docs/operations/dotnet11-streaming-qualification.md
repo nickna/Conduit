@@ -13,23 +13,50 @@ and runtime 10.0.15. The candidate uses SDK 11.0.100 and runtime 11.0.0. This me
 combined application, dependency, compiler and runtime changes. The historical legacy failures
 and unresolved holds remain in the original report.
 
-The selected metric is Gateway process CPU per validated standard chat stream, or managed
-bytes per validated stream in a separate instrumented block. For each workload, metric and
-architecture, apply [#1783](https://github.com/nickna/Conduit/issues/1783) independently.
+For standard streaming, select Gateway CPU per validated stream (`cpu`).
+Measure managed bytes in a separate instrumented block (`precise`) on the
+calibrated workloads. The [workflow](../../.github/workflows/runtime-qualification.yml)
+requires `peak` for `enhanced64` and `rate` for `resp`, `tool` and `mixed`.
+Use `cpu` for the short catalog checks. Apply
+[#1783](https://github.com/nickna/Conduit/issues/1783) independently to each
+workload, metric and architecture.
 
 1. Publish the corrected control once per block. Verify matching source and every published
    Gateway and migrator file in copies A and B. Check the inventories again after measurement.
-2. Use six paired repetitions with fresh hosts and providers. Alternate AB and BA. Each arm
+2. By default use six paired repetitions with fresh processes and providers. Alternate AB and BA. Each arm
    has its own isolated PostgreSQL database and Redis index. Use identical logical requests,
    separate warmups, default GC, full wire validation, live queue drains and exact SQL/Redis
    reconciliation. Include background work and client startup in the server window.
 3. In each of two independent native blocks require **both** median paired ratios A/B and B/A
-   to be at most **1.05**. A failed control stops comparison on that target. Keep the result
+   to be at most **1.05**. A failed control invalidates that metric on that target. Keep the result
    and investigate repeatability before changing the procedure.
 4. In each of two further blocks include the candidate and run all six orderings once. Check
-   both control directions again. Investigate a repeatable increase only when the candidate
-   exceeds 1.05 against **both** copies for the same workload and metric in **both** blocks
-   with valid controls. A single miss is inconclusive. No workflow accepts a release tradeoff.
+   both control directions again. A regression is repeatable when the candidate
+   misses the [applicable limit](dotnet11-managed-qualification.md#qualifying-an-ef-core-11-build)
+   against **both** copies for the same workload and metric in **both** blocks with valid
+   controls. CPU and bytes have a 1.05 ceiling, peak memory a 1.10 ceiling and rate a
+   0.95 floor. Apply the latency allowances within each pair. A single miss is
+   inconclusive. No workflow accepts a release tradeoff.
+
+For noisy single-case CPU, peak memory or throughput blocks, record the reason for a
+longer test before dispatching with `extended=true`. Each host runs three
+balanced cycles with fresh processes. Use all 18 pairs for each median.
+Keep both dedicated control blocks and both comparison blocks, the same
+request counts per process, and every original outcome. Never pool hosts
+or select the fastest cycle. The same rule applies to secondary measures
+such as readiness and completion time. A failed control invalidates that
+metric independently. Calibrated allocation runs still use six pairs.
+
+Use `workload=mixed` and `metric=rate` for the expanded traffic sequence.
+Each process runs seven cases in rotating order. In extended mode the
+second six-pair cycle repeats the same workload histories in reverse
+launch order. Use all 12 pairs per host. This keeps the job under the
+repository's 90-minute cap on the reference runners. The primary comparison
+is Chat JSON throughput. Apply the 0.95 floor against both references and
+the same 1.05 ceiling in both control directions. Check each additional
+metric separately. Record the CPU model even when all jobs share an
+architecture. A disagreement between models needs a check on deployment
+hardware.
 
 | Standard SSE workload | Provider | Per process | Purpose |
 | --- | --- | --- | --- |

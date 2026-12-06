@@ -1,0 +1,2082 @@
+{
+  "scope": "Shared WSL2 x64 diagnostic. Six orders per comparison with new stores and processes. No independent identical-copy control. No release decision.",
+  "fixedRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+  "baseRevision": "aa77c9b3d0bf3834a0657e046908819582873b91",
+  "filteredChange": "Exclude only System.Runtime.CompilerServices.AsyncProfilerEventSource from the default Prometheus EventCounter adapter at Gateway startup. This local prototype predates the shared endpoint change.",
+  "workload": "chat-json, 4 clients. A separate 20-request warmup precedes the metrics scrape. The fresh client measures 100 requests. Times use milliseconds. The six slowest indices count from zero in start order. CPU covers the Gateway measured window. Compilation count uses adjacent process scrapes.",
+  "binaries": {
+    "fixed10": {
+      "runtimeConfigSha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+      "gatewayDllSha256": "1ef65c413adb0b8868904fd579e4cbf02e5c14fa063d5eb09ce2fd5ea3f73eed"
+    },
+    "unfilteredOff": {
+      "runtimeConfigSha256": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a",
+      "gatewayDllSha256": "2cf69644606dc56536fa6827104a728404cff5e29551fcb7c2fa30a588a1a640"
+    },
+    "unfiltered300": {
+      "runtimeConfigSha256": "a9d4896ec9429deaf43e73027dcce1fe622a01a08ffe551c14f089696795f18a",
+      "gatewayDllSha256": "2cf69644606dc56536fa6827104a728404cff5e29551fcb7c2fa30a588a1a640"
+    },
+    "filteredOff": {
+      "runtimeConfigSha256": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a",
+      "gatewayDllSha256": "fc51bff9097a0d93802abf6a6667318aa5022ae1623360e04628f4245100665c"
+    },
+    "filteredDefault": {
+      "runtimeConfigSha256": "09fa0576d6da508e8566ea492b678afe1515a85fa1127e946e1e703c68860718",
+      "gatewayDllSha256": "fc51bff9097a0d93802abf6a6667318aa5022ae1623360e04628f4245100665c"
+    }
+  },
+  "experiments": {
+    "base": [
+      {
+        "order": 1,
+        "launchOrder": [
+          "fixed10",
+          "unfilteredOff",
+          "unfiltered300"
+        ],
+        "measurements": {
+          "fixed10": {
+            "firstFourMedianMs": 53.1533,
+            "firstFourToProviderMedianMs": 45.7153,
+            "p50Ms": 22.4521,
+            "p95Ms": 53.2011,
+            "cpuMsPerRequest": 21.6977,
+            "gcPauseMs": 47.316,
+            "compilations": 8188,
+            "rate": 146.3748,
+            "firstFourMs": [
+              55.5009,
+              53.2011,
+              53.1055,
+              53.0929
+            ],
+            "slowestSixIndices": [
+              80,
+              86,
+              85,
+              0,
+              84,
+              1
+            ],
+            "slowestSixMs": [
+              136.2034,
+              64.6095,
+              63.5632,
+              55.5009,
+              54.4097,
+              53.2011
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfilteredOff": {
+            "firstFourMedianMs": 104.2566,
+            "firstFourToProviderMedianMs": 83.1818,
+            "p50Ms": 15.5302,
+            "p95Ms": 86.9095,
+            "cpuMsPerRequest": 18.139,
+            "gcPauseMs": 29.715,
+            "compilations": 8972,
+            "rate": 173.4801,
+            "firstFourMs": [
+              106.9516,
+              104.3157,
+              104.1974,
+              104.185
+            ],
+            "slowestSixIndices": [
+              0,
+              1,
+              2,
+              3,
+              80,
+              79
+            ],
+            "slowestSixMs": [
+              106.9516,
+              104.3157,
+              104.1974,
+              104.185,
+              90.5007,
+              86.9095
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfiltered300": {
+            "firstFourMedianMs": 142.3534,
+            "firstFourToProviderMedianMs": 113.9791,
+            "p50Ms": 21.1832,
+            "p95Ms": 38.3472,
+            "cpuMsPerRequest": 19.2621,
+            "gcPauseMs": 10.115,
+            "compilations": 7840,
+            "rate": 138.5594,
+            "firstFourMs": [
+              145.3182,
+              141.4845,
+              142.2805,
+              142.4264
+            ],
+            "slowestSixIndices": [
+              0,
+              3,
+              2,
+              1,
+              79,
+              53
+            ],
+            "slowestSixMs": [
+              145.3182,
+              142.4264,
+              142.2805,
+              141.4845,
+              99.7918,
+              38.3472
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 2,
+        "launchOrder": [
+          "unfilteredOff",
+          "unfiltered300",
+          "fixed10"
+        ],
+        "measurements": {
+          "unfilteredOff": {
+            "firstFourMedianMs": 91.0337,
+            "firstFourToProviderMedianMs": 72.2193,
+            "p50Ms": 20.0358,
+            "p95Ms": 64.1055,
+            "cpuMsPerRequest": 15.4601,
+            "gcPauseMs": 31.108,
+            "compilations": 7627,
+            "rate": 142.8638,
+            "firstFourMs": [
+              93.4068,
+              91.0925,
+              90.9749,
+              90.9551
+            ],
+            "slowestSixIndices": [
+              78,
+              0,
+              1,
+              2,
+              3,
+              41
+            ],
+            "slowestSixMs": [
+              101.4477,
+              93.4068,
+              91.0925,
+              90.9749,
+              90.9551,
+              64.1055
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfiltered300": {
+            "firstFourMedianMs": 128.4241,
+            "firstFourToProviderMedianMs": 94.1772,
+            "p50Ms": 19.4269,
+            "p95Ms": 70.4299,
+            "cpuMsPerRequest": 18.1261,
+            "gcPauseMs": 35.551,
+            "compilations": 7392,
+            "rate": 141.4932,
+            "firstFourMs": [
+              131.7296,
+              127.5697,
+              128.4679,
+              128.3803
+            ],
+            "slowestSixIndices": [
+              0,
+              2,
+              3,
+              1,
+              79,
+              39
+            ],
+            "slowestSixMs": [
+              131.7296,
+              128.4679,
+              128.3803,
+              127.5697,
+              104.831,
+              70.4299
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 71.5468,
+            "firstFourToProviderMedianMs": 58.993,
+            "p50Ms": 22.5281,
+            "p95Ms": 62.1819,
+            "cpuMsPerRequest": 20.3836,
+            "gcPauseMs": 46.476,
+            "compilations": 7015,
+            "rate": 135.2833,
+            "firstFourMs": [
+              74.0663,
+              71.5404,
+              70.6129,
+              71.5533
+            ],
+            "slowestSixIndices": [
+              78,
+              0,
+              3,
+              1,
+              2,
+              84
+            ],
+            "slowestSixMs": [
+              153.48,
+              74.0663,
+              71.5533,
+              71.5404,
+              70.6129,
+              62.1819
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 3,
+        "launchOrder": [
+          "unfiltered300",
+          "fixed10",
+          "unfilteredOff"
+        ],
+        "measurements": {
+          "unfiltered300": {
+            "firstFourMedianMs": 119.981,
+            "firstFourToProviderMedianMs": 84.7011,
+            "p50Ms": 19.3128,
+            "p95Ms": 57.25,
+            "cpuMsPerRequest": 17.4911,
+            "gcPauseMs": 34.097,
+            "compilations": 7618,
+            "rate": 144.7694,
+            "firstFourMs": [
+              123.3027,
+              119.2994,
+              119.9206,
+              120.0413
+            ],
+            "slowestSixIndices": [
+              0,
+              3,
+              2,
+              1,
+              78,
+              38
+            ],
+            "slowestSixMs": [
+              123.3027,
+              120.0413,
+              119.9206,
+              119.2994,
+              94.6922,
+              57.25
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 81.6861,
+            "firstFourToProviderMedianMs": 61.0491,
+            "p50Ms": 20.56,
+            "p95Ms": 79.2282,
+            "cpuMsPerRequest": 19.8256,
+            "gcPauseMs": 49.123,
+            "compilations": 7222,
+            "rate": 140.4577,
+            "firstFourMs": [
+              86.1973,
+              79.5635,
+              83.8086,
+              79.2282
+            ],
+            "slowestSixIndices": [
+              82,
+              80,
+              0,
+              2,
+              1,
+              3
+            ],
+            "slowestSixMs": [
+              113.0924,
+              112.5753,
+              86.1973,
+              83.8086,
+              79.5635,
+              79.2282
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfilteredOff": {
+            "firstFourMedianMs": 120.0011,
+            "firstFourToProviderMedianMs": 97.5298,
+            "p50Ms": 19.4398,
+            "p95Ms": 101.6876,
+            "cpuMsPerRequest": 16.4752,
+            "gcPauseMs": 34.923,
+            "compilations": 5606,
+            "rate": 134.3849,
+            "firstFourMs": [
+              123.0614,
+              120.0373,
+              119.9648,
+              119.9642
+            ],
+            "slowestSixIndices": [
+              0,
+              1,
+              2,
+              3,
+              79,
+              80
+            ],
+            "slowestSixMs": [
+              123.0614,
+              120.0373,
+              119.9648,
+              119.9642,
+              108.8796,
+              101.6876
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 4,
+        "launchOrder": [
+          "unfiltered300",
+          "unfilteredOff",
+          "fixed10"
+        ],
+        "measurements": {
+          "unfiltered300": {
+            "firstFourMedianMs": 124.6469,
+            "firstFourToProviderMedianMs": 101.7985,
+            "p50Ms": 21.6016,
+            "p95Ms": 58.8442,
+            "cpuMsPerRequest": 20.2031,
+            "gcPauseMs": 36.636,
+            "compilations": 7473,
+            "rate": 131.0216,
+            "firstFourMs": [
+              126.8295,
+              124.7374,
+              124.5563,
+              123.8983
+            ],
+            "slowestSixIndices": [
+              0,
+              1,
+              2,
+              3,
+              79,
+              41
+            ],
+            "slowestSixMs": [
+              126.8295,
+              124.7374,
+              124.5563,
+              123.8983,
+              117.6085,
+              58.8442
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfilteredOff": {
+            "firstFourMedianMs": 415.2117,
+            "firstFourToProviderMedianMs": 277.151,
+            "p50Ms": 47.5834,
+            "p95Ms": 255.032,
+            "cpuMsPerRequest": 70.4665,
+            "gcPauseMs": 176.076,
+            "compilations": 8221,
+            "rate": 40.5173,
+            "firstFourMs": [
+              426.9159,
+              415.1389,
+              414.2626,
+              415.2845
+            ],
+            "slowestSixIndices": [
+              79,
+              0,
+              3,
+              1,
+              2,
+              16
+            ],
+            "slowestSixMs": [
+              478.4978,
+              426.9159,
+              415.2845,
+              415.1389,
+              414.2626,
+              255.032
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 61.7312,
+            "firstFourToProviderMedianMs": 54.5329,
+            "p50Ms": 24.7763,
+            "p95Ms": 59.8155,
+            "cpuMsPerRequest": 18.8971,
+            "gcPauseMs": 47.168,
+            "compilations": 5163,
+            "rate": 124.9791,
+            "firstFourMs": [
+              64.554,
+              61.7781,
+              61.6844,
+              61.6683
+            ],
+            "slowestSixIndices": [
+              79,
+              0,
+              1,
+              2,
+              3,
+              28
+            ],
+            "slowestSixMs": [
+              132.5543,
+              64.554,
+              61.7781,
+              61.6844,
+              61.6683,
+              59.8155
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 5,
+        "launchOrder": [
+          "unfilteredOff",
+          "fixed10",
+          "unfiltered300"
+        ],
+        "measurements": {
+          "unfilteredOff": {
+            "firstFourMedianMs": 114.8456,
+            "firstFourToProviderMedianMs": 90.8379,
+            "p50Ms": 15.8817,
+            "p95Ms": 92.7447,
+            "cpuMsPerRequest": 18.0976,
+            "gcPauseMs": 34.144,
+            "compilations": 8122,
+            "rate": 160.1121,
+            "firstFourMs": [
+              116.9465,
+              114.9082,
+              114.613,
+              114.783
+            ],
+            "slowestSixIndices": [
+              0,
+              1,
+              3,
+              2,
+              78,
+              80
+            ],
+            "slowestSixMs": [
+              116.9465,
+              114.9082,
+              114.783,
+              114.613,
+              96.1776,
+              92.7447
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 59.0681,
+            "firstFourToProviderMedianMs": 43.7546,
+            "p50Ms": 25.5916,
+            "p95Ms": 59.4233,
+            "cpuMsPerRequest": 17.267,
+            "gcPauseMs": 45.175,
+            "compilations": 4637,
+            "rate": 130.1413,
+            "firstFourMs": [
+              59.4233,
+              58.9649,
+              59.1714,
+              55.5284
+            ],
+            "slowestSixIndices": [
+              79,
+              25,
+              26,
+              27,
+              28,
+              0
+            ],
+            "slowestSixMs": [
+              129.7758,
+              66.9282,
+              66.7806,
+              66.1031,
+              65.485,
+              59.4233
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfiltered300": {
+            "firstFourMedianMs": 124.5255,
+            "firstFourToProviderMedianMs": 100.7911,
+            "p50Ms": 20.5827,
+            "p95Ms": 71.2127,
+            "cpuMsPerRequest": 18.991,
+            "gcPauseMs": 39.758,
+            "compilations": 7865,
+            "rate": 131.7547,
+            "firstFourMs": [
+              127.7497,
+              124.5066,
+              123.4068,
+              124.5444
+            ],
+            "slowestSixIndices": [
+              0,
+              3,
+              1,
+              2,
+              79,
+              25
+            ],
+            "slowestSixMs": [
+              127.7497,
+              124.5444,
+              124.5066,
+              123.4068,
+              108.3423,
+              71.2127
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 6,
+        "launchOrder": [
+          "fixed10",
+          "unfiltered300",
+          "unfilteredOff"
+        ],
+        "measurements": {
+          "fixed10": {
+            "firstFourMedianMs": 72.0244,
+            "firstFourToProviderMedianMs": 60.4297,
+            "p50Ms": 23.7604,
+            "p95Ms": 72.0458,
+            "cpuMsPerRequest": 17.7687,
+            "gcPauseMs": 48.99,
+            "compilations": 5837,
+            "rate": 123.5108,
+            "firstFourMs": [
+              74.579,
+              71.0872,
+              72.0458,
+              72.0031
+            ],
+            "slowestSixIndices": [
+              79,
+              80,
+              81,
+              78,
+              0,
+              2
+            ],
+            "slowestSixMs": [
+              136.7349,
+              136.7246,
+              136.6528,
+              135.7651,
+              74.579,
+              72.0458
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfiltered300": {
+            "firstFourMedianMs": 146.208,
+            "firstFourToProviderMedianMs": 114.762,
+            "p50Ms": 22.8961,
+            "p95Ms": 61.9604,
+            "cpuMsPerRequest": 18.2747,
+            "gcPauseMs": 34.29,
+            "compilations": 8231,
+            "rate": 131.8936,
+            "firstFourMs": [
+              148.0847,
+              145.1846,
+              144.2593,
+              147.2313
+            ],
+            "slowestSixIndices": [
+              0,
+              3,
+              1,
+              2,
+              78,
+              41
+            ],
+            "slowestSixMs": [
+              148.0847,
+              147.2313,
+              145.1846,
+              144.2593,
+              114.1019,
+              61.9604
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfilteredOff": {
+            "firstFourMedianMs": 110.3534,
+            "firstFourToProviderMedianMs": 77.5884,
+            "p50Ms": 16.6376,
+            "p95Ms": 69.5485,
+            "cpuMsPerRequest": 15.6167,
+            "gcPauseMs": 40.036,
+            "compilations": 7184,
+            "rate": 156.7111,
+            "firstFourMs": [
+              112.3357,
+              110.4438,
+              110.263,
+              109.3885
+            ],
+            "slowestSixIndices": [
+              0,
+              1,
+              2,
+              3,
+              77,
+              41
+            ],
+            "slowestSixMs": [
+              112.3357,
+              110.4438,
+              110.263,
+              109.3885,
+              100.2064,
+              69.5485
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      }
+    ],
+    "screen": [
+      {
+        "order": 1,
+        "launchOrder": [
+          "fixed10",
+          "unfilteredOff",
+          "filteredOff"
+        ],
+        "measurements": {
+          "fixed10": {
+            "firstFourMedianMs": 72.8984,
+            "firstFourToProviderMedianMs": 61.3346,
+            "p50Ms": 25.5622,
+            "p95Ms": 70.7589,
+            "cpuMsPerRequest": 19.7039,
+            "gcPauseMs": 49.176,
+            "compilations": 4033,
+            "rate": 120.4922,
+            "firstFourMs": [
+              73.1218,
+              74.1969,
+              70.0134,
+              72.6751
+            ],
+            "slowestSixIndices": [
+              79,
+              80,
+              1,
+              0,
+              3,
+              26
+            ],
+            "slowestSixMs": [
+              158.3491,
+              150.2367,
+              74.1969,
+              73.1218,
+              72.6751,
+              70.7589
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfilteredOff": {
+            "firstFourMedianMs": 135.3068,
+            "firstFourToProviderMedianMs": 106.4771,
+            "p50Ms": 22.837,
+            "p95Ms": 107.3772,
+            "cpuMsPerRequest": 19.0229,
+            "gcPauseMs": 34.734,
+            "compilations": 7191,
+            "rate": 127.9672,
+            "firstFourMs": [
+              137.5356,
+              135.3338,
+              135.2798,
+              135.2574
+            ],
+            "slowestSixIndices": [
+              0,
+              1,
+              2,
+              3,
+              79,
+              78
+            ],
+            "slowestSixMs": [
+              137.5356,
+              135.3338,
+              135.2798,
+              135.2574,
+              111.4255,
+              107.3772
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredOff": {
+            "firstFourMedianMs": 65.2202,
+            "firstFourToProviderMedianMs": 58.9577,
+            "p50Ms": 20.1651,
+            "p95Ms": 65.1635,
+            "cpuMsPerRequest": 17.1222,
+            "gcPauseMs": 10.989,
+            "compilations": 5397,
+            "rate": 149.3077,
+            "firstFourMs": [
+              69.7532,
+              65.2769,
+              63.8303,
+              65.1635
+            ],
+            "slowestSixIndices": [
+              79,
+              81,
+              80,
+              0,
+              1,
+              3
+            ],
+            "slowestSixMs": [
+              106.1894,
+              104.6707,
+              101.0002,
+              69.7532,
+              65.2769,
+              65.1635
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 2,
+        "launchOrder": [
+          "unfilteredOff",
+          "filteredOff",
+          "fixed10"
+        ],
+        "measurements": {
+          "unfilteredOff": {
+            "firstFourMedianMs": 99.5128,
+            "firstFourToProviderMedianMs": 76.0333,
+            "p50Ms": 22.6852,
+            "p95Ms": 35.8292,
+            "cpuMsPerRequest": 16.2406,
+            "gcPauseMs": 10.004,
+            "compilations": 7579,
+            "rate": 147.5956,
+            "firstFourMs": [
+              101.6993,
+              99.5404,
+              99.4851,
+              99.4831
+            ],
+            "slowestSixIndices": [
+              0,
+              1,
+              2,
+              3,
+              79,
+              52
+            ],
+            "slowestSixMs": [
+              101.6993,
+              99.5404,
+              99.4851,
+              99.4831,
+              98.1503,
+              35.8292
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredOff": {
+            "firstFourMedianMs": 66.0022,
+            "firstFourToProviderMedianMs": 50.3714,
+            "p50Ms": 14.7552,
+            "p95Ms": 52.2319,
+            "cpuMsPerRequest": 14.5363,
+            "gcPauseMs": 35.051,
+            "compilations": 5710,
+            "rate": 177.4568,
+            "firstFourMs": [
+              67.4311,
+              65.5317,
+              66.0156,
+              65.9888
+            ],
+            "slowestSixIndices": [
+              78,
+              0,
+              2,
+              3,
+              1,
+              40
+            ],
+            "slowestSixMs": [
+              83.2632,
+              67.4311,
+              66.0156,
+              65.9888,
+              65.5317,
+              52.2319
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 74.1347,
+            "firstFourToProviderMedianMs": 61.8359,
+            "p50Ms": 22.9935,
+            "p95Ms": 60.8519,
+            "cpuMsPerRequest": 18.8315,
+            "gcPauseMs": 48.076,
+            "compilations": 6394,
+            "rate": 140.8571,
+            "firstFourMs": [
+              79.2046,
+              74.0895,
+              73.1876,
+              74.18
+            ],
+            "slowestSixIndices": [
+              79,
+              0,
+              3,
+              1,
+              2,
+              23
+            ],
+            "slowestSixMs": [
+              123.7858,
+              79.2046,
+              74.18,
+              74.0895,
+              73.1876,
+              60.8519
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 3,
+        "launchOrder": [
+          "filteredOff",
+          "fixed10",
+          "unfilteredOff"
+        ],
+        "measurements": {
+          "filteredOff": {
+            "firstFourMedianMs": 52.2323,
+            "firstFourToProviderMedianMs": 42.1584,
+            "p50Ms": 19.8386,
+            "p95Ms": 52.1795,
+            "cpuMsPerRequest": 15.8092,
+            "gcPauseMs": 9.932,
+            "compilations": 5615,
+            "rate": 160.9843,
+            "firstFourMs": [
+              54.491,
+              52.2852,
+              52.1795,
+              52.1651
+            ],
+            "slowestSixIndices": [
+              80,
+              81,
+              82,
+              0,
+              1,
+              2
+            ],
+            "slowestSixMs": [
+              105.7394,
+              105.5508,
+              101.4624,
+              54.491,
+              52.2852,
+              52.1795
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 54.2006,
+            "firstFourToProviderMedianMs": 43.2825,
+            "p50Ms": 22.5305,
+            "p95Ms": 56.5244,
+            "cpuMsPerRequest": 17.7071,
+            "gcPauseMs": 47.518,
+            "compilations": 5505,
+            "rate": 141.969,
+            "firstFourMs": [
+              56.5244,
+              54.2306,
+              54.1706,
+              54.1439
+            ],
+            "slowestSixIndices": [
+              79,
+              31,
+              29,
+              28,
+              30,
+              0
+            ],
+            "slowestSixMs": [
+              114.4882,
+              73.0143,
+              64.7153,
+              64.4855,
+              64.2176,
+              56.5244
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfilteredOff": {
+            "firstFourMedianMs": 92.1574,
+            "firstFourToProviderMedianMs": 74.3975,
+            "p50Ms": 20.8372,
+            "p95Ms": 61.1075,
+            "cpuMsPerRequest": 16.3435,
+            "gcPauseMs": 33.12,
+            "compilations": 7637,
+            "rate": 138.2259,
+            "firstFourMs": [
+              94.1097,
+              92.1952,
+              92.1195,
+              91.7993
+            ],
+            "slowestSixIndices": [
+              78,
+              0,
+              1,
+              2,
+              3,
+              47
+            ],
+            "slowestSixMs": [
+              103.512,
+              94.1097,
+              92.1952,
+              92.1195,
+              91.7993,
+              61.1075
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 4,
+        "launchOrder": [
+          "filteredOff",
+          "unfilteredOff",
+          "fixed10"
+        ],
+        "measurements": {
+          "filteredOff": {
+            "firstFourMedianMs": 55.4203,
+            "firstFourToProviderMedianMs": 45.4832,
+            "p50Ms": 16.5123,
+            "p95Ms": 55.3649,
+            "cpuMsPerRequest": 13.2263,
+            "gcPauseMs": 33.633,
+            "compilations": 5322,
+            "rate": 182.1677,
+            "firstFourMs": [
+              58.8693,
+              55.4635,
+              55.3771,
+              55.3649
+            ],
+            "slowestSixIndices": [
+              79,
+              0,
+              47,
+              1,
+              2,
+              3
+            ],
+            "slowestSixMs": [
+              86.8308,
+              58.8693,
+              56.48,
+              55.4635,
+              55.3771,
+              55.3649
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfilteredOff": {
+            "firstFourMedianMs": 98.4216,
+            "firstFourToProviderMedianMs": 77.1916,
+            "p50Ms": 15.8011,
+            "p95Ms": 52.6525,
+            "cpuMsPerRequest": 14.4256,
+            "gcPauseMs": 31.942,
+            "compilations": 7219,
+            "rate": 165.8509,
+            "firstFourMs": [
+              100.5914,
+              98.4692,
+              98.3739,
+              98.3708
+            ],
+            "slowestSixIndices": [
+              0,
+              1,
+              2,
+              3,
+              79,
+              47
+            ],
+            "slowestSixMs": [
+              100.5914,
+              98.4692,
+              98.3739,
+              98.3708,
+              89.1338,
+              52.6525
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 54.7513,
+            "firstFourToProviderMedianMs": 44.5283,
+            "p50Ms": 21.0921,
+            "p95Ms": 57.2601,
+            "cpuMsPerRequest": 16.6719,
+            "gcPauseMs": 49.25,
+            "compilations": 5361,
+            "rate": 147.4836,
+            "firstFourMs": [
+              57.2601,
+              54.778,
+              54.7246,
+              54.7011
+            ],
+            "slowestSixIndices": [
+              77,
+              29,
+              30,
+              31,
+              28,
+              0
+            ],
+            "slowestSixMs": [
+              99.1147,
+              85.2129,
+              84.8865,
+              84.1845,
+              79.9634,
+              57.2601
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 5,
+        "launchOrder": [
+          "unfilteredOff",
+          "fixed10",
+          "filteredOff"
+        ],
+        "measurements": {
+          "unfilteredOff": {
+            "firstFourMedianMs": 100.2064,
+            "firstFourToProviderMedianMs": 81.2828,
+            "p50Ms": 17.9288,
+            "p95Ms": 67.5222,
+            "cpuMsPerRequest": 15.8219,
+            "gcPauseMs": 31.847,
+            "compilations": 7215,
+            "rate": 150.6183,
+            "firstFourMs": [
+              101.6911,
+              100.234,
+              100.0751,
+              100.1788
+            ],
+            "slowestSixIndices": [
+              0,
+              1,
+              3,
+              2,
+              78,
+              45
+            ],
+            "slowestSixMs": [
+              101.6911,
+              100.234,
+              100.1788,
+              100.0751,
+              94.6522,
+              67.5222
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 61.4025,
+            "firstFourToProviderMedianMs": 46.8776,
+            "p50Ms": 27.0564,
+            "p95Ms": 62.4904,
+            "cpuMsPerRequest": 18.1957,
+            "gcPauseMs": 45.66,
+            "compilations": 6011,
+            "rate": 124.917,
+            "firstFourMs": [
+              66.8668,
+              60.5127,
+              57.4183,
+              62.2923
+            ],
+            "slowestSixIndices": [
+              78,
+              23,
+              22,
+              0,
+              25,
+              24
+            ],
+            "slowestSixMs": [
+              114.3187,
+              70.0966,
+              66.9889,
+              66.8668,
+              64.7352,
+              62.4904
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredOff": {
+            "firstFourMedianMs": 49.8182,
+            "firstFourToProviderMedianMs": 40.3732,
+            "p50Ms": 16.879,
+            "p95Ms": 58.9344,
+            "cpuMsPerRequest": 14.0508,
+            "gcPauseMs": 35.178,
+            "compilations": 5641,
+            "rate": 168.6395,
+            "firstFourMs": [
+              52.3181,
+              49.869,
+              49.7675,
+              49.7592
+            ],
+            "slowestSixIndices": [
+              79,
+              81,
+              80,
+              46,
+              47,
+              48
+            ],
+            "slowestSixMs": [
+              90.7552,
+              90.5036,
+              88.3436,
+              70.2545,
+              67.5316,
+              58.9344
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 6,
+        "launchOrder": [
+          "fixed10",
+          "filteredOff",
+          "unfilteredOff"
+        ],
+        "measurements": {
+          "fixed10": {
+            "firstFourMedianMs": 55.4972,
+            "firstFourToProviderMedianMs": 44.895,
+            "p50Ms": 21.0605,
+            "p95Ms": 65.0361,
+            "cpuMsPerRequest": 17.9018,
+            "gcPauseMs": 44.808,
+            "compilations": 5342,
+            "rate": 142.4731,
+            "firstFourMs": [
+              58.0479,
+              55.5484,
+              55.446,
+              55.4332
+            ],
+            "slowestSixIndices": [
+              79,
+              80,
+              28,
+              30,
+              29,
+              27
+            ],
+            "slowestSixMs": [
+              108.9913,
+              105.1305,
+              73.8193,
+              69.2416,
+              69.1593,
+              65.0361
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredOff": {
+            "firstFourMedianMs": 60.7147,
+            "firstFourToProviderMedianMs": 51.945,
+            "p50Ms": 15.8334,
+            "p95Ms": 56.0737,
+            "cpuMsPerRequest": 14.2327,
+            "gcPauseMs": 38.994,
+            "compilations": 5686,
+            "rate": 183.9805,
+            "firstFourMs": [
+              64.0954,
+              60.7279,
+              60.7016,
+              59.8196
+            ],
+            "slowestSixIndices": [
+              77,
+              0,
+              1,
+              2,
+              3,
+              42
+            ],
+            "slowestSixMs": [
+              87.2181,
+              64.0954,
+              60.7279,
+              60.7016,
+              59.8196,
+              56.0737
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "unfilteredOff": {
+            "firstFourMedianMs": 123.2762,
+            "firstFourToProviderMedianMs": 93.1606,
+            "p50Ms": 17.3,
+            "p95Ms": 56.6467,
+            "cpuMsPerRequest": 16.9502,
+            "gcPauseMs": 34.676,
+            "compilations": 8083,
+            "rate": 158.1572,
+            "firstFourMs": [
+              126.8382,
+              123.242,
+              122.6752,
+              123.3105
+            ],
+            "slowestSixIndices": [
+              0,
+              3,
+              1,
+              2,
+              79,
+              41
+            ],
+            "slowestSixMs": [
+              126.8382,
+              123.3105,
+              123.242,
+              122.6752,
+              92.3759,
+              56.6467
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      }
+    ],
+    "pgo": [
+      {
+        "order": 1,
+        "launchOrder": [
+          "fixed10",
+          "filteredOff",
+          "filteredDefault"
+        ],
+        "measurements": {
+          "fixed10": {
+            "firstFourMedianMs": 65.2798,
+            "firstFourToProviderMedianMs": 50.95,
+            "p50Ms": 21.0628,
+            "p95Ms": 66.0229,
+            "cpuMsPerRequest": 17.7092,
+            "gcPauseMs": 46.31,
+            "compilations": 5166,
+            "rate": 140.7695,
+            "firstFourMs": [
+              67.0732,
+              64.5367,
+              66.0229,
+              64.4601
+            ],
+            "slowestSixIndices": [
+              80,
+              24,
+              27,
+              26,
+              0,
+              2
+            ],
+            "slowestSixMs": [
+              114.4612,
+              74.1933,
+              70.5326,
+              70.1234,
+              67.0732,
+              66.0229
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredOff": {
+            "firstFourMedianMs": 50.1965,
+            "firstFourToProviderMedianMs": 39.9686,
+            "p50Ms": 15.1317,
+            "p95Ms": 55.9039,
+            "cpuMsPerRequest": 13.0659,
+            "gcPauseMs": 34.511,
+            "compilations": 5372,
+            "rate": 181.4924,
+            "firstFourMs": [
+              55.9039,
+              50.2262,
+              50.1668,
+              50.1544
+            ],
+            "slowestSixIndices": [
+              81,
+              43,
+              44,
+              46,
+              45,
+              0
+            ],
+            "slowestSixMs": [
+              85.9128,
+              65.329,
+              59.1039,
+              58.0546,
+              57.9097,
+              55.9039
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredDefault": {
+            "firstFourMedianMs": 51.2779,
+            "firstFourToProviderMedianMs": 40.7562,
+            "p50Ms": 17.9556,
+            "p95Ms": 47.2877,
+            "cpuMsPerRequest": 13.8104,
+            "gcPauseMs": 10.373,
+            "compilations": 5013,
+            "rate": 176.1163,
+            "firstFourMs": [
+              53.8917,
+              51.306,
+              51.2498,
+              51.2262
+            ],
+            "slowestSixIndices": [
+              78,
+              0,
+              1,
+              2,
+              3,
+              66
+            ],
+            "slowestSixMs": [
+              101.1991,
+              53.8917,
+              51.306,
+              51.2498,
+              51.2262,
+              47.2877
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 2,
+        "launchOrder": [
+          "filteredOff",
+          "filteredDefault",
+          "fixed10"
+        ],
+        "measurements": {
+          "filteredOff": {
+            "firstFourMedianMs": 44.4114,
+            "firstFourToProviderMedianMs": 36.6328,
+            "p50Ms": 16.7669,
+            "p95Ms": 46.6718,
+            "cpuMsPerRequest": 12.9595,
+            "gcPauseMs": 33.855,
+            "compilations": 5384,
+            "rate": 187.0227,
+            "firstFourMs": [
+              46.6718,
+              44.4533,
+              44.3695,
+              44.3464
+            ],
+            "slowestSixIndices": [
+              79,
+              48,
+              49,
+              50,
+              51,
+              0
+            ],
+            "slowestSixMs": [
+              86.9199,
+              68.4677,
+              59.8463,
+              59.2069,
+              58.8317,
+              46.6718
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredDefault": {
+            "firstFourMedianMs": 57.2439,
+            "firstFourToProviderMedianMs": 48.3908,
+            "p50Ms": 19.9887,
+            "p95Ms": 57.1952,
+            "cpuMsPerRequest": 16.2378,
+            "gcPauseMs": 32.756,
+            "compilations": 5647,
+            "rate": 154.544,
+            "firstFourMs": [
+              59.7992,
+              57.2925,
+              57.1952,
+              57.1871
+            ],
+            "slowestSixIndices": [
+              78,
+              46,
+              47,
+              0,
+              1,
+              2
+            ],
+            "slowestSixMs": [
+              105.8109,
+              68.7703,
+              62.5712,
+              59.7992,
+              57.2925,
+              57.1952
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 52.3509,
+            "firstFourToProviderMedianMs": 43.9152,
+            "p50Ms": 20.3028,
+            "p95Ms": 52.3987,
+            "cpuMsPerRequest": 16.9068,
+            "gcPauseMs": 45.555,
+            "compilations": 5175,
+            "rate": 147.1641,
+            "firstFourMs": [
+              54.4681,
+              52.3987,
+              52.3031,
+              52.2908
+            ],
+            "slowestSixIndices": [
+              79,
+              83,
+              84,
+              85,
+              0,
+              1
+            ],
+            "slowestSixMs": [
+              148.847,
+              74.8793,
+              69.3019,
+              69.1541,
+              54.4681,
+              52.3987
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 3,
+        "launchOrder": [
+          "filteredDefault",
+          "fixed10",
+          "filteredOff"
+        ],
+        "measurements": {
+          "filteredDefault": {
+            "firstFourMedianMs": 51.0267,
+            "firstFourToProviderMedianMs": 42.7157,
+            "p50Ms": 15.6807,
+            "p95Ms": 53.5451,
+            "cpuMsPerRequest": 13.5423,
+            "gcPauseMs": 32.659,
+            "compilations": 4532,
+            "rate": 178.7383,
+            "firstFourMs": [
+              53.5451,
+              51.0766,
+              50.9767,
+              50.9514
+            ],
+            "slowestSixIndices": [
+              77,
+              49,
+              50,
+              51,
+              48,
+              0
+            ],
+            "slowestSixMs": [
+              94.6179,
+              81.6328,
+              79.8332,
+              77.3239,
+              63.986,
+              53.5451
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 55.8152,
+            "firstFourToProviderMedianMs": 45.5058,
+            "p50Ms": 24.8408,
+            "p95Ms": 60.9807,
+            "cpuMsPerRequest": 17.4004,
+            "gcPauseMs": 46.76,
+            "compilations": 5233,
+            "rate": 129.8761,
+            "firstFourMs": [
+              60.9807,
+              55.1455,
+              55.8959,
+              55.7345
+            ],
+            "slowestSixIndices": [
+              79,
+              26,
+              28,
+              27,
+              25,
+              0
+            ],
+            "slowestSixMs": [
+              113.7265,
+              73.4392,
+              71.7648,
+              70.8242,
+              65.993,
+              60.9807
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredOff": {
+            "firstFourMedianMs": 60.4892,
+            "firstFourToProviderMedianMs": 52.7179,
+            "p50Ms": 15.7528,
+            "p95Ms": 54.8028,
+            "cpuMsPerRequest": 13.1937,
+            "gcPauseMs": 34.734,
+            "compilations": 5274,
+            "rate": 178.7286,
+            "firstFourMs": [
+              63.4055,
+              60.5543,
+              60.4241,
+              60.3936
+            ],
+            "slowestSixIndices": [
+              78,
+              0,
+              1,
+              2,
+              3,
+              44
+            ],
+            "slowestSixMs": [
+              90.3427,
+              63.4055,
+              60.5543,
+              60.4241,
+              60.3936,
+              54.8028
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 4,
+        "launchOrder": [
+          "filteredDefault",
+          "filteredOff",
+          "fixed10"
+        ],
+        "measurements": {
+          "filteredDefault": {
+            "firstFourMedianMs": 56.6771,
+            "firstFourToProviderMedianMs": 47.731,
+            "p50Ms": 16.0002,
+            "p95Ms": 52.7271,
+            "cpuMsPerRequest": 16.8828,
+            "gcPauseMs": 32.953,
+            "compilations": 4633,
+            "rate": 180.1893,
+            "firstFourMs": [
+              64.2586,
+              58.7392,
+              54.6149,
+              52.7271
+            ],
+            "slowestSixIndices": [
+              79,
+              0,
+              1,
+              2,
+              43,
+              3
+            ],
+            "slowestSixMs": [
+              104.4511,
+              64.2586,
+              58.7392,
+              54.6149,
+              52.937,
+              52.7271
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredOff": {
+            "firstFourMedianMs": 65.8236,
+            "firstFourToProviderMedianMs": 54.8204,
+            "p50Ms": 14.6811,
+            "p95Ms": 53.3668,
+            "cpuMsPerRequest": 15.5989,
+            "gcPauseMs": 35.331,
+            "compilations": 5219,
+            "rate": 194.7771,
+            "firstFourMs": [
+              70.1568,
+              65.859,
+              65.7883,
+              65.7755
+            ],
+            "slowestSixIndices": [
+              79,
+              0,
+              1,
+              2,
+              3,
+              42
+            ],
+            "slowestSixMs": [
+              95.119,
+              70.1568,
+              65.859,
+              65.7883,
+              65.7755,
+              53.3668
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 61.2753,
+            "firstFourToProviderMedianMs": 52.2634,
+            "p50Ms": 18.3425,
+            "p95Ms": 60.8925,
+            "cpuMsPerRequest": 20.4034,
+            "gcPauseMs": 45.472,
+            "compilations": 7922,
+            "rate": 154.0136,
+            "firstFourMs": [
+              65.3218,
+              61.235,
+              61.3157,
+              60.3751
+            ],
+            "slowestSixIndices": [
+              80,
+              79,
+              0,
+              2,
+              1,
+              84
+            ],
+            "slowestSixMs": [
+              141.0126,
+              136.2296,
+              65.3218,
+              61.3157,
+              61.235,
+              60.8925
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 5,
+        "launchOrder": [
+          "filteredOff",
+          "fixed10",
+          "filteredDefault"
+        ],
+        "measurements": {
+          "filteredOff": {
+            "firstFourMedianMs": 64.4859,
+            "firstFourToProviderMedianMs": 54.6955,
+            "p50Ms": 18.9771,
+            "p95Ms": 66.6136,
+            "cpuMsPerRequest": 14.862,
+            "gcPauseMs": 43.624,
+            "compilations": 4357,
+            "rate": 150.771,
+            "firstFourMs": [
+              66.6136,
+              64.0489,
+              64.53,
+              64.4419
+            ],
+            "slowestSixIndices": [
+              44,
+              79,
+              48,
+              49,
+              47,
+              0
+            ],
+            "slowestSixMs": [
+              92.6512,
+              89.4801,
+              87.7136,
+              86.7258,
+              76.4815,
+              66.6136
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "fixed10": {
+            "firstFourMedianMs": 70.4824,
+            "firstFourToProviderMedianMs": 59.9936,
+            "p50Ms": 22.2211,
+            "p95Ms": 70.4344,
+            "cpuMsPerRequest": 17.3134,
+            "gcPauseMs": 50.356,
+            "compilations": 3622,
+            "rate": 131.619,
+            "firstFourMs": [
+              73.0898,
+              70.5305,
+              70.4289,
+              70.4344
+            ],
+            "slowestSixIndices": [
+              80,
+              79,
+              0,
+              83,
+              1,
+              3
+            ],
+            "slowestSixMs": [
+              153.1626,
+              150.2011,
+              73.0898,
+              70.7083,
+              70.5305,
+              70.4344
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredDefault": {
+            "firstFourMedianMs": 78.5356,
+            "firstFourToProviderMedianMs": 61.272,
+            "p50Ms": 18.2557,
+            "p95Ms": 55.5366,
+            "cpuMsPerRequest": 17.233,
+            "gcPauseMs": 34.119,
+            "compilations": 4829,
+            "rate": 157.4765,
+            "firstFourMs": [
+              81.2394,
+              72.8667,
+              78.7157,
+              78.3555
+            ],
+            "slowestSixIndices": [
+              79,
+              0,
+              2,
+              3,
+              1,
+              41
+            ],
+            "slowestSixMs": [
+              111.7247,
+              81.2394,
+              78.7157,
+              78.3555,
+              72.8667,
+              55.5366
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      },
+      {
+        "order": 6,
+        "launchOrder": [
+          "fixed10",
+          "filteredDefault",
+          "filteredOff"
+        ],
+        "measurements": {
+          "fixed10": {
+            "firstFourMedianMs": 62.353,
+            "firstFourToProviderMedianMs": 50.0673,
+            "p50Ms": 21.5846,
+            "p95Ms": 58.1137,
+            "cpuMsPerRequest": 18.0444,
+            "gcPauseMs": 48.06,
+            "compilations": 5766,
+            "rate": 145.8605,
+            "firstFourMs": [
+              65.454,
+              62.2324,
+              62.1474,
+              62.4737
+            ],
+            "slowestSixIndices": [
+              80,
+              0,
+              3,
+              1,
+              2,
+              23
+            ],
+            "slowestSixMs": [
+              114.6053,
+              65.454,
+              62.4737,
+              62.2324,
+              62.1474,
+              58.1137
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredDefault": {
+            "firstFourMedianMs": 72.4947,
+            "firstFourToProviderMedianMs": 59.5654,
+            "p50Ms": 17.0309,
+            "p95Ms": 72.1962,
+            "cpuMsPerRequest": 16.4394,
+            "gcPauseMs": 10.266,
+            "compilations": 5216,
+            "rate": 166.7384,
+            "firstFourMs": [
+              72.7932,
+              71.4626,
+              73.0519,
+              72.1962
+            ],
+            "slowestSixIndices": [
+              79,
+              81,
+              82,
+              2,
+              0,
+              3
+            ],
+            "slowestSixMs": [
+              105.8723,
+              105.8585,
+              101.9116,
+              73.0519,
+              72.7932,
+              72.1962
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          },
+          "filteredOff": {
+            "firstFourMedianMs": 72.823,
+            "firstFourToProviderMedianMs": 50.6541,
+            "p50Ms": 17.8443,
+            "p95Ms": 58.0956,
+            "cpuMsPerRequest": 15.3482,
+            "gcPauseMs": 36.399,
+            "compilations": 5616,
+            "rate": 160.0607,
+            "firstFourMs": [
+              82.0329,
+              75.3164,
+              70.3296,
+              69.3824
+            ],
+            "slowestSixIndices": [
+              76,
+              0,
+              1,
+              2,
+              3,
+              40
+            ],
+            "slowestSixMs": [
+              99.7971,
+              82.0329,
+              75.3164,
+              70.3296,
+              69.3824,
+              58.0956
+            ],
+            "ledgerDebitUsd": "0.00900000"
+          }
+        }
+      }
+    ]
+  },
+  "traceScope": "One instrumented process per listed arm. Event times are milliseconds from the first measured client request start. Negative times precede it. gatewayToOutboundMs is elapsed time, with compilation counts by JIT start in that interval. GC suspension starts cover client start to earliest response headers. See the companion Markdown for event selection and the separate batch persistence observation.",
+  "diagnostics": {
+    "fixed10": {
+      "clientHeadersStartMs": 29.816,
+      "gatewayRequestStartMs": 32.161,
+      "outboundRequestStartMs": 55.934,
+      "clientFirstResponseHeadersMs": 64.642,
+      "gatewayToOutboundMs": 23.773,
+      "jitStarts": 25,
+      "asyncBoxJits": 0,
+      "asyncDiagnosticsJits": 0,
+      "gcSuspendStarts": 0,
+      "adapterJitStartMs": -333.358,
+      "firstProfilerBoxJitMs": null,
+      "measuredRequest81StartMs": 501.74,
+      "firstSaveChangesEventsMs": [
+        551.132,
+        560.512,
+        586.612,
+        605.732
+      ]
+    },
+    "unfilteredOff": {
+      "clientHeadersStartMs": 55.15,
+      "gatewayRequestStartMs": 57.047,
+      "outboundRequestStartMs": 142.284,
+      "clientFirstResponseHeadersMs": 168.759,
+      "gatewayToOutboundMs": 85.238,
+      "jitStarts": 903,
+      "asyncBoxJits": 355,
+      "asyncDiagnosticsJits": 385,
+      "gcSuspendStarts": 0,
+      "adapterJitStartMs": -361.13,
+      "firstProfilerBoxJitMs": -355.363,
+      "measuredRequest81StartMs": 846.2,
+      "firstSaveChangesEventsMs": [
+        898.947,
+        910.932,
+        932.706,
+        954.972
+      ]
+    },
+    "unfiltered300": {
+      "clientHeadersStartMs": 36.149,
+      "gatewayRequestStartMs": 37.979,
+      "outboundRequestStartMs": 109.193,
+      "clientFirstResponseHeadersMs": 134.038,
+      "gatewayToOutboundMs": 71.213,
+      "jitStarts": 1024,
+      "asyncBoxJits": 392,
+      "asyncDiagnosticsJits": 450,
+      "gcSuspendStarts": 0,
+      "adapterJitStartMs": -423.918,
+      "firstProfilerBoxJitMs": -402.381,
+      "measuredRequest81StartMs": 536.18,
+      "firstSaveChangesEventsMs": [
+        584.525,
+        598.239,
+        619.874,
+        647.317
+      ]
+    },
+    "filteredOff": {
+      "clientHeadersStartMs": 35.958,
+      "gatewayRequestStartMs": 37.746,
+      "outboundRequestStartMs": 56.587,
+      "clientFirstResponseHeadersMs": 69.36,
+      "gatewayToOutboundMs": 18.842,
+      "jitStarts": 26,
+      "asyncBoxJits": 0,
+      "asyncDiagnosticsJits": 0,
+      "gcSuspendStarts": 0,
+      "adapterJitStartMs": -275.91,
+      "firstProfilerBoxJitMs": null,
+      "measuredRequest81StartMs": 383.56,
+      "firstSaveChangesEventsMs": [
+        427.971,
+        437.384,
+        456.48,
+        479.622
+      ]
+    }
+  }
+}

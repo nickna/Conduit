@@ -5,7 +5,7 @@ These jobs compare the [spend projection](spend-projection.md) at
 with Responses-corrected .NET 10 at `911d7b6bb`. The candidate uses SDK 11.0.100
 and runtime 11.0.0. The reference uses SDK 10.0.404 and runtime 10.0.15.
 The [earlier results](dotnet11-streaming-results.md) remain tied to their original
-revisions. Use the [release decision](managed-release.md) and
+revisions. Use the [release decision](managed-release-bd5ae502a.md) and
 [wider matrix](dotnet11-billing-trial.md) for other workloads and open risks.
 
 ## Interpretation

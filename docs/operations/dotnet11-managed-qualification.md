@@ -18,13 +18,17 @@ Core 10 and remain useful for reproducing earlier findings.
    verify the checkout SHA on both native Ubuntu 24.04 runners. Keep the normal
    CI and Native AOT checks. The [packaged rehearsal](../../scripts/ci/managed-qualification/README.md)
    tests each runner's scanned images on both PostgreSQL majors and archives
-   the fallback images. Its fallback pairs the corrected .NET 10 APIs with the
-   same patched WebAdmin. Preserve the exact frontend digest in both sets.
+   the fallback images. Use the pinned batch-compatible .NET 11 APIs for
+   rollback after the four batch migrations. Preserve the exact frontend
+   digest in both sets. Keep corrected .NET 10 as the performance reference.
 2. Follow the [standard streaming procedure](dotnet11-streaming-qualification.md).
-   Check the [current stream controls](../../evidence/dotnet11-qualification/dotnet11-projection-streaming.md)
-   and the [current workload results](../../evidence/dotnet11-qualification/dotnet11-billing-trial.md)
-   alongside the [previous assessment](../../evidence/dotnet11-qualification/managed-release-e430f455b.md).
-   Evaluate each revision
+   Check the [stream controls](../../evidence/dotnet11-qualification/dotnet11-integrated-streaming.md),
+   [Responses and tools](../../evidence/dotnet11-qualification/dotnet11-integrated-core.md),
+   [mixed workloads](../../evidence/dotnet11-qualification/dotnet11-integrated-mixed.md),
+   [short workloads](../../evidence/dotnet11-qualification/dotnet11-integrated-short.md),
+   [ARM64 audio](../../evidence/dotnet11-qualification/dotnet11-integrated-audio.md)
+   and [Admin](../../evidence/dotnet11-qualification/dotnet11-admin-runtime.md).
+   Evaluate the [pre-batch build](../../evidence/dotnet11-qualification/managed-release-8bb7f0552.md)
    separately. Keep the original failures, warmups, raw samples, invalid
    allocation counters and unresolved accounting evidence.
 3. Apply the [agreed limits](https://github.com/nickna/Conduit/issues/1766#issuecomment-7433863929)
@@ -34,6 +38,10 @@ Core 10 and remain useful for reproducing earlier findings.
    p50, p95 and p99 allow the larger of 5% or 2 ms above baseline. For readiness
    allow the larger of 10% or 50 ms. Report first content separately. Require
    adequate samples and valid controls before interpreting a difference.
+   Separate processor models when the direction changes within an architecture.
+   Use the [processor check](../../scripts/qualification/README.md#reproducing-a-processor-specific-result)
+   to reproduce Neoverse-V3 results. Keep every attempt and require the
+   same limits on each model.
    A failed control leaves the comparison undecided. A repeatable miss needs a
    fix and retest or a named, explicit exception for that workload and target.
 4. Record the decision for each target. Keep staging and production observations
@@ -41,10 +49,28 @@ Core 10 and remain useful for reproducing earlier findings.
    to the exact protected master revision and registry digests. Copy approved
    archives, hashes and policy receipts to durable storage before CI artifacts expire.
 
+## Metrics on .NET 11
+
+Exercise both APIs before and after the first `/metrics` scrape. The
+[prometheus-net 8.2.1 adapter](https://github.com/prometheus-net/prometheus-net/blob/v8.2.1/Prometheus/EventCounterAdapter.cs)
+selects sources by prefix. On .NET 11 that also matches the
+[async trace provider](https://github.com/dotnet/runtime/blob/v11.0.0/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/AsyncProfilerEventSource.cs).
+Subscribing even with zero keywords can turn on async profiling. This source
+publishes tracing events and supplies no EventCounters. The
+[shared endpoint](../../Shared/ConduitLLM.Core/Extensions/PrometheusMetricsEndpointExtensions.cs)
+excludes that exact name from this adapter. Runtime and networking counters,
+Meter instruments and explicit tracing sessions remain available.
+
+Verify this with the packaged worker probe in an isolated environment.
+Check real scrape traffic, external profilers and tracing agents separately
+in staging. Record when the first scrape occurs relative to client warmup.
+See the [local measurements](../../evidence/dotnet11-qualification/dotnet11-scrape-local.md)
+and the [earlier assessment](../../evidence/dotnet11-qualification/managed-release-3db56e803.md).
+
 ## Staging checks for the managed candidate
 
 Use the [target decisions and measured ranges](../../evidence/dotnet11-qualification/managed-release.md#decision-by-target)
-with the [full workload results](../../evidence/dotnet11-qualification/dotnet11-billing-trial.md).
+with the [full workload results](../../evidence/dotnet11-qualification/dotnet11-integrated-matrix.md).
 Record a row for each deployed architecture, CPU model, request shape and
 measurement window. Include control and candidate digests, service quotas,
 request count, concurrency, provider pacing, network conditions, warmups,
@@ -55,12 +81,23 @@ the two control directions, candidate comparisons, applicable limit and outcome.
    actual chat, audio and pricing mix. Repeat the [two-client slow case](../../evidence/dotnet11-qualification/slow-pair.md)
    on fresh processes and after mixed traffic. Keep both separate from the
    eight-client and large transfer tests. Measure readiness and headroom at the
-   expected peak load. Report first content separately from completion. Treat
+   expected peak load. Include long-lived replicas after hundreds of requests.
+   Time the first Admin launch on a fresh host and subsequent restarts.
+   Check four-client 1 MiB and 8 MiB audio uploads. On ARM64 keep
+   Neoverse-N2 and V3 results separate, including the fast 64 KiB transfer.
+   The [local measurements](../../evidence/dotnet11-qualification/dotnet11-tiered-pgo-local.md)
+   show why the earlier .NET 11 throughput after warmup cannot be assumed.
+   Report first content separately from completion. Treat
    p95 below 100 and p99 below 1,000 measured requests per run as diagnostic.
-2. Apply the original limits outside any explicitly accepted workload and
-   metric. Use the exact paired medians in the evidence for a scoped exception.
-   Do not transfer an exception to another architecture or a different workload.
-   Repeat inconclusive comparisons with adequate controls before promotion.
+2. Apply the original limits. Repeat inconclusive comparisons with adequate
+   controls before promotion. Run the [archive verifier](../../scripts/ci/managed-qualification/README.md)
+   with `--check-tiering disabled --check-admin-tiering disabled --require-scrape --batch-schema`
+   for the current rehearsal. Keep tiered compilation on and dynamic PGO off
+   in both managed Release APIs. The [earlier Admin build](../../evidence/dotnet11-qualification/dotnet11-integrated-admin.md)
+   exceeded the ARM64 memory limit with dynamic PGO enabled.
+   Inspect deployment overrides, including `DOTNET_` and
+   `COMPlus_` runtime settings. Requalify any difference. Record any future
+   exception with the owner, build, target, workload, metric and exact limit.
 3. Verify browser sign-in with the actual identity provider and check both
    Admin reads, preflight, expiry and replay rejection. Investigate any failed
    page load. Check queue drains, known charges and carried holds independently.
@@ -449,6 +486,19 @@ Use the [candidate and fallback receipts](../../evidence/dotnet11-qualification/
 together with the separately tested SQL/RDB restore and live spend drain controls.
 The packaged rehearsal covers isolated workloads. Verify backup recovery and
 draining with the actual deployment inventory before a separately authorized swap.
+
+**Choose the fallback before migrating.** The [schema probe](../../Shared/ConduitLLM.Configuration/Data/SchemaVersionProbe.cs)
+requires the expected last migration. The old .NET 10 images can serve the
+historical 54-migration database only. After the four batch migrations the
+tested rollback uses .NET 11 images that recognize all 58 entries. Keep the
+upgraded schema. Never edit migration history to force readiness.
+
+Before crossing that boundary, stop admissions and drain the old services.
+Allow for downtime if they cannot serve the new schema. Keep inference batch
+admission off during the swap. The lab fixture has no batch jobs. For an
+existing batch deployment follow the [batch drain and recovery procedure](batch-rollout.md#drain-and-recover)
+and verify the retained worker, storage, credentials, jobs and billing holds
+against the fallback. Stop if the fallback cannot recover them.
 
 1. Retain a coherent immutable rollback set for all three services, archive hashes,
    OCI manifests/configs, source identities and successful policy receipts. Keep

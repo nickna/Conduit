@@ -1,0 +1,702 @@
+{
+  "identities": {
+    "corrected10": {
+      "ConduitLLM.Gateway.runtimeconfig.json": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+      "ConduitLLM.Gateway.dll": "1ef65c413adb0b8868904fd579e4cbf02e5c14fa063d5eb09ce2fd5ea3f73eed"
+    },
+    "review11": {
+      "ConduitLLM.Gateway.runtimeconfig.json": "d5438cbdb50bca6ed8c956d88dc9f29a189431b8e199df8530493617b96b5b42",
+      "ConduitLLM.Gateway.dll": "e3661df776a91d4b1ff5ae61b2f80e667c39807eca386efd041ff6062fd21fc1"
+    },
+    "trial11": {
+      "ConduitLLM.Gateway.runtimeconfig.json": "43d8778a52ce0a447f32c53c7d841eb97de4b20b5597af259e3d9175e465db68",
+      "ConduitLLM.Gateway.dll": "e3661df776a91d4b1ff5ae61b2f80e667c39807eca386efd041ff6062fd21fc1"
+    }
+  },
+  "series": {
+    "sample": [
+      {
+        "arm": "review11",
+        "workload": "slowPair",
+        "requests": 11,
+        "ledgerDebit": "0.00082500",
+        "drainSha256": "adaf14ca4f906a73294b5b770e6359f47485e9e79447486b24c03c7ed6e1eedd",
+        "windows": [
+          {
+            "prior": 1,
+            "cpuMs": 457.0,
+            "tierThreadMs": 295.0,
+            "rate": 0.2818907215776111,
+            "p50Ms": 7085.4684904999995,
+            "firstMs": 26.722543,
+            "clientSha256": "da0882760802fbbbbc20be1cd5e299d7946598e4cc4c2adce174a76f585f30ef"
+          }
+        ],
+        "samples": 5102,
+        "jitLibrarySamples": 2860,
+        "lost": 0
+      },
+      {
+        "arm": "review11",
+        "workload": "slowPair",
+        "requests": 11,
+        "ledgerDebit": "0.00082500",
+        "drainSha256": "7e7357bab9eafc5840c7629ca4a91e6cf4c57469d1405353d3618c2bc7351834",
+        "windows": [
+          {
+            "prior": 1,
+            "cpuMs": 451.0,
+            "tierThreadMs": 298.0,
+            "rate": 0.2820720051582395,
+            "p50Ms": 7075.8759185,
+            "firstMs": 26.4969295,
+            "clientSha256": "5633066a5f9f205d7e7bd3cd650efe7b2b7793fcbc7985f5d841a85e996c4de6"
+          }
+        ],
+        "samples": 5071,
+        "jitLibrarySamples": 2903,
+        "lost": 0
+      },
+      {
+        "arm": "corrected10",
+        "workload": "slowPair",
+        "requests": 11,
+        "ledgerDebit": "0.00082500",
+        "drainSha256": "d796ef90e556029625bd3a0859ea70a7413708bd5b608625016ae846e6d257be",
+        "windows": [
+          {
+            "prior": 1,
+            "cpuMs": 463.0,
+            "tierThreadMs": 266.0,
+            "rate": 0.2823257300247446,
+            "p50Ms": 7073.170948,
+            "firstMs": 33.5411195,
+            "clientSha256": "6710fbe669865d2d9591c0ab396ba11a4d883a7f7e1bdf42d1f83e9a3122c469"
+          }
+        ],
+        "samples": 4911,
+        "jitLibrarySamples": 2573,
+        "lost": 0
+      },
+      {
+        "arm": "corrected10",
+        "workload": "slowPair",
+        "requests": 11,
+        "ledgerDebit": "0.00082500",
+        "drainSha256": "c3610df30b5119001bc439ae64b0b5a96778ace7141ccefb42a359092aa39053",
+        "windows": [
+          {
+            "prior": 1,
+            "cpuMs": 457.0,
+            "tierThreadMs": 273.0,
+            "rate": 0.28259859422685774,
+            "p50Ms": 7066.725156,
+            "firstMs": 31.9178145,
+            "clientSha256": "0a4fb312e8ae779f89f768d0a6bd0cf3afed7037e42339cea45ceba549aea7b3"
+          }
+        ],
+        "samples": 4879,
+        "jitLibrarySamples": 2612,
+        "lost": 0
+      }
+    ],
+    "plain": [
+      {
+        "arm": "corrected10",
+        "workload": "slowPair",
+        "requests": 11,
+        "ledgerDebit": "0.00082500",
+        "drainSha256": "61d48824800bbe637e882a3c273b2815ba127b6e98f1f925f941c237dfc9ec9e",
+        "windows": [
+          {
+            "prior": 1,
+            "cpuMs": 350.0,
+            "tierThreadMs": 199.0,
+            "rate": 0.2825202873156737,
+            "p50Ms": 7069.0453715,
+            "firstMs": 36.428349499999996,
+            "clientSha256": "cbc07d7f4c9b857d9260c799f4db230b8643a276712056eec7d41a4335d810ae"
+          }
+        ]
+      },
+      {
+        "arm": "review11",
+        "workload": "slowPair",
+        "requests": 11,
+        "ledgerDebit": "0.00082500",
+        "drainSha256": "fa8106e29b1dd13cfee1b4d5c896b6118bcc7e823dc39cec605dcff2892bf0a6",
+        "windows": [
+          {
+            "prior": 1,
+            "cpuMs": 390.0,
+            "tierThreadMs": 224.0,
+            "rate": 0.28247285482473156,
+            "p50Ms": 7070.1584205,
+            "firstMs": 24.5910945,
+            "clientSha256": "8d7dd7c0f9415b2dcaed7ef559ef21513b33d1b2f20ab45591991950a61e6e9d"
+          }
+        ]
+      },
+      {
+        "arm": "trial11",
+        "workload": "slowPair",
+        "requests": 11,
+        "ledgerDebit": "0.00082500",
+        "drainSha256": "66cbf4506decb83ac0ce2df0b465786e29c97848550bab405b62d6809aa689b3",
+        "windows": [
+          {
+            "prior": 1,
+            "cpuMs": 220.0,
+            "tierThreadMs": 92.0,
+            "rate": 0.2823894747998273,
+            "p50Ms": 7070.3292280000005,
+            "firstMs": 30.917724,
+            "clientSha256": "0d5ebce35adedf43c11fdb98d4fbd413d0b438d8a65ec3811335a46a23f05970"
+          }
+        ]
+      },
+      {
+        "arm": "trial11",
+        "workload": "burstWarm",
+        "requests": 416,
+        "ledgerDebit": "0.03120000",
+        "drainSha256": "a4e8065f053af941be1b61299ced6a3c9669cff1d77dd32b762aaeb10f9d8ca9",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 61.875,
+            "tierThreadMs": 7.916666666666667,
+            "rate": 28.092550908969603,
+            "p50Ms": 135.2621075,
+            "firstMs": 35.961371,
+            "clientSha256": "682f1d5feed30dbc76b03267e8d0f3594ae719496ad50589d9d5143eff7c5131"
+          }
+        ]
+      },
+      {
+        "arm": "review11",
+        "workload": "burstWarm",
+        "requests": 416,
+        "ledgerDebit": "0.03120000",
+        "drainSha256": "3c02fdb7808e7cda8638c711d830096107821a11685e32472bd5b55d7d025694",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 80.10416666666667,
+            "tierThreadMs": 13.333333333333334,
+            "rate": 25.359558921191685,
+            "p50Ms": 128.6279105,
+            "firstMs": 35.4684945,
+            "clientSha256": "0cb54a30d21e4ab9eb177ea10f72fbb97fe07c45f9fbf5686f62e04311fa4a9d"
+          }
+        ]
+      },
+      {
+        "arm": "corrected10",
+        "workload": "burstWarm",
+        "requests": 416,
+        "ledgerDebit": "0.03120000",
+        "drainSha256": "162d5fc8fb927cf4730494a1d5e8275dbd37141aff213df35f1a212172d99738",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 76.77083333333333,
+            "tierThreadMs": 14.583333333333334,
+            "rate": 24.75676797815215,
+            "p50Ms": 158.773243,
+            "firstMs": 34.7121225,
+            "clientSha256": "1de306d9b961f2f9b6cf5616bbcf85ced7fa91b3a4cd9955ff80f7986ff45c48"
+          }
+        ]
+      },
+      {
+        "arm": "corrected10",
+        "workload": "burstWarm",
+        "requests": 416,
+        "ledgerDebit": "0.03120000",
+        "drainSha256": "178be7a8cd054b2e4adb0758c08a6c7366e628231dcd3027d8d021634691da31",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 78.85416666666667,
+            "tierThreadMs": 15.729166666666666,
+            "rate": 23.588897993275246,
+            "p50Ms": 162.076986,
+            "firstMs": 33.824848,
+            "clientSha256": "b5ac98be7998f40d4b4314c42ac28674453d9160578694060a2d64ff531dc513"
+          }
+        ]
+      },
+      {
+        "arm": "review11",
+        "workload": "burstWarm",
+        "requests": 416,
+        "ledgerDebit": "0.03120000",
+        "drainSha256": "e1edfdf6f33b7422479e04d88bdcab8ff830aeb1aea142fcb6be02e8cd3fd5cf",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 69.89583333333333,
+            "tierThreadMs": 14.375,
+            "rate": 27.6821190754426,
+            "p50Ms": 134.237945,
+            "firstMs": 38.4736605,
+            "clientSha256": "94fab92d01d71d78e444f635bdb0f69859d434a8379b557163d89b87a8e1b7e6"
+          }
+        ]
+      },
+      {
+        "arm": "trial11",
+        "workload": "burstWarm",
+        "requests": 416,
+        "ledgerDebit": "0.03120000",
+        "drainSha256": "e154a1ea40c3f22db7fce218fd628228f8f75e197898cb376e95b933fcfd230e",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 70.83333333333333,
+            "tierThreadMs": 11.875,
+            "rate": 26.184940855037603,
+            "p50Ms": 140.76256899999998,
+            "firstMs": 36.919259,
+            "clientSha256": "aa88476cb4eacd1f9ad1a1c9b9e456c8ce5861470937ce1477c9f4cda98b0c18"
+          }
+        ]
+      },
+      {
+        "arm": "trial11",
+        "workload": "slowPair",
+        "requests": 11,
+        "ledgerDebit": "0.00082500",
+        "drainSha256": "4f30e84f3677ccf897888fe5717dfc3661d5ae64cb8d86b50e9b8771b94ec4a8",
+        "windows": [
+          {
+            "prior": 1,
+            "cpuMs": 267.0,
+            "tierThreadMs": 94.0,
+            "rate": 0.28221685926151713,
+            "p50Ms": 7074.9655895,
+            "firstMs": 34.267009,
+            "clientSha256": "55646fbdfc3d0774808d4f2abd2c874b91200119d26c74b8d05005f71e86f507"
+          }
+        ]
+      },
+      {
+        "arm": "review11",
+        "workload": "slowPair",
+        "requests": 11,
+        "ledgerDebit": "0.00082500",
+        "drainSha256": "329a5910b3b70b3d61681df81e6797e7f7e5c73a20e0b803717cb6a79219ec61",
+        "windows": [
+          {
+            "prior": 1,
+            "cpuMs": 467.0,
+            "tierThreadMs": 294.0,
+            "rate": 0.2826489377946924,
+            "p50Ms": 7067.4865235,
+            "firstMs": 27.938185,
+            "clientSha256": "77480c4157ac525d65c8694311c37a225f66cdc2cb1ee169ebbd912e88e463ba"
+          }
+        ]
+      },
+      {
+        "arm": "corrected10",
+        "workload": "slowPair",
+        "requests": 11,
+        "ledgerDebit": "0.00082500",
+        "drainSha256": "7dc23b869429f2388a73c51605ca341737fa770a0e2af9ae11d380b20bbe2bf2",
+        "windows": [
+          {
+            "prior": 1,
+            "cpuMs": 351.0,
+            "tierThreadMs": 199.0,
+            "rate": 0.2828705900966491,
+            "p50Ms": 7063.385523,
+            "firstMs": 24.55373,
+            "clientSha256": "e666016490ee27ae6d315e0a80a0306851a0299e8ba9db1513c1c7e49e70b532"
+          }
+        ]
+      }
+    ],
+    "extended": [
+      {
+        "arm": "corrected10",
+        "workload": "burstWarm",
+        "requests": 896,
+        "ledgerDebit": "0.06720000",
+        "drainSha256": "ce341710207b173354b6c27e3175359a16a5b0b8ea0ecaa466d6cc637e62d30d",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 74.6875,
+            "tierThreadMs": 14.0625,
+            "rate": 24.716736544227935,
+            "p50Ms": 156.43581749999998,
+            "firstMs": 33.185208,
+            "clientSha256": "cdd78f6cb06466ad76409cfec5c07b46c7095deaa72c44159f58fa73f85eb5ce"
+          },
+          {
+            "prior": 416,
+            "cpuMs": 74.47916666666667,
+            "tierThreadMs": 13.333333333333334,
+            "rate": 25.99157028396765,
+            "p50Ms": 147.81647700000002,
+            "firstMs": 35.127844499999995,
+            "clientSha256": "3325a31a924049bcea6f62690379bbeccc2d53d7411b94a4fc82935d94794533"
+          },
+          {
+            "prior": 512,
+            "cpuMs": 65.3125,
+            "tierThreadMs": 5.416666666666667,
+            "rate": 26.631080146069255,
+            "p50Ms": 142.5077895,
+            "firstMs": 23.5607905,
+            "clientSha256": "7cda6b56d888e488a3afa7a07d6bb5da0ce8f031a3a1584281547c64b1ef3f2b"
+          },
+          {
+            "prior": 608,
+            "cpuMs": 61.666666666666664,
+            "tierThreadMs": 0.625,
+            "rate": 27.10637651813003,
+            "p50Ms": 138.42417749999998,
+            "firstMs": 29.036357,
+            "clientSha256": "455bb5291934de2d1656d55442d4c610099a42afa9270c8532bb8e8091186b6c"
+          },
+          {
+            "prior": 704,
+            "cpuMs": 62.5,
+            "tierThreadMs": 0.3125,
+            "rate": 27.256974754618376,
+            "p50Ms": 143.940267,
+            "firstMs": 25.998161500000002,
+            "clientSha256": "f9d5e18a11f7da33464344604c2169a98db55f52ad5152c2abb94840fc86e2dd"
+          },
+          {
+            "prior": 800,
+            "cpuMs": 63.020833333333336,
+            "tierThreadMs": 0.4166666666666667,
+            "rate": 26.44057405240494,
+            "p50Ms": 142.38829149999998,
+            "firstMs": 30.059224,
+            "clientSha256": "cd848779f0b828f5c6f05897855d116469b37cc7ca4f2f904174d217533ad309"
+          }
+        ]
+      },
+      {
+        "arm": "review11",
+        "workload": "burstWarm",
+        "requests": 896,
+        "ledgerDebit": "0.06720000",
+        "drainSha256": "f82a8ced942dc39d05d59343b2c6110f73498fc9a40617bea40aa026ad07d11d",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 85.10416666666667,
+            "tierThreadMs": 16.145833333333332,
+            "rate": 26.37125948063947,
+            "p50Ms": 128.899609,
+            "firstMs": 35.73132,
+            "clientSha256": "a5c6d7a06b7aa5457830ffeba72b352e862b10bac9b6a7f1c80e17661c0219d9"
+          },
+          {
+            "prior": 416,
+            "cpuMs": 59.270833333333336,
+            "tierThreadMs": 13.854166666666666,
+            "rate": 30.04824621532949,
+            "p50Ms": 122.470652,
+            "firstMs": 35.960836,
+            "clientSha256": "845ce4a86047db796ea1b8f9211b95ca2469588b071da5dc6ece9ce162f06598"
+          },
+          {
+            "prior": 512,
+            "cpuMs": 65.0,
+            "tierThreadMs": 18.229166666666668,
+            "rate": 29.397295724393004,
+            "p50Ms": 127.35060150000001,
+            "firstMs": 35.423514999999995,
+            "clientSha256": "3e3f05b36481fdcbbfc87114a40da067dae908184f44900732bb1aa9c3a40126"
+          },
+          {
+            "prior": 608,
+            "cpuMs": 46.5625,
+            "tierThreadMs": 0.9375,
+            "rate": 32.36426956321485,
+            "p50Ms": 118.0363625,
+            "firstMs": 32.7128655,
+            "clientSha256": "8a56c4dbeb8e6fab649d1c6314a9161b2d0bdc7ea72f7472b0855776904980f4"
+          },
+          {
+            "prior": 704,
+            "cpuMs": 45.833333333333336,
+            "tierThreadMs": 0.3125,
+            "rate": 30.792910714961028,
+            "p50Ms": 124.820427,
+            "firstMs": 33.6736905,
+            "clientSha256": "c49bb3d3b20c412b5bc746ae9b8faa13601c96981a730fa08b794ec3832da391"
+          },
+          {
+            "prior": 800,
+            "cpuMs": 47.1875,
+            "tierThreadMs": 0.7291666666666666,
+            "rate": 30.354245426974835,
+            "p50Ms": 117.50005,
+            "firstMs": 31.501393,
+            "clientSha256": "dd0718f5adfeefc13efd42341b383390232a1f04cb46d9b1e4cbe9d5942955ba"
+          }
+        ]
+      },
+      {
+        "arm": "trial11",
+        "workload": "burstWarm",
+        "requests": 896,
+        "ledgerDebit": "0.06720000",
+        "drainSha256": "3b05930ebd94d3315e26730330860be858dfd725763a979a27776111a8baea23",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 65.3125,
+            "tierThreadMs": 8.125,
+            "rate": 27.07965395587201,
+            "p50Ms": 140.61668,
+            "firstMs": 36.1951135,
+            "clientSha256": "d9d9d39445986a8650e5edd0ea09df06177cfe32f40f40aed7b7546104d50445"
+          },
+          {
+            "prior": 416,
+            "cpuMs": 57.083333333333336,
+            "tierThreadMs": 0.3125,
+            "rate": 28.03285976780908,
+            "p50Ms": 135.0749955,
+            "firstMs": 32.5015015,
+            "clientSha256": "9df8fbee82ae48fbb5bd7a1d3db82b1fe3c8b44babd5cf66ae2256e92bca63a6"
+          },
+          {
+            "prior": 512,
+            "cpuMs": 58.125,
+            "tierThreadMs": 0.20833333333333334,
+            "rate": 27.44318453228938,
+            "p50Ms": 134.103279,
+            "firstMs": 35.644909999999996,
+            "clientSha256": "bded508fb9b32a264fe08e9e82a400aaf2bfb808ed3342fc4a13d3f6f22443c2"
+          },
+          {
+            "prior": 608,
+            "cpuMs": 58.4375,
+            "tierThreadMs": 0.4166666666666667,
+            "rate": 27.559476580085985,
+            "p50Ms": 136.5973575,
+            "firstMs": 33.8868055,
+            "clientSha256": "1f062bc96b818e28df173cab2a17fb109539b8f05994f33f85eb75ebcd9553d7"
+          },
+          {
+            "prior": 704,
+            "cpuMs": 61.145833333333336,
+            "tierThreadMs": 0.625,
+            "rate": 26.472758855530792,
+            "p50Ms": 147.23486300000002,
+            "firstMs": 42.288842,
+            "clientSha256": "7ac23b5b075244f8b8862ed7d7b14387dc34d9938bf1e22e1f27811b12665c5a"
+          },
+          {
+            "prior": 800,
+            "cpuMs": 58.333333333333336,
+            "tierThreadMs": 0.3125,
+            "rate": 27.300464389430662,
+            "p50Ms": 140.063514,
+            "firstMs": 35.19125,
+            "clientSha256": "b8b0c2d381d4a0790c5b9d1f913353d1e74a6ec3de7410b0d87cd583ad3e9b67"
+          }
+        ]
+      },
+      {
+        "arm": "trial11",
+        "workload": "burstWarm",
+        "requests": 896,
+        "ledgerDebit": "0.06720000",
+        "drainSha256": "cf93c90d9144671c2b9d5350a583fe2f4242ca1b2abe82a20ed5d942e19bb609",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 67.29166666666667,
+            "tierThreadMs": 7.395833333333333,
+            "rate": 26.940550287680175,
+            "p50Ms": 136.8467205,
+            "firstMs": 37.200217,
+            "clientSha256": "5c8acdad7b7914dd4249ec551801ed0d8083b5a3fef7bbf6bc3f5462842d2f40"
+          },
+          {
+            "prior": 416,
+            "cpuMs": 61.5625,
+            "tierThreadMs": 0.20833333333333334,
+            "rate": 27.196387322562696,
+            "p50Ms": 135.196707,
+            "firstMs": 38.148241,
+            "clientSha256": "5b1438becc5e76cc17b75b71130c0d8c66ccfdc1dba6f946b8104b8faa0b0718"
+          },
+          {
+            "prior": 512,
+            "cpuMs": 60.208333333333336,
+            "tierThreadMs": 0.4166666666666667,
+            "rate": 27.83049950238487,
+            "p50Ms": 129.8787395,
+            "firstMs": 36.944661499999995,
+            "clientSha256": "6224c7927facdea4b0e64a7acb0caa0418030adddfa3fa65e65d1d9f25621eea"
+          },
+          {
+            "prior": 608,
+            "cpuMs": 60.416666666666664,
+            "tierThreadMs": 0.7291666666666666,
+            "rate": 27.258002530735173,
+            "p50Ms": 137.621195,
+            "firstMs": 35.019047,
+            "clientSha256": "3a9216490c854bd551d32dada50d6def9a55ce9ee3b04ef9e9fcb2e09f9ab06d"
+          },
+          {
+            "prior": 704,
+            "cpuMs": 62.916666666666664,
+            "tierThreadMs": 0.20833333333333334,
+            "rate": 26.956132096054358,
+            "p50Ms": 142.3245015,
+            "firstMs": 39.756508499999995,
+            "clientSha256": "9417a3093536eb3151f6d86c27ce9c812816dc8adbbf397edc156986d04ae238"
+          },
+          {
+            "prior": 800,
+            "cpuMs": 61.041666666666664,
+            "tierThreadMs": 0.4166666666666667,
+            "rate": 26.60739057412679,
+            "p50Ms": 144.235744,
+            "firstMs": 38.381451999999996,
+            "clientSha256": "261ed54e536726cfbf0b07abbcb77b90db0cfb58d15c0685c94ec131af54cfca"
+          }
+        ]
+      },
+      {
+        "arm": "review11",
+        "workload": "burstWarm",
+        "requests": 896,
+        "ledgerDebit": "0.06720000",
+        "drainSha256": "a269301a7741cf4fd3f95f42e001006939dfb2b58cd905cbb094a72dbcd61c30",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 65.9375,
+            "tierThreadMs": 13.75,
+            "rate": 27.939131110484418,
+            "p50Ms": 130.180902,
+            "firstMs": 35.4365855,
+            "clientSha256": "de743aaaca158a9f6091e81565033d477bdd598e41b6790923ccacb5dfcee373"
+          },
+          {
+            "prior": 416,
+            "cpuMs": 67.39583333333333,
+            "tierThreadMs": 18.645833333333332,
+            "rate": 26.756990835228944,
+            "p50Ms": 138.8158005,
+            "firstMs": 42.6291565,
+            "clientSha256": "5552093e1e88743e56b4e09e0763f8d24e5982390f7be74c514ca15c35097169"
+          },
+          {
+            "prior": 512,
+            "cpuMs": 57.916666666666664,
+            "tierThreadMs": 9.791666666666666,
+            "rate": 28.72419684452729,
+            "p50Ms": 130.557784,
+            "firstMs": 35.898906499999995,
+            "clientSha256": "ac0903e1576b444390ef2c73192120a35beb1d7c0ff9bec0913686b8958a683d"
+          },
+          {
+            "prior": 608,
+            "cpuMs": 49.375,
+            "tierThreadMs": 0.4166666666666667,
+            "rate": 30.38002371667185,
+            "p50Ms": 119.239425,
+            "firstMs": 35.011223,
+            "clientSha256": "cc9703857464b383af4a896c53d715c5c719cb58ad303cac4535c1a3b8ef26e5"
+          },
+          {
+            "prior": 704,
+            "cpuMs": 50.416666666666664,
+            "tierThreadMs": 0.5208333333333334,
+            "rate": 28.201198039769974,
+            "p50Ms": 131.0877575,
+            "firstMs": 30.543956,
+            "clientSha256": "7ae98bb11b0157128f5d2bea8e1e5f369c4cd26cac9234c0069d83ef5cb42c03"
+          },
+          {
+            "prior": 800,
+            "cpuMs": 51.666666666666664,
+            "tierThreadMs": 0.625,
+            "rate": 28.72037362573386,
+            "p50Ms": 134.2946445,
+            "firstMs": 37.1844705,
+            "clientSha256": "15b3ada337bc007e558cd406195e44f5f9980f1df59b834ab22630097a311319"
+          }
+        ]
+      },
+      {
+        "arm": "corrected10",
+        "workload": "burstWarm",
+        "requests": 896,
+        "ledgerDebit": "0.06720000",
+        "drainSha256": "68faf060063cf49d93dbcee130f99d08fe70f12013097593fb928ce62db9a80e",
+        "windows": [
+          {
+            "prior": 320,
+            "cpuMs": 80.3125,
+            "tierThreadMs": 17.083333333333332,
+            "rate": 24.218414986476287,
+            "p50Ms": 156.0001065,
+            "firstMs": 35.351916,
+            "clientSha256": "d6b656dbb0395010b3d24385f91f69530dbe32da8bd855f3f4bff19c1505c9e2"
+          },
+          {
+            "prior": 416,
+            "cpuMs": 79.16666666666667,
+            "tierThreadMs": 15.3125,
+            "rate": 23.580187769035206,
+            "p50Ms": 154.734654,
+            "firstMs": 35.055283,
+            "clientSha256": "f4ee0b150c921fc8e81aab36ca269bb56e17529540ca3be5fded7942e67328f5"
+          },
+          {
+            "prior": 512,
+            "cpuMs": 68.64583333333333,
+            "tierThreadMs": 1.5625,
+            "rate": 24.962108299666987,
+            "p50Ms": 154.562667,
+            "firstMs": 33.965976,
+            "clientSha256": "839888a18f2cb5cd66f0deddf03ebd06784e01c2acb47139854859554eb1d827"
+          },
+          {
+            "prior": 608,
+            "cpuMs": 69.0625,
+            "tierThreadMs": 0.5208333333333334,
+            "rate": 24.23133412374599,
+            "p50Ms": 157.681569,
+            "firstMs": 34.1644245,
+            "clientSha256": "1c45ff33b7e4daac41bc2800ad02c71348d359cb90f80f33340c73bb63352b38"
+          },
+          {
+            "prior": 704,
+            "cpuMs": 68.85416666666667,
+            "tierThreadMs": 0.4166666666666667,
+            "rate": 25.458747401517147,
+            "p50Ms": 151.02732650000002,
+            "firstMs": 32.121288500000006,
+            "clientSha256": "a1242084e482a2fd9a3e9bd0270975d48d7a84065026d15ce8881ab061c088a5"
+          },
+          {
+            "prior": 800,
+            "cpuMs": 68.95833333333333,
+            "tierThreadMs": 0.3125,
+            "rate": 24.659694925666688,
+            "p50Ms": 155.1284405,
+            "firstMs": 33.336444,
+            "clientSha256": "2e24fd906d64f4b0d047a9316468857afa7e26d3c2a5a89fb987d57591281315"
+          }
+        ]
+      }
+    ]
+  }
+}

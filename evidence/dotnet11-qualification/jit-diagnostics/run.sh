@@ -18,7 +18,7 @@ if [[ $mode == paced ]]; then chunks=1000 gap=2 requests=12; fi
 warmups=8
 catalog=${6:-}
 if [[ -n $catalog ]]; then
-  [[ $mode == sample && $windows == 1 ]] || exit 2
+  [[ $mode == plain || ($mode == sample && $windows == 1) ]] || exit 2
   read -r warmups requests < <(python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))["cases"][0]; print(c["warmupRequests"],c["requests"])' "$catalog")
 fi
 mkdir "$5"
@@ -80,13 +80,15 @@ done
 curl -sf "$ASPNETCORE_URLS/health/ready" >/dev/null
 load() {
   if [[ -n $catalog ]]; then
-    python3 - "$catalog" "$1" "$2" > "$out/$1.json" <<'PY'
+    python3 - "$catalog" "$1" "$2" "$windows" > "$out/$1.json" <<'PY'
 import json, os, sys
 source = json.load(open(sys.argv[1]))
 case = source["cases"][0]
-name = source["profile"] + "-r1-" + case.pop("id")
+window = "r1" if sys.argv[4] == "1" else sys.argv[2]
+name = source["profile"] + "-" + window + "-" + case.pop("id")
 case.update(caseId=name + ("-warm" if sys.argv[2] == "warm" else ""), requests=int(sys.argv[3]),
             warmupRequests=0, baseUrl=os.environ["ASPNETCORE_URLS"], providerUrl=os.environ["CONDUIT_NATIVE_PROVIDER_URL"])
+case["concurrency"] = min(case["concurrency"], case["requests"])
 print(json.dumps(case))
 PY
   else

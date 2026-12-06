@@ -41,6 +41,27 @@ gh workflow run runtime-qualification.yml --ref <qualification-branch> -f candid
 
 The workflow must already exist on the default branch for manual dispatch. A PR changing this fixture runs the full matrix against its captured head revision. Earlier runs used the PR base revision. Keep each run tied to its recorded candidate and harness revisions.
 
+### Reproducing a processor-specific result
+
+The native ARM64 runner label can select different processors. To investigate
+a Neoverse-V3 result, select `target=Arm64-V3` on a focused dispatch. For
+example, use `workload=mixed`, `metric=rate` and `extended=true` for twelve
+rotations. The full matrix always runs on both architectures without a model
+filter. Keep its results and report N2 and V3 separately.
+
+Each targeted job checks the native machine and all model names reported by
+`LC_ALL=C lscpu` before measurement. Download the processor artifact for
+each block and attempt. Match the run, checkout, requested revision, block
+and model against the job and its measurements. Keep rejected assignments
+alongside the accepted ones.
+
+If GitHub assigned a different processor, wait for the run to finish. Use
+“Re-run failed jobs” only when every failed job has a retained mismatch
+receipt and skipped measurement. Keep successful blocks from their original
+attempts. Missing evidence, failed controls and numerical misses need review.
+Never replace a measured block by retrying until it passes. If the requested
+hosts cannot be obtained, leave that processor's decision open.
+
 ### Focused standard streaming checks
 
 Use `workload=mixed`, `metric=rate` and `target=both` to check the expanded
@@ -183,7 +204,7 @@ and grant no exception. Replay pressure archives with `replay_stream.py`
 and `--index evidence/dotnet11-qualification/dotnet11-runtime-matrix.json`
 from the repository root.
 
-For the managed Gateway with dynamic PGO disabled, start with the
+For the current managed Gateway and the earlier tiering experiments, start with the
 [release decision](../../evidence/dotnet11-qualification/managed-release.md).
 Use the index linked by each study. When a block includes a `review` object,
 replay also checks the recorded per-metric ratios and limits against the

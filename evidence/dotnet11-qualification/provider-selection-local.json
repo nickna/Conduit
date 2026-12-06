@@ -1,0 +1,360 @@
+{
+  "identities": {
+    "corrected10": {
+      "ConduitLLM.Gateway.dll": "1ef65c413adb0b8868904fd579e4cbf02e5c14fa063d5eb09ce2fd5ea3f73eed",
+      "ConduitLLM.Gateway.runtimeconfig.json": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d",
+      "ConduitLLM.Configuration.dll": "811d4ddf0e27b1aa4f17cea71705d5cfb8854cf2d9e7ceb1c1167e666e6f1787",
+      "ConduitLLM.Providers.dll": "8ac3077bb3388bb81dde3e59066b6c272a186f88ce637e057dc610dd9b255e45"
+    },
+    "tieringOnly": {
+      "ConduitLLM.Gateway.dll": "e3661df776a91d4b1ff5ae61b2f80e667c39807eca386efd041ff6062fd21fc1",
+      "ConduitLLM.Gateway.runtimeconfig.json": "43d8778a52ce0a447f32c53c7d841eb97de4b20b5597af259e3d9175e465db68",
+      "ConduitLLM.Configuration.dll": "494e8b521e80bbba332776e2d6a5c7e47e486cbe41616f7d819ee21682cda1c1",
+      "ConduitLLM.Providers.dll": "c8bfcaee5d9cfc78f8483114a0f01d5fc0ce8a4f51705f5b31681a379186eb6c"
+    },
+    "providerSnapshot": {
+      "ConduitLLM.Gateway.dll": "2cf69644606dc56536fa6827104a728404cff5e29551fcb7c2fa30a588a1a640",
+      "ConduitLLM.Gateway.runtimeconfig.json": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a",
+      "ConduitLLM.Configuration.dll": "0b322f17b4e07b13191d16e814a6cd9a96c079585bbf87e8769f1065154d38a2",
+      "ConduitLLM.Providers.dll": "50161674745b23186bc8318e9fbfae2fbdd3d644b744c0ff30b1dd8b140bc039"
+    }
+  },
+  "processes": [
+    {
+      "arm": "corrected10",
+      "drainSha256": "20bcd2880cb754af05912c27c3d9c759b5a89b2c1cf7bc3bee9043501ea83b03",
+      "debit": "0.55500000",
+      "windows": [
+        {
+          "prior": 400,
+          "cpuMillisecondsPerRequest": 16.52,
+          "rate": 155.15684487376757,
+          "p50Milliseconds": 21.030123,
+          "clientSha256": "a2bf75e2096f24ae356ddb761624290ca0eb0eb1ac48746d08f30536ea3e2b8d"
+        },
+        {
+          "prior": 1400,
+          "cpuMillisecondsPerRequest": 12.78,
+          "rate": 198.20245830112626,
+          "p50Milliseconds": 18.68178,
+          "clientSha256": "661e086b00e191ed04d447e68ecf0a749c90857b7b16a604ab429b25986c442e"
+        },
+        {
+          "prior": 2400,
+          "cpuMillisecondsPerRequest": 8.15,
+          "rate": 280.1982940911419,
+          "p50Milliseconds": 13.157322,
+          "clientSha256": "6aeda3c62b8c62ac52592ba41bba0958c8010308b90c5aabf5161dbf9289b098"
+        },
+        {
+          "prior": 3400,
+          "cpuMillisecondsPerRequest": 8.34,
+          "rate": 257.9439581154728,
+          "p50Milliseconds": 12.9286955,
+          "clientSha256": "7de85f0e403165cd1c814a311dfa290f87bf21c1803df01344422537d605a7a4"
+        },
+        {
+          "prior": 4400,
+          "cpuMillisecondsPerRequest": 5.51,
+          "rate": 347.87597539640205,
+          "p50Milliseconds": 10.54354,
+          "clientSha256": "b0878464dbcb6e8e6223d05ca8f2e73297cc3f6763ae10b6506fac217e931b86"
+        },
+        {
+          "prior": 5400,
+          "cpuMillisecondsPerRequest": 5.24,
+          "rate": 355.23460030476997,
+          "p50Milliseconds": 10.463434,
+          "clientSha256": "13e64b39e718dc28eb696ba950d2bfc83c3a70937f83c3b5ad708c32bf4cf687"
+        },
+        {
+          "prior": 6400,
+          "cpuMillisecondsPerRequest": 5.07,
+          "rate": 374.442137381622,
+          "p50Milliseconds": 9.78678,
+          "clientSha256": "3a0fe393b61691b106c4ac6d5b53bf1c04dfc11a4b3f1a84e2f251c2396670d3"
+        }
+      ]
+    },
+    {
+      "arm": "tieringOnly",
+      "drainSha256": "70f7d1cdf54aee33ee0a569e0f68baf58c3e20d6bb9c7a4bd8461f090ed36b6d",
+      "debit": "0.55500000",
+      "windows": [
+        {
+          "prior": 400,
+          "cpuMillisecondsPerRequest": 10.31,
+          "rate": 215.4238337906889,
+          "p50Milliseconds": 16.392325,
+          "clientSha256": "77d8cd4ce7720fe1228d6964c0173d22ef41f0cc2205208c22b9d6d447e31b31"
+        },
+        {
+          "prior": 1400,
+          "cpuMillisecondsPerRequest": 8.38,
+          "rate": 257.4834938275156,
+          "p50Milliseconds": 13.4142715,
+          "clientSha256": "689f3e546ab296f69fcebd5c8b1e57c1e24c268499a35b3f922eadfa1f20eccd"
+        },
+        {
+          "prior": 2400,
+          "cpuMillisecondsPerRequest": 7.43,
+          "rate": 258.6593659198438,
+          "p50Milliseconds": 12.9585875,
+          "clientSha256": "8b615605cd48f3dece2383009ac287a6fb37374b8f9b56b6feece3b8128d5d84"
+        },
+        {
+          "prior": 3400,
+          "cpuMillisecondsPerRequest": 6.38,
+          "rate": 293.66537646741284,
+          "p50Milliseconds": 11.704930999999998,
+          "clientSha256": "fbac8b53dd9ccb2f77479c788a514b692000849b8c941e0b097caf70862fa42b"
+        },
+        {
+          "prior": 4400,
+          "cpuMillisecondsPerRequest": 7.56,
+          "rate": 246.648941158294,
+          "p50Milliseconds": 11.5540735,
+          "clientSha256": "b464845b26ad8dda63c59cb2e5eec51e2c3876e58267694d7eae797b666c5961"
+        },
+        {
+          "prior": 5400,
+          "cpuMillisecondsPerRequest": 5.85,
+          "rate": 330.72671076245905,
+          "p50Milliseconds": 11.164303,
+          "clientSha256": "392c40644f6d0f13dfe9da5f37a8730e74947e0159f6472424ea235411c53ac7"
+        },
+        {
+          "prior": 6400,
+          "cpuMillisecondsPerRequest": 7.48,
+          "rate": 253.9870957792196,
+          "p50Milliseconds": 13.083345,
+          "clientSha256": "b5f5d3f8fa65266c7dafd9d1033b39482b6ba9dd0c30aa92238e68f3b1d5855a"
+        }
+      ]
+    },
+    {
+      "arm": "providerSnapshot",
+      "drainSha256": "7266325de99180f4002da95a7bc9c0dedcbd6c0f0e24c4049411b318d4080d22",
+      "debit": "0.55500000",
+      "windows": [
+        {
+          "prior": 400,
+          "cpuMillisecondsPerRequest": 8.58,
+          "rate": 242.2490889920197,
+          "p50Milliseconds": 15.029526,
+          "clientSha256": "c32160286bbfb1d817ed0134aa644d7bba6d6ffafcf161245f0dac6d82a18f90"
+        },
+        {
+          "prior": 1400,
+          "cpuMillisecondsPerRequest": 7.09,
+          "rate": 300.27493473299086,
+          "p50Milliseconds": 12.2196795,
+          "clientSha256": "a94ae608577034d6e306e32586dbe032129b65f5c389eb542455ba039e651098"
+        },
+        {
+          "prior": 2400,
+          "cpuMillisecondsPerRequest": 6.46,
+          "rate": 328.2697720987107,
+          "p50Milliseconds": 11.1300675,
+          "clientSha256": "def666d1d6710fd8d70a45c7ada5fa44ba0534f9429a9558938c885aba189d1d"
+        },
+        {
+          "prior": 3400,
+          "cpuMillisecondsPerRequest": 5.53,
+          "rate": 352.32199750224845,
+          "p50Milliseconds": 10.5582465,
+          "clientSha256": "e6d19e897b4ef3406cc4555f43a856091375da21be4d2cb7921845dc60085716"
+        },
+        {
+          "prior": 4400,
+          "cpuMillisecondsPerRequest": 5.66,
+          "rate": 344.83124855257086,
+          "p50Milliseconds": 10.843235499999999,
+          "clientSha256": "1ddf38c495ee8334c072cab6dafafdaef8a6280cb67dd27c5969ae7233ab3055"
+        },
+        {
+          "prior": 5400,
+          "cpuMillisecondsPerRequest": 5.38,
+          "rate": 354.16928973296876,
+          "p50Milliseconds": 10.388422,
+          "clientSha256": "9663f946c7e0693539f2774fbdb193176b9c9935f7a204248a485496692fc32d"
+        },
+        {
+          "prior": 6400,
+          "cpuMillisecondsPerRequest": 5.5,
+          "rate": 347.0427721887696,
+          "p50Milliseconds": 10.632011,
+          "clientSha256": "e8cd5da2450a595beb789565d12d083dcc11342bf3f6346f0e5fc3e616f4aadc"
+        }
+      ]
+    },
+    {
+      "arm": "providerSnapshot",
+      "drainSha256": "aadb3b23160fe9c7f967c1f43a12cd7f13a2924fadd6f0c5b1626270c51a2abb",
+      "debit": "0.55500000",
+      "windows": [
+        {
+          "prior": 400,
+          "cpuMillisecondsPerRequest": 8.77,
+          "rate": 250.7495656766773,
+          "p50Milliseconds": 14.615196000000001,
+          "clientSha256": "669f8e0c2a43c7eefeda9168893a51c27aeb529ae1b68805f038d1d4c1e039c6"
+        },
+        {
+          "prior": 1400,
+          "cpuMillisecondsPerRequest": 7.04,
+          "rate": 306.19154516348254,
+          "p50Milliseconds": 12.065411000000001,
+          "clientSha256": "074e59a0acc9da946759cdeda26f28225c86a94994e98d079ed5998b7f00876f"
+        },
+        {
+          "prior": 2400,
+          "cpuMillisecondsPerRequest": 5.94,
+          "rate": 338.311359446685,
+          "p50Milliseconds": 10.6745245,
+          "clientSha256": "2cbca04d164e305e09b1a500d0034b6324b58b76f25e473386161a8c65cb3376"
+        },
+        {
+          "prior": 3400,
+          "cpuMillisecondsPerRequest": 5.05,
+          "rate": 375.4672549187243,
+          "p50Milliseconds": 9.5974145,
+          "clientSha256": "26e250e3883225efd85d46699e82d3b4d6d7160e877d99aac6ef94b3a00cae38"
+        },
+        {
+          "prior": 4400,
+          "cpuMillisecondsPerRequest": 4.97,
+          "rate": 374.67800172531724,
+          "p50Milliseconds": 9.8584305,
+          "clientSha256": "8942fad9e33e6b109b4d9954f6329fa3d4e3b03924a88f66de6fff9c66c07fce"
+        },
+        {
+          "prior": 5400,
+          "cpuMillisecondsPerRequest": 5.3,
+          "rate": 370.3378217906997,
+          "p50Milliseconds": 9.895532,
+          "clientSha256": "caf6ac92ecb8bfcadf6bac23ddee308dac53ee79ed7865ee1101ca4409084b64"
+        },
+        {
+          "prior": 6400,
+          "cpuMillisecondsPerRequest": 5.25,
+          "rate": 362.2252525986855,
+          "p50Milliseconds": 10.057451,
+          "clientSha256": "a5eadbbf355131366da2aa7f43b9bb64d14f74aed9d53d4687a08aa81bae7c0f"
+        }
+      ]
+    },
+    {
+      "arm": "tieringOnly",
+      "drainSha256": "5a3fff9f4f0ba67e7750d4fe765a9399cc08d49350cc68b193b10859960297c6",
+      "debit": "0.55500000",
+      "windows": [
+        {
+          "prior": 400,
+          "cpuMillisecondsPerRequest": 9.02,
+          "rate": 245.2431053211721,
+          "p50Milliseconds": 15.081324500000001,
+          "clientSha256": "79ca8231897aba49c0872cbf751f4cd538d11ad387748d914f338a1455a1e6fd"
+        },
+        {
+          "prior": 1400,
+          "cpuMillisecondsPerRequest": 7.42,
+          "rate": 295.59805427901534,
+          "p50Milliseconds": 12.592139,
+          "clientSha256": "6f50b52ca2ce89a433fd944eea3a5d818a54eeda235859fa53212b1e3134fbbe"
+        },
+        {
+          "prior": 2400,
+          "cpuMillisecondsPerRequest": 5.79,
+          "rate": 345.33086426369795,
+          "p50Milliseconds": 10.6248235,
+          "clientSha256": "41d3f0e61b4d8721d5ea8a616dfe056c680b5a39aacea31daabb894761cc4d4b"
+        },
+        {
+          "prior": 3400,
+          "cpuMillisecondsPerRequest": 5.53,
+          "rate": 339.3379983937775,
+          "p50Milliseconds": 10.9339435,
+          "clientSha256": "3ba7c02c826de5b29fd1cc95a2f28da4e9af3015bb359a1f2a71be4737935b88"
+        },
+        {
+          "prior": 4400,
+          "cpuMillisecondsPerRequest": 5.77,
+          "rate": 338.3476225429111,
+          "p50Milliseconds": 10.9049045,
+          "clientSha256": "8a37679ee2e1e2b699e06fadde2107cda2bc5e72fc450148610ec52aa6e61f7d"
+        },
+        {
+          "prior": 5400,
+          "cpuMillisecondsPerRequest": 5.6,
+          "rate": 352.03924364509317,
+          "p50Milliseconds": 10.5357625,
+          "clientSha256": "92631c6b274d997b132c2edc584ba87702f28f26298240448bae1808b516eb3a"
+        },
+        {
+          "prior": 6400,
+          "cpuMillisecondsPerRequest": 5.98,
+          "rate": 337.1332407542979,
+          "p50Milliseconds": 11.058292,
+          "clientSha256": "7a01e7cc803047a8767bf0b0ad402a0157552ed6a382801c76e871eba1bc713b"
+        }
+      ]
+    },
+    {
+      "arm": "corrected10",
+      "drainSha256": "2c34990770c6c39971e75fadfa37305085918fa649f15afec2138e238c933b16",
+      "debit": "0.55500000",
+      "windows": [
+        {
+          "prior": 400,
+          "cpuMillisecondsPerRequest": 12.34,
+          "rate": 199.81754260549607,
+          "p50Milliseconds": 18.6731815,
+          "clientSha256": "dbbdb4c612ed0f2b298e7daa26d03f74feae88b0d91e690f9d8b71c08233fe2b"
+        },
+        {
+          "prior": 1400,
+          "cpuMillisecondsPerRequest": 11.8,
+          "rate": 207.525716742463,
+          "p50Milliseconds": 17.808019,
+          "clientSha256": "3d26053f126e147e134a2fc2efaeaea39e98e7f12e2e2baecd79aa212b519b41"
+        },
+        {
+          "prior": 2400,
+          "cpuMillisecondsPerRequest": 7.73,
+          "rate": 285.17469445313833,
+          "p50Milliseconds": 12.776592,
+          "clientSha256": "e9d4c8adfa0fe21b165b20083ccec030ec6b7eba6c2b0014b0b6c7de41be6851"
+        },
+        {
+          "prior": 3400,
+          "cpuMillisecondsPerRequest": 7.74,
+          "rate": 303.401252434302,
+          "p50Milliseconds": 11.994036999999999,
+          "clientSha256": "7b1f5b45878c1935259168a0b3c0afa08a9b9536973fd8e9eca08fa5132c54b5"
+        },
+        {
+          "prior": 4400,
+          "cpuMillisecondsPerRequest": 5.36,
+          "rate": 340.05223270304765,
+          "p50Milliseconds": 11.048460500000001,
+          "clientSha256": "1055bf24ff9225c1538619cc50b82c11a58be35ef695525fdc0dacd2979a745c"
+        },
+        {
+          "prior": 5400,
+          "cpuMillisecondsPerRequest": 5.46,
+          "rate": 350.5718756307007,
+          "p50Milliseconds": 10.705809,
+          "clientSha256": "b1820340e95ba9d2d0937dc8c086c59e59c8258b2221cf28763a312e5560bf55"
+        },
+        {
+          "prior": 6400,
+          "cpuMillisecondsPerRequest": 5.31,
+          "rate": 351.3094145021089,
+          "p50Milliseconds": 10.7847455,
+          "clientSha256": "d028d2477f9b3ef00c9d7ffae6fb724060858871fdd7c8b888f9f9e4fa90fbcb"
+        }
+      ]
+    }
+  ]
+}

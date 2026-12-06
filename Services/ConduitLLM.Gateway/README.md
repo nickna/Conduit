@@ -10,6 +10,24 @@ See the root [architecture and repository layout](../../README.md) and
 [core concepts](../../docs/concepts.md) for the service boundaries and request
 lifecycle.
 
+## Spend reads
+
+Managed Gateway reuses up to eight idle database contexts for detached spend
+snapshots. Every lookup still queries group membership and balance. See the
+[database checks](../../docs/operations/dotnet11-database-compatibility.md#managed-gateway-spend-reads)
+for factory overrides, cancellation and transaction visibility.
+
+## Metrics on .NET 11
+
+The managed Release Gateway keeps tiered compilation enabled and defaults
+to `TieredPGO=false` to reduce CPU during paced and long streams. Recheck
+sustained throughput on deployment hardware. An explicit MSBuild value
+overrides this setting. Debug and Native AOT builds are unaffected.
+
+Scraping `/metrics` keeps runtime counters available without enabling the
+.NET 11 async profiler. Operators can still start an explicit trace.
+See the [managed qualification procedure](../../docs/operations/dotnet11-managed-qualification.md#metrics-on-net-11).
+
 ## Configuration
 
 The Gateway reads process settings from **environment variables only**. Its host

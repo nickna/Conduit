@@ -441,7 +441,12 @@ destination can still occupy only a quarter of that cap. Capacity deferral is
 polling. The final comparison above validates those defaults; it does not assume
 that durable receipts make the healthy path faster.
 
-Reproduce with the same SDK and Docker resources:
+For a new comparison, use the .NET 11 SDK selected by the repository's
+`global.json` and match the Docker resources above. Install the ASP.NET Core
+10 runtime alongside .NET 11 for the archived baseline. The script builds
+both versions from the repository root, then runs each on its own runtime.
+Record the SDK and runtime versions with the results. The figures above
+come from the earlier .NET 10 comparison.
 
 ```powershell
 New-Item -ItemType Directory -Force artifacts/webhook-baseline | Out-Null

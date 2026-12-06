@@ -1,0 +1,1123 @@
+{
+  "schemaVersion": 1,
+  "decisions": [
+    {
+      "run": "47556389944",
+      "architecture": "Arm64",
+      "workload": "burstWarm",
+      "metric": "cpu",
+      "outcome": "Within",
+      "misses": 0
+    },
+    {
+      "run": "47556389944",
+      "architecture": "Arm64",
+      "workload": "burstWarm",
+      "metric": "rate",
+      "outcome": "Within",
+      "misses": 0
+    },
+    {
+      "run": "47556389944",
+      "architecture": "Arm64",
+      "workload": "burstWarm",
+      "metric": "p50",
+      "outcome": "Within",
+      "misses": 0
+    },
+    {
+      "run": "47556389944",
+      "architecture": "Arm64",
+      "workload": "burstWarm",
+      "metric": "ready",
+      "outcome": "Within",
+      "misses": 0
+    },
+    {
+      "run": "47556389944",
+      "architecture": "Arm64",
+      "workload": "burstWarm",
+      "metric": "peak",
+      "outcome": "Within",
+      "misses": 0
+    },
+    {
+      "run": "47558792644",
+      "architecture": "X64",
+      "workload": "slowPair",
+      "metric": "cpu",
+      "outcome": "Within",
+      "misses": 0
+    },
+    {
+      "run": "47558792644",
+      "architecture": "X64",
+      "workload": "slowPair",
+      "metric": "rate",
+      "outcome": "Within",
+      "misses": 0
+    },
+    {
+      "run": "47558792644",
+      "architecture": "X64",
+      "workload": "slowPair",
+      "metric": "p50",
+      "outcome": "Within",
+      "misses": 0
+    },
+    {
+      "run": "47558792644",
+      "architecture": "X64",
+      "workload": "slowPair",
+      "metric": "ready",
+      "outcome": "Within",
+      "misses": 0
+    },
+    {
+      "run": "47558792644",
+      "architecture": "X64",
+      "workload": "slowPair",
+      "metric": "peak",
+      "outcome": "Within",
+      "misses": 0
+    }
+  ],
+  "nativeBlocks": [
+    {
+      "architecture": "Arm64",
+      "profile": "stream-control",
+      "case": {
+        "id": "standard-burst-10000",
+        "endpoint": "standard-sse",
+        "requests": 96,
+        "warmupRequests": 320,
+        "concurrency": 4,
+        "chunks": 10000,
+        "chunkCharacters": 32,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "copy": "0.56160000",
+        "fixed": "0.56160000"
+      },
+      "summarySha256": "261e9d6a36a3021caa86607f4bab4186a0533ae4dbed59951f1a6d10f547bb00",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.0160335851423512",
+        "fixed/copy": "0.9842489199086548"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": null,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47556389944",
+      "artifact": "15949589968",
+      "name": "stream-Arm64-burstWarm-cpu-stream-control-1",
+      "digest": "sha256:4d1a1a0897658c331454f2703fa460d6d6328c989d0beb658192ed22365b416d",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47556389944/artifacts/15949589968",
+      "qualificationCheckout": "e6f0ba205750b620195840225b13a104eae9316a",
+      "sourceBindingsSha256": "f3cfb4378378533de4097515accad3c02f6b6278ee44200443f546324d212d18",
+      "harnessBindingsSha256": "f689b266b814b1e74b4a8f4405b901dbede7ba114084d64cf16379e717e71103",
+      "workload": "burstWarm",
+      "cpu": "Neoverse-N2",
+      "repetitions": 18,
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.01603359,
+            "fixed/copy": 0.98424892
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99052296,
+            "fixed/copy": 1.0095694
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.00836721,
+            "fixed/copy": 0.99170313
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.01499122,
+            "fixed/copy": 0.98523281
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          },
+          "medianPairedBudgetRatio": {}
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.00087883,
+            "fixed/copy": 0.99912303
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          },
+          "medianPairedBudgetRatio": {}
+        }
+      },
+      "requestsPerArmIncludingWarmups": 7488,
+      "firstContentMedianPairedDifferenceMilliseconds": {},
+      "firstContentMedianMilliseconds": {
+        "copy": 38.288557,
+        "fixed": 39.73029
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "profile": "stream-control",
+      "case": {
+        "id": "standard-burst-10000",
+        "endpoint": "standard-sse",
+        "requests": 96,
+        "warmupRequests": 320,
+        "concurrency": 4,
+        "chunks": 10000,
+        "chunkCharacters": 32,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "copy": "0.56160000",
+        "fixed": "0.56160000"
+      },
+      "summarySha256": "46190ec347843125f6d27f5213145b88f470e4a863ae0ef69f4079fbe18a60c5",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "0.9965155016046352",
+        "fixed/copy": "1.0034969284811863"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": null,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47556389944",
+      "artifact": "15950082544",
+      "name": "stream-Arm64-burstWarm-cpu-stream-control-2",
+      "digest": "sha256:182a3638a5ec50174abf2b953296a69e61f8d7739de66c181d08f275c647ee8a",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47556389944/artifacts/15950082544",
+      "qualificationCheckout": "e6f0ba205750b620195840225b13a104eae9316a",
+      "sourceBindingsSha256": "f3cfb4378378533de4097515accad3c02f6b6278ee44200443f546324d212d18",
+      "harnessBindingsSha256": "f689b266b814b1e74b4a8f4405b901dbede7ba114084d64cf16379e717e71103",
+      "workload": "burstWarm",
+      "cpu": "Neoverse-V3",
+      "repetitions": 18,
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.9965155,
+            "fixed/copy": 1.00349693
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.00557245,
+            "fixed/copy": 0.99445843
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.00462294,
+            "fixed/copy": 0.99539875
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99823382,
+            "fixed/copy": 1.00178302
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          },
+          "medianPairedBudgetRatio": {}
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.00071641,
+            "fixed/copy": 0.99928411
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          },
+          "medianPairedBudgetRatio": {}
+        }
+      },
+      "requestsPerArmIncludingWarmups": 7488,
+      "firstContentMedianPairedDifferenceMilliseconds": {},
+      "firstContentMedianMilliseconds": {
+        "copy": 29.188648,
+        "fixed": 30.661015
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "profile": "stream-comparison",
+      "case": {
+        "id": "standard-burst-10000",
+        "endpoint": "standard-sse",
+        "requests": 96,
+        "warmupRequests": 320,
+        "concurrency": 4,
+        "chunks": 10000,
+        "chunkCharacters": 32,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432
+      },
+      "candidateRevision": "e6f0ba205750b620195840225b13a104eae9316a",
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "candidate": "0.56160000",
+        "copy": "0.56160000",
+        "fixed": "0.56160000"
+      },
+      "summarySha256": "997d456c69b763c54553d0e41fece46c0d035f1d600a846067b8090f43f56cd1",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.0118410046850468",
+        "fixed/copy": "0.9883075899307965",
+        "candidate/fixed": "0.8763551646941338",
+        "candidate/copy": "0.8572463360870536"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": false,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47556389944",
+      "artifact": "15954112001",
+      "name": "stream-Arm64-burstWarm-cpu-stream-comparison-1",
+      "digest": "sha256:4cc0054a3d89c98d0e572e0e848633d7053371be9715edd0e5185d0a617a4609",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47556389944/artifacts/15954112001",
+      "qualificationCheckout": "e6f0ba205750b620195840225b13a104eae9316a",
+      "sourceBindingsSha256": "452d951fb32a0d41165662f57491a92f8a48038e4d00cf2c4ba8d16b1216e7d5",
+      "harnessBindingsSha256": "f689b266b814b1e74b4a8f4405b901dbede7ba114084d64cf16379e717e71103",
+      "workload": "burstWarm",
+      "cpu": "Neoverse-N2",
+      "repetitions": 18,
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.011841,
+            "fixed/copy": 0.98830759,
+            "candidate/fixed": 0.87635516,
+            "candidate/copy": 0.85724634
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.97951655,
+            "fixed/copy": 1.02092048,
+            "candidate/fixed": 1.12593139,
+            "candidate/copy": 1.13547178
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.98163049,
+            "fixed/copy": 1.01873858,
+            "candidate/fixed": 1.02458213,
+            "candidate/copy": 1.04217425
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.02805824,
+            "fixed/copy": 0.97283822,
+            "candidate/fixed": 0.89140404,
+            "candidate/copy": 0.8765721
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedBudgetRatio": {
+            "candidate/fixed": 0.84895623,
+            "candidate/copy": 0.83483057
+          }
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.98460482,
+            "fixed/copy": 1.01574952,
+            "candidate/fixed": 1.03629365,
+            "candidate/copy": 1.03636651
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedBudgetRatio": {
+            "candidate/fixed": 0.94208514,
+            "candidate/copy": 0.94215137
+          }
+        }
+      },
+      "requestsPerArmIncludingWarmups": 7488,
+      "firstContentMedianPairedDifferenceMilliseconds": {
+        "fixed": 0.151429,
+        "copy": -1.926991
+      },
+      "firstContentMedianMilliseconds": {
+        "candidate": 40.548622,
+        "copy": 43.727266,
+        "fixed": 40.525049
+      }
+    },
+    {
+      "architecture": "Arm64",
+      "profile": "stream-comparison",
+      "case": {
+        "id": "standard-burst-10000",
+        "endpoint": "standard-sse",
+        "requests": 96,
+        "warmupRequests": 320,
+        "concurrency": 4,
+        "chunks": 10000,
+        "chunkCharacters": 32,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432
+      },
+      "candidateRevision": "e6f0ba205750b620195840225b13a104eae9316a",
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "candidate": "0.56160000",
+        "copy": "0.56160000",
+        "fixed": "0.56160000"
+      },
+      "summarySha256": "fc7d8b147c991eccb33a9b222360d254f96baef156ee4a4387f5a8eb9cad986f",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.017806909866167",
+        "fixed/copy": "0.9825269551901448",
+        "candidate/fixed": "0.8310949230659362",
+        "candidate/copy": "0.813785108732209"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": false,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47556389944",
+      "artifact": "15953532023",
+      "name": "stream-Arm64-burstWarm-cpu-stream-comparison-2",
+      "digest": "sha256:34e038057129fb6ed64d80ac3e00ee20de05ea4d9ed2b664eb6e472a0ac02faf",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47556389944/artifacts/15953532023",
+      "qualificationCheckout": "e6f0ba205750b620195840225b13a104eae9316a",
+      "sourceBindingsSha256": "452d951fb32a0d41165662f57491a92f8a48038e4d00cf2c4ba8d16b1216e7d5",
+      "harnessBindingsSha256": "f689b266b814b1e74b4a8f4405b901dbede7ba114084d64cf16379e717e71103",
+      "workload": "burstWarm",
+      "cpu": "Neoverse-N2",
+      "repetitions": 18,
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.01780691,
+            "fixed/copy": 0.98252696,
+            "candidate/fixed": 0.83109492,
+            "candidate/copy": 0.81378511
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.98730491,
+            "fixed/copy": 1.01286019,
+            "candidate/fixed": 1.14166492,
+            "candidate/copy": 1.14825694
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99745006,
+            "fixed/copy": 1.00256312,
+            "candidate/fixed": 1.02516778,
+            "candidate/copy": 1.0221798
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.00278559,
+            "fixed/copy": 0.99722303,
+            "candidate/fixed": 0.86087836,
+            "candidate/copy": 0.85883878
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedBudgetRatio": {
+            "candidate/fixed": 0.81988415,
+            "candidate/copy": 0.8179417
+          }
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99811398,
+            "fixed/copy": 1.00189022,
+            "candidate/fixed": 1.04011612,
+            "candidate/copy": 1.03785458
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedBudgetRatio": {
+            "candidate/fixed": 0.94556011,
+            "candidate/copy": 0.94350416
+          }
+        }
+      },
+      "requestsPerArmIncludingWarmups": 7488,
+      "firstContentMedianPairedDifferenceMilliseconds": {
+        "fixed": -0.070245,
+        "copy": -0.730112
+      },
+      "firstContentMedianMilliseconds": {
+        "candidate": 38.965297,
+        "copy": 39.370822,
+        "fixed": 38.359562
+      }
+    },
+    {
+      "architecture": "X64",
+      "profile": "stream-control",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "copy": "0.01485000",
+        "fixed": "0.01485000"
+      },
+      "summarySha256": "06f6670b91136b59e07eefdd9b4f7e1a9226b3bd31b94f268266d2d372f1ee87",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.0114662080930783",
+        "fixed/copy": "0.9886644978128345"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": null,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47558792644",
+      "artifact": "15950806727",
+      "name": "stream-X64-slowPair-cpu-stream-control-1",
+      "digest": "sha256:d703457cd1a7c5d70024352ec77f5e19a3091a2856e04c35b9786d9f7bdf239e",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47558792644/artifacts/15950806727",
+      "qualificationCheckout": "e6f0ba205750b620195840225b13a104eae9316a",
+      "sourceBindingsSha256": "4aba5874c580c9193824ac9f6b933d9a62aa126c716023954e4bf057ab80c72f",
+      "harnessBindingsSha256": "78f83b11457b0eb9eda0da776c390affb7e4ef34ef8001a3b3113afbd73bcbc0",
+      "workload": "slowPair",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "repetitions": 18,
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.01146621,
+            "fixed/copy": 0.9886645
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.98380382,
+            "fixed/copy": 1.0164631
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99874299,
+            "fixed/copy": 1.00125861
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.01347328,
+            "fixed/copy": 0.9867074
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          },
+          "medianPairedBudgetRatio": {}
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99906542,
+            "fixed/copy": 1.0009355
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          },
+          "medianPairedBudgetRatio": {}
+        }
+      },
+      "requestsPerArmIncludingWarmups": 198,
+      "firstContentMedianPairedDifferenceMilliseconds": {},
+      "firstContentMedianMilliseconds": {
+        "copy": 24.904788,
+        "fixed": 24.773118
+      }
+    },
+    {
+      "architecture": "X64",
+      "profile": "stream-control",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "copy": "0.01485000",
+        "fixed": "0.01485000"
+      },
+      "summarySha256": "b6f84ef689bd029a227819628ef2178040bad355909b94bc015797ed3051f2b4",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.0049925190910232",
+        "fixed/copy": "0.9950399183899091"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": null,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47558792644",
+      "artifact": "15951191148",
+      "name": "stream-X64-slowPair-cpu-stream-control-2",
+      "digest": "sha256:37658f981ffafe8d8c6ab7754c36126009814dc29824293ba0251b458dcaf9f2",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47558792644/artifacts/15951191148",
+      "qualificationCheckout": "e6f0ba205750b620195840225b13a104eae9316a",
+      "sourceBindingsSha256": "4aba5874c580c9193824ac9f6b933d9a62aa126c716023954e4bf057ab80c72f",
+      "harnessBindingsSha256": "78f83b11457b0eb9eda0da776c390affb7e4ef34ef8001a3b3113afbd73bcbc0",
+      "workload": "slowPair",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "repetitions": 18,
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.00499252,
+            "fixed/copy": 0.99503992
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.00292335,
+            "fixed/copy": 0.99712201
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99583493,
+            "fixed/copy": 1.00418335
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          }
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99976504,
+            "fixed/copy": 1.00032993
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          },
+          "medianPairedBudgetRatio": {}
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99703359,
+            "fixed/copy": 1.00297526
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true
+          },
+          "medianPairedBudgetRatio": {}
+        }
+      },
+      "requestsPerArmIncludingWarmups": 198,
+      "firstContentMedianPairedDifferenceMilliseconds": {},
+      "firstContentMedianMilliseconds": {
+        "copy": 24.066943,
+        "fixed": 25.665207
+      }
+    },
+    {
+      "architecture": "X64",
+      "profile": "stream-comparison",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": "e6f0ba205750b620195840225b13a104eae9316a",
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "candidate": "0.01485000",
+        "copy": "0.01485000",
+        "fixed": "0.01485000"
+      },
+      "summarySha256": "1e908b2d5f446f10b6330aac3b276057ce5f934de8f9adbd91fec321cd5fe221",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.015321418455403",
+        "fixed/copy": "0.984912648929473",
+        "candidate/fixed": "0.963792522874088",
+        "candidate/copy": "0.9569897393408422"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": false,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47558792644",
+      "artifact": "15953236770",
+      "name": "stream-X64-slowPair-cpu-stream-comparison-1",
+      "digest": "sha256:033ce0a7e43254d53b7f25ececaba22ee813a19c90ef20009ee0773ec3177a4f",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47558792644/artifacts/15953236770",
+      "qualificationCheckout": "e6f0ba205750b620195840225b13a104eae9316a",
+      "sourceBindingsSha256": "469990ef7fc27b5dcac84f303772fbd85fdaeadcaf49f3a9b516498a2c753a40",
+      "harnessBindingsSha256": "f9657ee5645c71b2f68113f6f72ce9a4735be80f6c968fdf32cd6450c2d6100b",
+      "workload": "slowPair",
+      "cpu": "AMD EPYC 7763 64-Core Processor",
+      "repetitions": 18,
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.01532142,
+            "fixed/copy": 0.98491265,
+            "candidate/fixed": 0.96379252,
+            "candidate/copy": 0.95698974
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.00479915,
+            "fixed/copy": 0.99522449,
+            "candidate/fixed": 0.99177938,
+            "candidate/copy": 0.98892588
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99786878,
+            "fixed/copy": 1.00213617,
+            "candidate/fixed": 1.00582167,
+            "candidate/copy": 1.00812758
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.98913171,
+            "fixed/copy": 1.01098792,
+            "candidate/fixed": 1.01142532,
+            "candidate/copy": 1.01370452
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedBudgetRatio": {
+            "candidate/fixed": 0.96326221,
+            "candidate/copy": 0.96543288
+          }
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99995209,
+            "fixed/copy": 1.00004794,
+            "candidate/fixed": 1.03592015,
+            "candidate/copy": 1.03528246
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedBudgetRatio": {
+            "candidate/fixed": 0.94174559,
+            "candidate/copy": 0.94116587
+          }
+        }
+      },
+      "requestsPerArmIncludingWarmups": 198,
+      "firstContentMedianPairedDifferenceMilliseconds": {
+        "fixed": -4.241985,
+        "copy": -5.234023
+      },
+      "firstContentMedianMilliseconds": {
+        "candidate": 27.971082,
+        "copy": 31.575517,
+        "fixed": 32.343464
+      }
+    },
+    {
+      "architecture": "X64",
+      "profile": "stream-comparison",
+      "case": {
+        "id": "standard-slow",
+        "endpoint": "standard-sse",
+        "requests": 10,
+        "warmupRequests": 1,
+        "concurrency": 2,
+        "chunks": 1000,
+        "chunkCharacters": 256,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432,
+        "slowReadBytes": 256,
+        "slowReadDelayMilliseconds": 2
+      },
+      "candidateRevision": "e6f0ba205750b620195840225b13a104eae9316a",
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {
+        "candidate": "0.01485000",
+        "copy": "0.01485000",
+        "fixed": "0.01485000"
+      },
+      "summarySha256": "ac139a9d42b85d4819c8de401f6697eeb50b267199f553491dea5f370ed72a81",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.0126081555949797",
+        "fixed/copy": "0.9875490388307129",
+        "candidate/fixed": "1.0368915717425269",
+        "candidate/copy": "1.0273137971691066"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": false,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47558792644",
+      "artifact": "15952473055",
+      "name": "stream-X64-slowPair-cpu-stream-comparison-2",
+      "digest": "sha256:50f44fbcbabab4c87133da48647ad8e8b994d8c7858e3b0123c53b638947ff42",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47558792644/artifacts/15952473055",
+      "qualificationCheckout": "e6f0ba205750b620195840225b13a104eae9316a",
+      "sourceBindingsSha256": "d97e23ac20ef26de674946465e38ea59efa44de2004b309919a5f8a6cf6ccbc3",
+      "harnessBindingsSha256": "78f83b11457b0eb9eda0da776c390affb7e4ef34ef8001a3b3113afbd73bcbc0",
+      "workload": "slowPair",
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "repetitions": 18,
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.01260816,
+            "fixed/copy": 0.98754904,
+            "candidate/fixed": 1.03689157,
+            "candidate/copy": 1.0273138
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99216274,
+            "fixed/copy": 1.00793993,
+            "candidate/fixed": 0.98116806,
+            "candidate/copy": 1.00554223
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 0.99917838,
+            "fixed/copy": 1.00082236,
+            "candidate/fixed": 1.02140482,
+            "candidate/copy": 1.01834589
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          }
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.01322956,
+            "fixed/copy": 0.98696496,
+            "candidate/fixed": 1.01473325,
+            "candidate/copy": 0.99314681
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedBudgetRatio": {
+            "candidate/fixed": 0.96641262,
+            "candidate/copy": 0.94585411
+          }
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {
+            "copy/fixed": 1.00433572,
+            "fixed/copy": 0.99568315,
+            "candidate/fixed": 1.04009485,
+            "candidate/copy": 1.00780891
+          },
+          "passed": {
+            "copy/fixed": true,
+            "fixed/copy": true,
+            "candidate/fixed": true,
+            "candidate/copy": true
+          },
+          "medianPairedBudgetRatio": {
+            "candidate/fixed": 0.94554077,
+            "candidate/copy": 0.91618992
+          }
+        }
+      },
+      "requestsPerArmIncludingWarmups": 198,
+      "firstContentMedianPairedDifferenceMilliseconds": {
+        "fixed": -2.232401,
+        "copy": -1.061151
+      },
+      "firstContentMedianMilliseconds": {
+        "candidate": 24.308238,
+        "copy": 26.290998,
+        "fixed": 26.437252
+      }
+    }
+  ]
+}

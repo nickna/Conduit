@@ -5,16 +5,24 @@ Record the run SHA. The normal build, scan, browser and contract checks still
 apply. The extra steps use the same native x64 and ARM64 jobs and their local
 images. They do not publish a registry image or deploy a service.
 
-The [preparation script](prepare.sh) builds the corrected .NET 10 Admin and
-Gateway from `911d7b6b` using the historical pinned SDK and runtime. It scans
-the exact archives through the job's loopback registry and applies the normal
-image policy. Both sets use the same patched WebAdmin. Restart it on the same
-origin at each swap. This avoids reintroducing older frontend dependencies.
+The [preparation script](prepare.sh) builds the fallback Admin and Gateway
+from [the batch-compatible master revision](https://github.com/nickna/Conduit/commit/14fae0cb6180470724494362fd3ea8570dde5cc0)
+using its pinned Dockerfiles. It scans the exact archives through the job's
+loopback registry and applies the normal image policy. Both sets use the
+same patched WebAdmin. Restart it on the same origin at each swap.
 
 On each PostgreSQL major the [runner](rollback.mjs) creates a private fixture
-with fresh Redis and PostgreSQL storage and a synthetic provider. It runs the
-standalone migrator and starts the services in Wait mode on each leg. The
-sequence is .NET 10, .NET 11, then the original .NET 10 images. Never run the
+with fresh Redis and PostgreSQL storage and a synthetic provider. The previous
+standalone migrator initializes the 54 migrations from `624c18312`. The
+packaged candidate migrator must add exactly the four [listed migrations](schema.json).
+Then run fallback, candidate and fallback again, all on .NET 11. On each leg
+the packaged migrator must preserve all 58 entries and the APIs must start
+in Wait mode. The older .NET 10 images expect a different last migration and
+cannot serve as fallback here. Never downgrade the database to make them start.
+
+Keep the inference batch tables empty in this rehearsal. Exercise active jobs,
+storage and holds separately under the [batch rollout procedure](../../../docs/operations/batch-rollout.md).
+The queued spend flush below is independent of inference jobs. Never run the
 publisher against a real database. It creates a billable test event.
 
 Three independent groups make accounting errors visible.
@@ -72,7 +80,7 @@ run ID from its URL. Allow several GB for cached ZIPs and one temporary
 unpacked image tar. Docker is unnecessary.
 
 ```sh
-python scripts/ci/managed-qualification/verify_receipts.py RUN_ID --cache artifacts/qualification/RUN_ID --output artifacts/qualification/RUN_ID/intake.json --check-tiering default --require-scrape
+python scripts/ci/managed-qualification/verify_receipts.py RUN_ID --cache artifacts/qualification/RUN_ID --output artifacts/qualification/RUN_ID/intake.json --check-tiering disabled --check-admin-tiering disabled --require-scrape --batch-schema
 python -O scripts/ci/managed-qualification/test_verify_receipts.py
 ```
 
@@ -83,12 +91,21 @@ GitHub. A failed check exits nonzero and leaves any existing output untouched.
 The second command runs offline tests, including altered evidence, with Python
 assertions disabled.
 
-Use `--check-tiering default` for the managed Gateway using .NET 11 defaults.
-It verifies the entrypoint, image environment and final runtime configuration
+Use `--batch-schema` to require the forward migration, exact history, empty
+batch tables, pinned .NET 11 fallback and separate publishers identified by
+source revision and running Admin image. Omit it only for the historical
+54-migration rehearsals using the corrected .NET 10 fallback. Keep their
+archives and performance comparisons separate from the current rollback set.
+
+Use `--check-tiering disabled` for the managed Gateway and
+`--check-admin-tiering disabled` for managed Admin with dynamic PGO off.
+Each check verifies the entrypoint, image environment and final runtime configuration
 in the saved image layers. The receipt includes the runtime configuration
-hash. Check deployment overrides separately. For earlier experiments with
-dynamic PGO disabled use `--check-tiering disabled` (or the original bare
-flag). Omit the flag for receipts that predate tiering checks.
+hash. Check deployment overrides separately. The original bare flag also
+checks for disabled dynamic PGO. For the experiment using .NET 11 defaults,
+use `--check-tiering default`. Omit the flag for receipts that predate tiering
+checks. Use `--check-admin-tiering default` for the first batch-compatible
+rehearsal. Omit the Admin flag when reproducing receipts that predate it.
 
 The mounted worker observes both API processes after the first metrics
 scrape, before the injected failure. In this isolated environment the
