@@ -82,6 +82,14 @@ jobs:
           suite: lock-integration-pg${{ matrix.postgres }}
           filter: Component=DistributedLock
           minimum: '18'
+      - name: Verify transaction recovery on both supported PostgreSQL majors
+        uses: ./.github/actions/run-tests
+        with:
+          project: Tests/ConduitLLM.IntegrationTests
+          suite: transaction-recovery-pg${{ matrix.postgres }}
+          no-build: 'true'
+          filter: FullyQualifiedName~VirtualKeyRuntimeRetryPersistenceTests|FullyQualifiedName~TransactionAbortIsNeverAStaleSnapshot|FullyQualifiedName~FailedResultWritePreservesIncurredCostWithoutRepeatingProvider
+          minimum: '11'
       - name: JIT production lock probe
         run: |
           mkdir -p artifacts/lock-probe/evidence

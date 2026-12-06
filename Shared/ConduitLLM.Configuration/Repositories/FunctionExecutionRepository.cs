@@ -159,7 +159,7 @@ public class FunctionExecutionRepository : RepositoryBase<FunctionExecution, Gui
 
             return execution;
         }
-        catch (DbUpdateConcurrencyException ex)
+        catch (DbUpdateConcurrencyException ex) when (DbUpdateExceptions.IsOptimisticConflict(ex))
         {
             // Another worker grabbed this execution, that's okay
             Logger.LogDebug(ex, "Concurrency conflict while leasing execution (another worker may have claimed it)");
@@ -217,7 +217,7 @@ public class FunctionExecutionRepository : RepositoryBase<FunctionExecution, Gui
                 saved = rowsAffected > 0;
                 return saved;
             }
-            catch (DbUpdateConcurrencyException ex)
+            catch (DbUpdateConcurrencyException ex) when (DbUpdateExceptions.IsOptimisticConflict(ex))
             {
                 Logger.LogWarning(ex, "Concurrency conflict updating execution {ExecutionId}", execution.Id);
                 return false;

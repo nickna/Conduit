@@ -34,21 +34,77 @@ namespace ConduitLLM.Core.Utilities
         {
             await foreach (var dataBuffer in ReadSseDataLinesAsync(response, logger, cancellationToken))
             {
-                T? data = default;
-                try
-                {
-                    data = JsonSerializer.Deserialize(dataBuffer, jsonTypeInfo);
-                }
-                catch (JsonException ex)
-                {
-                    logger?.LogWarning(ex, "Error deserializing stream chunk: {Data}", dataBuffer);
-                }
-
+                var data = DeserializeFrame(dataBuffer, jsonTypeInfo, logger);
                 if (data != null)
                 {
-                    logger?.LogTrace("Yielding deserialized stream chunk");
                     yield return data;
                 }
+            }
+        }
+
+        private static T? DeserializeFrame<T>(string dataBuffer, JsonTypeInfo<T> jsonTypeInfo, ILogger? logger)
+        {
+            T? data = default;
+            try
+            {
+                data = JsonSerializer.Deserialize(dataBuffer, jsonTypeInfo);
+            }
+            catch (JsonException ex)
+            {
+                logger?.LogWarning(ex, "Error deserializing stream chunk: {Data}", dataBuffer);
+            }
+
+            if (data != null)
+            {
+                logger?.LogTrace("Yielding deserialized stream chunk");
+            }
+            return data;
+        }
+
+        /// <summary>
+        /// Maps each SSE JSON frame. Supply direct metadata only when the mapper
+        /// simply deserializes the original JSON into the same model.
+        /// </summary>
+        public static async IAsyncEnumerable<T> ProcessMappedSseStreamAsync<T>(
+            HttpResponseMessage response,
+            JsonTypeInfo<JsonElement> elementType,
+            Func<JsonElement, T?> map,
+            JsonTypeInfo<T>? directType,
+            ILogger? logger = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default) where T : class
+        {
+            await foreach (var data in ReadSseDataLinesAsync(response, logger, cancellationToken))
+            {
+                if (cancellationToken.IsCancellationRequested) yield break;
+
+                if (directType != null && TryReadDirect(data, directType, out var chunk))
+                {
+                    logger?.LogTrace("Yielding deserialized stream chunk");
+                    if (cancellationToken.IsCancellationRequested) yield break;
+                    if (chunk != null) yield return chunk;
+                    continue;
+                }
+
+                var element = DeserializeFrame(data, elementType, logger);
+                if (cancellationToken.IsCancellationRequested) yield break;
+                var mapped = map(element);
+                if (mapped != null) yield return mapped;
+            }
+        }
+
+        private static bool TryReadDirect<T>(string data, JsonTypeInfo<T> type, out T? chunk)
+        {
+            try
+            {
+                chunk = JsonSerializer.Deserialize(data, type);
+                return true;
+            }
+            catch (JsonException)
+            {
+                // Reproduce the original failure through the mapper. Invalid JSON
+                // becomes Undefined, while valid JSON can fail during typed mapping.
+                chunk = default;
+                return false;
             }
         }
 
@@ -130,8 +186,7 @@ namespace ConduitLLM.Core.Utilities
                 // Process data lines
                 if (line.StartsWith("data:"))
                 {
-                    var data = line.Substring(5).TrimStart();
-                    dataBuffer = data;
+                    dataBuffer = line.AsSpan(5).TrimStart().ToString();
                 }
             }
         }

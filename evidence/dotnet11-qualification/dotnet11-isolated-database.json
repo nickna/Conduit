@@ -1,0 +1,160 @@
+{
+  "revision": "4f333a6d6886411af1243c46863d04d9b4b26c32",
+  "sdk": "11.0.100",
+  "configuration": "Release",
+  "host": "Windows x64",
+  "servers": "Linux x64",
+  "redis": "7.4.11",
+  "localImageIds": {
+    "redis": "ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf",
+    "16.15": "cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+    "16.16": "dd2bf3ce2dc83a81674cf7f217fcfd8a5009a4b325dda5b843bfee82a06cff6f",
+    "17.11": "18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73",
+    "17.12": "0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac"
+  },
+  "runs": [
+    {
+      "postgres": "16.15",
+      "attempt": 1,
+      "tests": {
+        "composition": {
+          "total": 23,
+          "passed": 23,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "04e1b5087375a70ac7f0f27dd5f17475ee943d19376c811d017ce750e9d1e503"
+        },
+        "migrations": {
+          "total": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "dfd6168021844e2c958e706d17595f1c587e5237a49fc72f80ca8cac4fef139d"
+        },
+        "parity": {
+          "total": 627,
+          "passed": 627,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "f24c4579c06201f6f2ff688625fb3acbefccc5bd03c75d623f1df86297c78553"
+        },
+        "provider": {
+          "total": 37,
+          "passed": 37,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "f325c18eac0a0dbd217617f2848554a83b780c1ddb7b10dc4be89315f1f1c3d2"
+        }
+      }
+    },
+    {
+      "postgres": "16.16",
+      "attempt": 1,
+      "tests": {
+        "composition": {
+          "total": 23,
+          "passed": 23,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "528fe1deb83fc4fad779197a2319a9a4cb33d927f66a38a842812f729ed3b107"
+        },
+        "migrations": {
+          "total": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "a02186969ae0dca088007ed633741b93fb17a240610b47773d003dfe580ee7ca"
+        },
+        "parity": {
+          "total": 627,
+          "passed": 627,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "0e993e60b03e09467acdafa26b02c031f1b224c2afc8abb80c43150e9e14b107"
+        },
+        "provider": {
+          "total": 37,
+          "passed": 37,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "2a872710ab7b7a511922334de53342622ef5a9ded2817bf438b98b78ba200adf"
+        }
+      }
+    },
+    {
+      "postgres": "17.11",
+      "attempt": 1,
+      "tests": {
+        "composition": {
+          "total": 23,
+          "passed": 23,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "7d5da015110073550b558ac347de11240e848d016796eaa19c97e774ab36d93c"
+        },
+        "migrations": {
+          "total": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "5d590d83f6e744efc6272be4be10a83682985c35930a0399c921858381a6acb6"
+        },
+        "parity": {
+          "total": 627,
+          "passed": 627,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "b2f4855f780fc74be33d785a40c8df720c1d6bd62fff2dc9d94334bef33cb47b"
+        },
+        "provider": {
+          "total": 37,
+          "passed": 37,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "e37177071e624e80c3be5b7334e0c27f6cef85f48e8d38fc81edff911f409d36"
+        }
+      }
+    },
+    {
+      "postgres": "17.12",
+      "attempt": 1,
+      "tests": {
+        "composition": {
+          "total": 23,
+          "passed": 23,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "8e25b445c8ef599d6a184c1791484d52a15f60577278f42c16f0257cc35ad252"
+        },
+        "migrations": {
+          "total": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "a8552fde88456f34f2f8b3a2f0af768dfd0132961bd385880ce1686b6977d02d"
+        },
+        "parity": {
+          "total": 627,
+          "passed": 627,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "95341be4cdf179a809df08dca30096b8ef02ff30eb8f4228cd1a4be2d36ee5f1"
+        },
+        "provider": {
+          "total": 37,
+          "passed": 37,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "5e55b7fc09512b0d499fd9ae6ee2dfe22595dd32476f46a5ff94863ba56d5a75"
+        }
+      }
+    }
+  ],
+  "metricsEndpoint": {
+    "total": 10,
+    "passed": 10,
+    "skipped": 0,
+    "failed": [],
+    "trxSha256": "91b98b8f2002dbdd8392cbeab17e28dbf0ac63e562aa4aa807ae03877218089e"
+  }
+}

@@ -36,6 +36,23 @@ public sealed class PrometheusMetricsEndpointExtensionsTests
         "conduit.issue_1066.meter");
 
     [Fact]
+    public void EventCounters_ExcludeOnlyTheAsyncTraceProvider()
+    {
+        var options = EventCounterAdapterOptions.Default;
+        var original = options.EventSourceFilterPredicate;
+
+        PrometheusMetricsEndpointExtensions.ConfigureEventCounters(options);
+
+        options.EventSourceFilterPredicate("System.Runtime.CompilerServices.AsyncProfilerEventSource").Should().BeFalse();
+        options.EventSourceFilterPredicate("System.Runtime").Should().BeTrue();
+        foreach (var name in new[] { "System.Net.Http", "Microsoft-AspNetCore-Server-Kestrel",
+                                    "System.Runtime.CompilerServices.Other", "Unrelated" })
+        {
+            options.EventSourceFilterPredicate(name).Should().Be(original(name));
+        }
+    }
+
+    [Fact]
     public async Task MetricsEndpoint_ExposesRegistryAndMeterMetrics_ToPrivateNetworks()
     {
         RegistryCounter.Inc();

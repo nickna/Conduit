@@ -10,6 +10,24 @@ See the root [architecture and repository layout](../../README.md) and
 [core concepts](../../docs/concepts.md) for the service boundaries and request
 lifecycle.
 
+## Spend reads
+
+Managed Gateway reuses up to eight idle database contexts for detached spend
+snapshots. Every lookup still queries group membership and balance. See the
+[database checks](../../docs/operations/dotnet11-database-compatibility.md#managed-gateway-spend-reads)
+for factory overrides, cancellation and transaction visibility.
+
+## Metrics on .NET 11
+
+The managed Release Gateway keeps tiered compilation enabled and defaults
+to `TieredPGO=false` to reduce CPU during paced and long streams. Recheck
+sustained throughput on deployment hardware. An explicit MSBuild value
+overrides this setting. Debug and Native AOT builds are unaffected.
+
+Scraping `/metrics` keeps runtime counters available without enabling the
+.NET 11 async profiler. Operators can still start an explicit trace.
+See the [managed qualification procedure](../../docs/operations/dotnet11-managed-qualification.md#metrics-on-net-11).
+
 ## Configuration
 
 The Gateway reads process settings from **environment variables only**. Its host
@@ -55,9 +73,9 @@ and use the development script:
 ### Run directly with the .NET CLI
 
 Install the .NET 11 SDK selected by [`global.json`](../../global.json) and start
-PostgreSQL and Redis before running the service. The services target `net11.0`;
-EF Core/Npgsql stay on 10.x. The retained EF CLI also needs a .NET 10 runtime;
-see [migration tooling](../../scripts/migrations/README.md).
+PostgreSQL and Redis before running the service. The services target `net11.0`
+with EF Core 11 and Npgsql 11. For schema changes, restore the pinned
+[EF 11 migration tools](../../scripts/migrations/README.md).
 Set environment variables in the invoking shell; `dotnet run` does not load the
 repository's `.env` file automatically. For local infrastructure using the
 reference database credentials and published ports:

@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from qualification import EvidenceError, loads, money, register_scoped_ids, report_rows, validate_drain_report, validate_provider_instances, validate_provider_v2_report
 from reconcile import reconcile
-from summarize import allocation_evidence, compare_runs, pressure_contrasts, quantile, run_statistics, stream_metric_deltas
+from summarize import allocation_evidence, compare_runs, pressure_contrasts, quantile, run_statistics, stream_metric_deltas, verify_warmup
 
 
 def financial_fixture(legacy=False):
@@ -78,6 +78,18 @@ def performance_row(run=1, count=100, kind="completed-response", factor=1):
                         "serverWindowCpuMillisecondsPerValidated": 2 * factor,
                         "serverWindowAllocatedBytesPerValidated": 1000 * factor,
                         "serverWindowSampledPeakWorkingSetBytes": 100000 * factor}}
+
+
+class WarmupTests(unittest.TestCase):
+    def test_external_client_preserves_the_measured_workload(self):
+        measured = dict(caseId="audio", requests=20, warmupRequests=0, concurrency=4, inputBytes=1048576)
+        warm = dict(measured, caseId="audio-warm", requests=2, concurrency=2)
+        verify_warmup(measured, warm, 2)
+        verify_warmup(measured, dict(warm, requests=10, concurrency=4), 10)
+        for key, value in (("caseId", "other-warm"), ("requests", 3), ("warmupRequests", 1),
+                           ("concurrency", 1), ("inputBytes", 8388608)):
+            with self.subTest(key=key), self.assertRaises(EvidenceError):
+                verify_warmup(measured, dict(warm, **{key: value}), 2)
 
 
 class AllocationEvidenceTests(unittest.TestCase):

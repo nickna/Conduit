@@ -3,12 +3,18 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$Candidat
       [Parameter(Mandatory)][ValidateSet('X64','Arm64')][string]$Architecture,
       [Parameter(Mandatory)][string]$OutputDirectory,
       [ValidateRange(3,6)][int]$Runs=5,
+      [ValidateSet('full','control','comparison')][string]$Block='full',
+      [ValidateSet('throughput','allocation','precise')][string]$Metric='throughput',
+      [switch]$Extended,
       [switch]$FunctionalSmoke,
       [switch]$BuildOnly,
       [string]$LegacyDotnet=(Get-Command dotnet).Source,
       [string]$CandidateDotnet=(Get-Command dotnet).Source,
       [string]$ObserverProject=(Join-Path $PSScriptRoot '../ObserverV2/Conduit.ServerObserver.csproj'))
 $ErrorActionPreference='Stop'
+$focused=$Block -ne 'full'
+if($Extended -and (!$focused -or $Metric -ne 'throughput')){throw 'Extended Admin runs require a focused throughput block'}
+if(($focused -and $FunctionalSmoke) -or (!$focused -and $Metric -ne 'throughput')){throw 'Admin controls require a separate full-length measurement'}
 if(!$IsLinux -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -cne $Architecture){throw 'Require the requested native Linux process architecture'}
 $repository=(& git rev-parse --show-toplevel).Trim();if($LASTEXITCODE -ne 0){throw 'Require Git checkout'}
 & git merge-base --is-ancestor $CandidateRevision HEAD;if($LASTEXITCODE -ne 0){throw 'Candidate must be an ancestor of the qualification checkout'}
@@ -25,6 +31,11 @@ if($gcOverrides.Count){throw 'External GC overrides are not permitted for the de
 $sourceCopy=Join-Path $out 'harness-source';New-Item -ItemType Directory -Path $sourceCopy|Out-Null
 foreach($name in @('run-admin-cache-matrix.ps1','run-admin-cache.ps1','summarize.py','test_summarize.py','README.txt')){Copy-Item (Join-Path $PSScriptRoot $name) $sourceCopy}
 foreach($name in @('frozen','MicroObserver')){$destination=Join-Path $sourceCopy $name;New-Item -ItemType Directory -Path $destination|Out-Null;Get-ChildItem (Join-Path $PSScriptRoot $name) -File|Copy-Item -Destination $destination}
+if($focused){
+ foreach($name in @('admin_control.py','stream_control.py','qualification.py','retired_heaps.py','test_admin_control.py')){Copy-Item "$PSScriptRoot/../$name" $sourceCopy}
+ New-Item -ItemType Directory -Path "$sourceCopy/AdminCache"|Out-Null
+ Copy-Item "$PSScriptRoot/summarize.py" "$sourceCopy/AdminCache"
+}
 Copy-Item $PSCommandPath "$out/run-admin-cache-matrix.source.ps1"
 Copy-Item (Join-Path $PSScriptRoot 'frozen/origin.json') "$out/frozen-source-origin.json"
 foreach($origin in @(Get-Content (Join-Path $PSScriptRoot 'frozen/origin.json') -Raw|ConvertFrom-Json).files){
@@ -45,6 +56,8 @@ function Publish([string]$Source,[string]$Project,[string]$Destination,[string]$
   $arguments=@('publish',$projectPath,'-c','Release','-o',$Destination,'-m:1','-nr:false','-p:UseSharedCompilation=false')
   if($Revision){$arguments+="-p:ConduitCommitSha=$Revision"}
   if(!$BuildReferences){$arguments+='-p:BuildProjectReferences=false'}
+  if($Metric -eq 'allocation' -and $Project -eq 'Conduit.ServerObserver.csproj'){$arguments+='-p:ProfileAllocations=true'}
+  if($Metric -eq 'precise' -and $Project -eq 'Conduit.ServerObserver.csproj'){$arguments+='-p:AccountRetiredHeaps=true'}
   $arguments|ConvertTo-Json|Set-Content "$Log.arguments.json" -Encoding utf8NoBOM
   Checked $Dotnet $arguments $Log
  }finally{Pop-Location}
@@ -72,29 +85,49 @@ $definitions=@(
  @{id='legacy';sha='f68cb5fae1130bbe1ef4fc30aca7a3266094dbaa';sdk='10.0.404';framework='net10.0';runtime='10.0.15';dotnet=$LegacyDotnet;db=2},
  @{id='fixed';sha='911d7b6bbe54b4a6b77058b75ee2a86bc2d59097';sdk='10.0.404';framework='net10.0';runtime='10.0.15';dotnet=$LegacyDotnet;db=3},
  @{id='candidate';sha=$CandidateRevision;sdk='11.0.100';framework='net11.0';runtime='11.0.0';dotnet=$CandidateDotnet;db=4})
+if($focused){
+ # Keep the original client and seed. Publish the corrected control once.
+ $copy=$definitions[1].Clone();$copy.id='copy';$copy.db=5
+ $definitions=@($definitions[0],$definitions[1],$copy)+@($definitions[2]|Where-Object{$Block -eq 'comparison'})
+}
 foreach($definition in $definitions){
  $source=Join-Path $work $definition.id;New-Item -ItemType Directory -Path $source|Out-Null
  $archive=Join-Path $work "$($definition.id).tar"
- Checked 'git' @('archive','--format=tar',"--output=$archive",$definition.sha) "$out/$($definition.id)-archive.log"
- Checked 'tar' @('-xf',$archive,'-C',$source) "$out/$($definition.id)-extract.log"
+ if($definition.id -eq 'copy'){
+  Copy-Item "$work/fixed.tar" $archive
+ }else{
+  Checked 'git' @('archive','--format=tar',"--output=$archive",$definition.sha) "$out/$($definition.id)-archive.log"
+  Checked 'tar' @('-xf',$archive,'-C',$source) "$out/$($definition.id)-extract.log"
+ }
+ if($focused -and $definition.id -eq 'legacy'){continue}
  $admin=Join-Path $work "$($definition.id)-admin";$migrator=Join-Path $work "$($definition.id)-migrator"
- Publish $source 'Services/ConduitLLM.Admin/ConduitLLM.Admin.csproj' $admin "$out/$($definition.id)-admin-build.log" $definition.dotnet $definition.sdk $definition.sha
- Publish $source 'tools/ConduitLLM.Migrator/ConduitLLM.Migrator.csproj' $migrator "$out/$($definition.id)-migrator-build.log" $definition.dotnet $definition.sdk $definition.sha
+ if($definition.id -eq 'copy'){
+  Copy-Item "$work/fixed-admin" $admin -Recurse
+  Copy-Item "$work/fixed-migrator" $migrator -Recurse
+ }else{
+  Publish $source 'Services/ConduitLLM.Admin/ConduitLLM.Admin.csproj' $admin "$out/$($definition.id)-admin-build.log" $definition.dotnet $definition.sdk $definition.sha
+  Publish $source 'tools/ConduitLLM.Migrator/ConduitLLM.Migrator.csproj' $migrator "$out/$($definition.id)-migrator-build.log" $definition.dotnet $definition.sdk $definition.sha
+ }
  $cacheOut=Join-Path $work "$($definition.id)-cache";$collectorOut=Join-Path $work "$($definition.id)-collector"
- foreach($kind in @('cache','collector')){
-  $projectDirectory=Join-Path $work "$($definition.id)-$kind-project"
-  $project=New-MicroProject $kind $source $projectDirectory $definition.sdk $definition.framework
-  $destination=if($kind -eq 'cache'){$cacheOut}else{$collectorOut}
-  Publish $projectDirectory $project $destination "$out/$($definition.id)-$kind-build.log" $definition.dotnet $definition.sdk $definition.sha $false
+ $published=@($admin,$migrator)
+ if(!$focused){
+  foreach($kind in @('cache','collector')){
+   $projectDirectory=Join-Path $work "$($definition.id)-$kind-project"
+   $project=New-MicroProject $kind $source $projectDirectory $definition.sdk $definition.framework
+   $destination=if($kind -eq 'cache'){$cacheOut}else{$collectorOut}
+   Publish $projectDirectory $project $destination "$out/$($definition.id)-$kind-build.log" $definition.dotnet $definition.sdk $definition.sha $false
+  }
+  $published+=@($cacheOut,$collectorOut)
  }
  $bindings.Add([ordered]@{id=$definition.id;sourceSha=$definition.sha;sourceSdk=$definition.sdk;sourceTree=(& git rev-parse "$($definition.sha)^{tree}").Trim();archiveSha256=(Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant();
-  files=@(foreach($directory in @($admin,$migrator,$cacheOut,$collectorOut)){Get-ChildItem $directory -Recurse -File|ForEach-Object{[ordered]@{path=$_.FullName.Substring($work.Length+1);sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant();bytes=$_.Length}}})})
+  files=@(foreach($directory in $published){Get-ChildItem $directory -Recurse -File|ForEach-Object{[ordered]@{path=$_.FullName.Substring($work.Length+1);sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant();bytes=$_.Length}}})})
  $cohorts.Add([ordered]@{id=$definition.id;sourceSha=$definition.sha;sourceSdk=$definition.sdk;expectedRuntime=$definition.runtime;dotnet=$definition.dotnet;sourceDirectory=$source;
   admin=(Join-Path $admin 'ConduitLLM.Admin.dll');migrator=(Join-Path $migrator 'ConduitLLM.Migrator.dll');cache=(Join-Path $cacheOut 'Conduit.CacheMeasurements.dll');collector=(Join-Path $collectorOut 'Conduit.CollectorMeasurements.dll');
   seedProbe=(Join-Path $work 'seed/ConduitLLM.GatewayNativeAotTests.dll');database="phase2_ac_$($definition.id)";redisDatabase=$definition.db;
   databaseUrl="postgresql://phase2:isolated-phase2-fixture@127.0.0.1:15477/phase2_ac_$($definition.id)";redisUrl="redis://127.0.0.1:16477/$($definition.db)";redisEndpoint="127.0.0.1:16477,defaultDatabase=$($definition.db)"})
 }
 $bindings.ToArray()|ConvertTo-Json -Depth 8|Set-Content "$out/source-bindings.json" -Encoding utf8NoBOM
+if($focused){Checked 'python' @("$PSScriptRoot/../admin_control.py",'--verify-copies',$out) "$out/verify-copies.log"}
 Publish (Join-Path $work 'legacy') 'Tests/ConduitLLM.GatewayNativeAotTests/ConduitLLM.GatewayNativeAotTests.csproj' (Join-Path $work 'seed') "$out/seed-build.log" $LegacyDotnet '10.0.404' 'f68cb5fae1130bbe1ef4fc30aca7a3266094dbaa'
 $observerDirectory=Split-Path -Parent $ObserverProject
 $observerCopy=Join-Path $work 'observer-project';Copy-HarnessProject $observerDirectory $observerCopy
@@ -105,6 +138,26 @@ Publish $microCopy 'Conduit.MicroObserver.csproj' (Join-Path $work 'micro-observ
 $configuration=[ordered]@{schemaVersion=1;profile='admin-cache';runs=$(if($FunctionalSmoke){1}else{$Runs});functionalSmoke=[bool]$FunctionalSmoke;architecture=$Architecture;workingDirectory=$repository;
  adminRequests=$(if($FunctionalSmoke){20}else{1000});adminWarmups=$(if($FunctionalSmoke){2}else{100});cacheWarmups=$(if($FunctionalSmoke){2}else{100});cacheSamples=$(if($FunctionalSmoke){5}else{1000});
  clientDotnet=$LegacyDotnet;observer=(Join-Path $work 'observer/Conduit.ServerObserver.dll');microObserver=(Join-Path $work 'micro-observer/Conduit.MicroObserver.dll');cohorts=$cohorts.ToArray();infrastructurePrepared=$false}
+if($focused){
+ $configuration.profile='admin-control'
+ $configuration.block=$Block
+ $configuration.metric=$Metric
+ $configuration.extended=[bool]$Extended
+ $configuration.runs=if($Extended){18}else{6}
+ $configuration.adminWarmups=5000
+ $configuration.adminRequests=20000
+ $configuration.candidateRevision=$CandidateRevision
+ $configuration.qualificationCheckout=(& git rev-parse HEAD).Trim()
+ if($Metric -eq 'allocation'){
+  Checked 'bash' @("$PSScriptRoot/../Allocation/build.sh","$out/allocation") "$out/allocation-build.log"
+  $configuration.allocationProfiler="$out/allocation/counter.so"
+  $configuration.allocationProfilerSha256=(Get-FileHash $configuration.allocationProfiler).Hash.ToLowerInvariant()
+ }elseif($Metric -eq 'precise'){
+  Copy-Item "$PSScriptRoot/../run-retired-calibration.ps1" $sourceCopy
+  Copy-Item "$PSScriptRoot/../ObserverV2/Calibration" "$sourceCopy/Calibration" -Recurse
+  & "$PSScriptRoot/../run-retired-calibration.ps1" -OutputDirectory $out -Architecture $Architecture
+ }
+}
 $configPath=Join-Path $out 'configuration.json';$configuration|ConvertTo-Json -Depth 8|Set-Content $configPath -Encoding utf8NoBOM
 if($BuildOnly){Write-Output 'BUILD ONLY PASS; no infrastructure or measurements started.';exit 0}
 $snapshotQuery=@'
@@ -122,7 +175,7 @@ try{
  [void](Docker @('run','--detach','--name',$redis,'--label',"conduit.admin-cache.owner=$task",'--network',$network,'--publish','127.0.0.1:16477:6379','redis:7.4.2-alpine@sha256:02419de7eddf55aa5bcf49efb74e88fa8d931b4d77c07eff8a6b2144472b6952','redis-server','--maxmemory-policy','noeviction'));$containers.Add($redis)
  $deadline=[DateTime]::UtcNow.AddSeconds(60)
   while($true){& $dockerExecutable exec $pg pg_isready -h 127.0.0.1 -U phase2 -d phase2_ac_legacy *> $null;if($LASTEXITCODE -eq 0){break};if([DateTime]::UtcNow -gt $deadline){throw 'PostgreSQL readiness timeout'};Start-Sleep -Milliseconds 250}
- foreach($database in @('phase2_ac_fixed','phase2_ac_candidate')){[void](Docker @('exec',$pg,'createdb','-U','phase2',$database))}
+ foreach($database in $cohorts.database){if($database -ne 'phase2_ac_legacy'){[void](Docker @('exec',$pg,'createdb','-U','phase2',$database))}}
  Docker (@('inspect')+$containers.ToArray())|Set-Content "$out/infrastructure.json" -Encoding utf8NoBOM
  & (Join-Path $PSScriptRoot 'run-admin-cache.ps1') -ConfigurationPath $configPath -OutputDirectory "$out/prepare" -Stage prepare
  foreach($cohort in $cohorts){
@@ -144,11 +197,16 @@ try{
  [ordered]@{failure=$failure;cleanup=$cleanup.ToArray();onlyOwnedFixturesRemoved=$true}|ConvertTo-Json -Depth 6|Set-Content "$out/cleanup.json" -Encoding utf8NoBOM
  if(!$failure -and @($cleanup|Where-Object{$_.removed -ne $true}).Count){throw 'Cleanup or evidence capture failed'}
 }
-Checked 'python' @((Join-Path $PSScriptRoot 'summarize.py'),'--directory',"$out/measure",'--configuration',$configPath,'--output',"$out/summary.json") "$out/summarize.log"
 $mutated=[Collections.Generic.List[string]]::new()
 foreach($binding in $bindings){foreach($file in $binding.files){if((Get-FileHash (Join-Path $work $file.path) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $file.sha256){$mutated.Add($file.path)}}}
 foreach($file in (Get-Content "$out/fixed-harness-bindings.json" -Raw|ConvertFrom-Json).files){if((Get-FileHash (Join-Path $work $file.path) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $file.sha256){$mutated.Add($file.path)}}
 [ordered]@{passed=($mutated.Count -eq 0);mutatedFiles=$mutated.ToArray()}|ConvertTo-Json|Set-Content "$out/published-input-integrity.json" -Encoding utf8NoBOM
 if($mutated.Count){throw 'Published production input changed'}
+if($focused){
+ & python "$PSScriptRoot/../admin_control.py" $out
+ if($LASTEXITCODE -ne 0){throw 'Admin measurement or identical-copy control failed. Inspect the retained block.'}
+ return
+}
+Checked 'python' @((Join-Path $PSScriptRoot 'summarize.py'),'--directory',"$out/measure",'--configuration',$configPath,'--output',"$out/summary.json") "$out/summarize.log"
 [ordered]@{schemaVersion=1;profile='admin-cache';collectionValidated=$true;functionalSmoke=[bool]$FunctionalSmoke;candidateRevision=$CandidateRevision;qualificationCheckout=(& git rev-parse HEAD).Trim();architecture=$Architecture;
- financialQualification=$false;allocationGateSatisfied=$false;performanceAcceptanceGranted=$false;productionRolloutPerformed=$false;microbenchmarkScope='Frozen complete-cache and actual collector call patterns; no application or delivery capacity claim.'}|ConvertTo-Json -Depth 6|Set-Content "$out/qualification-state.json" -Encoding utf8NoBOM
+ financialQualification=$false;allocationGateSatisfied=$false;performanceAcceptanceGranted=$false;productionRolloutPerformed=$false;microbenchmarkScope='Frozen cache graphs and collector loops exercise each revision. Neither collector loop models endpoint behavior after #1788.'}|ConvertTo-Json -Depth 6|Set-Content "$out/qualification-state.json" -Encoding utf8NoBOM

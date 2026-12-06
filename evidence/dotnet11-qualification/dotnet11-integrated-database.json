@@ -1,0 +1,198 @@
+{
+  "revision": "4c27aed236e2ff7f83af1bcb824950eed3c3d1b0",
+  "sdk": "11.0.100",
+  "configuration": "Release",
+  "host": "Windows x64",
+  "servers": "Linux x64",
+  "redis": "7.4.11",
+  "localImageIds": {
+    "redis": "ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf",
+    "16.15": "cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685",
+    "16.16": "dd2bf3ce2dc83a81674cf7f217fcfd8a5009a4b325dda5b843bfee82a06cff6f",
+    "17.11": "18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73",
+    "17.12": "0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac"
+  },
+  "runs": [
+    {
+      "postgres": "16.15",
+      "attempt": 1,
+      "tests": {
+        "composition": {
+          "total": 16,
+          "passed": 16,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "77acbd80e423004d03c50943f76d1bcd609b63ac589eab1aa94097b498499c92"
+        },
+        "migrations": {
+          "total": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "58e680c660c6bac85b7b34da2a2f9a543a369f805a4e8104ee330f69fdd6d99c"
+        },
+        "parity": {
+          "total": 623,
+          "passed": 623,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "b0d2d0f7bba361c070e1fd646ab338e507ed32039f3d32ab325742541f4acc5b"
+        },
+        "provider": {
+          "total": 37,
+          "passed": 37,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "1f068461094b951d43e645fa11051751af518c7a7871cc9b55576e2c66635154"
+        }
+      }
+    },
+    {
+      "postgres": "16.16",
+      "attempt": 1,
+      "tests": {
+        "composition": {
+          "total": 16,
+          "passed": 16,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "529ae6389ea4168e3b2f274755777113e09b0bc8868ab0bcf24706334480bbf3"
+        },
+        "migrations": {
+          "total": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "8b42bbb612a273db30a33ba30206e33f342ceeb43f258d75845d5a41879a1d95"
+        },
+        "parity": {
+          "total": 623,
+          "passed": 623,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "96ef29cb9e2794a5ee51d2c5a3d37c64fa3b547766a1e6622de1ffb1111c9d6b"
+        },
+        "provider": {
+          "total": 37,
+          "passed": 37,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "aef3c0c2d4fb7af70f6fa69d6bd9991a0fb19f79cb42024820eb2b9c79ad9cfa"
+        }
+      }
+    },
+    {
+      "postgres": "17.11",
+      "attempt": 1,
+      "tests": {
+        "composition": {
+          "total": 16,
+          "passed": 16,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "559d62dd9fdb94cd5f0bf993cd48c141ef406368686ac840fb9afade83f03216"
+        },
+        "migrations": {
+          "total": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "fb7948ab296c1189208a8ae4114d770f714efc6c3af87f70c46984eb306f6bd9"
+        },
+        "parity": {
+          "total": 623,
+          "passed": 621,
+          "skipped": 0,
+          "failed": [
+            "ConduitLLM.IntegrationTests.Tests.AsyncTaskRuntimeGuardPersistenceParityTests.CleanClaimsAndFallbacksPreserveEveryUnchangedField(typed: True)",
+            "ConduitLLM.IntegrationTests.Tests.AsyncTaskRuntimePersistenceParityTests.TypedRetryPreparationAndZeroRowClassificationsReuseTheirOnlyPoolSlot(scenario: \"unsupported\", expectedStatus: UnsupportedTaskType)"
+          ],
+          "trxSha256": "f6ca0bcb2416f58814fb906f05d002da44a0e37e1c95173f2dda9c6ccf903fd8"
+        },
+        "provider": {
+          "total": 37,
+          "passed": 37,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "fcd2689a2ecf64d65958021e06210f17a82bf648113f5e2785254f802e8b7ed6"
+        }
+      },
+      "observation": "Two Windows socket address-in-use errors opening PostgreSQL connections during concurrent runs. Repeated all suites with fresh containers."
+    },
+    {
+      "postgres": "17.11",
+      "attempt": 2,
+      "tests": {
+        "composition": {
+          "total": 16,
+          "passed": 16,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "33a21b246cafdf29fd31a629f315b69c7119e80fc44ee3188b82ddc6e340b53e"
+        },
+        "migrations": {
+          "total": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "f80f3c6e0c2e53a9e0e14af20c806e6f1733409a71da5c7e6721828d04bd8456"
+        },
+        "parity": {
+          "total": 623,
+          "passed": 623,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "183775b7eb748df0190aa16d173768bb21a911ff808505c2c78a1aea1ee39f52"
+        },
+        "provider": {
+          "total": 37,
+          "passed": 37,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "673769268eb8401427bc89972fc6eeb63f7dbff6b063ac236750a7cf8ec2383d"
+        }
+      }
+    },
+    {
+      "postgres": "17.12",
+      "attempt": 1,
+      "tests": {
+        "composition": {
+          "total": 16,
+          "passed": 16,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "46746297063bb6ecc7d4847892a39ec20341a4b9e8554cd829e1c8a67860022d"
+        },
+        "migrations": {
+          "total": 18,
+          "passed": 18,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "135c2851592b6cbf7c871fadef64185b10e3dc87276e7b41102f022205785020"
+        },
+        "parity": {
+          "total": 623,
+          "passed": 623,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "e7de214e7d0c1a21fb3ccc24865e08ef5822ffa0ac277c95f23ef5762240e99f"
+        },
+        "provider": {
+          "total": 37,
+          "passed": 37,
+          "skipped": 0,
+          "failed": [],
+          "trxSha256": "baf97223d7bfe28829899552a0fb0d15e27f226576cd4e3231a0faa5e4d62423"
+        }
+      }
+    }
+  ],
+  "metricsEndpoint": {
+    "total": 10,
+    "passed": 10,
+    "skipped": 0,
+    "failed": [],
+    "trxSha256": "965fd03fe4e5ef2efe06787a992075620ddbcace51e4cbad8e97128d959310fd"
+  }
+}

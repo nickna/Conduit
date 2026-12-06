@@ -154,9 +154,9 @@ Production deployments should terminate HTTPS in front of the stack and set
 
 The services target `net11.0`. Run CLI commands from the repository root so
 `global.json` selects the .NET 11 compiler and its stable SDK roll-forward policy.
-EF Core and Npgsql remain on their pinned 10.x versions in
-[`Directory.Packages.props`](Directory.Packages.props); the runtime upgrade does
-not upgrade the PostgreSQL provider to EF 11.
+[`Directory.Packages.props`](Directory.Packages.props) pins EF Core, the PostgreSQL
+provider and Npgsql to 11.x. Use the repository's [EF 11 migration tools](scripts/migrations/README.md).
+The comparison fixtures and isolated EF 10 reproducers retain their original versions.
 
 ```bash
 dotnet --version
@@ -200,7 +200,10 @@ corresponding platform; add `--platform linux/arm64` when selecting an ARM64
 build explicitly. Qualify the final images on each architecture before rollout,
 including their business and browser flows. An emulated build does not establish
 native ARM64 performance. The separate NativeAOT images remain x64 canaries; see
-the [canary runbook](docs/operations/native-aot-canary.md).
+the [canary runbook](docs/operations/native-aot-canary.md). For managed services,
+check the [decision for each target](evidence/dotnet11-qualification/managed-release.md)
+and [PostgreSQL compatibility](docs/operations/dotnet11-database-compatibility.md)
+and follow the [qualification and rollback runbook](docs/operations/dotnet11-managed-qualification.md).
 
 The obsolete combined .NET WebAdmin/SQLite root `Dockerfile` has been removed.
 Use the service Dockerfiles above instead of `docker build .` or `docker build -f Dockerfile .`.

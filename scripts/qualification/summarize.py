@@ -173,7 +173,16 @@ def run_statistics(entry, report, server, identity, cohort, architecture):
     return result
 
 
-def pressure_contrasts(runs):
+def pressure_contrasts(runs, profile=None):
+    if profile in ("standard64", "enhanced64", "fast64"):
+        # A focused block contains one reader speed. Only the broad profile
+        # can compare fast and paced reads in the same process.
+        expected = "pressure-standard-fast" if profile == "fast64" else "pressure-" + profile.removesuffix("64") + "-paced"
+        require(runs and all(row["case"] == expected and "pressureTransport" in row for row in runs),
+                "Unexpected focused pressure case")
+        buffers = {tuple(row["pressureTransport"]["actualReceiveBufferBytes"]) for row in runs}
+        require(len(buffers) == 1 and len(next(iter(buffers))) == 1, "Different effective receive buffers")
+        return []
     groups = defaultdict(dict)
     for row in runs:
         match = re.fullmatch(r"pressure-(standard|enhanced)-(fast|paced)", row["case"])
@@ -278,6 +287,14 @@ def compare_runs(before, after, budgets=None):
             "rateMeaning": "Validated cancellation scenarios/s, not completed responses/s" if eligible and b[eligible[0]]["kind"] == "cancellation-scenario" else "Validated completed responses/s"}
 
 
+def verify_warmup(measured, warm, count):
+    # run-matched.ps1 launches a separate client with the same payload and
+    # transport. Only the request identity, count and available slots change.
+    expected = dict(measured, caseId=measured["caseId"] + "-warm", requests=count,
+                    warmupRequests=0, concurrency=min(measured["concurrency"], count))
+    require(warm == expected, "External warmup configuration differs from measured workload")
+
+
 def summarize(directory, configuration, catalog=None):
     directory = Path(directory)
     manifest, bindings, execution = read(directory / "manifest.json"), read(directory / "bindings.json"), read(directory / "execution.json")
@@ -311,7 +328,7 @@ def summarize(directory, configuration, catalog=None):
             warm = read(warm_path)
             warm_rows = report_rows(warm, entry["warmups"])
             require(warm["passed"] and all(row["validated"] for row in warm_rows), "External warmup protocol failed")
-            require(warm["configuration"]["caseId"] == entry.get("logicalCaseId", entry["caseId"]) + "-warm", "External warmup logical case identity differs")
+            verify_warmup(report["configuration"], warm["configuration"], entry["warmups"])
             register_scoped_ids(global_ids, instances, entry, warm_rows)
             client_runtimes.add((warm["runtime"]["runtime"], warm["runtime"]["architecture"]))
             sources.append({"file": warm_path.name, "sha256": sha256(warm_path), "phase": "external-warmup"})
@@ -386,7 +403,7 @@ def summarize(directory, configuration, catalog=None):
             "profile": configuration.get("profile"), "measurementScope": configuration.get("scope"),
             "runs": runs, "cohortSummaries": cohort_summaries, "comparisons": comparisons, "reportSources": sources, "lifecycle": lifecycle,
             "knownPersistedSpendDrain": validate_drains(directory, manifest, configuration, next(iter(client_runtimes))[0]),
-            "pressureContrasts": pressure_contrasts(runs),
+            "pressureContrasts": pressure_contrasts(runs, configuration.get("profile")),
             "providerInstances": validate_provider_instances(directory, manifest, configuration),
             "budgetPolicy": "Working diagnostic thresholds only; violations and low evidence require review, never automatic tradeoff acceptance",
             "financialQualification": "Requires separate exact reconciliation; validated HTTP/cancellation is not durable settlement proof",

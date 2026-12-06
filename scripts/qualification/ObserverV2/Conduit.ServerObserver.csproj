@@ -7,5 +7,15 @@
     <AssemblyName>Conduit.ServerObserver</AssemblyName>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
-  <ItemGroup><Compile Include="StartupHook.cs" /></ItemGroup>
+  <PropertyGroup Condition="'$(ProfileAllocations)' == 'true'">
+    <DefineConstants>$(DefineConstants);PROFILE_ALLOCATIONS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(AccountRetiredHeaps)' == 'true'">
+    <DefineConstants>$(DefineConstants);ACCOUNT_RETIRED_HEAPS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="StartupHook.cs" />
+    <Compile Include="AllocationCounter.cs" Condition="'$(ProfileAllocations)' == 'true'" />
+    <Compile Include="RetiredHeapCounter.cs" Condition="'$(AccountRetiredHeaps)' == 'true'" />
+  </ItemGroup>
 </Project>

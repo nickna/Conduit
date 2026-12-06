@@ -1,3 +1,4 @@
+using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Core.Data;
 using ConduitLLM.Core.Data.Extensions;
 using ConduitLLM.Core.Data.Interfaces;
@@ -67,7 +68,7 @@ namespace ConduitLLM.Admin.Extensions
                 configuration.GetSection(ConduitLLM.Configuration.Interceptors.QueryMonitoringOptions.SectionName));
             services.AddSingleton<ConduitLLM.Configuration.Interceptors.QueryMonitoringInterceptor>();
 
-            services.AddDbContextFactory<ConduitLLM.Configuration.ConduitDbContext>((sp, options) =>
+            services.AddFactoryWithPooledSettingReads((sp, options) =>
             {
                 var interceptor = sp.GetRequiredService<ConduitLLM.Configuration.Interceptors.QueryMonitoringInterceptor>();
                 options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>(), npgsql =>

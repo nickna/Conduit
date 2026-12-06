@@ -319,12 +319,16 @@ public sealed partial class ProviderPersistenceParityTests
         return builder.ConnectionString;
     }
 
-    private sealed class TestDbContextFactory(NpgsqlDataSource source) :
+    private sealed class TestDbContextFactory(NpgsqlDataSource source, bool splitQueries = false) :
         IDbContextFactory<ConduitDbContext>
     {
         private readonly DbContextOptions<ConduitDbContext> _options =
             new DbContextOptionsBuilder<ConduitDbContext>()
-                .UseNpgsql(source)
+                .UseNpgsql(source, options =>
+                {
+                    if (splitQueries)
+                        options.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+                })
                 .Options;
 
         public ConduitDbContext CreateDbContext() => new(_options);

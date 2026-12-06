@@ -16,14 +16,28 @@ using Wolverine.Postgresql;
 var probeId = args.FirstOrDefault();
 var mediaNotifications = args is [_, "--media-notifications", var imageTaskId, var videoTaskId] &&
                          !string.IsNullOrWhiteSpace(imageTaskId) && !string.IsNullOrWhiteSpace(videoTaskId);
-if (string.IsNullOrWhiteSpace(probeId) || (args.Length != 1 && !mediaNotifications))
+var spendKey = 0;
+var rollback = args is [_, "--rollback-spend", var key] && int.TryParse(key, out spendKey) && spendKey > 0;
+if (string.IsNullOrWhiteSpace(probeId) || (args.Length != 1 && !mediaNotifications && !rollback))
 {
-    Console.Error.WriteLine("Usage: WolverineSmokePublisher <probe-id> [--media-notifications <image-task-id> <video-task-id>]");
+    Console.Error.WriteLine("Usage: WolverineSmokePublisher <probe-id> [--media-notifications <image-task-id> <video-task-id> | --rollback-spend <fixture-key-id>]");
     return 2;
 }
 
 var (_, connectionString) = new ConnectionStringManager()
     .GetProviderAndConnectionString("CoreAPI");
+
+if (rollback)
+{
+    // This mode creates a real debit. Reject ambient application settings before
+    // Wolverine can provision storage or send any messages.
+    var target = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+    if (target.Host != "postgres" || target.Database != "phase2_rollback" || target.Username != "phase2")
+    {
+        Console.Error.WriteLine("Rollback spend requires the isolated phase2_rollback fixture.");
+        return 2;
+    }
+}
 
 using var host = Host.CreateDefaultBuilder()
     .UseWolverine(options =>
@@ -82,6 +96,19 @@ try
         });
         Console.WriteLine($"Published Wolverine media notifications with id {probeId}.");
         return 0;
+    }
+
+    if (rollback)
+    {
+        // Both sides of the swap receive the same logical debit in fresh envelopes.
+        await bus.PublishAsync(new SpendUpdateRequested
+        {
+            KeyId = spendKey,
+            Amount = 0.000001m,
+            RequestId = "rollback-replayed-debit",
+            BilledAtUtc = new DateTime(2026, 10, 10, 1, 2, 3, DateTimeKind.Utc),
+            CorrelationId = probeId,
+        });
     }
 
     await bus.PublishAsync(new SpendUpdateRequested

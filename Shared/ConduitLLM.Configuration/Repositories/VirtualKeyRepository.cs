@@ -77,7 +77,7 @@ namespace ConduitLLM.Configuration.Repositories
                 int rowsAffected = await context.SaveChangesAsync(cancellationToken);
                 return rowsAffected > 0;
             }
-            catch (DbUpdateConcurrencyException ex)
+            catch (DbUpdateConcurrencyException ex) when (DbUpdateExceptions.IsOptimisticConflict(ex))
             {
                 Logger.LogError(ex, "Concurrency error updating virtual key with ID {KeyId}", LoggingSanitizer.S(virtualKey.Id));
 

@@ -1,0 +1,127 @@
+{
+  "url": "https://github.com/nickna/Conduit/actions/runs/47496079271",
+  "revision": "28d4b2e7654e5de0cde305aea8b67692e34840db",
+  "conclusion": "failure",
+  "reason": "On x64 with PostgreSQL 17 the initial .NET 10 leg timed out waiting for the restored key. The browser reported a failed Admin request without an HTTP status. The cause is unknown.",
+  "archives": {
+    "managed-rollback-amd64": {
+      "id": 15923835042,
+      "digest": "sha256:3dfdf02d695cab12b2ae7c02b6c4b601e5deb3eaa7dc7ed04d144880686c17f6",
+      "expires_at": "2027-01-04T08:10:14Z",
+      "reports": {
+        "16": {
+          "status": "passed",
+          "sha256": "sha256:e0618818b5582761c2a914c670b140b3317f559a3297c9e5a491c8a6e7105458",
+          "passedChecks": 33,
+          "lastCheck": "rollback admin SIGTERM cleanup",
+          "failure": null,
+          "cleanup": true
+        },
+        "17": {
+          "status": "failed",
+          "sha256": "sha256:cc9b3a140d61aef35ae128b97af8628dfa860537ad018c388b5661b7f2a20d6e",
+          "passedChecks": 5,
+          "lastCheck": "before exact logs/ledger/spend/balance and unchanged migration history",
+          "failure": "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n  - waiting for getByText('Phase2 rollback key', { exact: true }) to be visible\n",
+          "cleanup": true,
+          "stage": "before",
+          "browserRequests": [
+            {
+              "method": "GET",
+              "path": "/virtualkeys",
+              "status": 200
+            },
+            {
+              "method": "POST",
+              "path": "/api/auth/ephemeral-master-key",
+              "status": 200
+            },
+            {
+              "method": "POST",
+              "path": "/api/auth/ephemeral-master-key",
+              "status": 200
+            },
+            {
+              "method": "GET",
+              "path": "/v1/admin/virtual-keys",
+              "status": "failed"
+            }
+          ]
+        }
+      },
+      "images": {
+        "fixed-911": {
+          "admin": {
+            "id": "sha256:c79f5035191d814689078387d29559cf539cbf6e29b16b9d79e12e5ddc7657ca"
+          },
+          "gateway": {
+            "id": "sha256:df67e77ba1df41ecf5036b84bcd6e8a58ceddc972b7a4cd5cc91041d102901e0"
+          },
+          "webadmin": {
+            "id": "sha256:cd914ec619693aa9f828f13c170ff436810eea4bf446af570e8233f7b959c164"
+          }
+        },
+        "candidate": {
+          "admin": {
+            "id": "sha256:12522599c76c1742f9592c110bb9a5c92a3662b43820ee1234db6ad7715cefbc"
+          },
+          "gateway": {
+            "id": "sha256:db40708758b05f1e9c37c19c8fcc9f81a41efc5c0642bf9afc4d10d22fff413a"
+          },
+          "webadmin": {
+            "id": "sha256:cd914ec619693aa9f828f13c170ff436810eea4bf446af570e8233f7b959c164"
+          }
+        }
+      },
+      "highFindings": []
+    },
+    "managed-rollback-arm64": {
+      "id": 15923234030,
+      "digest": "sha256:9b78e8bc63fbd01675315f2990f5fa37c09eafc84832ca26d507a736ed811950",
+      "expires_at": "2027-01-04T08:25:40Z",
+      "reports": {
+        "16": {
+          "status": "passed",
+          "sha256": "sha256:f46880bc556ca9531b4c3ea608a52829998d66bb8ed40390bb88401378668220",
+          "passedChecks": 33,
+          "lastCheck": "rollback admin SIGTERM cleanup",
+          "failure": null,
+          "cleanup": true
+        },
+        "17": {
+          "status": "passed",
+          "sha256": "sha256:f6a886806f5d35475d4f47592e0b9097d2e83b197eb26a084b56875acbbe88b2",
+          "passedChecks": 33,
+          "lastCheck": "rollback admin SIGTERM cleanup",
+          "failure": null,
+          "cleanup": true
+        }
+      },
+      "images": {
+        "fixed-911": {
+          "admin": {
+            "id": "sha256:178002d9026c56363016f16f00629e9fb4806cb319e59d1ee7edda17e32ea083"
+          },
+          "gateway": {
+            "id": "sha256:53f7b0296e02a14451db8b2f60da2bd707ea6894fd4644375097fd773b545d18"
+          },
+          "webadmin": {
+            "id": "sha256:1a389d38c06b4ee00b1ebef4f8cc2bbb3586004a5e183dc2c5fa0fe15888868a"
+          }
+        },
+        "candidate": {
+          "admin": {
+            "id": "sha256:2da63bb3a9cd7ce732d36fefa2b000ffad8f97e83f17939ddfa66aaef068f92f"
+          },
+          "gateway": {
+            "id": "sha256:875b519e05205f3816da4087604516546d2fcaefa9c4c486dd507891d543fc96"
+          },
+          "webadmin": {
+            "id": "sha256:1a389d38c06b4ee00b1ebef4f8cc2bbb3586004a5e183dc2c5fa0fe15888868a"
+          }
+        }
+      },
+      "highFindings": []
+    }
+  }
+}

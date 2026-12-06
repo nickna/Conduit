@@ -1,0 +1,1480 @@
+{
+  "revision": "ba8640fa226633c96ec85fadac4de7d45111f520",
+  "url": "https://github.com/nickna/Conduit/actions/runs/47586194158",
+  "event": "workflow_dispatch",
+  "attempt": 1,
+  "status": "completed",
+  "conclusion": "success",
+  "fallbackRevision": "14fae0cb6180470724494362fd3ea8570dde5cc0",
+  "jobs": [
+    {
+      "name": "Select PR validation",
+      "conclusion": "success",
+      "id": 145881675700
+    },
+    {
+      "name": "Dependency security policy",
+      "conclusion": "success",
+      "id": 145881675968
+    },
+    {
+      "name": "Source ignore guard",
+      "conclusion": "success",
+      "id": 145881675977
+    },
+    {
+      "name": "NativeAOT analyzer ratchet",
+      "conclusion": "success",
+      "id": 145881724347
+    },
+    {
+      "name": "Billing fault injection",
+      "conclusion": "success",
+      "id": 145881724353
+    },
+    {
+      "name": "Billing invariants",
+      "conclusion": "success",
+      "id": 145881724370
+    },
+    {
+      "name": "Contracts and official SDK clients",
+      "conclusion": "success",
+      "id": 145881724392
+    },
+    {
+      "name": "SignalR integration",
+      "conclusion": "success",
+      "id": 145881724399
+    },
+    {
+      "name": "S3 video operations",
+      "conclusion": "success",
+      "id": 145881724401
+    },
+    {
+      "name": "Wolverine Two-Host Smoke",
+      "conclusion": "success",
+      "id": 145881724403
+    },
+    {
+      "name": "Packaged application business flows (amd64)",
+      "conclusion": "success",
+      "id": 145881724407
+    },
+    {
+      "name": "Media dispatch and function transport",
+      "conclusion": "success",
+      "id": 145881724411
+    },
+    {
+      "name": "Packaged application business flows (arm64)",
+      "conclusion": "success",
+      "id": 145881724425
+    },
+    {
+      "name": "WebAdmin correctness and coverage",
+      "conclusion": "success",
+      "id": 145881724439
+    },
+    {
+      "name": "Validate",
+      "conclusion": "success",
+      "id": 145881724460
+    },
+    {
+      "name": "Security analysis / Analyze (javascript)",
+      "conclusion": "success",
+      "id": 145881724762
+    },
+    {
+      "name": "Migration validation / Validate migrations",
+      "conclusion": "success",
+      "id": 145881724775
+    },
+    {
+      "name": "Distributed lock validation / PostgreSQL 17 JIT and linux-x64 native",
+      "conclusion": "success",
+      "id": 145881724821
+    },
+    {
+      "name": "Security analysis / Analyze (csharp)",
+      "conclusion": "success",
+      "id": 145881724841
+    },
+    {
+      "name": "Distributed lock validation / PostgreSQL 16 JIT and linux-x64 native",
+      "conclusion": "success",
+      "id": 145881724870
+    },
+    {
+      "name": "CI required",
+      "conclusion": "success",
+      "id": 145889101348
+    }
+  ],
+  "platforms": {
+    "amd64": {
+      "images": {
+        "admin": {
+          "manifest": "sha256:c928595cc5611d0b7e1de4859ef7924830377d296dab20276193f502724cf959",
+          "config": "sha256:7849e5b9fc3da62456be4b7b71b821f19b183b7bbaf6e9adfb998f5906bc3498",
+          "archive": "sha256:aa42ddca0650320bb29f4470da90e0ef6eef96465fd41676bd7bae52be973730",
+          "scan": "sha256:55031c35abe8790f40b5e7961333d369926f8dcf36b7c73bd9baa785eda50e3b",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": []
+        },
+        "http": {
+          "manifest": "sha256:c8716e779176806d0312eb123688793afb97dbe98e65dc231d3b1ba8858ac30d",
+          "config": "sha256:4572809cd11d88f463fa518d763f83b121afe4551b4830faabfdb34907a8d307",
+          "archive": "sha256:21643d74a154370b64e82852f33a688300b9e8684e53b20d4423d3d5dea7a39c",
+          "scan": "sha256:372b2ca48800c0903b5a33a82582e610407b8c7c2b2ca7b05c2438080e7b8cef",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": []
+        },
+        "webadmin": {
+          "manifest": "sha256:08b0d3b3e504c3b703f56ca33dafbdbbe53082ce95b39388d21af9704394c0a0",
+          "config": "sha256:2f2755592b7234423627e9761e0405eb50d21f7e57a23779bf97163501a12e08",
+          "archive": "sha256:10d74e010b77acea56b68492ba6328c8f04007a9df3684720c24bca08f7e53d2",
+          "scan": "sha256:674240948ee0a86e44908b7ab41813864b075f3fb41ecc9ae39c8cc7b83662cd",
+          "scanCounts": {},
+          "high": []
+        },
+        "fallback-admin": {
+          "manifest": "sha256:747560743df28d0768ec38396e6f69e61839840968ba13a876497096fcf8cf0a",
+          "config": "sha256:f75bc38d9f0b16b75cbf6417864177cc24795622b46f617a9c693380c59dd886",
+          "archive": "sha256:902d8752937be3afca6a54350fcffcf0432cefca627774cd295181376c8a7ff1",
+          "scan": "sha256:096a0dde5db446ec9c5cf0b322df850af3ef36c0ca3e21f7bd110159cdfe9264",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": []
+        },
+        "fallback-gateway": {
+          "manifest": "sha256:ef4dd11d8f8c9916826926b8d5472817d763c0e9122a24f64c644ee6f7284e17",
+          "config": "sha256:c9b2d0995d237ed2bc1353130fd0d8a083c87ab13fede3f29ae669193107e80a",
+          "archive": "sha256:1c856f397bdcc86ca862bb52bab0b3aa3807e7412133fef5b1ea887d77710723",
+          "scan": "sha256:9e1fc4172086efe02d25c7b386fb304042f0a8044af75b2c3ae5f1b6243456af",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": []
+        }
+      },
+      "boot": {
+        "succeeded": true,
+        "hostPlatform": "linux/amd64",
+        "checks": 26
+      },
+      "scanner": {
+        "db": {
+          "sha256": "sha256:f4294ca8f9c6293f815522d1ce81a349140b6c6ab892c40a5e7476c7007446cf",
+          "metadata": {
+            "Version": 2,
+            "NextUpdate": "2026-12-06T19:07:50.970128958Z",
+            "UpdatedAt": "2026-12-05T19:07:50.970129189Z",
+            "DownloadedAt": "2026-12-06T00:20:16.05802685Z"
+          }
+        },
+        "version": "Version: 0.75.0\nVulnerability DB:\n  Version: 2\n  UpdatedAt: 2026-12-05 19:07:50.970129189 +0000 UTC\n  NextUpdate: 2026-12-06 19:07:50.970128958 +0000 UTC\n  DownloadedAt: 2026-12-06 00:20:16.05802685 +0000 UTC"
+      },
+      "source": {
+        "checkoutSha": "ba8640fa226633c96ec85fadac4de7d45111f520",
+        "tree": "c3f70902b47f4b78f30d7d2b32b057a51b69255e",
+        "event": "workflow_dispatch",
+        "runId": "47586194158",
+        "runAttempt": "1",
+        "apiBuildArgumentDefaults": {
+          "COMMIT_SHA": "dev",
+          "VERSION": "3.0.0",
+          "BUILD_TIMESTAMP": "unknown"
+        },
+        "scope": "Ordinary CI synthetic checkout and local images; not release identities. Runtime header values are not observed by this helper."
+      },
+      "adminTiering": {
+        "runtimeConfigSha256": "sha256:384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a",
+        "tieredPGO": false
+      },
+      "gatewayTiering": {
+        "runtimeConfigSha256": "sha256:384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a",
+        "tieredPGO": false
+      },
+      "webadminPackages": {
+        "busybox": "1.38.0-r9",
+        "busybox-binsh": "1.38.0-r9",
+        "libcrypto3": "3.5.10-r0",
+        "libssl3": "3.5.10-r0",
+        "ssl_client": "1.38.0-r9"
+      },
+      "artifacts": {
+        "packaged-application-evidence-amd64": {
+          "id": 15961820151,
+          "digest": "sha256:8c0b3f9e0ef921e013e2cbf8b764775e59d6470feb14ffe0ae48f99324c7a17d",
+          "size_in_bytes": 4483985,
+          "expires_at": "2027-01-05T00:29:00Z"
+        },
+        "packaged-image-archives-amd64": {
+          "id": 15961725810,
+          "digest": "sha256:0e680aaa7314a9f7760876e5464de82f197814acd3ad8bd231ddb5d412078f9a",
+          "size_in_bytes": 1134701412,
+          "expires_at": "2027-01-05T00:29:02Z"
+        },
+        "managed-rollback-amd64": {
+          "id": 15961297317,
+          "digest": "sha256:ada99c03731204f198a25c60b477696aae24a6b4d48ab80efd7e808619046067",
+          "size_in_bytes": 338293303,
+          "expires_at": "2027-01-05T00:28:42Z"
+        }
+      },
+      "databases": {
+        "16": {
+          "reportSha256": "sha256:4ae5e99dc03ea13bcd810878ebf23a10f30a9ed697c90d2d763c2f45a813a87b",
+          "server": "16.16 (Debian 16.16-1.pgdg13+1)",
+          "kernel": "7.0.0-1020-azure",
+          "host": {
+            "OSType": "linux",
+            "OperatingSystem": "Ubuntu 24.04.5 LTS",
+            "Architecture": "x86_64",
+            "KernelVersion": "7.0.0-1020-azure",
+            "NCPU": 4,
+            "MemTotal": 16760311808,
+            "ServerVersion": "28.0.4",
+            "Driver": "overlay2",
+            "Name": "runnervmdxvd2"
+          },
+          "fixtures": {
+            "postgres": "sha256:a026aff735540e5492c2ac4a782edd7dffa9b3b816dbda710d63b7a84f2c9b82",
+            "redis": "sha256:7631cf0694bd7ce08b1c4052bef663c5142de1614f0ca75d4966a1ed0b2ba4e4",
+            "node": "sha256:026feb077a1c522e1539346e7b58803ea84a2e5a708fa0b323e5e268938e4554"
+          },
+          "migrationCount": 58,
+          "lastMigration": "20261205045255_ProtectBatchBilling",
+          "schemaUpgrade": {
+            "previousRevision": "624c18312786c65bac58a774a1b2279588daed0b",
+            "previousMigratorSha256": "df94b3ada23ade0cc72105d16e97a2545851f018667cd5cbefcb43c2db74eae9",
+            "upgradeImage": "sha256:7849e5b9fc3da62456be4b7b71b821f19b183b7bbaf6e9adfb998f5906bc3498",
+            "previous": [
+              "20250908231439_InitialMasterMigration",
+              "20251112043358_AddNewTokenizerTypes",
+              "20251118022853_AddFunctionsSchema",
+              "20251118075323_AlignFunctionCredentialsWithProviderPattern",
+              "20251119002933_AddParameterSchemaToFunctionConfiguration",
+              "20251119051543_ConsolidateRAGFunctionPurpose",
+              "20251119063759_AddFunctionCallAudit",
+              "20251119232629_ProviderBasedFunctionCredentials",
+              "20251121185412_AddProviderPurposeDescBaseCostToFunctionCosts",
+              "20251122053211_AddCacheTtlToFunctionConfiguration",
+              "20251122054113_AddFunctionDiscoveryCacheEnabledSetting",
+              "20251124234409_AddMetadataToRequestLogs",
+              "20251125225410_AddPricingAuditEvents",
+              "20251126021836_RemoveDeprecatedModelCostFields",
+              "20251127233723_RemoveIsProTierFromMediaRetentionPolicy",
+              "20251128054039_AddAuditFieldsToIpFilters",
+              "20251201072144_AddProviderFieldsToRequestLogs",
+              "20260318191532_AddCachedTokenFieldsToRequestLogs",
+              "20260717081905_AddIdempotencyKeyToVirtualKeyGroupTransactions",
+              "20260719031638_AddProviderCostTrustFields",
+              "20260719033618_AddBillingMethodToRequestLogs",
+              "20260719043937_AddAudioCapabilitiesAndCosts",
+              "20260719050026_AddRerankSupport",
+              "20260719051358_AddProviderMetadataSync",
+              "20260719052921_AddProviderOptionsToModelProviderMapping",
+              "20260719224502_AddBillingReconciliation",
+              "20260720010130_AddReplayIdempotencyAndMediaClaims",
+              "20260720190000_AddProviderAwareRouting",
+              "20260720212123_AddVirtualKeyIdToIpFilters",
+              "20260720220454_AddNameToIpFilters",
+              "20260722061948_AddMcpFunctionSupport",
+              "20260723182953_AddDirectionalModelModalities",
+              "20260724010845_AddProviderSettings",
+              "20260724020051_AddMediaRecordSoftDelete",
+              "20260724021704_AddMediaCleanupApprovals",
+              "20260724024849_EnforceMediaStorageQuotas",
+              "20260724070639_AddProviderKeyNotifications",
+              "20260724234554_AddVirtualKeyTokenRateLimit",
+              "20260724235556_AddVirtualKeyMaxParallelRequests",
+              "20260725000219_AddVirtualKeyGroupRateLimits",
+              "20260725001411_AddVirtualKeyModelRateLimits",
+              "20260725091716_AddVirtualKeyRateLimitPriority",
+              "20260725094541_CleanupBlankModelAuthorSeriesRows",
+              "20260725101303_BackfillCloudflareAccountIdSettings",
+              "20260725102511_MoveKeyOrganizationToProviderSettings",
+              "20260725105103_AddProviderKeySecretSettings",
+              "20260725232503_ContractProviderConfigurationStorage",
+              "20260805172716_AddAsyncTaskRetryDispatchId",
+              "20261006230550_AddDurableWebhookDeliveries",
+              "20261006232832_AddWebhookReplayAudit",
+              "20261011192146_PreserveEightDecimalFinancialAmounts",
+              "20261011204857_AddExactOriginalBalanceAdjustmentEvidence",
+              "20261015050045_PairFunctionInverseRelationships",
+              "20261016024856_AddFunctionExecutionClaims"
+            ],
+            "upgraded": [
+              "20250908231439_InitialMasterMigration",
+              "20251112043358_AddNewTokenizerTypes",
+              "20251118022853_AddFunctionsSchema",
+              "20251118075323_AlignFunctionCredentialsWithProviderPattern",
+              "20251119002933_AddParameterSchemaToFunctionConfiguration",
+              "20251119051543_ConsolidateRAGFunctionPurpose",
+              "20251119063759_AddFunctionCallAudit",
+              "20251119232629_ProviderBasedFunctionCredentials",
+              "20251121185412_AddProviderPurposeDescBaseCostToFunctionCosts",
+              "20251122053211_AddCacheTtlToFunctionConfiguration",
+              "20251122054113_AddFunctionDiscoveryCacheEnabledSetting",
+              "20251124234409_AddMetadataToRequestLogs",
+              "20251125225410_AddPricingAuditEvents",
+              "20251126021836_RemoveDeprecatedModelCostFields",
+              "20251127233723_RemoveIsProTierFromMediaRetentionPolicy",
+              "20251128054039_AddAuditFieldsToIpFilters",
+              "20251201072144_AddProviderFieldsToRequestLogs",
+              "20260318191532_AddCachedTokenFieldsToRequestLogs",
+              "20260717081905_AddIdempotencyKeyToVirtualKeyGroupTransactions",
+              "20260719031638_AddProviderCostTrustFields",
+              "20260719033618_AddBillingMethodToRequestLogs",
+              "20260719043937_AddAudioCapabilitiesAndCosts",
+              "20260719050026_AddRerankSupport",
+              "20260719051358_AddProviderMetadataSync",
+              "20260719052921_AddProviderOptionsToModelProviderMapping",
+              "20260719224502_AddBillingReconciliation",
+              "20260720010130_AddReplayIdempotencyAndMediaClaims",
+              "20260720190000_AddProviderAwareRouting",
+              "20260720212123_AddVirtualKeyIdToIpFilters",
+              "20260720220454_AddNameToIpFilters",
+              "20260722061948_AddMcpFunctionSupport",
+              "20260723182953_AddDirectionalModelModalities",
+              "20260724010845_AddProviderSettings",
+              "20260724020051_AddMediaRecordSoftDelete",
+              "20260724021704_AddMediaCleanupApprovals",
+              "20260724024849_EnforceMediaStorageQuotas",
+              "20260724070639_AddProviderKeyNotifications",
+              "20260724234554_AddVirtualKeyTokenRateLimit",
+              "20260724235556_AddVirtualKeyMaxParallelRequests",
+              "20260725000219_AddVirtualKeyGroupRateLimits",
+              "20260725001411_AddVirtualKeyModelRateLimits",
+              "20260725091716_AddVirtualKeyRateLimitPriority",
+              "20260725094541_CleanupBlankModelAuthorSeriesRows",
+              "20260725101303_BackfillCloudflareAccountIdSettings",
+              "20260725102511_MoveKeyOrganizationToProviderSettings",
+              "20260725105103_AddProviderKeySecretSettings",
+              "20260725232503_ContractProviderConfigurationStorage",
+              "20260805172716_AddAsyncTaskRetryDispatchId",
+              "20261006230550_AddDurableWebhookDeliveries",
+              "20261006232832_AddWebhookReplayAudit",
+              "20261011192146_PreserveEightDecimalFinancialAmounts",
+              "20261011204857_AddExactOriginalBalanceAdjustmentEvidence",
+              "20261015050045_PairFunctionInverseRelationships",
+              "20261016024856_AddFunctionExecutionClaims",
+              "20261204080802_AddInferenceBatches",
+              "20261205034759_FreezeBatchRoute",
+              "20261205040558_DurableBatchExecution",
+              "20261205045255_ProtectBatchBilling"
+            ]
+          },
+          "batchRows": {
+            "BatchFiles": 0,
+            "BatchJobs": 0,
+            "BatchItems": 0,
+            "BatchProviderThrottles": 0,
+            "BatchBillingOwners": 0
+          },
+          "publisherHashes": {
+            "14fae0cb6180470724494362fd3ea8570dde5cc0": "909821f9e3af226d427ee4f451299f7c28f70c99fbdde0f95abf050a6e9717f9",
+            "ba8640fa226633c96ec85fadac4de7d45111f520": "23c6c65a23eeebacb865d98644ccf43930c97fb3eb6d745a866bf11199466664"
+          },
+          "normal": {
+            "logs": {
+              "count": 12,
+              "cost": "0.00480000",
+              "wrongUsageOrStatus": 0
+            },
+            "ledger": {
+              "debit": "0.00480000",
+              "duplicateKeys": 0
+            },
+            "group": {
+              "balance": "99.99520000",
+              "spent": "0.00480000",
+              "credits": "100.00000000"
+            }
+          },
+          "cancelled": {
+            "sha256": "ea7856a58c3c9e4230820bcd3dc79f0d6d4f419fec89c0adc236b0dbcf5e00a4",
+            "held": "0.01601",
+            "knownUnits": "40000",
+            "virtualKeyId": "2",
+            "settled": "0.00040000",
+            "ledgerRows": 1
+          },
+          "replayed": {
+            "pending": 0,
+            "ledgerRows": 1,
+            "debit": "0.00000100",
+            "balance": "99.99999900",
+            "window": "2026-10-10T01:00:00Z"
+          },
+          "producers": [
+            "14fae0cb6180470724494362fd3ea8570dde5cc0",
+            "ba8640fa226633c96ec85fadac4de7d45111f520"
+          ],
+          "hostChecks": [
+            {
+              "role": "admin",
+              "image": "sha256:7849e5b9fc3da62456be4b7b71b821f19b183b7bbaf6e9adfb998f5906bc3498",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 0,
+              "jsonAndCli": 10,
+              "rejectedExit": 139
+            },
+            {
+              "role": "admin",
+              "image": "sha256:7849e5b9fc3da62456be4b7b71b821f19b183b7bbaf6e9adfb998f5906bc3498",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 7,
+              "jsonAndCli": 0,
+              "before": 1796516773.853351,
+              "after": 1796516779.2329168,
+              "scrape": {
+                "runtimeEnabled": true,
+                "asyncProfilerEnabled": false
+              },
+              "workerExit": 139,
+              "restarts": 1,
+              "sigtermExit": 0
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:4572809cd11d88f463fa518d763f83b121afe4551b4830faabfdb34907a8d307",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 1,
+              "jsonAndCli": 10,
+              "rejectedExit": 139
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:4572809cd11d88f463fa518d763f83b121afe4551b4830faabfdb34907a8d307",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 7,
+              "jsonAndCli": 1,
+              "before": 1796516784.4132333,
+              "after": 1796516789.0233989,
+              "scrape": {
+                "runtimeEnabled": true,
+                "asyncProfilerEnabled": false
+              },
+              "workerExit": 139,
+              "restarts": 1,
+              "sigtermExit": 0
+            }
+          ],
+          "checks": 33,
+          "cleanup": true,
+          "browserChecks": [
+            9,
+            10,
+            10
+          ],
+          "browserVersions": [
+            "159.0.8154.6",
+            "159.0.8154.6",
+            "159.0.8154.6"
+          ],
+          "navigation": [
+            {
+              "stage": "before",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            },
+            {
+              "stage": "candidate",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            },
+            {
+              "stage": "rollback",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            }
+          ],
+          "batchRequestsPerSwap": 1,
+          "spendRequestsPerSwap": 2,
+          "allGroupsDrainedAfterEachShutdown": true,
+          "webadminSameOrigin": true
+        },
+        "17": {
+          "reportSha256": "sha256:6b82e65edf8d63330636216827c3f68057a1831eb6fe001b5937be37708fbd90",
+          "server": "17.12 (Debian 17.12-1.pgdg13+1)",
+          "kernel": "7.0.0-1020-azure",
+          "host": {
+            "OSType": "linux",
+            "OperatingSystem": "Ubuntu 24.04.5 LTS",
+            "Architecture": "x86_64",
+            "KernelVersion": "7.0.0-1020-azure",
+            "NCPU": 4,
+            "MemTotal": 16760311808,
+            "ServerVersion": "28.0.4",
+            "Driver": "overlay2",
+            "Name": "runnervmdxvd2"
+          },
+          "fixtures": {
+            "postgres": "sha256:27aa017e1766f3ab3af3701c15f045b222603c679d06876caadc9d24f6093ade",
+            "redis": "sha256:7631cf0694bd7ce08b1c4052bef663c5142de1614f0ca75d4966a1ed0b2ba4e4",
+            "node": "sha256:026feb077a1c522e1539346e7b58803ea84a2e5a708fa0b323e5e268938e4554"
+          },
+          "migrationCount": 58,
+          "lastMigration": "20261205045255_ProtectBatchBilling",
+          "schemaUpgrade": {
+            "previousRevision": "624c18312786c65bac58a774a1b2279588daed0b",
+            "previousMigratorSha256": "df94b3ada23ade0cc72105d16e97a2545851f018667cd5cbefcb43c2db74eae9",
+            "upgradeImage": "sha256:7849e5b9fc3da62456be4b7b71b821f19b183b7bbaf6e9adfb998f5906bc3498",
+            "previous": [
+              "20250908231439_InitialMasterMigration",
+              "20251112043358_AddNewTokenizerTypes",
+              "20251118022853_AddFunctionsSchema",
+              "20251118075323_AlignFunctionCredentialsWithProviderPattern",
+              "20251119002933_AddParameterSchemaToFunctionConfiguration",
+              "20251119051543_ConsolidateRAGFunctionPurpose",
+              "20251119063759_AddFunctionCallAudit",
+              "20251119232629_ProviderBasedFunctionCredentials",
+              "20251121185412_AddProviderPurposeDescBaseCostToFunctionCosts",
+              "20251122053211_AddCacheTtlToFunctionConfiguration",
+              "20251122054113_AddFunctionDiscoveryCacheEnabledSetting",
+              "20251124234409_AddMetadataToRequestLogs",
+              "20251125225410_AddPricingAuditEvents",
+              "20251126021836_RemoveDeprecatedModelCostFields",
+              "20251127233723_RemoveIsProTierFromMediaRetentionPolicy",
+              "20251128054039_AddAuditFieldsToIpFilters",
+              "20251201072144_AddProviderFieldsToRequestLogs",
+              "20260318191532_AddCachedTokenFieldsToRequestLogs",
+              "20260717081905_AddIdempotencyKeyToVirtualKeyGroupTransactions",
+              "20260719031638_AddProviderCostTrustFields",
+              "20260719033618_AddBillingMethodToRequestLogs",
+              "20260719043937_AddAudioCapabilitiesAndCosts",
+              "20260719050026_AddRerankSupport",
+              "20260719051358_AddProviderMetadataSync",
+              "20260719052921_AddProviderOptionsToModelProviderMapping",
+              "20260719224502_AddBillingReconciliation",
+              "20260720010130_AddReplayIdempotencyAndMediaClaims",
+              "20260720190000_AddProviderAwareRouting",
+              "20260720212123_AddVirtualKeyIdToIpFilters",
+              "20260720220454_AddNameToIpFilters",
+              "20260722061948_AddMcpFunctionSupport",
+              "20260723182953_AddDirectionalModelModalities",
+              "20260724010845_AddProviderSettings",
+              "20260724020051_AddMediaRecordSoftDelete",
+              "20260724021704_AddMediaCleanupApprovals",
+              "20260724024849_EnforceMediaStorageQuotas",
+              "20260724070639_AddProviderKeyNotifications",
+              "20260724234554_AddVirtualKeyTokenRateLimit",
+              "20260724235556_AddVirtualKeyMaxParallelRequests",
+              "20260725000219_AddVirtualKeyGroupRateLimits",
+              "20260725001411_AddVirtualKeyModelRateLimits",
+              "20260725091716_AddVirtualKeyRateLimitPriority",
+              "20260725094541_CleanupBlankModelAuthorSeriesRows",
+              "20260725101303_BackfillCloudflareAccountIdSettings",
+              "20260725102511_MoveKeyOrganizationToProviderSettings",
+              "20260725105103_AddProviderKeySecretSettings",
+              "20260725232503_ContractProviderConfigurationStorage",
+              "20260805172716_AddAsyncTaskRetryDispatchId",
+              "20261006230550_AddDurableWebhookDeliveries",
+              "20261006232832_AddWebhookReplayAudit",
+              "20261011192146_PreserveEightDecimalFinancialAmounts",
+              "20261011204857_AddExactOriginalBalanceAdjustmentEvidence",
+              "20261015050045_PairFunctionInverseRelationships",
+              "20261016024856_AddFunctionExecutionClaims"
+            ],
+            "upgraded": [
+              "20250908231439_InitialMasterMigration",
+              "20251112043358_AddNewTokenizerTypes",
+              "20251118022853_AddFunctionsSchema",
+              "20251118075323_AlignFunctionCredentialsWithProviderPattern",
+              "20251119002933_AddParameterSchemaToFunctionConfiguration",
+              "20251119051543_ConsolidateRAGFunctionPurpose",
+              "20251119063759_AddFunctionCallAudit",
+              "20251119232629_ProviderBasedFunctionCredentials",
+              "20251121185412_AddProviderPurposeDescBaseCostToFunctionCosts",
+              "20251122053211_AddCacheTtlToFunctionConfiguration",
+              "20251122054113_AddFunctionDiscoveryCacheEnabledSetting",
+              "20251124234409_AddMetadataToRequestLogs",
+              "20251125225410_AddPricingAuditEvents",
+              "20251126021836_RemoveDeprecatedModelCostFields",
+              "20251127233723_RemoveIsProTierFromMediaRetentionPolicy",
+              "20251128054039_AddAuditFieldsToIpFilters",
+              "20251201072144_AddProviderFieldsToRequestLogs",
+              "20260318191532_AddCachedTokenFieldsToRequestLogs",
+              "20260717081905_AddIdempotencyKeyToVirtualKeyGroupTransactions",
+              "20260719031638_AddProviderCostTrustFields",
+              "20260719033618_AddBillingMethodToRequestLogs",
+              "20260719043937_AddAudioCapabilitiesAndCosts",
+              "20260719050026_AddRerankSupport",
+              "20260719051358_AddProviderMetadataSync",
+              "20260719052921_AddProviderOptionsToModelProviderMapping",
+              "20260719224502_AddBillingReconciliation",
+              "20260720010130_AddReplayIdempotencyAndMediaClaims",
+              "20260720190000_AddProviderAwareRouting",
+              "20260720212123_AddVirtualKeyIdToIpFilters",
+              "20260720220454_AddNameToIpFilters",
+              "20260722061948_AddMcpFunctionSupport",
+              "20260723182953_AddDirectionalModelModalities",
+              "20260724010845_AddProviderSettings",
+              "20260724020051_AddMediaRecordSoftDelete",
+              "20260724021704_AddMediaCleanupApprovals",
+              "20260724024849_EnforceMediaStorageQuotas",
+              "20260724070639_AddProviderKeyNotifications",
+              "20260724234554_AddVirtualKeyTokenRateLimit",
+              "20260724235556_AddVirtualKeyMaxParallelRequests",
+              "20260725000219_AddVirtualKeyGroupRateLimits",
+              "20260725001411_AddVirtualKeyModelRateLimits",
+              "20260725091716_AddVirtualKeyRateLimitPriority",
+              "20260725094541_CleanupBlankModelAuthorSeriesRows",
+              "20260725101303_BackfillCloudflareAccountIdSettings",
+              "20260725102511_MoveKeyOrganizationToProviderSettings",
+              "20260725105103_AddProviderKeySecretSettings",
+              "20260725232503_ContractProviderConfigurationStorage",
+              "20260805172716_AddAsyncTaskRetryDispatchId",
+              "20261006230550_AddDurableWebhookDeliveries",
+              "20261006232832_AddWebhookReplayAudit",
+              "20261011192146_PreserveEightDecimalFinancialAmounts",
+              "20261011204857_AddExactOriginalBalanceAdjustmentEvidence",
+              "20261015050045_PairFunctionInverseRelationships",
+              "20261016024856_AddFunctionExecutionClaims",
+              "20261204080802_AddInferenceBatches",
+              "20261205034759_FreezeBatchRoute",
+              "20261205040558_DurableBatchExecution",
+              "20261205045255_ProtectBatchBilling"
+            ]
+          },
+          "batchRows": {
+            "BatchFiles": 0,
+            "BatchJobs": 0,
+            "BatchItems": 0,
+            "BatchProviderThrottles": 0,
+            "BatchBillingOwners": 0
+          },
+          "publisherHashes": {
+            "14fae0cb6180470724494362fd3ea8570dde5cc0": "909821f9e3af226d427ee4f451299f7c28f70c99fbdde0f95abf050a6e9717f9",
+            "ba8640fa226633c96ec85fadac4de7d45111f520": "23c6c65a23eeebacb865d98644ccf43930c97fb3eb6d745a866bf11199466664"
+          },
+          "normal": {
+            "logs": {
+              "count": 12,
+              "cost": "0.00480000",
+              "wrongUsageOrStatus": 0
+            },
+            "ledger": {
+              "debit": "0.00480000",
+              "duplicateKeys": 0
+            },
+            "group": {
+              "balance": "99.99520000",
+              "spent": "0.00480000",
+              "credits": "100.00000000"
+            }
+          },
+          "cancelled": {
+            "sha256": "af499a6ac2369242315b508535f3cb72895d433134549668e528653d2206f5ff",
+            "held": "0.01601",
+            "knownUnits": "40000",
+            "virtualKeyId": "2",
+            "settled": "0.00040000",
+            "ledgerRows": 1
+          },
+          "replayed": {
+            "pending": 0,
+            "ledgerRows": 1,
+            "debit": "0.00000100",
+            "balance": "99.99999900",
+            "window": "2026-10-10T01:00:00Z"
+          },
+          "producers": [
+            "14fae0cb6180470724494362fd3ea8570dde5cc0",
+            "ba8640fa226633c96ec85fadac4de7d45111f520"
+          ],
+          "hostChecks": [
+            {
+              "role": "admin",
+              "image": "sha256:7849e5b9fc3da62456be4b7b71b821f19b183b7bbaf6e9adfb998f5906bc3498",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 0,
+              "jsonAndCli": 10,
+              "rejectedExit": 139
+            },
+            {
+              "role": "admin",
+              "image": "sha256:7849e5b9fc3da62456be4b7b71b821f19b183b7bbaf6e9adfb998f5906bc3498",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 7,
+              "jsonAndCli": 0,
+              "before": 1796516901.9230368,
+              "after": 1796516906.8627353,
+              "scrape": {
+                "runtimeEnabled": true,
+                "asyncProfilerEnabled": false
+              },
+              "workerExit": 139,
+              "restarts": 1,
+              "sigtermExit": 0
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:4572809cd11d88f463fa518d763f83b121afe4551b4830faabfdb34907a8d307",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 1,
+              "jsonAndCli": 10,
+              "rejectedExit": 139
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:4572809cd11d88f463fa518d763f83b121afe4551b4830faabfdb34907a8d307",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 7,
+              "jsonAndCli": 1,
+              "before": 1796516910.7527685,
+              "after": 1796516915.4324973,
+              "scrape": {
+                "runtimeEnabled": true,
+                "asyncProfilerEnabled": false
+              },
+              "workerExit": 139,
+              "restarts": 1,
+              "sigtermExit": 0
+            }
+          ],
+          "checks": 33,
+          "cleanup": true,
+          "browserChecks": [
+            9,
+            10,
+            10
+          ],
+          "browserVersions": [
+            "159.0.8154.6",
+            "159.0.8154.6",
+            "159.0.8154.6"
+          ],
+          "navigation": [
+            {
+              "stage": "before",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            },
+            {
+              "stage": "candidate",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            },
+            {
+              "stage": "rollback",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            }
+          ],
+          "batchRequestsPerSwap": 1,
+          "spendRequestsPerSwap": 2,
+          "allGroupsDrainedAfterEachShutdown": true,
+          "webadminSameOrigin": true
+        }
+      }
+    },
+    "arm64": {
+      "images": {
+        "admin": {
+          "manifest": "sha256:e23ea946473cad9d8e68efc708a8c2baac6bf0e7945941ba9008777b842249f1",
+          "config": "sha256:f68be7865cd07d7df64cde57056c1bffabdae8813afc6dae5da3776d1317c194",
+          "archive": "sha256:31807eac02d3ef470c00984257ea66eb6955acaf802f4768f14cb1267e18c526",
+          "scan": "sha256:6dbe2b74e474e05490f6b19f53ae53a80e59a058ec1e265d28654b88414cfc85",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": []
+        },
+        "http": {
+          "manifest": "sha256:9a113a40939209b56219e14994e5910c9275c4e372204f22bd8ae7dc70382b4b",
+          "config": "sha256:31fb58d24e53419b3970dd0d96e1a9c53381a72c7efdc9c09762532fc6e9a2fc",
+          "archive": "sha256:4022de6623269e3e7b9aa2a5bb054cfd0f85530c56999f8c991d0c7280e304e8",
+          "scan": "sha256:bf26cb1712ff28d047096de989d1873c2f15b83893a9392ce2b0e0a06f9c25c8",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": []
+        },
+        "webadmin": {
+          "manifest": "sha256:e1063b38814bcecd9fdbcd9b29760535bf59f06cc33aa3f9a2b92f30e0f410fa",
+          "config": "sha256:f4e1124377fac88d0c00252be9d0c9b6750606f2e0123af1813d12a94ec66a4e",
+          "archive": "sha256:8507397bf45b1c9be36d33b0740a0e0a6f2c3febb9e8417ea0d8866e98be6a17",
+          "scan": "sha256:db25b002009d8b7a31caf2181dd984a29b28e0f36e878311ed52c5ece8d75acb",
+          "scanCounts": {},
+          "high": []
+        },
+        "fallback-admin": {
+          "manifest": "sha256:7a14f03f3967513c178cc9f0c049d7979b53f1124d7653abf1e6b5a5aa4baf6b",
+          "config": "sha256:6dd0468b0c63befb36ec9a4c5b667e9432a220dfa26ca1e71234f68d62e1ece6",
+          "archive": "sha256:ccb902fa61bd2601bd5261290f18768e8831555371f6c7ee0334a876570e6d94",
+          "scan": "sha256:f72327e1da2fa8b4a4912ac525405e04870461a5e2e1e31c067c4d5d57a7b4c2",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": []
+        },
+        "fallback-gateway": {
+          "manifest": "sha256:c2ae93c1e85eb3bd439fb8637bfe16a6a441a9f3b18676d240bb65fb91e4052e",
+          "config": "sha256:d5260d23c2c908ff4eb48ec02f46b4566bc7d5fbffc13c3a2fb1dd00d06f9cad",
+          "archive": "sha256:2658af6030eeb91868854d6d64cb76b7521ecb0174a345d7190cbb6f152cd89c",
+          "scan": "sha256:2e126948a67f6a56c7bf4167bf7ff2810c0898050b2cfdd55543343ce3f77768",
+          "scanCounts": {
+            "MEDIUM": 128,
+            "LOW": 5
+          },
+          "high": []
+        }
+      },
+      "boot": {
+        "succeeded": true,
+        "hostPlatform": "linux/arm64",
+        "checks": 26
+      },
+      "scanner": {
+        "db": {
+          "sha256": "sha256:866558851005d1b81ec17f837c068157e14bde43941ade4feb631754da4b933d",
+          "metadata": {
+            "Version": 2,
+            "NextUpdate": "2026-12-06T19:07:50.970128958Z",
+            "UpdatedAt": "2026-12-05T19:07:50.970129189Z",
+            "DownloadedAt": "2026-12-06T00:23:44.239207097Z"
+          }
+        },
+        "version": "Version: 0.75.0\nVulnerability DB:\n  Version: 2\n  UpdatedAt: 2026-12-05 19:07:50.970129189 +0000 UTC\n  NextUpdate: 2026-12-06 19:07:50.970128958 +0000 UTC\n  DownloadedAt: 2026-12-06 00:23:44.239207097 +0000 UTC"
+      },
+      "source": {
+        "checkoutSha": "ba8640fa226633c96ec85fadac4de7d45111f520",
+        "tree": "c3f70902b47f4b78f30d7d2b32b057a51b69255e",
+        "event": "workflow_dispatch",
+        "runId": "47586194158",
+        "runAttempt": "1",
+        "apiBuildArgumentDefaults": {
+          "COMMIT_SHA": "dev",
+          "VERSION": "3.0.0",
+          "BUILD_TIMESTAMP": "unknown"
+        },
+        "scope": "Ordinary CI synthetic checkout and local images; not release identities. Runtime header values are not observed by this helper."
+      },
+      "adminTiering": {
+        "runtimeConfigSha256": "sha256:384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a",
+        "tieredPGO": false
+      },
+      "gatewayTiering": {
+        "runtimeConfigSha256": "sha256:384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a",
+        "tieredPGO": false
+      },
+      "webadminPackages": {
+        "busybox": "1.38.0-r9",
+        "busybox-binsh": "1.38.0-r9",
+        "libcrypto3": "3.5.10-r0",
+        "libssl3": "3.5.10-r0",
+        "ssl_client": "1.38.0-r9"
+      },
+      "artifacts": {
+        "packaged-application-evidence-arm64": {
+          "id": 15961786394,
+          "digest": "sha256:7fa08bb8a4d51aa8aa3d1725e164acd5baf22de2636b13352ccdf14b946461a9",
+          "size_in_bytes": 4649093,
+          "expires_at": "2027-01-05T00:33:53Z"
+        },
+        "packaged-image-archives-arm64": {
+          "id": 15961671000,
+          "digest": "sha256:245d0a6a4a21bb43ae6b5429e3e58bd059683c6da0a20fd74be9afec012dede3",
+          "size_in_bytes": 1189706084,
+          "expires_at": "2027-01-05T00:33:55Z"
+        },
+        "managed-rollback-arm64": {
+          "id": 15961681735,
+          "digest": "sha256:714d6ff4717690abc3dc6ad4dfbebb11b3d699be1b8ca944be852017c1018f74",
+          "size_in_bytes": 330938971,
+          "expires_at": "2027-01-05T00:33:33Z"
+        }
+      },
+      "databases": {
+        "16": {
+          "reportSha256": "sha256:255615ddaaf393247482b43791bc1ee5c30295509d7ef80aae3bd61bb2838172",
+          "server": "16.16 (Debian 16.16-1.pgdg13+1)",
+          "kernel": "7.0.0-1020-azure",
+          "host": {
+            "OSType": "linux",
+            "OperatingSystem": "Ubuntu 24.04.5 LTS",
+            "Architecture": "aarch64",
+            "KernelVersion": "7.0.0-1020-azure",
+            "NCPU": 4,
+            "MemTotal": 16715857920,
+            "ServerVersion": "28.0.4",
+            "Driver": "overlay2",
+            "Name": "runnervm8zzg9"
+          },
+          "fixtures": {
+            "postgres": "sha256:15316c337be9290eff799ec243b007491d7602901ffc16c0428ad018f8059935",
+            "redis": "sha256:e491b47a0827b3cdf2bd57f86cc2be2c345e0b8dc4386d3b2c39b19c4d791c66",
+            "node": "sha256:545b54afec6aa3c449d072b3a4a7ece97786c8af4dc109667f6411c27d817235"
+          },
+          "migrationCount": 58,
+          "lastMigration": "20261205045255_ProtectBatchBilling",
+          "schemaUpgrade": {
+            "previousRevision": "624c18312786c65bac58a774a1b2279588daed0b",
+            "previousMigratorSha256": "862f0b5d7391118773bb123380ec5165d6b47f70468a04ed59f2433afc30cb62",
+            "upgradeImage": "sha256:f68be7865cd07d7df64cde57056c1bffabdae8813afc6dae5da3776d1317c194",
+            "previous": [
+              "20250908231439_InitialMasterMigration",
+              "20251112043358_AddNewTokenizerTypes",
+              "20251118022853_AddFunctionsSchema",
+              "20251118075323_AlignFunctionCredentialsWithProviderPattern",
+              "20251119002933_AddParameterSchemaToFunctionConfiguration",
+              "20251119051543_ConsolidateRAGFunctionPurpose",
+              "20251119063759_AddFunctionCallAudit",
+              "20251119232629_ProviderBasedFunctionCredentials",
+              "20251121185412_AddProviderPurposeDescBaseCostToFunctionCosts",
+              "20251122053211_AddCacheTtlToFunctionConfiguration",
+              "20251122054113_AddFunctionDiscoveryCacheEnabledSetting",
+              "20251124234409_AddMetadataToRequestLogs",
+              "20251125225410_AddPricingAuditEvents",
+              "20251126021836_RemoveDeprecatedModelCostFields",
+              "20251127233723_RemoveIsProTierFromMediaRetentionPolicy",
+              "20251128054039_AddAuditFieldsToIpFilters",
+              "20251201072144_AddProviderFieldsToRequestLogs",
+              "20260318191532_AddCachedTokenFieldsToRequestLogs",
+              "20260717081905_AddIdempotencyKeyToVirtualKeyGroupTransactions",
+              "20260719031638_AddProviderCostTrustFields",
+              "20260719033618_AddBillingMethodToRequestLogs",
+              "20260719043937_AddAudioCapabilitiesAndCosts",
+              "20260719050026_AddRerankSupport",
+              "20260719051358_AddProviderMetadataSync",
+              "20260719052921_AddProviderOptionsToModelProviderMapping",
+              "20260719224502_AddBillingReconciliation",
+              "20260720010130_AddReplayIdempotencyAndMediaClaims",
+              "20260720190000_AddProviderAwareRouting",
+              "20260720212123_AddVirtualKeyIdToIpFilters",
+              "20260720220454_AddNameToIpFilters",
+              "20260722061948_AddMcpFunctionSupport",
+              "20260723182953_AddDirectionalModelModalities",
+              "20260724010845_AddProviderSettings",
+              "20260724020051_AddMediaRecordSoftDelete",
+              "20260724021704_AddMediaCleanupApprovals",
+              "20260724024849_EnforceMediaStorageQuotas",
+              "20260724070639_AddProviderKeyNotifications",
+              "20260724234554_AddVirtualKeyTokenRateLimit",
+              "20260724235556_AddVirtualKeyMaxParallelRequests",
+              "20260725000219_AddVirtualKeyGroupRateLimits",
+              "20260725001411_AddVirtualKeyModelRateLimits",
+              "20260725091716_AddVirtualKeyRateLimitPriority",
+              "20260725094541_CleanupBlankModelAuthorSeriesRows",
+              "20260725101303_BackfillCloudflareAccountIdSettings",
+              "20260725102511_MoveKeyOrganizationToProviderSettings",
+              "20260725105103_AddProviderKeySecretSettings",
+              "20260725232503_ContractProviderConfigurationStorage",
+              "20260805172716_AddAsyncTaskRetryDispatchId",
+              "20261006230550_AddDurableWebhookDeliveries",
+              "20261006232832_AddWebhookReplayAudit",
+              "20261011192146_PreserveEightDecimalFinancialAmounts",
+              "20261011204857_AddExactOriginalBalanceAdjustmentEvidence",
+              "20261015050045_PairFunctionInverseRelationships",
+              "20261016024856_AddFunctionExecutionClaims"
+            ],
+            "upgraded": [
+              "20250908231439_InitialMasterMigration",
+              "20251112043358_AddNewTokenizerTypes",
+              "20251118022853_AddFunctionsSchema",
+              "20251118075323_AlignFunctionCredentialsWithProviderPattern",
+              "20251119002933_AddParameterSchemaToFunctionConfiguration",
+              "20251119051543_ConsolidateRAGFunctionPurpose",
+              "20251119063759_AddFunctionCallAudit",
+              "20251119232629_ProviderBasedFunctionCredentials",
+              "20251121185412_AddProviderPurposeDescBaseCostToFunctionCosts",
+              "20251122053211_AddCacheTtlToFunctionConfiguration",
+              "20251122054113_AddFunctionDiscoveryCacheEnabledSetting",
+              "20251124234409_AddMetadataToRequestLogs",
+              "20251125225410_AddPricingAuditEvents",
+              "20251126021836_RemoveDeprecatedModelCostFields",
+              "20251127233723_RemoveIsProTierFromMediaRetentionPolicy",
+              "20251128054039_AddAuditFieldsToIpFilters",
+              "20251201072144_AddProviderFieldsToRequestLogs",
+              "20260318191532_AddCachedTokenFieldsToRequestLogs",
+              "20260717081905_AddIdempotencyKeyToVirtualKeyGroupTransactions",
+              "20260719031638_AddProviderCostTrustFields",
+              "20260719033618_AddBillingMethodToRequestLogs",
+              "20260719043937_AddAudioCapabilitiesAndCosts",
+              "20260719050026_AddRerankSupport",
+              "20260719051358_AddProviderMetadataSync",
+              "20260719052921_AddProviderOptionsToModelProviderMapping",
+              "20260719224502_AddBillingReconciliation",
+              "20260720010130_AddReplayIdempotencyAndMediaClaims",
+              "20260720190000_AddProviderAwareRouting",
+              "20260720212123_AddVirtualKeyIdToIpFilters",
+              "20260720220454_AddNameToIpFilters",
+              "20260722061948_AddMcpFunctionSupport",
+              "20260723182953_AddDirectionalModelModalities",
+              "20260724010845_AddProviderSettings",
+              "20260724020051_AddMediaRecordSoftDelete",
+              "20260724021704_AddMediaCleanupApprovals",
+              "20260724024849_EnforceMediaStorageQuotas",
+              "20260724070639_AddProviderKeyNotifications",
+              "20260724234554_AddVirtualKeyTokenRateLimit",
+              "20260724235556_AddVirtualKeyMaxParallelRequests",
+              "20260725000219_AddVirtualKeyGroupRateLimits",
+              "20260725001411_AddVirtualKeyModelRateLimits",
+              "20260725091716_AddVirtualKeyRateLimitPriority",
+              "20260725094541_CleanupBlankModelAuthorSeriesRows",
+              "20260725101303_BackfillCloudflareAccountIdSettings",
+              "20260725102511_MoveKeyOrganizationToProviderSettings",
+              "20260725105103_AddProviderKeySecretSettings",
+              "20260725232503_ContractProviderConfigurationStorage",
+              "20260805172716_AddAsyncTaskRetryDispatchId",
+              "20261006230550_AddDurableWebhookDeliveries",
+              "20261006232832_AddWebhookReplayAudit",
+              "20261011192146_PreserveEightDecimalFinancialAmounts",
+              "20261011204857_AddExactOriginalBalanceAdjustmentEvidence",
+              "20261015050045_PairFunctionInverseRelationships",
+              "20261016024856_AddFunctionExecutionClaims",
+              "20261204080802_AddInferenceBatches",
+              "20261205034759_FreezeBatchRoute",
+              "20261205040558_DurableBatchExecution",
+              "20261205045255_ProtectBatchBilling"
+            ]
+          },
+          "batchRows": {
+            "BatchFiles": 0,
+            "BatchJobs": 0,
+            "BatchItems": 0,
+            "BatchProviderThrottles": 0,
+            "BatchBillingOwners": 0
+          },
+          "publisherHashes": {
+            "14fae0cb6180470724494362fd3ea8570dde5cc0": "1e724249a96d1213030e95cb74b8053b6c1facf449fd4de247af2a4342f8d725",
+            "ba8640fa226633c96ec85fadac4de7d45111f520": "16af4b1b81e6e927ad8b929bad69fd5370a9d9ee62794e82055af04b53f3dd37"
+          },
+          "normal": {
+            "logs": {
+              "count": 12,
+              "cost": "0.00480000",
+              "wrongUsageOrStatus": 0
+            },
+            "ledger": {
+              "debit": "0.00480000",
+              "duplicateKeys": 0
+            },
+            "group": {
+              "balance": "99.99520000",
+              "spent": "0.00480000",
+              "credits": "100.00000000"
+            }
+          },
+          "cancelled": {
+            "sha256": "8a0f839acba6b80b8e5b23b48fbc6f9dff473f0ec0348dec9591e4542a08da6a",
+            "held": "0.01601",
+            "knownUnits": "40000",
+            "virtualKeyId": "2",
+            "settled": "0.00040000",
+            "ledgerRows": 1
+          },
+          "replayed": {
+            "pending": 0,
+            "ledgerRows": 1,
+            "debit": "0.00000100",
+            "balance": "99.99999900",
+            "window": "2026-10-10T01:00:00Z"
+          },
+          "producers": [
+            "14fae0cb6180470724494362fd3ea8570dde5cc0",
+            "ba8640fa226633c96ec85fadac4de7d45111f520"
+          ],
+          "hostChecks": [
+            {
+              "role": "admin",
+              "image": "sha256:f68be7865cd07d7df64cde57056c1bffabdae8813afc6dae5da3776d1317c194",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 0,
+              "jsonAndCli": 10,
+              "rejectedExit": 133
+            },
+            {
+              "role": "admin",
+              "image": "sha256:f68be7865cd07d7df64cde57056c1bffabdae8813afc6dae5da3776d1317c194",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 7,
+              "jsonAndCli": 0,
+              "before": 1796517034.6283836,
+              "after": 1796517040.239503,
+              "scrape": {
+                "runtimeEnabled": true,
+                "asyncProfilerEnabled": false
+              },
+              "workerExit": 133,
+              "restarts": 1,
+              "sigtermExit": 0
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:31fb58d24e53419b3970dd0d96e1a9c53381a72c7efdc9c09762532fc6e9a2fc",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 1,
+              "jsonAndCli": 10,
+              "rejectedExit": 133
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:31fb58d24e53419b3970dd0d96e1a9c53381a72c7efdc9c09762532fc6e9a2fc",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 7,
+              "jsonAndCli": 1,
+              "before": 1796517046.3685448,
+              "after": 1796517053.9587336,
+              "scrape": {
+                "runtimeEnabled": true,
+                "asyncProfilerEnabled": false
+              },
+              "workerExit": 133,
+              "restarts": 1,
+              "sigtermExit": 0
+            }
+          ],
+          "checks": 33,
+          "cleanup": true,
+          "browserChecks": [
+            9,
+            10,
+            10
+          ],
+          "browserVersions": [
+            "159.0.8154.6",
+            "159.0.8154.6",
+            "159.0.8154.6"
+          ],
+          "navigation": [
+            {
+              "stage": "before",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            },
+            {
+              "stage": "candidate",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            },
+            {
+              "stage": "rollback",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            }
+          ],
+          "batchRequestsPerSwap": 1,
+          "spendRequestsPerSwap": 2,
+          "allGroupsDrainedAfterEachShutdown": true,
+          "webadminSameOrigin": true
+        },
+        "17": {
+          "reportSha256": "sha256:2e869c2c3b5569fb74cf78e2eda7d35a46dccac122963f404585b188bb274ff7",
+          "server": "17.12 (Debian 17.12-1.pgdg13+1)",
+          "kernel": "7.0.0-1020-azure",
+          "host": {
+            "OSType": "linux",
+            "OperatingSystem": "Ubuntu 24.04.5 LTS",
+            "Architecture": "aarch64",
+            "KernelVersion": "7.0.0-1020-azure",
+            "NCPU": 4,
+            "MemTotal": 16715857920,
+            "ServerVersion": "28.0.4",
+            "Driver": "overlay2",
+            "Name": "runnervm8zzg9"
+          },
+          "fixtures": {
+            "postgres": "sha256:47b5f34bd8b21f6dc6afa82290109bf47a83cbbad692d1a819828140acee02da",
+            "redis": "sha256:e491b47a0827b3cdf2bd57f86cc2be2c345e0b8dc4386d3b2c39b19c4d791c66",
+            "node": "sha256:545b54afec6aa3c449d072b3a4a7ece97786c8af4dc109667f6411c27d817235"
+          },
+          "migrationCount": 58,
+          "lastMigration": "20261205045255_ProtectBatchBilling",
+          "schemaUpgrade": {
+            "previousRevision": "624c18312786c65bac58a774a1b2279588daed0b",
+            "previousMigratorSha256": "862f0b5d7391118773bb123380ec5165d6b47f70468a04ed59f2433afc30cb62",
+            "upgradeImage": "sha256:f68be7865cd07d7df64cde57056c1bffabdae8813afc6dae5da3776d1317c194",
+            "previous": [
+              "20250908231439_InitialMasterMigration",
+              "20251112043358_AddNewTokenizerTypes",
+              "20251118022853_AddFunctionsSchema",
+              "20251118075323_AlignFunctionCredentialsWithProviderPattern",
+              "20251119002933_AddParameterSchemaToFunctionConfiguration",
+              "20251119051543_ConsolidateRAGFunctionPurpose",
+              "20251119063759_AddFunctionCallAudit",
+              "20251119232629_ProviderBasedFunctionCredentials",
+              "20251121185412_AddProviderPurposeDescBaseCostToFunctionCosts",
+              "20251122053211_AddCacheTtlToFunctionConfiguration",
+              "20251122054113_AddFunctionDiscoveryCacheEnabledSetting",
+              "20251124234409_AddMetadataToRequestLogs",
+              "20251125225410_AddPricingAuditEvents",
+              "20251126021836_RemoveDeprecatedModelCostFields",
+              "20251127233723_RemoveIsProTierFromMediaRetentionPolicy",
+              "20251128054039_AddAuditFieldsToIpFilters",
+              "20251201072144_AddProviderFieldsToRequestLogs",
+              "20260318191532_AddCachedTokenFieldsToRequestLogs",
+              "20260717081905_AddIdempotencyKeyToVirtualKeyGroupTransactions",
+              "20260719031638_AddProviderCostTrustFields",
+              "20260719033618_AddBillingMethodToRequestLogs",
+              "20260719043937_AddAudioCapabilitiesAndCosts",
+              "20260719050026_AddRerankSupport",
+              "20260719051358_AddProviderMetadataSync",
+              "20260719052921_AddProviderOptionsToModelProviderMapping",
+              "20260719224502_AddBillingReconciliation",
+              "20260720010130_AddReplayIdempotencyAndMediaClaims",
+              "20260720190000_AddProviderAwareRouting",
+              "20260720212123_AddVirtualKeyIdToIpFilters",
+              "20260720220454_AddNameToIpFilters",
+              "20260722061948_AddMcpFunctionSupport",
+              "20260723182953_AddDirectionalModelModalities",
+              "20260724010845_AddProviderSettings",
+              "20260724020051_AddMediaRecordSoftDelete",
+              "20260724021704_AddMediaCleanupApprovals",
+              "20260724024849_EnforceMediaStorageQuotas",
+              "20260724070639_AddProviderKeyNotifications",
+              "20260724234554_AddVirtualKeyTokenRateLimit",
+              "20260724235556_AddVirtualKeyMaxParallelRequests",
+              "20260725000219_AddVirtualKeyGroupRateLimits",
+              "20260725001411_AddVirtualKeyModelRateLimits",
+              "20260725091716_AddVirtualKeyRateLimitPriority",
+              "20260725094541_CleanupBlankModelAuthorSeriesRows",
+              "20260725101303_BackfillCloudflareAccountIdSettings",
+              "20260725102511_MoveKeyOrganizationToProviderSettings",
+              "20260725105103_AddProviderKeySecretSettings",
+              "20260725232503_ContractProviderConfigurationStorage",
+              "20260805172716_AddAsyncTaskRetryDispatchId",
+              "20261006230550_AddDurableWebhookDeliveries",
+              "20261006232832_AddWebhookReplayAudit",
+              "20261011192146_PreserveEightDecimalFinancialAmounts",
+              "20261011204857_AddExactOriginalBalanceAdjustmentEvidence",
+              "20261015050045_PairFunctionInverseRelationships",
+              "20261016024856_AddFunctionExecutionClaims"
+            ],
+            "upgraded": [
+              "20250908231439_InitialMasterMigration",
+              "20251112043358_AddNewTokenizerTypes",
+              "20251118022853_AddFunctionsSchema",
+              "20251118075323_AlignFunctionCredentialsWithProviderPattern",
+              "20251119002933_AddParameterSchemaToFunctionConfiguration",
+              "20251119051543_ConsolidateRAGFunctionPurpose",
+              "20251119063759_AddFunctionCallAudit",
+              "20251119232629_ProviderBasedFunctionCredentials",
+              "20251121185412_AddProviderPurposeDescBaseCostToFunctionCosts",
+              "20251122053211_AddCacheTtlToFunctionConfiguration",
+              "20251122054113_AddFunctionDiscoveryCacheEnabledSetting",
+              "20251124234409_AddMetadataToRequestLogs",
+              "20251125225410_AddPricingAuditEvents",
+              "20251126021836_RemoveDeprecatedModelCostFields",
+              "20251127233723_RemoveIsProTierFromMediaRetentionPolicy",
+              "20251128054039_AddAuditFieldsToIpFilters",
+              "20251201072144_AddProviderFieldsToRequestLogs",
+              "20260318191532_AddCachedTokenFieldsToRequestLogs",
+              "20260717081905_AddIdempotencyKeyToVirtualKeyGroupTransactions",
+              "20260719031638_AddProviderCostTrustFields",
+              "20260719033618_AddBillingMethodToRequestLogs",
+              "20260719043937_AddAudioCapabilitiesAndCosts",
+              "20260719050026_AddRerankSupport",
+              "20260719051358_AddProviderMetadataSync",
+              "20260719052921_AddProviderOptionsToModelProviderMapping",
+              "20260719224502_AddBillingReconciliation",
+              "20260720010130_AddReplayIdempotencyAndMediaClaims",
+              "20260720190000_AddProviderAwareRouting",
+              "20260720212123_AddVirtualKeyIdToIpFilters",
+              "20260720220454_AddNameToIpFilters",
+              "20260722061948_AddMcpFunctionSupport",
+              "20260723182953_AddDirectionalModelModalities",
+              "20260724010845_AddProviderSettings",
+              "20260724020051_AddMediaRecordSoftDelete",
+              "20260724021704_AddMediaCleanupApprovals",
+              "20260724024849_EnforceMediaStorageQuotas",
+              "20260724070639_AddProviderKeyNotifications",
+              "20260724234554_AddVirtualKeyTokenRateLimit",
+              "20260724235556_AddVirtualKeyMaxParallelRequests",
+              "20260725000219_AddVirtualKeyGroupRateLimits",
+              "20260725001411_AddVirtualKeyModelRateLimits",
+              "20260725091716_AddVirtualKeyRateLimitPriority",
+              "20260725094541_CleanupBlankModelAuthorSeriesRows",
+              "20260725101303_BackfillCloudflareAccountIdSettings",
+              "20260725102511_MoveKeyOrganizationToProviderSettings",
+              "20260725105103_AddProviderKeySecretSettings",
+              "20260725232503_ContractProviderConfigurationStorage",
+              "20260805172716_AddAsyncTaskRetryDispatchId",
+              "20261006230550_AddDurableWebhookDeliveries",
+              "20261006232832_AddWebhookReplayAudit",
+              "20261011192146_PreserveEightDecimalFinancialAmounts",
+              "20261011204857_AddExactOriginalBalanceAdjustmentEvidence",
+              "20261015050045_PairFunctionInverseRelationships",
+              "20261016024856_AddFunctionExecutionClaims",
+              "20261204080802_AddInferenceBatches",
+              "20261205034759_FreezeBatchRoute",
+              "20261205040558_DurableBatchExecution",
+              "20261205045255_ProtectBatchBilling"
+            ]
+          },
+          "batchRows": {
+            "BatchFiles": 0,
+            "BatchJobs": 0,
+            "BatchItems": 0,
+            "BatchProviderThrottles": 0,
+            "BatchBillingOwners": 0
+          },
+          "publisherHashes": {
+            "14fae0cb6180470724494362fd3ea8570dde5cc0": "1e724249a96d1213030e95cb74b8053b6c1facf449fd4de247af2a4342f8d725",
+            "ba8640fa226633c96ec85fadac4de7d45111f520": "16af4b1b81e6e927ad8b929bad69fd5370a9d9ee62794e82055af04b53f3dd37"
+          },
+          "normal": {
+            "logs": {
+              "count": 12,
+              "cost": "0.00480000",
+              "wrongUsageOrStatus": 0
+            },
+            "ledger": {
+              "debit": "0.00480000",
+              "duplicateKeys": 0
+            },
+            "group": {
+              "balance": "99.99520000",
+              "spent": "0.00480000",
+              "credits": "100.00000000"
+            }
+          },
+          "cancelled": {
+            "sha256": "909a2a139d0ac5940a407d7e06c4e98b14533fe47e640ba71b4bb5f2f8d1348f",
+            "held": "0.01601",
+            "knownUnits": "40000",
+            "virtualKeyId": "2",
+            "settled": "0.00040000",
+            "ledgerRows": 1
+          },
+          "replayed": {
+            "pending": 0,
+            "ledgerRows": 1,
+            "debit": "0.00000100",
+            "balance": "99.99999900",
+            "window": "2026-10-10T01:00:00Z"
+          },
+          "producers": [
+            "14fae0cb6180470724494362fd3ea8570dde5cc0",
+            "ba8640fa226633c96ec85fadac4de7d45111f520"
+          ],
+          "hostChecks": [
+            {
+              "role": "admin",
+              "image": "sha256:f68be7865cd07d7df64cde57056c1bffabdae8813afc6dae5da3776d1317c194",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 0,
+              "jsonAndCli": 10,
+              "rejectedExit": 133
+            },
+            {
+              "role": "admin",
+              "image": "sha256:f68be7865cd07d7df64cde57056c1bffabdae8813afc6dae5da3776d1317c194",
+              "key": "Webhooks:Delivery:AttemptTimeoutSeconds",
+              "environment": 7,
+              "jsonAndCli": 0,
+              "before": 1796517184.4289844,
+              "after": 1796517189.9085574,
+              "scrape": {
+                "runtimeEnabled": true,
+                "asyncProfilerEnabled": false
+              },
+              "workerExit": 133,
+              "restarts": 1,
+              "sigtermExit": 0
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:31fb58d24e53419b3970dd0d96e1a9c53381a72c7efdc9c09762532fc6e9a2fc",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 1,
+              "jsonAndCli": 10,
+              "rejectedExit": 133
+            },
+            {
+              "role": "gateway",
+              "image": "sha256:31fb58d24e53419b3970dd0d96e1a9c53381a72c7efdc9c09762532fc6e9a2fc",
+              "key": "UsageTracking:GracefulShutdownSeconds",
+              "environment": 7,
+              "jsonAndCli": 1,
+              "before": 1796517196.2084403,
+              "after": 1796517204.7496707,
+              "scrape": {
+                "runtimeEnabled": true,
+                "asyncProfilerEnabled": false
+              },
+              "workerExit": 133,
+              "restarts": 1,
+              "sigtermExit": 0
+            }
+          ],
+          "checks": 33,
+          "cleanup": true,
+          "browserChecks": [
+            9,
+            10,
+            10
+          ],
+          "browserVersions": [
+            "159.0.8154.6",
+            "159.0.8154.6",
+            "159.0.8154.6"
+          ],
+          "navigation": [
+            {
+              "stage": "before",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            },
+            {
+              "stage": "candidate",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            },
+            {
+              "stage": "rollback",
+              "successfulNavigations": 3,
+              "keyPreflights204": 2,
+              "groupReads200": 4,
+              "replayStatus": 401
+            }
+          ],
+          "batchRequestsPerSwap": 1,
+          "spendRequestsPerSwap": 2,
+          "allGroupsDrainedAfterEachShutdown": true,
+          "webadminSameOrigin": true
+        }
+      }
+    }
+  }
+}

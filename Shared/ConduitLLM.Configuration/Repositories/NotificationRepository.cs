@@ -1,5 +1,6 @@
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Utilities;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -106,7 +107,7 @@ public class NotificationRepository : RepositoryBase<Notification, int>, INotifi
                 return rowsAffected > 0;
             }, cancellationToken);
         }
-        catch (DbUpdateConcurrencyException ex)
+        catch (DbUpdateConcurrencyException ex) when (DbUpdateExceptions.IsOptimisticConflict(ex))
         {
             Logger.LogError(ex, "Concurrency error marking notification with ID {NotificationId} as read", id);
 
@@ -139,7 +140,7 @@ public class NotificationRepository : RepositoryBase<Notification, int>, INotifi
         {
             return await base.UpdateAsync(entity, cancellationToken);
         }
-        catch (DbUpdateConcurrencyException ex)
+        catch (DbUpdateConcurrencyException ex) when (DbUpdateExceptions.IsOptimisticConflict(ex))
         {
             Logger.LogError(ex, "Concurrency error updating notification with ID {NotificationId}", entity.Id);
 

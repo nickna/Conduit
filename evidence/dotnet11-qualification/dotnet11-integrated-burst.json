@@ -1,0 +1,1105 @@
+{
+  "schemaVersion": 1,
+  "scope": "Independent native Linux x64 short burst follow-up after the mixed peak result, managed Release Gateway with the async profiler excluded from Prometheus scrapes and dynamic PGO disabled on the .NET 11 candidate. No automatic performance decision.",
+  "qualificationCheckout": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+  "candidateRevisionByRun": {"47585351861": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab"},
+  "previousIndex": "dotnet11-integrated-streaming.json",
+  "replay": "Run the current scripts/qualification/replay_stream.py --index <this JSON> <original ZIP> with LF catalogs for each completed block. The original qualificationCheckout identifies the collection harness. Inspect work/<arm>-gateway for the published configuration and summary.json for the individual measurements. Incomplete blocks have no workload to replay.",
+  "accounting": "The debit includes all measured and warmup requests across eighteen fresh processes per arm. Reported warmup duration is the median client elapsed time per process.",
+  "method": "Every ratio and difference is a separate median of eighteen matched observations per host. Keep targets and workloads separate. Require both identical-copy ratios at most 1.05 on all four hosts for each metric. Evaluate the candidate against both copies on both comparison hosts.",
+  "limits": "CPU at most 1.05, validated rate at least 0.95, completion p50 at most max(1.05 times reference, reference plus 2 ms), readiness at most max(1.10 times reference, reference plus 50 ms), sampled peak working set at most 1.10. Apply absolute allowances to each pair before taking the median. Ratios in review are rounded after adjudication. Candidate pass flags compare the numbers only. A failed control leaves the metric open. This timed follow-up has no separate allocation measurement.",
+  "diagnostics": "Subtract before.prometheus from after.prometheus for process_cpu_seconds_total, system_runtime_dotnet_jit_compilation_time and system_runtime_dotnet_jit_compiled_methods. Divide by validated requests and convert seconds to ms. These scrapes bracket the primary window. medianSelectsPerValidated uses the median of per-window changes in conduit_db_query_executions_total (select) divided by validated count. Cumulative compilation elapsed time can overlap and is not CPU attribution.",
+  "units": "medianObservations gives per-arm medians on this host. CPU is process milliseconds per validated stream, rate is validated streams per second, p50 and readiness are milliseconds, peak is sampled working set in bytes.",
+  "firstContentMethod": "Descriptive. In each process take the nearest-rank median time from request start to first content among validated streams. Take the median of all process p50 values by arm. For paired ratios divide the p50 values in each matched round before taking the median.",
+  "incompleteBlocks": [],
+  "burstMemoryDiagnostic": {
+    "scope": "x64 short burst timing jobs only. The original six-pair and sustained results are in previousIndex. Memory values are MiB. A is fixed, B is copy and C is the candidate in launch orders. Each pair compares rounds on one host before taking medians.",
+    "method": "Read the measured server window for each case in summary.json. Divide start and end workingSetBytes and sampledPeakWorkingSetBytes by 2^20. Growth is peak minus start per window. Committed values are the latest GC observations at each boundary, so they cannot explain contemporaneous process peaks. Collection counts come from window deltas. over110 counts individual ratios above 1.10 for context. The decision uses the median.",
+    "byArtifact": {
+      "15960928493": {
+        "workload": "burst10000",
+        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "orders": ["AB", "BA", "AB", "BA", "AB", "BA", "BA", "AB", "BA", "AB", "BA", "AB", "AB", "BA", "AB", "BA", "AB", "BA"],
+        "median": {
+          "fixed": {
+            "start": 316.318,
+            "peak": 318.977,
+            "end": 290.191,
+            "growth": 3.635,
+            "committedStart": 107.721,
+            "committedEnd": 71.049,
+            "gc0": 74.0,
+            "gc1": 7.5,
+            "gc2": 1.0,
+            "samples": 52.5,
+            "intervalMs": 100.0
+          },
+          "copy": {
+            "start": 316.102,
+            "peak": 319.172,
+            "end": 289.193,
+            "growth": 2.119,
+            "committedStart": 107.27,
+            "committedEnd": 71.777,
+            "gc0": 76.0,
+            "gc1": 8.0,
+            "gc2": 2.0,
+            "samples": 52.0,
+            "intervalMs": 100.0
+          }
+        },
+        "pairs": {
+          "fixed/copy": {
+            "medianDifferenceMiB": {"start": 0.451, "peak": 0.984, "growth": 1.119, "end": 2.469, "committedStart": 0.088, "committedEnd": 1.57},
+            "ratio": 1.00319007,
+            "over110": 0,
+            "ratios": [
+              1.00521445,
+              1.0026467,
+              0.99892372,
+              1.01883011,
+              0.95108829,
+              1.07339183,
+              0.99651619,
+              0.99593774,
+              0.98176002,
+              1.02653647,
+              1.02320409,
+              0.9994983,
+              1.01207938,
+              1.0106308,
+              1.00425407,
+              0.99170684,
+              0.9770635,
+              1.00373344
+            ]
+          },
+          "copy/fixed": {
+            "medianDifferenceMiB": {"start": -0.451, "peak": -0.984, "growth": -1.119, "end": -2.469, "committedStart": -0.088, "committedEnd": -1.57},
+            "ratio": 0.99682037,
+            "over110": 0,
+            "ratios": [
+              0.9948126,
+              0.99736029,
+              1.00107744,
+              0.98151791,
+              1.0514271,
+              0.93162624,
+              1.00349599,
+              1.00407883,
+              1.01857885,
+              0.97414951,
+              0.97732213,
+              1.00050195,
+              0.98806479,
+              0.98948102,
+              0.99576395,
+              1.00836251,
+              1.02347493,
+              0.99628044
+            ]
+          }
+        },
+        "peakMiB": {
+          "fixed": [
+            324.555,
+            294.48,
+            319.043,
+            325.695,
+            302.461,
+            317.762,
+            318.445,
+            318.91,
+            314.117,
+            328.512,
+            323.484,
+            319.066,
+            297.832,
+            319.363,
+            319.984,
+            315.77,
+            316.328,
+            320.309
+          ],
+          "copy": [
+            322.871,
+            293.703,
+            319.387,
+            319.676,
+            318.016,
+            296.035,
+            319.559,
+            320.211,
+            319.953,
+            320.02,
+            316.148,
+            319.227,
+            294.277,
+            316.004,
+            318.629,
+            318.41,
+            323.754,
+            319.117
+          ]
+        }
+      },
+      "15961360891": {
+        "workload": "burst10000",
+        "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+        "orders": ["AB", "BA", "AB", "BA", "AB", "BA", "BA", "AB", "BA", "AB", "BA", "AB", "AB", "BA", "AB", "BA", "AB", "BA"],
+        "median": {
+          "fixed": {
+            "start": 314.658,
+            "peak": 317.623,
+            "end": 292.529,
+            "growth": 2.539,
+            "committedStart": 107.734,
+            "committedEnd": 75.945,
+            "gc0": 70.0,
+            "gc1": 8.0,
+            "gc2": 1.0,
+            "samples": 39.5,
+            "intervalMs": 100.0
+          },
+          "copy": {
+            "start": 315.561,
+            "peak": 317.723,
+            "end": 291.576,
+            "growth": 2.453,
+            "committedStart": 107.705,
+            "committedEnd": 75.957,
+            "gc0": 72.5,
+            "gc1": 7.0,
+            "gc2": 1.0,
+            "samples": 39.0,
+            "intervalMs": 100.0
+          }
+        },
+        "pairs": {
+          "fixed/copy": {
+            "medianDifferenceMiB": {"start": 0.545, "peak": -0.207, "growth": 0.529, "end": -0.258, "committedStart": 0.301, "committedEnd": -0.387},
+            "ratio": 0.99934813,
+            "over110": 0,
+            "ratios": [
+              1.01292591,
+              1.02612872,
+              1.08206043,
+              1.00444308,
+              0.99428396,
+              1.04916152,
+              0.92148578,
+              0.94660606,
+              0.99655825,
+              0.99654672,
+              0.99191113,
+              0.99136945,
+              1.00043032,
+              1.0090882,
+              1.00508429,
+              0.93257176,
+              1.01258273,
+              0.99826594
+            ]
+          },
+          "copy/fixed": {
+            "medianDifferenceMiB": {"start": -0.545, "peak": 0.207, "growth": -0.529, "end": 0.258, "committedStart": -0.301, "committedEnd": 0.387},
+            "ratio": 1.00065347,
+            "over110": 0,
+            "ratios": [
+              0.98723903,
+              0.97453661,
+              0.9241628,
+              0.99557658,
+              1.0057489,
+              0.95314208,
+              1.08520394,
+              1.05640566,
+              1.00345363,
+              1.00346525,
+              1.00815483,
+              1.00870568,
+              0.99956987,
+              0.99099365,
+              0.99494143,
+              1.07230354,
+              0.98757363,
+              1.00173707
+            ]
+          }
+        },
+        "peakMiB": {
+          "fixed": [
+            326.312,
+            318.012,
+            317.395,
+            318.793,
+            315.957,
+            317.949,
+            293.918,
+            300.973,
+            316.695,
+            319.016,
+            315.668,
+            314.988,
+            317.852,
+            317.918,
+            318.148,
+            297.844,
+            320.324,
+            317.074
+          ],
+          "copy": [
+            322.148,
+            309.914,
+            293.324,
+            317.383,
+            317.773,
+            303.051,
+            318.961,
+            317.949,
+            317.789,
+            320.121,
+            318.242,
+            317.73,
+            317.715,
+            315.055,
+            316.539,
+            319.379,
+            316.344,
+            317.625
+          ]
+        }
+      },
+      "15962057817": {
+        "workload": "burst10000",
+        "cpu": "Intel(R) Xeon(R) 6975P-C",
+        "orders": ["ABC", "CBA", "BCA", "ACB", "CAB", "BAC", "BAC", "CAB", "ACB", "BCA", "CBA", "ABC", "ACB", "CAB", "BAC", "ABC", "CBA", "BCA"],
+        "median": {
+          "fixed": {
+            "start": 313.551,
+            "peak": 314.436,
+            "end": 284.805,
+            "growth": 1.059,
+            "committedStart": 106.314,
+            "committedEnd": 74.145,
+            "gc0": 76.5,
+            "gc1": 7.0,
+            "gc2": 1.0,
+            "samples": 29.0,
+            "intervalMs": 100.0
+          },
+          "copy": {
+            "start": 314.004,
+            "peak": 315.059,
+            "end": 282.779,
+            "growth": 0.812,
+            "committedStart": 106.441,
+            "committedEnd": 71.281,
+            "gc0": 78.0,
+            "gc1": 8.5,
+            "gc2": 1.0,
+            "samples": 29.0,
+            "intervalMs": 100.0
+          },
+          "candidate": {
+            "start": 328.699,
+            "peak": 340.264,
+            "end": 320.475,
+            "growth": 7.922,
+            "committedStart": 117.658,
+            "committedEnd": 106.602,
+            "gc0": 22.0,
+            "gc1": 3.5,
+            "gc2": 0.0,
+            "samples": 18.0,
+            "intervalMs": 100.0
+          }
+        },
+        "pairs": {
+          "fixed/copy": {
+            "medianDifferenceMiB": {"start": -1.053, "peak": -0.871, "growth": 0.439, "end": 1.18, "committedStart": -0.236, "committedEnd": 1.455},
+            "ratio": 0.99710057,
+            "over110": 0,
+            "ratios": [
+              1.00125376,
+              1.00146531,
+              1.07758055,
+              0.92115684,
+              0.98886581,
+              1.06709664,
+              1.02446282,
+              0.98291432,
+              1.08494255,
+              0.94759728,
+              0.99822334,
+              0.99837584,
+              0.9959778,
+              0.99537482,
+              0.98495469,
+              0.93884964,
+              1.00499248,
+              0.99461913
+            ]
+          },
+          "copy/fixed": {
+            "medianDifferenceMiB": {"start": 1.053, "peak": 0.871, "growth": -0.439, "end": -1.18, "committedStart": 0.236, "committedEnd": -1.455},
+            "ratio": 1.00290913,
+            "over110": 0,
+            "ratios": [
+              0.99874781,
+              0.99853683,
+              0.92800487,
+              1.08559146,
+              1.01125955,
+              0.93712225,
+              0.97612132,
+              1.01738268,
+              0.92170779,
+              1.05530063,
+              1.00177982,
+              1.0016268,
+              1.00403844,
+              1.00464667,
+              1.01527513,
+              1.06513328,
+              0.99503232,
+              1.00540998
+            ]
+          },
+          "candidate/fixed": {
+            "medianDifferenceMiB": {"start": 18.633, "peak": 29.041, "growth": 6.26, "end": 33.535, "committedStart": 14.426, "committedEnd": 31.293},
+            "ratio": 1.09170835,
+            "over110": 8,
+            "ratios": [
+              1.13291432,
+              1.09592421,
+              1.05615645,
+              1.11580334,
+              1.05296713,
+              1.08344733,
+              1.05827464,
+              1.12363772,
+              1.06436706,
+              1.11480976,
+              1.0840127,
+              1.05835382,
+              1.18090338,
+              1.12432287,
+              1.12418479,
+              1.12848501,
+              1.08749249,
+              1.03124106
+            ]
+          },
+          "candidate/copy": {
+            "medianDifferenceMiB": {"start": 19.682, "peak": 30.062, "growth": 7.018, "end": 38.252, "committedStart": 14.193, "committedEnd": 34.828},
+            "ratio": 1.09522593,
+            "over110": 8,
+            "ratios": [
+              1.13433472,
+              1.09753008,
+              1.13809364,
+              1.02782988,
+              1.04124319,
+              1.15614301,
+              1.08416302,
+              1.1044396,
+              1.1547771,
+              1.0563907,
+              1.08208677,
+              1.05663489,
+              1.17615356,
+              1.11912268,
+              1.10727108,
+              1.05947774,
+              1.09292177,
+              1.02569209
+            ]
+          }
+        },
+        "peakMiB": {
+          "fixed": [
+            321.312,
+            315.027,
+            314.203,
+            293.5,
+            314.316,
+            314.102,
+            322.758,
+            315.059,
+            318.668,
+            297.945,
+            313.848,
+            314.555,
+            293.082,
+            319.449,
+            315.055,
+            293.809,
+            318.465,
+            314.09
+          ],
+          "copy": [
+            320.91,
+            314.566,
+            291.582,
+            318.621,
+            317.855,
+            294.352,
+            315.051,
+            320.535,
+            293.719,
+            314.422,
+            314.406,
+            315.066,
+            294.266,
+            320.934,
+            319.867,
+            312.945,
+            316.883,
+            315.789
+          ],
+          "candidate": [
+            364.02,
+            345.246,
+            331.848,
+            327.488,
+            330.965,
+            340.312,
+            341.566,
+            354.012,
+            339.18,
+            332.152,
+            340.215,
+            332.91,
+            346.102,
+            359.164,
+            354.18,
+            331.559,
+            346.328,
+            323.902
+          ]
+        }
+      },
+      "15962397588": {
+        "workload": "burst10000",
+        "cpu": "Intel(R) Xeon(R) 6975P-C",
+        "orders": ["ABC", "CBA", "BCA", "ACB", "CAB", "BAC", "BAC", "CAB", "ACB", "BCA", "CBA", "ABC", "ACB", "CAB", "BAC", "ABC", "CBA", "BCA"],
+        "median": {
+          "fixed": {
+            "start": 313.6,
+            "peak": 314.723,
+            "end": 283.338,
+            "growth": 1.129,
+            "committedStart": 106.453,
+            "committedEnd": 71.141,
+            "gc0": 76.5,
+            "gc1": 7.0,
+            "gc2": 1.0,
+            "samples": 29.0,
+            "intervalMs": 100.0
+          },
+          "copy": {
+            "start": 313.035,
+            "peak": 314.262,
+            "end": 281.572,
+            "growth": 0.912,
+            "committedStart": 106.176,
+            "committedEnd": 70.789,
+            "gc0": 75.0,
+            "gc1": 7.0,
+            "gc2": 1.0,
+            "samples": 29.0,
+            "intervalMs": 100.0
+          },
+          "candidate": {
+            "start": 333.283,
+            "peak": 340.16,
+            "end": 313.061,
+            "growth": 7.127,
+            "committedStart": 123.293,
+            "committedEnd": 100.637,
+            "gc0": 22.5,
+            "gc1": 3.0,
+            "gc2": 0.0,
+            "samples": 18.0,
+            "intervalMs": 100.0
+          }
+        },
+        "pairs": {
+          "fixed/copy": {
+            "medianDifferenceMiB": {"start": 0.287, "peak": 0.564, "growth": 0.705, "end": 2.338, "committedStart": 0.203, "committedEnd": 2.535},
+            "ratio": 1.00184891,
+            "over110": 0,
+            "ratios": [
+              1.00111745,
+              0.92907072,
+              1.0017017,
+              1.06890297,
+              0.99263701,
+              0.99971362,
+              1.01393642,
+              0.96933569,
+              1.00094412,
+              0.998475,
+              1.01860979,
+              1.07554683,
+              1.0005348,
+              1.00407901,
+              1.07158628,
+              1.07022901,
+              1.07333466,
+              1.00199613
+            ]
+          },
+          "copy/fixed": {
+            "medianDifferenceMiB": {"start": -0.287, "peak": -0.564, "growth": -0.705, "end": -2.338, "committedStart": -0.203, "committedEnd": -2.535},
+            "ratio": 0.99815452,
+            "over110": 0,
+            "ratios": [
+              0.99888379,
+              1.07634433,
+              0.99830119,
+              0.93553861,
+              1.00741761,
+              1.00028646,
+              0.98625514,
+              1.03163436,
+              0.99905677,
+              1.00152732,
+              0.98173021,
+              0.92975961,
+              0.99946549,
+              0.99593756,
+              0.93319597,
+              0.93437946,
+              0.93167586,
+              0.99800784
+            ]
+          },
+          "candidate/fixed": {
+            "medianDifferenceMiB": {"start": 19.67, "peak": 25.605, "growth": 5.494, "end": 33.416, "committedStart": 16.666, "committedEnd": 32.014},
+            "ratio": 1.0815957,
+            "over110": 3,
+            "ratios": [
+              1.04712067,
+              1.13920201,
+              1.15104782,
+              1.08237981,
+              1.09561022,
+              1.07510182,
+              1.07770755,
+              1.08914003,
+              1.08270658,
+              1.08081159,
+              1.0556016,
+              1.06985527,
+              1.09915845,
+              1.05404274,
+              1.08074326,
+              1.10738696,
+              1.07995536,
+              1.09392826
+            ]
+          },
+          "candidate/copy": {
+            "medianDifferenceMiB": {"start": 22.25, "peak": 28.441, "growth": 6.41, "end": 32.809, "committedStart": 17.926, "committedEnd": 31.232},
+            "ratio": 1.09013509,
+            "over110": 6,
+            "ratios": [
+              1.04829078,
+              1.05839923,
+              1.15300655,
+              1.15695899,
+              1.08754325,
+              1.07479393,
+              1.09272693,
+              1.0557423,
+              1.08372879,
+              1.07916336,
+              1.07524612,
+              1.15067944,
+              1.09974628,
+              1.05834219,
+              1.15810965,
+              1.18515765,
+              1.15915352,
+              1.09611188
+            ]
+          }
+        },
+        "peakMiB": {
+          "fixed": [
+            325.461,
+            292.824,
+            294.324,
+            313.051,
+            314.918,
+            313.637,
+            318.301,
+            313.148,
+            314.742,
+            314.582,
+            320.5,
+            314.434,
+            314.246,
+            317.312,
+            314.703,
+            314.902,
+            315.02,
+            315.691
+          ],
+          "copy": [
+            325.098,
+            315.18,
+            293.824,
+            292.871,
+            317.254,
+            313.727,
+            313.926,
+            323.055,
+            314.445,
+            315.062,
+            314.645,
+            292.348,
+            314.078,
+            316.023,
+            293.68,
+            294.238,
+            293.496,
+            315.062
+          ],
+          "candidate": [
+            340.797,
+            333.586,
+            338.781,
+            338.84,
+            345.027,
+            337.191,
+            343.035,
+            341.062,
+            340.773,
+            340.004,
+            338.32,
+            336.398,
+            345.406,
+            334.461,
+            340.113,
+            348.719,
+            340.207,
+            345.344
+          ]
+        }
+      }
+    }
+  },
+  "skippedComparisons": [],
+  "decisions": [
+    {
+      "reviewSet": "burst10000",
+      "architecture": "X64",
+      "run": "47585351861",
+      "candidateRevision": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "primary": "cpu",
+      "metrics": {
+        "cpu": {"status": "within", "maximumControlRatio": 1.02497379, "candidateMisses": 0, "failedPairs": []},
+        "rate": {"status": "within", "maximumControlRatio": 1.01848722, "candidateMisses": 0, "failedPairs": []},
+        "p50": {"status": "within", "maximumControlRatio": 1.02995187, "candidateMisses": 0, "failedPairs": []},
+        "ready": {"status": "within", "maximumControlRatio": 1.00864985, "candidateMisses": 0, "failedPairs": []},
+        "peak": {"status": "within", "maximumControlRatio": 1.00319007, "candidateMisses": 0, "failedPairs": []}
+      }
+    }
+  ],
+  "nativeBlocks": [
+    {
+      "architecture": "X64",
+      "profile": "stream-control",
+      "case": {
+        "id": "standard-burst-10000",
+        "endpoint": "standard-sse",
+        "requests": 16,
+        "warmupRequests": 8,
+        "concurrency": 4,
+        "chunks": 10000,
+        "chunkCharacters": 32,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {"copy": "0.03240000", "fixed": "0.03240000"},
+      "summarySha256": "04e56112ed68482b9839e8c689bb5207cbc999d36d351aad8d9d24027e144477",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {"copy/fixed": "0.9874718403402674", "fixed/copy": "1.012705572833823"},
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": null,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47585351861",
+      "artifact": "15960928493",
+      "name": "stream-X64-burst10000-cpu-stream-control-1",
+      "digest": "sha256:de64c249e6d6e0de7015df892a2687fbebb59f60b65a92cde52db1f7347d3b85",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47585351861/artifacts/15960928493",
+      "qualificationCheckout": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "sourceBindingsSha256": "4b10e15208b2a6870e19db1a9fa62534d62db9a228e154599fb2724618dc3503",
+      "harnessBindingsSha256": "8cbd324ae5773295baf6e492da45648323809f4a6158a9cb36c042bf0b0d2f96",
+      "workload": "burst10000",
+      "processorCount": 4,
+      "cpu": "AMD EPYC 7763 64-Core Processor",
+      "publishedGatewayRuntimeConfig": {
+        "copy": {"sha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d", "TieredPGO": "absent"},
+        "fixed": {"sha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d", "TieredPGO": "absent"}
+      },
+      "pairsPerHost": 18,
+      "measuredPerArm": 288,
+      "warmupsPerArm": 144,
+      "reviewSet": "burst10000",
+      "firstContentDescriptive": {
+        "medianMilliseconds": {"copy": 71.405133, "fixed": 67.786883},
+        "medianPairedRatios": {"fixed/copy": 0.95603642, "copy/fixed": 1.04600572}
+      },
+      "medianObservations": {
+        "cpu": {"copy": 892.32046875, "fixed": 904.53271875},
+        "rate": {"copy": 3.2154329, "fixed": 3.17977449},
+        "p50": {"copy": 1152.7658705, "fixed": 1162.132826},
+        "ready": {"copy": 3129.47585, "fixed": 3202.5143},
+        "peak": {"copy": 334675968.0, "fixed": 334471168.0}
+      },
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.01270557, "copy/fixed": 0.98747184},
+          "passed": {"fixed/copy": true, "copy/fixed": true}
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 0.98185501, "copy/fixed": 1.01848722},
+          "passed": {"fixed/copy": true, "copy/fixed": true}
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.00656783, "copy/fixed": 0.99350273},
+          "passed": {"fixed/copy": true, "copy/fixed": true},
+          "medianPairedBudgetRatio": {}
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.00864985, "copy/fixed": 0.99144326},
+          "passed": {"fixed/copy": true, "copy/fixed": true},
+          "medianPairedBudgetRatio": {}
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.00319007, "copy/fixed": 0.99682037},
+          "passed": {"fixed/copy": true, "copy/fixed": true}
+        }
+      },
+      "medianSelectsPerValidated": {"copy": 8.0, "fixed": 8.0},
+      "failedControlObservations": [],
+      "primaryMedianPairedDifference": {"fixed/copy": 11.04390625, "copy/fixed": -11.04390625},
+      "medianWarmupSeconds": {"copy": 4.52342815, "fixed": 4.5174548},
+      "medianCpuMillisecondsPerValidated": {"copy": 892.32046875, "fixed": 904.53271875},
+      "adjacentScrapeMedianPairedDifferencePerValidated": {}
+    },
+    {
+      "architecture": "X64",
+      "profile": "stream-control",
+      "case": {
+        "id": "standard-burst-10000",
+        "endpoint": "standard-sse",
+        "requests": 16,
+        "warmupRequests": 8,
+        "concurrency": 4,
+        "chunks": 10000,
+        "chunkCharacters": 32,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432
+      },
+      "candidateRevision": null,
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {"copy": "0.03240000", "fixed": "0.03240000"},
+      "summarySha256": "64b19a27740ff8e60c04238d22395eadbfa7b7a6f88f601d49adfa37c63cfbf4",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {"copy/fixed": "0.9996759293933795", "fixed/copy": "1.0003293648635772"},
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": null,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47585351861",
+      "artifact": "15961360891",
+      "name": "stream-X64-burst10000-cpu-stream-control-2",
+      "digest": "sha256:4f935a7aaa429850ee9e91dcf800debe8dedc3151413398b77a2a56f0c7fb485",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47585351861/artifacts/15961360891",
+      "qualificationCheckout": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "sourceBindingsSha256": "0799b0751f171c28a3af37362e76e377f51c44a31d7af8be16df123cfe5d8771",
+      "harnessBindingsSha256": "8cbd324ae5773295baf6e492da45648323809f4a6158a9cb36c042bf0b0d2f96",
+      "workload": "burst10000",
+      "processorCount": 4,
+      "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "publishedGatewayRuntimeConfig": {
+        "copy": {"sha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d", "TieredPGO": "absent"},
+        "fixed": {"sha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d", "TieredPGO": "absent"}
+      },
+      "pairsPerHost": 18,
+      "measuredPerArm": 288,
+      "warmupsPerArm": 144,
+      "reviewSet": "burst10000",
+      "firstContentDescriptive": {"medianMilliseconds": {"copy": 52.997613, "fixed": 55.105403}, "medianPairedRatios": {"fixed/copy": 1.05022684, "copy/fixed": 0.9528667}},
+      "medianObservations": {
+        "cpu": {"copy": 628.11115625, "fixed": 635.253625},
+        "rate": {"copy": 4.29188518, "fixed": 4.19922661},
+        "p50": {"copy": 884.0103705, "fixed": 909.611777},
+        "ready": {"copy": 2663.25515, "fixed": 2666.87255},
+        "peak": {"copy": 333156352.0, "fixed": 333051904.0}
+      },
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.00032936, "copy/fixed": 0.99967593},
+          "passed": {"fixed/copy": true, "copy/fixed": true}
+        },
+        "rate": {"controlsPassed": true, "ratios": {"fixed/copy": 1.0015, "copy/fixed": 0.99850239}, "passed": {"fixed/copy": true, "copy/fixed": true}},
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.02995187, "copy/fixed": 0.97091974},
+          "passed": {"fixed/copy": true, "copy/fixed": true},
+          "medianPairedBudgetRatio": {}
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.00125224, "copy/fixed": 0.9987496},
+          "passed": {"fixed/copy": true, "copy/fixed": true},
+          "medianPairedBudgetRatio": {}
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 0.99934813, "copy/fixed": 1.00065347},
+          "passed": {"fixed/copy": true, "copy/fixed": true}
+        }
+      },
+      "medianSelectsPerValidated": {"fixed": 8.0, "copy": 8.0},
+      "failedControlObservations": [],
+      "primaryMedianPairedDifference": {"fixed/copy": 0.20775, "copy/fixed": -0.20775},
+      "medianWarmupSeconds": {"fixed": 3.4931275, "copy": 3.45837385},
+      "medianCpuMillisecondsPerValidated": {"copy": 628.11115625, "fixed": 635.253625},
+      "adjacentScrapeMedianPairedDifferencePerValidated": {}
+    },
+    {
+      "architecture": "X64",
+      "profile": "stream-comparison",
+      "case": {
+        "id": "standard-burst-10000",
+        "endpoint": "standard-sse",
+        "requests": 16,
+        "warmupRequests": 8,
+        "concurrency": 4,
+        "chunks": 10000,
+        "chunkCharacters": 32,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432
+      },
+      "candidateRevision": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {"candidate": "0.03240000", "copy": "0.03240000", "fixed": "0.03240000"},
+      "summarySha256": "897f81ccc3794c53c6c416f010ec1f9cfe7dd9e8ab617583c048dd25001e658a",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.0064693548629453",
+        "fixed/copy": "0.9937694488520069",
+        "candidate/fixed": "0.3529673266222383",
+        "candidate/copy": "0.351835411222889"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": false,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47585351861",
+      "artifact": "15962057817",
+      "name": "stream-X64-burst10000-cpu-stream-comparison-1",
+      "digest": "sha256:0663fc122a5f7a30d82f6a09442f7f38b219654a4298f1aecbc0142184ec5206",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47585351861/artifacts/15962057817",
+      "qualificationCheckout": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "sourceBindingsSha256": "8f0dfcdf60cd0258e36d226dac4fb9aee189f13bddbfa49178217eea71e2e188",
+      "harnessBindingsSha256": "881eb36c65ee9217b8808238a538a10f4d5c9f82c8fe11db8bae9a58ccbd3389",
+      "workload": "burst10000",
+      "processorCount": 4,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "publishedGatewayRuntimeConfig": {
+        "candidate": {"sha256": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a", "TieredPGO": "false"},
+        "copy": {"sha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d", "TieredPGO": "absent"},
+        "fixed": {"sha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d", "TieredPGO": "absent"}
+      },
+      "pairsPerHost": 18,
+      "measuredPerArm": 288,
+      "warmupsPerArm": 144,
+      "reviewSet": "burst10000",
+      "firstContentDescriptive": {
+        "medianMilliseconds": {"candidate": 50.0143185, "copy": 45.4990335, "fixed": 45.0993085},
+        "medianPairedRatios": {"fixed/copy": 0.99079406, "copy/fixed": 1.00935144, "candidate/fixed": 1.10265413, "candidate/copy": 1.07029397}
+      },
+      "medianObservations": {
+        "cpu": {"candidate": 165.56571875, "copy": 464.62271875, "fixed": 465.4365},
+        "rate": {"candidate": 9.51335497, "copy": 5.71273112, "fixed": 5.64409532},
+        "p50": {"candidate": 386.420556, "copy": 666.395543, "fixed": 678.904507},
+        "ready": {"candidate": 1952.36905, "copy": 1936.97865, "fixed": 1925.99565},
+        "peak": {"candidate": 356792320.0, "copy": 330362880.0, "fixed": 329709568.0}
+      },
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 0.99376945, "copy/fixed": 1.00646935, "candidate/fixed": 0.35296733, "candidate/copy": 0.35183541},
+          "passed": {"fixed/copy": true, "copy/fixed": true, "candidate/fixed": true, "candidate/copy": true}
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 0.99742028, "copy/fixed": 1.00261006, "candidate/fixed": 1.68376443, "candidate/copy": 1.67395169},
+          "passed": {"fixed/copy": true, "copy/fixed": true, "candidate/fixed": true, "candidate/copy": true}
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.00128504, "copy/fixed": 0.99872674, "candidate/fixed": 0.56953223, "candidate/copy": 0.5580338},
+          "passed": {"fixed/copy": true, "copy/fixed": true, "candidate/fixed": true, "candidate/copy": true},
+          "medianPairedBudgetRatio": {"candidate/fixed": 0.54241165, "candidate/copy": 0.53146076}
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 0.99561475, "copy/fixed": 1.00440467, "candidate/fixed": 1.01378178, "candidate/copy": 0.99834298},
+          "passed": {"fixed/copy": true, "copy/fixed": true, "candidate/fixed": true, "candidate/copy": true},
+          "medianPairedBudgetRatio": {"candidate/fixed": 0.9216198, "candidate/copy": 0.90758453}
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 0.99710057, "copy/fixed": 1.00290913, "candidate/fixed": 1.09170835, "candidate/copy": 1.09522593},
+          "passed": {"fixed/copy": true, "copy/fixed": true, "candidate/fixed": true, "candidate/copy": true}
+        }
+      },
+      "medianSelectsPerValidated": {"copy": 8.0, "candidate": 6.3125, "fixed": 8.0},
+      "failedControlObservations": [],
+      "primaryMedianPairedDifference": {"fixed/copy": -3.00209375, "copy/fixed": 3.00209375, "candidate/fixed": -302.49809375, "candidate/copy": -299.80484375},
+      "medianWarmupSeconds": {"copy": 2.6713619, "candidate": 1.8743987, "fixed": 2.63982815},
+      "medianCpuMillisecondsPerValidated": {"candidate": 165.56571875, "copy": 464.62271875, "fixed": 465.4365},
+      "adjacentScrapeMedianPairedDifferencePerValidated": {
+        "candidate/fixed": {"cpuMs": -301.112125, "jitElapsedMs": -34.97683438, "compilations": -89.65625},
+        "candidate/copy": {"cpuMs": -298.5323125, "jitElapsedMs": -34.15350625, "compilations": -71.375}
+      }
+    },
+    {
+      "architecture": "X64",
+      "profile": "stream-comparison",
+      "case": {
+        "id": "standard-burst-10000",
+        "endpoint": "standard-sse",
+        "requests": 16,
+        "warmupRequests": 8,
+        "concurrency": 4,
+        "chunks": 10000,
+        "chunkCharacters": 32,
+        "gapMilliseconds": 0,
+        "timeoutSeconds": 120,
+        "maxResponseBytes": 33554432
+      },
+      "candidateRevision": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "controlRevision": "911d7b6bbe54b4a6b77058b75ee2a86bc2d59097",
+      "identicalPublishedFiles": 178,
+      "ledgerDebitIncludingWarmups": {"candidate": "0.03240000", "copy": "0.03240000", "fixed": "0.03240000"},
+      "summarySha256": "19310f74035bda2848d2dc46fb70a78090bd389e0c89ef8d65ee5b7e98a5e401",
+      "allocationGateSatisfied": false,
+      "performanceAcceptanceGranted": false,
+      "metric": "serverWindowCpuMillisecondsPerValidated",
+      "maximumRatio": "1.05",
+      "medianPairedRatios": {
+        "copy/fixed": "1.024973792654003",
+        "fixed/copy": "0.9756415655494028",
+        "candidate/fixed": "0.36094122773249115",
+        "candidate/copy": "0.3562089089250093"
+      },
+      "controlsPassed": true,
+      "candidateExceededBothInThisBlock": false,
+      "profiledManagedBytesPerValidated": null,
+      "preciseManagedBytesPerValidated": null,
+      "run": "47585351861",
+      "artifact": "15962397588",
+      "name": "stream-X64-burst10000-cpu-stream-comparison-2",
+      "digest": "sha256:8b0e2e6723553d67601d8b41e195cc12e94545f0a2d205b070f6a7328c8eb74f",
+      "url": "https://github.com/nickna/Conduit/actions/runs/47585351861/artifacts/15962397588",
+      "qualificationCheckout": "e6ea6b85f91e3014be5531b93d0f01e8b544fdab",
+      "sourceBindingsSha256": "8f0dfcdf60cd0258e36d226dac4fb9aee189f13bddbfa49178217eea71e2e188",
+      "harnessBindingsSha256": "881eb36c65ee9217b8808238a538a10f4d5c9f82c8fe11db8bae9a58ccbd3389",
+      "workload": "burst10000",
+      "processorCount": 4,
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "publishedGatewayRuntimeConfig": {
+        "candidate": {"sha256": "384d949cc59f043103a4688a4dbfbdb7449290791bc868ab6f25ecc1d198bc4a", "TieredPGO": "false"},
+        "copy": {"sha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d", "TieredPGO": "absent"},
+        "fixed": {"sha256": "1b98d99bf624f0883fb8e460d5735925a397d4679d87e97d68ca520850d06a9d", "TieredPGO": "absent"}
+      },
+      "pairsPerHost": 18,
+      "measuredPerArm": 288,
+      "warmupsPerArm": 144,
+      "reviewSet": "burst10000",
+      "firstContentDescriptive": {
+        "medianMilliseconds": {"candidate": 47.7042035, "copy": 46.952544, "fixed": 50.700899},
+        "medianPairedRatios": {"fixed/copy": 1.06160696, "copy/fixed": 0.94202332, "candidate/fixed": 0.92118719, "candidate/copy": 1.02999596}
+      },
+      "medianObservations": {
+        "cpu": {"candidate": 166.836, "copy": 474.7968125, "fixed": 461.61125},
+        "rate": {"candidate": 9.27747322, "copy": 5.63900287, "fixed": 5.66656043},
+        "p50": {"candidate": 400.790479, "copy": 688.7755835, "fixed": 677.1920245},
+        "ready": {"candidate": 1964.76605, "copy": 1939.6007, "fixed": 1939.5659},
+        "peak": {"candidate": 356683776.0, "copy": 329527296.0, "fixed": 330010624.0}
+      },
+      "review": {
+        "cpu": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 0.97564157, "copy/fixed": 1.02497379, "candidate/fixed": 0.36094123, "candidate/copy": 0.35620891},
+          "passed": {"fixed/copy": true, "copy/fixed": true, "candidate/fixed": true, "candidate/copy": true}
+        },
+        "rate": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.00570601, "copy/fixed": 0.99432759, "candidate/fixed": 1.6411168, "candidate/copy": 1.64200113},
+          "passed": {"fixed/copy": true, "copy/fixed": true, "candidate/fixed": true, "candidate/copy": true}
+        },
+        "p50": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 0.98488113, "copy/fixed": 1.0153757, "candidate/fixed": 0.59329145, "candidate/copy": 0.58584356},
+          "passed": {"fixed/copy": true, "copy/fixed": true, "candidate/fixed": true, "candidate/copy": true},
+          "medianPairedBudgetRatio": {"candidate/fixed": 0.56503948, "candidate/copy": 0.55794624}
+        },
+        "ready": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.00222791, "copy/fixed": 0.9977771, "candidate/fixed": 1.00430452, "candidate/copy": 1.00273021},
+          "passed": {"fixed/copy": true, "copy/fixed": true, "candidate/fixed": true, "candidate/copy": true},
+          "medianPairedBudgetRatio": {"candidate/fixed": 0.91300411, "candidate/copy": 0.91157292}
+        },
+        "peak": {
+          "controlsPassed": true,
+          "ratios": {"fixed/copy": 1.00184891, "copy/fixed": 0.99815452, "candidate/fixed": 1.0815957, "candidate/copy": 1.09013509},
+          "passed": {"fixed/copy": true, "copy/fixed": true, "candidate/fixed": true, "candidate/copy": true}
+        }
+      },
+      "medianSelectsPerValidated": {"fixed": 8.0, "candidate": 6.3125, "copy": 8.0},
+      "failedControlObservations": [],
+      "primaryMedianPairedDifference": {"fixed/copy": -11.74303125, "copy/fixed": 11.74303125, "candidate/fixed": -296.18771875, "candidate/copy": -304.92453125},
+      "medianWarmupSeconds": {"fixed": 2.6944721, "candidate": 1.9485083, "copy": 2.65731395},
+      "medianCpuMillisecondsPerValidated": {"candidate": 166.836, "copy": 474.7968125, "fixed": 461.61125},
+      "adjacentScrapeMedianPairedDifferencePerValidated": {
+        "candidate/fixed": {"cpuMs": -293.682625, "jitElapsedMs": -37.223325, "compilations": -82.28125},
+        "candidate/copy": {"cpuMs": -304.743125, "jitElapsedMs": -40.4316625, "compilations": -93.03125}
+      }
+    }
+  ]
+}

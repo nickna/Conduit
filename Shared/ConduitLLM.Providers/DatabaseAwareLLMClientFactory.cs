@@ -66,7 +66,8 @@ namespace ConduitLLM.Providers
             _routeSelection = new(mappingService, () => _serviceProvider.GetService<IGlobalSettingsCacheService>(),
                 routePolicyReader, runtimeMappingStore, logger);
             _distributedCache = distributedCache;
-            _runtimeProviderSelectionReader = runtimeProviderSelectionReader;
+            _runtimeProviderSelectionReader = runtimeProviderSelectionReader
+                ?? (credentialService as IProviderRuntimeSelectionSource)?.SelectionReader;
         }
 
         /// <inheritdoc />

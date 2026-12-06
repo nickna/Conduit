@@ -19,6 +19,8 @@ public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepo
     private readonly IDbContextFactory<ConduitDbContext> _dbContextFactory;
     private readonly ILogger<ProviderKeyCredentialRepository> _logger;
 
+    internal IDbContextFactory<ConduitDbContext> ContextFactory => _dbContextFactory;
+
     public ProviderKeyCredentialRepository(
         IDbContextFactory<ConduitDbContext> dbContextFactory,
         ILogger<ProviderKeyCredentialRepository> logger)

@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Limit profiling and recompilation during short Admin workloads. -->
+    <TieredPGO Condition="'$(Configuration)' == 'Release' and '$(PublishAot)' != 'true' and '$(TieredPGO)' == ''">false</TieredPGO>
     <!-- Compile Minimal API request delegates at build time. Treat an endpoint
          falling back to runtime generation as a build regression. -->
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>

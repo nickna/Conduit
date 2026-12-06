@@ -403,10 +403,13 @@ public sealed partial class FunctionExecutionPersistenceParityTests(PostgresLock
     }
 
     // Match the production EF DbContextFactory: constructing a context does not inspect its token.
-    private sealed class ContextFactory(NpgsqlDataSource dataSource) : IDbContextFactory<ConduitDbContext>
+    private sealed class ContextFactory(NpgsqlDataSource dataSource, bool retry = false) : IDbContextFactory<ConduitDbContext>
     {
         private readonly DbContextOptions<ConduitDbContext> _options =
-            new DbContextOptionsBuilder<ConduitDbContext>().UseNpgsql(dataSource).Options;
+            new DbContextOptionsBuilder<ConduitDbContext>().UseNpgsql(dataSource, options =>
+            {
+                if (retry) options.EnableRetryOnFailure(1, TimeSpan.Zero, null);
+            }).Options;
         public ConduitDbContext CreateDbContext() => new(_options);
         public Task<ConduitDbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) => Task.FromResult(CreateDbContext());
     }

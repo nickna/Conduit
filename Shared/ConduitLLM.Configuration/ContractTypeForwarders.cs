@@ -248,6 +248,7 @@ using System.Runtime.CompilerServices;
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IProviderKeyCredentialRepository))]
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IProviderRepository))]
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IProviderRuntimeSelectionReader))]
+[assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IProviderRuntimeSelectionSource))]
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IProviderService))]
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IRedisCircuitBreaker))]
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IRepositoryBase<,>))]

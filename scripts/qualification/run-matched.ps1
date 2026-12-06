@@ -7,7 +7,12 @@ $configuration=Get-Content -Raw -LiteralPath $ConfigurationPath | ConvertFrom-Js
 . (Join-Path $PSScriptRoot 'diagnostic-policy.ps1')
 $diagnostic=$configuration.diagnostic -eq $true -and $configuration.profile -ceq 'pressure8'
 if($configuration.diagnostic -and !$diagnostic){throw 'Diagnostic exception is restricted to pressure8'}
-if($configuration.schemaVersion -ne 1 -or $(if($diagnostic){$configuration.runs -ne 1}else{$configuration.runs -lt 3 -or $configuration.runs -gt 6})){throw 'Invalid qualification configuration'}
+$focused=$configuration.profile -in 'paced1000','paced48','burst10000','burst48','burstWarm','slowReader','slowPair','standard64','enhanced64','resp','tool','mixed','chat100','audio1','audio1c4','audio8','fast64'
+$validRuns=if($diagnostic){$configuration.runs -eq 1}
+ elseif($configuration.profile -eq 'mixed'){$configuration.runs -in 6,12 -and $configuration.metric -eq 'rate'}
+ elseif($focused){$configuration.runs -eq 6 -or ($configuration.runs -eq 18 -and $configuration.metric -in 'cpu','rate','peak')}
+ else{$configuration.runs -ge 3 -and $configuration.runs -le 6}
+if($configuration.schemaVersion -ne 1 -or !$validRuns){throw 'Invalid qualification configuration'}
 if(!$IsLinux){throw 'Matched measurements require native Linux'}
 if((Test-Path -LiteralPath $OutputDirectory) -and @(Get-ChildItem -LiteralPath $OutputDirectory -Force).Count){throw 'Use a fresh output directory; previous evidence must remain unchanged'}
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
@@ -102,12 +107,22 @@ foreach($cohort in $cohorts){
 try{
  for($run=1;$run -le $configuration.runs;$run++){
   $order=if($run%2 -eq 1){@($cohorts)}else{@($cohorts[($cohorts.Count-1)..0])}
+  if($focused -and $run -ge 7 -and $run -le 12){[array]::Reverse($order)}
+  if($focused -and $cohorts.Count -eq 3){
+   # Each six-run cycle covers all permutations and balances every pair.
+   $slots=@(@(0,1,2),@(2,1,0),@(1,2,0),@(0,2,1),@(2,0,1),@(1,0,2))
+   $slot=if($run -le 6){$run-1}elseif($run -le 12){12-$run}else{($run-13+3) % 6}
+   $order=$cohorts[$slots[$slot]]
+  }
   foreach($cohort in $order){
    # Cohort prefixes identify artifacts/control windows only. User/provider
    # payloads use the shared logical ID defined below.
    Select-Cohort $cohort;$prefix="$($cohort.id.PadRight(16,[char]'-'))-r$run"
    if($configuration.profile){$prefix="$($configuration.profile)-$prefix"}
    $profileName=if($configuration.profile){$configuration.profile}else{'phase0'}
+   # Match the broad catalog's request markers while keeping artifact paths distinct.
+   if($profileName -in 'chat100','audio1','audio1c4','audio8'){$profileName='phase0'}
+   if($profileName -eq 'fast64'){$profileName='pressure64'}
    # Provider observation IDs are scoped to this fresh process. Logical payload
    # IDs match exactly across runtimes; artifact paths remain cohort-specific.
    # Equal-width but different cohort words change BPE admission estimates.
@@ -124,8 +139,10 @@ try{
    [void](Read-Json "http://127.0.0.1:18084/begin?id=$prefix-idle" "$out/$prefix-idle-begin.json" $true)
    Start-Sleep -Seconds 3
    [void](Read-Json "http://127.0.0.1:18084/end?id=$prefix-idle" "$out/$prefix-idle-end.json" $true)
+   # Repeat the original six traffic histories in every balanced mixed cycle.
+   $offset=if($profileName -eq 'mixed'){($run-1)%6}else{$run-1}
    for($index=0;$index -lt $cases.Count;$index++){
-    $case=$cases[($index+$run-1)%$cases.Count];$id="$prefix-$($case.id)"
+    $case=$cases[($index+$offset)%$cases.Count];$id="$prefix-$($case.id)"
     $logicalCaseId="$profileName-r$run-$($case.id)"
     $config=[ordered]@{caseId=$logicalCaseId;baseUrl='http://127.0.0.1:18080';providerUrl='http://127.0.0.1:18083';model='native-aot-model'}
     foreach($property in $case.PSObject.Properties){if($property.Name -ne 'id'){$config[$property.Name]=$property.Value}}
@@ -144,12 +161,20 @@ try{
      $tcpSampler=Start-Owned "$id-tcp" '/bin/sh' @('-c',$sampleScript,'pressure-tcp',$tcpStop,$ssExecutable)
     }
     Save-Metrics "$out/$id-before.prometheus"
+    if($configuration.metric -eq 'threads'){
+     & python "$PSScriptRoot/thread_cpu.py" $hostOwned.Process.Id "$out/$id-threads-before.json"
+     if($LASTEXITCODE){throw 'Failed to capture initial thread CPU'}
+    }
     [void](Read-Json "http://127.0.0.1:18084/begin?id=$id" "$out/$id-server-begin.json" $true)
     $client=Start-Owned $id $configuration.clientDotnet @($configuration.workload,'--run',"$out/$id.configuration.json");$clientFailure=$null
     try{Finish-Owned $client 600}catch{$clientFailure=$_}finally{
      try{[void](Read-Json "http://127.0.0.1:18084/end?id=$id" "$out/$id-server-end.json" $true)}finally{
       if($tcpSampler){[IO.File]::WriteAllText($tcpStop,'stop');Finish-Owned $tcpSampler 10}
      }
+    }
+    if($configuration.metric -eq 'threads'){
+     & python "$PSScriptRoot/thread_cpu.py" $hostOwned.Process.Id "$out/$id-threads-after.json"
+     if($LASTEXITCODE){throw 'Failed to capture final thread CPU'}
     }
     $report=Get-Content -Raw "$out/$id.stdout.log"|ConvertFrom-Json
     $known=$false;$diagnosticDeadline=$false
