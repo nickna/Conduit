@@ -1,5 +1,6 @@
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Interceptors;
+using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Core.Data;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
@@ -34,7 +35,7 @@ public static class DatabaseServicesExtensions
         services.AddSingleton<IConnectionPoolWarmup, NpgsqlConnectionPoolWarmup>();
 
         // Register DbContext Factory with query monitoring interceptor
-        services.AddDbContextFactory<ConduitDbContext>((sp, options) =>
+        services.AddFactoryWithPooledSpendReads((sp, options) =>
         {
             var interceptor = sp.GetRequiredService<QueryMonitoringInterceptor>();
             options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>(), npgsql =>

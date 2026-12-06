@@ -9,12 +9,10 @@ using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 using Npgsql;
-using SettingsContext = ConduitLLM.Configuration.ConduitDbContext;
 
 namespace ConduitLLM.Admin.Extensions
 {
@@ -70,10 +68,7 @@ namespace ConduitLLM.Admin.Extensions
                 configuration.GetSection(ConduitLLM.Configuration.Interceptors.QueryMonitoringOptions.SectionName));
             services.AddSingleton<ConduitLLM.Configuration.Interceptors.QueryMonitoringInterceptor>();
 
-#if !CONDUIT_NATIVE_AOT
-            var hasCustomFactory = services.Any(s => s.ServiceType == typeof(IDbContextFactory<SettingsContext>));
-#endif
-            services.AddDbContextFactory<ConduitLLM.Configuration.ConduitDbContext>((sp, options) =>
+            services.AddFactoryWithPooledSettingReads((sp, options) =>
             {
                 var interceptor = sp.GetRequiredService<ConduitLLM.Configuration.Interceptors.QueryMonitoringInterceptor>();
                 options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>(), npgsql =>
@@ -87,13 +82,6 @@ namespace ConduitLLM.Admin.Extensions
                        .AddInterceptors(interceptor);
             });
             startupLogger?.LogInformation("Query monitoring interceptor configured for performance tracking");
-
-#if !CONDUIT_NATIVE_AOT
-            if (!hasCustomFactory)
-            {
-                AddSettingReadPool(services);
-            }
-#endif
 
             // Also add scoped registration from factory for services that need direct injection
             // Note: This creates contexts from the factory on demand
@@ -125,45 +113,5 @@ namespace ConduitLLM.Admin.Extensions
 
             return services;
         }
-
-#if !CONDUIT_NATIVE_AOT
-        private sealed class SettingsFactoryRegistration
-        {
-            public IDbContextFactory<SettingsContext>? Original { get; set; }
-        }
-
-        private static void AddSettingReadPool(IServiceCollection services)
-        {
-            var contract = typeof(IDbContextFactory<SettingsContext>);
-            var original = services.Single(s => s.ServiceType == contract);
-            if (original.Lifetime != ServiceLifetime.Singleton || original.ImplementationType is not { } implementation)
-                return;
-
-            // Record the instance only if the original registration is activated. A
-            // replacement can have the same CLR type, use another database or remove
-            // the original options entirely. Keep the identity local to each provider.
-            services.Remove(original);
-            services.AddSingleton<SettingsFactoryRegistration>();
-            services.AddSingleton<IDbContextFactory<SettingsContext>>(sp =>
-            {
-                var factory = (IDbContextFactory<SettingsContext>)ActivatorUtilities.CreateInstance(sp, implementation);
-                sp.GetRequiredService<SettingsFactoryRegistration>().Original = factory;
-                return factory;
-            });
-
-            // Retain at most the eight contexts exercised concurrently by the Admin read
-            // workload. Extra leases can run immediately. Each detached query disposes
-            // its lease and returns the connection to the host-owned data source.
-            services.AddSingleton(sp => new PooledDbContextFactory<SettingsContext>(
-                sp.GetRequiredService<DbContextOptions<SettingsContext>>(), poolSize: 8));
-            services.AddSingleton<SelectGlobalSettingReadFactory>(sp =>
-            {
-                var registration = sp.GetRequiredService<SettingsFactoryRegistration>();
-                return ordinary => ReferenceEquals(ordinary, registration.Original)
-                    ? sp.GetRequiredService<PooledDbContextFactory<SettingsContext>>()
-                    : ordinary;
-            });
-        }
-#endif
     }
 }
