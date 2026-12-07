@@ -117,7 +117,7 @@
     <!-- Runtime skips for tests that need external infrastructure (Redis). xUnit v2 has no
          Assert.Skip, and swallowing the condition would make the tests silently green. -->
     <PackageVersion Include="Xunit.SkippableFact" Version="1.5.85" />
-    <PackageVersion Include="YamlDotNet" Version="16.3.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
     <!-- Shared application cache: one MIT-licensed FusionCache release across integrations. -->
     <PackageVersion Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis" Version="2.10.0" />
