@@ -25,9 +25,9 @@
     "clean": "rm -rf ../../WebAdmin/src/generated"
   },
   "devDependencies": {
-    "@redocly/cli": "^2.84.0",
+    "@redocly/cli": "^2.87.0",
     "openapi-typescript": "^7.13.0",
-    "openai": "^7.65.0",
-    "prettier": "^3.10.1"
+    "openai": "^7.69.0",
+    "prettier": "^3.10.2"
   }
 }
