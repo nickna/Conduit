@@ -104,7 +104,8 @@ public partial class FunctionExecutionService
                 throw IdempotencyUnavailable(claim.ExecutionId);
             }
 
-            await SettleClaimBillingAsync(store, claim, replay, token, billing);
+            if (claim.BilledAtUtc is null)
+                await SettleClaimBillingAsync(store, claim, replay, token, billing);
             replay.IsIdempotencyReplay = true;
             replay.IsIdempotencyBillingSettled = true;
             return replay;

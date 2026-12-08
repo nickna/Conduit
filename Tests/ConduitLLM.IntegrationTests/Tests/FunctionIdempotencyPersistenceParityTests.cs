@@ -117,7 +117,9 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
         var first = await fixture.PostAsync(0, "shared-key", original);
         first.AssertStatus(HttpStatusCode.OK);
         var executionId = first.Id;
+        fixture.FailReservationSettlement = true;
         var replay = await fixture.PostAsync(1, "shared-key", reordered);
+        fixture.FailReservationSettlement = false;
         replay.AssertStatus(HttpStatusCode.OK);
         Assert.Equal(executionId, replay.Id);
         Assert.True(replay.Replayed);
@@ -496,6 +498,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
         internal NativeFunctionFixtureSnapshot Other { get; private set; } = null!;
         internal bool FailCompletion;
         internal bool FailSettlement;
+        internal bool FailReservationSettlement;
         internal Exception? SecondClaimReadFailure;
         internal Exception? SettlementFailure;
         internal CancellationToken Token => _deadline.Token;
@@ -733,7 +736,9 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
             reservations.Setup(value => value.SettleAsync(
                     It.IsAny<int>(), It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<DateTime?>()))
                 .ReturnsAsync((int _, string _, decimal amount, DateTime? _) => new SpendReservationSettlementResult(
-                    amount > 0m && accessor.HttpContext?.Request.Headers.ContainsKey("Idempotency-Key") == true
+                    FailReservationSettlement
+                        ? throw new IOException("Injected reservation settlement outage")
+                        : amount > 0m && accessor.HttpContext?.Request.Headers.ContainsKey("Idempotency-Key") == true
                         ? SpendReservationSettlementStatus.Missing
                         : SpendReservationSettlementStatus.Settled,
                     amount));
