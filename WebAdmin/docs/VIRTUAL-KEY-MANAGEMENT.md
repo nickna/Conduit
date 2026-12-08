@@ -30,6 +30,17 @@ const models = await client.discovery.getModels();
 
 Do not import a published Gateway/Common package or read the SDK workspace from WebAdmin code.
 
+## Function access
+
+New and existing virtual keys start with an empty function allowlist after the entitlement
+migration. Assign the required configuration IDs to keys used for function discovery, direct
+execution, or agentic tool calls. Browser keys inherit access from their parent virtual key.
+
+To grant access, set `functionConfigurationIds` on key creation or send a JSON Merge Patch to
+`/v1/admin/virtual-keys/{id}` with the key's current ETag in `If-Match`. For example,
+`{"functionConfigurationIds":[12,34]}` replaces the allowlist with those two configurations.
+An empty array or `null` clears the list. Omitting the field preserves it.
+
 ## Security properties
 
 - The persistent WebAdmin virtual key is handled server-side.

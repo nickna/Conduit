@@ -2062,10 +2062,10 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
-                b.Property<string>("AllowedModels")
+                b.Property<string>("AllowedFunctionConfigurationIds")
                     .HasColumnType("text");
 
-                b.Property<string>("AllowedFunctionConfigurationIds")
+                b.Property<string>("AllowedModels")
                     .HasColumnType("text");
 
                 b.Property<DateTime>("CreatedAt")

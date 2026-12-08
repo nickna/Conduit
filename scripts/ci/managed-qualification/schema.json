@@ -61,7 +61,8 @@
     "20261204080802_AddInferenceBatches",
     "20261205034759_FreezeBatchRoute",
     "20261205040558_DurableBatchExecution",
-    "20261205045255_ProtectBatchBilling"
+    "20261205045255_ProtectBatchBilling",
+    "20261207000000_AddVirtualKeyFunctionEntitlements"
   ],
   "emptyTables": [
     "BatchFiles",

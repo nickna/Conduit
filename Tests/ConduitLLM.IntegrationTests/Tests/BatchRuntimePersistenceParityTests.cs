@@ -1,7 +1,6 @@
 #if !CONDUIT_NATIVE_AOT
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Data;
-using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.IntegrationTests.Infrastructure;
 using ConduitLLM.Persistence;
@@ -37,17 +36,24 @@ public sealed class BatchRuntimePersistenceParityTests(PostgresLockTestContainer
             await using var context = factory.CreateDbContext();
             var migrator = context.GetService<IMigrator>();
             await migrator.MigrateAsync(BeforeBatches, token);
-            var key = new VirtualKey
-            {
-                KeyName = "synchronous", KeyHash = Guid.NewGuid().ToString("N"),
-                VirtualKeyGroup = new VirtualKeyGroup { GroupName = "pre-batch" }
-            };
-            context.Add(key);
-            await context.SaveChangesAsync(token);
+            // Seed with the historical schema, before the virtual key entitlement column exists.
+            await using var seed = source.CreateCommand("""
+                WITH account AS (
+                    INSERT INTO "VirtualKeyGroups" (
+                        "GroupName", "Balance", "LifetimeCreditsAdded", "LifetimeSpent", "CreatedAt", "UpdatedAt")
+                    VALUES ('pre-batch', 0, 0, 0, now(), now()) RETURNING "Id"
+                )
+                INSERT INTO "VirtualKeys" (
+                    "KeyName", "KeyHash", "VirtualKeyGroupId", "IsEnabled",
+                    "RateLimitRpm", "RateLimitRpd", "CreatedAt", "UpdatedAt")
+                SELECT 'synchronous', @keyHash, "Id", true, 0, 0, now(), now() FROM account RETURNING "Id"
+                """);
+            seed.Parameters.AddWithValue("keyHash", Guid.NewGuid().ToString("N"));
+            var keyId = (int)(await seed.ExecuteScalarAsync(token))!;
             IRequestLogRuntimeStore logs = typed ? new NpgsqlRequestLogRuntimeStore(source) : new EfRequestLogRuntimeStore(factory);
             var request = new RequestLogRuntimeRecord
             {
-                VirtualKeyId = key.Id, ModelName = "sync-chat", RequestType = "chat",
+                VirtualKeyId = keyId, ModelName = "sync-chat", RequestType = "chat",
                 Timestamp = DateTime.UtcNow, StatusCode = 200, Cost = 0.01234567m
             };
             // The older schema has no BillingVirtualKeyGroupId. Use the unchanged
@@ -55,12 +61,14 @@ public sealed class BatchRuntimePersistenceParityTests(PostgresLockTestContainer
             var original = await new NpgsqlRequestLogRuntimeStore(source).WriteAsync(request, token);
 
             await migrator.MigrateAsync(ConduitSchemaVersion.Current, token);
+            Assert.Null(await context.VirtualKeys.Where(row => row.Id == keyId)
+                .Select(row => row.AllowedFunctionConfigurationIds).SingleAsync(token));
             IBatchRuntimeStore store = typed ? new NpgsqlBatchRuntimeStore(source, BatchStoreContract.Limits)
                 : new EfBatchRuntimeStore(factory, BatchStoreContract.Limits);
             await new BatchStoreContract(store, source, token).RunAsync();
 
             var current = await logs.WriteAsync(request, token);
-            var persisted = await context.RequestLogs.AsNoTracking().Where(row => row.VirtualKeyId == key.Id)
+            var persisted = await context.RequestLogs.AsNoTracking().Where(row => row.VirtualKeyId == keyId)
                 .OrderBy(row => row.Id).ToListAsync(token);
             Assert.Equal(new[] { original, current }, persisted.Select(row => row.Id));
             Assert.All(persisted, row =>

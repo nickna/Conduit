@@ -937,8 +937,8 @@ internal sealed class GatewayNativeParityProbe(ProbeSettings settings)
 
             foreach (var (id, status, code, type, message) in new[]
                      {
-                         (int.MinValue, HttpStatusCode.NotFound, "not_found", "not_found_error",
-                             $"Function configuration {int.MinValue} not found"),
+                         (int.MinValue, HttpStatusCode.Forbidden, "function_not_allowed", "invalid_request_error",
+                             "This virtual key is not allowed to use the requested function configuration."),
                          (NativeParityFixture.DisabledFunctionId, HttpStatusCode.BadRequest, "invalid_request",
                              "invalid_request_error", $"Function configuration {NativeParityFixture.DisabledFunctionId} is disabled"),
                          (NativeParityFixture.SearchFunctionId, HttpStatusCode.BadRequest, "invalid_request",
@@ -1959,10 +1959,11 @@ internal static class NativeParityFixture
     public const string MediaPrompt = "native-s3-media-persistence";
     public const string FixtureOwner = "native-aot-parity";
     private const int MediaPolicyId = -9010;
-    public const int SearchFunctionId = -9020;
-    public const int AnswerFunctionId = -9021;
-    public const int DisabledFunctionId = -9022;
-    public const int UnknownFunctionId = -9023;
+    // Function allowlists require positive IDs. Keep fixture IDs away from the identity sequence.
+    public const int SearchFunctionId = 2_000_009_020;
+    public const int AnswerFunctionId = 2_000_009_021;
+    public const int DisabledFunctionId = 2_000_009_022;
+    public const int UnknownFunctionId = 2_000_009_023;
     public static string VirtualKeyHash => Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(VirtualKey)))
         .ToLowerInvariant();
@@ -2388,13 +2389,14 @@ internal static class NativeParityFixture
         command.CommandText = """
             INSERT INTO "VirtualKeys" (
                 "KeyName", "KeyHash", "Description", "IsEnabled", "VirtualKeyGroupId",
-                "RateLimitRpm", "RateLimitRpd", "CreatedAt", "UpdatedAt")
-            VALUES (@name, @hash, @description, true, @groupId, 100, 1000, @now, @now)
+                "AllowedFunctionConfigurationIds", "RateLimitRpm", "RateLimitRpd", "CreatedAt", "UpdatedAt")
+            VALUES (@name, @hash, @description, true, @groupId, @functionIds, 100, 1000, @now, @now)
             ON CONFLICT ("KeyHash") DO UPDATE
             SET "KeyName" = EXCLUDED."KeyName",
                 "Description" = EXCLUDED."Description",
                 "IsEnabled" = true,
                 "VirtualKeyGroupId" = EXCLUDED."VirtualKeyGroupId",
+                "AllowedFunctionConfigurationIds" = EXCLUDED."AllowedFunctionConfigurationIds",
                 "RateLimitRpm" = EXCLUDED."RateLimitRpm",
                 "RateLimitRpd" = EXCLUDED."RateLimitRpd",
                 "UpdatedAt" = EXCLUDED."UpdatedAt"
@@ -2404,6 +2406,8 @@ internal static class NativeParityFixture
         command.Parameters.AddWithValue("hash", NpgsqlDbType.Varchar, keyHash);
         command.Parameters.AddWithValue("description", NpgsqlDbType.Varchar, "Native Gateway parity fixture");
         command.Parameters.AddWithValue("groupId", NpgsqlDbType.Integer, groupId);
+        command.Parameters.AddWithValue("functionIds", NpgsqlDbType.Text,
+            FormattableString.Invariant($"{SearchFunctionId},{AnswerFunctionId},{DisabledFunctionId},{UnknownFunctionId}"));
         command.Parameters.AddWithValue("now", NpgsqlDbType.TimestampTz, now);
         return (int)(await command.ExecuteScalarAsync()
             ?? throw new InvalidOperationException("Native parity key upsert returned no ID."));

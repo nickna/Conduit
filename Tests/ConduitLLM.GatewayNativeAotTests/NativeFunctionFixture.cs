@@ -233,10 +233,6 @@ internal static class NativeFunctionFixture
             INSERT INTO "VirtualKeyGroups" ("ExternalGroupId", "GroupName", "Balance", "LifetimeCreditsAdded",
                 "LifetimeSpent", "MediaRetentionPolicyId", "CreatedAt", "UpdatedAt")
             VALUES (@stem, @groupName, 100.0, 100.0, 0.0, NULL, @now, @now) RETURNING "Id"
-        ), created_key AS (
-            INSERT INTO "VirtualKeys" ("KeyName", "KeyHash", "Description", "IsEnabled", "VirtualKeyGroupId",
-                "RateLimitRpm", "RateLimitRpd", "CreatedAt", "UpdatedAt")
-            SELECT @keyName, @keyHash, @description, TRUE, "Id", 100, 1000, @now, @now FROM created_group RETURNING "Id"
         ), created_configuration AS (
             INSERT INTO "FunctionConfigurations" ("ProviderType", "ConfigurationName", "Purpose", "DefaultExecutionMode",
                 "BaseUrl", "IsEnabled", "TimeoutSeconds", "CacheTtlMinutes", "MaxRetries", "ProviderSettings",
@@ -244,6 +240,12 @@ internal static class NativeFunctionFixture
             VALUES (@providerType, @configurationName, 1, 1, @providerUrl, TRUE, 30, NULL, 0, @providerSettings,
                 '{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}'::jsonb,
                 @description, @now, @now) RETURNING "Id"
+        ), created_key AS (
+            INSERT INTO "VirtualKeys" ("KeyName", "KeyHash", "Description", "IsEnabled", "VirtualKeyGroupId",
+                "AllowedFunctionConfigurationIds", "RateLimitRpm", "RateLimitRpd", "CreatedAt", "UpdatedAt")
+            SELECT @keyName, @keyHash, @description, TRUE, created_group."Id", created_configuration."Id"::text,
+                100, 1000, @now, @now
+            FROM created_group CROSS JOIN created_configuration RETURNING "Id"
         ), created_credential AS (
             INSERT INTO "FunctionCredentials" ("ProviderType", "FunctionConfigurationId", "ApiKey", "BaseUrl",
                 "Organization", "FunctionAccountGroup", "IsPrimary", "IsEnabled", "KeyName", "CreatedAt", "UpdatedAt")
