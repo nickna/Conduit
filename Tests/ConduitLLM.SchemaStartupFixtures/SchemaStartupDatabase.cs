@@ -15,8 +15,12 @@ public sealed record SchemaStartupDatabase(string Name, string ConnectionString,
     private const string Prefix = "conduit_native_startup_";
 
     public static async Task<SchemaStartupDatabase> CreateAsync(
-        string managementConnectionString, bool previousSchema, CancellationToken cancellationToken = default)
+        string managementConnectionString, bool previousSchema, CancellationToken cancellationToken = default,
+        string? targetMigration = null)
     {
+        if (!previousSchema && targetMigration is not null)
+            throw new ArgumentException("A target migration requires a previous schema.", nameof(targetMigration));
+
         var management = ManagementOptions(managementConnectionString);
         var name = Prefix + Guid.NewGuid().ToString("N");
         var owned = new NpgsqlConnectionStringBuilder(management.ConnectionString) { Database = name };
@@ -43,7 +47,9 @@ public sealed record SchemaStartupDatabase(string Name, string ConnectionString,
                 var migrations = context.Database.GetMigrations().ToArray();
                 if (migrations.Length < 2 || migrations[^1] != ConduitSchemaVersion.Current)
                     throw new InvalidOperationException("The release schema version must match the latest migration, with a prior migration available.");
-                expected = migrations[^2];
+                expected = targetMigration ?? migrations[^2];
+                if (!migrations[..^1].Contains(expected, StringComparer.Ordinal))
+                    throw new ArgumentException("The target must be a recognized prior migration.", nameof(targetMigration));
                 await context.GetService<IMigrator>().MigrateAsync(expected, cancellationToken);
             }
 

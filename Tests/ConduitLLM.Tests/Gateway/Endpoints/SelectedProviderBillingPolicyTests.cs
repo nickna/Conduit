@@ -91,7 +91,8 @@ public class SelectedProviderBillingPolicyTests
             .ReturnsAsync(new SpendReservationSettlementResult(SpendReservationSettlementStatus.Settled, 0m));
         using var services = new ServiceCollection().AddLogging()
             .ConfigureHttpJsonOptions(options => GatewayJsonOptions.Configure(options.SerializerOptions))
-            .AddSingleton<ISpendReservationService>(reservations.Object).BuildServiceProvider();
+            .AddSingleton<ISpendReservationService>(reservations.Object)
+            .AddSingleton(GatewayEndpointTestHost.FunctionEntitlements(42, "1")).BuildServiceProvider();
         var context = new DefaultHttpContext { RequestServices = services };
         context.Request.Path = path;
         context.Items[HttpContextKeys.VirtualKeyId] = 42;

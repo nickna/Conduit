@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace ConduitLLM.Persistence;
 
 /// <summary>
@@ -41,16 +43,24 @@ public static class VirtualKeyFunctionAccess
     public static bool Allows(
         VirtualKeyRuntimeRecord? key,
         int functionConfigurationId,
-        DateTime utcNow)
-    {
-        if (key is null ||
-            !key.IsEnabled ||
-            key.ExpiresAt is { } expiresAt && expiresAt <= utcNow ||
-            !TryParse(key.AllowedFunctionConfigurationIds, out var allowed))
-        {
-            return false;
-        }
+        DateTime utcNow) =>
+        TryGetActiveAllowlist(key, utcNow, out var allowed) && allowed.Contains(functionConfigurationId);
 
-        return allowed.Contains(functionConfigurationId);
+    /// <summary>Checks every requested configuration against the same key snapshot.</summary>
+    public static bool AllowsAll(
+        VirtualKeyRuntimeRecord? key,
+        IEnumerable<int> functionConfigurationIds,
+        DateTime utcNow) =>
+        TryGetActiveAllowlist(key, utcNow, out var allowed) && functionConfigurationIds.All(allowed.Contains);
+
+    private static bool TryGetActiveAllowlist(
+        VirtualKeyRuntimeRecord? key,
+        DateTime utcNow,
+        [NotNullWhen(true)] out HashSet<int>? allowed)
+    {
+        allowed = null;
+        return key is { IsEnabled: true } &&
+            (key.ExpiresAt is null || key.ExpiresAt > utcNow) &&
+            TryParse(key.AllowedFunctionConfigurationIds, out allowed);
     }
 }
