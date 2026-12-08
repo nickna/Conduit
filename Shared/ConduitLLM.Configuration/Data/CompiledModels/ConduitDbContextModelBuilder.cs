@@ -4701,6 +4701,11 @@ public partial class ConduitDbContextModel
             IsNullable = true
         };
         conduitLLMConfigurationEntitiesVirtualKeyTableBase.Columns.Add("AllowedModels", allowedModelsColumnBase);
+        var allowedFunctionConfigurationIdsColumnBase = new ColumnBase<ColumnMappingBase>("AllowedFunctionConfigurationIds", "text", conduitLLMConfigurationEntitiesVirtualKeyTableBase)
+        {
+            IsNullable = true
+        };
+        conduitLLMConfigurationEntitiesVirtualKeyTableBase.Columns.Add("AllowedFunctionConfigurationIds", allowedFunctionConfigurationIdsColumnBase);
         var createdAtColumnBase14 = new ColumnBase<ColumnMappingBase>("CreatedAt", "timestamp with time zone", conduitLLMConfigurationEntitiesVirtualKeyTableBase);
         conduitLLMConfigurationEntitiesVirtualKeyTableBase.Columns.Add("CreatedAt", createdAtColumnBase14);
         var descriptionColumnBase6 = new ColumnBase<ColumnMappingBase>("Description", "character varying(500)", conduitLLMConfigurationEntitiesVirtualKeyTableBase)
@@ -4771,6 +4776,7 @@ public partial class ConduitDbContextModel
         defaultTableMappings30.Add(conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase25, virtualKey.FindProperty("Id")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)allowedModelsColumnBase, virtualKey.FindProperty("AllowedModels")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)allowedFunctionConfigurationIdsColumnBase, virtualKey.FindProperty("AllowedFunctionConfigurationIds")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)createdAtColumnBase14, virtualKey.FindProperty("CreatedAt")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)descriptionColumnBase6, virtualKey.FindProperty("Description")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)expiresAtColumnBase1, virtualKey.FindProperty("ExpiresAt")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
@@ -4801,6 +4807,12 @@ public partial class ConduitDbContextModel
         };
         virtualKeysTable.Columns.Add("AllowedModels", allowedModelsColumn);
         allowedModelsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(allowedModelsColumn);
+        var allowedFunctionConfigurationIdsColumn = new Column("AllowedFunctionConfigurationIds", "text", virtualKeysTable)
+        {
+            IsNullable = true
+        };
+        virtualKeysTable.Columns.Add("AllowedFunctionConfigurationIds", allowedFunctionConfigurationIdsColumn);
+        allowedFunctionConfigurationIdsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(allowedFunctionConfigurationIdsColumn);
         var createdAtColumn14 = new Column("CreatedAt", "timestamp with time zone", virtualKeysTable);
         virtualKeysTable.Columns.Add("CreatedAt", createdAtColumn14);
         createdAtColumn14.Accessors = ColumnAccessorsFactory.CreateGeneric<DateTime>(createdAtColumn14);
@@ -4885,6 +4897,7 @@ public partial class ConduitDbContextModel
         tableMappings30.Add(virtualKeysTableMapping);
         RelationalModel.CreateColumnMapping(idColumn25, virtualKey.FindProperty("Id")!, virtualKeysTableMapping);
         RelationalModel.CreateColumnMapping(allowedModelsColumn, virtualKey.FindProperty("AllowedModels")!, virtualKeysTableMapping);
+        RelationalModel.CreateColumnMapping(allowedFunctionConfigurationIdsColumn, virtualKey.FindProperty("AllowedFunctionConfigurationIds")!, virtualKeysTableMapping);
         RelationalModel.CreateColumnMapping(createdAtColumn14, virtualKey.FindProperty("CreatedAt")!, virtualKeysTableMapping);
         RelationalModel.CreateColumnMapping(descriptionColumn6, virtualKey.FindProperty("Description")!, virtualKeysTableMapping);
         RelationalModel.CreateColumnMapping(expiresAtColumn1, virtualKey.FindProperty("ExpiresAt")!, virtualKeysTableMapping);

@@ -37,6 +37,26 @@ public partial class FunctionExecutionService
             _idempotencyStore = idempotencyStore ?? throw new ArgumentNullException(nameof(idempotencyStore))
         };
 
+    /// <summary>
+    /// Adds durable idempotency and virtual-key authorization to the repository-backed service.
+    /// </summary>
+    public static FunctionExecutionService CreateAuthorizedWithIdempotency(
+        IFunctionConfigurationRepository functionConfigurationRepository,
+        IFunctionCredentialRepository credentialRepository,
+        IFunctionExecutionRepository executionRepository,
+        IFunctionCostCalculationService costCalculationService,
+        IFunctionClientFactory clientFactory,
+        IFunctionCredentialProtector credentialProtector,
+        ILogger<FunctionExecutionService> logger,
+        IFunctionExecutionIdempotencyStore idempotencyStore,
+        IVirtualKeyRuntimeStore virtualKeyStore) =>
+        new(functionConfigurationRepository, credentialRepository, executionRepository,
+            costCalculationService, clientFactory, credentialProtector, logger)
+        {
+            _idempotencyStore = idempotencyStore ?? throw new ArgumentNullException(nameof(idempotencyStore)),
+            _virtualKeyStore = virtualKeyStore ?? throw new ArgumentNullException(nameof(virtualKeyStore))
+        };
+
     private async Task<FunctionExecution> ExecuteIdempotentAsync(
         int functionConfigurationId,
         int virtualKeyId,

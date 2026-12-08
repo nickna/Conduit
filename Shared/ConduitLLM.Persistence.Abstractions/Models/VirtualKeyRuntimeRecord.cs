@@ -16,6 +16,7 @@ public sealed class VirtualKeyRuntimeRecord
     public DateTime UpdatedAt { get; init; }
     public string? Metadata { get; init; }
     public string? AllowedModels { get; init; }
+    public string? AllowedFunctionConfigurationIds { get; init; }
     public int? RateLimitRpm { get; init; }
     public int? RateLimitRpd { get; init; }
     public int? RateLimitTpm { get; init; }

@@ -11,6 +11,7 @@ public class UpdateVirtualKeyRequestDto
 {
     private string? _keyName;
     private List<string>? _allowedModels;
+    private List<int>? _functionConfigurationIds;
     private int? _virtualKeyGroupId;
     private bool? _isEnabled;
     private DateTime? _expiresAt;
@@ -33,6 +34,16 @@ public class UpdateVirtualKeyRequestDto
     {
         get => _allowedModels;
         set { _allowedModels = value; HasAllowedModels = true; }
+    }
+
+    /// <summary>
+    /// Function configurations this key may discover and execute. Omit to preserve the current
+    /// allowlist; send null or an empty list to revoke all function access.
+    /// </summary>
+    public List<int>? FunctionConfigurationIds
+    {
+        get => _functionConfigurationIds;
+        set { _functionConfigurationIds = value; HasFunctionConfigurationIds = true; }
     }
 
     /// <summary>
@@ -116,6 +127,7 @@ public class UpdateVirtualKeyRequestDto
 
     [System.Text.Json.Serialization.JsonIgnore] public bool HasKeyName { get; private set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool HasAllowedModels { get; private set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasFunctionConfigurationIds { get; private set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool HasVirtualKeyGroupId { get; private set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool HasIsEnabled { get; private set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool HasExpiresAt { get; private set; }

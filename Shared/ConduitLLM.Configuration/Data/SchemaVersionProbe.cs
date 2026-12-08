@@ -7,7 +7,7 @@ namespace ConduitLLM.Configuration.Data;
 /// </summary>
 public static class ConduitSchemaVersion
 {
-    public const string Current = "20261205045255_ProtectBatchBilling";
+    public const string Current = "20261207000000_AddVirtualKeyFunctionEntitlements";
 }
 
 public sealed record SchemaVersionStatus(string? AppliedVersion, string ExpectedVersion)

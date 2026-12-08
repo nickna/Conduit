@@ -91,7 +91,8 @@ public class SelectedProviderBillingPolicyTests
             .ReturnsAsync(new SpendReservationSettlementResult(SpendReservationSettlementStatus.Settled, 0m));
         using var services = new ServiceCollection().AddLogging()
             .ConfigureHttpJsonOptions(options => GatewayJsonOptions.Configure(options.SerializerOptions))
-            .AddSingleton<ISpendReservationService>(reservations.Object).BuildServiceProvider();
+            .AddSingleton<ISpendReservationService>(reservations.Object)
+            .AddSingleton(GatewayEndpointTestHost.FunctionEntitlements(42, "1")).BuildServiceProvider();
         var context = new DefaultHttpContext { RequestServices = services };
         context.Request.Path = path;
         context.Items[HttpContextKeys.VirtualKeyId] = 42;
@@ -113,7 +114,7 @@ public class SelectedProviderBillingPolicyTests
         discovery.Setup(service => service.GetToolsForFunctionConfigurationsAsync(
             It.IsAny<List<int>>(), 42, It.IsAny<CancellationToken>())).ReturnsAsync([]);
         discovery.Setup(service => service.GetFunctionNameToIdMappingAsync(
-            It.IsAny<List<int>>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+            It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         var conduit = new Conduit(factory.Object, NullLogger<Conduit>.Instance,
             functionDiscoveryService: discovery.Object, agenticOrchestrationService: Mock.Of<IAgenticOrchestrationService>());
         var maximumSpend = new Mock<IChatSpendEstimator>();

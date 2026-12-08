@@ -9,6 +9,8 @@ namespace ConduitLLM.Tests.Configuration.Data;
 [Collection("MigrationEnvironment")]
 public sealed class SchemaStartupDatabaseTests
 {
+    private const string BeforeBatchBilling = "20261205040558_DurableBatchExecution";
+
     [SkippableFact]
     public async Task MissingSchema_IsIsolatedUninitializedAndCleanupIsIdempotent()
     {
@@ -27,11 +29,13 @@ public sealed class SchemaStartupDatabaseTests
         await DropAsync(management, fixture.Name);
     }
 
-    [SkippableFact]
-    public async Task PreviousSchema_IsRealPriorDdlAndReleaseMigratorUpgradesIt()
+    [SkippableTheory]
+    [InlineData(null)]
+    [InlineData(BeforeBatchBilling)]
+    public async Task PreviousSchema_IsRealPriorDdlAndReleaseMigratorUpgradesIt(string? targetMigration)
     {
         var management = ManagementConnection();
-        var fixture = await SchemaStartupDatabase.CreateAsync(management, previousSchema: true);
+        var fixture = await SchemaStartupDatabase.CreateAsync(management, previousSchema: true, targetMigration: targetMigration);
         var variables = new[] { "DATABASE_URL", "ConduitLLM__Messaging__Backend", "ConduitLLM__Messaging__Wolverine__Transport" };
         var originals = variables.Select(Environment.GetEnvironmentVariable).ToArray();
         try
@@ -42,15 +46,18 @@ public sealed class SchemaStartupDatabaseTests
             Assert.NotEmpty(previousHistory);
             Assert.Equal(fixture.AppliedVersion, previousHistory[^1]);
             Assert.DoesNotContain(ConduitSchemaVersion.Current, previousHistory);
-            // The fixture applies the immediately preceding migration's real DDL.
+            // Validate real prior DDL, including the historical schema used to test the billing backfill.
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "WebhookReplayAudits"));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "VirtualKeyGroupTransactions"));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "FunctionExecutionClaims"));
             foreach (var table in new[] { "BatchFiles", "BatchJobs", "BatchItems" })
                 Assert.True(await TableExistsAsync(fixture.ConnectionString, table));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "BatchProviderThrottles"));
-            Assert.False(await TableExistsAsync(fixture.ConnectionString, "BatchBillingOwners"));
-            await SeedLegacyBatchAsync(fixture.ConnectionString);
+            if (targetMigration == BeforeBatchBilling)
+            {
+                Assert.False(await TableExistsAsync(fixture.ConnectionString, "BatchBillingOwners"));
+                await SeedLegacyBatchAsync(fixture.ConnectionString);
+            }
             Environment.SetEnvironmentVariable(variables[0], fixture.ConnectionString);
             Environment.SetEnvironmentVariable(variables[1], "Wolverine");
             Environment.SetEnvironmentVariable(variables[2], "InMemory");
@@ -64,27 +71,13 @@ public sealed class SchemaStartupDatabaseTests
                 Assert.True(await TableExistsAsync(fixture.ConnectionString, table));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "BatchProviderThrottles"));
             Assert.True(await TableExistsAsync(fixture.ConnectionString, "BatchBillingOwners"));
-            await using (var preserved = dataSource.CreateCommand("""
-                SELECT count(*) FROM "BatchJobs" WHERE "Id" = 'legacy' AND "ProviderJobId" = 'remote'
-                    AND "State" = 8 AND "NextActionAt" IS NULL
-                    AND "AccountFingerprint" IS NULL AND "MaximumOutputTokens" IS NULL AND "DefaultOutputTokens" IS NULL
-                    AND "IdempotencyKeyHash" IS NULL AND "PayloadHash" IS NULL
-                    AND "MetadataJson" IS NULL AND "ProgressJson" IS NULL
-                """))
-                Assert.Equal(1L, await preserved.ExecuteScalarAsync());
-            await using (var owners = dataSource.CreateCommand("""
-                SELECT "JobId", "VirtualKeyId", "VirtualKeyGroupId" FROM "BatchBillingOwners"
-                """))
-            await using (var reader = await owners.ExecuteReaderAsync())
-            {
-                Assert.True(await reader.ReadAsync());
-                Assert.Equal("moved", reader.GetString(0));
-                Assert.Equal(70002, reader.GetInt32(1));
-                Assert.Equal(70003, reader.GetInt32(2));
-                Assert.False(await reader.ReadAsync());
-            }
+            if (targetMigration == BeforeBatchBilling)
+                await AssertLegacyBatchUpgradeAsync(dataSource);
             var upgradedHistory = await ReadAppliedMigrationsAsync(fixture.ConnectionString);
-            Assert.Equal(previousHistory.Append(ConduitSchemaVersion.Current), upgradedHistory);
+            Assert.Equal(previousHistory, upgradedHistory.Take(previousHistory.Count));
+            Assert.Equal(ConduitSchemaVersion.Current, upgradedHistory[^1]);
+            if (targetMigration is null)
+                Assert.Single(upgradedHistory.Skip(previousHistory.Count));
             Assert.Equal(0, await MigrationRunner.RunAsync());
             Assert.Equal(upgradedHistory, await ReadAppliedMigrationsAsync(fixture.ConnectionString));
         }
@@ -94,6 +87,27 @@ public sealed class SchemaStartupDatabaseTests
                 Environment.SetEnvironmentVariable(variables[index], originals[index]);
             await DropAsync(management, fixture.Name);
         }
+    }
+
+    private static async Task AssertLegacyBatchUpgradeAsync(NpgsqlDataSource dataSource)
+    {
+        await using (var preserved = dataSource.CreateCommand("""
+                SELECT count(*) FROM "BatchJobs" WHERE "Id" = 'legacy' AND "ProviderJobId" = 'remote'
+                    AND "State" = 8 AND "NextActionAt" IS NULL
+                    AND "AccountFingerprint" IS NULL AND "MaximumOutputTokens" IS NULL AND "DefaultOutputTokens" IS NULL
+                    AND "IdempotencyKeyHash" IS NULL AND "PayloadHash" IS NULL
+                    AND "MetadataJson" IS NULL AND "ProgressJson" IS NULL
+                """))
+            Assert.Equal(1L, await preserved.ExecuteScalarAsync());
+        await using var owners = dataSource.CreateCommand("""
+                SELECT "JobId", "VirtualKeyId", "VirtualKeyGroupId" FROM "BatchBillingOwners"
+                """);
+        await using var reader = await owners.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal("moved", reader.GetString(0));
+        Assert.Equal(70002, reader.GetInt32(1));
+        Assert.Equal(70003, reader.GetInt32(2));
+        Assert.False(await reader.ReadAsync());
     }
 
     [SkippableFact]

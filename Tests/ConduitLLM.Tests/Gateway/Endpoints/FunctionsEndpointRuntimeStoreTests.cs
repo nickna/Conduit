@@ -15,6 +15,7 @@ using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.UsageTracking;
+using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 
 using Microsoft.AspNetCore.Http;
@@ -105,6 +106,32 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         using var body = await fixture.RenderAsync(
             await fixture.Handler.ExecuteFunction(null, Fixture.Key, fixture.Token), 400);
         AssertError(body, "Request body is required", "invalid_request", "invalid_request_error");
+        fixture.AssertBoundary(0, 0, 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnentitledKeyIsRejectedBeforeConfigurationLookup(bool runtime)
+    {
+        using var fixture = new Fixture(runtime);
+        fixture.VirtualKeys.Setup(value => value.GetByIdAsync(Fixture.VirtualKeyId, fixture.Token))
+            .ReturnsAsync(new VirtualKeyRuntimeRecord
+            {
+                Id = Fixture.VirtualKeyId,
+                KeyName = "fixture",
+                KeyHash = "fixture-hash",
+                IsEnabled = true,
+                AllowedFunctionConfigurationIds = null,
+                Group = new VirtualKeyGroupRuntimeRecord { Id = 1, GroupName = "fixture" }
+            });
+
+        using var body = await fixture.RenderAsync(await fixture.ExecuteAsync(), 403);
+
+        AssertError(body,
+            "This virtual key is not allowed to use the requested function configuration.",
+            "function_not_allowed",
+            "invalid_request_error");
         fixture.AssertBoundary(0, 0, 0);
     }
 
@@ -510,6 +537,7 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         public Mock<IFunctionConfigurationRepository> Repository { get; } = new(MockBehavior.Strict);
         public Mock<IFunctionExecutionConfigurationStore> Store { get; } = new(MockBehavior.Strict);
         public Mock<IFunctionExecutionService> Service { get; } = new(MockBehavior.Strict);
+        public Mock<IVirtualKeyRuntimeStore> VirtualKeys { get; } = new(MockBehavior.Strict);
         public Mock<ISpendReservationService> Reservations { get; } = new(MockBehavior.Strict);
         public Mock<IEventPublisher> Events { get; } = new(MockBehavior.Strict);
         public RecordingLogger<FunctionsEndpoints> EndpointLog { get; } = new();
@@ -540,6 +568,7 @@ public sealed class FunctionsEndpointRuntimeStoreTests
             _runtime = runtime;
             _services = new ServiceCollection().AddLogging()
                 .AddSingleton(Mock.Of<IFunctionExecutionIdempotencyStore>())
+                .AddSingleton(VirtualKeys.Object)
                 .Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
                 {
                     options.SerializerOptions.TypeInfoResolverChain.Clear();
@@ -568,6 +597,16 @@ public sealed class FunctionsEndpointRuntimeStoreTests
             };
             Configuration.Executions.Add(Execution);
             ReadExecution = Execution;
+            VirtualKeys.Setup(value => value.GetByIdAsync(VirtualKeyId, Token))
+                .ReturnsAsync(new VirtualKeyRuntimeRecord
+                {
+                    Id = VirtualKeyId,
+                    KeyName = "fixture",
+                    KeyHash = "fixture-hash",
+                    IsEnabled = true,
+                    AllowedFunctionConfigurationIds = ConfigurationId.ToString(),
+                    Group = new VirtualKeyGroupRuntimeRecord { Id = 1, GroupName = "fixture" }
+                });
             Repository.Setup(value => value.GetByIdAsync(ConfigurationId, Token)).Returns(() => Task.FromResult(Configuration));
             Store.Setup(value => value.GetConfigurationAsync(ConfigurationId, Token)).Returns(() => Task.FromResult(Configuration));
             Service.Setup(value => value.ExecuteAsync(ConfigurationId, VirtualKeyId,

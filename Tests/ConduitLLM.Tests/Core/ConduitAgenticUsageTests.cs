@@ -342,7 +342,7 @@ public class ConduitAgenticUsageTests
                 It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Tool>());
         functionDiscovery.Setup(x => x.GetFunctionNameToIdMappingAsync(
-                It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(noFunctionRoutes
                 ? new Dictionary<string, FunctionRoute>()
                 : new Dictionary<string, FunctionRoute> { ["lookup"] = new FunctionRoute(1) });

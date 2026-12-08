@@ -13,6 +13,7 @@ using ConduitLLM.Functions.Entities;
 using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.UsageTracking;
 using ConduitLLM.Gateway.Serialization;
+using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 
 namespace ConduitLLM.Gateway.Endpoints;
@@ -112,6 +113,22 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
             {
                 _logger.LogWarning("Invalid or missing VirtualKeyId claim");
                 return OpenAIError(401, "Invalid authentication", "invalid_auth", "authentication_error");
+            }
+
+            // Authorize before configuration lookup or idempotency replay so the direct endpoint
+            // cannot be used as an existence oracle for configurations assigned to another key.
+            var virtualKeyStore = HttpContext.RequestServices.GetRequiredService<IVirtualKeyRuntimeStore>();
+            var virtualKey = await virtualKeyStore.GetByIdAsync(keyId, cancellationToken);
+            if (!VirtualKeyFunctionAccess.Allows(
+                    virtualKey,
+                    request.FunctionConfigurationId,
+                    DateTime.UtcNow))
+            {
+                return OpenAIError(403,
+                    "This virtual key is not allowed to use the requested function configuration.",
+                    "function_not_allowed",
+                    "invalid_request_error",
+                    "function_configuration_id");
             }
 
             var billing = new FunctionExecutionBilling(_spendReservationService);
@@ -226,6 +243,14 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
             if (ex.Code == "idempotency_in_progress") Response.Headers.RetryAfter = "3";
             return OpenAIError(ex.StatusCode, ex.Message, ex.Code,
                 ex.StatusCode >= 500 ? "server_error" : "invalid_request_error");
+        }
+        catch (FunctionAccessDeniedException ex)
+        {
+            _logger.LogWarning(
+                "Virtual key was denied access to function configuration {FunctionConfigurationId}",
+                ex.FunctionConfigurationId);
+            return OpenAIError(403, ex.Message, "function_not_allowed", "invalid_request_error",
+                "function_configuration_id");
         }
         catch (FunctionCommunicationException ex)
         {

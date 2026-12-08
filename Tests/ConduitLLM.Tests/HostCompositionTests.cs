@@ -536,9 +536,11 @@ public sealed class HostCompositionTests
             serviceType.GetField("_clientFactory", flags)!.GetValue(service));
         Assert.Same(first.ServiceProvider.GetService<IFunctionDiscoveryCacheService>(),
             serviceType.GetField("_cacheService", flags)!.GetValue(service));
-#if CONDUIT_NATIVE_AOT
+        Assert.Same(first.ServiceProvider.GetRequiredService<IVirtualKeyRuntimeStore>(),
+            serviceType.GetField("_virtualKeyStore", flags)!.GetValue(service));
         Assert.NotNull(descriptor.ImplementationFactory);
         Assert.Null(descriptor.ImplementationType);
+#if CONDUIT_NATIVE_AOT
         var store = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionConfigurationStore));
         Assert.Equal(ServiceLifetime.Singleton, store.Lifetime);
         Assert.Equal(typeof(NpgsqlFunctionExecutionConfigurationStore), store.ImplementationType);
@@ -549,8 +551,6 @@ public sealed class HostCompositionTests
         Assert.Null(repositoryField.GetValue(service));
         Assert.Null(repositoryField.GetValue(other));
 #else
-        Assert.Equal(serviceType, descriptor.ImplementationType);
-        Assert.Null(descriptor.ImplementationFactory);
         Assert.Null(storeField.GetValue(service));
         Assert.Null(storeField.GetValue(other));
         Assert.Same(first.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(), repositoryField.GetValue(service));
@@ -577,6 +577,8 @@ public sealed class HostCompositionTests
             Field(service, "_credentialProtector"));
         if (gateway)
         {
+            Assert.Same(first.ServiceProvider.GetRequiredService<IVirtualKeyRuntimeStore>(),
+                Field(service, "_virtualKeyStore"));
             var claimDescriptor = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionIdempotencyStore));
             Assert.Equal(ServiceLifetime.Singleton, claimDescriptor.Lifetime);
             Assert.Null(claimDescriptor.ImplementationType);

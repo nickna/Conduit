@@ -123,6 +123,8 @@ namespace ConduitLLM.Core.Services
                 AllowedModels = request.AllowedModels is { Count: > 0 }
                     ? string.Join(',', request.AllowedModels)
                     : null,
+                AllowedFunctionConfigurationIds = VirtualKeyUtilities.SerializeFunctionConfigurationIds(
+                    request.FunctionConfigurationIds),
                 VirtualKeyGroupId = existingGroup.Id,
                 IsEnabled = true,
                 ExpiresAt = request.ExpiresAt,
@@ -267,6 +269,17 @@ namespace ConduitLLM.Core.Services
                 {
                     key.AllowedModels = allowedModels;
                     changedProperties.Add(nameof(key.AllowedModels));
+                }
+            }
+
+            if (request.HasFunctionConfigurationIds)
+            {
+                var allowedFunctions = VirtualKeyUtilities.SerializeFunctionConfigurationIds(
+                    request.FunctionConfigurationIds);
+                if (key.AllowedFunctionConfigurationIds != allowedFunctions)
+                {
+                    key.AllowedFunctionConfigurationIds = allowedFunctions;
+                    changedProperties.Add(nameof(key.AllowedFunctionConfigurationIds));
                 }
             }
 

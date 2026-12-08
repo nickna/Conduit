@@ -112,6 +112,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
     public async Task CanonicalReplayConflictsScopesAndIndependentOperationsPreserveProviderAndChargeCounts(bool runtime)
     {
         await using var fixture = await Fixture.CreateAsync(postgres.ConnectionString, runtime);
+        await fixture.AllowBothConfigurationsAsync();
         var original = fixture.Body("canonical", """{"z":[true,null,"雪"],"a":{"second":2,"first":1}}""");
         var reordered = fixture.Body("canonical", """{"a":{"first":1,"second":2},"z":[true,null,"雪"]}""");
         var first = await fixture.PostAsync(0, "shared-key", original);
@@ -637,12 +638,13 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
             builder.Services.AddHttpClient("ExaFunctionClient")
                 .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false });
             builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(_database.ConnectionString));
+            builder.Services.AddSingleton<IVirtualKeyRuntimeStore, NpgsqlVirtualKeyRuntimeStore>();
             builder.Services.AddSingleton<IFunctionExecutionConfigurationStore, NpgsqlFunctionExecutionConfigurationStore>();
             builder.Services.AddSingleton<IFunctionExecutionRuntimeWriter, NpgsqlFunctionExecutionRuntimeWriter>();
             builder.Services.AddSingleton<IFunctionExecutionRuntimeReader, NpgsqlFunctionExecutionRuntimeReader>();
             builder.Services.AddSingleton<IFunctionExecutionIdempotencyStore>(services => new FaultStore(this,
                 new NpgsqlFunctionExecutionIdempotencyStore(services.GetRequiredService<NpgsqlDataSource>(),
-                    new NpgsqlVirtualKeyRuntimeStore(services.GetRequiredService<NpgsqlDataSource>()))));
+                    services.GetRequiredService<IVirtualKeyRuntimeStore>())));
             builder.Services.AddSingleton<IFunctionCostService>(services => new StoreBackedFunctionCostService(
                 new NpgsqlFunctionPricingRuntimeStore(services.GetRequiredService<NpgsqlDataSource>()),
                 services.GetRequiredService<IMemoryCache>(), NullLogger<StoreBackedFunctionCostService>.Instance));
@@ -706,18 +708,19 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
             var costs = services.GetRequiredService<IFunctionCostCalculationService>();
             var clients = services.GetRequiredService<IFunctionClientFactory>();
             var claims = services.GetRequiredService<IFunctionExecutionIdempotencyStore>();
+            var entitlements = services.GetRequiredService<IVirtualKeyRuntimeStore>();
             if (_runtime)
-                return FunctionExecutionService.CreateWithRuntimePersistence(
+                return FunctionExecutionService.CreateAuthorizedWithRuntimePersistence(
                     services.GetRequiredService<IFunctionExecutionConfigurationStore>(),
                     services.GetRequiredService<IFunctionExecutionRuntimeWriter>(),
                     services.GetRequiredService<IFunctionExecutionRuntimeReader>(), costs, clients, _protector,
-                    _diagnostics.CreateLogger<FunctionExecutionService>(), claims);
+                    _diagnostics.CreateLogger<FunctionExecutionService>(), claims, entitlements);
             var factory = new ContextFactory(_database.ConnectionString);
-            return FunctionExecutionService.CreateWithIdempotency(
+            return FunctionExecutionService.CreateAuthorizedWithIdempotency(
                 new FunctionConfigurationRepository(factory, NullLogger<FunctionConfigurationRepository>.Instance),
                 new FunctionCredentialRepository(factory, NullLogger<FunctionCredentialRepository>.Instance),
                 new FunctionExecutionRepository(factory, NullLogger<FunctionExecutionRepository>.Instance), costs, clients,
-                _protector, _diagnostics.CreateLogger<FunctionExecutionService>(), claims);
+                _protector, _diagnostics.CreateLogger<FunctionExecutionService>(), claims, entitlements);
         }
 
         private FunctionsEndpoints CreateHandler(IServiceProvider services)
@@ -749,6 +752,19 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
                     new FunctionConfigurationRepository(new ContextFactory(_database.ConnectionString),
                         NullLogger<FunctionConfigurationRepository>.Instance), validation, events,
                     accessor, _diagnostics.CreateLogger<FunctionsEndpoints>(), errors, reservations.Object);
+        }
+
+        internal async Task AllowBothConfigurationsAsync()
+        {
+            await using var command = Source.CreateCommand("""
+                UPDATE "VirtualKeys" SET "AllowedFunctionConfigurationIds" = @configurations
+                WHERE "Id" IN (@primaryId, @otherId)
+                """);
+            command.Parameters.AddWithValue("configurations",
+                FormattableString.Invariant($"{Primary.ConfigurationId},{Other.ConfigurationId}"));
+            command.Parameters.AddWithValue("primaryId", Primary.KeyId);
+            command.Parameters.AddWithValue("otherId", Other.KeyId);
+            Assert.Equal(2, await command.ExecuteNonQueryAsync(Token));
         }
 
         internal async Task<int> CountClaimsAsync()

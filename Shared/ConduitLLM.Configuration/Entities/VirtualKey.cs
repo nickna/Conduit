@@ -74,6 +74,12 @@ public partial class VirtualKey : IEntity<int>, IAuditableEntity
     public string? AllowedModels { get; set; }
 
     /// <summary>
+    /// Optional comma-separated allowlist of function configuration IDs.
+    /// Null or empty means that this key cannot discover or execute functions.
+    /// </summary>
+    public string? AllowedFunctionConfigurationIds { get; set; }
+
+    /// <summary>
     /// Requests per minute rate limit for this key
     /// </summary>
     public int? RateLimitRpm { get; set; }

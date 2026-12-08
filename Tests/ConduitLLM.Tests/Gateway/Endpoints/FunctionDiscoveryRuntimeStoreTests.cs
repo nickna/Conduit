@@ -35,7 +35,7 @@ public sealed class FunctionDiscoveryRuntimeStoreTests
         var hit = await fixture.RenderAsync(await fixture.Handler.GetFunctions());
         Assert.Equal(miss, hit);
         Assert.Equal(1, fixture.Store.ListCalls);
-        Assert.Contains("functions_discovery_v4_all_all", fixture.Cache.Keys);
+        Assert.Contains("functions_discovery_v5_1-2-4_all_all", fixture.Cache.Keys);
         using (var catalog = JsonDocument.Parse(hit))
         {
             Assert.Equal(JsonValueKind.Object, catalog.RootElement.ValueKind);
@@ -68,7 +68,7 @@ public sealed class FunctionDiscoveryRuntimeStoreTests
         await fixture.Handler.GetFunctions(purpose, provider);
         Assert.Equal(expectedPurpose, fixture.Store.LastPurpose);
         Assert.Equal(expectedProvider, fixture.Store.LastProvider);
-        Assert.Contains($"functions_discovery_v4_{purpose ?? "all"}_{provider ?? "all"}", fixture.Cache.Keys);
+        Assert.Contains($"functions_discovery_v5_1-2-4_{purpose ?? "all"}_{provider ?? "all"}", fixture.Cache.Keys);
     }
 
     [Theory]
@@ -144,7 +144,12 @@ public sealed class FunctionDiscoveryRuntimeStoreTests
         {
             Auth.Setup(service => service.ValidateVirtualKeyForAuthenticationAsync("fixture", null))
                 .ReturnsAsync(VirtualKeyValidationOutcome.Success(new VirtualKey
-                { Id = 1, IsEnabled = true, VirtualKeyGroup = new VirtualKeyGroup { Balance = 0 } }));
+                {
+                    Id = 1,
+                    IsEnabled = true,
+                    AllowedFunctionConfigurationIds = "1,2,4",
+                    VirtualKeyGroup = new VirtualKeyGroup { Balance = 0 }
+                }));
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddRepositories();

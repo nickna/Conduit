@@ -8,6 +8,7 @@ using ConduitLLM.Core.Services;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Extensions;
 using ConduitLLM.Gateway.RateLimiting;
+using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -90,6 +91,20 @@ internal sealed class GatewayEndpointTestHost : IAsyncDisposable
             .StartAsync();
 
         return new GatewayEndpointTestHost(host);
+    }
+
+    public static IVirtualKeyRuntimeStore FunctionEntitlements(int virtualKeyId, string? allowlist)
+    {
+        var store = new Mock<IVirtualKeyRuntimeStore>();
+        store.Setup(value => value.GetByIdAsync(virtualKeyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new VirtualKeyRuntimeRecord
+            {
+                Id = virtualKeyId,
+                IsEnabled = true,
+                AllowedFunctionConfigurationIds = allowlist,
+                Group = new VirtualKeyGroupRuntimeRecord()
+            });
+        return store.Object;
     }
 
     /// <summary>

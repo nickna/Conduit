@@ -246,6 +246,7 @@ namespace ConduitLLM.Core
 
             var functionNameToIdMap = await _functionDiscoveryService.GetFunctionNameToIdMappingAsync(
                 request.FunctionConfigurationIds!,
+                virtualKeyId,
                 cancellationToken);
 
             // Inject tools into request
@@ -425,6 +426,7 @@ namespace ConduitLLM.Core
 
             var functionNameToIdMap = await _functionDiscoveryService.GetFunctionNameToIdMappingAsync(
                 request.FunctionConfigurationIds!,
+                virtualKeyId,
                 cancellationToken);
 
             // Inject tools into request

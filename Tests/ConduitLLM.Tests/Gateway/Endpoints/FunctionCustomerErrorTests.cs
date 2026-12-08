@@ -12,6 +12,8 @@ using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Functions.Services;
 using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Serialization;
+using ConduitLLM.Persistence;
+using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Tests.TestInfrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -191,6 +193,14 @@ public class FunctionCustomerErrorTests
             .ReturnsAsync(ConduitLLM.Core.Models.VirtualKeyValidationOutcome.Success(
                 new ConduitLLM.Configuration.Entities.VirtualKey { Id = 1, IsEnabled = true }));
         services.AddSingleton(keys.Object);
+        var entitlements = new Mock<IVirtualKeyRuntimeStore>();
+        entitlements.Setup(store => store.GetByIdAsync(1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new VirtualKeyRuntimeRecord
+            {
+                Id = 1, IsEnabled = true, AllowedFunctionConfigurationIds = "7",
+                Group = new VirtualKeyGroupRuntimeRecord()
+            });
+        services.AddSingleton(entitlements.Object);
     }
 
     private static void Configure(IServiceCollection services, CustomerErrorMode mode,
