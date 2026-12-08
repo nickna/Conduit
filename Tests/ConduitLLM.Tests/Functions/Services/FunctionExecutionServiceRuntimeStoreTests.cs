@@ -121,6 +121,76 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task DirectBillingReservesBeforeDispatchAndSettlesActualCost(bool runtime)
+    {
+        using var fixture = new Fixture(runtime);
+
+        var result = await fixture.ExecuteAsync(billing: fixture.Billing);
+
+        Assert.Equal(
+            new[]
+            {
+                "configuration", "estimate", "reserve", "create", "credentials", "reveal",
+                "factory", "mark-invocation", "provider", "usage", "cost", "update", "settle"
+            },
+            fixture.Events);
+        Assert.Equal((Fixture.VirtualKeyId, result.Id, Fixture.Estimate), Assert.Single(fixture.Billing.Reservations));
+        Assert.Equal((Fixture.VirtualKeyId, result.Id), Assert.Single(fixture.Billing.InvocationStarts));
+        Assert.Equal((Fixture.VirtualKeyId, result.Id, Fixture.ActualCost), Assert.Single(fixture.Billing.Settlements));
+        Assert.True(result.IsBillingSettled);
+        Assert.False(result.IsBillingIndeterminate);
+        Assert.Equal(1, fixture.ProviderCalls);
+        fixture.AssertBoundary(1, 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RejectedReservationPreventsProviderDispatch(bool runtime)
+    {
+        using var fixture = new Fixture(runtime);
+        fixture.Billing.ReservationError = new FunctionBillingException(
+            402, "insufficient_balance", "Insufficient balance.", canAbandonClaim: true);
+
+        var error = await Assert.ThrowsAsync<FunctionBillingException>(
+            () => fixture.ExecuteAsync(billing: fixture.Billing));
+
+        Assert.Equal(402, error.StatusCode);
+        Assert.Equal("insufficient_balance", error.Code);
+        Assert.Equal(new[] { "configuration", "estimate", "reserve" }, fixture.Events);
+        Assert.Equal(0, fixture.ProviderCalls);
+        Assert.Empty(fixture.Writer.Creates);
+        Assert.Empty(fixture.Writer.Updates);
+        Assert.Empty(fixture.Billing.InvocationStarts);
+        Assert.Empty(fixture.Billing.Settlements);
+        fixture.AssertBoundary(1, 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnknownProviderOutcomeRetainsStartedReservation(bool runtime)
+    {
+        using var fixture = new Fixture(runtime);
+        fixture.ProviderError = new IOException("provider response lost");
+
+        await Assert.ThrowsAsync<IOException>(() => fixture.ExecuteAsync(billing: fixture.Billing));
+
+        Assert.Equal(1, fixture.ProviderCalls);
+        Assert.Single(fixture.Billing.InvocationStarts);
+        Assert.Empty(fixture.Billing.Settlements);
+        Assert.Empty(fixture.Billing.Releases);
+        var indeterminate = Assert.Single(fixture.Billing.Indeterminate);
+        Assert.Equal(fixture.Billing.Reservations[0].ExecutionId, indeterminate.ExecutionId);
+        Assert.Null(indeterminate.KnownCost);
+        Assert.True(fixture.Events.IndexOf("reserve") < fixture.Events.IndexOf("mark-invocation"));
+        Assert.True(fixture.Events.IndexOf("mark-invocation") < fixture.Events.IndexOf("provider"));
+        fixture.AssertBoundary(1, 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task UnkeyedCallsRemainIndependentAndOmitNullMetadata(bool runtime)
     {
         using var fixture = new Fixture(runtime);
@@ -738,6 +808,7 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
         public Exception CostError { get; set; }
         public Action ProviderAction { get; set; }
         public RecordingWriter Writer { get; }
+        public RecordingBilling Billing { get; }
         public Mock<IFunctionConfigurationRepository> ConfigurationRepository { get; } = new(MockBehavior.Strict);
         public Mock<IFunctionCredentialRepository> CredentialRepository { get; } = new(MockBehavior.Strict);
         public Mock<IFunctionExecutionRepository> ExecutionRepository { get; } = new(MockBehavior.Strict);
@@ -754,6 +825,7 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
             _runtime = runtime;
             Token = token ?? _source.Token;
             Writer = new RecordingWriter(Events);
+            Billing = new RecordingBilling(Events);
             ConfigurationRepository.Setup(value => value.GetByIdAsync(ConfigurationId, Token)).Returns(ReadConfiguration);
             RuntimeConfiguration.Setup(value => value.GetConfigurationAsync(ConfigurationId, Token)).Returns(ReadConfiguration);
             CredentialRepository.Setup(value => value.GetByProviderTypeAsync(It.IsAny<FunctionProviderType>(), Token))
@@ -821,8 +893,13 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
                     Calculator.Object, ClientFactory.Object, Protector.Object, Log);
         }
 
-        public Task<FunctionExecution> ExecuteAsync(string idempotencyKey = null, Dictionary<string, object> metadata = null, string providerToolName = null) =>
-            Service.ExecuteAsync(ConfigurationId, VirtualKeyId, Parameters, idempotencyKey, metadata, providerToolName, Token);
+        public Task<FunctionExecution> ExecuteAsync(
+            string idempotencyKey = null,
+            Dictionary<string, object> metadata = null,
+            string providerToolName = null,
+            IFunctionExecutionBilling billing = null) =>
+            Service.ExecuteAsync(
+                ConfigurationId, VirtualKeyId, Parameters, idempotencyKey, metadata, providerToolName, Token, billing);
 
         public void Dispose() => _source.Dispose();
 
@@ -868,6 +945,55 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter) => Entries.Add((logLevel, formatter(state, exception), exception));
+    }
+
+    private sealed class RecordingBilling(List<string> events) : IFunctionExecutionBilling
+    {
+        public List<(int VirtualKeyId, Guid ExecutionId, decimal EstimatedCost)> Reservations { get; } = [];
+        public List<(int VirtualKeyId, Guid ExecutionId)> InvocationStarts { get; } = [];
+        public List<(int VirtualKeyId, Guid ExecutionId, decimal ActualCost)> Settlements { get; } = [];
+        public List<(int VirtualKeyId, Guid ExecutionId)> Releases { get; } = [];
+        public List<(int VirtualKeyId, Guid ExecutionId, decimal? KnownCost, string Reason)> Indeterminate { get; } = [];
+        public Exception? ReservationError { get; set; }
+
+        public Task ReserveAsync(int virtualKeyId, Guid executionId, decimal estimatedCost)
+        {
+            events.Add("reserve");
+            Reservations.Add((virtualKeyId, executionId, estimatedCost));
+            return ReservationError is null ? Task.CompletedTask : Task.FromException(ReservationError);
+        }
+
+        public Task MarkInvocationStartedAsync(int virtualKeyId, Guid executionId)
+        {
+            events.Add("mark-invocation");
+            InvocationStarts.Add((virtualKeyId, executionId));
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> SettleAsync(int virtualKeyId, Guid executionId, decimal actualCost)
+        {
+            events.Add("settle");
+            Settlements.Add((virtualKeyId, executionId, actualCost));
+            return Task.FromResult(true);
+        }
+
+        public Task ReleaseAsync(int virtualKeyId, Guid executionId)
+        {
+            events.Add("release");
+            Releases.Add((virtualKeyId, executionId));
+            return Task.CompletedTask;
+        }
+
+        public Task MarkIndeterminateAsync(
+            int virtualKeyId,
+            Guid executionId,
+            decimal? knownCost,
+            string reason)
+        {
+            events.Add("indeterminate");
+            Indeterminate.Add((virtualKeyId, executionId, knownCost, reason));
+            return Task.CompletedTask;
+        }
     }
 
     // Both service paths use this recording persistence boundary. It models the

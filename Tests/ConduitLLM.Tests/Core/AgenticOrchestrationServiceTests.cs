@@ -23,10 +23,10 @@ public class AgenticOrchestrationServiceTests
         executionService.Setup(service => service.ExecuteAsync(
                 It.IsAny<int>(), 42, It.IsAny<Dictionary<string, object>>(),
                 It.IsAny<string>(), It.IsAny<Dictionary<string, object>>(),
-                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<IFunctionExecutionBilling>()))
             .ReturnsAsync((int configurationId, int virtualKeyId, Dictionary<string, object> parameters,
                 string? idempotencyKey, Dictionary<string, object> executionMetadata,
-                string providerToolName, CancellationToken cancellationToken) =>
+                string providerToolName, CancellationToken cancellationToken, IFunctionExecutionBilling billing) =>
             {
                 Assert.Null(idempotencyKey);
                 metadata.Add(executionMetadata);
@@ -76,7 +76,7 @@ public class AgenticOrchestrationServiceTests
         executionService.Setup(service => service.ExecuteAsync(
                 It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Dictionary<string, object>>(),
                 It.IsAny<string>(), It.IsAny<Dictionary<string, object>>(),
-                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<IFunctionExecutionBilling>()))
             .ThrowsAsync(new InvalidOperationException("execution unavailable"));
         var service = new AgenticOrchestrationService(
             executionService.Object, Mock.Of<ILogger<AgenticOrchestrationService>>());

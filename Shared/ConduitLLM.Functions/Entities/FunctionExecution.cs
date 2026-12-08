@@ -167,6 +167,19 @@ public class FunctionExecution : IIdentifiableEntity<Guid>
     [JsonIgnore]
     public bool IsIdempotencyBillingSettled { get; set; }
 
+    /// <summary>The direct execution's reservation was durably settled.</summary>
+    [NotMapped]
+    [JsonIgnore]
+    public bool IsBillingSettled { get; set; }
+
+    /// <summary>
+    /// Direct billing retained the invocation-started hold for reconciliation; middleware must not
+    /// create an unrelated debit for the same provider operation.
+    /// </summary>
+    [NotMapped]
+    [JsonIgnore]
+    public bool IsBillingIndeterminate { get; set; }
+
     // Navigation properties
 
     /// <summary>

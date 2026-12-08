@@ -274,7 +274,8 @@ public class ConduitAgenticUsageTests
         var executionCount = 0;
         executionService.Setup(x => x.ExecuteAsync(
                 1, 42, It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(),
-                It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(), It.IsAny<CancellationToken>(),
+                It.IsAny<IFunctionExecutionBilling>()))
             .ReturnsAsync(() => new FunctionExecution
             {
                 FunctionConfigurationId = 1,
