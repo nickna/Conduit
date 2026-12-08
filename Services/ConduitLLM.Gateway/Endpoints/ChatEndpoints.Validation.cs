@@ -75,6 +75,10 @@ namespace ConduitLLM.Gateway.Endpoints
                     functionConfigs.Count);
                 return null;
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error validating function calling request");

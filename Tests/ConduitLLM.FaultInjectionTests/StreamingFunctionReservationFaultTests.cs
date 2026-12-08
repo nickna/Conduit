@@ -42,7 +42,7 @@ public sealed class StreamingFunctionReservationFaultTests(BillingFaultFixture f
         bool reserveParent)
     {
         const decimal functionCost = 0.05m;
-        var account = await fixture.SeedAccountAsync();
+        var account = await fixture.SeedAccountAsync(functionAllowlist: "1");
         await using var batch = await fixture.StartBatchServiceAsync();
         using var disconnect = new CancellationTokenSource();
         var context = new DefaultHttpContext();
@@ -107,7 +107,7 @@ public sealed class StreamingFunctionReservationFaultTests(BillingFaultFixture f
         spendEstimator.Setup(service => service.EstimateMaximumCostAsync(
                 It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ChatSpendEstimate(true, 0.25m, 10, 128, null));
-        using var requestServices = new ServiceCollection()
+        using var requestServices = fixture.AddVirtualKeyStore(new ServiceCollection())
             .AddSingleton<ISpendReservationService>(reservations)
             .BuildServiceProvider();
         context.RequestServices = requestServices;

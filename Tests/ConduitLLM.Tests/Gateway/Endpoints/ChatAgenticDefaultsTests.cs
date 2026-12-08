@@ -77,6 +77,7 @@ public class ChatAgenticDefaultsTests
             services.AddSingleton(settings.Object);
             services.AddSingleton(functions.Object);
             services.AddSingleton(keys.Object);
+            services.AddSingleton(GatewayEndpointTestHost.FunctionEntitlements(1, "7"));
             services.AddSingleton(discovery.Object);
             services.AddSingleton(Mock.Of<IAgenticOrchestrationService>());
             services.AddSingleton(Mock.Of<IModelProviderMappingService>());

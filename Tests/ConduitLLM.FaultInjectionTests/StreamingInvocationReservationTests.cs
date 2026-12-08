@@ -71,14 +71,14 @@ public sealed class StreamingInvocationReservationTests(BillingFaultFixture fixt
     public async Task ActualStreamingPipeline_RetainsRawKnownCostUntilEveryInvocationExhausts(
         string scenario, int expectedProviderCalls, int expectedFunctionCalls, decimal knownProviderCost)
     {
-        var account = await fixture.SeedAccountAsync();
+        var account = await fixture.SeedAccountAsync(functionAllowlist: "1");
         await using var dataSource = NpgsqlDataSource.Create(fixture.PostgreSqlConnectionString);
         using var redisFactory = new RedisConnectionFactory(
             Options.Create(new CacheOptions { RedisConnectionString = fixture.RedisConnectionString }),
             NullLogger<RedisConnectionFactory>.Instance);
         await using var batch = await StartBatchAsync(dataSource, redisFactory);
         var reservations = new SpendReservationService(batch, NullLogger<SpendReservationService>.Instance);
-        using var services = new ServiceCollection().AddLogging()
+        using var services = fixture.AddVirtualKeyStore(new ServiceCollection()).AddLogging()
             .ConfigureHttpJsonOptions(options => GatewayJsonOptions.Configure(options.SerializerOptions))
             .AddSingleton<ISpendReservationService>(reservations).BuildServiceProvider();
         using var canceled = new CancellationTokenSource();
