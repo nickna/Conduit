@@ -15,6 +15,12 @@ public class CreateVirtualKeyRequestDto
     public List<string>? AllowedModels { get; set; }
 
     /// <summary>
+    /// Function configurations this key may discover and execute. Null or empty grants no
+    /// function access; configurations must be assigned explicitly.
+    /// </summary>
+    public List<int>? FunctionConfigurationIds { get; set; }
+
+    /// <summary>
     /// Required ID of an existing virtual key group to add this key to.
     /// Create a virtual key group first using POST /api/virtualkey-groups.
     /// </summary>

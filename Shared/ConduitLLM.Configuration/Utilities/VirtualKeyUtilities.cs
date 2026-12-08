@@ -2,6 +2,7 @@ using System.Text.Json;
 using ConduitLLM.Configuration.Serialization;
 using ConduitLLM.Configuration.DTOs.VirtualKey;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Persistence;
 
 namespace ConduitLLM.Configuration.Utilities
 {
@@ -82,6 +83,8 @@ namespace ConduitLLM.Configuration.Utilities
                 KeyName = virtualKey.KeyName,
                 KeyPrefix = GenerateKeyPrefix(virtualKey.KeyHash),
                 AllowedModels = ParseAllowedModels(virtualKey.AllowedModels),
+                FunctionConfigurationIds = ParseFunctionConfigurationIds(
+                    virtualKey.AllowedFunctionConfigurationIds),
                 VirtualKeyGroupId = virtualKey.VirtualKeyGroupId,
                 IsEnabled = virtualKey.IsEnabled,
                 ExpiresAt = virtualKey.ExpiresAt,
@@ -135,6 +138,29 @@ namespace ConduitLLM.Configuration.Utilities
             string.IsNullOrWhiteSpace(allowedModels)
                 ? null
                 : allowedModels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+        /// <summary>Reads a function allowlist, returning no access for malformed state.</summary>
+        public static List<int> ParseFunctionConfigurationIds(string? value) =>
+            VirtualKeyFunctionAccess.TryParse(value, out var ids)
+                ? ids.Order().ToList()
+                : [];
+
+        /// <summary>Serializes a function allowlist in a stable form and rejects unsafe IDs.</summary>
+        public static string? SerializeFunctionConfigurationIds(IEnumerable<int>? ids)
+        {
+            if (ids is null)
+            {
+                return null;
+            }
+
+            var normalized = ids.Distinct().Order().ToList();
+            if (normalized.Any(id => id <= 0))
+            {
+                throw new ArgumentException("Function configuration IDs must be positive.", nameof(ids));
+            }
+
+            return normalized.Count == 0 ? null : string.Join(',', normalized);
+        }
 
         private static Dictionary<string, JsonElement>? ParseMetadata(string? metadata) =>
             JsonMetadataParser.Parse(metadata);

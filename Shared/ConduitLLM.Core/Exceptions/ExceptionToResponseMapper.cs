@@ -90,6 +90,10 @@ public static class ExceptionToResponseMapper
             ConduitLLM.Functions.Exceptions.FunctionCommunicationException functionEx
                 => MapProviderCommunicationStatus(functionEx.StatusCode, functionEx.Message),
 
+            ConduitLLM.Functions.Exceptions.FunctionAccessDeniedException accessEx
+                => new(403, accessEx.Message, "function_not_allowed", LogLevel.Warning,
+                    "Function access denied", true, "invalid_request_error", "function_configuration_ids"),
+
             ConfigurationException
                 => new(500, "A configuration error occurred", "configuration_error", LogLevel.Error,
                     "Configuration error", false, "server_error"),

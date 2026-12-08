@@ -108,7 +108,7 @@ public sealed class StreamingInvocationReservationTests(BillingFaultFixture fixt
         discovery.Setup(service => service.GetToolsForFunctionConfigurationsAsync(
                 It.IsAny<List<int>>(), account.KeyId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
         discovery.Setup(service => service.GetFunctionNameToIdMappingAsync(
-                It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(scenario.StartsWith("fallback", StringComparison.Ordinal)
                 ? [] : new Dictionary<string, FunctionRoute> { ["lookup"] = new(1) });
         var functionCalls = 0;

@@ -69,7 +69,7 @@ public sealed class StreamingReservationReconciliationTests(BillingFaultFixture 
                 It.IsAny<List<int>>(), account.KeyId, It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         discovery.Setup(x => x.GetFunctionNameToIdMappingAsync(
-                It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, FunctionRoute> { ["lookup"] = new(1) });
         var orchestration = new Mock<IAgenticOrchestrationService>();
         orchestration.Setup(x => x.ExecuteToolCallsAsync(

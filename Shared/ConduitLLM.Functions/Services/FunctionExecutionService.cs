@@ -43,6 +43,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
     private readonly IFunctionCredentialProtector _credentialProtector;
     private readonly ILogger<FunctionExecutionService> _logger;
     private IFunctionExecutionIdempotencyStore? _idempotencyStore;
+    private IVirtualKeyRuntimeStore? _virtualKeyStore;
 
     public FunctionExecutionService(
         IFunctionConfigurationRepository functionConfigurationRepository,
@@ -77,6 +78,25 @@ public partial class FunctionExecutionService : IFunctionExecutionService
         IFunctionExecutionIdempotencyStore? idempotencyStore = null) =>
         new(configurationStore, writer, reader, costCalculationService, clientFactory, credentialProtector, logger, idempotencyStore);
 
+    /// <summary>
+    /// Creates the native runtime service with virtual-key function authorization enabled.
+    /// </summary>
+    public static FunctionExecutionService CreateAuthorizedWithRuntimePersistence(
+        IFunctionExecutionConfigurationStore configurationStore,
+        IFunctionExecutionRuntimeWriter writer,
+        IFunctionExecutionRuntimeReader reader,
+        IFunctionCostCalculationService costCalculationService,
+        IFunctionClientFactory clientFactory,
+        IFunctionCredentialProtector credentialProtector,
+        ILogger<FunctionExecutionService> logger,
+        IFunctionExecutionIdempotencyStore idempotencyStore,
+        IVirtualKeyRuntimeStore virtualKeyStore) =>
+        new(configurationStore, writer, reader, costCalculationService, clientFactory, credentialProtector,
+            logger, idempotencyStore)
+        {
+            _virtualKeyStore = virtualKeyStore ?? throw new ArgumentNullException(nameof(virtualKeyStore))
+        };
+
     private FunctionExecutionService(
         IFunctionExecutionConfigurationStore configurationStore,
         IFunctionExecutionRuntimeWriter writer,
@@ -108,6 +128,8 @@ public partial class FunctionExecutionService : IFunctionExecutionService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(parameters);
+
+        await EnsureFunctionAccessAsync(functionConfigurationId, virtualKeyId, cancellationToken);
 
         return await (idempotencyKey is null
             ? ExecuteCoreAsync(functionConfigurationId, virtualKeyId, parameters, metadata,
@@ -229,6 +251,10 @@ public partial class FunctionExecutionService : IFunctionExecutionService
                     [McpReservedParameterKeys.ToolName] = providerToolName
                 };
             }
+
+            // Re-read the entitlement immediately before provider dispatch so revocation after
+            // discovery, validation, or execution-record creation still fails closed.
+            await EnsureFunctionAccessAsync(functionConfigurationId, virtualKeyId, cancellationToken);
 
             if (claim is not null)
             {
@@ -379,6 +405,25 @@ public partial class FunctionExecutionService : IFunctionExecutionService
             }
 
             throw;
+        }
+    }
+
+    private async Task EnsureFunctionAccessAsync(
+        int functionConfigurationId,
+        int virtualKeyId,
+        CancellationToken cancellationToken)
+    {
+        // Repository-only construction remains available for non-Gateway consumers. Gateway DI
+        // always selects an authorization-enabled factory below.
+        if (_virtualKeyStore is null)
+        {
+            return;
+        }
+
+        var key = await _virtualKeyStore.GetByIdAsync(virtualKeyId, cancellationToken);
+        if (!VirtualKeyFunctionAccess.Allows(key, functionConfigurationId, DateTime.UtcNow))
+        {
+            throw new FunctionAccessDeniedException(functionConfigurationId);
         }
     }
 

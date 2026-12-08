@@ -115,7 +115,7 @@ public class ChatStreamingToolEvidenceTests
                 It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         discovery.Setup(service => service.GetFunctionNameToIdMappingAsync(
-                It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(hasFunctionRoute
                 ? new Dictionary<string, FunctionRoute> { ["lookup"] = new(1) }
                 : []);

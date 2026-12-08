@@ -16,7 +16,11 @@ namespace ConduitLLM.Configuration.Migrations;
 partial class _20261205045255_ProtectBatchBilling
 {
     /// <inheritdoc />
-    protected override void BuildTargetModel(ModelBuilder modelBuilder)
+    protected override void BuildTargetModel(ModelBuilder modelBuilder) =>
+        BuildTargetModelCore(modelBuilder);
+
+    /// <summary>Builds this migration's frozen target for additive successor migrations.</summary>
+    internal static void BuildTargetModelCore(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder

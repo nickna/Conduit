@@ -17,6 +17,9 @@ public static class VirtualKeyUnsafeAccessors
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<AllowedModels>k__BackingField")]
     public static extern ref string AllowedModels(VirtualKey @this);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<AllowedFunctionConfigurationIds>k__BackingField")]
+    public static extern ref string AllowedFunctionConfigurationIds(VirtualKey @this);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<CreatedAt>k__BackingField")]
     public static extern ref DateTime CreatedAt(VirtualKey @this);
 

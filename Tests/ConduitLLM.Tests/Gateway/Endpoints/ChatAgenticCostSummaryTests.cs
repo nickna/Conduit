@@ -172,7 +172,7 @@ public class ChatAgenticCostSummaryTests
         discovery.Setup(service => service.GetToolsForFunctionConfigurationsAsync(
             It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         discovery.Setup(service => service.GetFunctionNameToIdMappingAsync(
-            It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+            It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(fallback ? [] : new Dictionary<string, FunctionRoute> { ["lookup"] = new(1) });
         var executionId = Guid.NewGuid();
         var orchestration = new Mock<IAgenticOrchestrationService>();

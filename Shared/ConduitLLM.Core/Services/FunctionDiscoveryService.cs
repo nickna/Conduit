@@ -4,7 +4,9 @@ using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Serialization;
 using ConduitLLM.Functions.Enums;
+using ConduitLLM.Functions.Exceptions;
 using ConduitLLM.Functions.Interfaces;
+using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -21,6 +23,7 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
     private readonly IFunctionClientFactory _clientFactory;
     private readonly IFunctionDiscoveryCacheService? _cacheService;
     private readonly ILogger<FunctionDiscoveryService> _logger;
+    private IVirtualKeyRuntimeStore? _virtualKeyStore;
 
     public FunctionDiscoveryService(
         IFunctionConfigurationRepository functionConfigRepository,
@@ -41,6 +44,30 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
         IFunctionDiscoveryCacheService? cacheService,
         ILogger<FunctionDiscoveryService> logger)
         => new(configurationStore, clientFactory, cacheService, logger);
+
+    /// <summary>Creates discovery with fixed-shape reads and virtual-key authorization.</summary>
+    public static FunctionDiscoveryService CreateAuthorizedWithRuntimePersistence(
+        IFunctionExecutionConfigurationStore configurationStore,
+        IFunctionClientFactory clientFactory,
+        IFunctionDiscoveryCacheService? cacheService,
+        ILogger<FunctionDiscoveryService> logger,
+        IVirtualKeyRuntimeStore virtualKeyStore) =>
+        new(configurationStore, clientFactory, cacheService, logger)
+        {
+            _virtualKeyStore = virtualKeyStore ?? throw new ArgumentNullException(nameof(virtualKeyStore))
+        };
+
+    /// <summary>Creates repository-backed discovery with virtual-key authorization.</summary>
+    public static FunctionDiscoveryService CreateAuthorized(
+        IFunctionConfigurationRepository functionConfigRepository,
+        IFunctionClientFactory clientFactory,
+        IFunctionDiscoveryCacheService? cacheService,
+        ILogger<FunctionDiscoveryService> logger,
+        IVirtualKeyRuntimeStore virtualKeyStore) =>
+        new(functionConfigRepository, clientFactory, cacheService, logger)
+        {
+            _virtualKeyStore = virtualKeyStore ?? throw new ArgumentNullException(nameof(virtualKeyStore))
+        };
 
     private FunctionDiscoveryService(
         IFunctionExecutionConfigurationStore configurationStore,
@@ -64,17 +91,20 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
             return new List<Tool>();
         }
 
+        await EnsureFunctionAccessAsync(functionConfigurationIds, virtualKeyId, cancellationToken);
+
         _logger.LogDebug("Loading {Count} function configurations for virtual key {VirtualKeyId}",
             functionConfigurationIds.Count, virtualKeyId);
 
         functionConfigurationIds = functionConfigurationIds.Distinct().Order().ToList();
         if (_cacheService is not null)
             return await _cacheService.GetOrLoadAsync(functionConfigurationIds,
-                token => LoadToolsAsync(functionConfigurationIds, token), cancellationToken: cancellationToken);
-        return (await LoadToolsAsync(functionConfigurationIds, cancellationToken)).Tools;
+                token => LoadToolsAsync(functionConfigurationIds, virtualKeyId, token), cancellationToken: cancellationToken);
+        return (await LoadToolsAsync(functionConfigurationIds, virtualKeyId, cancellationToken)).Tools;
     }
 
     private async Task<FunctionDiscoveryLoad> LoadToolsAsync(List<int> functionConfigurationIds,
+        int virtualKeyId,
         CancellationToken cancellationToken)
     {
         // Load all configurations from database
@@ -104,6 +134,7 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
             {
                 if (IsDynamicProvider(config))
                 {
+                    await EnsureFunctionAccessAsync([config.Id], virtualKeyId, cancellationToken);
                     var discovered = await DiscoverDynamicToolsAsync(config, cancellationToken);
                     foreach (var dynamicTool in discovered)
                     {
@@ -115,7 +146,7 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
                     tools.Add(ConvertConfigurationToTool(config));
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException and not FunctionAccessDeniedException)
             {
                 _logger.LogError(ex, "Failed to convert function configuration {ConfigId} to Tool", config.Id);
                 throw new InvalidOperationException($"Failed to convert function configuration {config.Id} to Tool", ex);
@@ -129,12 +160,15 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
 
     public async Task<Dictionary<string, FunctionRoute>> GetFunctionNameToIdMappingAsync(
         List<int> functionConfigurationIds,
+        int virtualKeyId,
         CancellationToken cancellationToken = default)
     {
         if (functionConfigurationIds == null || functionConfigurationIds.Count == 0)
         {
             return new Dictionary<string, FunctionRoute>();
         }
+
+        await EnsureFunctionAccessAsync(functionConfigurationIds, virtualKeyId, cancellationToken);
 
         var configurations = await GetConfigurationsAsync(functionConfigurationIds, cancellationToken);
 
@@ -143,6 +177,7 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
         {
             if (IsDynamicProvider(config))
             {
+                await EnsureFunctionAccessAsync([config.Id], virtualKeyId, cancellationToken);
                 // One route per server-advertised tool. The LLM-facing name is derived
                 // deterministically (see BuildDynamicToolName) so it matches the tool emitted by
                 // GetToolsForFunctionConfigurationsAsync, and the route carries the original tool
@@ -162,6 +197,36 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
         }
 
         return mapping;
+    }
+
+    private async Task EnsureFunctionAccessAsync(
+        IReadOnlyCollection<int> functionConfigurationIds,
+        int? virtualKeyId,
+        CancellationToken cancellationToken)
+    {
+        // The public repository constructor remains available to non-Gateway consumers. Gateway
+        // registrations always select one of the authorization-enabled factories.
+        if (_virtualKeyStore is null)
+        {
+            return;
+        }
+
+        if (!virtualKeyId.HasValue)
+        {
+            throw new ConduitLLM.Functions.Exceptions.FunctionAccessDeniedException(
+                functionConfigurationIds.FirstOrDefault());
+        }
+
+        var key = await _virtualKeyStore.GetByIdAsync(virtualKeyId.Value, cancellationToken);
+        var now = DateTime.UtcNow;
+        foreach (var functionConfigurationId in functionConfigurationIds)
+        {
+            if (!VirtualKeyFunctionAccess.Allows(key, functionConfigurationId, now))
+            {
+                throw new ConduitLLM.Functions.Exceptions.FunctionAccessDeniedException(
+                    functionConfigurationId);
+            }
+        }
     }
 
     private async Task<IReadOnlyList<ConduitLLM.Functions.Entities.FunctionConfiguration>> GetConfigurationsAsync(

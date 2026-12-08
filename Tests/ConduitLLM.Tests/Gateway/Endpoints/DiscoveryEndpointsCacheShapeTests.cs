@@ -34,8 +34,8 @@ public sealed class DiscoveryEndpointsCacheShapeTests : IDisposable
     [Fact]
     public async Task GetFunctions_CacheHit_ReturnsSameJsonAsCacheMiss()
     {
-        SeedConfiguration();
-        var endpoints = CreateEndpoints();
+        var configurationId = SeedConfiguration();
+        var endpoints = CreateEndpoints(configurationId);
 
         var missJson = await RenderAsync(await endpoints.GetFunctions());
         var hitJson = await RenderAsync(await endpoints.GetFunctions());
@@ -54,7 +54,7 @@ public sealed class DiscoveryEndpointsCacheShapeTests : IDisposable
     {
         var configurationId = SeedConfiguration(
             parameterSchema: """{"required":["query"],"example":{"query":"test"}}""");
-        var endpoints = CreateEndpoints();
+        var endpoints = CreateEndpoints(configurationId);
 
         var missJson = await RenderAsync(await endpoints.GetFunctionParameters(configurationId));
         var hitJson = await RenderAsync(await endpoints.GetFunctionParameters(configurationId));
@@ -73,7 +73,7 @@ public sealed class DiscoveryEndpointsCacheShapeTests : IDisposable
     {
         var configuration = new FunctionConfiguration
         {
-            ConfigurationName = "Test Exa Search",
+            ConfigurationName = $"Test Exa Search {Guid.NewGuid():N}",
             ProviderType = FunctionProviderType.Exa,
             Purpose = FunctionPurpose.Search,
             DefaultExecutionMode = ExecutionMode.Synchronous,
@@ -91,7 +91,24 @@ public sealed class DiscoveryEndpointsCacheShapeTests : IDisposable
         return configuration.Id;
     }
 
-    private DiscoveryEndpoints CreateEndpoints()
+    [Fact]
+    public async Task GetFunctions_FiltersCatalogAndSchemasByVirtualKeyEntitlement()
+    {
+        var allowedId = SeedConfiguration();
+        var deniedId = SeedConfiguration();
+        var endpoints = CreateEndpoints(allowedId);
+
+        var catalogJson = await RenderAsync(await endpoints.GetFunctions());
+        using var catalog = JsonDocument.Parse(catalogJson);
+        Assert.Equal(1, catalog.RootElement.GetProperty("count").GetInt32());
+        Assert.Equal(allowedId,
+            catalog.RootElement.GetProperty("functions")[0].GetProperty("id").GetInt32());
+
+        await RenderAsync(await endpoints.GetFunctionParameters(deniedId),
+            StatusCodes.Status404NotFound);
+    }
+
+    private DiscoveryEndpoints CreateEndpoints(params int[] functionConfigurationIds)
     {
         var httpContext = new DefaultHttpContext
         {
@@ -106,7 +123,8 @@ public sealed class DiscoveryEndpointsCacheShapeTests : IDisposable
             .ReturnsAsync(VirtualKeyValidationOutcome.Success(new VirtualKey
             {
                 Id = 1,
-                IsEnabled = true
+                IsEnabled = true,
+                AllowedFunctionConfigurationIds = string.Join(',', functionConfigurationIds)
             }));
 
         return new DiscoveryEndpoints(
@@ -124,7 +142,7 @@ public sealed class DiscoveryEndpointsCacheShapeTests : IDisposable
     /// Executes the result with the Gateway's canonical wire serializer and
     /// returns the raw response body.
     /// </summary>
-    private static async Task<string> RenderAsync(IResult result)
+    private static async Task<string> RenderAsync(IResult result, int expectedStatus = StatusCodes.Status200OK)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -139,7 +157,7 @@ public sealed class DiscoveryEndpointsCacheShapeTests : IDisposable
 
         await result.ExecuteAsync(httpContext);
 
-        Assert.Equal(StatusCodes.Status200OK, httpContext.Response.StatusCode);
+        Assert.Equal(expectedStatus, httpContext.Response.StatusCode);
         return Encoding.UTF8.GetString(body.ToArray());
     }
 
