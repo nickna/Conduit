@@ -732,11 +732,11 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
                 .ReturnsAsync(true);
             reservations.Setup(value => value.SettleAsync(
                     It.IsAny<int>(), It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<DateTime?>()))
-                .ReturnsAsync(() => new SpendReservationSettlementResult(
-                    accessor.HttpContext?.Request.Headers.ContainsKey("Idempotency-Key") == true
+                .ReturnsAsync((int _, string _, decimal amount, DateTime? _) => new SpendReservationSettlementResult(
+                    amount > 0m && accessor.HttpContext?.Request.Headers.ContainsKey("Idempotency-Key") == true
                         ? SpendReservationSettlementStatus.Missing
                         : SpendReservationSettlementStatus.Settled,
-                    0m));
+                    amount));
             return _runtime ? FunctionsEndpoints.CreateWithRuntimePersistence(service,
                 services.GetRequiredService<IFunctionExecutionConfigurationStore>(), validation, events,
                 accessor, _diagnostics.CreateLogger<FunctionsEndpoints>(), errors, reservations.Object)

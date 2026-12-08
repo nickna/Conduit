@@ -261,11 +261,13 @@ public partial class FunctionExecutionService : IFunctionExecutionService
             }
 
             var result = await client.ExecuteAsync(executeParameters, apiKey, cancellationToken);
-            if (claim is not null && !result.IsSuccess && (result.HttpStatusCode is null or 0) && result.ResponseJson is null)
+            if (!result.IsSuccess && (result.HttpStatusCode is null or 0) && result.ResponseJson is null)
             {
-                // Providers may report timeouts or transport loss as a failed result
-                // rather than throw. No response proves whether the external operation ran.
-                throw IdempotencyOutcomeUnknown(claim.ExecutionId);
+                // Providers may report transport loss as a failed result, leaving dispatch uncertain.
+                if (claim is not null)
+                    throw IdempotencyOutcomeUnknown(claim.ExecutionId);
+                if (billing is not null)
+                    throw new IOException("The function provider did not return a response.");
             }
 
             stopwatch.Stop();

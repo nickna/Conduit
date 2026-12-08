@@ -167,12 +167,23 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task UnknownProviderOutcomeRetainsStartedReservation(bool runtime)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task UnknownProviderOutcomeRetainsStartedReservation(bool runtime, bool throws)
     {
         using var fixture = new Fixture(runtime);
-        fixture.ProviderError = new IOException("provider response lost");
+        if (throws)
+        {
+            fixture.ProviderError = new IOException("provider response lost");
+        }
+        else
+        {
+            fixture.Result.IsSuccess = false;
+            fixture.Result.HttpStatusCode = null;
+            fixture.Result.ResponseJson = null;
+        }
 
         await Assert.ThrowsAsync<IOException>(() => fixture.ExecuteAsync(billing: fixture.Billing));
 
