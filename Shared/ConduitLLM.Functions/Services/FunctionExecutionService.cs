@@ -25,8 +25,9 @@ namespace ConduitLLM.Functions.Services;
 /// 4. Calculate actual usage and cost
 /// 5. Update execution record with results
 ///
-/// Unkeyed requests are billed by the calling layer. Keyed requests settle their
-/// durable execution identity before returning a result.
+/// Direct HTTP requests supply an execution-scoped reservation coordinator; agentic requests
+/// are billed by their enclosing chat layer. Keyed requests additionally settle their durable
+/// claim identity before returning a result.
 /// A result-write concurrency miss returns a failed, billable snapshot for reconciliation;
 /// it never re-dispatches the provider or overwrites the competing stored snapshot.
 /// </remarks>
@@ -125,7 +126,8 @@ public partial class FunctionExecutionService : IFunctionExecutionService
         string? idempotencyKey = null,
         Dictionary<string, object>? metadata = null,
         string? providerToolName = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IFunctionExecutionBilling? billing = null)
     {
         ArgumentNullException.ThrowIfNull(parameters);
 
@@ -133,9 +135,9 @@ public partial class FunctionExecutionService : IFunctionExecutionService
 
         return await (idempotencyKey is null
             ? ExecuteCoreAsync(functionConfigurationId, virtualKeyId, parameters, metadata,
-                providerToolName, null, null, cancellationToken)
+                providerToolName, null, null, cancellationToken, billing)
             : ExecuteIdempotentAsync(functionConfigurationId, virtualKeyId, parameters,
-                idempotencyKey, metadata, providerToolName, cancellationToken));
+                idempotencyKey, metadata, providerToolName, cancellationToken, billing));
     }
 
     private async Task<FunctionExecution> ExecuteCoreAsync(
@@ -146,11 +148,16 @@ public partial class FunctionExecutionService : IFunctionExecutionService
         string? providerToolName,
         Guid? claimedExecutionId,
         FunctionExecutionClaim? claim,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IFunctionExecutionBilling? billing)
     {
         var stopwatch = Stopwatch.StartNew();
         FunctionExecution? execution = null;
+        var executionId = claimedExecutionId ?? Guid.NewGuid();
         var providerExecutionCompleted = false;
+        var reservationCreated = false;
+        var invocationStarted = false;
+        var reservationClosed = false;
         decimal? incurredCost = null;
 
         try
@@ -178,7 +185,16 @@ public partial class FunctionExecutionService : IFunctionExecutionService
             _logger.LogDebug("Estimated cost for function {ConfigName}: ${EstimatedCost:F4}",
                 configuration.ConfigurationName, estimatedCost);
 
-            // 3. Create execution record
+            // 3. Reserve the conservative estimate against the durable execution identity.
+            // Direct HTTP execution supplies this coordinator; agentic execution is already
+            // covered by its enclosing chat request's reservation.
+            if (billing is not null)
+            {
+                await billing.ReserveAsync(virtualKeyId, executionId, estimatedCost);
+                reservationCreated = true;
+            }
+
+            // 4. Create execution record
             var requestData = new FunctionExecutionRequestData
             {
                 Parameters = parameters,
@@ -188,7 +204,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
 
             execution = new FunctionExecution
             {
-                Id = claimedExecutionId ?? Guid.NewGuid(),
+                Id = executionId,
                 FunctionConfigurationId = functionConfigurationId,
                 VirtualKeyId = virtualKeyId,
                 ExecutionMode = configuration.DefaultExecutionMode,
@@ -209,7 +225,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
             _logger.LogInformation("Created execution record {ExecutionId} for function {ConfigName}",
                 execution.Id, configuration.ConfigurationName);
 
-            // 4. Get credentials for this provider type
+            // 5. Get credentials for this provider type
             IReadOnlyList<FunctionCredential> credentials = _runtimeConfigurationStore is not null
                 ? await _runtimeConfigurationStore.ListCredentialsForProviderAsync(configuration.ProviderType, cancellationToken)
                 : await _credentialRepository!.GetByProviderTypeAsync(configuration.ProviderType, cancellationToken);
@@ -232,7 +248,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
             // Reveal the (possibly encrypted) secret before use.
             var apiKey = _credentialProtector.Reveal(credential.ApiKey);
 
-            // 5. Execute function via provider client
+            // 6. Execute function via provider client
             var client = await _clientFactory.GetClientAsync(configuration.ProviderType, functionConfigurationId);
             if (claim is not null && client is FunctionClientBase httpProvider)
                 httpProvider.UseSingleDispatchTransport();
@@ -263,12 +279,21 @@ public partial class FunctionExecutionService : IFunctionExecutionService
                     throw IdempotencyUnavailable(claim.ExecutionId);
             }
 
-            var result = await client.ExecuteAsync(executeParameters, apiKey, cancellationToken);
-            if (claim is not null && !result.IsSuccess && (result.HttpStatusCode is null or 0) && result.ResponseJson is null)
+            if (billing is not null)
             {
-                // Providers may report timeouts or transport loss as a failed result
-                // rather than throw. No response proves whether the external operation ran.
-                throw IdempotencyOutcomeUnknown(claim.ExecutionId);
+                // This transition is the last durable gate before external provider spend.
+                await billing.MarkInvocationStartedAsync(virtualKeyId, executionId);
+                invocationStarted = true;
+            }
+
+            var result = await client.ExecuteAsync(executeParameters, apiKey, cancellationToken);
+            if (!result.IsSuccess && (result.HttpStatusCode is null or 0) && result.ResponseJson is null)
+            {
+                // Providers may report transport loss as a failed result, leaving dispatch uncertain.
+                if (claim is not null)
+                    throw IdempotencyOutcomeUnknown(claim.ExecutionId);
+                if (billing is not null)
+                    throw new IOException("The function provider did not return a response.");
             }
 
             stopwatch.Stop();
@@ -282,7 +307,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
             execution.ResponseJson = result.ResponseJson;
             execution.ErrorMessage = result.ErrorMessage;
 
-            // 6. Calculate actual usage and cost
+            // 7. Calculate actual usage and cost
             var usage = client.CalculateUsageFromResponse(parameters, result);
             var actualCost = await CalculateCostForConfigAsync(
                 configuration, functionConfigurationId, usage, cancellationToken);
@@ -291,7 +316,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
             _logger.LogInformation("Function execution completed. Estimated: ${Estimated:F4}, Actual: ${Actual:F4}, Duration: {Duration}ms",
                 estimatedCost, actualCost, stopwatch.ElapsedMilliseconds);
 
-            // 7. Update execution record with results
+            // 8. Update execution record with results
             var costDetails = new FunctionExecutionCostDetails
             {
                 Usage = usage,
@@ -308,11 +333,26 @@ public partial class FunctionExecutionService : IFunctionExecutionService
             if (!await UpdateExecutionAsync(execution, cancellationToken))
                 ReportPersistenceConflict(execution, providerExecutionCompleted: true);
 
+            if (billing is not null)
+            {
+                var settled = await billing.SettleAsync(virtualKeyId, executionId, actualCost);
+                if (!settled && claim is null)
+                    throw new InvalidOperationException(
+                        $"Spend reservation for function execution {executionId} was not found during settlement.");
+                reservationClosed = settled;
+                execution.IsBillingSettled = settled;
+            }
+
             return execution;
         }
         catch (Exception ex)
         {
             stopwatch.Stop();
+
+            // Admission failed before a reservation or execution record existed. Keyed callers
+            // use this signal to remove the unused claim so a later funded retry remains valid.
+            if (ex is FunctionBillingException { CanAbandonClaim: true } && !reservationCreated)
+                throw;
 
             _logger.LogError(ex, "Error executing function {ConfigId}: {Error}",
                 functionConfigurationId, ex.Message);
@@ -336,7 +376,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
 
                     execution = new FunctionExecution
                     {
-                        Id = claimedExecutionId ?? Guid.NewGuid(),
+                        Id = executionId,
                         FunctionConfigurationId = functionConfigurationId,
                         VirtualKeyId = virtualKeyId,
                         ExecutionMode = ExecutionMode.Synchronous, // Default for error case
@@ -390,6 +430,20 @@ public partial class FunctionExecutionService : IFunctionExecutionService
                     functionConfigurationId);
             }
 
+            await FinalizeFailedReservationAsync(
+                billing,
+                virtualKeyId,
+                executionId,
+                reservationCreated,
+                invocationStarted,
+                reservationClosed,
+                incurredCost,
+                ex,
+                execution);
+
+            if (claim is not null && execution?.IsBillingIndeterminate == true && incurredCost is null)
+                throw IdempotencyOutcomeUnknown(claim.ExecutionId);
+
             if (claim is not null && execution is not null && ex is FunctionCommunicationException)
             {
                 // An actual provider error response is a known terminal result. Preserve
@@ -424,6 +478,68 @@ public partial class FunctionExecutionService : IFunctionExecutionService
         if (!VirtualKeyFunctionAccess.Allows(key, functionConfigurationId, DateTime.UtcNow))
         {
             throw new FunctionAccessDeniedException(functionConfigurationId);
+        }
+    }
+
+    private async Task FinalizeFailedReservationAsync(
+        IFunctionExecutionBilling? billing,
+        int virtualKeyId,
+        Guid executionId,
+        bool reservationCreated,
+        bool invocationStarted,
+        bool reservationClosed,
+        decimal? incurredCost,
+        Exception failure,
+        FunctionExecution? execution)
+    {
+        if (billing is null || !reservationCreated || reservationClosed)
+            return;
+
+        try
+        {
+            if (!invocationStarted)
+            {
+                await billing.ReleaseAsync(virtualKeyId, executionId);
+                return;
+            }
+
+            // A provider HTTP response is a definitive terminal outcome even when represented by
+            // an exception. It incurs no measured function usage, so close the hold at zero.
+            if (failure is FunctionCommunicationException &&
+                await billing.SettleAsync(virtualKeyId, executionId, execution?.ActualCost ?? 0m))
+            {
+                if (execution is not null)
+                    execution.IsBillingSettled = true;
+                return;
+            }
+
+            const string reason =
+                "Function provider invocation started without durable final billing settlement";
+            if (execution is not null)
+            {
+                // Mark the response before the reconciliation write: invocation-start already
+                // converted this reservation into a non-expiring hold, so middleware must never
+                // create a second debit even if recording reconciliation fails.
+                execution.IsBillingIndeterminate = true;
+            }
+            await billing.MarkIndeterminateAsync(
+                virtualKeyId,
+                executionId,
+                incurredCost,
+                reason);
+            if (execution is not null)
+            {
+                // Known actual spend has been durably accepted once while the remaining hold is
+                // retained for reconciliation, so request middleware must not debit it again.
+                execution.IsBillingSettled = incurredCost.HasValue;
+            }
+        }
+        catch (Exception billingError)
+        {
+            _logger.LogCritical(
+                billingError,
+                "Failed to preserve function spend reservation {ExecutionId} after execution failure",
+                executionId);
         }
     }
 

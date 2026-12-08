@@ -90,6 +90,28 @@ public class FunctionCostCalculationServiceTieredTests
         Assert.Equal(1.25m, cost);
     }
 
+    [Theory]
+    [InlineData("numResults")]
+    [InlineData("num_results")]
+    [InlineData("limit")]
+    public async Task EstimateCostAsync_ResultCountAliasesReserveHighestRate(string parameter)
+    {
+        var service = CreateService("""
+            {
+              "tiers": [
+                { "maxThreshold": 100, "costPerUnit": 0.01 },
+                { "costPerUnit": 0.005 }
+              ]
+            }
+            """);
+
+        var cost = await service.EstimateCostAsync(
+            42,
+            new Dictionary<string, object> { [parameter] = 30 });
+
+        Assert.Equal(0.30m, cost);
+    }
+
     private static FunctionCostCalculationService CreateService(string tieredPricing)
     {
         var functionCost = new FunctionCost

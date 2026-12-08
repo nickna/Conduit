@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Configuration;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Services;
@@ -9,7 +10,10 @@ using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Exceptions;
 using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Functions.Services;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Serialization;
+using ConduitLLM.Persistence;
+using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Tests.TestInfrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -160,7 +164,7 @@ public class FunctionCustomerErrorTests
         var service = new Mock<IFunctionExecutionService>();
         service.Setup(s => s.ExecuteAsync(7, 1, It.IsAny<Dictionary<string, object>>(),
                 It.IsAny<string>(), It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
+                It.IsAny<CancellationToken>(), It.IsAny<IFunctionExecutionBilling>()))
             .ReturnsAsync(new FunctionExecution { State = ExecutionState.Failed, ErrorMessage = Diagnostic });
         var configuration = new Mock<IFunctionConfigurationRepository>();
         configuration.Setup(s => s.GetByIdAsync(7, It.IsAny<CancellationToken>()))
@@ -172,6 +176,7 @@ public class FunctionCustomerErrorTests
             services.AddSingleton(configuration.Object);
             services.AddSingleton(new FunctionParameterValidationService(NullLogger<FunctionParameterValidationService>.Instance));
             services.AddSingleton<IProviderErrorTranslator>(new ProviderErrorTranslator(new CustomerErrorOptions()));
+            services.AddSingleton(Reservations());
             services.Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
                 ConduitLLM.Gateway.Options.GatewayJsonOptions.Configure(options.SerializerOptions));
         });
@@ -188,6 +193,14 @@ public class FunctionCustomerErrorTests
             .ReturnsAsync(ConduitLLM.Core.Models.VirtualKeyValidationOutcome.Success(
                 new ConduitLLM.Configuration.Entities.VirtualKey { Id = 1, IsEnabled = true }));
         services.AddSingleton(keys.Object);
+        var entitlements = new Mock<IVirtualKeyRuntimeStore>();
+        entitlements.Setup(store => store.GetByIdAsync(1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new VirtualKeyRuntimeRecord
+            {
+                Id = 1, IsEnabled = true, AllowedFunctionConfigurationIds = "7",
+                Group = new VirtualKeyGroupRuntimeRecord()
+            });
+        services.AddSingleton(entitlements.Object);
     }
 
     private static void Configure(IServiceCollection services, CustomerErrorMode mode,
@@ -198,6 +211,7 @@ public class FunctionCustomerErrorTests
         services.AddSingleton(configurations);
         services.AddSingleton(new FunctionParameterValidationService(NullLogger<FunctionParameterValidationService>.Instance));
         services.AddSingleton<IProviderErrorTranslator>(new ProviderErrorTranslator(new CustomerErrorOptions { Mode = mode }));
+        services.AddSingleton(Reservations());
         services.Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
             ConduitLLM.Gateway.Options.GatewayJsonOptions.Configure(options.SerializerOptions));
     }
@@ -210,12 +224,27 @@ public class FunctionCustomerErrorTests
         return configurations.Object;
     }
 
+    private static ISpendReservationService Reservations()
+    {
+        var reservations = new Mock<ISpendReservationService>();
+        reservations.Setup(value => value.ReserveAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<decimal>()))
+            .ReturnsAsync((int _, string _, decimal amount) =>
+                new SpendReservationResult(SpendReservationOutcome.Reserved, amount));
+        reservations.Setup(value => value.MarkInvocationStartedAsync(It.IsAny<int>(), It.IsAny<string>()))
+            .ReturnsAsync(true);
+        reservations.Setup(value => value.SettleAsync(
+                It.IsAny<int>(), It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<DateTime?>()))
+            .ReturnsAsync((int _, string _, decimal amount, DateTime? _) =>
+                new SpendReservationSettlementResult(SpendReservationSettlementStatus.Settled, amount));
+        return reservations.Object;
+    }
+
     private static Mock<IFunctionExecutionService> FailingService(HttpStatusCode status, string diagnostic)
     {
         var service = new Mock<IFunctionExecutionService>();
         service.Setup(s => s.ExecuteAsync(7, 1, It.IsAny<Dictionary<string, object>>(),
                 It.IsAny<string>(), It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
+                It.IsAny<CancellationToken>(), It.IsAny<IFunctionExecutionBilling>()))
             .ThrowsAsync(new FunctionCommunicationException("Exa", diagnostic, status, diagnostic));
         return service;
     }

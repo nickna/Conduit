@@ -44,7 +44,8 @@ public static class GatewayApiEndpoints
             provider.GetRequiredService<IEventPublisher>(),
             provider.GetRequiredService<IHttpContextAccessor>(),
             provider.GetRequiredService<ILogger<FunctionsEndpoints>>(),
-            provider.GetRequiredService<IProviderErrorTranslator>()));
+            provider.GetRequiredService<IProviderErrorTranslator>(),
+            provider.GetRequiredService<ISpendReservationService>()));
 #else
         services.AddScoped<FunctionsEndpoints>();
 #endif

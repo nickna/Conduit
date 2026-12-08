@@ -80,6 +80,22 @@ public sealed class NpgsqlFunctionExecutionIdempotencyStore : IFunctionExecution
                 AND "State" = 'claimed'
             """, resultJson: null, cancellationToken);
 
+    public async Task<bool> AbandonAsync(
+        FunctionExecutionClaim claim, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            DELETE FROM "FunctionExecutionClaims"
+            WHERE "VirtualKeyId" = @virtualKeyId AND "KeyHash" = @keyHash
+                AND "ExecutionId" = @executionId AND "Fingerprint" = @fingerprint
+                AND "State" = 'claimed' AND "ResultJson" IS NULL AND "BilledAtUtc" IS NULL
+            """;
+        AddIdentity(command, claim);
+        return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
+    }
+
     public Task<bool> CompleteAsync(
         FunctionExecutionClaim claim, string resultJson, CancellationToken cancellationToken = default)
     {
@@ -149,6 +165,25 @@ public sealed class NpgsqlFunctionExecutionIdempotencyStore : IFunctionExecution
         AddIdentity(command, persisted);
         command.Parameters.AddWithValue("billedAt", NpgsqlDbType.TimestampTz, DateTime.UtcNow);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task MarkBillingSettledAsync(
+        FunctionExecutionClaim claim, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE "FunctionExecutionClaims" SET "BilledAtUtc" = COALESCE("BilledAtUtc", @billedAt)
+            WHERE "VirtualKeyId" = @virtualKeyId AND "KeyHash" = @keyHash
+                AND "ExecutionId" = @executionId AND "Fingerprint" = @fingerprint
+                AND "State" = 'completed' AND "ResultJson" IS NOT NULL
+            """;
+        AddIdentity(command, claim);
+        command.Parameters.AddWithValue("billedAt", NpgsqlDbType.TimestampTz, DateTime.UtcNow);
+        if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
+            throw new InvalidOperationException(
+                "Only a matching durably completed function execution can be marked billed.");
     }
 
     private async Task<bool> UpdateStateAsync(

@@ -64,7 +64,8 @@ public partial class FunctionExecutionService
         string idempotencyKey,
         Dictionary<string, object>? metadata,
         string? providerToolName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IFunctionExecutionBilling? billing)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 200)
             throw new FunctionIdempotencyException(400, "invalid_idempotency_key", Guid.Empty,
@@ -123,7 +124,8 @@ public partial class FunctionExecutionService
                 throw IdempotencyUnavailable(claim.ExecutionId);
             }
 
-            await SettleClaimBillingAsync(store, claim, replay, token);
+            if (claim.BilledAtUtc is null)
+                await SettleClaimBillingAsync(store, claim, replay, token, billing);
             replay.IsIdempotencyReplay = true;
             replay.IsIdempotencyBillingSettled = true;
             return replay;
@@ -133,15 +135,36 @@ public partial class FunctionExecutionService
         try
         {
             var execution = await ExecuteCoreAsync(functionConfigurationId, virtualKeyId, parameters,
-                metadata, providerToolName, claim.ExecutionId, claim, token);
+                metadata, providerToolName, claim.ExecutionId, claim, token, billing);
             var resultJson = JsonSerializer.Serialize(execution, FunctionsJsonContext.Default.FunctionExecution);
             if (!await store.CompleteAsync(claim, resultJson, token))
                 throw IdempotencyOutcomeUnknown(claim.ExecutionId);
             completed = true;
 
-            await SettleClaimBillingAsync(store, claim, execution, token);
+            await SettleClaimBillingAsync(store, claim, execution, token, billing);
             execution.IsIdempotencyBillingSettled = true;
             return execution;
+        }
+        catch (FunctionBillingException ex) when (ex.CanAbandonClaim)
+        {
+            // Reservation admission failed before dispatch. Removing only the still-claimed row
+            // preserves normal idempotency while allowing the caller to retry after funding.
+            using var cleanupDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            bool abandoned;
+            try
+            {
+                abandoned = await store.AbandonAsync(claim, cleanupDeadline.Token);
+            }
+            catch (Exception cleanupError)
+            {
+                _logger.LogError(cleanupError,
+                    "Could not abandon unreserved function claim {ExecutionId}", claim.ExecutionId);
+                throw IdempotencyUnavailable(claim.ExecutionId);
+            }
+
+            if (!abandoned)
+                throw IdempotencyUnavailable(claim.ExecutionId);
+            throw;
         }
         catch (Exception executionError)
         {
@@ -163,12 +186,31 @@ public partial class FunctionExecutionService
         IFunctionExecutionIdempotencyStore store,
         FunctionExecutionClaim claim,
         FunctionExecution execution,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IFunctionExecutionBilling? billing)
     {
         try
         {
-            await store.SettleBillingAsync(claim,
-                execution.ActualCost ?? execution.EstimatedCost ?? 0m, cancellationToken);
+            var actualCost = execution.ActualCost ?? execution.EstimatedCost ?? 0m;
+            if (billing is null)
+            {
+                await store.SettleBillingAsync(claim, actualCost, cancellationToken);
+                return;
+            }
+
+            if (!execution.IsBillingSettled)
+            {
+                // Completed claims created before function reservations existed have no hold.
+                // Preserve their original idempotent ledger settlement as a compatibility path.
+                if (!await billing.SettleAsync(claim.VirtualKeyId, claim.ExecutionId, actualCost))
+                {
+                    await store.SettleBillingAsync(claim, actualCost, cancellationToken);
+                    return;
+                }
+                execution.IsBillingSettled = true;
+            }
+
+            await store.MarkBillingSettledAsync(claim, cancellationToken);
         }
         catch (Exception ex)
         {
