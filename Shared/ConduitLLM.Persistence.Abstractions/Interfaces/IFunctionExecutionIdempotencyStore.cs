@@ -18,6 +18,13 @@ public interface IFunctionExecutionIdempotencyStore
     Task<bool> MarkDispatchedAsync(
         FunctionExecutionClaim claim, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Deletes only an unused claim that never entered dispatching state. This permits a request
+    /// rejected by spend admission to retry later without weakening dispatched-operation safety.
+    /// </summary>
+    Task<bool> AbandonAsync(
+        FunctionExecutionClaim claim, CancellationToken cancellationToken = default);
+
     /// <summary>Stores the complete serialized execution before any billing settlement.</summary>
     Task<bool> CompleteAsync(
         FunctionExecutionClaim claim, string resultJson, CancellationToken cancellationToken = default);
@@ -32,4 +39,10 @@ public interface IFunctionExecutionIdempotencyStore
     /// </summary>
     Task SettleBillingAsync(
         FunctionExecutionClaim claim, decimal cost, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Marks a completed claim billed after its execution-scoped spend reservation was settled.
+    /// </summary>
+    Task MarkBillingSettledAsync(
+        FunctionExecutionClaim claim, CancellationToken cancellationToken = default);
 }

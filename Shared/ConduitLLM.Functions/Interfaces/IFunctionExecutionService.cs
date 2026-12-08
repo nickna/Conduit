@@ -9,8 +9,10 @@ public interface IFunctionExecutionService
 {
     /// <summary>
     /// Awaits a provider function and records its result and calculated cost.
-    /// Gateway middleware settles unkeyed HTTP requests. Keyed requests use a durable,
-    /// virtual-key-scoped claim and settle its execution identity before returning or replaying a result.
+    /// Direct HTTP requests provide a billing coordinator that reserves the conservative estimate
+    /// against the execution identity before dispatch. Agentic calls leave billing to their parent request.
+    /// Keyed requests additionally use a durable, virtual-key-scoped claim and settle its execution
+    /// identity before returning or replaying a result.
     /// </summary>
     /// <param name="functionConfigurationId">The function configuration to use.</param>
     /// <param name="virtualKeyId">The virtual key for billing.</param>
@@ -28,6 +30,9 @@ public interface IFunctionExecutionService
     /// fixed-schema providers (Exa, Tavily), which map to a single implicit tool.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="billing">
+    /// Optional direct-execution billing boundary. Null only when an enclosing request owns billing.
+    /// </param>
     /// <returns>The function execution result with billing details.</returns>
     /// <exception cref="InvalidOperationException">Thrown when configuration or credentials are unavailable or invalid.</exception>
     /// <exception cref="ArgumentException">Thrown when required parameters are missing or invalid.</exception>
@@ -38,7 +43,8 @@ public interface IFunctionExecutionService
         string? idempotencyKey = null,
         Dictionary<string, object>? metadata = null,
         string? providerToolName = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        IFunctionExecutionBilling? billing = null);
 
     /// <summary>
     /// Gets the execution status by ID.
