@@ -8,6 +8,10 @@ namespace ConduitLLM.Configuration.Interfaces
     /// </summary>
     public interface IAsyncTaskRepository : IRepositoryBase<AsyncTask, string>
     {
+        /// <summary>Updates processing status fields for an active task at its observed version.</summary>
+        Task<bool> TryUpdateProgressAsync(string taskId, int expectedVersion, int? progress,
+            string? result, string? error, CancellationToken cancellationToken = default);
+
         /// <summary>
         /// Archives completed tasks older than the specified timespan.
         /// </summary>

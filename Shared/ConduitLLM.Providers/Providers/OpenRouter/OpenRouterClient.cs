@@ -41,7 +41,7 @@ namespace ConduitLLM.Providers.OpenRouter
     public partial class OpenRouterClient :
         ConduitLLM.Providers.OpenAICompatible.OpenAICompatibleClient,
         ConduitLLM.Core.Interfaces.IVideoGenerationClient,
-        ConduitLLM.Core.Interfaces.IVideoProgressCallbackClient
+        ConduitLLM.Core.Interfaces.IScopedVideoProgressClient
     {
         private static ProviderErrorMessages OpenRouterErrorMessages =>
             ProviderConfigurationRegistry.GetErrorMessages(ProviderType.OpenRouter);

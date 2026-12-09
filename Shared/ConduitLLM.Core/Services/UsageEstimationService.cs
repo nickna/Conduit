@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -13,7 +11,6 @@ namespace ConduitLLM.Core.Services
     public class UsageEstimationService : IUsageEstimationService
     {
         private readonly ITokenCounter _tokenCounter;
-        private readonly IImageTokenCalculator _imageTokenCalculator;
         private readonly ILogger<UsageEstimationService> _logger;
         
         /// <summary>
@@ -33,16 +30,14 @@ namespace ConduitLLM.Core.Services
             _ => 0.40,
         };
 
-        /// <summary>Buffer applied on the character-based fallback paths below.</summary>
-        private const double CharacterHeuristicBuffer = 0.40;
-
         public UsageEstimationService(
             ITokenCounter tokenCounter,
             IImageTokenCalculator imageTokenCalculator,
             ILogger<UsageEstimationService> logger)
         {
             _tokenCounter = tokenCounter ?? throw new ArgumentNullException(nameof(tokenCounter));
-            _imageTokenCalculator = imageTokenCalculator ?? throw new ArgumentNullException(nameof(imageTokenCalculator));
+            // Retain the constructor contract. Character estimates use only local image data.
+            ArgumentNullException.ThrowIfNull(imageTokenCalculator);
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
@@ -72,16 +67,7 @@ namespace ConduitLLM.Core.Services
                 // Estimate completion tokens from streamed content
                 var completionTokens = await _tokenCounter.EstimateTokenCountAsync(modelId, streamedContent);
 
-                // Apply a fidelity-sized buffer to avoid undercharging
-                var bufferedPromptTokens = (int)Math.Ceiling(promptTokens.Tokens * (1 + BufferFor(promptTokens.Fidelity)));
-                var bufferedCompletionTokens = (int)Math.Ceiling(completionTokens.Tokens * (1 + BufferFor(completionTokens.Fidelity)));
-
-                var usage = new Usage
-                {
-                    PromptTokens = bufferedPromptTokens,
-                    CompletionTokens = bufferedCompletionTokens,
-                    TotalTokens = bufferedPromptTokens + bufferedCompletionTokens
-                };
+                var usage = BufferedUsage(promptTokens, completionTokens);
 
                 _logger.LogInformation(
                     "Estimated usage for model {Model}: Prompt={PromptTokens} (raw={RawPrompt}, {PromptFidelity}), " +
@@ -98,19 +84,10 @@ namespace ConduitLLM.Core.Services
                 
                 // Fallback to character-based estimation if tokenization fails
                 // Using conservative 4 characters per token estimate
-                var fallbackPromptTokens = EstimateTokensFromCharacters(await GetTotalCharacterCountAsync(inputMessages));
+                var fallbackPromptTokens = EstimateTokensFromCharacters(MessageTokenHeuristic.CountCharacters(inputMessages, tools));
                 var fallbackCompletionTokens = EstimateTokensFromCharacters(streamedContent.Length);
 
-                // This path is character-heuristic by construction, so it gets that tier's buffer
-                var bufferedPromptTokens = (int)Math.Ceiling(fallbackPromptTokens * (1 + CharacterHeuristicBuffer));
-                var bufferedCompletionTokens = (int)Math.Ceiling(fallbackCompletionTokens * (1 + CharacterHeuristicBuffer));
-                
-                var fallbackUsage = new Usage
-                {
-                    PromptTokens = bufferedPromptTokens,
-                    CompletionTokens = bufferedCompletionTokens,
-                    TotalTokens = bufferedPromptTokens + bufferedCompletionTokens
-                };
+                var fallbackUsage = BufferedUsage(fallbackPromptTokens, fallbackCompletionTokens);
 
                 _logger.LogWarning(
                     "Using character-based fallback estimation for model {Model}: " +
@@ -144,16 +121,7 @@ namespace ConduitLLM.Core.Services
                 var promptTokens = await _tokenCounter.EstimateTokenCountAsync(modelId, inputText);
                 var completionTokens = await _tokenCounter.EstimateTokenCountAsync(modelId, outputText);
 
-                // Apply a fidelity-sized buffer
-                var bufferedPromptTokens = (int)Math.Ceiling(promptTokens.Tokens * (1 + BufferFor(promptTokens.Fidelity)));
-                var bufferedCompletionTokens = (int)Math.Ceiling(completionTokens.Tokens * (1 + BufferFor(completionTokens.Fidelity)));
-                
-                var usage = new Usage
-                {
-                    PromptTokens = bufferedPromptTokens,
-                    CompletionTokens = bufferedCompletionTokens,
-                    TotalTokens = bufferedPromptTokens + bufferedCompletionTokens
-                };
+                var usage = BufferedUsage(promptTokens, completionTokens);
 
                 _logger.LogInformation(
                     "Estimated text usage for model {Model}: Prompt={PromptTokens}, Completion={CompletionTokens}, Total={TotalTokens}",
@@ -169,16 +137,7 @@ namespace ConduitLLM.Core.Services
                 var fallbackPromptTokens = EstimateTokensFromCharacters(inputText.Length);
                 var fallbackCompletionTokens = EstimateTokensFromCharacters(outputText.Length);
 
-                // This path is character-heuristic by construction, so it gets that tier's buffer
-                var bufferedPromptTokens = (int)Math.Ceiling(fallbackPromptTokens * (1 + CharacterHeuristicBuffer));
-                var bufferedCompletionTokens = (int)Math.Ceiling(fallbackCompletionTokens * (1 + CharacterHeuristicBuffer));
-                
-                return new Usage
-                {
-                    PromptTokens = bufferedPromptTokens,
-                    CompletionTokens = bufferedCompletionTokens,
-                    TotalTokens = bufferedPromptTokens + bufferedCompletionTokens
-                };
+                return BufferedUsage(fallbackPromptTokens, fallbackCompletionTokens);
             }
         }
 
@@ -186,100 +145,25 @@ namespace ConduitLLM.Core.Services
         /// Estimates token count from character count using conservative 4 characters per token ratio.
         /// This is a fallback when proper tokenization fails.
         /// </summary>
-        private int EstimateTokensFromCharacters(int characterCount)
+        private static TokenCount EstimateTokensFromCharacters(long characterCount)
         {
-            // Conservative estimate: 4 characters per token (OpenAI average is ~4 chars/token for English)
-            // This tends to overestimate slightly, which is good for revenue protection
-            const double CharsPerToken = 4.0;
-            return Math.Max(1, (int)Math.Ceiling(characterCount / CharsPerToken));
+            var tokens = Math.Ceiling((double)characterCount / MessageTokenHeuristic.CharactersPerToken);
+            return new TokenCount((int)Math.Clamp(tokens, 1, int.MaxValue), TokenCountFidelity.CharacterHeuristic);
         }
 
-        /// <summary>
-        /// Gets the total character count from a list of messages, including proper image token calculation.
-        /// </summary>
-        private async Task<int> GetTotalCharacterCountAsync(List<Message> messages)
+        private static Usage BufferedUsage(TokenCount prompt, TokenCount completion)
         {
-            int totalChars = 0;
-            foreach (var message in messages)
+            static int BufferedTokens(TokenCount count) =>
+                (int)Math.Min(Math.Ceiling(count.Tokens * (1 + BufferFor(count.Fidelity))), int.MaxValue);
+
+            var promptTokens = BufferedTokens(prompt);
+            var completionTokens = BufferedTokens(completion);
+            return new Usage
             {
-                // Count role characters
-                if (!string.IsNullOrEmpty(message.Role))
-                    totalChars += message.Role.Length;
-                
-                // Count content based on type
-                if (message.Content is string stringContent)
-                {
-                    totalChars += stringContent.Length;
-                }
-                else if (message.Content is System.Collections.IEnumerable contentParts)
-                {
-                    // Handle multimodal content (list of content parts)
-                    foreach (var part in contentParts)
-                    {
-                        // Check if it's a known content part type
-                        if (part is TextContentPart textPart)
-                        {
-                            if (!string.IsNullOrEmpty(textPart.Text))
-                            {
-                                totalChars += textPart.Text.Length;
-                            }
-                        }
-                        else if (part is ImageUrlContentPart imagePart)
-                        {
-                            try
-                            {
-                                // Calculate actual image tokens instead of using fixed estimate
-                                var imageTokens = await _imageTokenCalculator.CalculateImageTokensAsync(imagePart.ImageUrl);
-                                // Convert tokens back to approximate character count (4 chars per token)
-                                totalChars += imageTokens * 4;
-                                _logger.LogDebug("Image tokens calculated: {Tokens} (approx {Chars} chars)", 
-                                    imageTokens, imageTokens * 4);
-                            }
-                            catch (Exception ex)
-                            {
-                                _logger.LogWarning(ex, "Failed to calculate image tokens, using conservative fallback");
-                                // Conservative fallback: assume 850 tokens * 4 chars/token = 3400 chars
-                                totalChars += 3400;
-                            }
-                        }
-                        else if (part is ProviderContentPart providerPart)
-                        {
-                            if (providerPart.Type == "text" &&
-                                providerPart.ExtensionData?.TryGetValue("text", out var textElement) == true &&
-                                textElement.ValueKind == JsonValueKind.String)
-                            {
-                                totalChars += textElement.GetString()?.Length ?? 0;
-                            }
-                            else if (providerPart.Type == "image_url")
-                            {
-                                totalChars += 3400;
-                                _logger.LogWarning("Using conservative image token estimate for provider image content");
-                            }
-                        }
-                        else if (part is JsonElement element &&
-                                 element.ValueKind == JsonValueKind.Object &&
-                                 element.TryGetProperty("type", out var typeElement))
-                        {
-                            if (typeElement.GetString() == "text" &&
-                                element.TryGetProperty("text", out var textElement))
-                            {
-                                totalChars += textElement.GetString()?.Length ?? 0;
-                            }
-                            else if (typeElement.GetString() == "image_url")
-                            {
-                                totalChars += 3400;
-                                _logger.LogWarning("Using conservative image token estimate for JSON image content");
-                            }
-                        }
-                    }
-                }
-                
-                // Count name if present
-                if (!string.IsNullOrEmpty(message.Name))
-                    totalChars += message.Name.Length;
-            }
-            
-            return totalChars;
+                PromptTokens = promptTokens,
+                CompletionTokens = completionTokens,
+                TotalTokens = (int)Math.Min((long)promptTokens + completionTokens, int.MaxValue)
+            };
         }
     }
 }

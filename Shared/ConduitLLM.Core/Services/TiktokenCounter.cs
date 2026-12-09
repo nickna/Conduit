@@ -95,7 +95,7 @@ namespace ConduitLLM.Core.Services
                     return Finish(new TokenCount(FallbackEstimateTokens(messages, tools), TokenCountFidelity.CharacterHeuristic));
                 }
 
-                int tokenCount = 0;
+                long tokenCount = 0;
                 foreach (var message in messages)
                 {
                     // OpenAI adds tokens per message and per role.
@@ -142,9 +142,7 @@ namespace ConduitLLM.Core.Services
                         catch (Exception ex)
                         {
                             _logger.LogWarning(ex, "Error encoding content. Using fallback estimate.");
-                            // Fallback calculation
-                            string contentStr = message.Content.ToString() ?? "";
-                            tokenCount += contentStr.Length / 4;
+                            tokenCount += MessageTokenHeuristic.ContentCharacters(message.Content) / MessageTokenHeuristic.CharactersPerToken;
                             fidelity = TokenCount.Worst(fidelity, TokenCountFidelity.CharacterHeuristic);
                         }
                     }
@@ -176,7 +174,7 @@ namespace ConduitLLM.Core.Services
                         catch (Exception ex)
                         {
                             _logger.LogWarning(ex, "Error encoding tool calls. Using fallback estimate.");
-                            tokenCount += ToolCallFallbackChars(message.ToolCalls) / 4;
+                            tokenCount += MessageTokenHeuristic.ToolCallCharacters(message.ToolCalls) / 4;
                             fidelity = TokenCount.Worst(fidelity, TokenCountFidelity.CharacterHeuristic);
                         }
                     }
@@ -191,14 +189,14 @@ namespace ConduitLLM.Core.Services
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Error encoding tool definitions. Using fallback estimate.");
-                        tokenCount += ToolDefinitionFallbackChars(tools) / 4;
+                        tokenCount += MessageTokenHeuristic.ToolDefinitionCharacters(tools) / 4;
                         fidelity = TokenCount.Worst(fidelity, TokenCountFidelity.CharacterHeuristic);
                     }
                 }
 
                 tokenCount += 3; // Every reply is primed with <|start|>assistant<|message|>
 
-                return Finish(new TokenCount(tokenCount, fidelity));
+                return Finish(new TokenCount((int)Math.Min(tokenCount, int.MaxValue), fidelity));
             }
             catch (Exception ex)
             {
@@ -259,14 +257,6 @@ namespace ConduitLLM.Core.Services
 
             return tokenCount;
         }
-
-        private static int ToolCallFallbackChars(IReadOnlyList<ToolCall> toolCalls) =>
-            toolCalls.Sum(c => c.Function.Name.Length + c.Function.Arguments.Length);
-
-        private static int ToolDefinitionFallbackChars(IReadOnlyList<Tool> tools) =>
-            tools.Sum(t => t.Function.Name.Length
-                + (t.Function.Description?.Length ?? 0)
-                + (t.Function.Parameters?.ToJsonString().Length ?? 0));
 
         /// <inheritdoc />
         public async Task<TokenCount> EstimateTokenCountAsync(string modelName, string text)
@@ -508,51 +498,18 @@ namespace ConduitLLM.Core.Services
                     return 0;
 
                 case "image_url":
-                    string? url = null;
-                    string? detail = null;
-                    if (part.TryGetProperty("image_url", out var imageUrlElement) &&
-                        imageUrlElement.ValueKind == JsonValueKind.Object)
-                    {
-                        if (imageUrlElement.TryGetProperty("url", out var urlElement) &&
-                            urlElement.ValueKind == JsonValueKind.String)
-                        {
-                            url = urlElement.GetString();
-                        }
-                        if (imageUrlElement.TryGetProperty("detail", out var detailElement) &&
-                            detailElement.ValueKind == JsonValueKind.String)
-                        {
-                            detail = detailElement.GetString();
-                        }
-                    }
-
-                    if (url is null)
-                    {
-                        // Malformed image part: charge the conservative default rather than zero.
-                        fidelity = TokenCount.Worst(fidelity, TokenCountFidelity.ApproximateVocabulary);
-                        return ImageTokenCalculator.ConservativeHighDetailTokens;
-                    }
-
-                    var (imageTokens, isConservativeDefault) = ImageTokenCalculator.EstimateImageTokens(
-                        new ImageUrl { Url = url, Detail = detail });
+                    part.TryGetProperty("image_url", out var image);
+                    var (imageTokens, isConservativeDefault) = ImageTokenCalculator.EstimateImageUrlTokens(image);
                     if (isConservativeDefault)
                     {
                         fidelity = TokenCount.Worst(fidelity, TokenCountFidelity.ApproximateVocabulary);
                     }
                     return imageTokens;
 
-                case "input_audio":
-                    fidelity = TokenCount.Worst(fidelity, TokenCountFidelity.ApproximateVocabulary);
-                    return 8_192;
-
-                case "video_url":
-                case "file":
-                    fidelity = TokenCount.Worst(fidelity, TokenCountFidelity.ApproximateVocabulary);
-                    return 16_384;
-
                 default:
-                    // Unknown provider extensions must not be treated as free input.
+                    // Non-image media and provider extensions receive a conservative reservation.
                     fidelity = TokenCount.Worst(fidelity, TokenCountFidelity.ApproximateVocabulary);
-                    return 1_024;
+                    return MessageTokenHeuristic.MediaReservation(typeElement.GetString()!);
             }
         }
 
@@ -577,20 +534,7 @@ namespace ConduitLLM.Core.Services
         /// </remarks>
         private int FallbackEstimateTokens(List<Message> messages, IReadOnlyList<Tool>? tools = null)
         {
-            // Very rough estimation based on characters
-            int totalCharacters = messages.Sum(m =>
-                (m.Content != null ? m.Content.ToString()?.Length ?? 0 : 0) +
-                (m.Role?.Length ?? 0) +
-                (m.Name?.Length ?? 0) +
-                (m.ToolCalls is { Count: > 0 } ? ToolCallFallbackChars(m.ToolCalls) : 0));
-
-            if (tools is { Count: > 0 })
-            {
-                totalCharacters += ToolDefinitionFallbackChars(tools);
-            }
-
-            // Rough estimate: 1 token ≈ 4 characters in English
-            return totalCharacters / 4;
+            return (int)Math.Min(MessageTokenHeuristic.CountCharacters(messages, tools) / MessageTokenHeuristic.CharactersPerToken, int.MaxValue);
         }
 
         /// <summary>
