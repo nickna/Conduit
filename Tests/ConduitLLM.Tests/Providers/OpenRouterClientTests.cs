@@ -6,6 +6,7 @@ using System.Text.Json;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Exceptions;
+using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Models.Audio;
 using ConduitLLM.Core.Models.Rerank;
@@ -569,14 +570,11 @@ namespace ConduitLLM.Tests.Providers
         }
 
         [Fact]
-        public void CreateVideoAsync_SignatureMatchesOrchestratorReflectionContract()
+        public void VideoCapabilities_AreAvailableToTheOrchestrator()
         {
-            // The video orchestrator discovers video support by looking for a 3-parameter
-            // method named "CreateVideoAsync"; guard that contract.
-            var hasContract = typeof(OpenRouterClient).GetMethods()
-                .Any(m => m.Name == "CreateVideoAsync" && m.GetParameters().Length == 3);
-
-            hasContract.Should().BeTrue();
+            var client = CreateClient();
+            client.FindInChain<IVideoGenerationClient>().Should().BeSameAs(client);
+            client.FindInChain<IVideoProgressCallbackClient>().Should().BeSameAs(client);
         }
 
         [Fact]

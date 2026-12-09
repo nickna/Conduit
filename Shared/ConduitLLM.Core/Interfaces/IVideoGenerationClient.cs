@@ -18,5 +18,9 @@ public interface IVideoGenerationClient
 /// </summary>
 public interface IVideoProgressCallbackClient
 {
+    /// <summary>
+    /// Sets the callback for video jobs started in the current execution context.
+    /// Each job keeps its callback through polling and credential failover.
+    /// </summary>
     void SetProgressCallback(Func<string, string, int, Task> callback);
 }

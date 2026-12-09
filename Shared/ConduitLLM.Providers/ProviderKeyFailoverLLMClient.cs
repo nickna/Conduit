@@ -19,12 +19,14 @@ internal sealed class ProviderKeyFailoverLLMClient :
     ILLMClient,
     ILLMClientDecorator,
     IVideoGenerationClient,
+    IVideoProgressCallbackClient,
     IAuthenticationVerifiable
 {
     private const int MaxAttempts = 3;
 
     private readonly IReadOnlyList<ProviderKeyFailoverTarget> _targets;
     private readonly ILogger? _logger;
+    private readonly AsyncLocal<Func<string, string, int, Task>?> _progressCallback = new();
 
     public ProviderKeyFailoverLLMClient(
         IReadOnlyList<ProviderKeyFailoverTarget> targets,
@@ -144,9 +146,14 @@ internal sealed class ProviderKeyFailoverLLMClient :
         VideoGenerationRequest request,
         string? apiKey = null,
         CancellationToken cancellationToken = default)
-        => ExecuteAsync(
-            client => InvokeVideoAsync(client, request, apiKey, cancellationToken),
+    {
+        var progressCallback = _progressCallback.Value;
+        return ExecuteAsync(
+            client => InvokeVideoAsync(client, request, apiKey, progressCallback, cancellationToken),
             allowFailover: string.IsNullOrWhiteSpace(apiKey), stopAfterMediaAcceptance: true);
+    }
+
+    public void SetProgressCallback(Func<string, string, int, Task> callback) => _progressCallback.Value = callback;
 
     public Task<AuthenticationResult> VerifyAuthenticationAsync(
         string? apiKey = null,
@@ -255,11 +262,15 @@ internal sealed class ProviderKeyFailoverLLMClient :
         ILLMClient client,
         VideoGenerationRequest request,
         string? apiKey,
+        Func<string, string, int, Task>? progressCallback,
         CancellationToken cancellationToken)
     {
         var videoClient = client.FindInChain<IVideoGenerationClient>()
             ?? throw new NotSupportedException(
                 $"The underlying client {client.GetType().Name} does not support video generation");
+
+        if (progressCallback != null)
+            client.FindInChain<IVideoProgressCallbackClient>()?.SetProgressCallback(progressCallback);
 
         return videoClient.CreateVideoAsync(request, apiKey, cancellationToken);
     }

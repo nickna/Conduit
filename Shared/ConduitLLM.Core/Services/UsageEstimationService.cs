@@ -211,6 +211,18 @@ namespace ConduitLLM.Core.Services
                 {
                     totalChars += stringContent.Length;
                 }
+                else if (message.Content is JsonElement jsonContent)
+                {
+                    if (jsonContent.ValueKind == JsonValueKind.String)
+                    {
+                        totalChars += jsonContent.GetString()!.Length;
+                    }
+                    else if (jsonContent.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var part in jsonContent.EnumerateArray())
+                            totalChars += GetJsonPartCharacterCount(part);
+                    }
+                }
                 else if (message.Content is System.Collections.IEnumerable contentParts)
                 {
                     // Handle multimodal content (list of content parts)
@@ -239,7 +251,7 @@ namespace ConduitLLM.Core.Services
                             {
                                 _logger.LogWarning(ex, "Failed to calculate image tokens, using conservative fallback");
                                 // Conservative fallback: assume 850 tokens * 4 chars/token = 3400 chars
-                                totalChars += 3400;
+                                totalChars += ImageTokenCalculator.ConservativeHighDetailTokens * 4;
                             }
                         }
                         else if (part is ProviderContentPart providerPart)
@@ -252,24 +264,13 @@ namespace ConduitLLM.Core.Services
                             }
                             else if (providerPart.Type == "image_url")
                             {
-                                totalChars += 3400;
+                                totalChars += ImageTokenCalculator.ConservativeHighDetailTokens * 4;
                                 _logger.LogWarning("Using conservative image token estimate for provider image content");
                             }
                         }
-                        else if (part is JsonElement element &&
-                                 element.ValueKind == JsonValueKind.Object &&
-                                 element.TryGetProperty("type", out var typeElement))
+                        else if (part is JsonElement element)
                         {
-                            if (typeElement.GetString() == "text" &&
-                                element.TryGetProperty("text", out var textElement))
-                            {
-                                totalChars += textElement.GetString()?.Length ?? 0;
-                            }
-                            else if (typeElement.GetString() == "image_url")
-                            {
-                                totalChars += 3400;
-                                _logger.LogWarning("Using conservative image token estimate for JSON image content");
-                            }
+                            totalChars += GetJsonPartCharacterCount(element);
                         }
                     }
                 }
@@ -280,6 +281,27 @@ namespace ConduitLLM.Core.Services
             }
             
             return totalChars;
+        }
+
+        private int GetJsonPartCharacterCount(JsonElement part)
+        {
+            if (part.ValueKind != JsonValueKind.Object || !part.TryGetProperty("type", out var type) ||
+                type.ValueKind != JsonValueKind.String)
+                return 0;
+
+            if (type.ValueEquals("text") && part.TryGetProperty("text", out var text) &&
+                text.ValueKind == JsonValueKind.String)
+                return text.GetString()!.Length;
+
+            if (type.ValueEquals("image_url"))
+            {
+                var (tokens, isConservativeDefault) = ImageTokenCalculator.EstimateImageContentPartTokens(part);
+                if (isConservativeDefault)
+                    _logger.LogWarning("Using conservative image token estimate for JSON image content");
+                return tokens * 4;
+            }
+
+            return 0;
         }
     }
 }

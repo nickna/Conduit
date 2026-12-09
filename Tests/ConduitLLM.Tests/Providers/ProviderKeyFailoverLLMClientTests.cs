@@ -14,6 +14,82 @@ namespace ConduitLLM.Tests.Providers;
 public sealed class ProviderKeyFailoverLLMClientTests
 {
     [Fact]
+    public async Task VideoProgress_FollowsTheSelectedKeyAndStaysWithItsRequest()
+    {
+        var primaryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishPrimary = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var timeout = TimeSpan.FromSeconds(10);
+        var fallbackCreations = 0;
+        var client = new ProviderKeyFailoverLLMClient([
+            new(1, 0, () => DecoratedVideoClient(async (request, report) =>
+            {
+                if (request.Prompt == "retry")
+                    throw Fatal(HttpStatusCode.Unauthorized);
+                primaryStarted.SetResult();
+                await finishPrimary.Task.WaitAsync(timeout);
+                await report(request.Prompt, "primary", 50);
+                return new VideoGenerationResponse { Data = [] };
+            })),
+            new(2, 0, () =>
+            {
+                fallbackCreations++;
+                return DecoratedVideoClient(async (request, report) =>
+                {
+                    await report(request.Prompt, "fallback", 50);
+                    return new VideoGenerationResponse { Data = [] };
+                });
+            })
+        ]);
+        var progressClient = client.FindInChain<IVideoProgressCallbackClient>();
+        Assert.NotNull(progressClient);
+        var retryProgress = new List<string>();
+        var primaryProgress = new List<string>();
+
+        async Task GenerateAsync(string prompt, List<string> progress, Task start)
+        {
+            progressClient.SetProgressCallback((id, status, _) =>
+            {
+                progress.Add($"{id}/{status}");
+                return Task.CompletedTask;
+            });
+            await start.WaitAsync(timeout);
+            await client.CreateVideoAsync(new VideoGenerationRequest { Model = "video", Prompt = prompt });
+        }
+
+        // Register the retrying request first, then keep the second request on the primary
+        // until the first has failed over. Both use the same decorated client instances.
+        var retry = GenerateAsync("retry", retryProgress, primaryStarted.Task);
+        Assert.Equal(0, fallbackCreations);
+        var primary = GenerateAsync("direct", primaryProgress, Task.CompletedTask);
+        try
+        {
+            await retry.WaitAsync(timeout);
+        }
+        finally
+        {
+            finishPrimary.SetResult();
+        }
+        await primary.WaitAsync(timeout);
+
+        Assert.Equal(["retry/fallback"], retryProgress);
+        Assert.Equal(["direct/primary"], primaryProgress);
+        Assert.Equal(1, fallbackCreations);
+    }
+
+    private static ILLMClient DecoratedVideoClient(
+        Func<VideoGenerationRequest, Func<string, string, int, Task>, Task<VideoGenerationResponse>> generate)
+    {
+        Func<string, string, int, Task> callback = (_, _, _) => Task.CompletedTask;
+        var provider = new Mock<ILLMClient>();
+        provider.As<IVideoProgressCallbackClient>().Setup(x => x.SetProgressCallback(It.IsAny<Func<string, string, int, Task>>()))
+            .Callback<Func<string, string, int, Task>>(value => callback = value);
+        provider.As<IVideoGenerationClient>()
+            .Setup(x => x.CreateVideoAsync(It.IsAny<VideoGenerationRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns((VideoGenerationRequest request, string _, CancellationToken _) => generate(request, callback));
+        return new ContextAwareLLMClient(provider.Object, 0, 0, Mock.Of<IServiceProvider>());
+    }
+
+    [Fact]
     public async Task FatalError_RetriesNextKeyAfterContextTracksFailure()
     {
         var fatalError = Fatal(HttpStatusCode.Unauthorized);

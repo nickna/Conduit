@@ -21,7 +21,7 @@ namespace ConduitLLM.Providers.MiniMax
         IAuthenticationVerifiable
     {
         private readonly string _baseUrl;
-        private Func<string, string, int, Task>? _progressCallback;
+        private readonly AsyncLocal<Func<string, string, int, Task>?> _progressCallback = new();
 
         /// <summary>
         /// MiniMax chat API returns snake_case properties — needs case-insensitive deserialization.
@@ -86,7 +86,7 @@ namespace ConduitLLM.Providers.MiniMax
         /// <param name="callback">The callback function that receives status updates.</param>
         public void SetProgressCallback(Func<string, string, int, Task> callback)
         {
-            _progressCallback = callback;
+            _progressCallback.Value = callback;
         }
 
         private Task<TResponse> SendMiniMaxJsonAsync<TRequest, TResponse>(

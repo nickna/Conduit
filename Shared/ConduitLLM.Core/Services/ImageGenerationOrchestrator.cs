@@ -84,7 +84,7 @@ namespace ConduitLLM.Core.Services
         protected override async Task<ConduitLLM.Core.Models.ImageGenerationResponse> ExecuteGenerationAsync(
             ConduitLLM.Core.Models.ImageGenerationRequest request,
             GenerationModelInfo modelInfo,
-            VirtualKey virtualKey,
+            ImageGenerationRequested task,
             CancellationToken cancellationToken)
         {
             // Get the client via the already-resolved provider — modelInfo.ModelId is the

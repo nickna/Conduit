@@ -508,32 +508,7 @@ namespace ConduitLLM.Core.Services
                     return 0;
 
                 case "image_url":
-                    string? url = null;
-                    string? detail = null;
-                    if (part.TryGetProperty("image_url", out var imageUrlElement) &&
-                        imageUrlElement.ValueKind == JsonValueKind.Object)
-                    {
-                        if (imageUrlElement.TryGetProperty("url", out var urlElement) &&
-                            urlElement.ValueKind == JsonValueKind.String)
-                        {
-                            url = urlElement.GetString();
-                        }
-                        if (imageUrlElement.TryGetProperty("detail", out var detailElement) &&
-                            detailElement.ValueKind == JsonValueKind.String)
-                        {
-                            detail = detailElement.GetString();
-                        }
-                    }
-
-                    if (url is null)
-                    {
-                        // Malformed image part: charge the conservative default rather than zero.
-                        fidelity = TokenCount.Worst(fidelity, TokenCountFidelity.ApproximateVocabulary);
-                        return ImageTokenCalculator.ConservativeHighDetailTokens;
-                    }
-
-                    var (imageTokens, isConservativeDefault) = ImageTokenCalculator.EstimateImageTokens(
-                        new ImageUrl { Url = url, Detail = detail });
+                    var (imageTokens, isConservativeDefault) = ImageTokenCalculator.EstimateImageContentPartTokens(part);
                     if (isConservativeDefault)
                     {
                         fidelity = TokenCount.Worst(fidelity, TokenCountFidelity.ApproximateVocabulary);

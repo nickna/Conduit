@@ -29,6 +29,7 @@ namespace ConduitLLM.Providers.MiniMax
             CancellationToken cancellationToken = default)
         {
             ValidateRequest(request, "CreateVideo");
+            var progressCallback = _progressCallback.Value;
 
             return await ExecuteApiRequestAsync(async () =>
             {
@@ -129,7 +130,7 @@ namespace ConduitLLM.Providers.MiniMax
                     cancellationToken: cancellationToken,
                     onProgress: async (poll, status) =>
                     {
-                        if (_progressCallback is null || poll.State != JobState.InProgress)
+                        if (progressCallback is null || poll.State != JobState.InProgress)
                         {
                             return;
                         }
@@ -141,7 +142,7 @@ namespace ConduitLLM.Providers.MiniMax
                             "Processing" => CalculateProcessingProgress(poll.AttemptCount, approxMaxAttempts),
                             _ => 0,
                         };
-                        await _progressCallback(taskId, status.Status ?? "unknown", pct);
+                        await progressCallback(taskId, status.Status ?? "unknown", pct);
                     },
                     operationName: $"MiniMax video generation {taskId}",
                     instrumentation: pollScope);

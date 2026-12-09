@@ -236,6 +236,37 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         }
 
         [Fact]
+        public async Task ProviderProgressUpdatesTheConduitTaskAndPreservesItsCorrelationId()
+        {
+            var task = CreateTestEventRequest();
+            var response = CreateTestResponse();
+            SetupSuccessfulGeneration(response);
+            var client = new Mock<ILLMClient>();
+            Func<string, string, int, Task>? reportProgress = null;
+            client.As<IVideoProgressCallbackClient>()
+                .Setup(x => x.SetProgressCallback(It.IsAny<Func<string, string, int, Task>>()))
+                .Callback<Func<string, string, int, Task>>(callback => reportProgress = callback);
+            client.As<IVideoGenerationClient>()
+                .Setup(x => x.CreateVideoAsync(It.IsAny<VideoGenerationRequest>(), null, It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    await reportProgress!("provider-job-id", "Processing", 45);
+                    return response;
+                });
+            ClientFactoryMock.Setup(x => x.GetClientByProviderIdAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(client.Object);
+
+            await Orchestrator.HandleAsync(task, CreateEventContext());
+
+            TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(
+                task.RequestId, TaskState.Processing, 45, null, null, It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(x => x.PublishAsync(
+                It.Is<VideoGenerationProgress>(e => e.RequestId == task.RequestId &&
+                    e.CorrelationId == task.CorrelationId && e.ProgressPercentage == 45 && e.Status == "Processing"),
+                It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
         public async Task PublishCompletedEvent_ShouldIncludeVideoUrl()
         {
             // Arrange

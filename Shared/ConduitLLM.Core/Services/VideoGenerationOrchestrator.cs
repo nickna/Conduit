@@ -90,7 +90,7 @@ namespace ConduitLLM.Core.Services
         protected override async Task<VideoGenerationResponse> ExecuteGenerationAsync(
             VideoGenerationRequest request,
             GenerationModelInfo modelInfo,
-            VirtualKey virtualKey,
+            VideoGenerationRequested task,
             CancellationToken cancellationToken)
         {
             // Get the client via the already-resolved provider instead of re-resolving the alias
@@ -107,7 +107,7 @@ namespace ConduitLLM.Core.Services
             // Progress reporting is an explicit optional provider capability.
             if (client.FindInChain<IVideoProgressCallbackClient>() is { } progressClient)
             {
-                SetupProgressCallback(progressClient, request.Model);
+                SetupProgressCallback(progressClient, task.RequestId, task.CorrelationId, cancellationToken);
             }
 
             return await videoClient.CreateVideoAsync(request, null, cancellationToken);
@@ -115,7 +115,9 @@ namespace ConduitLLM.Core.Services
 
         private void SetupProgressCallback(
             IVideoProgressCallbackClient client,
-            string requestId)
+            string requestId,
+            string correlationId,
+            CancellationToken cancellationToken)
         {
             Func<string, string, int, Task> progressCallback = async (taskId, status, progressPercentage) =>
             {
@@ -125,7 +127,8 @@ namespace ConduitLLM.Core.Services
                 await _taskService.UpdateTaskStatusAsync(
                     requestId,
                     TaskState.Processing,
-                    progress: progressPercentage);
+                    progress: progressPercentage,
+                    cancellationToken: cancellationToken);
 
                 await _eventBus.PublishAsync(new VideoGenerationProgress
                 {
@@ -133,8 +136,8 @@ namespace ConduitLLM.Core.Services
                     ProgressPercentage = progressPercentage,
                     Status = status,
                     Message = $"Video generation {status.ToLowerInvariant()}",
-                    CorrelationId = requestId
-                });
+                    CorrelationId = correlationId
+                }, cancellationToken);
             };
 
             client.SetProgressCallback(progressCallback);

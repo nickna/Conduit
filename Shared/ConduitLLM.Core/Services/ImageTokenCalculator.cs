@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Net.Http;
+using System.Text.Json;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using Microsoft.Extensions.Logging;
@@ -137,6 +138,24 @@ namespace ConduitLLM.Core.Services
             }
 
             return (ConservativeHighDetailTokens, true);
+        }
+
+        /// <summary>Estimates a wire-format image content part using only its supplied URL and detail.</summary>
+        public static (int Tokens, bool IsConservativeDefault) EstimateImageContentPartTokens(JsonElement part)
+        {
+            if (part.ValueKind != JsonValueKind.Object ||
+                !part.TryGetProperty("image_url", out var image) || image.ValueKind != JsonValueKind.Object ||
+                !image.TryGetProperty("url", out var url) || url.ValueKind != JsonValueKind.String)
+            {
+                return (ConservativeHighDetailTokens, true);
+            }
+
+            return EstimateImageTokens(new ImageUrl
+            {
+                Url = url.GetString()!,
+                Detail = image.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String
+                    ? detail.GetString() : null
+            });
         }
 
         /// <summary>
