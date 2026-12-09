@@ -101,6 +101,24 @@ public sealed class NpgsqlAsyncTaskRuntimeStore : IAsyncTaskRuntimeStore
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
+    public async Task<bool> TryUpdateProgressAsync(string taskId, int expectedVersion, int? progress,
+        string? result, string? error, CancellationToken cancellationToken = default)
+    {
+        await using var command = _dataSource.CreateCommand("""
+            UPDATE "AsyncTasks" SET "State" = 1, "Progress" = COALESCE(@progress, "Progress"),
+                "Result" = COALESCE(@result, "Result"), "Error" = COALESCE(@error, "Error"), "UpdatedAt" = @now
+            WHERE "Id" = @id AND "Version" = @version AND NOT "IsArchived" AND "State" IN (0, 1)
+                AND "ProviderInvocationCompletedAt" IS NULL AND ("LeasedBy" IS NULL OR "LeaseExpiryTime" > @now)
+            """);
+        command.Parameters.AddWithValue("id", NpgsqlDbType.Varchar, taskId);
+        command.Parameters.AddWithValue("version", NpgsqlDbType.Integer, expectedVersion);
+        command.Parameters.AddWithValue("progress", NpgsqlDbType.Integer, (object?)progress ?? DBNull.Value);
+        AddNullableText(command, "result", result);
+        AddNullableText(command, "error", error);
+        command.Parameters.AddWithValue("now", NpgsqlDbType.TimestampTz, DateTime.UtcNow);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
     public async Task<bool> DeleteAsync(
         string id,
         CancellationToken cancellationToken = default)
