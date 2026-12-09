@@ -256,7 +256,9 @@ namespace ConduitLLM.Core.Services.Abstractions
                 providerInvocationStarted = true;
                 using var operationScope = _reconciliationStore == null ? null : new Utilities.MediaProviderOperationScope(
                     (operation, token) => _reconciliationStore.RecordOperationAsync(GetRequestId(request), workerId, operation, token));
-                var response = await ExecuteGenerationAsync(generationRequest, modelInfo, request, taskCts.Token);
+                TResponse response;
+                using (BeginGenerationScope(request, taskCts.Token))
+                    response = await ExecuteGenerationAsync(generationRequest, modelInfo, virtualKey, taskCts.Token);
                 providerInvocationCompleted = await _taskService.MarkProviderInvocationCompletedAsync(
                     GetRequestId(request), workerId, cancellationToken: taskCts.Token);
                 if (!providerInvocationCompleted)
@@ -422,7 +424,8 @@ namespace ConduitLLM.Core.Services.Abstractions
 
         // Abstract methods that MUST be implemented by derived classes
         protected abstract bool ShouldProcessRequest(TEventRequest request);
-        protected abstract Task<TResponse> ExecuteGenerationAsync(TRequest request, GenerationModelInfo modelInfo, TEventRequest task, CancellationToken cancellationToken);
+        private protected virtual IDisposable? BeginGenerationScope(TEventRequest request, CancellationToken cancellationToken) => null;
+        protected abstract Task<TResponse> ExecuteGenerationAsync(TRequest request, GenerationModelInfo modelInfo, VirtualKey virtualKey, CancellationToken cancellationToken);
         protected abstract Task<ProcessedMedia> ProcessMediaAsync(TResponse response, TEventRequest request, GenerationModelInfo modelInfo, VirtualKey virtualKey, CancellationToken cancellationToken);
         protected abstract void ValidateParameters(TRequest request);
         protected abstract Task<TRequest> BuildGenerationRequestAsync(TEventRequest request, GenerationModelInfo modelInfo);

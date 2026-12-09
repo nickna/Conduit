@@ -5,6 +5,7 @@ using ConduitLLM.Core.Decorators;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Utilities;
 using ConduitLLM.Providers;
 
 using Moq;
@@ -20,11 +21,18 @@ public sealed class ProviderKeyFailoverLLMClientTests
         var finishPrimary = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var timeout = TimeSpan.FromSeconds(10);
         var fallbackCreations = 0;
+        var reportAfterCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task? lateProgress = null;
         var client = new ProviderKeyFailoverLLMClient([
             new(1, 0, () => DecoratedVideoClient(async (request, report) =>
             {
                 if (request.Prompt == "retry")
                     throw Fatal(HttpStatusCode.Unauthorized);
+                lateProgress = Task.Run(async () =>
+                {
+                    await reportAfterCompletion.Task.WaitAsync(timeout);
+                    await report("old-job", "late", 75);
+                });
                 primaryStarted.SetResult();
                 await finishPrimary.Task.WaitAsync(timeout);
                 await report(request.Prompt, "primary", 50);
@@ -40,18 +48,17 @@ public sealed class ProviderKeyFailoverLLMClientTests
                 });
             })
         ]);
-        var progressClient = client.FindInChain<IVideoProgressCallbackClient>();
-        Assert.NotNull(progressClient);
         var retryProgress = new List<string>();
         var primaryProgress = new List<string>();
 
         async Task GenerateAsync(string prompt, List<string> progress, Task start)
         {
-            progressClient.SetProgressCallback((id, status, _) =>
+            using var job = new VideoProgressScope((id, status, _) =>
             {
                 progress.Add($"{id}/{status}");
                 return Task.CompletedTask;
             });
+            VideoProgressScope.ConfigureClient(client);
             await start.WaitAsync(timeout);
             await client.CreateVideoAsync(new VideoGenerationRequest { Model = "video", Prompt = prompt });
         }
@@ -70,6 +77,9 @@ public sealed class ProviderKeyFailoverLLMClientTests
             finishPrimary.SetResult();
         }
         await primary.WaitAsync(timeout);
+        // A legacy provider may retain the delegate and the completed job's execution context.
+        reportAfterCompletion.SetResult();
+        await lateProgress!.WaitAsync(timeout);
 
         Assert.Equal(["retry/fallback"], retryProgress);
         Assert.Equal(["direct/primary"], primaryProgress);
@@ -85,7 +95,8 @@ public sealed class ProviderKeyFailoverLLMClientTests
             .Callback<Func<string, string, int, Task>>(value => callback = value);
         provider.As<IVideoGenerationClient>()
             .Setup(x => x.CreateVideoAsync(It.IsAny<VideoGenerationRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Returns((VideoGenerationRequest request, string _, CancellationToken _) => generate(request, callback));
+            .Returns((VideoGenerationRequest request, string _, CancellationToken _) =>
+                generate(request, (id, status, percentage) => callback(id, status, percentage)));
         return new ContextAwareLLMClient(provider.Object, 0, 0, Mock.Of<IServiceProvider>());
     }
 

@@ -256,14 +256,35 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             ClientFactoryMock.Setup(x => x.GetClientByProviderIdAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(client.Object);
 
-            await Orchestrator.HandleAsync(task, CreateEventContext());
+            var orchestrator = new VideoOrchestratorExtension(this);
+            await orchestrator.HandleAsync(task, CreateEventContext());
 
+            Assert.Equal(1, orchestrator.InvocationKey?.Id);
             TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(
                 task.RequestId, TaskState.Processing, 45, null, null, It.IsAny<CancellationToken>()), Times.Once);
             EventBusMock.Verify(x => x.PublishAsync(
                 It.Is<VideoGenerationProgress>(e => e.RequestId == task.RequestId &&
                     e.CorrelationId == task.CorrelationId && e.ProgressPercentage == 45 && e.Status == "Processing"),
                 It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        // Existing extensions override this slot and may delegate to the built-in implementation.
+        private sealed class VideoOrchestratorExtension(VideoGenerationOrchestratorTests fixture)
+            : VideoGenerationOrchestrator(
+                fixture.ClientFactoryMock.Object, fixture.TaskServiceMock.Object, fixture.StorageServiceMock.Object,
+                fixture.EventBusMock.Object, fixture.ModelMappingServiceMock.Object, fixture.VirtualKeyServiceMock.Object,
+                fixture.CostServiceMock.Object, fixture.TaskRegistryMock.Object, fixture.WebhookServiceMock.Object,
+                fixture._retryConfigMock.Object, fixture.HttpClientFactoryMock.Object, fixture.ParameterValidatorMock.Object,
+                fixture.Metrics, fixture.ErrorTrackingServiceMock.Object, Mock.Of<ILogger<VideoGenerationOrchestrator>>())
+        {
+            public ConduitLLM.Configuration.Entities.VirtualKey? InvocationKey { get; private set; }
+
+            protected override Task<VideoGenerationResponse> ExecuteGenerationAsync(VideoGenerationRequest request,
+                GenerationModelInfo modelInfo, ConduitLLM.Configuration.Entities.VirtualKey virtualKey, CancellationToken cancellationToken)
+            {
+                InvocationKey = virtualKey;
+                return base.ExecuteGenerationAsync(request, modelInfo, virtualKey, cancellationToken);
+            }
         }
 
         [Fact]

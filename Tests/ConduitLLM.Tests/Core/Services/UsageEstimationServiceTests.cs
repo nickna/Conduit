@@ -13,16 +13,15 @@ namespace ConduitLLM.Tests.Core.Services
     public class UsageEstimationServiceTests
     {
         private readonly Mock<ITokenCounter> _mockTokenCounter;
-        private readonly Mock<IImageTokenCalculator> _mockImageTokenCalculator;
         private readonly Mock<ILogger<UsageEstimationService>> _mockLogger;
         private readonly UsageEstimationService _service;
 
         public UsageEstimationServiceTests()
         {
             _mockTokenCounter = new Mock<ITokenCounter>();
-            _mockImageTokenCalculator = new Mock<IImageTokenCalculator>();
             _mockLogger = new Mock<ILogger<UsageEstimationService>>();
-            _service = new UsageEstimationService(_mockTokenCounter.Object, _mockImageTokenCalculator.Object, _mockLogger.Object);
+            _service = new UsageEstimationService(_mockTokenCounter.Object,
+                new Mock<IImageTokenCalculator>(MockBehavior.Strict).Object, _mockLogger.Object);
         }
 
         [Fact]
@@ -115,8 +114,6 @@ namespace ConduitLLM.Tests.Core.Services
                     new TextContentPart { Text = text },
                     new ImageUrlContentPart { ImageUrl = new ImageUrl { Url = "https://example.com/image.png", Detail = imageDetail } }
                 };
-                _mockImageTokenCalculator.Setup(x => x.CalculateImageTokensAsync(It.IsAny<ImageUrl>()))
-                    .ReturnsAsync((ImageUrl image) => ImageTokenCalculator.EstimateImageTokens(image).Tokens);
             }
             _mockTokenCounter.Setup(x => x.EstimateTokenCountAsync(request.Model, It.IsAny<List<Message>>(), null))
                 .ThrowsAsync(new InvalidOperationException("Token counter unavailable"));
@@ -132,8 +129,6 @@ namespace ConduitLLM.Tests.Core.Services
             // Role and text contribute five tokens. Image detail adds 85 or 850 before the 40% buffer.
             Assert.Equal(expectedPromptTokens, typedUsage.PromptTokens);
             Assert.Equal(expectedPromptTokens, wireUsage.PromptTokens);
-            _mockImageTokenCalculator.Verify(x => x.CalculateImageTokensAsync(It.IsAny<ImageUrl>()),
-                imageDetail is null ? Times.Never() : Times.Once());
         }
 
         [Fact]
@@ -210,8 +205,7 @@ namespace ConduitLLM.Tests.Core.Services
             
             _mockTokenCounter.Setup(x => x.EstimateTokenCountAsync(modelId, inputMessages))
                 .ReturnsAsync(new TokenCount(100, TokenCountFidelity.Exact)); // Including image tokens
-            _mockImageTokenCalculator.Setup(x => x.CalculateImageTokensAsync(It.IsAny<ImageUrl>()))
-                .ReturnsAsync(850); // Standard high-res image tokens
+
             _mockTokenCounter.Setup(x => x.EstimateTokenCountAsync(modelId, streamedContent))
                 .ReturnsAsync(new TokenCount(12, TokenCountFidelity.Exact));
 

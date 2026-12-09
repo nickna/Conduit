@@ -1,7 +1,13 @@
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Text.Json;
+
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Serialization;
 using ConduitLLM.Core.Services;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using Moq;
@@ -148,6 +154,75 @@ namespace ConduitLLM.Tests.Core.Services
             // lookup used the *requested* name, so every call re-threw and re-logged.
             Assert.Equal(1, CountLogs(logger, LogLevel.Warning));
             Assert.Equal(0, CountLogs(logger, LogLevel.Error));
+        }
+
+        [Fact]
+        public async Task MissingVocabulary_CountsTypedAndWireMediaWithoutCountingEncodedPayload()
+        {
+            // Simulate a deployment missing the vocabulary package without touching files or
+            // contaminating the process-wide tokenizer cache used by other tests.
+            var context = new MissingVocabularyContext();
+            try
+            {
+                using var bindingScope = context.EnterContextualReflection();
+                var counterType = context.LoadFromAssemblyPath(typeof(TiktokenCounter).Assembly.Location)
+                    .GetType(typeof(TiktokenCounter).FullName!, throwOnError: true)!;
+                using var services = new ServiceCollection().AddLogging().AddSingleton(typeof(ITokenCounter), counterType)
+                    .BuildServiceProvider();
+                var counter = services.GetRequiredService<ITokenCounter>();
+                var request = new ChatCompletionRequest
+                {
+                    Model = "vision",
+                    Messages = [new Message
+                    {
+                        Role = "user", Name = "alice",
+                        Content = new List<object>
+                        {
+                            new TextContentPart { Text = "hello!" },
+                            new ImageUrlContentPart { ImageUrl = new ImageUrl { Url = "data:image/png;base64," + new string('A', 2048), Detail = "low" } },
+                            new InputAudioContentPart { InputAudio = new InputAudio { Data = "AA==", Format = "wav" } },
+                            new VideoUrlContentPart { VideoUrl = new VideoUrl { Url = "https://example.com/v.mp4" } },
+                            new FileContentPart { File = new FileContent { FileId = "example" } },
+                            new ProviderContentPart
+                            {
+                                Type = "image_url",
+                                ExtensionData = new() { ["image_url"] = JsonDocument.Parse("""{"url":"https://example.com/a.png","detail":"low"}""").RootElement.Clone() }
+                            },
+                            new ProviderContentPart { Type = "custom_part" }
+                        },
+                        ToolCalls = [new ToolCall { Id = "call-1", Function = new FunctionCall { Name = "tool", Arguments = "{}" } }]
+                    }],
+                    Tools = [new Tool { Function = new FunctionDefinition { Name = "tool", Description = "example" } }]
+                };
+                var wire = JsonSerializer.Deserialize(JsonSerializer.Serialize(request, CoreHttpJsonContext.Default.ChatCompletionRequest),
+                    CoreHttpJsonContext.Default.ChatCompletionRequest)!;
+
+                // 32 characters from message metadata, text, tool call and tool definition.
+                var expected = new TokenCount(32 / 4 + 85 + 8192 + 16384 + 16384 + 85 + 1024, TokenCountFidelity.CharacterHeuristic);
+                Assert.Equal(expected, await counter.EstimateTokenCountAsync(request.Model, request.Messages, request.Tools));
+                Assert.Equal(expected, await counter.EstimateTokenCountAsync(wire.Model, wire.Messages, wire.Tools));
+
+                // The reservations fit in Int32 tokens but exceed it when expressed as characters.
+                var files = Enumerable.Repeat(new FileContentPart { File = new FileContent { FileId = "a" } }, 32_768).ToList();
+                var large = await counter.EstimateTokenCountAsync(request.Model, [new Message { Role = "user", Content = files }]);
+                Assert.Equal(1 + 32_768 * 16_384, large.Tokens);
+            }
+            finally
+            {
+                context.Unload();
+            }
+        }
+
+        private sealed class MissingVocabularyContext() : AssemblyLoadContext(isCollectible: true)
+        {
+            protected override Assembly? Load(AssemblyName name)
+            {
+                if (name.Name == "Microsoft.ML.Tokenizers")
+                    return LoadFromAssemblyPath(typeof(Microsoft.ML.Tokenizers.Tokenizer).Assembly.Location);
+                if (name.Name?.StartsWith("Microsoft.ML.Tokenizers.Data.", StringComparison.Ordinal) == true)
+                    throw new FileLoadException("Vocabulary package unavailable.", name.Name);
+                return null;
+            }
         }
     }
 }

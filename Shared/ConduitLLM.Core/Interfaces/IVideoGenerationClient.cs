@@ -19,8 +19,10 @@ public interface IVideoGenerationClient
 public interface IVideoProgressCallbackClient
 {
     /// <summary>
-    /// Sets the callback for video jobs started in the current execution context.
-    /// Each job keeps its callback through polling and credential failover.
+    /// Sets the default callback for video jobs started by this client.
     /// </summary>
     void SetProgressCallback(Func<string, string, int, Task> callback);
 }
+
+/// <summary>Reads the current job's callback directly during video generation.</summary>
+internal interface IScopedVideoProgressClient : IVideoProgressCallbackClient { }

@@ -44,8 +44,10 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ConduitLLM.Tests" />
+    <InternalsVisibleTo Include="ConduitLLM.Providers" />
     <InternalsVisibleTo Include="ConduitLLM.Persistence.Composition" />
     <InternalsVisibleTo Include="ConduitLLM.SerializationTests" />
+    <InternalsVisibleTo Include="ConduitLLM.Tokenization" />
   </ItemGroup>
 
 </Project>

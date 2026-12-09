@@ -140,12 +140,11 @@ namespace ConduitLLM.Core.Services
             return (ConservativeHighDetailTokens, true);
         }
 
-        /// <summary>Estimates a wire-format image content part using only its supplied URL and detail.</summary>
-        public static (int Tokens, bool IsConservativeDefault) EstimateImageContentPartTokens(JsonElement part)
+        /// <summary>Estimates a wire-format image_url object using only its supplied URL and detail.</summary>
+        public static (int Tokens, bool IsConservativeDefault) EstimateImageUrlTokens(JsonElement image)
         {
-            if (part.ValueKind != JsonValueKind.Object ||
-                !part.TryGetProperty("image_url", out var image) || image.ValueKind != JsonValueKind.Object ||
-                !image.TryGetProperty("url", out var url) || url.ValueKind != JsonValueKind.String)
+            if (image.ValueKind != JsonValueKind.Object || !image.TryGetProperty("url", out var url) ||
+                url.ValueKind != JsonValueKind.String)
             {
                 return (ConservativeHighDetailTokens, true);
             }

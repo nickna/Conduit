@@ -29,7 +29,7 @@ namespace ConduitLLM.Providers.MiniMax
             CancellationToken cancellationToken = default)
         {
             ValidateRequest(request, "CreateVideo");
-            var progressCallback = _progressCallback.Value;
+            var progressCallback = ConduitLLM.Core.Utilities.VideoProgressScope.Callback ?? _progressCallback;
 
             return await ExecuteApiRequestAsync(async () =>
             {

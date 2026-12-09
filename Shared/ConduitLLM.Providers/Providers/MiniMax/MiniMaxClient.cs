@@ -17,11 +17,11 @@ namespace ConduitLLM.Providers.MiniMax
     public partial class MiniMaxClient :
         BaseLLMClient,
         IVideoGenerationClient,
-        IVideoProgressCallbackClient,
+        IScopedVideoProgressClient,
         IAuthenticationVerifiable
     {
         private readonly string _baseUrl;
-        private readonly AsyncLocal<Func<string, string, int, Task>?> _progressCallback = new();
+        private Func<string, string, int, Task>? _progressCallback;
 
         /// <summary>
         /// MiniMax chat API returns snake_case properties — needs case-insensitive deserialization.
@@ -86,7 +86,7 @@ namespace ConduitLLM.Providers.MiniMax
         /// <param name="callback">The callback function that receives status updates.</param>
         public void SetProgressCallback(Func<string, string, int, Task> callback)
         {
-            _progressCallback.Value = callback;
+            _progressCallback = callback;
         }
 
         private Task<TResponse> SendMiniMaxJsonAsync<TRequest, TResponse>(

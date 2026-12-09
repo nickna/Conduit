@@ -12,12 +12,12 @@ namespace ConduitLLM.Providers.OpenRouter
 {
     public partial class OpenRouterClient
     {
-        private readonly AsyncLocal<Func<string, string, int, Task>?> _progressCallback = new();
+        private Func<string, string, int, Task>? _progressCallback;
 
         /// <summary>
-        /// Sets the progress callback for video jobs started in the current execution context.
+        /// Sets the default progress callback for video jobs started by this client.
         /// </summary>
-        public void SetProgressCallback(Func<string, string, int, Task> callback) => _progressCallback.Value = callback;
+        public void SetProgressCallback(Func<string, string, int, Task> callback) => _progressCallback = callback;
 
         /// <summary>
         /// Generates a video via OpenRouter's async video API: <c>POST /api/v1/videos</c> (202 + job id),
@@ -33,7 +33,7 @@ namespace ConduitLLM.Providers.OpenRouter
             CancellationToken cancellationToken = default)
         {
             ValidateRequest(request, "CreateVideo");
-            var progressCallback = _progressCallback.Value;
+            var progressCallback = CoreUtils.VideoProgressScope.Callback ?? _progressCallback;
 
             return await ExecuteApiRequestAsync(async () =>
             {
