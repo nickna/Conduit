@@ -65,10 +65,7 @@ namespace ConduitLLM.Gateway.Endpoints
                     return OpenAIError(400, $"Model {modelName} does not support image generation", "unsupported_model", "invalid_request_error", "model");
                 }
 
-                // The raw key is required too: MediaGenerationOrchestrator re-validates it
-                // from task metadata, so a task created without it would always fail.
-                var virtualKeyValue = CurrentVirtualKey;
-                if (CurrentVirtualKeyId == null || string.IsNullOrEmpty(virtualKeyValue))
+                if (CurrentVirtualKeyId == null)
                 {
                     return OpenAIError(401, "Virtual key not found in request context", "unauthorized");
                 }
@@ -112,10 +109,8 @@ namespace ConduitLLM.Gateway.Endpoints
                     CorrelationId = correlationId
                 };
 
-                // Create metadata for the task including the serialized request.
-                // The orchestrator reads ExtensionData["VirtualKey"] for re-validation
-                // (MediaGenerationOrchestrator.ProcessRequestAsync) — without it every
-                // async image task fails with "Virtual key not found in task metadata".
+                // Persist only the immutable owner ID needed for worker re-validation.
+                // Plaintext bearer credentials must never become durable task metadata.
                 var metadata = new TaskMetadata(virtualKeyId)
                 {
                     Model = modelName,
@@ -123,12 +118,7 @@ namespace ConduitLLM.Gateway.Endpoints
                     CorrelationId = correlationId,
                     Payload = System.Text.Json.JsonSerializer.Serialize(
                         generationRequest,
-                        CoreMessagingJsonContext.Default.ImageGenerationRequested),
-                    ExtensionData = new Dictionary<string, object>
-                    {
-                        // MediaGenerationOrchestrator re-validates the raw key from task metadata
-                        ["VirtualKey"] = virtualKeyValue
-                    }
+                        CoreMessagingJsonContext.Default.ImageGenerationRequested)
                 };
 
                 var taskId = await _mediaTaskSubmission.SubmitAsync(

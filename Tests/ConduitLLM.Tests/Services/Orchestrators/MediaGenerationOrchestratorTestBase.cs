@@ -121,14 +121,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         protected virtual void SetupDefaultMocks()
         {
             // Setup task service
-            var taskMetadata = new TaskMetadata
-            {
-                VirtualKeyId = 1,
-                ExtensionData = new Dictionary<string, object>
-                {
-                    ["VirtualKey"] = "test-virtual-key"
-                }
-            };
+            var taskMetadata = new TaskMetadata(1);
 
             TaskServiceMock.Setup(x => x.GetTaskStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new AsyncTaskStatus
@@ -161,15 +154,17 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 .Returns(Task.CompletedTask);
 
             // Setup virtual key service
-            VirtualKeyServiceMock.Setup(x => x.ValidateVirtualKeyAsync(It.IsAny<string>(), It.IsAny<string?>()))
-                .ReturnsAsync(VirtualKeyValidationOutcome.Success(new VirtualKey
+            VirtualKeyServiceMock.Setup(x => x.GetVirtualKeyInfoForValidationAsync(
+                    1, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new VirtualKey
                 {
                     Id = 1,
                     KeyName = "test-virtual-key",
                     KeyHash = "hashed-test-virtual-key",
                     IsEnabled = true,
-                    VirtualKeyGroupId = 1
-                }));
+                    VirtualKeyGroupId = 1,
+                    VirtualKeyGroup = new VirtualKeyGroup { Id = 1, Balance = 100m }
+                });
 
             // Setup model mapping service
             var testProvider = new Provider
@@ -233,6 +228,20 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 It.IsAny<object?>(),
                 It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task HandleAsync_RevalidatesPersistedOwnerWithoutPlaintextCredential()
+        {
+            var request = CreateTestEventRequest();
+            SetupSuccessfulGeneration(CreateTestResponse());
+
+            await Orchestrator.HandleAsync(request, CreateEventContext());
+
+            VirtualKeyServiceMock.Verify(x => x.GetVirtualKeyInfoForValidationAsync(
+                1, It.IsAny<CancellationToken>()), Times.Once);
+            VirtualKeyServiceMock.Verify(x => x.ValidateVirtualKeyAsync(
+                It.IsAny<string>(), It.IsAny<string?>()), Times.Never);
         }
 
         [Fact]
@@ -324,11 +333,9 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             var request = CreateTestEventRequest();
             var context = CreateEventContext();
 
-            VirtualKeyServiceMock.Setup(x => x.ValidateVirtualKeyAsync(It.IsAny<string>(), It.IsAny<string?>()))
-                .ReturnsAsync(VirtualKeyValidationOutcome.Failure(
-                    VirtualKeyValidationFailureCodes.KeyNotFound,
-                    401,
-                    "Virtual key was not found."));
+            VirtualKeyServiceMock.Setup(x => x.GetVirtualKeyInfoForValidationAsync(
+                    1, It.IsAny<CancellationToken>()))
+                .ReturnsAsync((VirtualKey?)null);
 
             // Act
             await Orchestrator.HandleAsync(request, context);
@@ -354,11 +361,16 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             var request = CreateTestEventRequest();
             var context = CreateEventContext();
 
-            VirtualKeyServiceMock.Setup(x => x.ValidateVirtualKeyAsync(It.IsAny<string>(), It.IsAny<string?>()))
-                .ReturnsAsync(VirtualKeyValidationOutcome.Failure(
-                    VirtualKeyValidationFailureCodes.KeyDisabled,
-                    401,
-                    "Virtual key is disabled."));
+            VirtualKeyServiceMock.Setup(x => x.GetVirtualKeyInfoForValidationAsync(
+                    1, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new VirtualKey
+                {
+                    Id = 1,
+                    KeyName = "disabled-key",
+                    IsEnabled = false,
+                    VirtualKeyGroupId = 1,
+                    VirtualKeyGroup = new VirtualKeyGroup { Id = 1, Balance = 100m }
+                });
 
             // Act
             await Orchestrator.HandleAsync(request, context);

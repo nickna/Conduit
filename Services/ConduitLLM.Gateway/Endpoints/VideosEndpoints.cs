@@ -51,8 +51,7 @@ namespace ConduitLLM.Gateway.Endpoints
             VideoGenerationRequest request,
             CancellationToken cancellationToken = default)
         {
-            var virtualKey = CurrentVirtualKey;
-            if (string.IsNullOrEmpty(virtualKey) || CurrentVirtualKeyId == null)
+            if (CurrentVirtualKeyId == null)
             {
                 return OpenAIError(401, "Virtual key not found in request context", "unauthorized");
             }
@@ -112,8 +111,8 @@ namespace ConduitLLM.Gateway.Endpoints
                 Logger.LogWarning(ex, "Failed to get provider info for model {Model}", request.Model);
             }
 
-            // Build task metadata. The orchestrator reads ExtensionData["VirtualKey"] for re-validation
-            // and ExtensionData["Request"] to reconstruct the original request when consuming the event.
+            // The owner ID is sufficient for worker re-validation. ExtensionData retains only
+            // the request fallback used while older queued event shapes are being drained.
             var taskMetadata = new TaskMetadata(virtualKeyId)
             {
                 Model = request.Model,
@@ -123,7 +122,6 @@ namespace ConduitLLM.Gateway.Endpoints
                 WebhookHeaders = request.WebhookHeaders,
                 ExtensionData = new Dictionary<string, object>
                 {
-                    ["VirtualKey"] = virtualKey,
                     ["Request"] = request
                 }
             };
