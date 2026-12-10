@@ -121,7 +121,8 @@ namespace ConduitLLM.Admin.Security
                 {
                     new Claim(ClaimTypes.Name, "AdminUser"),
                     new Claim(ClaimTypes.NameIdentifier, "admin"),
-                    new Claim("MasterKey", "true")
+                    new Claim("MasterKey", "true"),
+                    new Claim(MasterKeyClaims.CredentialKind, MasterKeyClaims.Ephemeral)
                 };
 
                 var emkIdentity = new ClaimsIdentity(emkClaims, Scheme.Name);
@@ -160,7 +161,8 @@ namespace ConduitLLM.Admin.Security
             {
                 new Claim(ClaimTypes.Name, "AdminUser"),
                 new Claim(ClaimTypes.NameIdentifier, "admin"),
-                new Claim("MasterKey", "true")
+                new Claim("MasterKey", "true"),
+                new Claim(MasterKeyClaims.CredentialKind, MasterKeyClaims.Permanent)
             };
 
             var authIdentity = new ClaimsIdentity(authClaims, Scheme.Name);
@@ -185,5 +187,12 @@ namespace ConduitLLM.Admin.Security
     /// </summary>
     public class MasterKeyAuthenticationSchemeOptions : AuthenticationSchemeOptions
     {
+    }
+
+    internal static class MasterKeyClaims
+    {
+        internal const string CredentialKind = "MasterKeyCredentialKind";
+        internal const string Permanent = "permanent";
+        internal const string Ephemeral = "ephemeral";
     }
 }
