@@ -235,7 +235,7 @@ namespace ConduitLLM.Tests.Http.Middleware
 
         [Theory]
         [InlineData("/v1/images/generations", BillingAuditEventType.MissingUsageData)]
-        [InlineData("/v1/conduit/videos/generations", BillingAuditEventType.MissingUsageData)]
+        [InlineData("/v1/conduit/videos/generations/async", BillingAuditEventType.MissingUsageData)]
         public async Task MediaResponse_MalformedJson_EmitsRevenueLossAudit(
             string path,
             BillingAuditEventType expectedEventType)

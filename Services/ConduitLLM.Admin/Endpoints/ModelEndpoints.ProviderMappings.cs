@@ -1,7 +1,6 @@
-using ConduitLLM.Admin.Extensions;
+using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Extensions;
-using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Admin.Endpoints
 {
@@ -35,122 +34,35 @@ namespace ConduitLLM.Admin.Endpoints
         /// <returns>The created provider mapping</returns>
         public async Task<IResult> CreateModelProviderMapping(int id, ModelProviderMappingDto mappingDto)
         {
-            // Skip ModelId validation since it's no longer on the DTO
-            // The ModelProviderTypeAssociationId provides the model relationship
+            var result = await _mappingService.AddMappingAsync(mappingDto.ToEntity(), id);
+            if (result.Mapping is not { } created)
+                return result.ToErrorResult();
 
-            // Check if model exists
-            var model = await _modelRepository.GetByIdAsync(id);
-            if (model == null)
-            {
-                return NotFound($"Model with ID {id} not found");
-            }
+            LogAdminAudit("Created", "ModelProviderMapping", created.Id,
+                $"ModelId: {id}, ProviderId: {created.ProviderId}");
 
-            // Check for duplicate mapping
-            var existingMappings = await _mappingService.GetMappingsByModelIdAsync(id);
-            if (existingMappings.Any(m => m.ProviderId == mappingDto.ProviderId))
-            {
-                return Conflict($"A mapping for model ID {id} with provider ID {mappingDto.ProviderId} already exists");
-            }
-
-            // Create the mapping
-            var mapping = mappingDto.ToEntity();
-            var success = await _mappingService.AddMappingAsync(mapping);
-
-            if (!success)
-            {
-                return BadRequest("Failed to create provider mapping");
-            }
-
-            // Get the created mapping
-            var createdMappings = await _mappingService.GetMappingsByModelIdAsync(id);
-            var createdMapping = createdMappings.FirstOrDefault(m => m.ProviderId == mappingDto.ProviderId);
-
-            LogAdminAudit("Created", "ModelProviderMapping", createdMapping?.Id,
-                $"ModelId: {id}, ProviderId: {mappingDto.ProviderId}");
-
-            return Results.Created($"/v1/admin/models/{id}/provider-mappings", createdMapping?.ToDto());
+            return Results.Created($"/v1/admin/models/{id}/provider-mappings", created.ToDto());
         }
 
-        /// <summary>
-        /// Updates a provider mapping for a specific model
-        /// </summary>
-        /// <param name="id">The model ID</param>
-        /// <param name="mappingId">The mapping ID</param>
-        /// <param name="mappingDto">The updated provider mapping data</param>
-        /// <returns>No content on success</returns>
+        /// <summary>Updates a provider mapping for a specific model.</summary>
         public async Task<IResult> UpdateModelProviderMapping(int id, int mappingId, UpdateModelProviderMappingDto mappingDto)
         {
-            // Skip ModelId validation since it's no longer on the DTO
-            // The ModelProviderTypeAssociationId provides the model relationship
-
-            // Check if model exists
-            var model = await _modelRepository.GetByIdAsync(id);
-            if (model == null)
-            {
-                return NotFound($"Model with ID {id} not found");
-            }
-
-            // Get and update the mapping
-            var existingMapping = await _mappingService.GetMappingByIdAsync(mappingId);
-            if (existingMapping == null)
-            {
-                return NotFound($"Provider mapping with ID {mappingId} not found");
-            }
-
-            if (existingMapping.ModelProviderTypeAssociation?.ModelId != id)
-            {
-                return BadRequest($"Mapping with ID {mappingId} does not belong to model with ID {id}");
-            }
-
-            ModelProviderMappingMergePatch.Apply(mappingDto, existingMapping);
-            var success = await _mappingService.UpdateMappingAsync(existingMapping);
-
-            if (!success)
-            {
-                return BadRequest("Failed to update provider mapping");
-            }
+            var result = await _mappingService.UpdateMappingAsync(mappingId, mappingDto, id);
+            if (result.Mapping is not { } updated)
+                return result.ToErrorResult();
 
             LogAdminAudit("Updated", "ModelProviderMapping", mappingId, $"ModelId: {id}");
-
-            return Ok((await _mappingService.GetMappingByIdAsync(mappingId) ?? throw new KeyNotFoundException()).ToDto());
+            return Ok(updated.ToDto());
         }
 
-        /// <summary>
-        /// Deletes a provider mapping for a specific model
-        /// </summary>
-        /// <param name="id">The model ID</param>
-        /// <param name="mappingId">The mapping ID to delete</param>
-        /// <returns>No content on success</returns>
+        /// <summary>Deletes a provider mapping for a specific model.</summary>
         public async Task<IResult> DeleteModelProviderMapping(int id, int mappingId)
         {
-            // Check if model exists
-            var model = await _modelRepository.GetByIdAsync(id);
-            if (model == null)
-            {
-                return NotFound($"Model with ID {id} not found");
-            }
-
-            // Check if mapping exists and belongs to this model
-            var existingMapping = await _mappingService.GetMappingByIdAsync(mappingId);
-            if (existingMapping == null)
-            {
-                return NotFound($"Provider mapping with ID {mappingId} not found");
-            }
-
-            if (existingMapping.ModelProviderTypeAssociation?.ModelId != id)
-            {
-                return BadRequest($"Mapping with ID {mappingId} does not belong to model with ID {id}");
-            }
-
-            var success = await _mappingService.DeleteMappingAsync(mappingId);
-
-            if (!success)
-            {
-                return BadRequest("Failed to delete provider mapping");
-            }
+            var result = await _mappingService.DeleteMappingAsync(mappingId, id);
+            if (result.Status != ModelMappingWriteStatus.Success)
+                return result.ToErrorResult();
 
             LogAdminAudit("Deleted", "ModelProviderMapping", mappingId, $"ModelId: {id}");
-
             return NoContent();
         }
     }

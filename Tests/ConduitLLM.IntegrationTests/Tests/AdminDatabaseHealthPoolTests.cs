@@ -299,11 +299,25 @@ public sealed class AdminDatabaseHealthPoolTests(PostgresLockTestContainerFixtur
         private AdminServices(string connectionString, bool singleConnection)
         {
             var database = new NpgsqlConnectionStringBuilder(connectionString);
-            var url = $"postgresql://{database.Username}:{database.Password}@{database.Host}:{database.Port}/{database.Database}" +
-                $"?ApplicationName={ApplicationName}";
+            // Preserve credentials verbatim while exercising the Admin host's own pool defaults.
+            var settings = new NpgsqlConnectionStringBuilder
+            {
+                Host = database.Host,
+                Port = database.Port,
+                Username = database.Username,
+                Password = database.Password,
+                Database = database.Database,
+                ApplicationName = ApplicationName
+            };
             if (singleConnection)
-                url += "&Pooling=true&MinPoolSize=0&MaxPoolSize=1&Timeout=1&CommandTimeout=2";
-            _environment = new EnvironmentScope(new Dictionary<string, string?> { ["DATABASE_URL"] = url });
+            {
+                settings.Pooling = true;
+                settings.MinPoolSize = 0;
+                settings.MaxPoolSize = 1;
+                settings.Timeout = 1;
+                settings.CommandTimeout = 2;
+            }
+            _environment = new EnvironmentScope(new Dictionary<string, string?> { ["DATABASE_URL"] = settings.ConnectionString });
             try
             {
                 var services = new ServiceCollection();

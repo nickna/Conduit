@@ -35,8 +35,10 @@ public sealed class FunctionCostCacheConsistencyTests
         Assert.Equal(0.01m, (await native.GetCostForConfigurationAsync(ConfigurationId))!.BaseCost);
         fixture.Current = Cost(0.02m);
 
-        IFunctionCostService cold = typedClear ? fixture.Typed() : fixture.Legacy();
-        await cold.ClearCacheAsync();
+        if (typedClear)
+            await fixture.Typed().ClearCacheAsync();
+        else
+            await fixture.Legacy().ClearCacheAsync();
 
         await AssertPriceAsync(first, 0.02m);
         await AssertPriceAsync(second, 0.02m);
@@ -59,7 +61,7 @@ public sealed class FunctionCostCacheConsistencyTests
         else
             fixture.Repository.Setup(value => value.GetByIdAsync(CostId, It.IsAny<CancellationToken>()))
                 .Returns(() => { entered.TrySetResult(); return release.Task; });
-        var reader = typed ? (IFunctionCostService)fixture.Typed() : fixture.Legacy();
+        IFunctionCostReader reader = typed ? fixture.Typed() : fixture.Legacy();
         var pending = reader.GetCostForConfigurationAsync(ConfigurationId);
         Exception primary = null;
         try

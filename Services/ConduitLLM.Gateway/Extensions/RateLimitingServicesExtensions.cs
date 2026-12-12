@@ -14,6 +14,10 @@ namespace ConduitLLM.Gateway.Extensions;
 public static class RateLimitingServicesExtensions
 {
     public static IServiceCollection AddConduitRateLimiting(this IServiceCollection services, IConfiguration configuration)
+        => services.AddConduitRateLimiting(configuration, ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString());
+
+    internal static IServiceCollection AddConduitRateLimiting(this IServiceCollection services,
+        IConfiguration configuration, string? redisConnectionString)
     {
         services.Configure<RateLimitOptions>(configuration.GetSection(RateLimitOptions.SectionName));
         services.PostConfigure<RateLimitOptions>(ApplyEnvironmentOverrides);
@@ -29,7 +33,6 @@ public static class RateLimitingServicesExtensions
         // The normal Gateway runtime requires Redis before calling this extension. Isolated
         // endpoint tests can compose these primitives without infrastructure; their unlimited
         // implementations do not make a Redis-free Gateway deployment supported.
-        var redisConnectionString = ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString();
         if (string.IsNullOrEmpty(redisConnectionString))
         {
             services.AddSingleton<ITokenRateLimitService, UnlimitedTokenRateLimitService>();

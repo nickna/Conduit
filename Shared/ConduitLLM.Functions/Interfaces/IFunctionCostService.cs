@@ -2,21 +2,8 @@ using ConduitLLM.Functions.Entities;
 
 namespace ConduitLLM.Functions.Interfaces;
 
-/// <summary>
-/// Service for managing function cost configurations with caching.
-/// </summary>
-/// <remarks>
-/// This service is analogous to IModelCostService for LLM operations.
-/// It provides cached access to function cost configurations and handles
-/// priority-based selection when multiple active costs exist.
-///
-/// Caching Strategy:
-/// - L1 Cache: In-process Memory (15 minute TTL)
-/// - L2 Cache: Redis Distributed (1 hour TTL)
-/// - Priority Selection: Higher priority wins when multiple costs are active
-/// - Time Filtering: Respects EffectiveDate and ExpiryDate
-/// </remarks>
-public interface IFunctionCostService
+/// <summary>Request-time pricing for cost estimation and settlement.</summary>
+public interface IFunctionCostReader
 {
     /// <summary>
     /// Gets the active cost configuration for a function configuration.
@@ -36,7 +23,24 @@ public interface IFunctionCostService
     Task<FunctionCost?> GetCostForConfigurationAsync(
         int functionConfigurationId,
         CancellationToken cancellationToken = default);
+}
 
+/// <summary>
+/// Service for managing function cost configurations with caching.
+/// </summary>
+/// <remarks>
+/// This service is analogous to IModelCostService for LLM operations.
+/// It provides cached access to function cost configurations and handles
+/// priority-based selection when multiple active costs exist.
+///
+/// Caching Strategy:
+/// - L1 Cache: In-process Memory (15 minute TTL)
+/// - L2 Cache: Redis Distributed (1 hour TTL)
+/// - Priority Selection: Higher priority wins when multiple costs are active
+/// - Time Filtering: Respects EffectiveDate and ExpiryDate
+/// </remarks>
+public interface IFunctionCostService : IFunctionCostReader
+{
     /// <summary>
     /// Gets a function cost by ID.
     /// </summary>

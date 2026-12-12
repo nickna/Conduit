@@ -46,7 +46,7 @@ public sealed class StreamingFunctionReservationFaultTests(BillingFaultFixture f
         await using var batch = await fixture.StartBatchServiceAsync();
         using var disconnect = new CancellationTokenSource();
         var context = new DefaultHttpContext();
-        context.Request.Path = "/v1/conduit/chat/completions";
+        ConduitLLM.Tests.GatewayTestRoutes.SetRequest(context, "/v1/conduit/chat/completions");
         context.RequestAborted = disconnect.Token;
         context.Items["VirtualKeyId"] = account.KeyId;
         context.Items["ProviderType"] = "OpenAI";

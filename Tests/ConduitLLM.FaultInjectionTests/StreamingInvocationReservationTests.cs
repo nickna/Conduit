@@ -84,7 +84,7 @@ public sealed class StreamingInvocationReservationTests(BillingFaultFixture fixt
         using var canceled = new CancellationTokenSource();
         using var body = new TransportFailureStream(scenario.StartsWith("client-write", StringComparison.Ordinal), canceled);
         var context = new DefaultHttpContext { RequestServices = services, RequestAborted = canceled.Token };
-        context.Request.Path = "/v1/conduit/chat/completions";
+        ConduitLLM.Tests.GatewayTestRoutes.SetRequest(context, "/v1/conduit/chat/completions");
         context.Response.Body = body;
         context.Items["VirtualKeyId"] = account.KeyId;
         context.Items["Conduit.BillingOccurredAtUtc"] = BilledAt;

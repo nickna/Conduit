@@ -53,9 +53,7 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
     private readonly IResponsesChatExecutor _executor;
     private readonly IModelProviderMappingService _modelMappingService;
     private readonly IUsageEstimationService _usageEstimationService;
-    private readonly IChatSpendEstimator? _chatSpendEstimator;
-    private readonly ISpendReservationService? _spendReservationService;
-    private readonly BillingAdmissionOptions _billingAdmissionOptions;
+    private readonly ChatSpendAdmission _admission;
     private readonly JsonSerializerOptions _jsonOptions;
     private readonly IProviderErrorTranslator _providerErrorTranslator;
 
@@ -76,9 +74,8 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
         _modelMappingService = modelMappingService;
         _usageEstimationService = usageEstimationService;
         _jsonOptions = jsonOptions;
-        _chatSpendEstimator = chatSpendEstimator;
-        _spendReservationService = spendReservationService;
-        _billingAdmissionOptions = billingAdmissionOptions?.Value ?? new BillingAdmissionOptions();
+        _admission = new ChatSpendAdmission(
+            chatSpendEstimator, spendReservationService, billingAdmissionOptions?.Value, logger);
         // Default to External so an unwired construction sanitizes rather than leaks.
         _providerErrorTranslator = providerErrorTranslator
             ?? new ConduitLLM.Core.Services.ProviderErrorTranslator(
@@ -107,20 +104,20 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
 
         await PopulateProviderMetadataAsync(chatRequest);
 
-        var admissionError = await ReserveSpendAsync(
+        var admissionError = await _admission.ReserveAsync(
             chatRequest,
             virtualKeyId,
             accounting,
             cancellationToken);
-        if (admissionError is not null)
+        if (admissionError is { } failure)
         {
-            return admissionError;
+            return GatewayResults.SpendAdmissionError(failure);
         }
 
-        var invocationError = await MarkInvocationStartedAsync(virtualKeyId, accounting);
-        if (invocationError is not null)
+        var invocationError = await _admission.MarkInvocationStartedAsync(virtualKeyId, accounting);
+        if (invocationError is { } startFailure)
         {
-            return invocationError;
+            return GatewayResults.SpendAdmissionError(startFailure);
         }
 
         try
@@ -693,87 +690,6 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
         if (mapping.ModelProviderTypeAssociation?.ModelCostId is int modelCostId)
             HttpContext.Items[HttpContextKeys.ModelCostId] = modelCostId;
     }
-
-    private async Task<IResult?> ReserveSpendAsync(
-        ChatCompletionRequest request,
-        int? virtualKeyId,
-        IRequestAccountingContext accounting,
-        CancellationToken cancellationToken)
-    {
-        if (_billingAdmissionOptions.Mode == BillingAdmissionMode.Off)
-            return null;
-        if (!virtualKeyId.HasValue || _chatSpendEstimator is null || _spendReservationService is null)
-            return _billingAdmissionOptions.Mode == BillingAdmissionMode.Enforce
-                ? BillingError(503, "Billing admission is unavailable.", "billing_unavailable")
-                : null;
-
-        ChatSpendEstimate estimate;
-        try
-        {
-            estimate = await _chatSpendEstimator.EstimateMaximumCostAsync(request, cancellationToken);
-        }
-        catch (Exception exception)
-        {
-            Logger.LogError(exception, "Failed to estimate maximum Responses spend");
-            estimate = new ChatSpendEstimate(false, 0m, 0, 0, null, exception.Message);
-        }
-
-        if (!estimate.Succeeded)
-            return _billingAdmissionOptions.Mode == BillingAdmissionMode.Enforce
-                ? BillingError(503, "Pricing is unavailable for this request.", "pricing_unavailable")
-                : null;
-
-        var reservation = await _spendReservationService.ReserveAsync(
-            virtualKeyId.Value,
-            accounting.BillingRequestId,
-            estimate.Amount);
-        if (reservation.Outcome == SpendReservationOutcome.Reserved)
-        {
-            accounting.RecordReservation(estimate.Amount);
-            return null;
-        }
-        if (_billingAdmissionOptions.Mode != BillingAdmissionMode.Enforce)
-            return null;
-        return reservation.Outcome == SpendReservationOutcome.InsufficientBalance
-            ? BillingError(402, "Insufficient balance for the requested maximum usage.", "insufficient_balance")
-            : BillingError(503, "Billing admission is temporarily unavailable.", "billing_unavailable");
-    }
-
-    private async Task<IResult?> MarkInvocationStartedAsync(
-        int? virtualKeyId,
-        IRequestAccountingContext accounting)
-    {
-        if (accounting.Snapshot().Reservation is null ||
-            !virtualKeyId.HasValue ||
-            _spendReservationService is null)
-            return null;
-
-        try
-        {
-            if (await _spendReservationService.MarkInvocationStartedAsync(
-                    virtualKeyId.Value,
-                    accounting.BillingRequestId))
-            {
-                accounting.MarkInvocationStarted();
-                return null;
-            }
-        }
-        catch (Exception exception)
-        {
-            Logger.LogError(exception, "Failed to persist Responses provider invocation start");
-        }
-
-        if (_billingAdmissionOptions.Mode == BillingAdmissionMode.Enforce)
-            return BillingError(503, "Billing admission is temporarily unavailable.", "billing_unavailable");
-
-        accounting.MarkInvocationStarted();
-        accounting.MarkIndeterminate(
-            "Responses provider invocation proceeded in shadow mode without a durable invocation-start transition");
-        return null;
-    }
-
-    private static IResult BillingError(int status, string message, string code) =>
-        GatewayResults.OpenAIError(status, message, code, "billing_error");
 
     private static ResponseObject CreateCompletedResponse(
         CreateResponseRequest request,

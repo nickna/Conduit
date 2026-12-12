@@ -30,7 +30,7 @@ namespace ConduitLLM.Tests.Http.Middleware
             var middleware = new UsageTrackingMiddleware(next, mockLogger.Object);
             
             var context = new DefaultHttpContext();
-            context.Request.Path = "/v1/chat/completions";
+            GatewayTestRoutes.SetRequest(context, "/v1/chat/completions");
             context.Response.StatusCode = 200;
             context.Response.Body = new MemoryStream();
             context.Items["VirtualKeyId"] = 123;
@@ -88,7 +88,7 @@ namespace ConduitLLM.Tests.Http.Middleware
             var middleware = new UsageTrackingMiddleware(next, mockLogger.Object);
             
             var context = new DefaultHttpContext();
-            context.Request.Path = "/v1/chat/completions";
+            GatewayTestRoutes.SetRequest(context, "/v1/chat/completions");
             context.Response.Body = new MemoryStream();
             context.Items["VirtualKeyId"] = 123;
             context.Items["VirtualKey"] = "test-key";

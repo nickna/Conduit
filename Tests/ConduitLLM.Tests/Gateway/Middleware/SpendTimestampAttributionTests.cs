@@ -212,7 +212,8 @@ public sealed class SpendTimestampAttributionTests
                 : Task.FromException(new InvalidOperationException("Publish failed")));
         var service = new CachedApiVirtualKeyService(
             fixture.Keys.Object, Mock.Of<IVirtualKeySpendHistoryRepository>(), fixture.Groups.Object,
-            Mock.Of<IVirtualKeyCache>(), events.Object, Mock.Of<ILogger<CachedApiVirtualKeyService>>());
+            Mock.Of<IVirtualKeyCache>(), Mock.Of<ILogger<CachedApiVirtualKeyService>>(),
+            Mock.Of<IBatchSpendUpdateService>(), events.Object);
 
         Assert.True(await service.UpdateSpendAsync(41, 2.75m, AsKind(kind)));
 
@@ -276,7 +277,8 @@ public sealed class SpendTimestampAttributionTests
                     null, Mock.Of<ILogger<DirectApiVirtualKeyService>>()),
                 _ => new CachedApiVirtualKeyService(
                     Keys.Object, Mock.Of<IVirtualKeySpendHistoryRepository>(), Groups.Object,
-                    Mock.Of<IVirtualKeyCache>(), null, Mock.Of<ILogger<CachedApiVirtualKeyService>>())
+                    Mock.Of<IVirtualKeyCache>(), Mock.Of<ILogger<CachedApiVirtualKeyService>>(),
+                    Mock.Of<IBatchSpendUpdateService>())
             };
         }
 

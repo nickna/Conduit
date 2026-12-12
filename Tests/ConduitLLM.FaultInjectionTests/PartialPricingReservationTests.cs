@@ -223,7 +223,7 @@ public sealed class PartialPricingReservationTests(BillingFaultFixture fixture)
     private static DefaultHttpContext Context(IServiceProvider services, int keyId, bool streaming)
     {
         var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Path = "/v1/conduit/chat/completions";
+        ConduitLLM.Tests.GatewayTestRoutes.SetRequest(context, "/v1/conduit/chat/completions");
         context.Response.ContentType = streaming ? "text/event-stream" : "application/json";
         context.Response.Body = new MemoryStream();
         context.Items[HttpContextKeys.VirtualKeyId] = keyId;

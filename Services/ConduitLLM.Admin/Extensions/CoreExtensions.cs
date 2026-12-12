@@ -8,7 +8,6 @@ using ConduitLLM.Core.Services;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
@@ -53,7 +52,7 @@ namespace ConduitLLM.Admin.Extensions
                 throw new InvalidOperationException($"Only PostgreSQL is supported. Invalid provider: {dbProvider}");
             }
 
-            services.AddSingleton(_ => NpgsqlDataSource.Create(dbConnectionString));
+            services.AddConduitPostgres(configuration, dbConnectionString);
             services.AddSingleton<IConnectionPoolWarmup, NpgsqlConnectionPoolWarmup>();
             // The raw database health check borrows the same Admin pool as EF,
             // runtime stores, schema probes, and coordinated warmup.
@@ -63,37 +62,8 @@ namespace ConduitLLM.Admin.Extensions
                     provider.GetRequiredService<IConnectionStringManager>(),
                     provider.GetRequiredService<ILogger<DatabaseConnectionFactory>>())));
 
-            // Configure query monitoring for performance tracking
-            services.Configure<ConduitLLM.Configuration.Interceptors.QueryMonitoringOptions>(
-                configuration.GetSection(ConduitLLM.Configuration.Interceptors.QueryMonitoringOptions.SectionName));
-            services.AddSingleton<ConduitLLM.Configuration.Interceptors.QueryMonitoringInterceptor>();
-
-            services.AddFactoryWithPooledSettingReads((sp, options) =>
-            {
-                var interceptor = sp.GetRequiredService<ConduitLLM.Configuration.Interceptors.QueryMonitoringInterceptor>();
-                options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>(), npgsql =>
-                           // Transient-failure resilience. Explicit BeginTransaction calls are
-                           // incompatible with a retrying strategy — use
-                           // ExecuteInTransactionAsync (ExecutionStrategyExtensions) instead.
-                           npgsql.EnableRetryOnFailure(
-                               maxRetryCount: 5,
-                               maxRetryDelay: TimeSpan.FromSeconds(10),
-                               errorCodesToAdd: null))
-                       .AddInterceptors(interceptor);
-            });
+            services.AddFactoryWithPooledSettingReads(PostgresServiceCollectionExtensions.ConfigureConduitDbContext);
             startupLogger?.LogInformation("Query monitoring interceptor configured for performance tracking");
-
-            // Also add scoped registration from factory for services that need direct injection
-            // Note: This creates contexts from the factory on demand
-            services.AddScoped<ConduitLLM.Configuration.ConduitDbContext>(provider =>
-            {
-                var factory = provider.GetService<IDbContextFactory<ConduitLLM.Configuration.ConduitDbContext>>();
-                if (factory == null)
-                {
-                    throw new InvalidOperationException("IDbContextFactory<ConfigurationDbContext> is not registered");
-                }
-                return factory.CreateDbContext();
-            });
 
             // The Admin discovery preview uses the same pricing visibility option as Gateway,
             // without registering the cache implementation itself.

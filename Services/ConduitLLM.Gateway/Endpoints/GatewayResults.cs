@@ -1,5 +1,7 @@
-using ConduitLLM.Core.Models;
 using System.Text.Json;
+
+using ConduitLLM.Core.Models;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Serialization;
 
 namespace ConduitLLM.Gateway.Endpoints;
@@ -16,6 +18,18 @@ public static class GatewayResults
         _ => "server_error"
     };
 
+    internal static IResult SpendAdmissionError(SpendAdmissionFailure failure) => failure switch
+    {
+        SpendAdmissionFailure.AdmissionUnavailable => OpenAIError(StatusCodes.Status503ServiceUnavailable,
+            "Billing admission is unavailable.", "billing_unavailable", "billing_error"),
+        SpendAdmissionFailure.PricingUnavailable => OpenAIError(StatusCodes.Status503ServiceUnavailable,
+            "Pricing is unavailable for this request.", "pricing_unavailable", "billing_error"),
+        SpendAdmissionFailure.InsufficientBalance => OpenAIError(StatusCodes.Status402PaymentRequired,
+            "Insufficient balance for the requested maximum usage.", "insufficient_balance", "billing_error"),
+        SpendAdmissionFailure.ReservationUnavailable => OpenAIError(StatusCodes.Status503ServiceUnavailable,
+            "Billing admission is temporarily unavailable.", "billing_unavailable", "billing_error"),
+        _ => throw new ArgumentOutOfRangeException(nameof(failure))
+    };
 
     public static IResult OpenAIError(
         int statusCode,

@@ -5,7 +5,7 @@ public partial class Program
     /// <summary>Registers the complete normal Gateway host graph.</summary>
     public static void ConfigureRuntimeServices(WebApplicationBuilder builder)
     {
-        RequireRedisConfiguration();
+        var redis = RequireRedisConfiguration();
         builder.Host.UseDefaultServiceProvider(options =>
         {
             options.ValidateOnBuild = true;
@@ -13,11 +13,12 @@ public partial class Program
         });
         ConfigureCoreServices(builder);
         ConfigureSecurityServices(builder);
-        ConfigureCachingServices(builder);
+        ConfigureCachingServices(builder, redis);
         ConfigureMessagingServices(builder);
-        ConfigureSignalRServices(builder);
+        ConfigureSignalRServices(builder, redis);
+        builder.Services.AddGatewaySpendProcessing(builder.Configuration);
         ConfigureMediaServices(builder);
-        ConfigureMonitoringServices(builder);
-        builder.Services.AddConduitRateLimiting(builder.Configuration);
+        ConfigureMonitoringServices(builder, redis);
+        builder.Services.AddConduitRateLimiting(builder.Configuration, redis);
     }
 }

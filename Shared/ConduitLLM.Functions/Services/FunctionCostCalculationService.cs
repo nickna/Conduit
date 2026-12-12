@@ -32,7 +32,7 @@ public partial class FunctionCostCalculationService : IFunctionCostCalculationSe
     private const decimal ProviderCostDriftWarningThreshold = 0.05m;
     private const decimal ProviderCostDriftMinimumUsd = 0.000001m;
 
-    private readonly IFunctionCostService _functionCostService;
+    private readonly IFunctionCostReader _functionCostService;
     private readonly ILogger<FunctionCostCalculationService> _logger;
 
     /// <summary>
@@ -42,7 +42,7 @@ public partial class FunctionCostCalculationService : IFunctionCostCalculationSe
     /// <param name="logger">The logger for recording diagnostic information.</param>
     /// <exception cref="ArgumentNullException">Thrown when functionCostService or logger is null.</exception>
     public FunctionCostCalculationService(
-        IFunctionCostService functionCostService,
+        IFunctionCostReader functionCostService,
         ILogger<FunctionCostCalculationService> logger)
     {
         _functionCostService = functionCostService ?? throw new ArgumentNullException(nameof(functionCostService));

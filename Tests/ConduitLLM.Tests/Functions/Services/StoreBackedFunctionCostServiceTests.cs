@@ -227,20 +227,6 @@ public sealed class StoreBackedFunctionCostServiceTests
     }
 
     [Fact]
-    public async Task UnextractedManagementHasNoRepositoryFallback()
-    {
-        using var memory = new MemoryCache(new MemoryCacheOptions());
-        var store = new Mock<IFunctionPricingRuntimeStore>(MockBehavior.Strict);
-        var service = Service(store.Object, memory);
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.GetCostByIdAsync(1));
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.ListCostsAsync());
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.CreateCostAsync(Cost()));
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.UpdateCostAsync(Cost()));
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.DeleteCostAsync(1));
-        store.VerifyNoOtherCalls();
-    }
-
-    [Fact]
     public async Task MalformedRedisFallsThroughButStoreFailuresPropagateWithoutCaching()
     {
         using var bootstrapMemory = new MemoryCache(new MemoryCacheOptions());

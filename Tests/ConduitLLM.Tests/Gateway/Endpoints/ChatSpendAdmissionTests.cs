@@ -1,0 +1,190 @@
+using System.Text.Json;
+
+using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Core;
+using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Models.Responses;
+using ConduitLLM.Core.Services;
+using ConduitLLM.Gateway.Billing;
+using ConduitLLM.Gateway.Constants;
+using ConduitLLM.Gateway.Endpoints;
+using ConduitLLM.Gateway.Options;
+using ConduitLLM.Gateway.UsageTracking;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using Moq;
+
+namespace ConduitLLM.Tests.Gateway.Endpoints;
+
+public sealed class ChatSpendAdmissionTests
+{
+    private readonly DefaultHttpContext _context = new();
+    private readonly Mock<IChatSpendEstimator> _estimator = new();
+    private readonly Mock<ISpendReservationService> _reservations = new();
+    private readonly Mock<ILLMClientFactory> _factory = new();
+    private readonly Mock<ILLMClient> _client = new();
+    private readonly string _requestId;
+
+    public ChatSpendAdmissionTests()
+    {
+        _context.Items[HttpContextKeys.VirtualKeyId] = 42;
+        _context.Response.Body = new MemoryStream();
+        _requestId = _context.GetOrCreateRequestAccountingContext().BillingRequestId;
+        _estimator.Setup(x => x.EstimateMaximumCostAsync(It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatSpendEstimate(true, 0.25m, 10, 128, null));
+        _reservations.Setup(x => x.ReserveAsync(42, _requestId, 0.25m))
+            .ReturnsAsync(new SpendReservationResult(SpendReservationOutcome.Reserved, 0.25m));
+        _reservations.Setup(x => x.MarkInvocationStartedAsync(42, _requestId)).ReturnsAsync(true);
+        _factory.Setup(x => x.GetClientForChatAsync(It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(_client.Object);
+        _client.Setup(x => x.CreateChatCompletionAsync(It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatCompletionResponse
+            {
+                Id = "r", Object = "chat.completion", Created = 0, Model = "model", Usage = new Usage(),
+                Choices = [new Choice { Index = 0, FinishReason = FinishReason.Stop,
+                    Message = new Message { Role = MessageRole.Assistant, Content = "ok" } }]
+            });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OffSkipsAdmission(bool responses)
+    {
+        await InvokeAsync(responses, BillingAdmissionMode.Off);
+
+        _estimator.VerifyNoOtherCalls();
+        _reservations.VerifyNoOtherCalls();
+        Assert.Null(_context.GetRequestAccountingSnapshot().Reservation);
+        Assert.Single(_client.Invocations);
+    }
+
+    [Theory]
+    [InlineData(false, "missing", 503, "billing_unavailable")]
+    [InlineData(true, "missing", 503, "billing_unavailable")]
+    [InlineData(false, "pricing", 503, "pricing_unavailable")]
+    [InlineData(true, "pricing", 503, "pricing_unavailable")]
+    [InlineData(false, "balance", 402, "insufficient_balance")]
+    [InlineData(true, "balance", 402, "insufficient_balance")]
+    [InlineData(false, "storage", 503, "billing_unavailable")]
+    [InlineData(true, "storage", 503, "billing_unavailable")]
+    public async Task EnforcedAdmissionRejectsBeforeRouting(bool responses, string failure, int status, string code)
+    {
+        if (failure == "missing")
+            _context.Items.Remove(HttpContextKeys.VirtualKeyId);
+        else if (failure == "pricing")
+            _estimator.Setup(x => x.EstimateMaximumCostAsync(It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("internal pricing failure"));
+        else
+            _reservations.Setup(x => x.ReserveAsync(42, _requestId, 0.25m)).ReturnsAsync(new SpendReservationResult(
+                failure == "balance" ? SpendReservationOutcome.InsufficientBalance : SpendReservationOutcome.Unavailable, 0.25m));
+
+        var result = await InvokeAsync(responses, BillingAdmissionMode.Enforce);
+
+        AssertError(result, status, code);
+        Assert.Null(_context.GetRequestAccountingSnapshot().Reservation);
+        _factory.VerifyNoOtherCalls();
+        _client.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task EnforcedStartFailurePreservesEndpointTimingAndReturnsJsonBeforeStreaming(bool responses, bool stream)
+    {
+        _reservations.Setup(x => x.MarkInvocationStartedAsync(42, _requestId)).ReturnsAsync(false);
+
+        var result = await InvokeAsync(responses, BillingAdmissionMode.Enforce, stream);
+
+        AssertError(result, 503, "billing_unavailable");
+        Assert.Equal(0, _context.Response.Body.Length);
+        Assert.Equal(new SpendReservationEvidence(0.25m, false, false), _context.GetRequestAccountingSnapshot().Reservation);
+        // Chat marks start through the provider observer after routing. Responses marks before its executor.
+        _factory.Verify(x => x.GetClientForChatAsync(It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>()),
+            responses ? Times.Never() : Times.Once());
+        _client.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ShadowContinuesAndMarksOnlyUnconfirmedStartsIndeterminate(bool responses, bool reserved)
+    {
+        if (!reserved)
+            _reservations.Setup(x => x.ReserveAsync(42, _requestId, 0.25m))
+                .ReturnsAsync(new SpendReservationResult(SpendReservationOutcome.InsufficientBalance, 0.25m));
+        _reservations.Setup(x => x.MarkInvocationStartedAsync(42, _requestId)).ThrowsAsync(new TimeoutException());
+
+        await InvokeAsync(responses, BillingAdmissionMode.Shadow);
+
+        Assert.Single(_client.Invocations);
+        var snapshot = _context.GetRequestAccountingSnapshot();
+        Assert.Equal(reserved, snapshot.IsIndeterminate);
+        Assert.Equal(reserved ? new SpendReservationEvidence(0.25m, true, false) : null, snapshot.Reservation);
+        _reservations.Verify(x => x.MarkInvocationStartedAsync(42, _requestId), reserved ? Times.Once() : Times.Never());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisconnectDuringProviderStreamRetainsStartedReservation(bool responses)
+    {
+        using var abort = new CancellationTokenSource();
+        _context.RequestAborted = abort.Token;
+        _client.Setup(x => x.StreamChatCompletionAsync(It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()))
+            .Callback(() => abort.Cancel()).Throws(new OperationCanceledException(abort.Token));
+
+        await InvokeAsync(responses, BillingAdmissionMode.Enforce, stream: true);
+
+        var snapshot = _context.GetRequestAccountingSnapshot();
+        Assert.Equal(StreamTransportOutcome.ClientDisconnected, snapshot.Transport.Outcome);
+        Assert.True(snapshot.IsIndeterminate);
+        Assert.Equal(new SpendReservationEvidence(0.25m, true, false), snapshot.Reservation);
+        _reservations.Verify(x => x.ReserveAsync(42, _requestId, 0.25m), Times.Once);
+        _reservations.Verify(x => x.MarkInvocationStartedAsync(42, _requestId), Times.Once);
+        _reservations.VerifyNoOtherCalls();
+    }
+
+    private Task<IResult> InvokeAsync(bool responses, BillingAdmissionMode mode, bool stream = false)
+    {
+        var conduit = new Conduit(_factory.Object, NullLogger<Conduit>.Instance);
+        var mappings = Mock.Of<IModelProviderMappingService>();
+        var usage = Mock.Of<IUsageEstimationService>();
+        var accessor = new HttpContextAccessor { HttpContext = _context };
+        var options = Options.Create(new BillingAdmissionOptions { Mode = mode });
+        if (responses)
+            return new ResponsesEndpoints(new ResponsesChatExecutor(conduit), mappings, usage, GatewayJsonOptions.Create(),
+                accessor, NullLogger<ResponsesEndpoints>.Instance, _estimator.Object, _reservations.Object, options)
+                .CreateResponse(new CreateResponseRequest
+                {
+                    Model = "model", Input = JsonSerializer.SerializeToElement("hello"), Stream = stream, Store = false
+                }, _context.RequestAborted);
+
+        return new ChatEndpoints(conduit, NullLogger<ChatEndpoints>.Instance, mappings, GatewayJsonOptions.Create(),
+            Mock.Of<IEventPublisher>(), Mock.Of<IGlobalSettingsCacheService>(), usage,
+            chatSpendEstimator: _estimator.Object, spendReservationService: _reservations.Object,
+            billingAdmissionOptions: options, httpContextAccessor: accessor)
+            .CreateChatCompletion(new ChatCompletionRequest
+            {
+                Model = "model", Messages = [new Message { Role = MessageRole.User, Content = "hello" }], Stream = stream
+            }, _context.RequestAborted);
+    }
+
+    private void AssertError(IResult result, int status, string code)
+    {
+        Assert.Equal(_requestId, _context.Response.Headers["x-request-id"].ToString());
+        Assert.Equal(status, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        var error = Assert.IsType<OpenAIErrorResponse>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value).Error;
+        Assert.Equal("billing_error", error.Type);
+        Assert.Equal(code, error.Code);
+        Assert.DoesNotContain("internal pricing failure", error.Message);
+    }
+}

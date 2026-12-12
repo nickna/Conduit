@@ -1,6 +1,5 @@
 using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Configuration.Interfaces;
-using ConduitLLM.Configuration.Options;
 using ConduitLLM.Gateway.Services;
 using StackExchange.Redis;
 using ConduitLLM.Core.Extensions;
@@ -9,17 +8,10 @@ using ConduitLLM.Core.Services;
 public partial class Program
 {
     public static void ConfigureCachingServices(WebApplicationBuilder builder)
+        => ConfigureCachingServices(builder, ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString());
+
+    private static void ConfigureCachingServices(WebApplicationBuilder builder, string? redisConnectionString)
     {
-        // Configure batch spending options
-        builder.Services.Configure<BatchSpendingOptions>(
-            builder.Configuration.GetSection(BatchSpendingOptions.SectionName));
-        builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<BatchSpendingOptions>,
-            BatchSpendingOptionsValidator>();
-
-        // Virtual Key service registration will be done after Redis configuration
-
-        // Configure Redis connection for all Redis-dependent services
-        var redisConnectionString = ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString();
         builder.Services.AddConduitApplicationCache(builder.Configuration, builder.Environment.EnvironmentName, redisConnectionString);
 
         // Configure CacheOptions with the parsed Redis connection string for cache services.
@@ -95,19 +87,7 @@ public partial class Program
             // Register one scoped implementation behind separate request-time and
             // management contracts. Native builds can replace only the runtime
             // contract without rooting management CRUD in the data plane.
-            builder.Services.AddScoped<CachedApiVirtualKeyService>(serviceProvider =>
-            {
-                var virtualKeyRepository = serviceProvider.GetRequiredService<IVirtualKeyRepository>();
-                var spendHistoryRepository = serviceProvider.GetRequiredService<IVirtualKeySpendHistoryRepository>();
-                var groupRepository = serviceProvider.GetRequiredService<IVirtualKeyGroupRepository>();
-                var cache = serviceProvider.GetRequiredService<ConduitLLM.Core.Interfaces.IVirtualKeyCache>();
-                var eventBus = serviceProvider.GetService<ConduitLLM.Configuration.Messaging.IEventBus>(); // Optional
-                var logger = serviceProvider.GetRequiredService<ILogger<CachedApiVirtualKeyService>>();
-
-                return new CachedApiVirtualKeyService(
-                    virtualKeyRepository, spendHistoryRepository, groupRepository, cache, eventBus, logger,
-                    serviceProvider.GetRequiredService<IBatchSpendUpdateService>());
-            });
+            builder.Services.AddScoped<CachedApiVirtualKeyService>();
             builder.Services.AddScoped<ConduitLLM.Core.Interfaces.IVirtualKeyService>(serviceProvider =>
                 serviceProvider.GetRequiredService<CachedApiVirtualKeyService>());
         }

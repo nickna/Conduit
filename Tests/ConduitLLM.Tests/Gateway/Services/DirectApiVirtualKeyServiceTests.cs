@@ -133,7 +133,6 @@ public class DirectApiVirtualKeyServiceTests
             _spendHistoryRepository.Object,
             _groupRepository.Object,
             cache.Object,
-            null,
             Mock.Of<ILogger<CachedApiVirtualKeyService>>(),
             _batchSpendService.Object);
         var requestedModel = scenario == "restricted" ? "claude-3-opus" : null;

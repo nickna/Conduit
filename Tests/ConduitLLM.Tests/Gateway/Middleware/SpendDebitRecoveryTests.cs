@@ -96,7 +96,8 @@ public sealed class SpendDebitRecoveryTests
                 NullLogger<DirectApiVirtualKeyService>.Instance),
             "cached" => new CachedApiVirtualKeyService(keys.Object,
                 Mock.Of<IVirtualKeySpendHistoryRepository>(), ambiguousRepository.Object,
-                Mock.Of<IVirtualKeyCache>(), null, NullLogger<CachedApiVirtualKeyService>.Instance),
+                Mock.Of<IVirtualKeyCache>(), NullLogger<CachedApiVirtualKeyService>.Instance,
+                Mock.Of<IBatchSpendUpdateService>()),
             _ => new StoreBackedVirtualKeyRuntimeService(ambiguousStore.Object,
                 NullLogger<StoreBackedVirtualKeyRuntimeService>.Instance)
         };

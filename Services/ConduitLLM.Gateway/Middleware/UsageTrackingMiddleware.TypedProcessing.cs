@@ -92,7 +92,7 @@ public partial class UsageTrackingMiddleware
         IBillingAuditService billingAuditService,
         IToolCostCalculationService toolCostCalculationService)
     {
-        var endpointType = UsageExtractor.DetermineRequestType(context.Request.Path);
+        var endpointType = UsageExtractor.DetermineRequestType(context);
         var evidence = snapshot.ProviderUsage;
         if (evidence is null && snapshot.ProviderCalls.Count == 0 && snapshot.ProviderInvocations?.Count is not > 0)
         {
@@ -329,7 +329,7 @@ public partial class UsageTrackingMiddleware
             ? providerTypeValue?.ToString() ?? "unknown"
             : "unknown";
         var usageContext = context.GetUsageContext();
-        var mediaType = UsageExtractor.DetermineRequestType(context.Request.Path);
+        var mediaType = UsageExtractor.DetermineRequestType(context);
         var metadata = snapshot.MetadataJson ?? JsonSerializer.Serialize(
             usageContext switch
             {

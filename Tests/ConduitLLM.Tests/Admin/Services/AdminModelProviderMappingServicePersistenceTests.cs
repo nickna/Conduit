@@ -1,4 +1,8 @@
+using System.Globalization;
+using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Services;
+using ConduitLLM.Configuration.DTOs;
+using ConduitLLM.Functions.Utilities;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Repositories;
@@ -32,7 +36,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
 
         var result = await service.AddMappingAsync(mapping);
 
-        Assert.True(result);
+        Assert.Equal(ModelMappingWriteStatus.Success, result.Status);
         Assert.True(mapping.Id > 0);
         await using var verification = CreateContext();
         var persisted = await verification.ModelProviderMappings.AsNoTracking().SingleAsync();
@@ -73,18 +77,17 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         });
         var service = CreateService(CreateDbContextFactory());
 
-        var result = await service.UpdateMappingAsync(Mapping(
+        var result = await service.UpdateMappingAsync(mappingId, Patch(
             "after",
             seed.GroqProviderId,
             ModelMappingSeed.GroqModelId,
             seed.GroqAssociationId,
-            mappingId,
             priority: 7,
             weight: 1.75m,
             enabled: false,
             providerOptions: """{"route":"fallback"}"""));
 
-        Assert.True(result);
+        Assert.Equal(ModelMappingWriteStatus.Success, result.Status);
         await using var verification = CreateContext();
         var persisted = await verification.ModelProviderMappings.AsNoTracking().SingleAsync();
         Assert.Equal("after", persisted.ModelAlias);
@@ -117,13 +120,21 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         });
         var service = CreateService(CreateDbContextFactory());
 
-        var result = await service.AddMappingAsync(Mapping(
-            "shared-alias",
-            seed.OpenAiProviderId,
-            ModelMappingSeed.OpenAiModelId,
-            seed.OpenAiAssociationId));
-
-        Assert.False(result);
+        var originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            var result = await service.AddMappingAsync(Mapping(
+                "SHARED-ALIAS",
+                seed.OpenAiProviderId,
+                ModelMappingSeed.OpenAiModelId,
+                seed.OpenAiAssociationId));
+            Assert.Equal(ModelMappingWriteStatus.Conflict, result.Status);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
         await AssertSingleMappingUnchangedAsync("Shared-Alias", seed.OpenAiProviderId);
     }
 
@@ -161,7 +172,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
 
         var result = await CreateService(CreateDbContextFactory()).AddMappingAsync(attempted);
 
-        Assert.False(result);
+        Assert.Equal(ModelMappingWriteStatus.Invalid, result.Status);
         await using var verification = CreateContext();
         Assert.Empty(await verification.ModelProviderMappings.AsNoTracking().ToListAsync());
         Assert.Equal(3, await verification.Providers.CountAsync());
@@ -189,12 +200,11 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
             context.SaveChanges();
             mappingId = mapping.Id;
         });
-        var attempted = Mapping(
+        var attempted = Patch(
             "changed",
             seed.OpenAiProviderId,
             ModelMappingSeed.OpenAiModelId,
-            seed.OpenAiAssociationId,
-            mappingId);
+            seed.OpenAiAssociationId);
         switch (invalidChange)
         {
             case "disabled":
@@ -206,16 +216,16 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
                 attempted.ModelProviderTypeAssociationId = seed.IncompatibleAssociationId;
                 break;
             case "weight-low":
-                attempted.RoutingWeight = 0.09m;
+                attempted.Weight = 0.09m;
                 break;
             case "weight-high":
-                attempted.RoutingWeight = 2.01m;
+                attempted.Weight = 2.01m;
                 break;
         }
 
-        var result = await CreateService(CreateDbContextFactory()).UpdateMappingAsync(attempted);
+        var result = await CreateService(CreateDbContextFactory()).UpdateMappingAsync(mappingId, attempted);
 
-        Assert.False(result);
+        Assert.Equal(ModelMappingWriteStatus.Invalid, result.Status);
         await AssertSingleMappingUnchangedAsync("unchanged", seed.OpenAiProviderId);
     }
 
@@ -242,14 +252,13 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
             mappingId = first.Id;
         });
 
-        var result = await CreateService(CreateDbContextFactory()).UpdateMappingAsync(Mapping(
+        var result = await CreateService(CreateDbContextFactory()).UpdateMappingAsync(mappingId, Patch(
             "TARGET",
             seed.SecondOpenAiProviderId,
             ModelMappingSeed.OpenAiModelId,
-            seed.OpenAiAssociationId,
-            mappingId));
+            seed.OpenAiAssociationId));
 
-        Assert.False(result);
+        Assert.Equal(ModelMappingWriteStatus.Conflict, result.Status);
         await using var verification = CreateContext();
         var mappings = await verification.ModelProviderMappings.AsNoTracking()
             .OrderBy(mapping => mapping.Id).ToListAsync();
@@ -272,7 +281,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
 
         var result = await CreateService(database.CreateDbContextFactory()).AddMappingAsync(mapping);
 
-        Assert.False(result);
+        Assert.Equal(ModelMappingWriteStatus.Failed, result.Status);
         await using var verification = database.CreateContext();
         Assert.Empty(await verification.ModelProviderMappings.AsNoTracking().ToListAsync());
         Assert.Equal(3, await verification.Providers.CountAsync());
@@ -300,15 +309,14 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         });
         interceptor.FailNextSave();
 
-        var result = await CreateService(database.CreateDbContextFactory()).UpdateMappingAsync(Mapping(
+        var result = await CreateService(database.CreateDbContextFactory()).UpdateMappingAsync(mappingId, Patch(
             "not-persisted",
             seed.GroqProviderId,
             ModelMappingSeed.GroqModelId,
             seed.GroqAssociationId,
-            mappingId,
             weight: 1.5m));
 
-        Assert.False(result);
+        Assert.Equal(ModelMappingWriteStatus.Failed, result.Status);
         await using var verification = database.CreateContext();
         var persisted = await verification.ModelProviderMappings.AsNoTracking().SingleAsync();
         Assert.Equal("unchanged", persisted.ModelAlias);
@@ -337,6 +345,27 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
             new ProviderRepository(factory, NullLogger<ProviderRepository>.Instance),
             new ModelRepository(factory, NullLogger<ModelRepository>.Instance),
             NullLogger<AdminModelProviderMappingService>.Instance);
+
+    private static UpdateModelProviderMappingDto Patch(
+        string alias,
+        int providerId,
+        string providerModelId,
+        int associationId,
+        int priority = 100,
+        decimal weight = 1m,
+        bool enabled = true,
+        string? providerOptions = null) =>
+        new()
+        {
+            ModelAlias = alias,
+            ProviderId = providerId,
+            ProviderModelId = providerModelId,
+            ModelProviderTypeAssociationId = associationId,
+            Priority = priority,
+            Weight = weight,
+            IsEnabled = enabled,
+            ProviderOptions = StructuredJson.ParseObject(providerOptions)
+        };
 
     internal static ModelProviderMapping Mapping(
         string alias,

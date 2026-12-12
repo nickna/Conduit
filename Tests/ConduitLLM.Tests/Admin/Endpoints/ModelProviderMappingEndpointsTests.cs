@@ -9,14 +9,16 @@ using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs;
+using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Messaging;
+using ConduitLLM.Core.Events;
 using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Tests.Helpers;
 using ConduitLLM.Tests.TestInfrastructure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using Moq;
 
@@ -136,8 +138,10 @@ public sealed class ModelProviderMappingEndpointsTests
         }
     }
 
-    [Fact]
-    public async Task Put_DuplicateAliasProviderConflict_DoesNotMutateEitherMapping()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Patch_DuplicateAliasProviderConflict_DoesNotMutateEitherMapping(bool scoped)
     {
         var (host, database, seed) = CreateHost();
         using (host)
@@ -162,7 +166,8 @@ public sealed class ModelProviderMappingEndpointsTests
 
             var response = await PatchAsMergePatchAsync(
                 host.Client,
-                $"/v1/admin/model-provider-mappings/{first.Id}",
+                scoped ? $"/v1/admin/models/{seed.ModelId}/provider-mappings/{first.Id}"
+                    : $"/v1/admin/model-provider-mappings/{first.Id}",
                 new UpdateModelProviderMappingDto
                 {
                     ModelAlias = "TARGET",
@@ -242,29 +247,182 @@ public sealed class ModelProviderMappingEndpointsTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Writes_ValidateEffectiveOptionsAndPublishExactlyOncePerSuccessfulMutation(bool scoped)
+    {
+        var changes = new List<ModelMappingChanged>();
+        var (host, database, seed) = CreateHost(changes);
+        using (host)
+        {
+            var path = scoped ? $"/v1/admin/models/{seed.ModelId}/provider-mappings" : "/v1/admin/model-provider-mappings";
+            var invalid = CreateRequest("options", seed.OpenAiProviderId, ModelMappingSeed.OpenAiModelId,
+                seed.OpenAiAssociationId, providerOptions: """{"MeSSages":[]}""");
+            var rejected = await host.Client.PostAsJsonAsync(path, invalid);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.Contains("reserved key", await rejected.Content.ReadAsStringAsync());
+            Assert.Empty(changes);
+
+            var create = CreateRequest("options", seed.OpenAiProviderId, ModelMappingSeed.OpenAiModelId,
+                seed.OpenAiAssociationId, providerOptions: """{"keep":true,"remove":"old"}""");
+            var response = await host.Client.PostAsJsonAsync(path, create);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            var created = Assert.IsType<ModelProviderMappingDto>(
+                await response.Content.ReadFromJsonAsync<ModelProviderMappingDto>());
+            var resource = $"{path}/{created.Id}";
+            Assert.Equal(scoped ? path : resource, response.Headers.Location?.OriginalString);
+
+            var reserved = await PatchAsMergePatchAsync(host.Client, resource,
+                new { providerOptions = new { STREAM_OPTIONS = new { } } });
+            Assert.Equal(HttpStatusCode.BadRequest, reserved.StatusCode);
+            Assert.Contains("reserved key", await reserved.Content.ReadAsStringAsync());
+
+            var patch = await PatchAsMergePatchAsync(host.Client, resource,
+                new { providerOptions = new { remove = (string?)null, added = 5 } });
+            Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
+            var updated = Assert.IsType<ModelProviderMappingDto>(
+                await patch.Content.ReadFromJsonAsync<ModelProviderMappingDto>());
+            Assert.Equal("options", updated.ModelAlias);
+            Assert.True(updated.ProviderOptions!["keep"].GetBoolean());
+            Assert.Equal(5, updated.ProviderOptions["added"].GetInt32());
+            Assert.False(updated.ProviderOptions.ContainsKey("remove"));
+
+            Assert.Equal(HttpStatusCode.NoContent, (await host.Client.DeleteAsync(resource)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await host.Client.DeleteAsync(resource)).StatusCode);
+            Assert.Equal(["Created", "Updated", "Deleted"], changes.Select(change => change.ChangeType));
+            Assert.All(changes, change => Assert.Equal(created.Id, change.MappingId));
+            await using var verification = database.CreateContext();
+            Assert.Empty(await verification.ModelProviderMappings.AsNoTracking().ToListAsync());
+        }
+    }
+
+    [Fact]
+    public async Task ScopedWrites_RequireBothOriginalAndTargetAssociationToBelongToRouteModel()
+    {
+        var changes = new List<ModelMappingChanged>();
+        var (host, database, seed) = CreateHost(changes);
+        using (host)
+        {
+            await using var context = database.CreateContext();
+            var otherModelId = await context.ModelProviderTypeAssociations
+                .Where(a => a.Id == seed.IncompatibleAssociationId).Select(a => a.ModelId).SingleAsync();
+            var provider = new Provider { ProviderName = "Meta", ProviderType = ProviderType.Meta, IsEnabled = true };
+            context.Providers.Add(provider);
+            await context.SaveChangesAsync();
+
+            var path = $"/v1/admin/models/{seed.ModelId}/provider-mappings";
+            var otherPath = $"/v1/admin/models/{otherModelId}/provider-mappings";
+            var create = CreateRequest("scoped", seed.OpenAiProviderId, ModelMappingSeed.OpenAiModelId,
+                seed.OpenAiAssociationId);
+            Assert.Equal(HttpStatusCode.NotFound,
+                (await host.Client.PostAsJsonAsync("/v1/admin/models/999999/provider-mappings", create)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await host.Client.PostAsJsonAsync(otherPath, create)).StatusCode);
+            Assert.Empty(await context.ModelProviderMappings.AsNoTracking().ToListAsync());
+
+            var post = await host.Client.PostAsJsonAsync(path, create);
+            Assert.Equal(HttpStatusCode.Created, post.StatusCode);
+            var original = Assert.IsType<ModelProviderMappingDto>(
+                await post.Content.ReadFromJsonAsync<ModelProviderMappingDto>());
+
+            var reassign = await PatchAsMergePatchAsync(host.Client, $"{path}/{original.Id}", new
+            {
+                providerId = provider.Id,
+                providerModelId = ModelMappingSeed.IncompatibleModelId,
+                modelProviderTypeAssociationId = seed.IncompatibleAssociationId
+            });
+            Assert.Equal(HttpStatusCode.BadRequest, reassign.StatusCode);
+            var wrongScope = $"{otherPath}/{original.Id}";
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await PatchAsMergePatchAsync(host.Client, wrongScope, new { priority = 1 })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await host.Client.DeleteAsync(wrongScope)).StatusCode);
+            var persisted = await context.ModelProviderMappings.AsNoTracking().SingleAsync();
+            Assert.Equal(seed.OpenAiAssociationId, persisted.ModelProviderTypeAssociationId);
+            Assert.Equal(original.Priority, persisted.RoutingPriority);
+            Assert.Equal("Created", Assert.Single(changes).ChangeType);
+        }
+    }
+
+    [Fact]
+    public async Task ScopedCreate_ModelProviderConflictIsSeparateFromAliasUniqueness()
+    {
+        var (host, database, seed) = CreateHost();
+        using (host)
+        {
+            var path = $"/v1/admin/models/{seed.ModelId}/provider-mappings";
+            var first = CreateRequest("first", seed.OpenAiProviderId, ModelMappingSeed.OpenAiModelId,
+                seed.OpenAiAssociationId);
+            var second = CreateRequest("second", seed.OpenAiProviderId, ModelMappingSeed.OpenAiModelId,
+                seed.OpenAiAssociationId);
+            Assert.Equal(HttpStatusCode.Created, (await host.Client.PostAsJsonAsync(path, first)).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await host.Client.PostAsJsonAsync(path, second)).StatusCode);
+            Assert.Equal(HttpStatusCode.Created,
+                (await host.Client.PostAsJsonAsync("/v1/admin/model-provider-mappings", second)).StatusCode);
+            await using var context = database.CreateContext();
+            Assert.Equal(2, await context.ModelProviderMappings.CountAsync());
+        }
+    }
+
+    [Fact]
+    public async Task BulkStatusAndDelete_ContinueAfterMissingIdAndOnlyPublishForPersistedChanges()
+    {
+        var changes = new List<ModelMappingChanged>();
+        var (host, database, seed) = CreateHost(changes);
+        using (host)
+        {
+            const string path = "/v1/admin/model-provider-mappings";
+            var post = await host.Client.PostAsJsonAsync(path, CreateRequest("bulk-status",
+                seed.OpenAiProviderId, ModelMappingSeed.OpenAiModelId, seed.OpenAiAssociationId));
+            var created = Assert.IsType<ModelProviderMappingDto>(
+                await post.Content.ReadFromJsonAsync<ModelProviderMappingDto>());
+            int[] ids = [999999, created.Id];
+            foreach (var action in new[] { "disable", "enable" })
+            {
+                var response = await host.Client.PostAsJsonAsync($"{path}/bulk/{action}", ids);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var result = Assert.IsType<BulkUpdateResult>(await response.Content.ReadFromJsonAsync<BulkUpdateResult>());
+                Assert.Equal(1, result.SuccessCount);
+                Assert.Equal(1, result.FailureCount);
+                Assert.Equal(action == "enable", Assert.Single(result.Updated).IsEnabled);
+            }
+            var delete = await host.Client.PostAsJsonAsync($"{path}/bulk/delete", ids);
+            var deleted = Assert.IsType<BulkDeleteResult>(await delete.Content.ReadFromJsonAsync<BulkDeleteResult>());
+            Assert.Equal(created.Id, Assert.Single(deleted.DeletedIds));
+            Assert.Equal(1, deleted.FailureCount);
+            Assert.Equal(["Created", "Updated", "Updated", "Deleted"], changes.Select(change => change.ChangeType));
+            await using var context = database.CreateContext();
+            Assert.Empty(await context.ModelProviderMappings.AsNoTracking().ToListAsync());
+        }
+    }
+
     private static (AdminEndpointTestHost Host, SqliteTestDatabase Database, ModelMappingSeed Seed)
-        CreateHost()
+        CreateHost(List<ModelMappingChanged>? changes = null)
     {
         var database = new SqliteTestDatabase();
         ModelMappingSeed seed = null!;
         database.Seed(context => seed = ModelMappingTestData.Seed(context));
         var factory = database.CreateDbContextFactory();
-        var mappingService = new AdminModelProviderMappingService(
-            new ModelProviderMappingRepository(
-                factory,
-                NullLogger<ModelProviderMappingRepository>.Instance),
-            new ProviderRepository(factory, NullLogger<ProviderRepository>.Instance),
-            new ModelRepository(factory, NullLogger<ModelRepository>.Instance),
-            NullLogger<AdminModelProviderMappingService>.Instance);
-        var providerService = new Mock<IProviderService>();
-
+        var eventBus = new Mock<IEventBus>();
+        eventBus.Setup(bus => bus.PublishAsync(It.IsAny<ModelMappingChanged>(), It.IsAny<CancellationToken>()))
+            .Callback<ModelMappingChanged, CancellationToken>((change, _) => changes?.Add(change))
+            .Returns(Task.CompletedTask);
         var host = AdminEndpointTestHost.Create(services =>
         {
             services.AddHttpContextAccessor();
-            services.AddSingleton<IAdminModelProviderMappingService>(mappingService);
-            services.AddSingleton(providerService.Object);
+            services.AddSingleton(factory);
+            services.AddSingleton(eventBus.Object);
+            services.AddScoped<IModelRepository, ModelRepository>();
+            services.AddScoped<IModelSeriesRepository, ModelSeriesRepository>();
+            services.AddScoped<IProviderRepository, ProviderRepository>();
+            services.AddScoped<IModelProviderMappingRepository, ModelProviderMappingRepository>();
+            services.AddScoped<IAdminModelProviderMappingService, AdminModelProviderMappingService>();
             services.AddScoped<ModelProviderMappingEndpoints>();
-        }, endpoints => ModelProviderMappingEndpoints.MapModelProviderMappingEndpoints(endpoints), database);
+            services.AddScoped<ModelEndpoints>();
+        }, endpoints =>
+        {
+            ModelProviderMappingEndpoints.MapModelProviderMappingEndpoints(endpoints);
+            ModelEndpoints.MapModelEndpoints(endpoints);
+        }, database, validateServiceProvider: true);
         return (host, database, seed);
     }
 

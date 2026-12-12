@@ -2,6 +2,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
+using ConduitLLM.Functions.Entities;
+using ConduitLLM.Functions.Serialization;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -29,6 +31,27 @@ internal sealed class FunctionCostCache
         _memoryCache = memoryCache ?? throw new ArgumentNullException(nameof(memoryCache));
         _distributedCache = distributedCache;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    /// <summary>Admin and Gateway share the configuration key, payload and generation boundary.</summary>
+    public async Task<FunctionCost?> GetConfigurationCostAsync(int functionConfigurationId,
+        Func<int, CancellationToken, Task<FunctionCost?>> load, CancellationToken cancellationToken)
+    {
+        if (functionConfigurationId <= 0)
+            throw new ArgumentException("Function configuration ID must be greater than zero", nameof(functionConfigurationId));
+
+        var key = $"Config:{functionConfigurationId}";
+        var snapshot = await CaptureAsync(cancellationToken);
+        var cached = await snapshot.GetAsync(key, FunctionsJsonContext.Default.FunctionCost, cancellationToken);
+        if (cached is not null)
+            return cached;
+
+        // A concurrent Admin write may rotate the generation while the store is reading.
+        // Populate only the captured generation and leave missing prices uncached.
+        var cost = await load(functionConfigurationId, cancellationToken);
+        if (cost is not null)
+            await snapshot.SetAsync(key, cost, FunctionsJsonContext.Default.FunctionCost, cancellationToken);
+        return cost;
     }
 
     public async Task<Snapshot> CaptureAsync(CancellationToken cancellationToken = default)

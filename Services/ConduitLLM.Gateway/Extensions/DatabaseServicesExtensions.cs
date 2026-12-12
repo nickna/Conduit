@@ -1,11 +1,8 @@
-using ConduitLLM.Configuration;
-using ConduitLLM.Configuration.Interceptors;
 using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Core.Data;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
+using ConduitLLM.Core.Extensions;
 
 namespace ConduitLLM.Gateway.Extensions;
 
@@ -30,36 +27,9 @@ public static class DatabaseServicesExtensions
             throw new InvalidOperationException($"Only PostgreSQL is supported. Invalid provider: {dbProvider}");
         }
 
-        // EF, schema readiness, fixed-shape repositories, and warmup share the host pool.
-        services.AddSingleton(_ => NpgsqlDataSource.Create(dbConnectionString));
+        services.AddConduitPostgres(configuration, dbConnectionString);
         services.AddSingleton<IConnectionPoolWarmup, NpgsqlConnectionPoolWarmup>();
-
-        // Register DbContext Factory with query monitoring interceptor
-        services.AddFactoryWithPooledSpendReads((sp, options) =>
-        {
-            var interceptor = sp.GetRequiredService<QueryMonitoringInterceptor>();
-            options.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>(), npgsql =>
-                       // Transient-failure resilience. Explicit BeginTransaction calls are
-                       // incompatible with a retrying strategy — use
-                       // ExecuteInTransactionAsync (ExecutionStrategyExtensions) instead.
-                       npgsql.EnableRetryOnFailure(
-                           maxRetryCount: 5,
-                           maxRetryDelay: TimeSpan.FromSeconds(10),
-                           errorCodesToAdd: null))
-                   .AddInterceptors(interceptor);
-        });
-
-        // Also add scoped registration from factory for services that need direct injection
-        services.AddScoped<ConduitDbContext>(provider =>
-        {
-            var factory = provider.GetService<IDbContextFactory<ConduitDbContext>>();
-            if (factory == null)
-            {
-                throw new InvalidOperationException("IDbContextFactory<ConfigurationDbContext> is not registered");
-            }
-            return factory.CreateDbContext();
-        });
-
+        services.AddFactoryWithPooledSpendReads(PostgresServiceCollectionExtensions.ConfigureConduitDbContext);
         return services;
     }
 }

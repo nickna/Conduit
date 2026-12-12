@@ -523,8 +523,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         private HttpContext CreateHttpContext(string path)
         {
             var context = new DefaultHttpContext();
-            context.Request.Path = path;
-            context.Request.Method = "POST";
+            GatewayTestRoutes.SetRequest(context, path);
             context.Response.Body = new MemoryStream();
             context.TraceIdentifier = Guid.NewGuid().ToString();
             

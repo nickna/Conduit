@@ -75,7 +75,9 @@ namespace ConduitLLM.Configuration.Repositories
             return await ExecuteAsync(async context =>
             {
                 var query = ApplyDefaultIncludes(GetDbSet(context).AsNoTracking());
-                var normalizedModelName = modelName.ToLower();
+                // Aliases are identifiers. The request's culture must not change the
+                // lookup (for example, Turkish casing of the ASCII letter I).
+                var normalizedModelName = modelName.ToLowerInvariant();
                 return await query.Where(mapping => mapping.ModelAlias.ToLower() == normalizedModelName)
                     .OrderBy(mapping => mapping.RoutingPriority).ThenBy(mapping => mapping.Id)
                     .ToListAsync(cancellationToken);

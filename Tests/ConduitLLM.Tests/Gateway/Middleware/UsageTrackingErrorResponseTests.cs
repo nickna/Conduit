@@ -535,7 +535,7 @@ public class UsageTrackingErrorResponseTests
             _services = services.BuildServiceProvider();
             Context = new DefaultHttpContext { RequestServices = _services };
             Context.Response.Body = new MemoryStream();
-            Context.Request.Path = "/v1/responses";
+            GatewayTestRoutes.SetRequest(Context, "/v1/responses");
             Context.Items[HttpContextKeys.VirtualKeyId] = 42;
             Context.Items["ProviderType"] = ProviderType.OpenAI;
             Context.Response.ContentType = "application/json";

@@ -144,7 +144,7 @@ public sealed class UsageTrackingSubmissionEstimateTests
         public MediaRequest(bool image)
         {
             Context = new DefaultHttpContext { RequestServices = _services };
-            Context.Request.Path = image ? "/v1/images/generations/async" : "/v1/conduit/videos/generations/async";
+            GatewayTestRoutes.SetRequest(Context, image ? "/v1/conduit/images/generations/async" : "/v1/conduit/videos/generations/async");
             Context.Items["VirtualKeyId"] = 42;
             Context.Items["VirtualKey"] = "condt_test";
             Context.Response.ContentType = "application/json";

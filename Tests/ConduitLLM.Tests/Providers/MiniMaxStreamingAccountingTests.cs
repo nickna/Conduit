@@ -178,7 +178,7 @@ public sealed class MiniMaxStreamingAccountingTests
         var estimator = new Mock<IUsageEstimationService>(MockBehavior.Strict);
         using var services = new ServiceCollection().BuildServiceProvider();
         var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Path = "/v1/chat/completions";
+        GatewayTestRoutes.SetRequest(context, "/v1/chat/completions");
         context.Items["VirtualKeyId"] = 42;
         context.Items["ProviderType"] = ProviderType.MiniMax;
         context.Response.Body = new MemoryStream();

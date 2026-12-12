@@ -5,6 +5,8 @@ using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Options;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Functions.Interfaces;
+using ConduitLLM.Functions.Services;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 using ConduitLLM.Security.Authorization;
@@ -143,55 +145,22 @@ public static class ServiceCollectionExtensions
         services.AddSharedHttpClients();
 
         // Register Function services
-        services.AddScoped<ConduitLLM.Functions.Interfaces.IFunctionCostService, ConduitLLM.Functions.Services.FunctionCostService>();
-        services.AddScoped<ConduitLLM.Functions.Interfaces.IFunctionCostCalculationService, ConduitLLM.Functions.Services.FunctionCostCalculationService>();
+        services.AddScoped<IFunctionCostService, FunctionCostService>();
+        services.AddScoped<IFunctionCostReader>(sp => sp.GetRequiredService<IFunctionCostService>());
+        services.AddScoped<IFunctionCostCalculationService, FunctionCostCalculationService>();
         services.AddSingleton<ConduitLLM.Functions.Security.IFunctionCredentialProtector, ConduitLLM.Functions.Security.FunctionCredentialProtector>();
         services.AddScoped<ConduitLLM.Functions.Interfaces.IFunctionClientFactory, ConduitLLM.Functions.Services.FunctionClientFactory>();
         services.AddScoped<ConduitLLM.Functions.Interfaces.IFunctionExecutionService, ConduitLLM.Functions.Services.FunctionExecutionService>();
 
-        // Each host flushes its own in-memory billing audit queue.
 #if CONDUIT_NATIVE_AOT
         services.AddSingleton<IBillingAuditRuntimeWriter, NpgsqlBillingAuditRuntimeWriter>();
-        services.AddSingleton<IBillingAuditService>(provider => ConduitLLM.Configuration.Services.BillingAuditService.CreateWithRuntimePersistence(
-            provider,
-            provider.GetRequiredService<IBillingAuditRuntimeWriter>(),
-            provider.GetRequiredService<ILogger<ConduitLLM.Configuration.Services.BillingAuditService>>()));
-        services.AddSingleton<IHostedService>(provider =>
-            (ConduitLLM.Configuration.Services.BillingAuditService)provider.GetRequiredService<IBillingAuditService>());
-#else
-        services.AddSingleton<ConduitLLM.Configuration.Interfaces.IBillingAuditService, ConduitLLM.Configuration.Services.BillingAuditService>();
-        services.AddSingleton<IHostedService>(provider => new ConduitLLM.Configuration.Services.BatchAuditQueueHostedService(
-            (ConduitLLM.Configuration.Services.BillingAuditService)provider.GetRequiredService<IBillingAuditService>()));
-        services.AddLeaderElectedHostedService<ConduitLLM.Configuration.Services.BatchAuditRetentionHostedService>(
-            provider => new ConduitLLM.Configuration.Services.BatchAuditRetentionHostedService(
-                ((ConduitLLM.Configuration.Services.BillingAuditService)provider.GetRequiredService<IBillingAuditService>()).RunDataRetentionAsync,
-                provider.GetRequiredService<ILogger<ConduitLLM.Configuration.Services.BatchAuditRetentionHostedService>>()),
-            "BillingAuditService", ownsInnerService: true);
 #endif
+        services.AddBillingAudit();
 #if !CONDUIT_NATIVE_AOT
         services.AddHostedService<ConduitLLM.Admin.Services.PricingConfigurationAuditHostedService>();
 #endif
 
-        // Register pricing rules engine services
-        services.AddScoped<ConduitLLM.Core.Services.IPricingRulesEvaluator, ConduitLLM.Core.Services.PricingRulesEvaluator>();
-        services.AddScoped<ConduitLLM.Core.Services.IPricingRulesValidator, ConduitLLM.Core.Services.PricingRulesValidator>();
-
-        // Register cached pricing rules service for parsed configuration caching (uses the shared application FusionCache)
-        services.AddPricingRulesCache();
-
-        // Local pricing audit flushing is independent of shared retention leadership.
-#if !CONDUIT_NATIVE_AOT
-        // The optional evaluator dependency can flush at the batch threshold even
-        // without hosted startup, so native hosts omit the audit service itself.
-        services.AddSingleton<ConduitLLM.Configuration.Interfaces.IPricingAuditService, ConduitLLM.Configuration.Services.PricingAuditService>();
-        services.AddSingleton<IHostedService>(provider => new ConduitLLM.Configuration.Services.BatchAuditQueueHostedService(
-            (ConduitLLM.Configuration.Services.PricingAuditService)provider.GetRequiredService<IPricingAuditService>()));
-        services.AddLeaderElectedHostedService<ConduitLLM.Configuration.Services.BatchAuditRetentionHostedService>(
-            provider => new ConduitLLM.Configuration.Services.BatchAuditRetentionHostedService(
-                ((ConduitLLM.Configuration.Services.PricingAuditService)provider.GetRequiredService<IPricingAuditService>()).RunDataRetentionAsync,
-                provider.GetRequiredService<ILogger<ConduitLLM.Configuration.Services.BatchAuditRetentionHostedService>>()),
-            "PricingAuditService", ownsInnerService: true);
-#endif
+        services.AddPricingRulesAndAudit();
 
         services.AddAdminRedisServices(!string.IsNullOrEmpty(
             ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString()));

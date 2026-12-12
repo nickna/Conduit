@@ -54,31 +54,13 @@ public class FunctionCostService : IFunctionCostService
     }
 
     /// <inheritdoc />
-    public async Task<FunctionCost?> GetCostForConfigurationAsync(
+    public Task<FunctionCost?> GetCostForConfigurationAsync(
         int functionConfigurationId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _cache.GetConfigurationCostAsync(functionConfigurationId, LoadConfigurationCostAsync, cancellationToken);
+
+    private async Task<FunctionCost?> LoadConfigurationCostAsync(int functionConfigurationId, CancellationToken cancellationToken)
     {
-        if (functionConfigurationId <= 0)
-        {
-            throw new ArgumentException("Function configuration ID must be greater than zero", nameof(functionConfigurationId));
-        }
-
-        string cacheKey = $"Config:{functionConfigurationId}";
-        var cache = await _cache.CaptureAsync(cancellationToken);
-
-        // Try hybrid cache first
-        var cachedCost = await cache.GetAsync(
-            cacheKey,
-            FunctionsJsonContext.Default.FunctionCost,
-            cancellationToken);
-        if (cachedCost != null)
-        {
-            _logger.LogDebug("Cache hit for function cost: ConfigId={ConfigId}", functionConfigurationId);
-            return cachedCost;
-        }
-
-        _logger.LogDebug("Cache miss for function cost: ConfigId={ConfigId}, querying database", functionConfigurationId);
-
         // Get active cost mappings for this configuration
         var mappings = await _functionCostMappingRepository.GetByFunctionConfigurationIdAsync(functionConfigurationId, cancellationToken);
 
@@ -120,14 +102,6 @@ public class FunctionCostService : IFunctionCostService
                 functionCost.CostName, functionCost.Priority, functionConfigurationId);
         }
 
-        if (functionCost is not null)
-        {
-            await cache.SetAsync(
-                cacheKey,
-                functionCost,
-                FunctionsJsonContext.Default.FunctionCost,
-                cancellationToken);
-        }
         return functionCost;
     }
 

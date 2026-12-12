@@ -38,7 +38,7 @@ public sealed class ZeroCostSpendReservationTests(BillingFaultFixture fixture)
             .BuildServiceProvider();
         using var responseBody = new MemoryStream();
         var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Path = "/v1/conduit/chat/completions";
+        ConduitLLM.Tests.GatewayTestRoutes.SetRequest(context, "/v1/conduit/chat/completions");
         context.Response.Body = responseBody;
         context.Items["VirtualKeyId"] = account.KeyId;
         context.Items["ProviderType"] = "OpenAI";

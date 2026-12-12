@@ -1,4 +1,3 @@
-using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Middleware;
 using Prometheus;
 
@@ -89,37 +88,17 @@ namespace ConduitLLM.Gateway.Middleware
 
         protected override string GetNormalizedPath(HttpContext context)
         {
-            var pathValue = context.Request.Path.Value ?? "/";
-
-            // Replace GUIDs with {id}
-            pathValue = System.Text.RegularExpressions.Regex.Replace(
-                pathValue,
-                @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
-                "{id}");
-
-            // Replace numeric IDs with {id}
-            pathValue = System.Text.RegularExpressions.Regex.Replace(
-                pathValue,
-                @"\/\d+",
-                "/{id}");
-
-            // Common API endpoints
-            if (pathValue.StartsWith("/v1/chat/completions", StringComparison.OrdinalIgnoreCase))
-                return "/v1/chat/completions";
-            if (pathValue.StartsWith("/v1/conduit/chat/completions", StringComparison.OrdinalIgnoreCase))
-                return "/v1/conduit/chat/completions";
-            if (pathValue.StartsWith("/v1/embeddings", StringComparison.OrdinalIgnoreCase))
-                return "/v1/embeddings";
-            if (pathValue.StartsWith("/v1/models", StringComparison.OrdinalIgnoreCase))
+            // Preserve dashboard groups that combine multiple matched routes.
+            // Single routes such as chat and embeddings already have their published labels.
+            var template = base.GetNormalizedPath(context);
+            if (template.StartsWith("/v1/models/", StringComparison.Ordinal))
                 return "/v1/models";
-            if (pathValue.StartsWith("/v1/images/generations", StringComparison.OrdinalIgnoreCase))
-                return "/v1/images/generations";
-            if (pathValue.StartsWith("/v1/conduit/videos/generations", StringComparison.OrdinalIgnoreCase))
+            if (template.StartsWith("/v1/conduit/videos/generations/", StringComparison.Ordinal))
                 return "/v1/conduit/videos/generations";
-            if (pathValue.StartsWith("/v1/audio", StringComparison.OrdinalIgnoreCase))
+            if (template.StartsWith("/v1/audio/", StringComparison.Ordinal))
                 return "/v1/audio/{operation}";
 
-            return pathValue.ToLowerInvariant();
+            return template;
         }
 
         protected override void IncrementActiveRequests(string method, string path)

@@ -248,7 +248,7 @@ public class ChatAgenticCostSummaryTests
             .AddSingleton(GatewayEndpointTestHost.FunctionEntitlements(42, "1")).BuildServiceProvider();
         var context = new DefaultHttpContext { RequestServices = services };
         context.RequestAborted = cancellation.Token;
-        context.Request.Path = path;
+        GatewayTestRoutes.SetRequest(context, path);
         context.Response.Body = new MemoryStream();
         context.Items["VirtualKeyId"] = 42;
         var maximumSpend = new Mock<IChatSpendEstimator>();

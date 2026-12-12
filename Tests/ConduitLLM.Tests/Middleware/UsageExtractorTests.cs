@@ -6,41 +6,23 @@ namespace ConduitLLM.Tests.Middleware
 {
     public class UsageExtractorTests
     {
-        [Theory]
-        [InlineData("/v1/chat/completions", "chat")]
-        [InlineData("/api/chat/completions", "chat")]
-        [InlineData("/CHAT/COMPLETIONS", "chat")]
-        [InlineData("/v1/completions", "completion")]
-        [InlineData("/v1/embeddings", "embedding")]
-        [InlineData("/v1/images/generations", "image")]
-        [InlineData("/v1/audio/transcriptions", "transcription")]
-        [InlineData("/v1/audio/speech", "tts")]
-        [InlineData("/v1/conduit/videos/generations", "video")]
-        [InlineData("/v1/conduit/functions/execute", "function")]
-        [InlineData("/api/functions/execute/123", "function")]
-        [InlineData("/unknown/path", "other")]
-        [InlineData("", "other")]
-        public void DetermineRequestType_WithVariousPaths_ReturnsCorrectType(string path, string expectedType)
+        [Fact]
+        public void DetermineRequestType_UsesMatchedEndpointEvenIfPathChanges()
         {
-            var result = UsageExtractor.DetermineRequestType(new PathString(path));
+            var context = new DefaultHttpContext();
+            GatewayTestRoutes.SetRequest(context, "/v1/chat/completions");
+            context.Request.Path = "/v1/embeddings";
 
-            Assert.Equal(expectedType, result);
+            Assert.Equal("chat", UsageExtractor.DetermineRequestType(context));
         }
 
         [Fact]
-        public void DetermineRequestType_WithNullPath_ReturnsOther()
+        public void DetermineRequestType_WithoutMatchedEndpoint_ReturnsOther()
         {
-            var result = UsageExtractor.DetermineRequestType(new PathString(null));
+            var context = new DefaultHttpContext();
+            context.Request.Path = "/v1/chat/completions";
 
-            Assert.Equal("other", result);
-        }
-
-        [Fact]
-        public void DetermineRequestType_ChatCompletionsTakesPriorityOverCompletions()
-        {
-            var result = UsageExtractor.DetermineRequestType(new PathString("/v1/chat/completions"));
-
-            Assert.Equal("chat", result);
+            Assert.Equal("other", UsageExtractor.DetermineRequestType(context));
         }
 
         [Fact]

@@ -6,7 +6,7 @@ namespace ConduitLLM.Admin.Endpoints;
 
 internal static class ModelProviderMappingMergePatch
 {
-    public static Dictionary<string, System.Text.Json.JsonElement>? GetEffectiveProviderOptions(
+    private static Dictionary<string, System.Text.Json.JsonElement>? GetEffectiveProviderOptions(
         UpdateModelProviderMappingDto request,
         ModelProviderMapping mapping)
     {

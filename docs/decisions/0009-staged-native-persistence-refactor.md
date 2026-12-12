@@ -208,11 +208,13 @@ JSON payload, 15-minute memory/one-hour distributed TTLs, uncached nulls, Redis-
 fallback and caller cancellation behavior. Cached payloads retain the existing direct
 return semantics. Tests consume payloads emitted by the legacy service and prove
 Admin update invalidation against the shared key. Published Linux run 38124571584
-passes the typed pricing-store probe before runtime selection. Native Gateway now
-selects this scoped adapter over the singleton typed pricing store; host composition
-tests run both build profiles and exercise estimate/actual billing through the resolved
-calculator. JIT Gateway and Admin retain the legacy service, and calculator constructors
-are unchanged. Cost management methods are outside this adapter. The subsequent
+passes the typed pricing-store probe before runtime selection. Both Gateway profiles
+now resolve the scoped `IFunctionCostReader` over a singleton pricing store. Managed
+Gateway uses the single EF eligibility query and native Gateway uses typed Npgsql.
+Admin retains `IFunctionCostService` for management and exposes that same scoped
+instance to the calculator through the read contract. Both adapters use one
+configuration lookup in `FunctionCostCache`. Host composition tests exercise
+estimation and actual billing through the resolved calculator. The subsequent
 [#1570](https://github.com/nickna/Conduit/issues/1570) correction replaces the inherited
 list-only clear with a shared, non-expiring random generation marker. Both services
 check the marker before every L1/L2 lookup and pin database results to that generation.

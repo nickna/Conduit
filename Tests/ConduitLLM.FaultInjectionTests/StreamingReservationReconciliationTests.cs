@@ -52,7 +52,7 @@ public sealed class StreamingReservationReconciliationTests(BillingFaultFixture 
         using var aborted = new CancellationTokenSource();
         using var responseStream = new NotificationStream(notificationFailure == 1);
         var context = new DefaultHttpContext { RequestServices = services, RequestAborted = aborted.Token };
-        context.Request.Path = "/v1/conduit/chat/completions";
+        ConduitLLM.Tests.GatewayTestRoutes.SetRequest(context, "/v1/conduit/chat/completions");
         context.Response.Body = responseStream;
         context.Items["VirtualKeyId"] = account.KeyId;
         context.Items["ProviderType"] = "OpenAI";

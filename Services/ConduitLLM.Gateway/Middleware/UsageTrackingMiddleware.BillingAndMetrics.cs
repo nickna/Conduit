@@ -36,7 +36,7 @@ namespace ConduitLLM.Gateway.Middleware
                     "BILLING ALERT: Cost calculation failed for model {Model}; preserving request for reconciliation: {Reason}",
                     model, pricing.FailureReason);
                 UsageMetrics.UsageTrackingFailures.WithLabels(
-                    "pricing_calculation_error", UsageExtractor.DetermineRequestType(context.Request.Path)).Inc();
+                    "pricing_calculation_error", UsageExtractor.DetermineRequestType(context)).Inc();
                 LogPricingAuditEvent(context, model, usage, null, pricing.FailureReason ?? "Provider pricing is unresolved",
                     Configuration.Entities.BillingAuditEventType.PricingCalculationFailed, billingAuditService);
                 return (pricing.KnownCost, true);
@@ -103,7 +103,7 @@ namespace ConduitLLM.Gateway.Middleware
             try
             {
                 var billedAtUtc = GetBillingTimestamp(context);
-                var requestType = UsageExtractor.DetermineRequestType(context.Request.Path);
+                var requestType = UsageExtractor.DetermineRequestType(context);
 
                 // Extract provider info from HttpContext.Items (set by controllers)
                 int? providerId = context.Items.TryGetValue("ProviderId", out var providerIdObj) && providerIdObj is int pid

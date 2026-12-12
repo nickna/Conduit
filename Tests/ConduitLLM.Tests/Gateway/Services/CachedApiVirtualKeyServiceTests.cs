@@ -39,9 +39,9 @@ namespace ConduitLLM.Tests.Http.Services
                 _spendHistoryRepositoryMock.Object,
                 _groupRepositoryMock.Object,
                 _cacheMock.Object,
-                _publishEndpointMock.Object,
                 _loggerMock.Object,
-                _batchSpendServiceMock.Object);
+                _batchSpendServiceMock.Object,
+                _publishEndpointMock.Object);
         }
 
         [Fact]
@@ -368,8 +368,8 @@ namespace ConduitLLM.Tests.Http.Services
                 _spendHistoryRepositoryMock.Object,
                 _groupRepositoryMock.Object,
                 _cacheMock.Object,
-                eventBus: null,
-                _loggerMock.Object);
+                _loggerMock.Object,
+                _batchSpendServiceMock.Object);
 
             var virtualKey = CreateEnabledVirtualKey();
             _virtualKeyRepositoryMock
