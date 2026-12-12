@@ -4998,7 +4998,7 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Generate an ephemeral master key",
+        "summary": "Generate an ephemeral master key using a permanent master key",
         "operationId": "Auth_GenerateEphemeralMasterKey",
         "responses": {
           "200": {
