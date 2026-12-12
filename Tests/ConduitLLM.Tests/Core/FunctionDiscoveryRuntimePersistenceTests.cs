@@ -65,7 +65,7 @@ public sealed class FunctionDiscoveryRuntimePersistenceTests
         fixture.CancelCaller();
         List<int> ids = nullInput ? null : [];
         Assert.Empty(await fixture.Service.GetToolsForFunctionConfigurationsAsync(ids, 73, fixture.CallerToken));
-        Assert.Empty(await fixture.Service.GetFunctionNameToIdMappingAsync(ids, fixture.CallerToken));
+        Assert.Empty(await fixture.Service.GetFunctionNameToIdMappingAsync(ids, 73, fixture.CallerToken));
         if (ids != null) Assert.Empty(ids);
         fixture.AssertBoundary(0);
     }
@@ -106,7 +106,7 @@ public sealed class FunctionDiscoveryRuntimePersistenceTests
         disabled.IsEnabled = false;
         fixture.Rows = [Configuration(2, "Shared Name"), disabled];
         var ids = new List<int> { 3, 2, 1, 2 };
-        var mapping = await fixture.Service.GetFunctionNameToIdMappingAsync(ids, fixture.CallerToken);
+        var mapping = await fixture.Service.GetFunctionNameToIdMappingAsync(ids, 73, fixture.CallerToken);
 
         var read = Assert.Single(fixture.Reads);
         Assert.Same(ids, read.Ids);
@@ -195,7 +195,7 @@ public sealed class FunctionDiscoveryRuntimePersistenceTests
             new() { Name = longName, Description = "Long tool", ParametersSchema = Schema("""{"type":"object","additionalProperties":false}""") }
         ];
         var tools = await fixture.Service.GetToolsForFunctionConfigurationsAsync([7, 1], 73, fixture.CallerToken);
-        var routes = await fixture.Service.GetFunctionNameToIdMappingAsync([7, 1], fixture.CallerToken);
+        var routes = await fixture.Service.GetFunctionNameToIdMappingAsync([7, 1], 73, fixture.CallerToken);
         var names = new[]
         {
             "fn_123_acme_mcp_雪__search_web", "fn_123_acme_mcp_雪__fetch_url_雪",
@@ -224,7 +224,7 @@ public sealed class FunctionDiscoveryRuntimePersistenceTests
         fixture.Rows = [Configuration(7, "MCP", FunctionProviderType.Mcp)];
         fixture.EnableMcp(7, dynamic: false);
         Assert.Empty(await fixture.Service.GetToolsForFunctionConfigurationsAsync([7], 73, fixture.CallerToken));
-        Assert.Empty(await fixture.Service.GetFunctionNameToIdMappingAsync([7], fixture.CallerToken));
+        Assert.Empty(await fixture.Service.GetFunctionNameToIdMappingAsync([7], 73, fixture.CallerToken));
         Assert.Equal(2, fixture.Log.Entries.Count(entry => entry.Level == LogLevel.Warning &&
             entry.Message.Contains("does not support tool discovery")));
         fixture.AssertBoundary(2, factoryCalls: 2);
@@ -257,7 +257,7 @@ public sealed class FunctionDiscoveryRuntimePersistenceTests
             Assert.Equal("Failed to convert function configuration 7 to Tool", wrapped.Message);
             Assert.Same(original, wrapped.InnerException);
         }
-        var mappingError = await Record.ExceptionAsync(() => fixture.Service.GetFunctionNameToIdMappingAsync([7], fixture.CallerToken));
+        var mappingError = await Record.ExceptionAsync(() => fixture.Service.GetFunctionNameToIdMappingAsync([7], 73, fixture.CallerToken));
         Assert.Same(original, mappingError);
         fixture.AssertBoundary(2, factoryCalls: 2, listCalls: failure == "factory" ? 0 : 2);
     }
@@ -277,7 +277,7 @@ public sealed class FunctionDiscoveryRuntimePersistenceTests
         Assert.Same(original, await Record.ExceptionAsync(() =>
             fixture.Service.GetToolsForFunctionConfigurationsAsync([1], 73, fixture.CallerToken)));
         Assert.Same(original, await Record.ExceptionAsync(() =>
-            fixture.Service.GetFunctionNameToIdMappingAsync([1], fixture.CallerToken)));
+            fixture.Service.GetFunctionNameToIdMappingAsync([1], 73, fixture.CallerToken)));
         fixture.AssertBoundary(2);
     }
 

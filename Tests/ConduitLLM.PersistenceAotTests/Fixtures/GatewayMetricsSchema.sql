@@ -560,6 +560,7 @@ CREATE TABLE "VirtualKeys" (
     "UpdatedAt" timestamp with time zone NOT NULL,
     "Metadata" text,
     "AllowedModels" text,
+    "AllowedFunctionConfigurationIds" text,
     "RateLimitRpm" integer,
     "RateLimitRpd" integer,
     "RateLimitTpm" integer,

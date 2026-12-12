@@ -399,7 +399,8 @@ public sealed partial class VirtualKeyRuntimePersistenceParityTests
                 Description = "populated runtime description", IsEnabled = true, VirtualKeyGroupId = ids.GroupId,
                 ExpiresAt = RuntimeMatrixInstant.AddDays(1), CreatedAt = RuntimeMatrixInstant.AddSeconds(3),
                 UpdatedAt = RuntimeMatrixInstant.AddMinutes(2), Metadata = "{\"tenant\":\"acme\"}",
-                AllowedModels = "gpt-5,claude-sonnet", RateLimitRpm = 120, RateLimitRpd = 1234,
+                AllowedModels = "gpt-5,claude-sonnet", AllowedFunctionConfigurationIds = "3,7",
+                RateLimitRpm = 120, RateLimitRpd = 1234,
                 RateLimitTpm = 50000, MaxParallelRequests = 4, RateLimitPriority = -17,
                 ModelRateLimits = """{"gpt-5":{"rpm":5}}""", RowVersion = [1, 2, 3], Group = populatedGroup
             },
@@ -588,6 +589,7 @@ public sealed partial class VirtualKeyRuntimePersistenceParityTests
                 "UpdatedAt" timestamp with time zone NOT NULL,
                 "Metadata" text NULL,
                 "AllowedModels" text NULL,
+                "AllowedFunctionConfigurationIds" text NULL,
                 "RateLimitRpm" integer NULL,
                 "RateLimitRpd" integer NULL,
                 "RateLimitTpm" integer NULL,
@@ -639,12 +641,12 @@ public sealed partial class VirtualKeyRuntimePersistenceParityTests
             INSERT INTO "{schema}"."VirtualKeys" (
                 "KeyName", "KeyHash", "Description", "IsEnabled", "VirtualKeyGroupId",
                 "ExpiresAt", "CreatedAt", "UpdatedAt", "Metadata", "AllowedModels",
-                "RateLimitRpm", "RateLimitRpd", "RateLimitTpm", "MaxParallelRequests",
+                "AllowedFunctionConfigurationIds", "RateLimitRpm", "RateLimitRpd", "RateLimitTpm", "MaxParallelRequests",
                 "RateLimitPriority", "ModelRateLimits", "RowVersion")
             VALUES (
                 'runtime key', 'sha256:test-key', NULL, true, @groupId,
                 now() + interval '1 day', now(), now(), @metadata,
-                'gpt-5,claude-sonnet', 120, NULL, 50000, 4, 2,
+                'gpt-5,claude-sonnet', '3,7', 120, NULL, 50000, 4, 2,
                 @modelRateLimits, decode('010203', 'hex'))
             RETURNING "Id";
             """;

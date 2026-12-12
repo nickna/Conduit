@@ -221,6 +221,7 @@ public sealed class StoreBackedFunctionCostServiceTests
         var calculator = new FunctionCostCalculationService(Service(store.Object, memory),
             NullLogger<FunctionCostCalculationService>.Instance);
         Assert.Equal(0.12500001m, await calculator.EstimateCostAsync(ConfigurationId, new Dictionary<string, object> { ["query"] = "snow" }));
+        Assert.Equal(0.12500001m, await calculator.EstimateCostAsync(ConfigurationId, new Dictionary<string, object>()));
         Assert.Equal(0.12500001m, await calculator.CalculateCostAsync(ConfigurationId, new FunctionExecutionUsage()));
         store.Verify(value => value.FindEligibleCostAsync(ConfigurationId, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Once);
     }

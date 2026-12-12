@@ -9,6 +9,7 @@ using System.Text.Json;
 
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Core.Configuration;
 using ConduitLLM.Core.Extensions;
@@ -18,6 +19,7 @@ using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Functions.Security;
 using ConduitLLM.Functions.Services;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.IntegrationTests.Infrastructure;
@@ -110,12 +112,15 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
     public async Task CanonicalReplayConflictsScopesAndIndependentOperationsPreserveProviderAndChargeCounts(bool runtime)
     {
         await using var fixture = await Fixture.CreateAsync(postgres.ConnectionString, runtime);
+        await fixture.AllowBothConfigurationsAsync();
         var original = fixture.Body("canonical", """{"z":[true,null,"雪"],"a":{"second":2,"first":1}}""");
         var reordered = fixture.Body("canonical", """{"a":{"first":1,"second":2},"z":[true,null,"雪"]}""");
         var first = await fixture.PostAsync(0, "shared-key", original);
         first.AssertStatus(HttpStatusCode.OK);
         var executionId = first.Id;
+        fixture.FailReservationSettlement = true;
         var replay = await fixture.PostAsync(1, "shared-key", reordered);
+        fixture.FailReservationSettlement = false;
         replay.AssertStatus(HttpStatusCode.OK);
         Assert.Equal(executionId, replay.Id);
         Assert.True(replay.Replayed);
@@ -494,6 +499,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
         internal NativeFunctionFixtureSnapshot Other { get; private set; } = null!;
         internal bool FailCompletion;
         internal bool FailSettlement;
+        internal bool FailReservationSettlement;
         internal Exception? SecondClaimReadFailure;
         internal Exception? SettlementFailure;
         internal CancellationToken Token => _deadline.Token;
@@ -632,12 +638,13 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
             builder.Services.AddHttpClient("ExaFunctionClient")
                 .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false });
             builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(_database.ConnectionString));
+            builder.Services.AddSingleton<IVirtualKeyRuntimeStore, NpgsqlVirtualKeyRuntimeStore>();
             builder.Services.AddSingleton<IFunctionExecutionConfigurationStore, NpgsqlFunctionExecutionConfigurationStore>();
             builder.Services.AddSingleton<IFunctionExecutionRuntimeWriter, NpgsqlFunctionExecutionRuntimeWriter>();
             builder.Services.AddSingleton<IFunctionExecutionRuntimeReader, NpgsqlFunctionExecutionRuntimeReader>();
             builder.Services.AddSingleton<IFunctionExecutionIdempotencyStore>(services => new FaultStore(this,
                 new NpgsqlFunctionExecutionIdempotencyStore(services.GetRequiredService<NpgsqlDataSource>(),
-                    new NpgsqlVirtualKeyRuntimeStore(services.GetRequiredService<NpgsqlDataSource>()))));
+                    services.GetRequiredService<IVirtualKeyRuntimeStore>())));
             builder.Services.AddSingleton<IFunctionCostService>(services => new StoreBackedFunctionCostService(
                 new NpgsqlFunctionPricingRuntimeStore(services.GetRequiredService<NpgsqlDataSource>()),
                 services.GetRequiredService<IMemoryCache>(), NullLogger<StoreBackedFunctionCostService>.Instance));
@@ -701,18 +708,19 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
             var costs = services.GetRequiredService<IFunctionCostCalculationService>();
             var clients = services.GetRequiredService<IFunctionClientFactory>();
             var claims = services.GetRequiredService<IFunctionExecutionIdempotencyStore>();
+            var entitlements = services.GetRequiredService<IVirtualKeyRuntimeStore>();
             if (_runtime)
-                return FunctionExecutionService.CreateWithRuntimePersistence(
+                return FunctionExecutionService.CreateAuthorizedWithRuntimePersistence(
                     services.GetRequiredService<IFunctionExecutionConfigurationStore>(),
                     services.GetRequiredService<IFunctionExecutionRuntimeWriter>(),
                     services.GetRequiredService<IFunctionExecutionRuntimeReader>(), costs, clients, _protector,
-                    _diagnostics.CreateLogger<FunctionExecutionService>(), claims);
+                    _diagnostics.CreateLogger<FunctionExecutionService>(), claims, entitlements);
             var factory = new ContextFactory(_database.ConnectionString);
-            return FunctionExecutionService.CreateWithIdempotency(
+            return FunctionExecutionService.CreateAuthorizedWithIdempotency(
                 new FunctionConfigurationRepository(factory, NullLogger<FunctionConfigurationRepository>.Instance),
                 new FunctionCredentialRepository(factory, NullLogger<FunctionCredentialRepository>.Instance),
                 new FunctionExecutionRepository(factory, NullLogger<FunctionExecutionRepository>.Instance), costs, clients,
-                _protector, _diagnostics.CreateLogger<FunctionExecutionService>(), claims);
+                _protector, _diagnostics.CreateLogger<FunctionExecutionService>(), claims, entitlements);
         }
 
         private FunctionsEndpoints CreateHandler(IServiceProvider services)
@@ -722,13 +730,41 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
             var events = Mock.Of<IEventPublisher>();
             var accessor = services.GetRequiredService<IHttpContextAccessor>();
             var errors = new ProviderErrorTranslator(new CustomerErrorOptions { Mode = CustomerErrorMode.External });
+            var reservations = new Mock<ISpendReservationService>();
+            reservations.Setup(value => value.ReserveAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<decimal>()))
+                .ReturnsAsync((int _, string _, decimal amount) =>
+                    new SpendReservationResult(SpendReservationOutcome.Reserved, amount));
+            reservations.Setup(value => value.MarkInvocationStartedAsync(It.IsAny<int>(), It.IsAny<string>()))
+                .ReturnsAsync(true);
+            reservations.Setup(value => value.SettleAsync(
+                    It.IsAny<int>(), It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<DateTime?>()))
+                .ReturnsAsync((int _, string _, decimal amount, DateTime? _) => new SpendReservationSettlementResult(
+                    FailReservationSettlement
+                        ? throw new IOException("Injected reservation settlement outage")
+                        : amount > 0m && accessor.HttpContext?.Request.Headers.ContainsKey("Idempotency-Key") == true
+                        ? SpendReservationSettlementStatus.Missing
+                        : SpendReservationSettlementStatus.Settled,
+                    amount));
             return _runtime ? FunctionsEndpoints.CreateWithRuntimePersistence(service,
                 services.GetRequiredService<IFunctionExecutionConfigurationStore>(), validation, events,
-                accessor, _diagnostics.CreateLogger<FunctionsEndpoints>(), errors)
+                accessor, _diagnostics.CreateLogger<FunctionsEndpoints>(), errors, reservations.Object)
                 : new FunctionsEndpoints(service,
                     new FunctionConfigurationRepository(new ContextFactory(_database.ConnectionString),
                         NullLogger<FunctionConfigurationRepository>.Instance), validation, events,
-                    accessor, _diagnostics.CreateLogger<FunctionsEndpoints>(), errors);
+                    accessor, _diagnostics.CreateLogger<FunctionsEndpoints>(), errors, reservations.Object);
+        }
+
+        internal async Task AllowBothConfigurationsAsync()
+        {
+            await using var command = Source.CreateCommand("""
+                UPDATE "VirtualKeys" SET "AllowedFunctionConfigurationIds" = @configurations
+                WHERE "Id" IN (@primaryId, @otherId)
+                """);
+            command.Parameters.AddWithValue("configurations",
+                FormattableString.Invariant($"{Primary.ConfigurationId},{Other.ConfigurationId}"));
+            command.Parameters.AddWithValue("primaryId", Primary.KeyId);
+            command.Parameters.AddWithValue("otherId", Other.KeyId);
+            Assert.Equal(2, await command.ExecuteNonQueryAsync(Token));
         }
 
         internal async Task<int> CountClaimsAsync()
@@ -816,6 +852,8 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
         }
         public Task<bool> MarkDispatchedAsync(FunctionExecutionClaim claim, CancellationToken cancellationToken = default) =>
             inner.MarkDispatchedAsync(claim, cancellationToken);
+        public Task<bool> AbandonAsync(FunctionExecutionClaim claim, CancellationToken cancellationToken = default) =>
+            inner.AbandonAsync(claim, cancellationToken);
         public Task<bool> CompleteAsync(FunctionExecutionClaim claim, string json, CancellationToken cancellationToken = default) =>
             fixture.FailCompletion ? throw new IOException("Injected loss of completion persistence after provider dispatch")
                 : inner.CompleteAsync(claim, json, cancellationToken);
@@ -825,6 +863,8 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
             fixture.SettlementFailure is { } failure ? throw failure
                 : fixture.FailSettlement ? throw new IOException("Injected settlement outage after durable completion")
                 : inner.SettleBillingAsync(claim, cost, cancellationToken);
+        public Task MarkBillingSettledAsync(FunctionExecutionClaim claim, CancellationToken cancellationToken = default) =>
+            inner.MarkBillingSettledAsync(claim, cancellationToken);
     }
 
     private sealed class CountingProvider : IAsyncDisposable

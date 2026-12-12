@@ -69,7 +69,8 @@ namespace ConduitLLM.Tests.Admin.Services
                 Id = 1,
                 KeyName = "Old Name",
                 IsEnabled = true,
-                AllowedModels = "gpt-3.5-turbo"
+                AllowedModels = "gpt-3.5-turbo",
+                AllowedFunctionConfigurationIds = "3,9"
             };
 
             _mockVirtualKeyRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>()))
@@ -82,7 +83,8 @@ namespace ConduitLLM.Tests.Admin.Services
             {
                 KeyName = "New Name",
                 IsEnabled = false,
-                AllowedModels = ["gpt-4"]
+                AllowedModels = ["gpt-4"],
+                FunctionConfigurationIds = [12]
             };
 
             // Act
@@ -90,6 +92,7 @@ namespace ConduitLLM.Tests.Admin.Services
 
             // Assert
             Assert.True(result);
+            Assert.Equal("12", existingKey.AllowedFunctionConfigurationIds);
             _mockVirtualKeyRepository.Verify(x => x.UpdateAsync(It.IsAny<VirtualKey>(), It.IsAny<CancellationToken>()), Times.Once);
             _mockPublishEndpoint.Verify(x => x.PublishAsync(
                 It.IsAny<VirtualKeyUpdated>(),

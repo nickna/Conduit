@@ -274,7 +274,8 @@ public class ConduitAgenticUsageTests
         var executionCount = 0;
         executionService.Setup(x => x.ExecuteAsync(
                 1, 42, It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(),
-                It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(), It.IsAny<CancellationToken>(),
+                It.IsAny<IFunctionExecutionBilling>()))
             .ReturnsAsync(() => new FunctionExecution
             {
                 FunctionConfigurationId = 1,
@@ -341,7 +342,7 @@ public class ConduitAgenticUsageTests
                 It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Tool>());
         functionDiscovery.Setup(x => x.GetFunctionNameToIdMappingAsync(
-                It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(noFunctionRoutes
                 ? new Dictionary<string, FunctionRoute>()
                 : new Dictionary<string, FunctionRoute> { ["lookup"] = new FunctionRoute(1) });

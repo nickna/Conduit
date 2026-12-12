@@ -43,10 +43,11 @@ public sealed class StreamingReservationReconciliationTests(BillingFaultFixture 
     public async Task MissingProviderUsage_FailedEstimate_PreservesKnownCostAndUnresolvedHold(
         int notificationFailure, bool estimateTimeout)
     {
-        var account = await fixture.SeedAccountAsync();
+        var account = await fixture.SeedAccountAsync(functionAllowlist: "1");
         await using var batch = await fixture.StartBatchServiceAsync();
         var reservation = new SpendReservationService(batch, NullLogger<SpendReservationService>.Instance);
-        using var services = new ServiceCollection().AddSingleton<ISpendReservationService>(reservation)
+        using var services = fixture.AddVirtualKeyStore(new ServiceCollection())
+            .AddSingleton<ISpendReservationService>(reservation)
             .BuildServiceProvider();
         using var aborted = new CancellationTokenSource();
         using var responseStream = new NotificationStream(notificationFailure == 1);
@@ -69,7 +70,7 @@ public sealed class StreamingReservationReconciliationTests(BillingFaultFixture 
                 It.IsAny<List<int>>(), account.KeyId, It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         discovery.Setup(x => x.GetFunctionNameToIdMappingAsync(
-                It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, FunctionRoute> { ["lookup"] = new(1) });
         var orchestration = new Mock<IAgenticOrchestrationService>();
         orchestration.Setup(x => x.ExecuteToolCallsAsync(

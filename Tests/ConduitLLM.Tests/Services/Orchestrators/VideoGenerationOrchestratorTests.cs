@@ -236,6 +236,58 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         }
 
         [Fact]
+        public async Task ProviderProgressUpdatesTheConduitTaskAndPreservesItsCorrelationId()
+        {
+            var task = CreateTestEventRequest();
+            var response = CreateTestResponse();
+            SetupSuccessfulGeneration(response);
+            var client = new Mock<ILLMClient>();
+            Func<string, string, int, Task>? reportProgress = null;
+            client.As<IVideoProgressCallbackClient>()
+                .Setup(x => x.SetProgressCallback(It.IsAny<Func<string, string, int, Task>>()))
+                .Callback<Func<string, string, int, Task>>(callback => reportProgress = callback);
+            client.As<IVideoGenerationClient>()
+                .Setup(x => x.CreateVideoAsync(It.IsAny<VideoGenerationRequest>(), null, It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    await reportProgress!("provider-job-id", "Processing", 45);
+                    return response;
+                });
+            ClientFactoryMock.Setup(x => x.GetClientByProviderIdAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(client.Object);
+
+            var orchestrator = new VideoOrchestratorExtension(this);
+            await orchestrator.HandleAsync(task, CreateEventContext());
+
+            Assert.Equal(1, orchestrator.InvocationKey?.Id);
+            TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(
+                task.RequestId, TaskState.Processing, 45, null, null, It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(x => x.PublishAsync(
+                It.Is<VideoGenerationProgress>(e => e.RequestId == task.RequestId &&
+                    e.CorrelationId == task.CorrelationId && e.ProgressPercentage == 45 && e.Status == "Processing"),
+                It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        // Existing extensions override this slot and may delegate to the built-in implementation.
+        private sealed class VideoOrchestratorExtension(VideoGenerationOrchestratorTests fixture)
+            : VideoGenerationOrchestrator(
+                fixture.ClientFactoryMock.Object, fixture.TaskServiceMock.Object, fixture.StorageServiceMock.Object,
+                fixture.EventBusMock.Object, fixture.ModelMappingServiceMock.Object, fixture.VirtualKeyServiceMock.Object,
+                fixture.CostServiceMock.Object, fixture.TaskRegistryMock.Object, fixture.WebhookServiceMock.Object,
+                fixture._retryConfigMock.Object, fixture.HttpClientFactoryMock.Object, fixture.ParameterValidatorMock.Object,
+                fixture.Metrics, fixture.ErrorTrackingServiceMock.Object, Mock.Of<ILogger<VideoGenerationOrchestrator>>())
+        {
+            public ConduitLLM.Configuration.Entities.VirtualKey? InvocationKey { get; private set; }
+
+            protected override Task<VideoGenerationResponse> ExecuteGenerationAsync(VideoGenerationRequest request,
+                GenerationModelInfo modelInfo, ConduitLLM.Configuration.Entities.VirtualKey virtualKey, CancellationToken cancellationToken)
+            {
+                InvocationKey = virtualKey;
+                return base.ExecuteGenerationAsync(request, modelInfo, virtualKey, cancellationToken);
+            }
+        }
+
+        [Fact]
         public async Task PublishCompletedEvent_ShouldIncludeVideoUrl()
         {
             // Arrange

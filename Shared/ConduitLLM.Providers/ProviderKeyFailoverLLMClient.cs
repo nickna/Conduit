@@ -19,12 +19,14 @@ internal sealed class ProviderKeyFailoverLLMClient :
     ILLMClient,
     ILLMClientDecorator,
     IVideoGenerationClient,
+    IScopedVideoProgressClient,
     IAuthenticationVerifiable
 {
     private const int MaxAttempts = 3;
 
     private readonly IReadOnlyList<ProviderKeyFailoverTarget> _targets;
     private readonly ILogger? _logger;
+    private Func<string, string, int, Task>? _progressCallback;
 
     public ProviderKeyFailoverLLMClient(
         IReadOnlyList<ProviderKeyFailoverTarget> targets,
@@ -140,13 +142,20 @@ internal sealed class ProviderKeyFailoverLLMClient :
             client => client.CreateImageAsync(request, apiKey, cancellationToken),
             allowFailover: string.IsNullOrWhiteSpace(apiKey), stopAfterMediaAcceptance: true);
 
-    public Task<VideoGenerationResponse> CreateVideoAsync(
+    public async Task<VideoGenerationResponse> CreateVideoAsync(
         VideoGenerationRequest request,
         string? apiKey = null,
         CancellationToken cancellationToken = default)
-        => ExecuteAsync(
+    {
+        using var defaultProgress = VideoProgressScope.Callback == null && _progressCallback is { } callback
+            ? new VideoProgressScope(callback)
+            : null;
+        return await ExecuteAsync(
             client => InvokeVideoAsync(client, request, apiKey, cancellationToken),
             allowFailover: string.IsNullOrWhiteSpace(apiKey), stopAfterMediaAcceptance: true);
+    }
+
+    public void SetProgressCallback(Func<string, string, int, Task> callback) => _progressCallback = callback;
 
     public Task<AuthenticationResult> VerifyAuthenticationAsync(
         string? apiKey = null,
@@ -261,6 +270,7 @@ internal sealed class ProviderKeyFailoverLLMClient :
             ?? throw new NotSupportedException(
                 $"The underlying client {client.GetType().Name} does not support video generation");
 
+        VideoProgressScope.ConfigureClient(client);
         return videoClient.CreateVideoAsync(request, apiKey, cancellationToken);
     }
 

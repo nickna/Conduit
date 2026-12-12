@@ -35,11 +35,7 @@ public partial class FunctionCostCalculationService
             return 0m;
         }
 
-        if (requestParameters == null || !requestParameters.Any())
-        {
-            _logger.LogWarning("Request parameters are null/empty for function configuration {ConfigId}. Cannot estimate cost.", functionConfigurationId);
-            return 0m;
-        }
+        ArgumentNullException.ThrowIfNull(requestParameters);
 
         var functionCost = await _functionCostService.GetCostForConfigurationAsync(functionConfigurationId, cancellationToken);
 
@@ -202,6 +198,14 @@ public partial class FunctionCostCalculationService
         if (requestParameters.TryGetValue("numResults", out var numObj))
         {
             requestedUnits = JsonElementConverter.ConvertToInt32(numObj) ?? requestedUnits;
+        }
+        else if (requestParameters.TryGetValue("num_results", out var numSnake))
+        {
+            requestedUnits = JsonElementConverter.ConvertToInt32(numSnake) ?? requestedUnits;
+        }
+        else if (requestParameters.TryGetValue("limit", out var limit))
+        {
+            requestedUnits = JsonElementConverter.ConvertToInt32(limit) ?? requestedUnits;
         }
 
         // Use the highest tier rate as conservative estimate

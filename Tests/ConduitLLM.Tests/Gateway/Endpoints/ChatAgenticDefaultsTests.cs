@@ -66,7 +66,8 @@ public class ChatAgenticDefaultsTests
         var discovery = new Mock<IFunctionDiscoveryService>();
         discovery.Setup(s => s.GetToolsForFunctionConfigurationsAsync(It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Tool>());
-        discovery.Setup(s => s.GetFunctionNameToIdMappingAsync(It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+        discovery.Setup(s => s.GetFunctionNameToIdMappingAsync(
+                It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, FunctionRoute>());
         await using var host = await GatewayEndpointTestHost.StartAsync(services =>
         {
@@ -76,6 +77,7 @@ public class ChatAgenticDefaultsTests
             services.AddSingleton(settings.Object);
             services.AddSingleton(functions.Object);
             services.AddSingleton(keys.Object);
+            services.AddSingleton(GatewayEndpointTestHost.FunctionEntitlements(1, "7"));
             services.AddSingleton(discovery.Object);
             services.AddSingleton(Mock.Of<IAgenticOrchestrationService>());
             services.AddSingleton(Mock.Of<IModelProviderMappingService>());

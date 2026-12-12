@@ -11,9 +11,11 @@ using ConduitLLM.Functions.Exceptions;
 using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Functions.Serialization;
 using ConduitLLM.Functions.Services;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.UsageTracking;
+using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 
 using Microsoft.AspNetCore.Http;
@@ -69,7 +71,8 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         [
             typeof(IFunctionExecutionService), typeof(IFunctionConfigurationRepository),
             typeof(FunctionParameterValidationService), typeof(IEventPublisher),
-            typeof(IHttpContextAccessor), typeof(ILogger<FunctionsEndpoints>), typeof(IProviderErrorTranslator)
+            typeof(IHttpContextAccessor), typeof(ILogger<FunctionsEndpoints>), typeof(IProviderErrorTranslator),
+            typeof(ISpendReservationService)
         ]));
         Assert.Single(typeof(FunctionsEndpoints).GetConstructors());
     }
@@ -103,6 +106,32 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         using var body = await fixture.RenderAsync(
             await fixture.Handler.ExecuteFunction(null, Fixture.Key, fixture.Token), 400);
         AssertError(body, "Request body is required", "invalid_request", "invalid_request_error");
+        fixture.AssertBoundary(0, 0, 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnentitledKeyIsRejectedBeforeConfigurationLookup(bool runtime)
+    {
+        using var fixture = new Fixture(runtime);
+        fixture.VirtualKeys.Setup(value => value.GetByIdAsync(Fixture.VirtualKeyId, fixture.Token))
+            .ReturnsAsync(new VirtualKeyRuntimeRecord
+            {
+                Id = Fixture.VirtualKeyId,
+                KeyName = "fixture",
+                KeyHash = "fixture-hash",
+                IsEnabled = true,
+                AllowedFunctionConfigurationIds = null,
+                Group = new VirtualKeyGroupRuntimeRecord { Id = 1, GroupName = "fixture" }
+            });
+
+        using var body = await fixture.RenderAsync(await fixture.ExecuteAsync(), 403);
+
+        AssertError(body,
+            "This virtual key is not allowed to use the requested function configuration.",
+            "function_not_allowed",
+            "invalid_request_error");
         fixture.AssertBoundary(0, 0, 0);
     }
 
@@ -508,6 +537,8 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         public Mock<IFunctionConfigurationRepository> Repository { get; } = new(MockBehavior.Strict);
         public Mock<IFunctionExecutionConfigurationStore> Store { get; } = new(MockBehavior.Strict);
         public Mock<IFunctionExecutionService> Service { get; } = new(MockBehavior.Strict);
+        public Mock<IVirtualKeyRuntimeStore> VirtualKeys { get; } = new(MockBehavior.Strict);
+        public Mock<ISpendReservationService> Reservations { get; } = new(MockBehavior.Strict);
         public Mock<IEventPublisher> Events { get; } = new(MockBehavior.Strict);
         public RecordingLogger<FunctionsEndpoints> EndpointLog { get; } = new();
         public RecordingLogger<FunctionParameterValidationService> ValidationLog { get; } = new();
@@ -530,12 +561,14 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         public string? ExecutedKey { get; private set; }
         public string? ExecutedToolName { get; private set; }
         public CancellationToken ExecutedToken { get; private set; }
+        public IFunctionExecutionBilling? ExecutedBilling { get; private set; }
 
         public Fixture(bool runtime)
         {
             _runtime = runtime;
             _services = new ServiceCollection().AddLogging()
                 .AddSingleton(Mock.Of<IFunctionExecutionIdempotencyStore>())
+                .AddSingleton(VirtualKeys.Object)
                 .Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
                 {
                     options.SerializerOptions.TypeInfoResolverChain.Clear();
@@ -564,18 +597,31 @@ public sealed class FunctionsEndpointRuntimeStoreTests
             };
             Configuration.Executions.Add(Execution);
             ReadExecution = Execution;
+            VirtualKeys.Setup(value => value.GetByIdAsync(VirtualKeyId, Token))
+                .ReturnsAsync(new VirtualKeyRuntimeRecord
+                {
+                    Id = VirtualKeyId,
+                    KeyName = "fixture",
+                    KeyHash = "fixture-hash",
+                    IsEnabled = true,
+                    AllowedFunctionConfigurationIds = ConfigurationId.ToString(),
+                    Group = new VirtualKeyGroupRuntimeRecord { Id = 1, GroupName = "fixture" }
+                });
             Repository.Setup(value => value.GetByIdAsync(ConfigurationId, Token)).Returns(() => Task.FromResult(Configuration));
             Store.Setup(value => value.GetConfigurationAsync(ConfigurationId, Token)).Returns(() => Task.FromResult(Configuration));
             Service.Setup(value => value.ExecuteAsync(ConfigurationId, VirtualKeyId,
-                    It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(), It.IsAny<Dictionary<string, object>>(), null, Token))
+                    It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(), It.IsAny<Dictionary<string, object>>(),
+                    null, Token, It.IsAny<IFunctionExecutionBilling>()))
                 .Returns((int _, int __, Dictionary<string, object> parameters, string key,
-                    Dictionary<string, object> metadata, string toolName, CancellationToken token) =>
+                    Dictionary<string, object> metadata, string toolName, CancellationToken token,
+                    IFunctionExecutionBilling billing) =>
                 {
                     ExecutedParameters = parameters;
                     ExecutedMetadata = metadata;
                     ExecutedKey = key;
                     ExecutedToolName = toolName;
                     ExecutedToken = token;
+                    ExecutedBilling = billing;
                     return ExecutionError == null ? Task.FromResult(Execution) : Task.FromException<FunctionExecution>(ExecutionError);
                 });
             Service.Setup(value => value.GetExecutionAsync(Execution.Id, Token)).Returns(() => Task.FromResult(ReadExecution));
@@ -583,8 +629,10 @@ public sealed class FunctionsEndpointRuntimeStoreTests
             var accessor = new HttpContextAccessor { HttpContext = Context };
             var errorTranslator = new ProviderErrorTranslator(new CustomerErrorOptions { Mode = CustomerErrorMode.External });
             Handler = runtime
-                ? FunctionsEndpoints.CreateWithRuntimePersistence(Service.Object, Store.Object, validation, Events.Object, accessor, EndpointLog, errorTranslator)
-                : new FunctionsEndpoints(Service.Object, Repository.Object, validation, Events.Object, accessor, EndpointLog, errorTranslator);
+                ? FunctionsEndpoints.CreateWithRuntimePersistence(Service.Object, Store.Object, validation, Events.Object,
+                    accessor, EndpointLog, errorTranslator, Reservations.Object)
+                : new FunctionsEndpoints(Service.Object, Repository.Object, validation, Events.Object, accessor,
+                    EndpointLog, errorTranslator, Reservations.Object);
         }
 
         public Task<IResult> ExecuteAsync() => Handler.ExecuteFunction(Request, Key, Token);
@@ -596,6 +644,7 @@ public sealed class FunctionsEndpointRuntimeStoreTests
             Assert.Equal(Key, ExecutedKey);
             Assert.Null(ExecutedToolName);
             Assert.Equal(Token, ExecutedToken);
+            Assert.NotNull(ExecutedBilling);
         }
 
         public void AssertBoundary(int configurationReads, int executions, int executionReads)
@@ -613,7 +662,8 @@ public sealed class FunctionsEndpointRuntimeStoreTests
                 Store.VerifyNoOtherCalls();
             }
             Service.Verify(value => value.ExecuteAsync(ConfigurationId, VirtualKeyId,
-                It.IsAny<Dictionary<string, object>>(), Key, It.IsAny<Dictionary<string, object>>(), null, Token), Times.Exactly(executions));
+                It.IsAny<Dictionary<string, object>>(), Key, It.IsAny<Dictionary<string, object>>(), null, Token,
+                It.IsAny<IFunctionExecutionBilling>()), Times.Exactly(executions));
             Service.Verify(value => value.GetExecutionAsync(Execution.Id, Token), Times.Exactly(executionReads));
             Service.VerifyNoOtherCalls();
             Events.VerifyNoOtherCalls();

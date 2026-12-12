@@ -47,14 +47,14 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
     public async Task EnabledConfigurations_KeepBoundIdsTokenMetadataAndGeneratedResponse(bool runtime, string route)
     {
         await using var fixture = new Fixture(runtime);
-        fixture.Rows = [Configuration(8), Configuration(0), Configuration(4), Configuration(-2)];
+        fixture.Rows = [Configuration(8), Configuration(6), Configuration(4), Configuration(2)];
         fixture.AllowIterationBounds(2, 6);
         fixture.AllowProvider();
 
-        using var response = await fixture.PostAsync(route, Request([-2, 4, 4, 0, 8]));
+        using var response = await fixture.PostAsync(route, Request([2, 4, 4, 6, 8]));
 
         await AssertCompletionAsync(response, fixture, hasFunctions: true);
-        fixture.AssertRead([-2, 4, 4, 0, 8]);
+        fixture.AssertRead([2, 4, 4, 6, 8]);
         Assert.Same(fixture.ReadIds, fixture.ProviderRequest.FunctionConfigurationIds);
         Assert.Same(fixture.ReadIds, fixture.ToolIds);
         Assert.Same(fixture.ReadIds, fixture.RouteIds);
@@ -92,13 +92,32 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
         await using var fixture = new Fixture(runtime);
         fixture.Rows = [Configuration(8, enabled: false)];
 
-        using var response = await fixture.PostAsync(route, Request([9, 8, 9, 6, -1, 6], iterations: 100));
+        using var response = await fixture.PostAsync(route, Request([9, 8, 9, 6, 7, 6], iterations: 100));
 
         await AssertErrorAsync(response, HttpStatusCode.BadRequest,
-            "Function configuration IDs not found: 9, 6, -1", "invalid_function_configuration_ids");
-        fixture.AssertRead([9, 8, 9, 6, -1, 6]);
+            "Function configuration IDs not found: 9, 6, 7", "invalid_function_configuration_ids");
+        fixture.AssertRead([9, 8, 9, 6, 7, 6]);
         fixture.AssertGuardStopped();
         Assert.Empty(fixture.SettingsCalls);
+    }
+
+    [Theory]
+    [InlineData(false, StandardRoute)]
+    [InlineData(true, StandardRoute)]
+    [InlineData(false, EnhancedRoute)]
+    [InlineData(true, EnhancedRoute)]
+    public async Task UnassignedIds_AreDeniedBeforeConfigurationOrBillingLookup(bool runtime, string route)
+    {
+        await using var fixture = new Fixture(runtime);
+
+        using var response = await fixture.PostAsync(route, Request([4, 10]));
+
+        await AssertErrorAsync(response, HttpStatusCode.Forbidden,
+            "This virtual key is not allowed to use one or more requested function configurations.", "function_not_allowed");
+        Assert.Empty(fixture.Repository.Invocations);
+        Assert.Empty(fixture.Store.Invocations);
+        Assert.Empty(fixture.SettingsCalls);
+        fixture.AssertGuardStopped();
     }
 
     [Theory]
@@ -510,8 +529,9 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
                     ToolToken = token;
                     return Task.FromResult(new List<Tool>());
                 });
-            Discovery.Setup(service => service.GetFunctionNameToIdMappingAsync(It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
-                .Returns((List<int> ids, CancellationToken token) =>
+            Discovery.Setup(service => service.GetFunctionNameToIdMappingAsync(
+                    It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .Returns((List<int> ids, int virtualKey, CancellationToken token) =>
                 {
                     RouteIds = ids;
                     RouteToken = token;
@@ -556,6 +576,7 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
                 });
                 services.AddSingleton<IHttpContextAccessor>(_accessor);
                 services.AddSingleton<IVirtualKeyRuntimeService>(virtualKeys.Object);
+                services.AddSingleton(GatewayEndpointTestHost.FunctionEntitlements(1, "2,3,4,5,6,7,8,9"));
                 services.AddSingleton<IStartupFilter>(new CaptureRequestFilter(this));
                 services.AddScoped(_ => CreateHandler());
             });

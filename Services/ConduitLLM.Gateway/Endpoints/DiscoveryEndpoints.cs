@@ -2,6 +2,7 @@ using ConduitLLM.Core.Caching;
 using System.Text.Json;
 using ConduitLLM.Gateway.Serialization;
 using ConduitLLM.Configuration;
+using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
@@ -14,6 +15,7 @@ using ConduitLLM.Gateway.Services;
 using ConduitLLM.Functions.Utilities;
 using ConduitLLM.Functions.DTOs;
 using ConduitLLM.Functions.Enums;
+using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 #if !CONDUIT_NATIVE_AOT
 using ConduitLLM.Configuration.Repositories;
@@ -87,29 +89,31 @@ namespace ConduitLLM.Gateway.Endpoints
         /// Discovery is authentication-protected but not balance-protected. A valid key may
         /// inspect capabilities even when its group has no remaining balance.
         /// </summary>
-        private async Task<IResult?> ValidateDiscoveryAccessAsync()
+        private sealed record DiscoveryAccess(VirtualKey? Key, IResult? Failure);
+
+        private async Task<DiscoveryAccess> ValidateDiscoveryAccessAsync()
         {
             var virtualKeyValue = HttpContext.User.FindFirst("VirtualKey")?.Value;
             if (string.IsNullOrEmpty(virtualKeyValue))
             {
-                return OpenAIError(
+                return new DiscoveryAccess(null, OpenAIError(
                     StatusCodes.Status401Unauthorized,
                     "Virtual key not found",
                     VirtualKeyValidationFailureCodes.MissingKey,
-                    "authentication_error");
+                    "authentication_error"));
             }
 
             var validation = await _virtualKeyService.ValidateVirtualKeyForAuthenticationAsync(virtualKeyValue);
             if (validation.IsValid && validation.Key is not null)
             {
-                return null;
+                return new DiscoveryAccess(validation.Key, null);
             }
 
-            return OpenAIError(
+            return new DiscoveryAccess(null, OpenAIError(
                 validation.HttpStatusCode,
                 validation.Reason ?? "Virtual key validation failed.",
                 validation.FailureCode ?? VirtualKeyValidationFailureCodes.ValidationError,
-                GatewayResults.OpenAIErrorTypeFor(validation.HttpStatusCode));
+                GatewayResults.OpenAIErrorTypeFor(validation.HttpStatusCode)));
         }
 
         /// <summary>
@@ -119,7 +123,8 @@ namespace ConduitLLM.Gateway.Endpoints
         /// <returns>List of models with their capabilities.</returns>
         public async Task<IResult> GetModels(string? capability = null)
         {
-            if (await ValidateDiscoveryAccessAsync() is { } accessFailure)
+            var access = await ValidateDiscoveryAccessAsync();
+            if (access.Failure is { } accessFailure)
             {
                 return accessFailure;
             }
@@ -175,7 +180,8 @@ namespace ConduitLLM.Gateway.Endpoints
         /// <returns>JSON object containing UI parameter definitions for the model.</returns>
         public async Task<IResult> GetModelParameters(string model)
         {
-            if (await ValidateDiscoveryAccessAsync() is { } accessFailure)
+            var access = await ValidateDiscoveryAccessAsync();
+            if (access.Failure is { } accessFailure)
             {
                 return accessFailure;
             }
@@ -246,20 +252,38 @@ namespace ConduitLLM.Gateway.Endpoints
             string? purpose = null,
             string? providerType = null)
         {
-            if (await ValidateDiscoveryAccessAsync() is { } accessFailure)
+            var access = await ValidateDiscoveryAccessAsync();
+            if (access.Failure is { } accessFailure)
             {
                 return accessFailure;
             }
 
-            // "v4" entries use the canonical configuration shape with structured parameter schemas.
-            var cacheKey = $"functions_discovery_v4_{purpose ?? "all"}_{providerType ?? "all"}";
+            var key = access.Key!;
+            if (!VirtualKeyFunctionAccess.TryParse(
+                    key.AllowedFunctionConfigurationIds,
+                    out var allowedFunctionIds))
+            {
+                Logger.LogWarning(
+                    "Virtual key {VirtualKeyId} has a malformed function entitlement; discovery is denied",
+                    key.Id);
+                allowedFunctionIds.Clear();
+            }
+
+            // Entitlements are part of the cache identity so adding or revoking access cannot serve
+            // another allowlist's catalog.
+            var entitlementKey = allowedFunctionIds.Count == 0
+                ? "none"
+                : string.Join('-', allowedFunctionIds.Order());
+            var cacheKey = $"functions_discovery_v5_{entitlementKey}_{purpose ?? "all"}_{providerType ?? "all"}";
 
             var value = await _discoveryCacheService.GetOrLoadAsync(cacheKey,
-                token => LoadFunctionCatalogAsync(purpose, providerType, token), HttpContext.RequestAborted);
+                token => LoadFunctionCatalogAsync(purpose, providerType, allowedFunctionIds, token),
+                HttpContext.RequestAborted);
             return Ok(value.Data[0]);
         }
 
         private async Task<DiscoveryModelsResult> LoadFunctionCatalogAsync(string? purpose, string? providerType,
+            IReadOnlySet<int> allowedFunctionIds,
             CancellationToken token)
         {
             FunctionPurpose? purposeFilter = Enum.TryParse<FunctionPurpose>(purpose, true, out var parsedPurpose)
@@ -267,6 +291,8 @@ namespace ConduitLLM.Gateway.Endpoints
             FunctionProviderType? providerFilter = Enum.TryParse<FunctionProviderType>(providerType, true, out var parsedProvider)
                 ? parsedProvider : null;
             var configurations = await FunctionDiscoveryStore.ListEnabledAsync(purposeFilter, providerFilter, token);
+            configurations = configurations.Where(configuration =>
+                allowedFunctionIds.Contains(configuration.Id)).ToList();
 
             var result = new ConduitLLM.Functions.DTOs.FunctionDiscoveryResponse
             {
@@ -309,9 +335,20 @@ namespace ConduitLLM.Gateway.Endpoints
         /// <returns>JSON schema defining required and optional parameters</returns>
         public async Task<IResult> GetFunctionParameters(int functionConfigurationId)
         {
-            if (await ValidateDiscoveryAccessAsync() is { } accessFailure)
+            var access = await ValidateDiscoveryAccessAsync();
+            if (access.Failure is { } accessFailure)
             {
                 return accessFailure;
+            }
+
+            if (!VirtualKeyFunctionAccess.TryParse(
+                    access.Key!.AllowedFunctionConfigurationIds,
+                    out var allowedFunctionIds) ||
+                !allowedFunctionIds.Contains(functionConfigurationId))
+            {
+                return OpenAIError(404,
+                    $"Function configuration {functionConfigurationId} not found or is disabled",
+                    "not_found");
             }
 
             // "v4" entries use function_id and structured parameter/example objects.

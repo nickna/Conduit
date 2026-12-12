@@ -40,6 +40,12 @@ public class VirtualKeyDto : IVersionedRepresentation
     public List<string>? AllowedModels { get; set; }
 
     /// <summary>
+    /// Function configuration IDs this key may discover and execute. Empty means no function
+    /// access.
+    /// </summary>
+    public List<int> FunctionConfigurationIds { get; set; } = [];
+
+    /// <summary>
     /// ID of the virtual key group this key belongs to.
     /// </summary>
     [Required] public int VirtualKeyGroupId { get; set; }

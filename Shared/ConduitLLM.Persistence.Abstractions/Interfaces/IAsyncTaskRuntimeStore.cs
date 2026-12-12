@@ -19,6 +19,10 @@ public interface IAsyncTaskRuntimeStore
         AsyncTaskRuntimeRecord task,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Updates processing status fields for an active task at its observed version.</summary>
+    Task<bool> TryUpdateProgressAsync(string taskId, int expectedVersion, int? progress,
+        string? result, string? error, CancellationToken cancellationToken = default);
+
     Task<bool> DeleteAsync(
         string id,
         CancellationToken cancellationToken = default);

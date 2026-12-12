@@ -332,7 +332,18 @@ namespace ConduitLLM.Core.Services
             }
 
             // Save to database
-            if (!await _store.UpdateAsync(dbTask, cancellationToken)) return;
+            if (status == TaskState.Processing)
+            {
+                var version = dbTask.Version;
+                if (!await _store.TryUpdateProgressAsync(taskId, version, progress,
+                    result is null ? null : dbTask.Result, string.IsNullOrEmpty(error) ? null : error, cancellationToken))
+                    return;
+
+                // Provider acceptance may have updated operation metadata since the initial read.
+                dbTask = await _store.GetByIdAsync(taskId, cancellationToken);
+                if (dbTask == null || dbTask.Version != version || dbTask.State != (int)status) return;
+            }
+            else if (!await _store.UpdateAsync(dbTask, cancellationToken)) return;
 
             // Update cache
             var taskStatus = ConvertToTaskStatus(dbTask);

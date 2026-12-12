@@ -143,13 +143,15 @@ internal static partial class NativeFunctionExecutionProbe
                     Require(response.StatusCode == HttpStatusCode.Unauthorized, "unauthenticated chat preflight challenge");
                 }
 
-                foreach (var (ids, code, expectedMessage) in new (int[], string, string?)[]
+                const string deniedMessage = "This virtual key is not allowed to use one or more requested function configurations.";
+                foreach (var (ids, status, code, expectedMessage) in new (int[], HttpStatusCode, string, string?)[]
                          {
                              ([int.MinValue, NativeParityFixture.DisabledFunctionId, int.MinValue],
-                                 "invalid_function_configuration_ids", $"Function configuration IDs not found: {int.MinValue}"),
+                                 HttpStatusCode.Forbidden, "function_not_allowed", deniedMessage),
                              ([fixture.ConfigurationId, NativeParityFixture.DisabledFunctionId, fixture.ConfigurationId],
-                                 "disabled_function_configurations", $"Function configurations are disabled: {NativeParityFixture.DisabledFunctionId}"),
-                             ([fixture.ConfigurationId, fixture.ConfigurationId], "invalid_max_agentic_iterations", null)
+                                 HttpStatusCode.Forbidden, "function_not_allowed", deniedMessage),
+                             ([fixture.ConfigurationId, fixture.ConfigurationId],
+                                 HttpStatusCode.BadRequest, "invalid_max_agentic_iterations", null)
                          })
                 {
                     var correlationId = Guid.NewGuid().ToString("N");
@@ -158,9 +160,9 @@ internal static partial class NativeFunctionExecutionProbe
                     request.Headers.Add("x-request-id", correlationId);
                     request.Content = JsonContent.Create(ChatPreflightBody(ids), NativeProbeJsonContext.Default.JsonElement);
                     using var response = await gateway.SendAsync(request, ct);
-                    Require(response.StatusCode == HttpStatusCode.BadRequest,
+                    Require(response.StatusCode == status,
                         $"native chat configuration rejection on {gateway.BaseAddress!.Authority}/{path} " +
-                        $"for {code}: expected 400, received {(int)response.StatusCode}");
+                        $"for {code}: expected {(int)status}, received {(int)response.StatusCode}");
                     Require(response.Headers.TryGetValues("x-request-id", out var responseIds) &&
                         responseIds.SequenceEqual([correlationId]), "chat preflight retains middleware correlation ID before billing setup");
                     var root = await JsonAsync(response, ct);
@@ -172,7 +174,7 @@ internal static partial class NativeFunctionExecutionProbe
                     var message = error.GetProperty("message").GetString();
                     if (expectedMessage is not null)
                     {
-                        Require(message == expectedMessage, "missing IDs precede disabled rows, then iteration limits");
+                        Require(message == expectedMessage, "unassigned IDs share the same rejection across routes");
                     }
                     else
                     {

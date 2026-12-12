@@ -234,6 +234,7 @@ async Task RunProbeAsync()
             "UpdatedAt" timestamptz NOT NULL,
             "Metadata" text NULL,
             "AllowedModels" text NULL,
+            "AllowedFunctionConfigurationIds" text NULL,
             "RateLimitRpm" integer NULL,
             "RateLimitRpd" integer NULL,
             "RateLimitTpm" integer NULL,
@@ -244,11 +245,11 @@ async Task RunProbeAsync()
         );
         INSERT INTO "{schema}"."VirtualKeys" (
             "Id", "KeyName", "KeyHash", "IsEnabled", "VirtualKeyGroupId",
-            "CreatedAt", "UpdatedAt", "AllowedModels", "RateLimitRpm",
+            "CreatedAt", "UpdatedAt", "AllowedModels", "AllowedFunctionConfigurationIds", "RateLimitRpm",
             "ModelRateLimits")
         VALUES
-            (41, 'native key 41', 'native-hash-41', true, 7, now(), now(), 'gpt-5', 100, jsonb_build_object('gpt-5', jsonb_build_object('rpm', 5))),
-            (42, 'native key 42', 'native-hash-42', true, 7, now(), now(), NULL, NULL, NULL);
+            (41, 'native key 41', 'native-hash-41', true, 7, now(), now(), 'gpt-5', '3,7', 100, jsonb_build_object('gpt-5', jsonb_build_object('rpm', 5))),
+            (42, 'native key 42', 'native-hash-42', true, 7, now(), now(), NULL, NULL, NULL, NULL);
         CREATE TABLE "{schema}"."MediaRetentionPolicies" (
             "Id" integer PRIMARY KEY,
             "Name" character varying(100) NOT NULL,
@@ -818,6 +819,8 @@ static async Task ExerciseVirtualKeyRuntimeStoreAsync(
     Ensure(key.Group.Balance == 25m, "virtual-key runtime group mapping failed");
     Ensure(key.ModelRateLimits?.Contains("gpt-5", StringComparison.Ordinal) == true,
         "virtual-key runtime JSONB mapping failed");
+    Ensure(key.AllowedFunctionConfigurationIds == "3,7",
+        "virtual-key runtime function entitlement mapping failed");
     Ensure((await store.GetKeyHashesByGroupIdAsync(7)).SequenceEqual(
             ["native-hash-41", "native-hash-42"]),
         "virtual-key runtime group hash lookup failed");

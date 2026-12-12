@@ -16,6 +16,7 @@ using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Services.Abstractions;
 using ConduitLLM.Core.Services.Strategies;
 using ConduitLLM.Core.Validation;
+using ConduitLLM.Core.Utilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -104,41 +105,34 @@ namespace ConduitLLM.Core.Services
                 ?? throw new NotSupportedException(
                     $"Provider for model {modelInfo.ModelAlias} does not support video generation");
 
-            // Progress reporting is an explicit optional provider capability.
-            if (client.FindInChain<IVideoProgressCallbackClient>() is { } progressClient)
-            {
-                SetupProgressCallback(progressClient, request.Model);
-            }
-
+            VideoProgressScope.ConfigureClient(client);
             return await videoClient.CreateVideoAsync(request, null, cancellationToken);
         }
 
-        private void SetupProgressCallback(
-            IVideoProgressCallbackClient client,
-            string requestId)
+        private protected override IDisposable BeginGenerationScope(
+            VideoGenerationRequested request,
+            CancellationToken cancellationToken)
         {
-            Func<string, string, int, Task> progressCallback = async (taskId, status, progressPercentage) =>
+            return new VideoProgressScope(async (taskId, status, progressPercentage) =>
             {
                 _logger.LogInformation("Video generation progress for {TaskId}: {Status} at {Progress}%",
                     taskId, status, progressPercentage);
 
                 await _taskService.UpdateTaskStatusAsync(
-                    requestId,
+                    request.RequestId,
                     TaskState.Processing,
-                    progress: progressPercentage);
+                    progress: progressPercentage,
+                    cancellationToken: cancellationToken);
 
                 await _eventBus.PublishAsync(new VideoGenerationProgress
                 {
-                    RequestId = requestId,
+                    RequestId = request.RequestId,
                     ProgressPercentage = progressPercentage,
                     Status = status,
                     Message = $"Video generation {status.ToLowerInvariant()}",
-                    CorrelationId = requestId
-                });
-            };
-
-            client.SetProgressCallback(progressCallback);
-            _logger.LogDebug("Set video progress callback for {ClientType}", client.GetType().Name);
+                    CorrelationId = request.CorrelationId
+                }, cancellationToken);
+            });
         }
 
         protected override async Task<ProcessedMedia> ProcessMediaAsync(

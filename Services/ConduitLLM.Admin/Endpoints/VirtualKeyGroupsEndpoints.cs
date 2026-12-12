@@ -445,6 +445,8 @@ namespace ConduitLLM.Admin.Endpoints
                 KeyName = k.KeyName,
                 KeyPrefix = VirtualKeyUtilities.GenerateKeyPrefix(k.KeyHash),
                 AllowedModels = VirtualKeyUtilities.ParseAllowedModels(k.AllowedModels),
+                FunctionConfigurationIds = VirtualKeyUtilities.ParseFunctionConfigurationIds(
+                    k.AllowedFunctionConfigurationIds),
                 VirtualKeyGroupId = k.VirtualKeyGroupId,
                 IsEnabled = k.IsEnabled,
                 ExpiresAt = k.ExpiresAt,

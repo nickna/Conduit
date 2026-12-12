@@ -161,7 +161,7 @@ internal static class NativeBillingAuditLifecycleProbe
         request.Headers.Add("x-request-id", requestId);
         using var body = JsonDocument.Parse($$"""
             {"model":"{{NativeParityFixture.ModelAlias}}","messages":[{"role":"user","content":"Native BillingAudit lifecycle café 雪 🔎"}],
-             "function_configuration_ids":[-2147483648],"max_agentic_iterations":0,"enable_agentic_mode":false,"stream":false}
+             "function_configuration_ids":[{{fixture.ConfigurationId}}],"max_agentic_iterations":0,"enable_agentic_mode":false,"stream":false}
             """);
         request.Content = JsonContent.Create(body.RootElement, NativeProbeJsonContext.Default.JsonElement);
         using var response = await client.SendAsync(request, token);
@@ -170,9 +170,9 @@ internal static class NativeBillingAuditLifecycleProbe
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
         var error = document.RootElement.GetProperty("error");
         Require(error.GetProperty("type").GetString() == "invalid_request_error" &&
-            error.GetProperty("code").GetString() == "invalid_function_configuration_ids" &&
-            error.GetProperty("message").GetString() == "Function configuration IDs not found: -2147483648",
-            "missing configuration rejects before defaults, dispatch or accounting");
+            error.GetProperty("code").GetString() == "invalid_max_agentic_iterations" &&
+            error.GetProperty("message").GetString()!.StartsWith("MaxAgenticIterations must be between ", StringComparison.Ordinal),
+            "invalid iteration count rejects before defaults, dispatch or accounting");
     }
 
     private static async Task AssertAuditsAsync(NpgsqlDataSource source, NativeFunctionFixtureSnapshot fixture,
