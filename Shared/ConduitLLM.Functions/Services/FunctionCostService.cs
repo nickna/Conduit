@@ -4,6 +4,7 @@ using ConduitLLM.Functions.Utilities;
 using ConduitLLM.Functions.Serialization;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Functions.Services;
@@ -22,6 +23,9 @@ namespace ConduitLLM.Functions.Services;
 /// </remarks>
 public class FunctionCostService : IFunctionCostService
 {
+    /// <summary>Shared pricing storage. Host defaults have different Redis prefixes.</summary>
+    public const string DistributedCacheKey = "conduit-function-pricing";
+
     private readonly IFunctionCostRepository _functionCostRepository;
     private readonly IFunctionCostMappingRepository _functionCostMappingRepository;
     private readonly FunctionCostCache _cache;
@@ -41,7 +45,7 @@ public class FunctionCostService : IFunctionCostService
         IFunctionCostMappingRepository functionCostMappingRepository,
         IMemoryCache memoryCache,
         ILogger<FunctionCostService> logger,
-        IDistributedCache? distributedCache = null)
+        [FromKeyedServices(DistributedCacheKey)] IDistributedCache? distributedCache = null)
     {
         _functionCostRepository = functionCostRepository ?? throw new ArgumentNullException(nameof(functionCostRepository));
         _functionCostMappingRepository = functionCostMappingRepository ?? throw new ArgumentNullException(nameof(functionCostMappingRepository));

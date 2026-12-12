@@ -115,7 +115,7 @@ internal static class NativeFunctionFixtureRedisCleanup
             }
         }
         // Remove the former fixed key too when cleaning a fixture from an older image.
-        // Gateway's IDistributedCache InstanceName is conduit-tasks:.
+        // Older Gateway images used the default task-cache prefix.
         yield return $"conduit-tasks:FunctionCost:Config:{value.ConfigurationId.ToString(CultureInfo.InvariantCulture)}";
         yield return $"spend:patterns:{key}";
         foreach (var prefix in new[]
@@ -140,8 +140,17 @@ internal static class NativeFunctionFixtureRedisCleanup
         yield return $"rate:vk:{value.VirtualKeyHash}:model:*";
         // Cost generations are shared, but these terminal IDs belong to this fixture.
         // Include retired generations without deleting their shared marker or lists.
-        yield return $"conduit-tasks:FunctionCost:v2:*:Config:{value.ConfigurationId.ToString(CultureInfo.InvariantCulture)}";
-        yield return $"conduit-tasks:FunctionCost:v2:*:Id:{value.CostId.ToString(CultureInfo.InvariantCulture)}";
+        var environment = (Environment.GetEnvironmentVariable("ApplicationCache__Environment")
+            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production").ToLowerInvariant();
+        // Never treat a configured environment as a Redis glob.
+        if (environment.Length is < 1 or > 64 ||
+            environment.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '-' and not '_'))
+            throw new InvalidOperationException("Invalid application cache environment for fixture cleanup.");
+        foreach (var prefix in new[] { "conduit-tasks:", $"conduit:app-cache:{environment}:v1:" })
+        {
+            yield return $"{prefix}FunctionCost:v2:*:Config:{value.ConfigurationId.ToString(CultureInfo.InvariantCulture)}";
+            yield return $"{prefix}FunctionCost:v2:*:Id:{value.CostId.ToString(CultureInfo.InvariantCulture)}";
+        }
         yield return $"processing_spend:group:{group}:claim:*";
         yield return $"processing_spend_units:group:{group}:claim:*";
         yield return $"processing_key_usage:group:{group}:key:{key}:claim:*";

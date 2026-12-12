@@ -104,7 +104,9 @@ public partial class Program
                 var eventBus = serviceProvider.GetService<ConduitLLM.Configuration.Messaging.IEventBus>(); // Optional
                 var logger = serviceProvider.GetRequiredService<ILogger<CachedApiVirtualKeyService>>();
 
-                return new CachedApiVirtualKeyService(virtualKeyRepository, spendHistoryRepository, groupRepository, cache, eventBus, logger);
+                return new CachedApiVirtualKeyService(
+                    virtualKeyRepository, spendHistoryRepository, groupRepository, cache, eventBus, logger,
+                    serviceProvider.GetRequiredService<IBatchSpendUpdateService>());
             });
             builder.Services.AddScoped<ConduitLLM.Core.Interfaces.IVirtualKeyService>(serviceProvider =>
                 serviceProvider.GetRequiredService<CachedApiVirtualKeyService>());
@@ -120,7 +122,8 @@ public partial class Program
                 var eventBus = sp.GetService<ConduitLLM.Configuration.Messaging.IEventBus>(); // Optional
                 var logger = sp.GetRequiredService<ILogger<ConduitLLM.Gateway.Services.DirectApiVirtualKeyService>>();
                 return new DirectApiVirtualKeyService(
-                    virtualKeyRepository, groupRepository, spendHistoryRepository, eventBus, logger);
+                    virtualKeyRepository, groupRepository, spendHistoryRepository, eventBus, logger,
+                    sp.GetService<IBatchSpendUpdateService>());
             });
             builder.Services.AddScoped<ConduitLLM.Core.Interfaces.IVirtualKeyService>(sp =>
                 sp.GetRequiredService<DirectApiVirtualKeyService>());

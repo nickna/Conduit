@@ -6,6 +6,7 @@ using ConduitLLM.Persistence.Interfaces;
 
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Functions.Services;
@@ -20,7 +21,7 @@ public sealed class StoreBackedFunctionCostService : IFunctionCostService
         IFunctionPricingRuntimeStore store,
         IMemoryCache memoryCache,
         ILogger<StoreBackedFunctionCostService> logger,
-        IDistributedCache? distributedCache = null)
+        [FromKeyedServices(FunctionCostService.DistributedCacheKey)] IDistributedCache? distributedCache = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         ArgumentNullException.ThrowIfNull(logger);

@@ -81,7 +81,24 @@ local/domain duration; L2 promotion respects remaining lifetime. Tag markers las
 MaximumDuration plus one day, with a one-second L1. Five persistent generation keys have
 no TTL. Do not expire their metadata manually as an operational invalidation procedure.
 
-## Freshness and failure behavior
+## Function prices
+
+Admin and Gateway must use the same Redis database and `ApplicationCache:Environment`
+for price changes to reach Gateway. Function pricing shares the application Redis connection
+and environment prefix. It has its own `FunctionCost:Generation:v1` marker and
+`FunctionCost:v2:` payloads, separate from FusionCache's function discovery data.
+Each lookup checks the marker before using the 15-minute local or one-hour distributed
+cache. Admin price writes and explicit clears rotate it. Failed marker reads bypass
+cached prices and failed clears surface an error. Without Redis, Admin clears only
+local prices.
+
+When upgrading from the host-specific `conduit:` and `conduit-tasks:` prefixes,
+pause function price edits until both services have rolled over. Call
+`POST /v1/admin/function-costs/cache/clear` on the upgraded Admin before resuming
+edits. Older Gateways cannot observe that clear. Before rolling back, allow old
+payloads to expire and restart readers with cold local caches.
+
+## FusionCache freshness and failure behavior
 
 Fail-safe, eager refresh, timed-out factory completion and background storage/backplane
 operations are disabled. Writes and invalidations are awaited; required errors are rethrown

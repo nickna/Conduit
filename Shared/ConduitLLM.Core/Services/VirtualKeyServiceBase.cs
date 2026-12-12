@@ -57,10 +57,13 @@ namespace ConduitLLM.Core.Services
             {
                 getBalanceSnapshotAsync = async virtualKey =>
                 {
-                    var group = await GroupRepository.GetByIdAsync(virtualKey.VirtualKeyGroupId);
-                    var pendingSpend = group != null && batchSpendService != null
-                        ? await batchSpendService.GetPendingSpendAsync(virtualKey.Id)
-                        : 0m;
+                    // A cached key may have changed groups. Read current membership and
+                    // balance together, then subtract pending spend for that same group.
+                    var group = await GroupRepository.GetByKeyIdAsync(virtualKey.Id)
+                        ?? throw new InvalidOperationException("Missing billing group for virtual key.");
+                    var pendingSpend = batchSpendService is null
+                        ? 0m
+                        : await batchSpendService.GetPendingSpendForGroupAsync(group.Id);
                     return (group, pendingSpend);
                 };
             }

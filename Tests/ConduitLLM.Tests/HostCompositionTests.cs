@@ -51,7 +51,7 @@ namespace ConduitLLM.Tests;
 
 [Collection("AdminCompositionEnvironment")]
 [Trait("Component", "HostComposition")]
-public sealed class HostCompositionTests
+public sealed partial class HostCompositionTests
 {
     [Fact]
     public void GenericDatabaseFactory_DoesNotBorrowAnUnrelatedRegisteredDataSource()
@@ -702,8 +702,11 @@ public sealed class HostCompositionTests
         finally
         {
             memory.Remove(key);
-            if (provider.GetService<IDistributedCache>() is { } distributed)
+            if (provider.GetKeyedService<IDistributedCache>(FunctionCostService.DistributedCacheKey) is { } distributed)
+            {
                 await distributed.RemoveAsync(key);
+                await distributed.RemoveAsync("FunctionCost:Generation:v1");
+            }
         }
     }
 
