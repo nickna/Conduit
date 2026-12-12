@@ -86,7 +86,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         if (modelId.HasValue && !await _modelRepository.ExistsAsync(modelId.Value))
             return MissingModel(modelId.Value);
 
-        return await SaveMappingAsync(mapping, modelId, creating: true);
+        return await SaveMappingAsync(mapping, modelId, patch: null);
     }
 
     /// <inheritdoc />
@@ -107,7 +107,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         {
             return Invalid(exception.Message);
         }
-        return await SaveMappingAsync(mapping, modelId, creating: false);
+        return await SaveMappingAsync(mapping, modelId, patch);
     }
 
     private async Task<ModelMappingWriteResult> FindForWriteAsync(int id, int? modelId)
@@ -126,24 +126,24 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
     }
 
     private async Task<ModelMappingWriteResult> SaveMappingAsync(
-        ModelProviderMapping mapping, int? modelId, bool creating)
+        ModelProviderMapping mapping, int? modelId, UpdateModelProviderMappingDto? patch)
     {
-        var validation = await ValidateMappingAsync(mapping, modelId, creating);
+        var creating = patch is null;
+        var validation = await ValidateMappingAsync(mapping, modelId, patch);
         if (validation is not null)
             return validation;
 
-        mapping.UpdatedAt = DateTime.UtcNow;
+        ModelProviderMapping? saved;
         try
         {
-            if (creating)
-            {
-                mapping.CreatedAt = mapping.UpdatedAt;
-                mapping.Id = await _mappingRepository.CreateAsync(mapping);
-            }
-            else if (!await _mappingRepository.UpdateAsync(mapping))
-            {
+            saved = await _mappingRepository.SaveWithDetailsAsync(mapping, creating);
+            if (saved is null)
                 return MissingMapping(mapping.Id);
-            }
+        }
+        catch (DbUpdateConcurrencyException) when (!creating)
+        {
+            // The row was deleted between loading the mapping and saving the update.
+            return MissingMapping(mapping.Id);
         }
         catch (DbUpdateException ex) when (
             DbUpdateExceptions.IsUniqueViolation(ex, "IX_ModelProviderMappings_ModelAlias_ProviderId"))
@@ -157,20 +157,20 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             return new(ModelMappingWriteStatus.Failed);
         }
 
-        await PublishMappingChangedAsync(mapping, creating ? "Created" : "Updated");
-        // Reload by primary key to return the committed provider and model capabilities.
-        var saved = await _mappingRepository.GetByIdAsync(mapping.Id);
-        return saved is null ? MissingMapping(mapping.Id) : new(ModelMappingWriteStatus.Success, saved);
+        mapping.Id = saved.Id;
+        await PublishMappingChangedAsync(saved, creating ? "Created" : "Updated");
+        return new(ModelMappingWriteStatus.Success, saved);
     }
 
     private async Task<ModelMappingWriteResult?> ValidateMappingAsync(
-        ModelProviderMapping mapping, int? modelId, bool creating)
+        ModelProviderMapping mapping, int? modelId, UpdateModelProviderMappingDto? patch)
     {
+        var creating = patch is null;
         if (string.IsNullOrWhiteSpace(mapping.ModelAlias))
             return Invalid("Model alias is required.");
         if (mapping.RoutingWeight is < 0.1m or > 2.0m)
             return Invalid("Weight must be between 0.1 and 2.");
-        if (ValidateProviderOptions(mapping.ProviderOptions) is { } optionsError)
+        if (ValidateProviderOptions(mapping, patch) is { } optionsError)
             return Invalid(optionsError);
 
         var provider = await _providerRepository.GetByIdAsync(mapping.ProviderId);
@@ -187,11 +187,10 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         if (modelId.HasValue && association.ModelId != modelId)
             return Invalid($"The provider association does not belong to model with ID {modelId}");
 
-        var aliases = await _mappingRepository.GetAllByModelNameAsync(mapping.ModelAlias);
+        var aliases = await _mappingRepository.GetAliasAssignmentsForWriteAsync(mapping.ModelAlias);
         if (aliases.Any(other => (creating || other.Id != mapping.Id) && other.ProviderId == mapping.ProviderId))
             return DuplicateAlias(mapping);
-        if (aliases.Any(other => (creating || other.Id != mapping.Id) &&
-            other.ModelProviderTypeAssociation?.ModelId != association.ModelId))
+        if (aliases.Any(other => (creating || other.Id != mapping.Id) && other.ModelId != association.ModelId))
             return Invalid("The alias is already assigned to a different canonical model.");
 
         // The model-scoped create route also rejects a second mapping for the same
@@ -208,21 +207,27 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         "model", "messages", "stream", "stream_options"
     };
 
-    private static string? ValidateProviderOptions(string? options)
+    private static string? ValidateProviderOptions(ModelProviderMapping mapping, UpdateModelProviderMappingDto? patch)
     {
-        if (options is null)
+        if (mapping.ProviderOptions is null)
             return null;
 
         try
         {
-            using var json = JsonDocument.Parse(options);
+            using var json = JsonDocument.Parse(mapping.ProviderOptions);
             if (json.RootElement.ValueKind != JsonValueKind.Object)
                 return "ProviderOptions must be a JSON object.";
 
             foreach (var property in json.RootElement.EnumerateObject())
             {
                 if (ReservedProviderOptions.Contains(property.Name))
+                {
+                    // Older scoped creates allowed reserved keys. Operators must still be able
+                    // to take these mappings out of rotation without editing their options.
+                    if (!mapping.IsEnabled && IsDisableOnly(patch))
+                        return null;
                     return $"ProviderOptions may not contain the reserved key '{property.Name}'.";
+                }
             }
             return null;
         }
@@ -231,6 +236,16 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             return "ProviderOptions must be a JSON object.";
         }
     }
+
+    private static bool IsDisableOnly(UpdateModelProviderMappingDto? patch) =>
+        patch is { IsEnabled: false } &&
+        !patch.IsDefined(nameof(patch.ProviderOptions)) &&
+        !patch.IsDefined(nameof(patch.ModelAlias)) &&
+        !patch.IsDefined(nameof(patch.ProviderModelId)) &&
+        !patch.IsDefined(nameof(patch.ProviderId)) &&
+        !patch.IsDefined(nameof(patch.ModelProviderTypeAssociationId)) &&
+        !patch.IsDefined(nameof(patch.Priority)) &&
+        !patch.IsDefined(nameof(patch.Weight));
 
     /// <inheritdoc />
     public async Task<ModelMappingWriteResult> DeleteMappingAsync(int id, int? modelId = null)

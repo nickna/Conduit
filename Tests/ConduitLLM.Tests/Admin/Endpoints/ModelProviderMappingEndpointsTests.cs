@@ -297,6 +297,74 @@ public sealed class ModelProviderMappingEndpointsTests
         }
     }
 
+    [Theory]
+    [InlineData("bulk")]
+    [InlineData("top-level")]
+    [InlineData("scoped")]
+    public async Task LegacyReservedOptions_AllowOnlyAnUnmodifiedDisableAsync(string route)
+    {
+        var changes = new List<ModelMappingChanged>();
+        var (host, database, seed) = CreateHost(changes);
+        using (host)
+        {
+            const string options = """{"MeSSages":[]}""";
+            await using var context = database.CreateContext();
+            var legacy = new ModelProviderMapping
+            {
+                ModelAlias = "legacy",
+                ProviderId = seed.OpenAiProviderId,
+                ProviderModelId = ModelMappingSeed.OpenAiModelId,
+                ModelProviderTypeAssociationId = seed.OpenAiAssociationId,
+                ProviderOptions = options,
+                IsEnabled = true
+            };
+            context.ModelProviderMappings.Add(legacy);
+            await context.SaveChangesAsync();
+
+            const string path = "/v1/admin/model-provider-mappings";
+            if (route == "bulk")
+            {
+                var disable = await host.Client.PostAsJsonAsync($"{path}/bulk/disable", new[] { legacy.Id });
+                Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
+                var result = Assert.IsType<BulkUpdateResult>(await disable.Content.ReadFromJsonAsync<BulkUpdateResult>());
+                Assert.Equal(0, result.FailureCount);
+                Assert.False(Assert.Single(result.Updated).IsEnabled);
+
+                var enable = await host.Client.PostAsJsonAsync($"{path}/bulk/enable", new[] { legacy.Id });
+                Assert.Equal(HttpStatusCode.OK, enable.StatusCode);
+                var rejected = Assert.IsType<BulkUpdateResult>(await enable.Content.ReadFromJsonAsync<BulkUpdateResult>());
+                Assert.Empty(rejected.Updated);
+                Assert.Contains("reserved key", Assert.Single(rejected.Errors));
+            }
+            else
+            {
+                var resource = route == "scoped"
+                    ? $"/v1/admin/models/{seed.ModelId}/provider-mappings/{legacy.Id}"
+                    : $"{path}/{legacy.Id}";
+                var disable = await PatchAsMergePatchAsync(host.Client, resource, new { isEnabled = false });
+                Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
+
+                foreach (var edit in new object[]
+                {
+                    new { isEnabled = true },
+                    new { isEnabled = false, priority = 7 },
+                    new { isEnabled = false, providerOptions = new { temperature = 0.2 } }
+                })
+                {
+                    var rejected = await PatchAsMergePatchAsync(host.Client, resource, edit);
+                    Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+                    Assert.Contains("reserved key", await rejected.Content.ReadAsStringAsync());
+                }
+            }
+
+            var saved = await context.ModelProviderMappings.AsNoTracking().SingleAsync();
+            Assert.False(saved.IsEnabled);
+            Assert.Equal(options, saved.ProviderOptions);
+            Assert.Equal(legacy.RoutingPriority, saved.RoutingPriority);
+            Assert.Equal("Updated", Assert.Single(changes).ChangeType);
+        }
+    }
+
     [Fact]
     public async Task ScopedWrites_RequireBothOriginalAndTargetAssociationToBelongToRouteModel()
     {
@@ -333,6 +401,8 @@ public sealed class ModelProviderMappingEndpointsTests
             });
             Assert.Equal(HttpStatusCode.BadRequest, reassign.StatusCode);
             var wrongScope = $"{otherPath}/{original.Id}";
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await PatchAsMergePatchAsync(host.Client, wrongScope, new { isEnabled = false })).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest,
                 (await PatchAsMergePatchAsync(host.Client, wrongScope, new { priority = 1 })).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await host.Client.DeleteAsync(wrongScope)).StatusCode);

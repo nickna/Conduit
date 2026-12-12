@@ -5,13 +5,16 @@ using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Functions.Utilities;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Repositories;
+using ConduitLLM.Core.Events;
 using ConduitLLM.Tests.Helpers;
 using ConduitLLM.Tests.TestInfrastructure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 namespace ConduitLLM.Tests.Admin.Services;
 
@@ -48,6 +51,87 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         Assert.Equal("""{"temperature":0.2}""", persisted.ProviderOptions);
         Assert.Equal(3, await verification.Providers.CountAsync());
         Assert.Equal(4, await verification.ModelProviderTypeAssociations.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task SaveReturnsSnapshotDespiteConcurrentDeleteOrEnableAsync(
+        bool creating, bool delete)
+    {
+        ModelMappingSeed seed = null!;
+        var mappingId = 0;
+        SeedData(context =>
+        {
+            seed = ModelMappingTestData.Seed(context);
+            if (creating) return;
+
+            var original = Mapping("original", seed.OpenAiProviderId, ModelMappingSeed.OpenAiModelId, seed.OpenAiAssociationId);
+            context.ModelProviderMappings.Add(original);
+            context.SaveChanges();
+            mappingId = original.Id;
+        });
+
+        // Publication happens after commit and before the service returns to the endpoint.
+        var bus = new Mock<IEventBus>();
+        bus.Setup(value => value.PublishAsync(It.IsAny<ModelMappingChanged>(), It.IsAny<CancellationToken>()))
+            .Returns(async (ModelMappingChanged message, CancellationToken token) =>
+            {
+                await using var other = CreateContext();
+                var row = await other.ModelProviderMappings.SingleAsync(m => m.Id == message.MappingId, token);
+                if (delete)
+                    other.ModelProviderMappings.Remove(row);
+                else
+                    row.IsEnabled = true;
+                await other.SaveChangesAsync(token);
+            });
+        var service = CreateService(CreateDbContextFactory(), bus.Object);
+        var result = creating
+            ? await service.AddMappingAsync(Mapping("saved", seed.GroqProviderId, ModelMappingSeed.GroqModelId,
+                seed.GroqAssociationId, enabled: false))
+            : await service.UpdateMappingAsync(mappingId, Patch("saved", seed.GroqProviderId, ModelMappingSeed.GroqModelId,
+                seed.GroqAssociationId, enabled: false));
+
+        Assert.Equal(ModelMappingWriteStatus.Success, result.Status);
+        var saved = Assert.IsType<ModelProviderMapping>(result.Mapping);
+        Assert.False(saved.IsEnabled);
+        Assert.Equal(seed.GroqProviderId, saved.Provider.Id);
+        Assert.Equal(seed.GroqAssociationId, saved.ModelProviderTypeAssociation.Id);
+        Assert.Equal(seed.ModelId, saved.ModelProviderTypeAssociation.Model.Id);
+        Assert.NotNull(saved.ModelProviderTypeAssociation.Model.Series);
+        bus.Verify(value => value.PublishAsync(It.Is<ModelMappingChanged>(message =>
+            message.MappingId == saved.Id && !message.IsEnabled), It.IsAny<CancellationToken>()), Times.Once);
+        await using var verification = CreateContext();
+        var current = await verification.ModelProviderMappings.AsNoTracking().SingleOrDefaultAsync();
+        if (delete)
+            Assert.Null(current);
+        else
+            Assert.True(current!.IsEnabled);
+    }
+
+    [Fact]
+    public async Task DeleteBeforeSaveReturnsMissingWithoutPublishingAsync()
+    {
+        await using var database = new SqliteTestDatabase(new DeleteBeforeUpdateInterceptor());
+        var mappingId = 0;
+        database.Seed(context =>
+        {
+            var seed = ModelMappingTestData.Seed(context);
+            var original = Mapping("original", seed.OpenAiProviderId, ModelMappingSeed.OpenAiModelId, seed.OpenAiAssociationId);
+            context.ModelProviderMappings.Add(original);
+            context.SaveChanges();
+            mappingId = original.Id;
+        });
+        var bus = new Mock<IEventBus>();
+        var service = CreateService(database.CreateDbContextFactory(), bus.Object);
+
+        var result = await service.UpdateMappingAsync(mappingId, new UpdateModelProviderMappingDto { IsEnabled = false });
+
+        Assert.Equal(ModelMappingWriteStatus.Missing, result.Status);
+        bus.VerifyNoOtherCalls();
+        await using var verification = database.CreateContext();
+        Assert.False(await verification.ModelProviderMappings.AnyAsync());
     }
 
     [Fact]
@@ -104,15 +188,19 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         Assert.Equal(4, await verification.ModelProviderTypeAssociations.CountAsync());
     }
 
-    [Fact]
-    public async Task AddMappingAsync_RejectsCaseInsensitiveAliasProviderDuplicateWithoutMutation()
+    [Theory]
+    [InlineData("Shared-Alias", "SHARED-ALIAS")]
+    [InlineData("ÉCHO", "écho")]
+    [InlineData("🎧ÉCHO", "🎧écho")]
+    public async Task AddMappingAsync_RejectsCaseInsensitiveAliasProviderDuplicateWithoutMutation(
+        string stored, string requested)
     {
         ModelMappingSeed seed = null!;
         SeedData(context =>
         {
             seed = ModelMappingTestData.Seed(context);
             context.ModelProviderMappings.Add(Mapping(
-                "Shared-Alias",
+                stored,
                 seed.OpenAiProviderId,
                 ModelMappingSeed.OpenAiModelId,
                 seed.OpenAiAssociationId));
@@ -125,7 +213,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
             var result = await service.AddMappingAsync(Mapping(
-                "SHARED-ALIAS",
+                requested,
                 seed.OpenAiProviderId,
                 ModelMappingSeed.OpenAiModelId,
                 seed.OpenAiAssociationId));
@@ -135,7 +223,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         {
             CultureInfo.CurrentCulture = originalCulture;
         }
-        await AssertSingleMappingUnchangedAsync("Shared-Alias", seed.OpenAiProviderId);
+        await AssertSingleMappingUnchangedAsync(stored, seed.OpenAiProviderId);
     }
 
     [Theory]
@@ -229,8 +317,11 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         await AssertSingleMappingUnchangedAsync("unchanged", seed.OpenAiProviderId);
     }
 
-    [Fact]
-    public async Task UpdateMappingAsync_RejectsDuplicateAliasProviderWithoutDurableMutation()
+    [Theory]
+    [InlineData("target", "TARGET")]
+    [InlineData("ÉCHO", "écho")]
+    public async Task UpdateMappingAsync_RejectsDuplicateAliasProviderWithoutDurableMutation(
+        string stored, string requested)
     {
         ModelMappingSeed seed = null!;
         var mappingId = 0;
@@ -243,7 +334,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
                 ModelMappingSeed.OpenAiModelId,
                 seed.OpenAiAssociationId);
             var second = Mapping(
-                "target",
+                stored,
                 seed.SecondOpenAiProviderId,
                 ModelMappingSeed.OpenAiModelId,
                 seed.OpenAiAssociationId);
@@ -253,7 +344,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         });
 
         var result = await CreateService(CreateDbContextFactory()).UpdateMappingAsync(mappingId, Patch(
-            "TARGET",
+            requested,
             seed.SecondOpenAiProviderId,
             ModelMappingSeed.OpenAiModelId,
             seed.OpenAiAssociationId));
@@ -262,7 +353,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         await using var verification = CreateContext();
         var mappings = await verification.ModelProviderMappings.AsNoTracking()
             .OrderBy(mapping => mapping.Id).ToListAsync();
-        Assert.Equal(["first", "target"], mappings.Select(mapping => mapping.ModelAlias));
+        Assert.Equal(["first", stored], mappings.Select(mapping => mapping.ModelAlias));
     }
 
     [Fact]
@@ -337,14 +428,14 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
     }
 
     internal static AdminModelProviderMappingService CreateService(
-        IDbContextFactory<ConduitDbContext> factory) =>
+        IDbContextFactory<ConduitDbContext> factory, IEventBus? bus = null) =>
         new(
             new ModelProviderMappingRepository(
                 factory,
                 NullLogger<ModelProviderMappingRepository>.Instance),
             new ProviderRepository(factory, NullLogger<ProviderRepository>.Instance),
             new ModelRepository(factory, NullLogger<ModelRepository>.Instance),
-            NullLogger<AdminModelProviderMappingService>.Instance);
+            NullLogger<AdminModelProviderMappingService>.Instance, bus);
 
     private static UpdateModelProviderMappingDto Patch(
         string alias,
@@ -389,6 +480,19 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
             IsEnabled = enabled,
             ProviderOptions = providerOptions
         };
+
+    private sealed class DeleteBeforeUpdateInterceptor : SaveChangesInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            var context = eventData.Context!;
+            var target = context.ChangeTracker.Entries<ModelProviderMapping>().Single().Entity;
+            await context.Set<ModelProviderMapping>().Where(mapping => mapping.Id == target.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+            return result;
+        }
+    }
 
     private sealed class FailNextSaveChangesInterceptor : SaveChangesInterceptor
     {

@@ -84,6 +84,26 @@ namespace ConduitLLM.Configuration.Repositories
             }, cancellationToken, $"getting all mappings by model name {LoggingSanitizer.S(modelName)}");
         }
 
+        public Task<List<(int Id, int ProviderId, int ModelId)>> GetAliasAssignmentsForWriteAsync(
+            string alias, CancellationToken cancellationToken = default)
+        {
+            // SQL lower() depends on collation and can miss non-ASCII conflicts. Limit
+            // the query to candidate identifiers, then apply the API's exact comparison.
+            // PostgreSQL and SQLite count code points, EF InMemory counts UTF-16 units.
+            var length = alias.EnumerateRunes().Count();
+            return ExecuteAsync(async context =>
+            {
+                var candidates = await GetDbSet(context).AsNoTracking()
+                    .Where(m => m.ModelAlias.Length == length || m.ModelAlias.Length == alias.Length)
+                    .Select(m => new { m.Id, m.ModelAlias, m.ProviderId, m.ModelProviderTypeAssociation.ModelId })
+                    .ToListAsync(cancellationToken);
+                return candidates
+                    .Where(m => string.Equals(m.ModelAlias, alias, StringComparison.OrdinalIgnoreCase))
+                    .Select(m => (m.Id, m.ProviderId, m.ModelId))
+                    .ToList();
+            }, cancellationToken, "checking model alias assignments");
+        }
+
         public async Task<int?> GetCanonicalModelIdForAssociationAsync(int associationId, CancellationToken cancellationToken = default) =>
             await ExecuteAsync(async context => await context.ModelProviderTypeAssociations.AsNoTracking()
                 .Where(association => association.Id == associationId)
@@ -152,20 +172,32 @@ namespace ConduitLLM.Configuration.Repositories
         /// <inheritdoc/>
         public override async Task<bool> UpdateAsync(
             ModelProviderMapping modelProviderMapping,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            await SaveAsync(modelProviderMapping, creating: false, includeDetails: false, cancellationToken) is not null;
+
+        /// <inheritdoc/>
+        public Task<ModelProviderMapping?> SaveWithDetailsAsync(
+            ModelProviderMapping mapping, bool creating, CancellationToken cancellationToken = default) =>
+            SaveAsync(mapping, creating, includeDetails: true, cancellationToken);
+
+        private Task<ModelProviderMapping?> SaveAsync(
+            ModelProviderMapping modelProviderMapping, bool creating, bool includeDetails, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(modelProviderMapping);
 
-            return await ExecuteAsync(async context =>
+            return ExecuteAsync<ModelProviderMapping?>(async context =>
             {
-                // Get existing entity to ensure it exists
-                var existingEntity = await GetDbSet(context)
-                    .FirstOrDefaultAsync(m => m.Id == modelProviderMapping.Id, cancellationToken);
+                // Copy only scalar values. The patch may have changed either foreign key
+                // while the detached navigation properties still point at the old rows.
+                var existingEntity = creating
+                    ? new ModelProviderMapping { Id = modelProviderMapping.Id }
+                    : await GetDbSet(context).AsTracking()
+                        .FirstOrDefaultAsync(m => m.Id == modelProviderMapping.Id, cancellationToken);
 
                 if (existingEntity == null)
                 {
                     Logger.LogWarning("Cannot update non-existent model provider mapping with ID {MappingId}", modelProviderMapping.Id);
-                    return false;
+                    return null;
                 }
 
                 // Update fields
@@ -180,14 +212,37 @@ namespace ConduitLLM.Configuration.Repositories
 
                 existingEntity.UpdatedAt = DateTime.UtcNow;
 
-                Logger.LogInformation(
-                    "Updating model mapping {ModelAlias} with AssociationId={AssociationId}",
-                    existingEntity.ModelAlias,
-                    existingEntity.ModelProviderTypeAssociationId);
+                if (creating)
+                {
+                    existingEntity.CreatedAt = existingEntity.UpdatedAt;
+                    GetDbSet(context).Add(existingEntity);
+                }
+                else
+                {
+                    Logger.LogInformation(
+                        "Updating model mapping {MappingId} with AssociationId={AssociationId}",
+                        existingEntity.Id,
+                        existingEntity.ModelProviderTypeAssociationId);
+                }
+
+                if (includeDetails)
+                {
+                    // Resolve the response graph before saving. Another writer can change
+                    // or remove this row immediately after SaveChangesAsync commits.
+                    var entry = context.Entry(existingEntity);
+                    await entry.Reference(m => m.Provider).LoadAsync(cancellationToken);
+                    await entry.Reference(m => m.ModelProviderTypeAssociation).Query()
+                        .Include(a => a.ModelCost)
+                        .Include(a => a.Model).ThenInclude(m => m.Series)
+                        .LoadAsync(cancellationToken);
+                }
 
                 await context.SaveChangesAsync(cancellationToken);
-                return true;
-            }, cancellationToken, $"updating ID {modelProviderMapping.Id}");
+                // PostgreSQL stores decimal(4, 2), but EF retains the unrounded input.
+                if (includeDetails && context.Database.IsNpgsql())
+                    existingEntity.RoutingWeight = decimal.Round(existingEntity.RoutingWeight, 2, MidpointRounding.AwayFromZero);
+                return existingEntity;
+            }, cancellationToken, creating ? "creating mapping" : $"updating ID {modelProviderMapping.Id}");
         }
     }
 }
