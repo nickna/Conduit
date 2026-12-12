@@ -11,7 +11,6 @@ using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Entities;
-using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Options;
@@ -29,7 +28,7 @@ using Moq;
 namespace ConduitLLM.Tests.Gateway.Endpoints;
 
 /// <summary>
-/// Runs both configuration-read implementations through the actual chat routes,
+/// Exercises function configuration validation through the actual chat routes,
 /// with the Gateway's generated JSON contracts and no reflection resolver.
 /// </summary>
 [Trait("Category", "Unit")]
@@ -40,13 +39,11 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
     private const string EnhancedRoute = "/v1/conduit/chat/completions";
 
     [Theory]
-    [InlineData(false, StandardRoute)]
-    [InlineData(true, StandardRoute)]
-    [InlineData(false, EnhancedRoute)]
-    [InlineData(true, EnhancedRoute)]
-    public async Task EnabledConfigurations_KeepBoundIdsTokenMetadataAndGeneratedResponse(bool runtime, string route)
+    [InlineData(StandardRoute)]
+    [InlineData(EnhancedRoute)]
+    public async Task EnabledConfigurations_KeepBoundIdsTokenMetadataAndGeneratedResponse(string route)
     {
-        await using var fixture = new Fixture(runtime);
+        await using var fixture = new Fixture();
         fixture.Rows = [Configuration(8), Configuration(6), Configuration(4), Configuration(2)];
         fixture.AllowIterationBounds(2, 6);
         fixture.AllowProvider();
@@ -83,13 +80,11 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData(false, StandardRoute)]
-    [InlineData(true, StandardRoute)]
-    [InlineData(false, EnhancedRoute)]
-    [InlineData(true, EnhancedRoute)]
-    public async Task MissingIds_PrecedeDisabledRowsAndIterationValidation(bool runtime, string route)
+    [InlineData(StandardRoute)]
+    [InlineData(EnhancedRoute)]
+    public async Task MissingIds_PrecedeDisabledRowsAndIterationValidation(string route)
     {
-        await using var fixture = new Fixture(runtime);
+        await using var fixture = new Fixture();
         fixture.Rows = [Configuration(8, enabled: false)];
 
         using var response = await fixture.PostAsync(route, Request([9, 8, 9, 6, 7, 6], iterations: 100));
@@ -102,32 +97,27 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData(false, StandardRoute)]
-    [InlineData(true, StandardRoute)]
-    [InlineData(false, EnhancedRoute)]
-    [InlineData(true, EnhancedRoute)]
-    public async Task UnassignedIds_AreDeniedBeforeConfigurationOrBillingLookup(bool runtime, string route)
+    [InlineData(StandardRoute)]
+    [InlineData(EnhancedRoute)]
+    public async Task UnassignedIds_AreDeniedBeforeConfigurationOrBillingLookup(string route)
     {
-        await using var fixture = new Fixture(runtime);
+        await using var fixture = new Fixture();
 
         using var response = await fixture.PostAsync(route, Request([4, 10]));
 
         await AssertErrorAsync(response, HttpStatusCode.Forbidden,
             "This virtual key is not allowed to use one or more requested function configurations.", "function_not_allowed");
-        Assert.Empty(fixture.Repository.Invocations);
         Assert.Empty(fixture.Store.Invocations);
         Assert.Empty(fixture.SettingsCalls);
         fixture.AssertGuardStopped();
     }
 
     [Theory]
-    [InlineData(false, StandardRoute)]
-    [InlineData(true, StandardRoute)]
-    [InlineData(false, EnhancedRoute)]
-    [InlineData(true, EnhancedRoute)]
-    public async Task DisabledRows_KeepReturnedOrderAndDuplicatesBeforeIterationValidation(bool runtime, string route)
+    [InlineData(StandardRoute)]
+    [InlineData(EnhancedRoute)]
+    public async Task DisabledRows_KeepReturnedOrderAndDuplicatesBeforeIterationValidation(string route)
     {
-        await using var fixture = new Fixture(runtime);
+        await using var fixture = new Fixture();
         fixture.Rows = [Configuration(3, false), Configuration(5, false), Configuration(3, false)];
 
         using var response = await fixture.PostAsync(route, Request([5, 3, 5], iterations: 100));
@@ -140,13 +130,11 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData(false, StandardRoute, 2)]
-    [InlineData(true, StandardRoute, 2)]
-    [InlineData(false, EnhancedRoute, 8)]
-    [InlineData(true, EnhancedRoute, 8)]
-    public async Task EnabledRows_ValidateExplicitIterationBoundsAfterReading(bool runtime, string route, int iterations)
+    [InlineData(StandardRoute, 2)]
+    [InlineData(EnhancedRoute, 8)]
+    public async Task EnabledRows_ValidateExplicitIterationBoundsAfterReading(string route, int iterations)
     {
-        await using var fixture = new Fixture(runtime);
+        await using var fixture = new Fixture();
         fixture.Rows = [Configuration(4)];
         fixture.AllowIterationBounds(3, 7);
 
@@ -160,19 +148,16 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData(false, StandardRoute, false)]
-    [InlineData(true, StandardRoute, false)]
-    [InlineData(false, EnhancedRoute, true)]
-    [InlineData(true, EnhancedRoute, true)]
-    public async Task NullOrEmptyIds_SkipConfigurationAndIterationValidation(bool runtime, string route, bool empty)
+    [InlineData(StandardRoute, false)]
+    [InlineData(EnhancedRoute, true)]
+    public async Task NullOrEmptyIds_SkipConfigurationAndIterationValidation(string route, bool empty)
     {
-        await using var fixture = new Fixture(runtime);
+        await using var fixture = new Fixture();
         fixture.AllowProvider();
 
         using var response = await fixture.PostAsync(route, Request(empty ? [] : null, iterations: 999));
 
         await AssertCompletionAsync(response, fixture, hasFunctions: false);
-        Assert.Empty(fixture.Repository.Invocations);
         Assert.Empty(fixture.Store.Invocations);
         Assert.Empty(fixture.SettingsCalls);
         Assert.Equal(999, fixture.ProviderRequest.MaxAgenticIterations);
@@ -183,12 +168,10 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
         fixture.AssertProviderCalls(hasFunctions: false);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task NullableFlagsAndOptionalServices_ApplyDefaultsOnlyAfterConfigurationValidation(bool runtime)
+    [Fact]
+    public async Task NullableFlagsAndOptionalServices_ApplyDefaultsOnlyAfterConfigurationValidation()
     {
-        await using var fixture = new Fixture(runtime) { NullEventPublisher = true };
+        await using var fixture = new Fixture() { NullEventPublisher = true };
         fixture.Rows = [Configuration(4)];
         fixture.AllowDefaults(maximum: 7, agentic: true);
         fixture.AllowProvider();
@@ -204,12 +187,10 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
         fixture.AssertProviderCalls(hasFunctions: true);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task OmittedFlags_ResolveGlobalDefaultsOnlyAfterConfigurationValidation(bool runtime)
+    [Fact]
+    public async Task OmittedFlags_ResolveGlobalDefaultsOnlyAfterConfigurationValidation()
     {
-        await using var fixture = new Fixture(runtime);
+        await using var fixture = new Fixture();
         fixture.Rows = [Configuration(4)];
         fixture.AllowDefaults(maximum: 7, agentic: true);
         fixture.AllowProvider();
@@ -227,15 +208,12 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData(false, "invalid")]
-    [InlineData(true, "invalid")]
-    [InlineData(false, "unexpected")]
-    [InlineData(true, "unexpected")]
-    [InlineData(false, "cancelled")]
-    [InlineData(true, "cancelled")]
-    public async Task ConfigurationReadFailures_IncludingCancellation_KeepValidation500WithoutFallback(bool runtime, string failure)
+    [InlineData("invalid")]
+    [InlineData("unexpected")]
+    [InlineData("cancelled")]
+    public async Task ConfigurationReadFailures_IncludingCancellation_KeepValidation500WithoutFallback(string failure)
     {
-        await using var fixture = new Fixture(runtime);
+        await using var fixture = new Fixture();
         fixture.ReadFailure = token => failure switch
         {
             "invalid" => new InvalidOperationException("private configuration diagnostic"),
@@ -253,66 +231,30 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
     }
 
     [Fact]
-    public async Task LegacyUnavailableRepository_KeepsDistinct500BeforeDefaultsAndAccounting()
+    public async Task UnavailableStore_KeepsDistinct500BeforeDefaultsAndAccounting()
     {
-        await using var fixture = new Fixture(runtime: false) { UnavailableRepository = true };
+        await using var fixture = new Fixture() { UnavailableStore = true };
 
         using var response = await fixture.PostAsync(EnhancedRoute, Request([4], iterations: null, agentic: null));
 
         await AssertErrorAsync(response, HttpStatusCode.InternalServerError,
             "Function calling is not configured on this server", "function_calling_unavailable", "server_error");
-        Assert.Empty(fixture.Repository.Invocations);
         Assert.Empty(fixture.Store.Invocations);
         Assert.Empty(fixture.SettingsCalls);
         fixture.AssertGuardStopped();
     }
 
-    [Fact]
-    public async Task PublicConstructor_RemainsSingleRepositoryConstructorWithOptionalPricingServices()
-    {
-        var constructor = Assert.Single(typeof(ChatEndpoints).GetConstructors());
-        var parameters = constructor.GetParameters();
-        Assert.Equal(16, parameters.Length);
-        Assert.Equal([
-            "conduit", "logger", "modelMappingService", "jsonSerializerOptions", "eventPublisher",
-            "globalSettingsCacheService", "usageEstimationService", "functionConfigRepository",
-            "usageTrackingOptions", "chatSpendEstimator", "spendReservationService", "billingAdmissionOptions",
-            "httpContextAccessor", "providerErrorTranslator", "costCalculationService", "toolCostCalculationService"
-        ], parameters.Select(parameter => parameter.Name));
-        Assert.Equal(typeof(IFunctionConfigurationRepository), parameters[7].ParameterType);
-        Assert.Equal(typeof(ICostCalculationService), parameters[14].ParameterType);
-        Assert.Equal(typeof(ConduitLLM.Gateway.Services.IToolCostCalculationService), parameters[15].ParameterType);
-        Assert.All(parameters.Skip(7), parameter =>
-        {
-            Assert.True(parameter.IsOptional);
-            Assert.Null(parameter.DefaultValue);
-        });
-
-        await using var legacy = new Fixture(runtime: false) { NullEventPublisher = true, UnavailableRepository = true };
-        await using var runtime = new Fixture(runtime: true) { NullEventPublisher = true };
-        Assert.NotNull(legacy.CreateHandler());
-        Assert.NotNull(runtime.CreateHandler());
-    }
-
     [Theory]
-    [InlineData(false, "conduit")]
-    [InlineData(true, "conduit")]
-    [InlineData(false, "logger")]
-    [InlineData(true, "logger")]
-    [InlineData(false, "modelMappingService")]
-    [InlineData(true, "modelMappingService")]
-    [InlineData(false, "jsonSerializerOptions")]
-    [InlineData(true, "jsonSerializerOptions")]
-    [InlineData(false, "globalSettingsCacheService")]
-    [InlineData(true, "globalSettingsCacheService")]
-    [InlineData(false, "usageEstimationService")]
-    [InlineData(true, "usageEstimationService")]
-    [InlineData(false, "httpContextAccessor")]
-    [InlineData(true, "httpContextAccessor")]
-    [InlineData(true, "configurationStore")]
-    public async Task ConstructorsAndFactory_PreserveRequiredArgumentGuardNames(bool runtime, string parameter)
+    [InlineData("conduit")]
+    [InlineData("logger")]
+    [InlineData("modelMappingService")]
+    [InlineData("jsonSerializerOptions")]
+    [InlineData("globalSettingsCacheService")]
+    [InlineData("usageEstimationService")]
+    [InlineData("httpContextAccessor")]
+    public async Task Constructor_PreservesRequiredArgumentGuardNames(string parameter)
     {
-        await using var fixture = new Fixture(runtime);
+        await using var fixture = new Fixture();
         var exception = Assert.Throws<ArgumentNullException>(() => fixture.CreateHandler(parameter));
         Assert.Equal(parameter, exception.ParamName);
     }
@@ -397,7 +339,6 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
 
     private sealed class Fixture : IAsyncDisposable
     {
-        private readonly bool _runtime;
         private readonly HttpContextAccessor _accessor = new();
         private readonly Conduit _conduit;
         private readonly TaskCompletionSource _snapshotCaptured = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -405,7 +346,6 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
         private HttpContext Context => _accessor.HttpContext
             ?? throw new InvalidOperationException("The server request is not active.");
 
-        public readonly Mock<IFunctionConfigurationRepository> Repository = new(MockBehavior.Strict);
         public readonly Mock<IFunctionExecutionConfigurationStore> Store = new(MockBehavior.Strict);
         public readonly Mock<IModelProviderMappingService> Mappings = new(MockBehavior.Strict);
         public readonly Mock<IGlobalSettingsCacheService> Settings = new(MockBehavior.Strict);
@@ -420,7 +360,7 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
 
         public IReadOnlyList<FunctionConfiguration> Rows = [];
         public Func<CancellationToken, Exception>? ReadFailure;
-        public bool UnavailableRepository;
+        public bool UnavailableStore;
         public bool NullEventPublisher;
         public IReadOnlyDictionary<object, object?> Metadata;
         public RequestAccountingSnapshot? Accounting;
@@ -437,9 +377,8 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
         public List<int> RouteIds;
         public CancellationToken RouteToken;
 
-        public Fixture(bool runtime)
+        public Fixture()
         {
-            _runtime = runtime;
             _conduit = new Conduit(ClientFactory.Object, NullLogger<Conduit>.Instance,
                 functionDiscoveryService: Discovery.Object, agenticOrchestrationService: Orchestration.Object);
             Mappings.Setup(service => service.GetMappingByModelAliasAsync("test-model"))
@@ -460,8 +399,6 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
                         ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = 81 }
                     });
                 });
-            Repository.Setup(repository => repository.GetByIdsAsync(It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
-                .Returns((List<int> ids, CancellationToken token) => Task.FromResult(Read(ids, token).ToList()));
             Store.Setup(store => store.GetConfigurationsAsync(It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()))
                 .Returns((IReadOnlyList<int> ids, CancellationToken token) => Task.FromResult(Read(ids, token)));
         }
@@ -549,11 +486,8 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
             var estimator = nullParameter == "usageEstimationService" ? null : UsageEstimator.Object;
             var accessor = nullParameter == "httpContextAccessor" ? null : _accessor;
             var publisher = NullEventPublisher ? null : Events.Object;
-            return _runtime
-                ? ChatEndpoints.CreateWithRuntimePersistence(conduit, logger, mappings, options, publisher, settings, estimator,
-                    nullParameter == "configurationStore" ? null : Store.Object, httpContextAccessor: accessor)
-                : new ChatEndpoints(conduit, logger, mappings, options, publisher, settings, estimator,
-                    UnavailableRepository ? null : Repository.Object, httpContextAccessor: accessor);
+            return new ChatEndpoints(conduit, logger, mappings, options, publisher, settings, estimator,
+                UnavailableStore ? null : Store.Object, httpContextAccessor: accessor);
         }
 
         public async Task<HttpResponseMessage> PostAsync(string route, ChatCompletionRequest request,
@@ -652,8 +586,7 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
             Assert.False(AccountingExistedAtRead);
             Assert.False(RequestIdExistedAtRead);
             Assert.Equal(0, SettingsCallsAtRead);
-            Assert.Single(_runtime ? Store.Invocations : Repository.Invocations);
-            Assert.Empty(_runtime ? Repository.Invocations : Store.Invocations);
+            Assert.Single(Store.Invocations);
             AssertMetadata();
         }
 

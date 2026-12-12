@@ -75,7 +75,7 @@ public class FunctionCustomerErrorTests
     {
         await using var environment = await FunctionExecutionTestEnvironment.CreateAsync();
         await using (var writer = await GatewayEndpointTestHost.StartAsync(services =>
-            Configure(services, writerMode, environment.CreateService(), environment.CreateConfigurationRepository())))
+            Configure(services, writerMode, environment.CreateService(), EnabledConfiguration(environment))))
         {
             using var response = await writer.Client.PostAsync("/v1/conduit/functions/execute", Request());
             var body = await response.Content.ReadAsStringAsync();
@@ -98,7 +98,7 @@ public class FunctionCustomerErrorTests
 
         // New service/repository instances and contexts load the persisted row after the writer host stops.
         await using var reader = await GatewayEndpointTestHost.StartAsync(services =>
-            Configure(services, readerMode, environment.CreateService(), environment.CreateConfigurationRepository()));
+            Configure(services, readerMode, environment.CreateService(), EnabledConfiguration(environment)));
         using var stored = await reader.Client.GetAsync($"/v1/conduit/functions/executions/{executionId}");
         var storedBody = await stored.Content.ReadAsStringAsync();
         Assert.True(stored.StatusCode == HttpStatusCode.OK, storedBody);
@@ -130,7 +130,7 @@ public class FunctionCustomerErrorTests
         };
         await environment.CreateExecutionRepository().CreateAsync(execution);
         await using var host = await GatewayEndpointTestHost.StartAsync(services =>
-            Configure(services, CustomerErrorMode.External, environment.CreateService(), environment.CreateConfigurationRepository()));
+            Configure(services, CustomerErrorMode.External, environment.CreateService(), EnabledConfiguration(environment)));
         using var response = await host.Client.GetAsync($"/v1/conduit/functions/executions/{execution.Id}");
         var body = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK, body);
@@ -166,20 +166,8 @@ public class FunctionCustomerErrorTests
                 It.IsAny<string>(), It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(),
                 It.IsAny<CancellationToken>(), It.IsAny<IFunctionExecutionBilling>()))
             .ReturnsAsync(new FunctionExecution { State = ExecutionState.Failed, ErrorMessage = Diagnostic });
-        var configuration = new Mock<IFunctionConfigurationRepository>();
-        configuration.Setup(s => s.GetByIdAsync(7, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new FunctionConfiguration { ConfigurationName = "search", Id = 7, IsEnabled = true });
         await using var host = await GatewayEndpointTestHost.StartAsync(services =>
-        {
-            AddBalanceValidation(services);
-            services.AddSingleton(service.Object);
-            services.AddSingleton(configuration.Object);
-            services.AddSingleton(new FunctionParameterValidationService(NullLogger<FunctionParameterValidationService>.Instance));
-            services.AddSingleton<IProviderErrorTranslator>(new ProviderErrorTranslator(new CustomerErrorOptions()));
-            services.AddSingleton(Reservations());
-            services.Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
-                ConduitLLM.Gateway.Options.GatewayJsonOptions.Configure(options.SerializerOptions));
-        });
+            Configure(services, CustomerErrorMode.External, service.Object, EnabledConfiguration()));
         using var response = await host.Client.PostAsync("/v1/conduit/functions/execute",
             new StringContent("{\"function_configuration_id\":7}", Encoding.UTF8, "application/json"));
         Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
@@ -204,7 +192,7 @@ public class FunctionCustomerErrorTests
     }
 
     private static void Configure(IServiceCollection services, CustomerErrorMode mode,
-        IFunctionExecutionService executionService, IFunctionConfigurationRepository configurations)
+        IFunctionExecutionService executionService, IFunctionExecutionConfigurationStore configurations)
     {
         AddBalanceValidation(services);
         services.AddSingleton(executionService);
@@ -216,10 +204,15 @@ public class FunctionCustomerErrorTests
             ConduitLLM.Gateway.Options.GatewayJsonOptions.Configure(options.SerializerOptions));
     }
 
-    private static IFunctionConfigurationRepository EnabledConfiguration()
+    private static IFunctionExecutionConfigurationStore EnabledConfiguration(FunctionExecutionTestEnvironment environment = null)
     {
-        var configurations = new Mock<IFunctionConfigurationRepository>();
-        configurations.Setup(repository => repository.GetByIdAsync(7, It.IsAny<CancellationToken>()))
+#if !CONDUIT_NATIVE_AOT
+        if (environment is not null)
+            return new ConduitLLM.Configuration.Repositories.EfFunctionExecutionConfigurationStore(
+                environment.Database.CreateDbContextFactory());
+#endif
+        var configurations = new Mock<IFunctionExecutionConfigurationStore>(MockBehavior.Strict);
+        configurations.Setup(store => store.GetConfigurationAsync(7, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new FunctionConfiguration { ConfigurationName = "search", Id = 7, IsEnabled = true });
         return configurations.Object;
     }

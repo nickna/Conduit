@@ -8,8 +8,10 @@ using ConduitLLM.Functions.Models;
 using ConduitLLM.Functions.Providers.Mcp;
 using ConduitLLM.Functions.Security;
 using ConduitLLM.Functions.Services;
+using ConduitLLM.Gateway.Extensions;
 using ConduitLLM.Persistence.Interfaces;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -19,6 +21,31 @@ namespace ConduitLLM.Tests.Functions.Services;
 
 public sealed class FunctionClientFactoryRuntimeStoreTests
 {
+    [Fact]
+    public async Task GatewayRegistrationKeepsClientAndCredentialReadsOnTheSamePersistenceAdapter()
+    {
+        var fixture = new Fixture(scoped: true);
+        var services = new ServiceCollection().AddLogging();
+        services.AddScoped(_ => fixture.Configurations.Object);
+        services.AddScoped(_ => fixture.Credentials.Object);
+        services.AddFunctionServices();
+        services.AddSingleton(fixture.Store.Object);
+        services.AddSingleton(fixture.Protector.Object);
+        services.AddSingleton<IHttpClientFactory>(fixture.Http);
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+
+        var factory = scope.ServiceProvider.GetRequiredService<IFunctionClientFactory>();
+        var client = await factory.GetClientAsync(FunctionProviderType.Exa, Fixture.ConfigurationId);
+
+        Assert.Equal(FunctionProviderType.Exa, client.ProviderType);
+#if CONDUIT_NATIVE_AOT
+        fixture.AssertReads(runtime: true, count: 1);
+#else
+        fixture.AssertReads(runtime: false, count: 1);
+#endif
+    }
+
     [Theory]
     [InlineData(false, false, FunctionProviderType.Exa)]
     [InlineData(false, true, FunctionProviderType.Exa)]

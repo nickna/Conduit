@@ -22,14 +22,15 @@ namespace ConduitLLM.Admin.Extensions
         public static IServiceCollection AddMediaLifecycleServices(
             this IServiceCollection services,
             IConfiguration configuration)
+            => services.AddMediaLifecycleServices(configuration,
+                ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString() is not null);
+
+        internal static IServiceCollection AddMediaLifecycleServices(
+            this IServiceCollection services, IConfiguration configuration, bool redisConfigured)
         {
             // Configure media lifecycle options
             services.Configure<MediaLifecycleOptions>(
                 configuration.GetSection(MediaLifecycleOptions.SectionName));
-
-            var options = configuration
-                .GetSection(MediaLifecycleOptions.SectionName)
-                .Get<MediaLifecycleOptions>() ?? new MediaLifecycleOptions();
 
             // Register distributed lock service (PostgreSQL-based, works without Redis)
             services.AddConduitDistributedLocks();
@@ -40,7 +41,7 @@ namespace ConduitLLM.Admin.Extensions
                 (IMediaStorageHealthProbe)serviceProvider.GetRequiredService<IMediaStorageService>());
 
             // Register media deletion budget tracking service
-            RegisterBudgetTrackingService(services, configuration, options);
+            RegisterBudgetTrackingService(services, redisConfigured);
 
             // Register media cleanup status service for tracking and management
             services.AddSingleton<IMediaCleanupStatusService, MediaCleanupStatusService>();
@@ -68,15 +69,9 @@ namespace ConduitLLM.Admin.Extensions
             return services;
         }
 
-        private static void RegisterBudgetTrackingService(
-            IServiceCollection services,
-            IConfiguration configuration,
-            MediaLifecycleOptions options)
+        private static void RegisterBudgetTrackingService(IServiceCollection services, bool redisConfigured)
         {
-            // Check if Redis is configured
-            var redisConnectionString = ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString();
-
-            if (!string.IsNullOrEmpty(redisConnectionString))
+            if (redisConfigured)
             {
                 // Redis is available - use Redis-based budget tracking
                 // Note: IConnectionMultiplexer should already be registered by Admin API

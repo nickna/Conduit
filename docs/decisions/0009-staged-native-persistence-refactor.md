@@ -295,12 +295,17 @@ audit/retention remain separate workload proofs.
 The ignored concurrency-update result from extraction is corrected by the #1572
 policy above.
 
-`FunctionsEndpoints.CreateWithRuntimePersistence` follows with the HTTP handler's
-single configuration preflight read. Native Gateway constructs it explicitly over
-the already-proven configuration singleton; the original public constructor and JIT
-registration remain unchanged. Missing/disabled configuration, authentication,
-parameter validation, execution forwarding, direct-cost evidence and response/error
-contracts retain their existing behavior. Paired handler tests use production JSON
+Gateway now registers `ChatEndpoints` and `FunctionsEndpoints` as scoped handlers
+with one constructor each. Both use `IFunctionExecutionConfigurationStore` for
+preflight reads. Startup selects a singleton `EfFunctionExecutionConfigurationStore`
+for managed builds or `NpgsqlFunctionExecutionConfigurationStore` for native
+builds. Shared repository registration still supplies the scoped configuration
+repository for other consumers. Client creation, discovery and execution writes
+keep their existing persistence choices.
+
+`FunctionsEndpoints` reads one configuration. Missing or disabled configurations,
+authentication, parameter validation, execution forwarding, direct-cost evidence
+and response contracts retain their existing behavior. Handler tests use production JSON
 metadata, and the native two-host probe exercises requests rejected before provider
 invocation. The preflight cases alone do not establish native execution or chat
 workflow support; the complete selected Exa workload below supplies that proof.
@@ -312,7 +317,7 @@ and underflow. Typed null/undefined inputs are rejected. Missing schemas
 still skip validation, while malformed schemas or field definitions produce explicit
 warnings and retain their existing provider-validation fallback; independent required
 parameter errors are preserved when a field definition is malformed. Generated-wire
-endpoint tests cover both preflight constructions. These local corrections do not
+endpoint tests cover the shared preflight path. These local corrections do not
 constitute a new published-native workload proof.
 
 `FunctionDiscoveryService.CreateWithRuntimePersistence` reuses the proven scalar
@@ -324,24 +329,19 @@ validation, generated schemas and MCP expansion. Routing maps retain their origi
 ID input and existing validation/error behavior. Paired tests cover both service
 constructions, while complete host composition verifies the exact scoped service
 and shared store identity. This removes Core discovery's configuration-query
-boundary. ChatEndpoints' separate preflight is selected below, and the published
-configured Exa workflow proves these Core tool and routing-map reads.
+boundary. The published Exa workflow verifies these tool and routing-map reads.
 
-`ChatEndpoints.CreateWithRuntimePersistence` prepares the separate chat preflight
-over that same scalar configuration store. The sole public 14-parameter repository
-constructor, its guards and optional defaults remain unchanged. The prepared path
-forwards the original configuration-ID list and cancellation token without sorting
-or deduplication. Validation retains missing IDs before disabled configurations,
+`ChatEndpoints` forwards the original configuration IDs and cancellation token,
+preserving order and duplicates. Validation checks missing IDs before disabled configurations,
 then explicit iteration limits, and preserves the existing error/cancellation
 contract and accounting order. Empty IDs retain the caller's fast path.
-Native Gateway selects the named scoped factory over the proven configuration
-singleton; JIT retains the repository constructor. Host composition verifies both
-scope identities and all optional billing, usage and error-translation dependencies.
+Host composition verifies handler lifetimes, the store implementation and the
+optional billing, usage and error-translation dependencies.
 The native HTTP gate checks both chat aliases on both Gateways using an owned key,
 including authentication, missing/disabled IDs before iteration limits, unchanged
 provider counters and pristine accounting through several spend flush windows.
 Guarded preflight does not establish a successful agentic workload.
-Paired HTTP tests preserve explicit-null global defaults and the inherited omitted
+HTTP tests preserve explicit-null global defaults and the inherited omitted
 flag initializers; the latter bypass the documented global defaults and are tracked
 in [#1576](https://github.com/nickna/Conduit/issues/1576).
 

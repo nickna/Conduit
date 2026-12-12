@@ -82,9 +82,7 @@ public abstract class HeartbeatPublisherBase : BackgroundService
     {
         try
         {
-            var readiness = await _healthCheckService.CheckHealthAsync(
-                registration => registration.Tags.Contains("ready") || registration.Tags.Count == 0,
-                cancellationToken);
+            var readiness = await _healthCheckService.CheckHealthAsync(ReadinessChecks.Includes, cancellationToken);
             var now = DateTime.UtcNow;
             var heartbeat = new GatewayHeartbeat
             {

@@ -10,7 +10,6 @@ using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Entities;
-using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Middleware;
@@ -51,23 +50,7 @@ public class ChatAgenticCostSummaryTests
     [Theory]
     [MemberData(nameof(Scenarios))]
     public Task Serialized_summary_matches_settlement_without_repricing(string path, string scenario, bool streaming) =>
-        VerifySummaryAsync(path, scenario, streaming, runtime: false);
-
-    [Theory]
-    [InlineData("/v1/chat/completions", "success")]
-    [InlineData("/v1/conduit/chat/completions", "success")]
-    [InlineData("/v1/chat/completions", "hosted-tools")]
-    [InlineData("/v1/conduit/chat/completions", "hosted-tools")]
-    [InlineData("/v1/chat/completions", "tool-pricing-failure")]
-    [InlineData("/v1/conduit/chat/completions", "tool-pricing-failure")]
-    [InlineData("/v1/chat/completions", "pricing-failure")]
-    [InlineData("/v1/conduit/chat/completions", "pricing-failure")]
-    [InlineData("/v1/chat/completions", "partial-provider")]
-    [InlineData("/v1/conduit/chat/completions", "partial-provider")]
-    [InlineData("/v1/chat/completions", "partial-hosted-tools")]
-    [InlineData("/v1/conduit/chat/completions", "partial-hosted-tools")]
-    public Task Runtime_factory_summary_matches_settlement_without_repricing(string path, string scenario) =>
-        VerifySummaryAsync(path, scenario, streaming: false, runtime: true);
+        VerifySummaryAsync(path, scenario, streaming);
 
     private const int PrimaryMappingId = 31_001;
     private const int BackupMappingId = 31_002;
@@ -82,7 +65,7 @@ public class ChatAgenticCostSummaryTests
         try
         {
             // The first provider bills $0.01 × 2. The second charges $0.000150 by token count.
-            await VerifySummaryAsync(path, "markup", streaming, runtime: false, failover: true);
+            await VerifySummaryAsync(path, "markup", streaming, failover: true);
         }
         finally
         {
@@ -91,7 +74,7 @@ public class ChatAgenticCostSummaryTests
         }
     }
 
-    private static async Task VerifySummaryAsync(string path, string scenario, bool streaming, bool runtime, bool failover = false)
+    private static async Task VerifySummaryAsync(string path, string scenario, bool streaming, bool failover = false)
     {
         var missingCases = scenario is "missing-second" or "missing-first" or "all-missing" or "failed-provider" or
             "throw-provider" or "fallback-missing" or "forced-final-missing" or "fallback-limit-gap" or "failed-provider-route-unavailable" or
@@ -285,9 +268,6 @@ public class ChatAgenticCostSummaryTests
             .ReturnsAsync(new ChatSpendEstimate(true, 0.25m, 10, 128, null));
         IReadOnlyList<FunctionConfiguration> configurations =
             [new FunctionConfiguration { Id = 1, ConfigurationName = "lookup", IsEnabled = true }];
-        var configs = new Mock<IFunctionConfigurationRepository>(MockBehavior.Strict);
-        configs.Setup(service => service.GetByIdsAsync(It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(configurations.ToList());
         var configurationStore = new Mock<IFunctionExecutionConfigurationStore>(MockBehavior.Strict);
         configurationStore.Setup(service => service.GetConfigurationsAsync(It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(configurations);
@@ -302,19 +282,12 @@ public class ChatAgenticCostSummaryTests
             functionDiscoveryService: discovery.Object, agenticOrchestrationService: orchestration.Object);
         var billingOptions = Options.Create(new BillingAdmissionOptions { Mode = BillingAdmissionMode.Enforce });
         var accessor = new HttpContextAccessor { HttpContext = context };
-        var endpoints = runtime
-            ? ChatEndpoints.CreateWithRuntimePersistence(conduit,
-                NullLogger<ChatEndpoints>.Instance, mappings.Object, GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
-                settings.Object, estimation.Object, configurationStore.Object,
-                chatSpendEstimator: maximumSpend.Object, spendReservationService: reservations.Object,
-                billingAdmissionOptions: billingOptions, httpContextAccessor: accessor,
-                costCalculationService: pricing, toolCostCalculationService: toolPricing)
-            : new ChatEndpoints(conduit,
-                NullLogger<ChatEndpoints>.Instance, mappings.Object, GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
-                settings.Object, estimation.Object, configs.Object,
-                chatSpendEstimator: maximumSpend.Object, spendReservationService: reservations.Object,
-                billingAdmissionOptions: billingOptions, httpContextAccessor: accessor,
-                costCalculationService: pricing, toolCostCalculationService: toolPricing);
+        var endpoints = new ChatEndpoints(conduit,
+            NullLogger<ChatEndpoints>.Instance, mappings.Object, GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
+            settings.Object, estimation.Object, configurationStore.Object,
+            chatSpendEstimator: maximumSpend.Object, spendReservationService: reservations.Object,
+            billingAdmissionOptions: billingOptions, httpContextAccessor: accessor,
+            costCalculationService: pricing, toolCostCalculationService: toolPricing);
         var logs = new List<LogRequestDto>();
         var writer = new Mock<IRequestLogRuntimeWriter>();
         writer.Setup(service => service.LogRequestAsync(It.IsAny<LogRequestDto>()))
@@ -353,18 +326,9 @@ public class ChatAgenticCostSummaryTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(Invoke);
         else await Invoke();
 
-        if (runtime)
-        {
-            configurationStore.Verify(service => service.GetConfigurationsAsync(
-                It.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 1 })), cancellation.Token), Times.Once());
-            Assert.Empty(configs.Invocations);
-        }
-        else
-        {
-            configs.Verify(service => service.GetByIdsAsync(
-                It.Is<List<int>>(ids => ids.SequenceEqual(new[] { 1 })), cancellation.Token), Times.Once());
-            Assert.Empty(configurationStore.Invocations);
-        }
+        configurationStore.Verify(service => service.GetConfigurationsAsync(
+            It.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 1 })), cancellation.Token), Times.Once());
+        configurationStore.VerifyNoOtherCalls();
 
         if (observerCase)
         {

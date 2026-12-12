@@ -1,4 +1,5 @@
 using ConduitLLM.Gateway.Endpoints;
+using ConduitLLM.Core.Diagnostics;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Gateway.DTOs;
 using ConduitLLM.Gateway.Serialization;
@@ -124,7 +125,7 @@ public partial class Program
         });
         app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
         {
-            Predicate = check => check.Tags.Contains("ready") || check.Tags.Count == 0
+            Predicate = ReadinessChecks.Includes
         });
     }
 }

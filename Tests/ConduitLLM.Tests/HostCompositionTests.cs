@@ -527,6 +527,34 @@ public sealed partial class HostCompositionTests
         Assert.False((bool)nativeProfile.GetValue(service)!);
     }
 
+    [Fact]
+    public async Task GatewayFunctionPreflightSharesOneStoreAndKeepsOneScopedConfigurationRepository()
+    {
+        using var variables = new CompositionEnvironment("127.0.0.1:6379,abortConnect=false");
+        var builder = ConfigureHost(true, "Production");
+        await using var app = builder.Build();
+        using var first = app.Services.CreateScope();
+        using var second = app.Services.CreateScope();
+
+        var repository = Assert.Single(builder.Services, item => item.ServiceType == typeof(IFunctionConfigurationRepository));
+        Assert.Equal(ServiceLifetime.Scoped, repository.Lifetime);
+        var scoped = Assert.IsType<FunctionConfigurationRepository>(
+            first.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>());
+        Assert.Same(scoped, first.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>());
+        Assert.NotSame(scoped, second.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>());
+
+        var descriptor = Assert.Single(builder.Services, item => item.ServiceType == typeof(IFunctionExecutionConfigurationStore));
+        Assert.Equal(ServiceLifetime.Singleton, descriptor.Lifetime);
+        var store = first.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>();
+#if CONDUIT_NATIVE_AOT
+        Assert.IsType<NpgsqlFunctionExecutionConfigurationStore>(store);
+#else
+        Assert.IsType<EfFunctionExecutionConfigurationStore>(store);
+#endif
+        Assert.Same(store, second.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>());
+        AssertFunctionClientComposition(builder.Services, app.Services, gateway: true);
+    }
+
     private static void AssertFunctionClientComposition(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
     {
         var descriptor = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionClientFactory));
@@ -536,22 +564,10 @@ public sealed partial class HostCompositionTests
         var factory = Assert.IsType<FunctionClientFactory>(first.ServiceProvider.GetRequiredService<IFunctionClientFactory>());
         Assert.Same(factory, first.ServiceProvider.GetRequiredService<IFunctionClientFactory>());
         Assert.NotSame(factory, second.ServiceProvider.GetRequiredService<IFunctionClientFactory>());
-#if CONDUIT_NATIVE_AOT
         if (gateway)
-        {
             Assert.NotNull(descriptor.ImplementationFactory);
-            var store = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionConfigurationStore));
-            Assert.Equal(ServiceLifetime.Singleton, store.Lifetime);
-            Assert.Equal(typeof(NpgsqlFunctionExecutionConfigurationStore), store.ImplementationType);
-            var resolvedStore = first.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>();
-            Assert.Same(resolvedStore,
-                second.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>());
-            Assert.Same(resolvedStore, typeof(FunctionClientFactory).GetField("_runtimeStore",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(factory));
-            return;
-        }
-#endif
-        Assert.Equal(typeof(FunctionClientFactory), descriptor.ImplementationType);
+        else
+            Assert.Equal(typeof(FunctionClientFactory), descriptor.ImplementationType);
     }
 
     private static void AssertFunctionDiscoveryComposition(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
@@ -766,6 +782,7 @@ public sealed partial class HostCompositionTests
         if (!gateway)
         {
             Assert.DoesNotContain(descriptors, value => value.ServiceType == typeof(FunctionsEndpoints));
+            Assert.DoesNotContain(descriptors, value => value.ServiceType == typeof(IFunctionExecutionConfigurationStore));
             return;
         }
 
@@ -777,31 +794,7 @@ public sealed partial class HostCompositionTests
         var other = Assert.IsType<FunctionsEndpoints>(second.ServiceProvider.GetRequiredService<FunctionsEndpoints>());
         Assert.Same(handler, first.ServiceProvider.GetRequiredService<FunctionsEndpoints>());
         Assert.NotSame(handler, other);
-        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        var storeField = typeof(FunctionsEndpoints).GetField("_runtimeConfigurationStore", flags);
-        var repositoryField = typeof(FunctionsEndpoints).GetField("_configurationRepository", flags);
-        Assert.NotNull(storeField);
-        Assert.NotNull(repositoryField);
-#if CONDUIT_NATIVE_AOT
-        Assert.NotNull(descriptor.ImplementationFactory);
-        Assert.Null(descriptor.ImplementationType);
-        var store = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionConfigurationStore));
-        Assert.Equal(ServiceLifetime.Singleton, store.Lifetime);
-        Assert.Equal(typeof(NpgsqlFunctionExecutionConfigurationStore), store.ImplementationType);
-        var resolvedStore = first.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>();
-        Assert.Same(resolvedStore, second.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>());
-        Assert.Same(resolvedStore, storeField.GetValue(handler));
-        Assert.Same(resolvedStore, storeField.GetValue(other));
-        Assert.Null(repositoryField.GetValue(handler));
-        Assert.Null(repositoryField.GetValue(other));
-#else
         Assert.Equal(typeof(FunctionsEndpoints), descriptor.ImplementationType);
-        Assert.Null(descriptor.ImplementationFactory);
-        Assert.Null(storeField.GetValue(handler));
-        Assert.Null(storeField.GetValue(other));
-        Assert.Same(first.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(), repositoryField.GetValue(handler));
-        Assert.Same(second.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(), repositoryField.GetValue(other));
-#endif
     }
 
     private static void AssertChatEndpointComposition(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
@@ -820,28 +813,7 @@ public sealed partial class HostCompositionTests
         var other = Assert.IsType<ChatEndpoints>(second.ServiceProvider.GetRequiredService<ChatEndpoints>());
         Assert.Same(handler, first.ServiceProvider.GetRequiredService<ChatEndpoints>());
         Assert.NotSame(handler, other);
-#if CONDUIT_NATIVE_AOT
-        Assert.NotNull(descriptor.ImplementationFactory);
-        Assert.Null(descriptor.ImplementationType);
-        var store = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionConfigurationStore));
-        Assert.Equal(ServiceLifetime.Singleton, store.Lifetime);
-        Assert.Equal(typeof(NpgsqlFunctionExecutionConfigurationStore), store.ImplementationType);
-        var resolvedStore = first.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>();
-        Assert.Same(resolvedStore, second.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>());
-        Assert.Same(resolvedStore, Field(typeof(ChatEndpoints), "_runtimeConfigurationStore", handler));
-        Assert.Same(resolvedStore, Field(typeof(ChatEndpoints), "_runtimeConfigurationStore", other));
-        Assert.Null(Field(typeof(ChatEndpoints), "_functionConfigRepository", handler));
-        Assert.Null(Field(typeof(ChatEndpoints), "_functionConfigRepository", other));
-#else
         Assert.Equal(typeof(ChatEndpoints), descriptor.ImplementationType);
-        Assert.Null(descriptor.ImplementationFactory);
-        Assert.Null(Field(typeof(ChatEndpoints), "_runtimeConfigurationStore", handler));
-        Assert.Null(Field(typeof(ChatEndpoints), "_runtimeConfigurationStore", other));
-        Assert.Same(first.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(),
-            Field(typeof(ChatEndpoints), "_functionConfigRepository", handler));
-        Assert.Same(second.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(),
-            Field(typeof(ChatEndpoints), "_functionConfigRepository", other));
-#endif
         AssertDependencies(first.ServiceProvider, handler);
         AssertDependencies(second.ServiceProvider, other);
 
@@ -1249,14 +1221,15 @@ public sealed partial class HostCompositionTests
     {
         private readonly Dictionary<string, string?> _originals;
 
-        public CompositionEnvironment(string? redis)
+        public CompositionEnvironment(string? redis, string transport = "InMemory")
         {
             var values = new Dictionary<string, string?>
             {
                 ["DATABASE_URL"] = Environment.GetEnvironmentVariable("DATABASE_URL") ?? "postgresql://conduit:conduit@localhost:5432/conduit_tests",
                 ["REDIS_URL"] = null,
                 ["CONDUIT_REDIS_CONNECTION_STRING"] = redis,
-                ["ConduitLLM__Messaging__Wolverine__Transport"] = "InMemory",
+                // Gateway rebuilds configuration from environment variables during startup.
+                ["ConduitLLM__Messaging__Wolverine__Transport"] = transport,
                 ["CONDUIT_MIGRATION_MODE"] = "Skip",
                 ["ApplicationCache__Environment"] = $"composition-{Guid.NewGuid():N}",
                 ["Logging__EventLog__LogLevel__Default"] = "None"

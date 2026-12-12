@@ -7,7 +7,6 @@ using ConduitLLM.Functions.Interfaces;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using ConduitLLM.Persistence.Interfaces;
 
 namespace ConduitLLM.Configuration.Extensions
@@ -73,61 +72,13 @@ namespace ConduitLLM.Configuration.Extensions
             return services;
         }
 
-        /// <summary>
-        /// Adds caching services to the service collection
-        /// </summary>
-        /// <param name="services">The service collection</param>
-        /// <param name="configuration">The application configuration</param>
-        /// <returns>The service collection for chaining</returns>
-        public static IServiceCollection AddCachingServices(this IServiceCollection services, IConfiguration configuration)
+        /// <summary>Bind the Cache section without selecting the host's distributed cache.</summary>
+        public static IServiceCollection AddConfiguredMemoryCache(this IServiceCollection services, IConfiguration configuration)
         {
-            // Register cache options
-            services.Configure<CacheOptions>(configuration.GetSection(CacheOptions.SectionName));
-
-            // Add memory cache
-            services.AddMemoryCache(options =>
-            {
-                var cacheSection = configuration.GetSection(CacheOptions.SectionName);
-                options.SizeLimit = cacheSection.GetValue<long?>("MaxCacheItems");
-            });
-
-            // Add Redis connection factory
-            services.AddSingleton<RedisConnectionFactory>();
-
-            // Register the appropriate distributed cache provider based on configuration
-            var cacheType = configuration.GetSection(CacheOptions.SectionName)
-                .GetValue<string>("CacheType")?.ToLowerInvariant();
-
-            if (cacheType == "redis")
-            {
-                var redisConnectionString = configuration.GetSection(CacheOptions.SectionName)
-                    .GetValue<string>("RedisConnectionString");
-
-                var redisInstanceName = configuration.GetSection(CacheOptions.SectionName)
-                    .GetValue<string>("RedisInstanceName") ?? "conduitllm-cache";
-
-                if (!string.IsNullOrEmpty(redisConnectionString))
-                {
-                    services.AddStackExchangeRedisCache(options =>
-                    {
-                        options.Configuration = redisConnectionString;
-                        options.InstanceName = redisInstanceName;
-                    });
-                }
-                else
-                {
-                    // Fall back to memory cache if Redis connection string is not configured
-                    services.AddDistributedMemoryCache();
-                }
-            }
-            else
-            {
-                // Use memory cache if Redis is not specified
-                services.AddDistributedMemoryCache();
-            }
-
-            return services;
+            var section = configuration.GetSection(CacheOptions.SectionName);
+            services.Configure<CacheOptions>(section);
+            return services.AddMemoryCache(options =>
+                options.SizeLimit = section.GetValue<long?>(nameof(CacheOptions.MaxCacheItems)));
         }
-
     }
 }
