@@ -44,6 +44,11 @@ public sealed class StoreBackedModelProviderMappingRepository : IModelProviderMa
             .ToList();
 
     /// <inheritdoc />
+    public Task<List<(int Id, int ProviderId, int ModelId)>> GetAliasAssignmentsForWriteAsync(
+        string alias, CancellationToken cancellationToken = default) =>
+        throw ReadOnlyException();
+
+    /// <inheritdoc />
     public Task<int?> GetCanonicalModelIdForAssociationAsync(
         int associationId,
         CancellationToken cancellationToken = default) =>
@@ -130,6 +135,11 @@ public sealed class StoreBackedModelProviderMappingRepository : IModelProviderMa
     public Task<bool> UpdateAsync(
         ModelProviderMapping entity,
         CancellationToken cancellationToken = default) =>
+        throw ReadOnlyException();
+
+    /// <inheritdoc />
+    public Task<ModelProviderMapping?> SaveWithDetailsAsync(
+        ModelProviderMapping mapping, bool creating, CancellationToken cancellationToken = default) =>
         throw ReadOnlyException();
 
     /// <inheritdoc />

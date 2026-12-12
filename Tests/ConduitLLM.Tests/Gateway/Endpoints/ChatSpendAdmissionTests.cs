@@ -53,7 +53,7 @@ public sealed class ChatSpendAdmissionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task OffSkipsAdmission(bool responses)
+    public async Task OffSkipsAdmissionAsync(bool responses)
     {
         await InvokeAsync(responses, BillingAdmissionMode.Off);
 
@@ -72,7 +72,7 @@ public sealed class ChatSpendAdmissionTests
     [InlineData(true, "balance", 402, "insufficient_balance")]
     [InlineData(false, "storage", 503, "billing_unavailable")]
     [InlineData(true, "storage", 503, "billing_unavailable")]
-    public async Task EnforcedAdmissionRejectsBeforeRouting(bool responses, string failure, int status, string code)
+    public async Task EnforcedAdmissionRejectsBeforeRoutingAsync(bool responses, string failure, int status, string code)
     {
         if (failure == "missing")
             _context.Items.Remove(HttpContextKeys.VirtualKeyId);
@@ -94,7 +94,7 @@ public sealed class ChatSpendAdmissionTests
     [Theory]
     [InlineData(BillingAdmissionMode.Enforce)]
     [InlineData(BillingAdmissionMode.Shadow)]
-    public async Task CancelledEstimatePropagatesBeforeReservation(BillingAdmissionMode mode)
+    public async Task CancelledEstimatePropagatesBeforeReservationAsync(BillingAdmissionMode mode)
     {
         using var abort = new CancellationTokenSource();
         abort.Cancel();
@@ -111,7 +111,7 @@ public sealed class ChatSpendAdmissionTests
     }
 
     [Fact]
-    public async Task ShadowDoesNotTreatUnexpectedStartFaultAsStorageOutage()
+    public async Task ShadowDoesNotTreatUnexpectedStartFaultAsStorageOutageAsync()
     {
         var admission = new ChatSpendAdmission(_estimator.Object, _reservations.Object,
             new BillingAdmissionOptions { Mode = BillingAdmissionMode.Shadow }, NullLogger.Instance);
@@ -131,7 +131,7 @@ public sealed class ChatSpendAdmissionTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public async Task EnforcedStartFailurePreservesEndpointTimingAndReturnsJsonBeforeStreaming(bool responses, bool stream)
+    public async Task EnforcedStartFailurePreservesEndpointTimingAndReturnsJsonBeforeStreamingAsync(bool responses, bool stream)
     {
         _reservations.Setup(x => x.MarkInvocationStartedAsync(42, _requestId)).ReturnsAsync(false);
 
@@ -151,7 +151,7 @@ public sealed class ChatSpendAdmissionTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public async Task ShadowContinuesAndMarksOnlyUnconfirmedStartsIndeterminate(bool responses, bool reserved)
+    public async Task ShadowContinuesAndMarksOnlyUnconfirmedStartsIndeterminateAsync(bool responses, bool reserved)
     {
         if (!reserved)
             _reservations.Setup(x => x.ReserveAsync(42, _requestId, 0.25m))
@@ -170,7 +170,7 @@ public sealed class ChatSpendAdmissionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task DisconnectDuringProviderStreamRetainsStartedReservation(bool responses)
+    public async Task DisconnectDuringProviderStreamRetainsStartedReservationAsync(bool responses)
     {
         using var abort = new CancellationTokenSource();
         _context.RequestAborted = abort.Token;

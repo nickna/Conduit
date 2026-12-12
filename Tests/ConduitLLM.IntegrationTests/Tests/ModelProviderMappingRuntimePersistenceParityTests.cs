@@ -10,6 +10,7 @@ using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Npgsql;
 
@@ -33,6 +34,41 @@ public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
     {
         _fixture = fixture;
         _output = output;
+    }
+
+    [Fact]
+    public async Task MappingWriteReturnsItsOwnSnapshotAndMatchesUnicodeAliasesAsync()
+    {
+        var schema = $"mapping_write_{Guid.NewGuid():N}";
+        try
+        {
+            var ids = await CreateAndSeedSchemaAsync(schema);
+            await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
+            var repository = new ModelProviderMappingRepository(
+                new TestDbContextFactory(source), NullLogger<ModelProviderMappingRepository>.Instance);
+            var mapping = Assert.IsType<ModelProviderMapping>(await repository.GetByIdAsync(ids.PrimaryMappingId));
+            mapping.ModelAlias = "🎧ÉCHO";
+            mapping.IsEnabled = false;
+            mapping.RoutingWeight = 1.125m;
+            var disabled = Assert.IsType<ModelProviderMapping>(
+                await repository.SaveWithDetailsAsync(mapping, creating: false));
+            Assert.Equal(1.13m, disabled.RoutingWeight);
+            Assert.Equal(disabled.RoutingWeight, (await repository.GetByIdAsync(mapping.Id))!.RoutingWeight);
+            var owner = Assert.Single(await repository.GetAliasAssignmentsForWriteAsync("🎧écho"));
+            Assert.Equal((mapping.Id, mapping.ProviderId, ids.ModelId), owner);
+
+            mapping.IsEnabled = true;
+            var enabled = Assert.IsType<ModelProviderMapping>(
+                await repository.SaveWithDetailsAsync(mapping, creating: false));
+            Assert.True(enabled.IsEnabled);
+            Assert.False(disabled.IsEnabled);
+            Assert.Equal(mapping.ProviderId, disabled.Provider.Id);
+            Assert.Equal(ids.ModelId, disabled.ModelProviderTypeAssociation.Model.Id);
+        }
+        finally
+        {
+            await DropSchemaAsync(schema);
+        }
     }
 
     [Fact]
