@@ -78,18 +78,21 @@ public sealed partial class HostCompositionTests
 
         async Task AssertPricesAsync(decimal expected)
         {
-            foreach (var host in new[] { first, second })
+            var requests = new[] { first, second }.Select(host => host.CreateAsyncScope());
+            foreach (var request in requests)
             {
-                await using var request = host.CreateAsyncScope();
-                var calculator = request.ServiceProvider.GetRequiredService<IFunctionCostCalculationService>();
-                var estimate = await calculator.EstimateCostAsync(configurationId, new Dictionary<string, object>());
-                var generation = await storage.GetStringAsync(marker);
-                Assert.NotNull(generation);
-                var payload = $"{prefix}FunctionCost:v2:{generation}:Config:{configurationId}";
-                payloads.Add(payload);
-                Assert.NotNull(await storage.GetAsync(payload));
-                Assert.Equal(expected, estimate);
-                Assert.Equal(expected, await calculator.CalculateCostAsync(configurationId, new FunctionExecutionUsage()));
+                await using (request)
+                {
+                    var calculator = request.ServiceProvider.GetRequiredService<IFunctionCostCalculationService>();
+                    var estimate = await calculator.EstimateCostAsync(configurationId, new Dictionary<string, object>());
+                    var generation = await storage.GetStringAsync(marker);
+                    Assert.NotNull(generation);
+                    var payload = $"{prefix}FunctionCost:v2:{generation}:Config:{configurationId}";
+                    payloads.Add(payload);
+                    Assert.NotNull(await storage.GetAsync(payload));
+                    Assert.Equal(expected, estimate);
+                    Assert.Equal(expected, await calculator.CalculateCostAsync(configurationId, new FunctionExecutionUsage()));
+                }
             }
         }
 

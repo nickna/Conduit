@@ -1,6 +1,10 @@
+using System.Data.Common;
+
 using ConduitLLM.Core.Models;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.UsageTracking;
+
+using StackExchange.Redis;
 
 namespace ConduitLLM.Gateway.Billing;
 
@@ -41,7 +45,8 @@ internal sealed class ChatSpendAdmission(
         {
             estimate = await estimator.EstimateMaximumCostAsync(request, cancellationToken);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is InvalidOperationException or OverflowException
+            or DbException or RedisException or TimeoutException)
         {
             logger.LogError(exception, "Failed to estimate maximum spend in {Mode} mode", _options.Mode);
             return RejectIfEnforced(SpendAdmissionFailure.PricingUnavailable);
@@ -76,26 +81,27 @@ internal sealed class ChatSpendAdmission(
         if (snapshot.Reservation is null || !virtualKeyId.HasValue || reservations is null)
             return null;
 
+        bool started;
         try
         {
-            if (await reservations.MarkInvocationStartedAsync(virtualKeyId.Value, accounting.BillingRequestId))
-            {
-                accounting.MarkInvocationStarted();
-                return null;
-            }
+            started = await reservations.MarkInvocationStartedAsync(virtualKeyId.Value, accounting.BillingRequestId);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is DbException or RedisException or TimeoutException)
         {
             logger.LogError(exception, "Failed to persist provider invocation start");
+            started = false;
         }
 
-        if (_options.Mode == BillingAdmissionMode.Enforce)
+        if (!started && _options.Mode == BillingAdmissionMode.Enforce)
             return SpendAdmissionFailure.ReservationUnavailable;
 
         accounting.MarkInvocationStarted();
-        accounting.MarkIndeterminate(snapshot.Operation == RequestOperation.Responses
-            ? "Responses provider invocation proceeded in shadow mode without a durable invocation-start transition"
-            : "Provider invocation proceeded in shadow mode without a durable invocation-start transition");
+        if (!started)
+        {
+            accounting.MarkIndeterminate(snapshot.Operation == RequestOperation.Responses
+                ? "Responses provider invocation proceeded in shadow mode without a durable invocation-start transition"
+                : "Provider invocation proceeded in shadow mode without a durable invocation-start transition");
+        }
         return null;
     }
 

@@ -206,7 +206,8 @@ namespace ConduitLLM.Tests.Http.Services
             var virtualKey = CreateEnabledVirtualKey();
             _cacheMock.Setup(c => c.GetVirtualKeyAsync(ComputeExpectedHash(keyValue), It.IsAny<Func<string, Task<VirtualKey?>>>()))
                 .ReturnsAsync(virtualKey);
-            _groupRepositoryMock.Setup(g => g.GetByKeyIdAsync(virtualKey.Id)).ReturnsAsync((VirtualKeyGroup?)null);
+            _groupRepositoryMock.Setup(g => g.GetByKeyIdAsync(virtualKey.Id))
+                .Returns(Task.FromResult<VirtualKeyGroup?>(null));
 
             var result = await _service.ValidateVirtualKeyAsync(keyValue);
 

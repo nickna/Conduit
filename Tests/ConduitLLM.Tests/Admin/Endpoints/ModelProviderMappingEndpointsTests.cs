@@ -279,7 +279,7 @@ public sealed class ModelProviderMappingEndpointsTests
             Assert.Contains("reserved key", await reserved.Content.ReadAsStringAsync());
 
             var patch = await PatchAsMergePatchAsync(host.Client, resource,
-                new { providerOptions = new { remove = (string?)null, added = 5 } });
+                new { providerOptions = new { remove = default(string?), added = 5 } });
             Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
             var updated = Assert.IsType<ModelProviderMappingDto>(
                 await patch.Content.ReadFromJsonAsync<ModelProviderMappingDto>());

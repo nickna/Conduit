@@ -153,7 +153,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error saving model provider mapping for alias {Alias}", LoggingSanitizer.S(mapping.ModelAlias));
+            _logger.LogError(ex, "Error saving model provider mapping during {Operation}", creating ? "create" : "update");
             return new(ModelMappingWriteStatus.Failed);
         }
 
