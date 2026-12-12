@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 using Wolverine;
@@ -204,6 +205,30 @@ namespace ConduitLLM.Configuration.Messaging.Wolverine
         {
             services.AddScoped<IEventBus, WolverineEventBus>();
             return services;
+        }
+
+        /// <summary>Registers a scoped handler and its single closed Wolverine bridge.</summary>
+        public static void AddEventSubscription<TEvent,
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler>(
+            this WolverineOptions options)
+            where TEvent : class
+            where THandler : class, IEventHandler<TEvent>
+        {
+            options.Services.AddEventHandler<TEvent, THandler>();
+            options.AddEventBridge<TEvent>();
+        }
+
+        /// <summary>One bridge dispatches to both scoped handlers in declaration order.</summary>
+        public static void AddEventSubscription<TEvent,
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TFirst,
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TSecond>(
+            this WolverineOptions options)
+            where TEvent : class
+            where TFirst : class, IEventHandler<TEvent>
+            where TSecond : class, IEventHandler<TEvent>
+        {
+            options.AddEventSubscription<TEvent, TFirst>();
+            options.Services.AddEventHandler<TEvent, TSecond>();
         }
 
         /// <summary>

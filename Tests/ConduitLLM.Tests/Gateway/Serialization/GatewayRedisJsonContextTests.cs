@@ -1,39 +1,26 @@
 using System.Text.Json;
-
-using ConduitLLM.Configuration;
-using ConduitLLM.Core.Models;
-using ConduitLLM.Core.Models.Pricing;
 using ConduitLLM.Gateway.Serialization;
 
 namespace ConduitLLM.Tests.Gateway.Serialization;
 
 public sealed class GatewayRedisJsonContextTests
 {
-    [Fact]
-    public void CachedModelCostRoundTripPreservesTypedPricingConfiguration()
+    [Theory]
+    [InlineData("""{"Id":7,"CostName":"video","ParsedPricingConfiguration":{"Rates":{"720p_5":0.25}}}""")]
+    [InlineData("""{"id":7,"modelProviderMappings":[{"id":42}]}""")]
+    public void LegacyCostInvalidationOnlyRequiresTheTopLevelId(string payload)
     {
-        var value = new CachedModelCost
-        {
-            Id = 7,
-            CostName = "video",
-            PricingModel = PricingModel.PerVideo,
-            ParsedPricingConfiguration = new PerVideoPricingConfig
-            {
-                Rates = new Dictionary<string, decimal> { ["720p_5"] = 0.25m }
-            }
-        };
+        var value = JsonSerializer.Deserialize(payload, GatewayRedisJsonContext.Default.LegacyModelCost);
 
-        var json = JsonSerializer.Serialize(
-            value,
-            GatewayRedisJsonContext.Default.CachedModelCost);
-        var roundTrip = JsonSerializer.Deserialize(
-            json,
-            GatewayRedisJsonContext.Default.CachedModelCost);
+        Assert.NotNull(value);
+        Assert.Equal(7, value.Id);
+    }
 
-        Assert.NotNull(roundTrip);
-        var configuration = Assert.IsType<JsonElement>(roundTrip.ParsedPricingConfiguration);
-        Assert.Equal(
-            0.25m,
-            configuration.GetProperty("Rates").GetProperty("720p_5").GetDecimal());
+    [Fact]
+    public void LegacyCostInvalidationRejectsEntriesWithoutAnId()
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"PricingConfiguration":{"Id":42}}""",
+            GatewayRedisJsonContext.Default.LegacyModelCost));
     }
 }

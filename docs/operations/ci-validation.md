@@ -270,7 +270,7 @@ Native image verification now executes the actual non-root container entrypoint 
 
 CI ownership and scheduling (#1440)
 
-The main suite now explicitly proves execution of the 233 lock/caller/policy cases across 22 classes previously repeated in both PostgreSQL jobs. A missing class fails that proof. The PostgreSQL 16/17 matrix retains all 18 real infrastructure integration cases per version and both JIT/native production lock probes. Release-migration ownership is separate from main correctness. Distinct instrumented CodeQL builds, RDG checks, static codegen drift, runtime dependency guards and native protocol proofs remain.
+The main suite now explicitly proves execution of the 230 lock/caller/policy cases across 21 classes previously repeated in both PostgreSQL jobs. A missing class fails that proof. The PostgreSQL 16/17 matrix retains all 18 real infrastructure integration cases per version and both JIT/native production lock probes. Release-migration ownership is separate from main correctness. Distinct instrumented CodeQL builds, RDG checks, static codegen drift, runtime dependency guards and native protocol proofs remain.
 
 WebAdmin correctness, contracts/official SDK clients, backend correctness and packaged-image builds start independently. Docker no longer waits for the serialized backend/WebAdmin chain. Required jobs have explicit bounds. Locked npm caches are scoped to their own dependency files; production artifacts are rebuilt from the tested source instead of sharing mutable build directories across security/runtime modes.
 
@@ -279,7 +279,7 @@ WebAdmin correctness, contracts/official SDK clients, backend correctness and pa
 For comparable scheduling evidence, manually dispatch CI twice on the same source
 revision. Set `measure_previous_scheduling=true` for the before run, then false for
 the after run after the first completes. Before-mode waits for Validate, WebAdmin
-and contracts before starting packaged builds and repeats the 233 main-owned
+and contracts before starting packaged builds and repeats the 230 main-owned
 policy cases in each PostgreSQL job. Both modes retain the complete identical
 required proof inventory, PostgreSQL/native probes and security gates. The input
 defaults false and applies only to manual dispatch; ordinary PR/master/dev behavior

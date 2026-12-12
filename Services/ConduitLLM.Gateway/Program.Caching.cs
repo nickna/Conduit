@@ -76,12 +76,10 @@ public partial class Program
 
             builder.Services.AddSingleton<ConduitLLM.Core.Interfaces.IVirtualKeyCache, RedisVirtualKeyCache>();
 
-            // Register cache stampede prevention service (must be registered before caches that depend on it)
-            builder.Services.AddSingleton<ConduitLLM.Core.Interfaces.IDistributedCachePopulator, DistributedCachePopulator>();
-
-            // Register additional Redis cache services
+            // Keep invalidating legacy entries while older Gateways share Redis.
             builder.Services.AddSingleton<ConduitLLM.Core.Interfaces.IProviderCache, RedisProviderCache>();
             builder.Services.AddSingleton<ConduitLLM.Core.Interfaces.IModelCostCache, RedisModelCostCache>();
+
             builder.Services.AddSingleton<ConduitLLM.Core.Interfaces.IProviderToolCache, RedisProviderToolCache>();
 
             // Register one scoped implementation behind separate request-time and

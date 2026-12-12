@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
 using ConduitLLM.Configuration.Constants;
@@ -10,20 +9,19 @@ namespace ConduitLLM.Core.Services;
 /// them to Redis in batches every 5 seconds, reducing per-operation Redis round-trips.
 /// Extends <see cref="RedisCacheServiceBase"/> and overrides its tracking methods.
 /// </summary>
-/// <remarks>
-/// Subclasses that need additional custom counters (e.g., pattern match counts) can
-/// override <see cref="OnFlush"/> and <see cref="OnFinalFlush"/> to include them
-/// in the periodic and dispose flush cycles.
-/// </remarks>
 public abstract class BufferedStatsRedisCacheBase : RedisCacheServiceBase, IDisposable
 {
     private long _bufferedHits;
     private long _bufferedMisses;
     private long _bufferedInvalidations;
 
+    private readonly List<(RedisChannel Channel, Action<RedisChannel, RedisValue> Handler)> _subscriptions = [];
+    protected ISubscriber Subscriber { get; }
+
     private readonly Timer _flushTimer;
-    private readonly SemaphoreSlim _flushLock = new(1, 1);
-    private bool _disposed;
+    private readonly object _flushLock = new();
+    private Task _pendingFlush = Task.CompletedTask;
+    private volatile bool _disposed;
 
     /// <summary>
     /// The service name used for stats keys in Redis.
@@ -53,16 +51,32 @@ public abstract class BufferedStatsRedisCacheBase : RedisCacheServiceBase, IDisp
     protected BufferedStatsRedisCacheBase(
         IConnectionMultiplexer redis,
         ILogger logger,
-        TimeSpan defaultExpiry,
-        JsonSerializerOptions? jsonOptions = null)
-        : base(redis, logger, defaultExpiry, jsonOptions)
+        TimeSpan defaultExpiry)
+        : base(redis, logger, defaultExpiry)
     {
+        Subscriber = redis.GetSubscriber();
         InitializeStatsResetTime(ServiceName);
         _flushTimer = new Timer(
-            _ => _ = FlushStatisticsAsync(),
+            _ => ScheduleFlush(),
             null,
             TimeSpan.FromSeconds(5),
             TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>Register constructor-time subscriptions on the shared multiplexer.</summary>
+    protected void Subscribe(RedisChannel channel, Action<RedisChannel, RedisValue> handler)
+    {
+        try
+        {
+            _subscriptions.Add((channel, handler));
+            Subscriber.Subscribe(channel, handler);
+        }
+        catch
+        {
+            // A failed constructor has no owner to release its timer or earlier subscriptions.
+            Dispose();
+            throw;
+        }
     }
 
     #region Buffered Stats Overrides
@@ -89,36 +103,24 @@ public abstract class BufferedStatsRedisCacheBase : RedisCacheServiceBase, IDisp
 
     #region Flush
 
-    /// <summary>
-    /// Override to add custom counters to the periodic flush batch.
-    /// Called while the flush lock is held. Use <see cref="IBatch"/> to queue Redis commands.
-    /// </summary>
-    protected virtual void OnFlush(IBatch batch, List<Task> tasks) { }
-
-    /// <summary>
-    /// Override to add custom counters to the final dispose flush.
-    /// Called while the flush lock is held. Add tasks to the list for <see cref="Task.WaitAll"/>.
-    /// </summary>
-    protected virtual void OnFinalFlush(List<Task> tasks) { }
-
-    /// <summary>
-    /// Override to return true if custom counters have pending data.
-    /// Prevents early-exit from flush when standard counters are all zero.
-    /// </summary>
-    protected virtual bool HasPendingCustomStats() => false;
+    private void ScheduleFlush()
+    {
+        lock (_flushLock)
+        {
+            if (!_disposed && _pendingFlush.IsCompleted)
+                _pendingFlush = FlushStatisticsAsync();
+        }
+    }
 
     private async Task FlushStatisticsAsync()
     {
-        if (_disposed) return;
-        if (!await _flushLock.WaitAsync(0)) return;
-
         try
         {
             var hits = Interlocked.Exchange(ref _bufferedHits, 0);
             var misses = Interlocked.Exchange(ref _bufferedMisses, 0);
             var invalidations = Interlocked.Exchange(ref _bufferedInvalidations, 0);
 
-            if (hits == 0 && misses == 0 && invalidations == 0 && !HasPendingCustomStats()) return;
+            if (hits == 0 && misses == 0 && invalidations == 0) return;
 
             var batch = Database.CreateBatch();
             var tasks = new List<Task>();
@@ -127,10 +129,8 @@ public abstract class BufferedStatsRedisCacheBase : RedisCacheServiceBase, IDisp
             if (misses > 0) tasks.Add(batch.StringIncrementAsync(CacheKeys.Stats.Misses(ServiceName), misses));
             if (invalidations > 0) tasks.Add(batch.StringIncrementAsync(CacheKeys.Stats.Invalidations(ServiceName), invalidations));
 
-            OnFlush(batch, tasks);
-
             batch.Execute();
-            await Task.WhenAll(tasks);
+            await Task.WhenAll(tasks).ConfigureAwait(false);
 
             Logger.LogDebug("Flushed {ServiceName} cache stats: Hits={Hits}, Misses={Misses}, Invalidations={Invalidations}",
                 ServiceName, hits, misses, invalidations);
@@ -139,57 +139,35 @@ public abstract class BufferedStatsRedisCacheBase : RedisCacheServiceBase, IDisp
         {
             Logger.LogError(ex, "Error flushing {ServiceName} cache statistics", ServiceName);
         }
-        finally
-        {
-            _flushLock.Release();
-        }
     }
 
     #endregion
-
-    #region Dispose
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-
-        _flushTimer.Change(Timeout.Infinite, 0);
-        _flushTimer.Dispose();
-
-        try
+        Task pending;
+        lock (_flushLock)
         {
-            _flushLock.Wait(TimeSpan.FromSeconds(5));
+            if (_disposed) return;
+            _disposed = true;
+            pending = _pendingFlush;
+        }
+
+        _flushTimer.Dispose();
+        foreach (var (channel, handler) in _subscriptions)
+        {
             try
             {
-                var hits = Interlocked.Exchange(ref _bufferedHits, 0);
-                var misses = Interlocked.Exchange(ref _bufferedMisses, 0);
-                var invalidations = Interlocked.Exchange(ref _bufferedInvalidations, 0);
-
-                if (hits > 0 || misses > 0 || invalidations > 0 || HasPendingCustomStats())
-                {
-                    var tasks = new List<Task>();
-                    if (hits > 0) tasks.Add(Database.StringIncrementAsync(CacheKeys.Stats.Hits(ServiceName), hits));
-                    if (misses > 0) tasks.Add(Database.StringIncrementAsync(CacheKeys.Stats.Misses(ServiceName), misses));
-                    if (invalidations > 0) tasks.Add(Database.StringIncrementAsync(CacheKeys.Stats.Invalidations(ServiceName), invalidations));
-
-                    OnFinalFlush(tasks);
-
-                    Task.WaitAll(tasks.ToArray(), TimeSpan.FromSeconds(5));
-                }
+                Subscriber.Unsubscribe(channel, handler, CommandFlags.FireAndForget);
             }
-            finally
+            catch (Exception ex)
             {
-                _flushLock.Release();
+                Logger.LogWarning(ex, "Unable to unsubscribe from {Channel}", channel);
             }
         }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Error during final {ServiceName} cache statistics flush on dispose", ServiceName);
-        }
 
-        _flushLock.Dispose();
+        // Exchange drains only new increments if a timer flush is still in flight.
+        if (!Task.WhenAll(pending, FlushStatisticsAsync()).Wait(TimeSpan.FromSeconds(5)))
+            Logger.LogWarning("Timed out flushing {ServiceName} cache statistics on dispose", ServiceName);
     }
-
-    #endregion
 }

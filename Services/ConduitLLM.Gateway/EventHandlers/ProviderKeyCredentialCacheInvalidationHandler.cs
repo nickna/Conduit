@@ -5,8 +5,8 @@ using ConduitLLM.Core.Interfaces;
 namespace ConduitLLM.Gateway.EventHandlers
 {
     /// <summary>
-    /// Handles ProviderKeyCredential events to invalidate cache
-    /// Critical for maintaining cache consistency when keys change
+    /// Evicts the legacy provider entry after a key change. Key status notifications
+    /// are dispatched independently by ProviderKeyStatusNotificationHandler.
     /// </summary>
     /// <remarks>
     /// Registered via <c>CacheInvalidationMessagingExtensions</c> (handler + bridge per
@@ -34,64 +34,46 @@ namespace ConduitLLM.Gateway.EventHandlers
         /// <summary>
         /// Handles ProviderKeyCredentialCreated events
         /// </summary>
-        public async Task HandleAsync(ProviderKeyCredentialCreated @event, IEventContext context)
+        public Task HandleAsync(ProviderKeyCredentialCreated @event, IEventContext context)
         {
             _logger.LogInformation(
                 "Processing ProviderKeyCredentialCreated event: Key {KeyId} for Provider {ProviderId}",
                 @event.KeyId,
                 @event.ProviderId);
 
-            // Invalidate the provider's cache entry
-            await _cache.InvalidateProviderAsync(@event.ProviderId);
-
-            _logger.LogInformation(
-                "Successfully invalidated cache after creating key {KeyId} for provider {ProviderId}",
-                @event.KeyId,
-                @event.ProviderId);
+            return _cache.InvalidateProviderAsync(@event.ProviderId);
         }
 
         /// <summary>
         /// Handles ProviderKeyCredentialUpdated events
         /// </summary>
-        public async Task HandleAsync(ProviderKeyCredentialUpdated @event, IEventContext context)
+        public Task HandleAsync(ProviderKeyCredentialUpdated @event, IEventContext context)
         {
             _logger.LogInformation(
                 "Processing ProviderKeyCredentialUpdated event: Key {KeyId} for Provider {ProviderId}",
                 @event.KeyId,
                 @event.ProviderId);
 
-            // Invalidate the provider's cache entry
-            await _cache.InvalidateProviderAsync(@event.ProviderId);
-
-            _logger.LogInformation(
-                "Successfully invalidated cache after updating key {KeyId} for provider {ProviderId}",
-                @event.KeyId,
-                @event.ProviderId);
+            return _cache.InvalidateProviderAsync(@event.ProviderId);
         }
 
         /// <summary>
         /// Handles ProviderKeyCredentialDeleted events
         /// </summary>
-        public async Task HandleAsync(ProviderKeyCredentialDeleted @event, IEventContext context)
+        public Task HandleAsync(ProviderKeyCredentialDeleted @event, IEventContext context)
         {
             _logger.LogInformation(
                 "Processing ProviderKeyCredentialDeleted event: Key {KeyId} for Provider {ProviderId}",
                 @event.KeyId,
                 @event.ProviderId);
 
-            // Invalidate the provider's cache entry
-            await _cache.InvalidateProviderAsync(@event.ProviderId);
-
-            _logger.LogInformation(
-                "Successfully invalidated cache after deleting key {KeyId} for provider {ProviderId}",
-                @event.KeyId,
-                @event.ProviderId);
+            return _cache.InvalidateProviderAsync(@event.ProviderId);
         }
 
         /// <summary>
         /// Handles ProviderKeyCredentialPrimaryChanged events
         /// </summary>
-        public async Task HandleAsync(ProviderKeyCredentialPrimaryChanged @event, IEventContext context)
+        public Task HandleAsync(ProviderKeyCredentialPrimaryChanged @event, IEventContext context)
         {
             _logger.LogInformation(
                 "Processing ProviderKeyCredentialPrimaryChanged event: Provider {ProviderId}, Old Primary {OldKeyId}, New Primary {NewKeyId}",
@@ -99,12 +81,7 @@ namespace ConduitLLM.Gateway.EventHandlers
                 @event.OldPrimaryKeyId,
                 @event.NewPrimaryKeyId);
 
-            // Invalidate the provider's cache entry
-            await _cache.InvalidateProviderAsync(@event.ProviderId);
-
-            _logger.LogInformation(
-                "Successfully invalidated cache after changing primary key for provider {ProviderId}",
-                @event.ProviderId);
+            return _cache.InvalidateProviderAsync(@event.ProviderId);
         }
 
         /// <summary>
@@ -119,7 +96,7 @@ namespace ConduitLLM.Gateway.EventHandlers
         public Task HandleAsync(ProviderKeyReenabledEvent @event, IEventContext context) =>
             InvalidateKeyStatusAsync(@event.ProviderId, @event.KeyId, "re-enabled");
 
-        private async Task InvalidateKeyStatusAsync(int providerId, int keyId, string status)
+        private Task InvalidateKeyStatusAsync(int providerId, int keyId, string status)
         {
             _logger.LogInformation(
                 "Invalidating provider {ProviderId} cache because key {KeyId} was {Status}",
@@ -127,9 +104,7 @@ namespace ConduitLLM.Gateway.EventHandlers
                 keyId,
                 status);
 
-            // The cache entry contains both provider enabled state and all key states,
-            // so this also covers provider-level changes when the last key is disabled.
-            await _cache.InvalidateProviderAsync(providerId);
+            return _cache.InvalidateProviderAsync(providerId);
         }
     }
 }

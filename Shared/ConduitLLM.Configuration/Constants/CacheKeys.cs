@@ -42,7 +42,7 @@ public static class CacheKeys
 
     /// <summary>
     /// Cache keys for Model Cost lookups and pattern matching.
-    /// Used by RedisModelCostCache for cost calculations.
+    /// Retained for invalidation of legacy pricing entries during rolling upgrades.
     /// </summary>
     public static class ModelCost
     {
@@ -127,7 +127,7 @@ public static class CacheKeys
 
     /// <summary>
     /// Cache keys for Provider credentials and configuration.
-    /// Used by RedisProviderCache for provider lookups.
+    /// Retained for invalidation of legacy credentials during rolling upgrades.
     /// </summary>
     public static class Provider
     {
@@ -415,7 +415,7 @@ public static class CacheKeys
 
     /// <summary>
     /// Cache keys for distributed lock operations (stampede prevention).
-    /// Used by IDistributedCachePopulator for concurrent cache population.
+    /// Older Gateways acquire these locks when populating legacy Redis entries.
     /// </summary>
     public static class Locks
     {

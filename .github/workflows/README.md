@@ -8,7 +8,7 @@ PR selection starts conservatively. Allowlisted documentation-only changes run s
 |---|---|---|
 | CI (`ci.yml`) | master/dev push, master/dev PR, manual | Validated PR selection and required aggregate; complete selected jobs retain backend correctness/coverage, functional and deterministic timing inventories, serialization, billing fault/invariants, durable media, SignalR, Wolverine two-host, analyzers, contracts/official SDKs, WebAdmin correctness/CSS/dead code, dependency audits, real S3 storage, packaged production images/Chromium, reusable migrations, locks and CodeQL. Push/manual runs select the full inventory. |
 | Migration validation | Called by CI; manual | Real EF inventory and pending-model checks, fresh migrations, repeated/partial migrations and packaged migrator idempotence against isolated PostgreSQL. Missing promised infrastructure/tooling fails. |
-| Distributed lock ownership | Called by CI; manual | PostgreSQL 16/17 lock integration, [transaction recovery](../../docs/operations/dotnet11-database-compatibility.md) and JIT/native production lock probes. Main CI owns the ordinary 233 lock/caller cases. |
+| Distributed lock ownership | Called by CI; manual | PostgreSQL 16/17 lock integration, [transaction recovery](../../docs/operations/dotnet11-database-compatibility.md) and JIT/native production lock probes. Main CI owns the ordinary 230 lock/caller cases. |
 | CodeQL | Called by CI for selected master/dev PRs and all master/dev pushes; weekly; manual master/dev | WebAdmin-only PRs analyze JavaScript; full CI, weekly and manual scans analyze C# and JavaScript. The C# build remains instrumented and separate from normal/native builds. |
 | NativeAOT | master push; master/dev PR changing backend/shared/native/build/SDK inputs; weekly; manual | Both linux-x64 native publishes; PostgreSQL/Redis/MinIO and authenticated provider, SSE, task, SignalR and media probes; packaged non-root entrypoint execution; image checks and retained logs/metrics/symbols. A smoke failure fails its job; artifacts are still retained. Native remains canary-only. |
 | Release | `v*` tag push | Strict SemVer/master ancestry/exact-SHA successful master CI; immutable candidate manifest; three digest-addressed security scans and real packaged/browser proof; serialized production preflight, migration, verified promotion and GitHub Release. Independent native canaries are scanned/executed and never promoted to default channels. |
@@ -18,7 +18,7 @@ CI publishes no deployment images. Release candidates use unique run/attempt nam
 
 Manual CI's `measure_previous_scheduling` input defaults false. For a paired timing
 experiment, run true then false on the identical revision: before-mode restores the
-serialized packaged-build start and two repeated 233-case selections while keeping
+serialized packaged-build start and two repeated 230-case selections while keeping
 all required proofs. `scripts/ci/ci-timings.mjs --compare BEFORE_ID AFTER_ID` verifies
 the controls and records wall time, runner minutes and packaged-lane elapsed time.
 The packaged browser lane also retains a dedicated fixed-fixture benchmark with two

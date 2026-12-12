@@ -8,7 +8,7 @@ namespace ConduitLLM.Core.Services;
 
 /// <summary>
 /// Base class for Redis-backed cache services providing common infrastructure:
-/// get-with-fallback, stats tracking, key scanning, and cache entry management.
+/// stats tracking, key scanning, and source-generated cache serialization.
 /// </summary>
 /// <remarks>
 /// Subclasses that use buffered statistics should override <see cref="TrackHitAsync"/>,
@@ -19,80 +19,21 @@ public abstract class RedisCacheServiceBase
 {
     protected readonly IDatabase Database;
     protected readonly ILogger Logger;
-    protected readonly JsonSerializerOptions JsonOptions;
     protected readonly TimeSpan DefaultExpiry;
 
     protected RedisCacheServiceBase(
         IConnectionMultiplexer redis,
         ILogger logger,
-        TimeSpan defaultExpiry,
-        JsonSerializerOptions? jsonOptions = null)
+        TimeSpan defaultExpiry)
     {
         Database = redis.GetDatabase();
         Logger = logger;
         DefaultExpiry = defaultExpiry;
-        JsonOptions = jsonOptions ?? new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
     }
 
-    /// <summary>
-    /// Core get-with-fallback pattern: check cache → deserialize → track hit/miss → fallback to DB → cache result.
-    /// </summary>
-    /// <typeparam name="T">The cached entity type</typeparam>
-    /// <param name="cacheKey">Redis key to look up</param>
-    /// <param name="serviceName">Stats service name for tracking</param>
-    /// <param name="dbFallback">Async function to load from database on cache miss</param>
-    /// <param name="cacheResult">If true, caches the DB result (default true)</param>
-    /// <param name="expiry">Custom expiry, or null to use <see cref="DefaultExpiry"/></param>
-    /// <param name="debugLabel">Label for debug log messages (e.g., "Global setting: AuthKey")</param>
-    /// <returns>The cached or freshly-loaded entity, or null if not found</returns>
-    protected async Task<T?> GetOrFallbackAsync<T>(
-        string cacheKey,
-        string serviceName,
-        Func<Task<T?>> dbFallback,
-        JsonTypeInfo<T> jsonTypeInfo,
-        bool cacheResult = true,
-        TimeSpan? expiry = null,
-        string? debugLabel = null) where T : class
-    {
-        try
-        {
-            var cachedValue = await Database.StringGetAsync(cacheKey);
-
-            if (cachedValue.HasValue)
-            {
-                var jsonString = (string?)cachedValue;
-                if (jsonString is not null)
-                {
-                    var result = JsonSerializer.Deserialize(jsonString, jsonTypeInfo);
-                    if (result != null)
-                    {
-                        Logger.LogDebug("Cache hit: {Label}", debugLabel ?? cacheKey);
-                        await TrackHitAsync(serviceName);
-                        return result;
-                    }
-                }
-            }
-
-            // Cache miss — load from database
-            Logger.LogDebug("Cache miss, querying database: {Label}", debugLabel ?? cacheKey);
-            await TrackMissAsync(serviceName);
-
-            var dbResult = await dbFallback();
-
-            if (dbResult != null && cacheResult)
-            {
-                await SetCacheEntryAsync(cacheKey, dbResult, jsonTypeInfo, expiry);
-            }
-
-            return dbResult;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogError(ex, "Error accessing cache, falling back to database: {Label}", debugLabel ?? cacheKey);
-            await TrackMissAsync(serviceName);
-            return await dbFallback();
-        }
-    }
+    /// <summary>Failures where a cache consumer can use its fallback or skip optional cleanup.</summary>
+    protected static bool IsCacheFailure(Exception error) =>
+        error is RedisException or RedisCommandException or TimeoutException or ObjectDisposedException or JsonException;
 
     /// <summary>
     /// Read a cache entry with source-generated metadata.
@@ -127,16 +68,23 @@ public abstract class RedisCacheServiceBase
     }
 
     /// <summary>
+    /// Use the same logical database for scanning as for reading and deleting the keys.
+    /// </summary>
+    protected IEnumerable<RedisKey> ScanKeys(string pattern)
+    {
+        var connection = Database.Multiplexer;
+        var server = connection.GetServer(connection.GetEndPoints()[0]);
+        return server.Keys(database: Database.Database, pattern: pattern);
+    }
+
+    /// <summary>
     /// Scan for keys matching a pattern and delete them all.
     /// </summary>
     protected async Task ClearAllByPatternAsync(string pattern)
     {
         try
         {
-            var server = Database.Multiplexer.GetServer(Database.Multiplexer.GetEndPoints()[0]);
-            var keys = server.Keys(pattern: pattern);
-
-            foreach (var key in keys)
+            foreach (var key in ScanKeys(pattern))
             {
                 await Database.KeyDeleteAsync(key);
             }
@@ -150,16 +98,7 @@ public abstract class RedisCacheServiceBase
     /// <summary>
     /// Count matching keys by scanning the Redis keyspace.
     /// </summary>
-    protected long CountEntries(string pattern)
-    {
-        var server = Database.Multiplexer.GetServer(Database.Multiplexer.GetEndPoints()[0]);
-        var count = 0L;
-        foreach (var _ in server.Keys(pattern: pattern))
-        {
-            count++;
-        }
-        return count;
-    }
+    protected long CountEntries(string pattern) => ScanKeys(pattern).LongCount();
 
     /// <summary>
     /// Read base stats (hits, misses, invalidations, reset time) from Redis for a given service.

@@ -3,8 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
 using ConduitLLM.Configuration.Entities;
-using ConduitLLM.Core.Models;
-using ConduitLLM.Core.Models.Pricing;
 using ConduitLLM.Gateway.Services;
 
 namespace ConduitLLM.Gateway.Serialization;
@@ -16,14 +14,7 @@ namespace ConduitLLM.Gateway.Serialization;
     GenerationMode = JsonSourceGenerationMode.Metadata,
     PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(VirtualKey))]
-[JsonSerializable(typeof(ModelCost))]
-[JsonSerializable(typeof(CachedProvider))]
-[JsonSerializable(typeof(CachedModelCost))]
-[JsonSerializable(typeof(PerVideoPricingConfig))]
-[JsonSerializable(typeof(PerSecondVideoPricingConfig))]
-[JsonSerializable(typeof(InferenceStepsPricingConfig))]
-[JsonSerializable(typeof(TieredTokensPricingConfig))]
-[JsonSerializable(typeof(PerImagePricingConfig))]
+[JsonSerializable(typeof(RedisModelCostCache.LegacyModelCost))]
 [JsonSerializable(typeof(List<ProviderTool>))]
 [JsonSerializable(typeof(RedisVirtualKeyCache.VirtualKeyBatchInvalidation))]
 [JsonSerializable(typeof(RedisModelCostCache.ModelCostBatchInvalidation))]

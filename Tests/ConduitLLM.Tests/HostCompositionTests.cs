@@ -316,6 +316,7 @@ public sealed partial class HostCompositionTests
         AssertBillingAuditComposition(builder.Services, app.Services);
         AssertAdminGlobalSettingComposition(builder.Services, app.Services);
         AssertAdminIpFilterComposition(builder.Services, app.Services);
+        AssertGatewayRedisCaches(builder.Services, false);
         AssertFunctionClientComposition(builder.Services, app.Services, false);
         AssertFunctionDiscoveryComposition(builder.Services, app.Services, false);
         AssertFunctionExecutionComposition(builder.Services, app.Services, false);
@@ -359,6 +360,7 @@ public sealed partial class HostCompositionTests
             Assert.Null(app.Services.GetService<IVirtualKeyManagementAudienceService>());
         }
         Assert.Single(builder.Services, descriptor => descriptor.ServiceType == typeof(StackExchange.Redis.IConnectionMultiplexer));
+        AssertGatewayRedisCaches(builder.Services, gateway);
         if (gateway)
         {
             Assert.Single(builder.Services, descriptor => descriptor.ServiceType == typeof(SignalRMetrics));
@@ -369,6 +371,36 @@ public sealed partial class HostCompositionTests
             Assert.Same(audiences, Assert.Single(app.Services.GetServices<IHostedService>()
                 .OfType<VirtualKeyManagementAudienceService>()));
             AssertRequestScopedRateLimiting(builder.Services, app.Services);
+        }
+    }
+
+    [Fact]
+    public void IsolatedGatewayWithoutRedisOmitsRedisCaches()
+    {
+        using var variables = new CompositionEnvironment(null);
+        var builder = CreateBuilder(true, "Production");
+        global::Program.ConfigureCachingServices(builder);
+        AssertGatewayRedisCaches(builder.Services, false);
+    }
+
+    private static void AssertGatewayRedisCaches(IServiceCollection services, bool enabled)
+    {
+        Check<IModelCostCache, RedisModelCostCache>();
+        Check<IProviderCache, RedisProviderCache>();
+        Check<IVirtualKeyCache, RedisVirtualKeyCache>();
+        Check<IProviderToolCache, RedisProviderToolCache>();
+
+        void Check<TService, TImplementation>() where TImplementation : TService
+        {
+            var matches = services.Where(service => service.ServiceType == typeof(TService));
+            if (!enabled)
+            {
+                Assert.Empty(matches);
+                return;
+            }
+            var registration = Assert.Single(matches);
+            Assert.Equal(typeof(TImplementation), registration.ImplementationType);
+            Assert.Equal(ServiceLifetime.Singleton, registration.Lifetime);
         }
     }
 
