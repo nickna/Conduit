@@ -19,10 +19,9 @@ public static class AuthEndpoints
                 MasterKeyClaims.CredentialKind,
                 MasterKeyClaims.Permanent))
             .WithName("Auth_GenerateEphemeralMasterKey")
-            .WithSummary("Generate an ephemeral master key")
+            .WithSummary("Generate an ephemeral master key using a permanent master key")
             .Produces<EphemeralMasterKeyResponse>(StatusCodes.Status200OK)
-            .Produces(StatusCodes.Status401Unauthorized)
-            .Produces(StatusCodes.Status403Forbidden);
+            .Produces(StatusCodes.Status401Unauthorized);
         return app;
     }
 
