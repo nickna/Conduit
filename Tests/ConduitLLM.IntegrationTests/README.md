@@ -65,7 +65,7 @@ dotnet test ConduitLLM.IntegrationTests.csproj --configuration Release --filter 
 
 Provider integration tests remain manual because they require running Conduit services and provider credentials.
 
-The legacy `Tests/CriticalPath` harness is retired (#1464). All 30 facts carry an explicit xUnit skip reason and cannot report successful provider or timeout execution. The original setup and conditional assertions are archived as noncompiled `.cs.txt` references in `Tests/CriticalPath/Archive`; the active records have no service or Docker fixtures. Do not remove the skip reasons or use `--filter "CriticalPath=true"` as acceptance evidence.
+The legacy `Tests/CriticalPath` harness is retired (#1464). All 30 facts carry an explicit xUnit skip reason and cannot report successful provider or timeout execution. The old harness could report success when providers were missing or expected faults never occurred. The skip records load no service or Docker fixtures and fail if re-enabled without implementing the scenario. Do not remove the skip reasons or use `--filter "CriticalPath=true"` as acceptance evidence.
 
 Required replacement ownership is recorded in [`scripts/ci/critical-path-map.json`](../../scripts/ci/critical-path-map.json): packaged container business smoke, official OpenAI SDK smoke, and focused component suites cover the automated cases. The five deployment/provider-specific scenarios remain manual procedures; they require an isolated deployment, explicit provider spending and request limits where applicable, and assertions that the intended fault actually occurred. The retired facts are not those procedures. See [`docs/operations/ci-validation.md`](../../docs/operations/ci-validation.md).
 

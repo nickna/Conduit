@@ -124,9 +124,8 @@ documentation, Wolverine generated adapters, source-generated JSON metadata, and
 type roots. The supported release workflow (`.github/workflows/release.yml`) publishes
 service containers; README client integration uses the HTTP/OpenAPI contracts. All
 current .NET consumers of Core/Configuration are repository project references, with
-no package references to those assemblies or active NuGet publishing workflow. The
-old `.github/SETUP_DOTNET_VERSIONING.md` and archived publishing workflow describe a
-historical package setup, not the current release pipeline. GitHub package inventory
+no package references to those assemblies or active NuGet publishing workflow.
+GitHub package inventory
 requires a `read:packages` scope unavailable to this audit; public NuGet metadata was
 also inaccessible. No supported external worker API consumer is identified by the
 current source or release documentation. Third-party source integrations that used

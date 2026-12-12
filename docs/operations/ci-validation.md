@@ -158,7 +158,7 @@ use their Node 24 releases, and CodeQL uses v4. Resolve updates from upstream ta
 commits, inspect action runtime metadata, update the inventory and workflow pins
 together, then run the pin regression test and actionlint. Actions updates retain
 this manual review procedure; [dependency automation](dependency-updates.md)
-groups weekly NuGet/npm updates to master. Archived workflows are inactive.
+groups weekly NuGet/npm updates to master.
 
 All 23 formerly excluded `TimingSensitive` methods now run in ordinary CI. Ten
 calculate supplied durations; eleven test streaming metrics with FakeTimeProvider;
