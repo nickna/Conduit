@@ -1,5 +1,7 @@
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Extensions;
+using ConduitLLM.Persistence;
+using ConduitLLM.Persistence.Interfaces;
 
 
 namespace ConduitLLM.Gateway.Endpoints
@@ -22,13 +24,22 @@ namespace ConduitLLM.Gateway.Endpoints
 
             try
             {
-                var functionConfigs = _runtimeConfigurationStore is not null
-                    ? await _runtimeConfigurationStore.GetConfigurationsAsync(
-                        request.FunctionConfigurationIds!, cancellationToken)
-                    : await _functionConfigRepository!.GetByIdsAsync(
-                        request.FunctionConfigurationIds!, cancellationToken);
+                var functionIds = request.FunctionConfigurationIds!;
+                var key = CurrentVirtualKeyId is { } virtualKeyId
+                    ? await HttpContext.RequestServices.GetRequiredService<IVirtualKeyRuntimeStore>()
+                        .GetByIdAsync(virtualKeyId, cancellationToken)
+                    : null;
+                if (!VirtualKeyFunctionAccess.AllowsAll(key, functionIds, DateTime.UtcNow))
+                {
+                    return OpenAIError(403, "This virtual key is not allowed to use one or more requested function configurations.",
+                        "function_not_allowed", "invalid_request_error");
+                }
 
-                var missingIds = request.FunctionConfigurationIds!
+                var functionConfigs = _runtimeConfigurationStore is not null
+                    ? await _runtimeConfigurationStore.GetConfigurationsAsync(functionIds, cancellationToken)
+                    : await _functionConfigRepository!.GetByIdsAsync(functionIds, cancellationToken);
+
+                var missingIds = functionIds
                     .Except(functionConfigs.Select(fc => fc.Id))
                     .ToList();
 
@@ -63,6 +74,10 @@ namespace ConduitLLM.Gateway.Endpoints
                 _logger.LogDebug("Function calling validation passed for {Count} function configurations",
                     functionConfigs.Count);
                 return null;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {

@@ -168,6 +168,46 @@ public sealed class AsyncTaskRuntimeGuardPersistenceParityTests(
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task DelayedProgressPreservesProviderEvidenceAndStopsAtCompletion(bool typed)
+    {
+        await WithFixtureAsync(async (owned, token) =>
+        {
+            var seed = Seed("progress");
+            await owned.InsertAsync(seed, token);
+            var store = owned.Store(typed);
+            Assert.True(await store.MarkProviderInvocationStartedAsync(seed.Id, Worker, token));
+
+            var progressRead = await store.GetByIdAsync(seed.Id, token);
+            Assert.NotNull(progressRead);
+            var accepted = await store.GetByIdAsync(seed.Id, token);
+            Assert.NotNull(accepted);
+            accepted.Metadata = """{"providerInvocationWorkerId":"guard-worker","mediaProvider":{"operationId":"accepted"}}""";
+            accepted.ProviderOperationId = "accepted";
+            Assert.True(await store.UpdateAsync(accepted, token));
+            var before = await owned.ReadAsync(seed.Id, token);
+
+            Assert.True(await store.TryUpdateProgressAsync(seed.Id, progressRead.Version, 65, null, null, token));
+            var after = await owned.ReadAsync(seed.Id, token);
+            var expected = Copy(before);
+            expected.Progress = 65;
+            expected.UpdatedAt = after.UpdatedAt;
+            AssertSnapshot(expected, after);
+
+            var pendingProgress = await store.GetByIdAsync(seed.Id, token);
+            Assert.NotNull(pendingProgress);
+            Assert.True(await store.MarkProviderInvocationCompletedAsync(seed.Id, Worker, null, token));
+            var completed = await owned.ReadAsync(seed.Id, token);
+            Assert.Null(pendingProgress.ProviderInvocationCompletedAt);
+            Assert.NotNull(completed.ProviderInvocationCompletedAt);
+            Assert.Equal(pendingProgress.Version, completed.Version);
+            Assert.False(await store.TryUpdateProgressAsync(seed.Id, pendingProgress.Version, 90, "late", "late", token));
+            AssertSnapshot(completed, await owned.ReadAsync(seed.Id, token));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task ProviderPhasesAllowRepeatedCompletionAndPreserveOperationIdRules(bool typed)
     {
         await WithFixtureAsync(async (owned, token) =>

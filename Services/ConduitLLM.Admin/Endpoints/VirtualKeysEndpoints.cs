@@ -211,6 +211,15 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
                 preState.AllowedModels is null ? "null" : string.Join(',', preState.AllowedModels),
                 request.AllowedModels is null ? "null" : string.Join(',', request.AllowedModels)));
         }
+        if (request.HasFunctionConfigurationIds &&
+            !preState.FunctionConfigurationIds.SequenceEqual(
+                (request.FunctionConfigurationIds ?? []).Distinct().Order()))
+        {
+            changes.Add((
+                "FunctionConfigurationIds",
+                string.Join(',', preState.FunctionConfigurationIds),
+                string.Join(',', (request.FunctionConfigurationIds ?? []).Distinct().Order())));
+        }
         if (request.HasExpiresAt && preState.ExpiresAt != request.ExpiresAt)
             changes.Add(("ExpiresAt", preState.ExpiresAt?.ToString("o") ?? "null", request.ExpiresAt?.ToString("o") ?? "null"));
         if (request.HasRateLimitRpm && preState.RateLimitRpm != request.RateLimitRpm)

@@ -5,6 +5,8 @@ using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Options;
 using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Configuration.Services;
+using ConduitLLM.Persistence.Interfaces;
+using ConduitLLM.Persistence.Npgsql;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using Npgsql;
 using StackExchange.Redis;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
@@ -58,7 +61,8 @@ public sealed class BillingFaultFixture : IAsyncLifetime
         return new ConduitDbContext(options);
     }
 
-    public async Task<(int GroupId, int KeyId)> SeedAccountAsync(decimal balance = 100m)
+    public async Task<(int GroupId, int KeyId)> SeedAccountAsync(decimal balance = 100m,
+        string? functionAllowlist = null)
     {
         await using var db = CreateDbContext();
         var suffix = Guid.NewGuid().ToString("N");
@@ -72,12 +76,17 @@ public sealed class BillingFaultFixture : IAsyncLifetime
         {
             KeyName = $"fault-{suffix}",
             KeyHash = $"hash-{suffix}",
-            VirtualKeyGroup = group
+            VirtualKeyGroup = group,
+            AllowedFunctionConfigurationIds = functionAllowlist
         };
         db.Add(key);
         await db.SaveChangesAsync();
         return (group.Id, key.Id);
     }
+
+    public IServiceCollection AddVirtualKeyStore(IServiceCollection services) =>
+        services.AddSingleton(_ => NpgsqlDataSource.Create(PostgreSqlConnectionString))
+            .AddSingleton<IVirtualKeyRuntimeStore, NpgsqlVirtualKeyRuntimeStore>();
 
     public BatchSpendUpdateService CreateBatchService(
         IVirtualKeyGroupRepository? repository = null,

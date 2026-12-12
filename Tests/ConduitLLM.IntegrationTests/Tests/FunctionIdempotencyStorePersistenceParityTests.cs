@@ -50,7 +50,11 @@ public sealed class FunctionIdempotencyStorePersistenceParityTests(PostgresLockT
 
         await database.MigrateAsync(PreviousMigration);
         Assert.False(await database.HasClaimsTableAsync());
-        Assert.NotNull(await new NpgsqlVirtualKeyRuntimeStore(database.Source).GetByIdAsync(database.KeyId, database.Token));
+        await using (var context = database.Context())
+        {
+            Assert.True(await context.VirtualKeys.AnyAsync(key =>
+                key.Id == database.KeyId && key.KeyName == "claim-owner", database.Token));
+        }
         await database.MigrateAsync(ConduitSchemaVersion.Current);
         Assert.True(await database.HasClaimsTableAsync());
         Assert.Null(await store.FindAsync(database.KeyId, claim.KeyHash, database.Token));
@@ -206,6 +210,24 @@ public sealed class FunctionIdempotencyStorePersistenceParityTests(PostgresLockT
             {
                 // This test needs the migration before function claims, even as newer migrations land.
                 await database.MigrateAsync(previous ? PreviousMigration : ConduitSchemaVersion.Current);
+                if (previous)
+                {
+                    // Seed only columns supported by the historical migration.
+                    await using var seed = database.Source.CreateCommand("""
+                        WITH owner_group AS (
+                            INSERT INTO "VirtualKeyGroups" ("GroupName", "Balance", "LifetimeCreditsAdded",
+                                "LifetimeSpent", "CreatedAt", "UpdatedAt")
+                            VALUES ('original-claim-group', 100, 100, 0, now(), now())
+                            RETURNING "Id"
+                        )
+                        INSERT INTO "VirtualKeys" ("KeyName", "KeyHash", "IsEnabled", "VirtualKeyGroupId", "CreatedAt", "UpdatedAt")
+                        SELECT 'claim-owner', @keyHash, true, "Id", now(), now() FROM owner_group
+                        RETURNING "Id"
+                        """);
+                    seed.Parameters.AddWithValue("keyHash", Guid.NewGuid().ToString("N"));
+                    database.KeyId = (int)(await seed.ExecuteScalarAsync(database.Token))!;
+                    return database;
+                }
                 await using var context = database.Context();
                 var original = new VirtualKeyGroup { GroupName = "original-claim-group", Balance = 100, LifetimeCreditsAdded = 100 };
                 var other = new VirtualKeyGroup { GroupName = "changed-key-group", Balance = 100, LifetimeCreditsAdded = 100 };

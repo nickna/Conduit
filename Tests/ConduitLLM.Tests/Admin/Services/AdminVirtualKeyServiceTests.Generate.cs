@@ -19,6 +19,7 @@ namespace ConduitLLM.Tests.Admin.Services
             {
                 KeyName = "Test API Key",
                 AllowedModels = ["gpt-4", "claude-3"],
+                FunctionConfigurationIds = [9, 3, 9],
                 ExpiresAt = DateTime.UtcNow.AddDays(30),
                 RateLimitRpm = 60,
                 RateLimitRpd = 1000,
@@ -40,6 +41,7 @@ namespace ConduitLLM.Tests.Admin.Services
                     KeyHash = "someHash",
                     IsEnabled = true,
                     AllowedModels = string.Join(',', request.AllowedModels),
+                    AllowedFunctionConfigurationIds = "3,9",
                     VirtualKeyGroupId = 1,
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
@@ -55,6 +57,11 @@ namespace ConduitLLM.Tests.Admin.Services
             Assert.NotNull(result.KeyInfo);
             Assert.Equal(1, result.KeyInfo.Id);
             Assert.Equal("Test API Key", result.KeyInfo.KeyName);
+            Assert.Equal([3, 9], result.KeyInfo.FunctionConfigurationIds);
+
+            _mockVirtualKeyRepository.Verify(repository => repository.CreateAsync(
+                It.Is<VirtualKey>(key => key.AllowedFunctionConfigurationIds == "3,9"),
+                It.IsAny<CancellationToken>()), Times.Once);
 
             // Verify event was published
             _mockPublishEndpoint.Verify(x => x.PublishAsync(

@@ -6,9 +6,11 @@ using System.Text.Json;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Exceptions;
+using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Models.Audio;
 using ConduitLLM.Core.Models.Rerank;
+using ConduitLLM.Core.Utilities;
 using ConduitLLM.Providers.OpenRouter;
 
 using AwesomeAssertions;
@@ -569,14 +571,46 @@ namespace ConduitLLM.Tests.Providers
         }
 
         [Fact]
-        public void CreateVideoAsync_SignatureMatchesOrchestratorReflectionContract()
+        public void VideoCapabilities_AreAvailableToTheOrchestrator()
         {
-            // The video orchestrator discovers video support by looking for a 3-parameter
-            // method named "CreateVideoAsync"; guard that contract.
-            var hasContract = typeof(OpenRouterClient).GetMethods()
-                .Any(m => m.Name == "CreateVideoAsync" && m.GetParameters().Length == 3);
+            var client = CreateClient();
+            client.FindInChain<IVideoGenerationClient>().Should().BeSameAs(client);
+            client.FindInChain<IVideoProgressCallbackClient>().Should().BeSameAs(client);
+        }
 
-            hasContract.Should().BeTrue();
+        [Fact]
+        public async Task VideoProgress_RestoresTheClientDefaultAfterTheScopedJob()
+        {
+            _httpClientFactoryMock.Setup(x => x.CreateClient(It.IsAny<string>()))
+                .Returns(() => new HttpClient(_handlerMock.Object, disposeHandler: false) { BaseAddress = _httpClient.BaseAddress });
+            var client = CreateClient();
+            var reports = new List<string>();
+            const string complete = """{"status":"completed","unsigned_urls":["https://openrouter.ai/videos/vid_1.mp4"]}""";
+            Task Report(string source)
+            {
+                reports.Add(source);
+                _videoStatusJson = complete;
+                return Task.CompletedTask;
+            }
+
+            // A shared client can be configured by a different execution context before use.
+            await Task.Run(() => client.SetProgressCallback((_, _, _) => Report("default")));
+            async Task GenerateAsync()
+            {
+                _videoStatusJson = """{"status":"in_progress"}""";
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await client.CreateVideoAsync(new VideoGenerationRequest { Model = "video", Prompt = "one" },
+                    cancellationToken: timeout.Token);
+            }
+
+            using (new VideoProgressScope((_, _, _) => Report("job")))
+            {
+                VideoProgressScope.ConfigureClient(client);
+                await GenerateAsync();
+            }
+            await GenerateAsync();
+
+            Assert.Equal(["job", "default"], reports);
         }
 
         [Fact]

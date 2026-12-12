@@ -4325,6 +4325,7 @@ export interface components {
     CreateVirtualKeyRequestDto: {
       keyName: string;
       allowedModels?: null | string[];
+      functionConfigurationIds?: null | number[];
       /** Format: int32 */
       virtualKeyGroupId: number;
       /** Format: date-time */
@@ -7696,6 +7697,7 @@ export interface components {
     UpdateVirtualKeyRequestDto: {
       keyName?: null | string;
       allowedModels?: null | string[];
+      functionConfigurationIds?: null | number[];
       /** Format: int32 */
       virtualKeyGroupId?: null | number;
       isEnabled?: null | boolean;
@@ -7828,6 +7830,7 @@ export interface components {
       keyName: string;
       keyPrefix?: null | string;
       allowedModels?: null | string[];
+      functionConfigurationIds?: number[];
       /** Format: int32 */
       virtualKeyGroupId: number;
       isEnabled: boolean;

@@ -56805,6 +56805,16 @@
               "type": "string"
             }
           },
+          "functionConfigurationIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
           "virtualKeyGroupId": {
             "maximum": 2147483647,
             "minimum": 1,
@@ -64948,6 +64958,16 @@
               "type": "string"
             }
           },
+          "functionConfigurationIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
           "virtualKeyGroupId": {
             "type": [
               "null",
@@ -65323,6 +65343,13 @@
             ],
             "items": {
               "type": "string"
+            }
+          },
+          "functionConfigurationIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
             }
           },
           "virtualKeyGroupId": {

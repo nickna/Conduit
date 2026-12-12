@@ -1,6 +1,8 @@
 using System.Text;
+using System.Text.Json;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Serialization;
 using ConduitLLM.Core.Services;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -11,16 +13,15 @@ namespace ConduitLLM.Tests.Core.Services
     public class UsageEstimationServiceTests
     {
         private readonly Mock<ITokenCounter> _mockTokenCounter;
-        private readonly Mock<IImageTokenCalculator> _mockImageTokenCalculator;
         private readonly Mock<ILogger<UsageEstimationService>> _mockLogger;
         private readonly UsageEstimationService _service;
 
         public UsageEstimationServiceTests()
         {
             _mockTokenCounter = new Mock<ITokenCounter>();
-            _mockImageTokenCalculator = new Mock<IImageTokenCalculator>();
             _mockLogger = new Mock<ILogger<UsageEstimationService>>();
-            _service = new UsageEstimationService(_mockTokenCounter.Object, _mockImageTokenCalculator.Object, _mockLogger.Object);
+            _service = new UsageEstimationService(_mockTokenCounter.Object,
+                new Mock<IImageTokenCalculator>(MockBehavior.Strict).Object, _mockLogger.Object);
         }
 
         [Fact]
@@ -92,6 +93,42 @@ namespace ConduitLLM.Tests.Core.Services
                     It.IsAny<Exception>(),
                     It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
                 Times.Once);
+        }
+
+        [Theory]
+        [InlineData(null, 7)]
+        [InlineData("high", 1197)]
+        [InlineData("low", 126)]
+        public async Task CharacterFallback_CountsTypedAndWireMessageContent(string? imageDetail, int expectedPromptTokens)
+        {
+            const string text = "abcdefghijklmnop";
+            var request = new ChatCompletionRequest
+            {
+                Model = "vision",
+                Messages = [new Message { Role = "user", Content = text }]
+            };
+            if (imageDetail is not null)
+            {
+                request.Messages[0].Content = new List<object>
+                {
+                    new TextContentPart { Text = text },
+                    new ImageUrlContentPart { ImageUrl = new ImageUrl { Url = "https://example.com/image.png", Detail = imageDetail } }
+                };
+            }
+            _mockTokenCounter.Setup(x => x.EstimateTokenCountAsync(request.Model, It.IsAny<List<Message>>(), null))
+                .ThrowsAsync(new InvalidOperationException("Token counter unavailable"));
+
+            var wireRequest = JsonSerializer.Deserialize(
+                JsonSerializer.Serialize(request, CoreHttpJsonContext.Default.ChatCompletionRequest),
+                CoreHttpJsonContext.Default.ChatCompletionRequest)!;
+            Assert.IsType<JsonElement>(wireRequest.Messages[0].Content);
+
+            var typedUsage = await _service.EstimateUsageFromStreamingResponseAsync(request.Model, request.Messages, "done");
+            var wireUsage = await _service.EstimateUsageFromStreamingResponseAsync(request.Model, wireRequest.Messages, "done");
+
+            // Role and text contribute five tokens. Image detail adds 85 or 850 before the 40% buffer.
+            Assert.Equal(expectedPromptTokens, typedUsage.PromptTokens);
+            Assert.Equal(expectedPromptTokens, wireUsage.PromptTokens);
         }
 
         [Fact]
@@ -168,8 +205,7 @@ namespace ConduitLLM.Tests.Core.Services
             
             _mockTokenCounter.Setup(x => x.EstimateTokenCountAsync(modelId, inputMessages))
                 .ReturnsAsync(new TokenCount(100, TokenCountFidelity.Exact)); // Including image tokens
-            _mockImageTokenCalculator.Setup(x => x.CalculateImageTokensAsync(It.IsAny<ImageUrl>()))
-                .ReturnsAsync(850); // Standard high-res image tokens
+
             _mockTokenCounter.Setup(x => x.EstimateTokenCountAsync(modelId, streamedContent))
                 .ReturnsAsync(new TokenCount(12, TokenCountFidelity.Exact));
 

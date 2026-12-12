@@ -29,7 +29,7 @@ public sealed class ConduitAgenticDefaultsTests
         discovery.Setup(service => service.GetToolsForFunctionConfigurationsAsync(
                 It.IsAny<List<int>>(), 1, It.IsAny<CancellationToken>())).ReturnsAsync([]);
         discovery.Setup(service => service.GetFunctionNameToIdMappingAsync(
-                It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<string, FunctionRoute> { ["lookup"] = new(7) });
         var iterations = new List<int>();
         var orchestration = new Mock<IAgenticOrchestrationService>();

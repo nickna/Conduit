@@ -206,6 +206,7 @@ public sealed class StoreBackedVirtualKeyRuntimeService : IVirtualKeyRuntimeServ
             UpdatedAt = record.UpdatedAt,
             Metadata = record.Metadata,
             AllowedModels = record.AllowedModels,
+            AllowedFunctionConfigurationIds = record.AllowedFunctionConfigurationIds,
             RateLimitRpm = record.RateLimitRpm,
             RateLimitRpd = record.RateLimitRpd,
             RateLimitTpm = record.RateLimitTpm,

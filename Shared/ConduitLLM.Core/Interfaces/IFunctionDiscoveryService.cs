@@ -27,6 +27,7 @@ public interface IFunctionDiscoveryService
     /// Used to resolve function calls from LLM responses back to configuration IDs.
     /// </summary>
     /// <param name="functionConfigurationIds">List of function configuration IDs</param>
+    /// <param name="virtualKeyId">Virtual key making the request (for access control)</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>
     /// Dictionary mapping each LLM-facing function name to a <see cref="FunctionRoute"/> (owning
@@ -35,5 +36,6 @@ public interface IFunctionDiscoveryService
     /// </returns>
     Task<Dictionary<string, FunctionRoute>> GetFunctionNameToIdMappingAsync(
         List<int> functionConfigurationIds,
+        int virtualKeyId,
         CancellationToken cancellationToken = default);
 }

@@ -10,8 +10,10 @@ using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Functions.Entities;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.UsageTracking;
 using ConduitLLM.Gateway.Serialization;
+using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 
 namespace ConduitLLM.Gateway.Endpoints;
@@ -27,6 +29,7 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
     private readonly ConduitLLM.Functions.Services.FunctionParameterValidationService _validationService;
     private readonly ILogger<FunctionsEndpoints> _logger;
     private readonly IProviderErrorTranslator _errorTranslator;
+    private readonly ISpendReservationService _spendReservationService;
 
     /// <summary>
     /// Initializes the Functions endpoint handler.
@@ -38,7 +41,8 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
         IEventPublisher eventPublisher,
         IHttpContextAccessor httpContextAccessor,
         ILogger<FunctionsEndpoints> logger,
-        IProviderErrorTranslator errorTranslator)
+        IProviderErrorTranslator errorTranslator,
+        ISpendReservationService spendReservationService)
         : base(eventPublisher, httpContextAccessor, logger)
     {
         _executionService = executionService ?? throw new ArgumentNullException(nameof(executionService));
@@ -46,6 +50,7 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
         _validationService = validationService ?? throw new ArgumentNullException(nameof(validationService));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _errorTranslator = errorTranslator ?? throw new ArgumentNullException(nameof(errorTranslator));
+        _spendReservationService = spendReservationService ?? throw new ArgumentNullException(nameof(spendReservationService));
     }
 
     /// <summary>
@@ -59,8 +64,10 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
         IEventPublisher eventPublisher,
         IHttpContextAccessor httpContextAccessor,
         ILogger<FunctionsEndpoints> logger,
-        IProviderErrorTranslator errorTranslator) =>
-        new(executionService, configurationStore, validationService, eventPublisher, httpContextAccessor, logger, errorTranslator);
+        IProviderErrorTranslator errorTranslator,
+        ISpendReservationService spendReservationService) =>
+        new(executionService, configurationStore, validationService, eventPublisher, httpContextAccessor, logger,
+            errorTranslator, spendReservationService);
 
     private FunctionsEndpoints(
         IFunctionExecutionService executionService,
@@ -69,7 +76,8 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
         IEventPublisher eventPublisher,
         IHttpContextAccessor httpContextAccessor,
         ILogger<FunctionsEndpoints> logger,
-        IProviderErrorTranslator errorTranslator)
+        IProviderErrorTranslator errorTranslator,
+        ISpendReservationService spendReservationService)
         : base(eventPublisher, httpContextAccessor, logger)
     {
         _executionService = executionService ?? throw new ArgumentNullException(nameof(executionService));
@@ -77,6 +85,7 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
         _validationService = validationService ?? throw new ArgumentNullException(nameof(validationService));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _errorTranslator = errorTranslator ?? throw new ArgumentNullException(nameof(errorTranslator));
+        _spendReservationService = spendReservationService ?? throw new ArgumentNullException(nameof(spendReservationService));
     }
 
     /// <summary>
@@ -106,6 +115,24 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
                 return OpenAIError(401, "Invalid authentication", "invalid_auth", "authentication_error");
             }
 
+            // Authorize before configuration lookup or idempotency replay so the direct endpoint
+            // cannot be used as an existence oracle for configurations assigned to another key.
+            var virtualKeyStore = HttpContext.RequestServices.GetRequiredService<IVirtualKeyRuntimeStore>();
+            var virtualKey = await virtualKeyStore.GetByIdAsync(keyId, cancellationToken);
+            if (!VirtualKeyFunctionAccess.Allows(
+                    virtualKey,
+                    request.FunctionConfigurationId,
+                    DateTime.UtcNow))
+            {
+                return OpenAIError(403,
+                    "This virtual key is not allowed to use the requested function configuration.",
+                    "function_not_allowed",
+                    "invalid_request_error",
+                    "function_configuration_id");
+            }
+
+            var billing = new FunctionExecutionBilling(_spendReservationService);
+
             // Existing scoped operations remain readable even after their configuration
             // changes. The execution service verifies the complete request fingerprint.
             if (idempotencyKey is not null)
@@ -131,7 +158,8 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
                     var replay = await _executionService.ExecuteAsync(
                         request.FunctionConfigurationId, keyId,
                         request.Parameters ?? new Dictionary<string, object>(),
-                        idempotencyKey, request.Metadata, cancellationToken: cancellationToken);
+                        idempotencyKey, request.Metadata, cancellationToken: cancellationToken,
+                        billing: billing);
                     return ExecutionResult(replay, keyId,
                         replay.FunctionConfiguration?.ConfigurationName ?? $"function:{replay.FunctionConfigurationId}");
                 }
@@ -196,9 +224,14 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
                 request.Parameters ?? new Dictionary<string, object>(),
                 idempotencyKey,
                 request.Metadata,
-                cancellationToken: cancellationToken);
+                cancellationToken: cancellationToken,
+                billing: billing);
 
             return ExecutionResult(execution, keyId, configuration.ConfigurationName);
+        }
+        catch (FunctionBillingException ex)
+        {
+            return OpenAIError(ex.StatusCode, ex.Message, ex.Code, "billing_error");
         }
         catch (FunctionIdempotencyException ex)
         {
@@ -210,6 +243,14 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
             if (ex.Code == "idempotency_in_progress") Response.Headers.RetryAfter = "3";
             return OpenAIError(ex.StatusCode, ex.Message, ex.Code,
                 ex.StatusCode >= 500 ? "server_error" : "invalid_request_error");
+        }
+        catch (FunctionAccessDeniedException ex)
+        {
+            _logger.LogWarning(
+                "Virtual key was denied access to function configuration {FunctionConfigurationId}",
+                ex.FunctionConfigurationId);
+            return OpenAIError(403, ex.Message, "function_not_allowed", "invalid_request_error",
+                "function_configuration_id");
         }
         catch (FunctionCommunicationException ex)
         {
@@ -254,7 +295,8 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
             JsonSerializer.Serialize(
                 new FunctionCostMetadata(execution.FunctionConfigurationId, execution.Id, execution.State.ToString()),
                 GatewayInternalJsonContext.Default.FunctionCostMetadata),
-            SpendAlreadySettled: execution.IsIdempotencyBillingSettled));
+            SpendAlreadySettled: execution.IsIdempotencyBillingSettled ||
+                execution.IsBillingSettled || execution.IsBillingIndeterminate));
         Response.Headers["Function-Execution-Id"] = execution.Id.ToString();
         if (execution.IsIdempotencyReplay) Response.Headers["Idempotency-Replayed"] = "true";
         var dto = ToCustomerDto(execution);

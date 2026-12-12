@@ -12,6 +12,7 @@ using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -115,7 +116,7 @@ public class ChatStreamingToolEvidenceTests
                 It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         discovery.Setup(service => service.GetFunctionNameToIdMappingAsync(
-                It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(hasFunctionRoute
                 ? new Dictionary<string, FunctionRoute> { ["lookup"] = new(1) }
                 : []);
@@ -130,7 +131,10 @@ public class ChatStreamingToolEvidenceTests
         var settings = new Mock<IGlobalSettingsCacheService>();
         settings.Setup(service => service.GetMinAgenticIterationsAsync()).ReturnsAsync(1);
         settings.Setup(service => service.GetMaxAgenticIterationsAsync()).ReturnsAsync(5);
-        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection()
+            .AddSingleton(GatewayEndpointTestHost.FunctionEntitlements(1, "1")).BuildServiceProvider();
+        var context = new DefaultHttpContext { RequestServices = services };
+        context.Items["VirtualKeyId"] = 1;
         context.Request.Path = "/v1/chat/completions";
         context.Response.Body = new MemoryStream();
         var endpoints = new ChatEndpoints(

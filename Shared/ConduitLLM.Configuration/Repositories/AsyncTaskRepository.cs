@@ -82,6 +82,37 @@ namespace ConduitLLM.Configuration.Repositories
         }
 
         /// <inheritdoc/>
+        public Task<bool> TryUpdateProgressAsync(string taskId, int expectedVersion, int? progress,
+            string? result, string? error, CancellationToken cancellationToken = default)
+        {
+            return ExecuteAsync(async context =>
+            {
+                var now = DateTime.UtcNow;
+                var query = context.AsyncTasks.Where(t => t.Id == taskId && t.Version == expectedVersion &&
+                    !t.IsArchived && (t.State == 0 || t.State == 1) && t.ProviderInvocationCompletedAt == null &&
+                    (t.LeasedBy == null || t.LeaseExpiryTime > now));
+                if (context.Database.IsRelational())
+                {
+                    return await query.ExecuteUpdateAsync(setters => setters
+                        .SetProperty(t => t.State, 1)
+                        .SetProperty(t => t.Progress, t => progress ?? t.Progress)
+                        .SetProperty(t => t.Result, t => result ?? t.Result)
+                        .SetProperty(t => t.Error, t => error ?? t.Error)
+                        .SetProperty(t => t.UpdatedAt, now), cancellationToken) == 1;
+                }
+
+                var task = await query.SingleOrDefaultAsync(cancellationToken);
+                if (task == null) return false;
+                task.State = 1;
+                task.Progress = progress ?? task.Progress;
+                task.Result = result ?? task.Result;
+                task.Error = error ?? task.Error;
+                task.UpdatedAt = now;
+                return await context.SaveChangesAsync(cancellationToken) == 1;
+            }, cancellationToken);
+        }
+
+        /// <inheritdoc/>
         public override async Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(id))

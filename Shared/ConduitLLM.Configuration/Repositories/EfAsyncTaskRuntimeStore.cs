@@ -48,6 +48,10 @@ public sealed class EfAsyncTaskRuntimeStore : IAsyncTaskRuntimeStore
         return updated;
     }
 
+    public Task<bool> TryUpdateProgressAsync(string taskId, int expectedVersion, int? progress,
+        string? result, string? error, CancellationToken cancellationToken = default) =>
+        _repository.TryUpdateProgressAsync(taskId, expectedVersion, progress, result, error, cancellationToken);
+
     public Task<bool> DeleteAsync(
         string id,
         CancellationToken cancellationToken = default) =>

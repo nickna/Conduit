@@ -2,8 +2,11 @@ using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
+using ConduitLLM.Functions.Exceptions;
 using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Functions.Models;
+using ConduitLLM.Persistence;
+using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -78,7 +81,7 @@ public class FunctionDiscoveryServiceMcpTests
         };
         var (service, _) = BuildService(discovered);
 
-        var map = await service.GetFunctionNameToIdMappingAsync(new List<int> { McpConfigId });
+        var map = await service.GetFunctionNameToIdMappingAsync(new List<int> { McpConfigId }, virtualKeyId: 1);
 
         Assert.Equal(new FunctionRoute(McpConfigId, "search"), map["acme_mcp__search"]);
         Assert.Equal(new FunctionRoute(McpConfigId, "fetch"), map["acme_mcp__fetch"]);
@@ -95,7 +98,7 @@ public class FunctionDiscoveryServiceMcpTests
         var (service, _) = BuildService(discovered);
 
         var tools = await service.GetToolsForFunctionConfigurationsAsync(new List<int> { McpConfigId }, virtualKeyId: 1);
-        var map = await service.GetFunctionNameToIdMappingAsync(new List<int> { McpConfigId });
+        var map = await service.GetFunctionNameToIdMappingAsync(new List<int> { McpConfigId }, virtualKeyId: 1);
 
         // Every tool the model can see must be routable.
         foreach (var tool in tools)
@@ -105,6 +108,40 @@ public class FunctionDiscoveryServiceMcpTests
         }
 
         Assert.Equal(tools.Count, map.Count);
+    }
+
+    [Fact]
+    public async Task DiscoveryAndRouting_UnentitledKeyNeverContactMcpServer()
+    {
+        var configRepo = new Mock<IFunctionConfigurationRepository>();
+        var factory = new Mock<IFunctionClientFactory>();
+        var keys = new Mock<IVirtualKeyRuntimeStore>();
+        keys.Setup(store => store.GetByIdAsync(1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new VirtualKeyRuntimeRecord
+            {
+                Id = 1,
+                KeyName = "fixture",
+                KeyHash = "hash",
+                IsEnabled = true,
+                AllowedFunctionConfigurationIds = null,
+                Group = new VirtualKeyGroupRuntimeRecord { Id = 1, GroupName = "fixture" }
+            });
+        var service = FunctionDiscoveryService.CreateAuthorized(
+            configRepo.Object,
+            factory.Object,
+            cacheService: null,
+            Mock.Of<ILogger<FunctionDiscoveryService>>(),
+            keys.Object);
+
+        await Assert.ThrowsAsync<FunctionAccessDeniedException>(() =>
+            service.GetToolsForFunctionConfigurationsAsync([McpConfigId], virtualKeyId: 1));
+        await Assert.ThrowsAsync<FunctionAccessDeniedException>(() =>
+            service.GetFunctionNameToIdMappingAsync([McpConfigId], virtualKeyId: 1));
+
+        factory.Verify(value => value.GetClientAsync(
+            It.IsAny<FunctionProviderType>(), It.IsAny<int>()), Times.Never);
+        configRepo.Verify(value => value.GetByIdsAsync(
+            It.IsAny<List<int>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>Fake client that reports a fixed dynamic tool set; execution paths are unused here.</summary>

@@ -5,10 +5,8 @@ namespace ConduitLLM.Core.Interfaces
     /// chain and reach capabilities exposed only by the innermost provider client.
     /// </summary>
     /// <remarks>
-    /// Some capabilities (e.g. video generation, provider-specific progress callbacks) are not
-    /// part of <see cref="ILLMClient"/> and are discovered via reflection on the concrete client.
-    /// Without this interface a decorator hides those members, silently dropping the capability
-    /// even though the wrapped provider client supports it (see issue #976).
+    /// Optional interfaces such as <see cref="IVideoProgressCallbackClient"/> can be reached
+    /// through intermediate decorators using <see cref="LLMClientDecoratorExtensions.FindInChain{T}"/>.
     /// </remarks>
     public interface ILLMClientDecorator
     {

@@ -15,8 +15,7 @@ namespace ConduitLLM.Providers.OpenRouter
         private Func<string, string, int, Task>? _progressCallback;
 
         /// <summary>
-        /// Sets a progress callback invoked as the async video job advances. Discovered by the video
-        /// orchestrator via reflection (same <c>SetProgressCallback</c> contract MiniMax uses).
+        /// Sets the default progress callback for video jobs started by this client.
         /// </summary>
         public void SetProgressCallback(Func<string, string, int, Task> callback) => _progressCallback = callback;
 
@@ -26,8 +25,6 @@ namespace ConduitLLM.Providers.OpenRouter
         /// the media pipeline (UrlMediaProcessor) to fetch and store.
         /// </summary>
         /// <remarks>
-        /// Duck-typed (not on ILLMClient) so the video orchestrator discovers it by reflection
-        /// (Name == "CreateVideoAsync" with 3 parameters), matching the MiniMax/Replicate pattern.
         /// OpenRouter's unsigned URLs require no auth header, so UrlMediaProcessor can download them.
         /// </remarks>
         public async Task<CoreModels.VideoGenerationResponse> CreateVideoAsync(
@@ -36,6 +33,7 @@ namespace ConduitLLM.Providers.OpenRouter
             CancellationToken cancellationToken = default)
         {
             ValidateRequest(request, "CreateVideo");
+            var progressCallback = CoreUtils.VideoProgressScope.Callback ?? _progressCallback;
 
             return await ExecuteApiRequestAsync(async () =>
             {
@@ -97,8 +95,8 @@ namespace ConduitLLM.Providers.OpenRouter
                     cancellationToken: cancellationToken,
                     onProgress: async (poll, s) =>
                     {
-                        if (_progressCallback is not null && poll.State == JobState.InProgress)
-                            await _progressCallback(jobId, s.Status ?? "in_progress", 0);
+                        if (progressCallback is not null && poll.State == JobState.InProgress)
+                            await progressCallback(jobId, s.Status ?? "in_progress", 0);
                     },
                     operationName: $"OpenRouter video generation {jobId}",
                     instrumentation: pollScope);

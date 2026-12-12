@@ -32,7 +32,7 @@ public partial class VirtualKeyEntityType
             "ConduitLLM.Configuration.Entities.VirtualKey",
             typeof(VirtualKey),
             baseEntityType,
-            propertyCount: 18,
+            propertyCount: 19,
             navigationCount: 5,
             foreignKeyCount: 1,
             unnamedIndexCount: 2,
@@ -723,6 +723,43 @@ virtualKeyGroupId.TypeMapping = IntTypeMapping.Default.Clone(
 virtualKeyGroupId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(virtualKeyGroupId));
 virtualKeyGroupId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
+var allowedFunctionConfigurationIds = runtimeEntityType.AddProperty(
+    "AllowedFunctionConfigurationIds",
+    typeof(string),
+    propertyInfo: typeof(VirtualKey).GetProperty("AllowedFunctionConfigurationIds", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    fieldInfo: typeof(VirtualKey).GetField("<AllowedFunctionConfigurationIds>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+    nullable: true);
+allowedFunctionConfigurationIds.SetGetter(
+    string (VirtualKey instance) => VirtualKeyUnsafeAccessors.AllowedFunctionConfigurationIds(instance),
+    bool (VirtualKey instance) => VirtualKeyUnsafeAccessors.AllowedFunctionConfigurationIds(instance) == null);
+allowedFunctionConfigurationIds.SetSetter(
+    VirtualKey (VirtualKey instance, string value) =>
+    {
+        VirtualKeyUnsafeAccessors.AllowedFunctionConfigurationIds(instance) = value;
+        return instance;
+    });
+allowedFunctionConfigurationIds.SetMaterializationSetter(
+    VirtualKey (VirtualKey instance, string value) =>
+    {
+        VirtualKeyUnsafeAccessors.AllowedFunctionConfigurationIds(instance) = value;
+        return instance;
+    });
+allowedFunctionConfigurationIds.SetAccessors(
+    string (IInternalEntry entry) => VirtualKeyUnsafeAccessors.AllowedFunctionConfigurationIds(((VirtualKey)(entry.Entity))),
+    string (IInternalEntry entry) => VirtualKeyUnsafeAccessors.AllowedFunctionConfigurationIds(((VirtualKey)(entry.Entity))),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(allowedFunctionConfigurationIds, 18),
+    string (IInternalEntry entry) => entry.GetCurrentValue<string>(allowedFunctionConfigurationIds));
+allowedFunctionConfigurationIds.SetPropertyIndexes(
+    index: 18,
+    originalValueIndex: 18,
+    shadowIndex: -1,
+    relationshipIndex: -1,
+    storeGenerationIndex: -1);
+allowedFunctionConfigurationIds.TypeMapping = StringTypeMapping.Default.Clone(
+    mappingInfo: new RelationalTypeMappingInfo(
+        dbType: System.Data.DbType.String));
+allowedFunctionConfigurationIds.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
 var key = runtimeEntityType.AddKey(
     new[] { id });
 runtimeEntityType.SetPrimaryKey(key);
@@ -840,6 +877,7 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
     var rowVersion = runtimeEntityType.FindProperty("RowVersion");
     var updatedAt = runtimeEntityType.FindProperty("UpdatedAt");
     var virtualKeyGroupId = runtimeEntityType.FindProperty("VirtualKeyGroupId");
+    var allowedFunctionConfigurationIds = runtimeEntityType.FindProperty("AllowedFunctionConfigurationIds");
     var key = runtimeEntityType.FindKey(new[] { id });
     key.SetPrincipalKeyValueFactory(KeyValueFactoryFactory.CreateSimpleNonNullableFactory<int>(key));
     key.SetIdentityMapFactory(IdentityMapFactoryFactory.CreateFactory<int>(key));
@@ -852,7 +890,26 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
         ISnapshot (IInternalEntry source) =>
         {
             var structuralType = ((VirtualKey)(source.Entity));
-            return ((ISnapshot)(new Snapshot<int, string, DateTime, string, DateTime?, bool, string, string, int?, string, string, int?, int?, int?, int?, byte[], DateTime, int>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), (source.GetCurrentValue<string>(allowedModels) == null ? null : ((ValueComparer<string>)(((IProperty)allowedModels).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(allowedModels))), ((ValueComparer<DateTime>)(((IProperty)createdAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(createdAt)), (source.GetCurrentValue<string>(description) == null ? null : ((ValueComparer<string>)(((IProperty)description).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(description))), (source.GetCurrentValue<DateTime?>(expiresAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)expiresAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(expiresAt))), ((ValueComparer<bool>)(((IProperty)isEnabled).GetValueComparer())).Snapshot(source.GetCurrentValue<bool>(isEnabled)), (source.GetCurrentValue<string>(keyHash) == null ? null : ((ValueComparer<string>)(((IProperty)keyHash).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(keyHash))), (source.GetCurrentValue<string>(keyName) == null ? null : ((ValueComparer<string>)(((IProperty)keyName).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(keyName))), (source.GetCurrentValue<int?>(maxParallelRequests) == null ? null : ((ValueComparer<int?>)(((IProperty)maxParallelRequests).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(maxParallelRequests))), (source.GetCurrentValue<string>(metadata) == null ? null : ((ValueComparer<string>)(((IProperty)metadata).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(metadata))), (source.GetCurrentValue<string>(modelRateLimits) == null ? null : ((ValueComparer<string>)(((IProperty)modelRateLimits).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(modelRateLimits))), (source.GetCurrentValue<int?>(rateLimitPriority) == null ? null : ((ValueComparer<int?>)(((IProperty)rateLimitPriority).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(rateLimitPriority))), (source.GetCurrentValue<int?>(rateLimitRpd) == null ? null : ((ValueComparer<int?>)(((IProperty)rateLimitRpd).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(rateLimitRpd))), (source.GetCurrentValue<int?>(rateLimitRpm) == null ? null : ((ValueComparer<int?>)(((IProperty)rateLimitRpm).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(rateLimitRpm))), (source.GetCurrentValue<int?>(rateLimitTpm) == null ? null : ((ValueComparer<int?>)(((IProperty)rateLimitTpm).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(rateLimitTpm))), (source.GetCurrentValue<byte[]>(rowVersion) == null ? null : ((ValueComparer<byte[]>)(((IProperty)rowVersion).GetValueComparer())).Snapshot(source.GetCurrentValue<byte[]>(rowVersion))), ((ValueComparer<DateTime>)(((IProperty)updatedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(updatedAt)), ((ValueComparer<int>)(((IProperty)virtualKeyGroupId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyGroupId)))));
+            return ((ISnapshot)(new Snapshot<int, string, DateTime, string, DateTime?, bool, string, string, int?, string, string, int?, int?, int?, int?, byte[], DateTime, int, string>(
+                ((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(id)),
+                (source.GetCurrentValue<string>(allowedModels) == null ? null : ((ValueComparer<string>)(((IProperty)allowedModels).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(allowedModels))),
+                ((ValueComparer<DateTime>)(((IProperty)createdAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(createdAt)),
+                (source.GetCurrentValue<string>(description) == null ? null : ((ValueComparer<string>)(((IProperty)description).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(description))),
+                (source.GetCurrentValue<DateTime?>(expiresAt) == null ? null : ((ValueComparer<DateTime?>)(((IProperty)expiresAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime?>(expiresAt))),
+                ((ValueComparer<bool>)(((IProperty)isEnabled).GetValueComparer())).Snapshot(source.GetCurrentValue<bool>(isEnabled)),
+                (source.GetCurrentValue<string>(keyHash) == null ? null : ((ValueComparer<string>)(((IProperty)keyHash).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(keyHash))),
+                (source.GetCurrentValue<string>(keyName) == null ? null : ((ValueComparer<string>)(((IProperty)keyName).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(keyName))),
+                (source.GetCurrentValue<int?>(maxParallelRequests) == null ? null : ((ValueComparer<int?>)(((IProperty)maxParallelRequests).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(maxParallelRequests))),
+                (source.GetCurrentValue<string>(metadata) == null ? null : ((ValueComparer<string>)(((IProperty)metadata).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(metadata))),
+                (source.GetCurrentValue<string>(modelRateLimits) == null ? null : ((ValueComparer<string>)(((IProperty)modelRateLimits).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(modelRateLimits))),
+                (source.GetCurrentValue<int?>(rateLimitPriority) == null ? null : ((ValueComparer<int?>)(((IProperty)rateLimitPriority).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(rateLimitPriority))),
+                (source.GetCurrentValue<int?>(rateLimitRpd) == null ? null : ((ValueComparer<int?>)(((IProperty)rateLimitRpd).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(rateLimitRpd))),
+                (source.GetCurrentValue<int?>(rateLimitRpm) == null ? null : ((ValueComparer<int?>)(((IProperty)rateLimitRpm).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(rateLimitRpm))),
+                (source.GetCurrentValue<int?>(rateLimitTpm) == null ? null : ((ValueComparer<int?>)(((IProperty)rateLimitTpm).GetValueComparer())).Snapshot(source.GetCurrentValue<int?>(rateLimitTpm))),
+                (source.GetCurrentValue<byte[]>(rowVersion) == null ? null : ((ValueComparer<byte[]>)(((IProperty)rowVersion).GetValueComparer())).Snapshot(source.GetCurrentValue<byte[]>(rowVersion))),
+                ((ValueComparer<DateTime>)(((IProperty)updatedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(updatedAt)),
+                ((ValueComparer<int>)(((IProperty)virtualKeyGroupId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyGroupId)),
+                (source.GetCurrentValue<string>(allowedFunctionConfigurationIds) == null ? null : ((ValueComparer<string>)(((IProperty)allowedFunctionConfigurationIds).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(allowedFunctionConfigurationIds))))));
         });
     runtimeEntityType.SetStoreGeneratedValuesFactory(
         ISnapshot () => ((ISnapshot)(new Snapshot<int, byte[], int>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(default(int)), (default(byte[]) == null ? null : ((ValueComparer<byte[]>)(((IProperty)rowVersion).GetValueComparer())).Snapshot(default(byte[]))), ((ValueComparer<int>)(((IProperty)virtualKeyGroupId).GetValueComparer())).Snapshot(default(int))))));
@@ -869,11 +926,11 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
             return ((ISnapshot)(new Snapshot<int, int, object, object, object, object, object>(((ValueComparer<int>)(((IProperty)id).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), ((ValueComparer<int>)(((IProperty)virtualKeyGroupId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(virtualKeyGroupId)), SnapshotFactoryFactory.SnapshotCollection(source.GetCurrentValue<ICollection<IpFilterEntity>>(ipFilters)), SnapshotFactoryFactory.SnapshotCollection(source.GetCurrentValue<ICollection<Notification>>(notifications)), SnapshotFactoryFactory.SnapshotCollection(source.GetCurrentValue<ICollection<RequestLog>>(requestLogs)), SnapshotFactoryFactory.SnapshotCollection(source.GetCurrentValue<ICollection<VirtualKeySpendHistory>>(spendHistory)), source.GetCurrentValue<VirtualKeyGroup>(virtualKeyGroup))));
         });
     runtimeEntityType.SetCounts(new PropertyCounts(
-        propertyCount: 18,
+        propertyCount: 19,
         navigationCount: 5,
         complexPropertyCount: 0,
         complexCollectionCount: 0,
-        originalValueCount: 18,
+        originalValueCount: 19,
         shadowCount: 0,
         relationshipCount: 7,
         storeGeneratedCount: 3));

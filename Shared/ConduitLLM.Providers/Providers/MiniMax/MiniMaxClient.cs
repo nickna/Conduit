@@ -17,7 +17,7 @@ namespace ConduitLLM.Providers.MiniMax
     public partial class MiniMaxClient :
         BaseLLMClient,
         IVideoGenerationClient,
-        IVideoProgressCallbackClient,
+        IScopedVideoProgressClient,
         IAuthenticationVerifiable
     {
         private readonly string _baseUrl;
