@@ -1,9 +1,8 @@
 # Undiscoverable migration drafts
 
-These source files never had EF migration/DbContext metadata or designers in the
-repository's active migration inventory. They are retained as `.cs.txt` references
-and are neither compiled nor applied. Moving them here preserves the existing EF
-migration IDs, startup schema gate, and generated deployment SQL.
+The three drafts below never had EF migration or DbContext metadata or designers.
+Their source is available in Git history. Removing the archived copies leaves
+the active migration IDs, startup schema gate, and deployment SQL unchanged.
 
 | Draft | Decision |
 | --- | --- |
