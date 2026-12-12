@@ -445,7 +445,7 @@ public sealed class NativeAdminRuntimeProfileMiddlewareTests
     }
 
     [Fact]
-    public async Task ActualCacheOnlyEphemeralRouteAndSelectedDefinitionsRetainSingleUseAuthentication()
+    public async Task ActualCacheOnlyEphemeralRouteRequiresPermanentIssuanceAndRetainsSingleUseAuthentication()
     {
         const string master = "owned-unit119-master-key";
         var previous = Environment.GetEnvironmentVariable("CONDUIT_API_TO_API_BACKEND_AUTH_KEY");
@@ -493,13 +493,24 @@ public sealed class NativeAdminRuntimeProfileMiddlewareTests
                 using var body = JsonDocument.Parse(await created.Content.ReadAsStringAsync(deadline.Token));
                 var key = body.RootElement.GetProperty("ephemeralMasterKey").GetString()!;
                 Assert.StartsWith("emk_", key, StringComparison.Ordinal);
+                using var renew = Request("POST", "/v1/admin/auth-tokens/ephemeral-master-key");
+                renew.Headers.Add("X-Master-Key", key);
+                using var renewalResult = await client.SendAsync(renew, deadline.Token);
+                Assert.Equal(HttpStatusCode.Forbidden, renewalResult.StatusCode);
+                Assert.False(await app.Services.GetRequiredService<IEphemeralMasterKeyService>().KeyExistsAsync(key));
+                using var createUsableKey = Request("POST", "/v1/admin/auth-tokens/ephemeral-master-key");
+                createUsableKey.Headers.Add("X-Master-Key", master);
+                using var usableKeyResult = await client.SendAsync(createUsableKey, deadline.Token);
+                Assert.Equal(HttpStatusCode.OK, usableKeyResult.StatusCode);
+                using var usableKeyBody = JsonDocument.Parse(await usableKeyResult.Content.ReadAsStringAsync(deadline.Token));
+                var usableKey = usableKeyBody.RootElement.GetProperty("ephemeralMasterKey").GetString()!;
                 using var read = Request("GET", "/v1/admin/global-settings/definitions");
-                read.Headers.Add("X-Master-Key", key);
+                read.Headers.Add("X-Master-Key", usableKey);
                 using var readResult = await client.SendAsync(read, deadline.Token);
                 Assert.Equal(HttpStatusCode.OK, readResult.StatusCode);
-                Assert.False(await app.Services.GetRequiredService<IEphemeralMasterKeyService>().KeyExistsAsync(key));
+                Assert.False(await app.Services.GetRequiredService<IEphemeralMasterKeyService>().KeyExistsAsync(usableKey));
                 using var replay = Request("GET", "/v1/admin/global-settings/definitions");
-                replay.Headers.Add("X-Master-Key", key);
+                replay.Headers.Add("X-Master-Key", usableKey);
                 using var replayResult = await client.SendAsync(replay, deadline.Token);
                 Assert.Equal(HttpStatusCode.Unauthorized, replayResult.StatusCode);
             }

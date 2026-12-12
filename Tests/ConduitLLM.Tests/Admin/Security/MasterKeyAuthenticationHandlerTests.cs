@@ -133,6 +133,7 @@ namespace ConduitLLM.Tests.Admin.Security
             Assert.True(result.Succeeded);
             Assert.Equal("AdminUser", result.Principal?.Identity?.Name);
             Assert.True(result.Principal?.HasClaim("MasterKey", "true"));
+            Assert.True(result.Principal?.HasClaim(MasterKeyClaims.CredentialKind, MasterKeyClaims.Permanent));
         }
 
         [Fact]
@@ -215,6 +216,8 @@ namespace ConduitLLM.Tests.Admin.Security
             });
 
             Assert.True(result.Succeeded);
+            Assert.True(result.Principal?.HasClaim("MasterKey", "true"));
+            Assert.True(result.Principal?.HasClaim(MasterKeyClaims.CredentialKind, MasterKeyClaims.Ephemeral));
 
             _loggerMock.Verify(
                 x => x.Log(

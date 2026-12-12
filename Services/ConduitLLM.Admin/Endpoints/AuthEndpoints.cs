@@ -1,5 +1,6 @@
 using ConduitLLM.Admin.Auditing;
 using ConduitLLM.Admin.Models;
+using ConduitLLM.Admin.Security;
 using ConduitLLM.Admin.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,8 +15,11 @@ public static class AuthEndpoints
             .AddEndpointFilter<OperationLoggingEndpointFilter>()
             .WithTags("Auth");
         group.MapPost("/ephemeral-master-key", Generate)
+            .RequireAuthorization(policy => policy.RequireClaim(
+                MasterKeyClaims.CredentialKind,
+                MasterKeyClaims.Permanent))
             .WithName("Auth_GenerateEphemeralMasterKey")
-            .WithSummary("Generate an ephemeral master key")
+            .WithSummary("Generate an ephemeral master key using a permanent master key")
             .Produces<EphemeralMasterKeyResponse>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status401Unauthorized);
         return app;

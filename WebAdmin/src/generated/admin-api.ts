@@ -269,7 +269,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Generate an ephemeral master key */
+    /** Generate an ephemeral master key using a permanent master key */
     post: operations["Auth_GenerateEphemeralMasterKey"];
     delete?: never;
     options?: never;
