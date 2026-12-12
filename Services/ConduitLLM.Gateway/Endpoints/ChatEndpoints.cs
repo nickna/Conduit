@@ -142,7 +142,14 @@ namespace ConduitLLM.Gateway.Endpoints
 
             ApplySessionAffinity(request);
 
-            await PopulateProviderMetadataAsync(request, activity);
+            try
+            {
+                await ChatProviderRouting.PopulateAliasAsync(HttpContext, _modelMappingService, request.Model, activity);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to get provider info for model {Model}", LoggingSanitizer.S(request.Model));
+            }
 
             var modalitySummary = ConduitLLM.Core.Utilities.MultimodalContentInspector.Inspect(request.Messages);
             _logger.LogDebug(
@@ -164,6 +171,7 @@ namespace ConduitLLM.Gateway.Endpoints
             }
 
             await ApplyAgenticDefaultsAsync(request);
+            var previousRouteObserver = request.ProviderRouteSelected;
 
             try
             {
@@ -182,6 +190,7 @@ namespace ConduitLLM.Gateway.Endpoints
                     return GatewayResults.SpendAdmissionError(failure);
                 }
 
+                request.ProviderRouteSelected += accountingContext.RecordProviderRoute;
                 if (request.Stream != true)
                 {
                     return await HandleNonStreamingRequestAsync(request, virtualKeyId, operationStopwatch, cancellationToken);
@@ -240,6 +249,10 @@ namespace ConduitLLM.Gateway.Endpoints
                 activity?.SetTag("error.type", ex.GetType().Name);
                 GatewayOpsMetrics.RecordLlmOperation("chat_completion", request.Model, "error", operationStopwatch.Elapsed.TotalSeconds);
                 throw;
+            }
+            finally
+            {
+                request.ProviderRouteSelected = previousRouteObserver;
             }
         }
 
@@ -359,60 +372,6 @@ namespace ConduitLLM.Gateway.Endpoints
             using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(virtualKeyHash));
             request.RoutingAffinityKey = Convert.ToHexString(
                 hmac.ComputeHash(Encoding.UTF8.GetBytes(affinitySource ?? string.Empty))).ToLowerInvariant();
-        }
-
-        private async Task PopulateProviderMetadataAsync(ChatCompletionRequest request, Activity? activity)
-        {
-            try
-            {
-                var modelMapping = await _modelMappingService.GetMappingByModelAliasAsync(request.Model);
-                if (modelMapping != null)
-                {
-                    HttpContext.Items["ProviderId"] = modelMapping.ProviderId;
-                    HttpContext.Items["ProviderType"] = modelMapping.Provider?.ProviderType;
-                    if (modelMapping.Provider is not null)
-                    {
-                        HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.PromptCachingEligible] =
-                            PromptCachingCapabilityCatalog.IsEligible(
-                                modelMapping.Provider.ProviderType.ToString(), modelMapping.ProviderModelId);
-                    }
-                    activity?.SetTag("gateway.provider_id", modelMapping.ProviderId);
-                    activity?.SetTag("gateway.provider_type", modelMapping.Provider?.ProviderType.ToString());
-
-                    if (modelMapping.ModelProviderTypeAssociation?.ModelCostId != null)
-                    {
-                        HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.ModelCostId] = modelMapping.ModelProviderTypeAssociation.ModelCostId;
-                    }
-
-                    ConduitLLM.Gateway.Services.ProviderUsagePricing.SetProviderBillingPolicy(HttpContext, modelMapping.Provider);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to get provider info for model {Model}", LoggingSanitizer.S(request.Model));
-            }
-        }
-
-        private async Task CaptureSelectedRouteAsync(ChatCompletionRequest request)
-        {
-            if (request.SelectedMappingId is not int mappingId) return;
-            var mapping = await _modelMappingService.GetMappingByIdAsync(mappingId);
-            if (mapping is null) return;
-            ConduitLLM.Gateway.Services.ProviderUsagePricing.SetProviderBillingPolicy(HttpContext, mapping.Provider);
-            HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.ModelProviderMappingId] = mappingId;
-            HttpContext.Items["ProviderId"] = mapping.ProviderId;
-            HttpContext.Items["ProviderType"] = mapping.Provider?.ProviderType;
-            if (mapping.Provider is not null)
-                HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.PromptCachingEligible] =
-                    PromptCachingCapabilityCatalog.IsEligible(mapping.Provider.ProviderType.ToString(), mapping.ProviderModelId);
-            HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.RoutingAffinityUsed] = request.RoutingAffinityUsed;
-            HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.RoutingDecisionReason] = request.RoutingDecisionReason;
-            HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.RoutingFailoverCount] = request.RoutingFailoverCount;
-            HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.PromptCachingPolicyApplied] = request.PromptCachingIntent is not null;
-            if (mapping.ModelProviderTypeAssociation?.ModelCostId is int modelCostId)
-                HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.ModelCostId] = modelCostId;
-            PromptCachingMetrics.RecordRouting(request.Model, mapping.Provider?.ProviderType.ToString() ?? "unknown",
-                mappingId, request.RoutingDecisionReason ?? "unknown", request.RoutingFailoverCount);
         }
 
         private async Task ApplyAgenticDefaultsAsync(ChatCompletionRequest request)

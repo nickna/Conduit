@@ -20,6 +20,7 @@ public class ChatRuntimeStateTests
         request.RoutingDecisionReason = "private-route";
         request.RoutingFailoverCount = 2;
         request.ProviderInvocationStarting = (_, _) => Task.CompletedTask;
+        request.ProviderRouteSelected = _ => { };
         request.ProviderInvocationCompleted = (_, _, _) => { };
         request.FunctionExecutionCompleted = _ => { };
         request.ProviderStreamUsageObserved = (_, _, _) => { };

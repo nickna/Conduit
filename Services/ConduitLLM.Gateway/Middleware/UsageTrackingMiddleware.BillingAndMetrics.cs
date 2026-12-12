@@ -98,20 +98,15 @@ namespace ConduitLLM.Gateway.Middleware
             Usage usage,
             decimal cost,
             IRequestLogRuntimeWriter requestLogService,
-            string? metadata = null)
+            string? metadata = null,
+            RequestAccountingSnapshot? snapshot = null)
         {
             try
             {
                 var billedAtUtc = GetBillingTimestamp(context);
                 var requestType = UsageExtractor.DetermineRequestType(context);
 
-                // Extract provider info from HttpContext.Items (set by controllers)
-                int? providerId = context.Items.TryGetValue("ProviderId", out var providerIdObj) && providerIdObj is int pid
-                    ? pid
-                    : null;
-                var providerType = context.Items.TryGetValue("ProviderType", out var providerTypeObj)
-                    ? providerTypeObj?.ToString()
-                    : null;
+                var route = snapshot?.ProviderRoute;
 
                 // Record how the request was billed so refunds can be calculated correctly. A trusted
                 // provider-reported cost is billed via CostCalculationService's short-circuit; mirror
@@ -119,14 +114,18 @@ namespace ConduitLLM.Gateway.Middleware
                 var billedFromProviderCost =
                     usage.ProviderCostPolicy is { TrustProviderReportedCost: true } &&
                     usage.ProviderReportedCostUsd is >= 0m;
+                var markup = billedFromProviderCost ? usage.ProviderCostPolicy!.GetEffectiveMarkup() : (decimal?)null;
+                if (markup.HasValue && snapshot?.InvocationRoutes?.Values.Any(r =>
+                        r.Policy?.GetEffectiveMarkup() != markup) == true)
+                    markup = null;
 
                 var logRequest = new LogRequestDto
                 {
                     VirtualKeyId = virtualKeyId,
                     ModelName = model,
-                    ProviderId = providerId,
-                    ProviderType = providerType,
-                    ModelProviderMappingId = context.Items.TryGetValue(HttpContextKeys.ModelProviderMappingId, out var mappingObj) && mappingObj is int mappingId ? mappingId : null,
+                    ProviderId = route is null ? context.Items["ProviderId"] as int? : route.ProviderId,
+                    ProviderType = route is null ? context.Items["ProviderType"]?.ToString() : route.ProviderType?.ToString(),
+                    ModelProviderMappingId = route?.MappingId ?? context.Items[HttpContextKeys.ModelProviderMappingId] as int?,
                     PromptCachingEligible = context.Items.TryGetValue(HttpContextKeys.PromptCachingEligible, out var eligibleObj) && eligibleObj is true,
                     PromptCachingPolicyApplied = context.Items.TryGetValue(HttpContextKeys.PromptCachingPolicyApplied, out var appliedObj) && appliedObj is true,
                     CachedReadSavings = context.Items.TryGetValue(HttpContextKeys.CachedReadSavings, out var savingsObj) && savingsObj is decimal savings ? savings : 0m,
@@ -144,9 +143,7 @@ namespace ConduitLLM.Gateway.Middleware
                         ? ConduitLLM.Configuration.Enums.RequestBillingMethod.ProviderReportedCost
                         : ConduitLLM.Configuration.Enums.RequestBillingMethod.ModelCost,
                     ProviderReportedCostUsd = billedFromProviderCost ? usage.ProviderReportedCostUsd : null,
-                    ProviderCostMarkupMultiplier = billedFromProviderCost
-                        ? (usage.ProviderCostPolicy!.MarkupMultiplier > 0m ? usage.ProviderCostPolicy.MarkupMultiplier : 1m)
-                        : null,
+                    ProviderCostMarkupMultiplier = markup,
                     BilledAtUtc = cost > 0 ? billedAtUtc : null,
                     Timestamp = billedAtUtc,
                     ResponseTimeMs = UsageExtractor.GetResponseTime(context),
@@ -261,38 +258,51 @@ namespace ConduitLLM.Gateway.Middleware
             HttpContext context,
             ICostCalculationService costCalculationService,
             string model,
-            Usage usage)
+            Usage usage,
+            RequestAccountingSnapshot snapshot)
         {
             if (usage.CachedInputTokens is not > 0 && usage.CachedWriteTokens is not > 0)
                 return;
 
             try
             {
-                decimal savings = 0m;
-                var providerType = context.Items.TryGetValue("ProviderType", out var pt)
-                    ? pt?.ToString() ?? "unknown"
-                    : "unknown";
-
-                if (usage.CachedInputTokens is > 0 &&
-                    context.Items.TryGetValue(HttpContextKeys.ModelCostId, out var mcIdObj) && mcIdObj is int mcId)
+                decimal savings = 0m, premium = 0m;
+                if (snapshot.HasMultipleRoutes)
                 {
-                    savings = await costCalculationService.CalculateCacheSavingsByIdAsync(mcId, usage);
+                    foreach (var call in snapshot.ProviderCalls)
+                        await AddSavingsAsync(call.Usage, snapshot.RouteFor(call.Iteration));
                 }
-                else if (usage.CachedInputTokens is > 0)
-                {
-                    savings = await costCalculationService.CalculateCacheSavingsAsync(model, usage);
-                }
-
-                PromptCachingMetrics.RecordSavings(model, providerType, Convert.ToDouble(savings));
-                context.Items[HttpContextKeys.CachedReadSavings] = savings;
-
-                decimal writePremium;
-                if (context.Items.TryGetValue(HttpContextKeys.ModelCostId, out var writeMcIdObj) && writeMcIdObj is int writeMcId)
-                    writePremium = await costCalculationService.CalculateCacheWritePremiumByIdAsync(writeMcId, usage);
                 else
-                    writePremium = await costCalculationService.CalculateCacheWritePremiumAsync(model, usage);
-                PromptCachingMetrics.RecordWritePremium(model, providerType, Convert.ToDouble(writePremium));
-                context.Items[HttpContextKeys.CacheWritePremium] = writePremium;
+                {
+                    await AddSavingsAsync(usage, snapshot.ProviderRoute);
+                }
+
+                context.Items[HttpContextKeys.CachedReadSavings] = savings;
+                context.Items[HttpContextKeys.CacheWritePremium] = premium;
+
+                async Task AddSavingsAsync(Usage part, ProviderBillingRoute? route)
+                {
+                    // With a selected route, an absent rate cannot be looked up by alias.
+                    if (snapshot.ProviderRoute is not null && route?.ModelCostId is null) return;
+                    var costId = route?.ModelCostId ?? context.Items[HttpContextKeys.ModelCostId] as int?;
+                    var provider = route?.ProviderType?.ToString() ?? context.Items["ProviderType"]?.ToString() ?? "unknown";
+                    if (part.CachedInputTokens is > 0)
+                    {
+                        var amount = costId is int id
+                            ? await costCalculationService.CalculateCacheSavingsByIdAsync(id, part)
+                            : await costCalculationService.CalculateCacheSavingsAsync(model, part);
+                        savings += amount;
+                        PromptCachingMetrics.RecordSavings(model, provider, Convert.ToDouble(amount));
+                    }
+                    if (part.CachedWriteTokens is > 0)
+                    {
+                        var amount = costId is int id
+                            ? await costCalculationService.CalculateCacheWritePremiumByIdAsync(id, part)
+                            : await costCalculationService.CalculateCacheWritePremiumAsync(model, part);
+                        premium += amount;
+                        PromptCachingMetrics.RecordWritePremium(model, provider, Convert.ToDouble(amount));
+                    }
+                }
             }
             catch
             {

@@ -11,7 +11,6 @@ using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.Serialization;
-using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
 
 using Microsoft.AspNetCore.Http.Features;
@@ -102,7 +101,7 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
         accounting.SetOperation(RequestOperation.Responses, virtualKeyId, chatRequest.Model);
         Response.Headers["x-request-id"] = accounting.BillingRequestId;
 
-        await PopulateProviderMetadataAsync(chatRequest);
+        await ChatProviderRouting.PopulateAliasAsync(HttpContext, _modelMappingService, chatRequest.Model);
 
         var admissionError = await _admission.ReserveAsync(
             chatRequest,
@@ -120,6 +119,7 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
             return GatewayResults.SpendAdmissionError(startFailure);
         }
 
+        chatRequest.ProviderRouteSelected = accounting.RecordProviderRoute;
         try
         {
             if (request.Stream == true)
@@ -129,7 +129,6 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
             }
 
             var chatResponse = await _executor.CreateAsync(chatRequest, virtualKeyId, cancellationToken);
-            await CaptureSelectedRouteAsync(chatRequest);
             await CaptureNonStreamingUsageAsync(
                 chatRequest,
                 chatResponse,
@@ -168,6 +167,11 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
                 mapped.Code,
                 mapped.Type,
                 metadata: ChatEndpoints.BuildProviderErrorMetadata(null, customerError.Detail));
+        }
+        finally
+        {
+            chatRequest.ProviderRouteSelected = null;
+            await ChatProviderRouting.CaptureSelectedAsync(HttpContext, chatRequest, _modelMappingService, Logger);
         }
         // No blanket catch: OpenAIErrorMiddleware maps exceptions to proper HTTP responses via
         // ExceptionToResponseMapper. A catch-all 500 here masked model-routing client errors (#1191).
@@ -435,7 +439,6 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
                 }
             }
 
-            await CaptureSelectedRouteAsync(chatRequest);
             var usage = await CaptureStreamingUsageAsync(
                 chatRequest,
                 output.ToString(),
@@ -550,7 +553,6 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
                 using var accountingTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 try
                 {
-                    await CaptureSelectedRouteAsync(chatRequest);
                     if (outputLimitExceeded)
                     {
                         HttpContext.GetOrCreateRequestAccountingContext()
@@ -661,34 +663,6 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
     {
         if (usage.ProviderReportedCostUsd is decimal providerCost)
             HttpContext.Items[HttpContextKeys.ProviderReportedCost] = providerCost;
-    }
-
-    private async Task PopulateProviderMetadataAsync(ChatCompletionRequest request)
-    {
-        var mapping = await _modelMappingService.GetMappingByModelAliasAsync(request.Model);
-        if (mapping is null)
-            return;
-
-        HttpContext.Items["ProviderId"] = mapping.ProviderId;
-        HttpContext.Items["ProviderType"] = mapping.Provider?.ProviderType;
-        if (mapping.ModelProviderTypeAssociation?.ModelCostId is int modelCostId)
-            HttpContext.Items[HttpContextKeys.ModelCostId] = modelCostId;
-        ProviderUsagePricing.SetProviderBillingPolicy(HttpContext, mapping.Provider);
-    }
-
-    private async Task CaptureSelectedRouteAsync(ChatCompletionRequest request)
-    {
-        if (request.SelectedMappingId is not int mappingId)
-            return;
-        var mapping = await _modelMappingService.GetMappingByIdAsync(mappingId);
-        if (mapping is null)
-            return;
-        ProviderUsagePricing.SetProviderBillingPolicy(HttpContext, mapping.Provider);
-        HttpContext.Items[HttpContextKeys.ModelProviderMappingId] = mappingId;
-        HttpContext.Items["ProviderId"] = mapping.ProviderId;
-        HttpContext.Items["ProviderType"] = mapping.Provider?.ProviderType;
-        if (mapping.ModelProviderTypeAssociation?.ModelCostId is int modelCostId)
-            HttpContext.Items[HttpContextKeys.ModelCostId] = modelCostId;
     }
 
     private static ResponseObject CreateCompletedResponse(

@@ -290,20 +290,18 @@ public partial class CostCalculationService : ICostCalculationService
     {
         billedCost = 0m;
 
-        if (usage.ProviderCostPolicy is not { TrustProviderReportedCost: true } policy ||
-            usage.ProviderReportedCostUsd is not decimal providerCost ||
-            providerCost < 0m)
+        if (usage.ProviderCostPolicy is not { } policy ||
+            policy.PriceReportedCost(usage.ProviderReportedCostUsd) is not decimal price)
         {
             return false;
         }
 
-        var markup = policy.MarkupMultiplier > 0m ? policy.MarkupMultiplier : 1.0m;
-        billedCost = providerCost * markup;
+        billedCost = price;
 
         logger?.LogInformation(
             "Billing provider-reported cost for {ModelIdentifier}: provider cost {ProviderCost}, " +
             "markup {Markup}, billed {BilledCost}. ModelCost calculation bypassed.",
-            modelIdentifier, providerCost, markup, billedCost);
+            modelIdentifier, usage.ProviderReportedCostUsd, policy.GetEffectiveMarkup(), billedCost);
 
         return true;
     }
