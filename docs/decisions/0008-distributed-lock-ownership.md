@@ -70,14 +70,15 @@ batch, retry and side effect; await operations that cannot accept cancellation.
 | Manual cleanup, hard delete, restore, virtual-key media deletion | Shared `media:cleanup:leader`, 30 min / immediate | Existing conflict/error contract | Fail closed (no media mutation without ownership) | Request + 30 min deadline + loss; hold through completion | Observable failure |
 | Scheduled/manual OpenRouter sync | Shared `openrouter:metadata-sync:leader`, 15 min / immediate | Scheduler skips; HTTP 409 manual | No sync; log/propagate error | Request/shutdown + 15 min + loss; persist canceled terminal state with bounded cleanup | Observable failure |
 | Budget alert thresholds | `RedisKeys.Lock.AlertThreshold`, 5 sec / immediate | Skip threshold | Log; do not send unguarded | Check between Redis operations; pass token to SignalR; preserve mark-before-send and cooldown | Observable/logged |
-| DistributedCachePopulator | 30 sec / 10 sec wait, 50ms polling | Factory fallback | Factory fallback | Propagate cancellation, retain striped local lock and cache rechecks; uncancellable callback finishes under healthy ownership | Log; never rerun operation |
 | Discovery warming | 5 min / configured timeout (1 sec polling) | Skip on timeout | Warm without distributed coordination, including missing service | Protected token through cache loader; no false success after loss | Log; never rerun operation |
 | Connection warming | Configured `LockExpiry` / immediate | Follower waits for Redis signal then fallback/stagger | Existing optional startup policy; no success signal on failure | Shutdown/loss through warming; unsubscribe and await listener cleanup | Log; never rerun leader work |
 
 Indirect callers: `DistributedSpendNotificationService` constructs BudgetAlertManager;
 `LeaderElectionServiceExtensions` resolves the warmer's optional lock dependency.
 Gateway has two cache composition branches; Admin registers locks in MediaLifecycleExtensions.
-FusionCache did **not** retire DistributedCachePopulator. Its independent local policy remains.
+The subsequent [Gateway cache cleanup](../operations/application-cache.md#legacy-gateway-redis-entries)
+retired DistributedCachePopulator with its last two consumers. Existing lock providers and
+the key helpers used by older Gateway versions remain available.
 All legacy status/extension/value/validity members are only used by implementations/tests.
 Tests requiring retargeting: lock unit/integration, cleanup service/soft-delete/key service,
 optional helper/populator, pool warmer; add sync/alert cancellation and contention tests.

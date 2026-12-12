@@ -1,9 +1,7 @@
 using System;
-using System.Linq;
 
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Messaging.Wolverine;
-using ConduitLLM.Core.Messaging;
 
 using AwesomeAssertions;
 
@@ -13,7 +11,7 @@ namespace ConduitLLM.Tests.Messaging
 {
     /// <summary>
     /// Tests for the Wolverine translation of the tuned endpoint descriptors (#926):
-    /// the retry-cooldown expansion and the invariants of the shared event→queue topology.
+    /// the retry-cooldown expansion and strict ordering.
     /// </summary>
     public class WolverineEndpointPolicyTests
     {
@@ -62,42 +60,6 @@ namespace ConduitLLM.Tests.Messaging
                 TimeSpan.FromSeconds(7),   // 1 + 2·(2²−1) = 7
                 TimeSpan.FromSeconds(10),  // 1 + 2·(2³−1) = 15 → capped 10
                 TimeSpan.FromSeconds(10)); // capped
-        }
-
-        [Fact]
-        public void Topology_TunedAndDefaultQueues_CoverEveryGatewayBridgedEventExactlyOnce()
-        {
-            var routed = ConduitMessagingTopology.WebhookDeliveryEvents
-                .Concat(ConduitMessagingTopology.SpendUpdateEvents)
-                .Concat(ConduitMessagingTopology.VideoGenerationEvents)
-                .Concat(ConduitMessagingTopology.ImageGenerationEvents)
-                .Concat(ConduitMessagingTopology.GatewayEvents)
-                .ToList();
-
-            // No event type is routed to two Gateway queues (shared events fan out to the
-            // admin queue as well, which is intentional and not covered by this list).
-            routed.Should().OnlyHaveUniqueItems();
-
-            // Every event type the Gateway bridges is routed to exactly one Gateway queue.
-            var bridged = ConduitLLM.Gateway.Extensions.CacheInvalidationMessagingExtensions.BridgedEventTypes
-                .Concat(ConduitLLM.Gateway.Extensions.MediaGenerationMessagingExtensions.BridgedEventTypes)
-                .Append(typeof(ConduitLLM.Core.Events.SpendUpdateRequested))
-                .Append(typeof(ConduitLLM.Core.Events.WebhookDeliveryRequested))
-                .Append(typeof(ConduitLLM.Configuration.Events.BatchSpendFlushRequestedEvent))
-                .Distinct()
-                .ToList();
-
-            routed.Should().BeEquivalentTo(bridged);
-        }
-
-        [Fact]
-        public void Topology_SharedEvents_AreTheSharedBridgeList()
-        {
-            ConduitMessagingTopology.SharedEvents.Should().BeEquivalentTo(
-                ConduitLLM.Core.Extensions.SharedCacheInvalidationMessagingExtensions.BridgedEventTypes);
-
-            // Shared events ride the per-service queues, not the tuned ones.
-            ConduitMessagingTopology.GatewayEvents.Should().NotContain(ConduitMessagingTopology.SharedEvents);
         }
 
         [Fact]

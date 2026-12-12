@@ -34,9 +34,9 @@ Final validation includes full unit/domain coverage, real distributed retry/rest
 and recovery-publication races, generated native local/Redis/separate-process round trips,
 and the production analyzer ratchet. Current policies and binary rollback are documented in
 [operations](../operations/application-cache.md); archived selectors are not current settings.
-RedisCacheServiceBase, BufferedStatsRedisCacheBase, DistributedCachePopulator,
-HybridCacheAccessor, global-settings caching, auth/tasks/spend and other independent stores
-remain separate follow-up candidates.
+The subsequent [Gateway cache cleanup](../operations/application-cache.md#legacy-gateway-redis-entries)
+retired the credential and model-cost readers and their DistributedCachePopulator.
+The shared Redis bases still serve virtual keys, provider tools and legacy eviction.
 
 FC-8 final Release validation: **3,707 tests passed, 10 existing skips**, with Redis/PostgreSQL
 configured; all **75 cache contracts** ran without skips. Additional gates passed: **123 billing invariants**
@@ -128,8 +128,8 @@ the same clock/projector and refresh at effective/expiry boundaries without a mu
 Late loads retain their captured generation, and expired prices cannot be returned or published
 as valid. This does not serialize requests already in progress with Admin transactions.
 
-The actual calculator reads Configuration.IModelCostService, not the independently registered
-IModelCostCache/RedisModelCostCache. Those auxiliary stores remain for their separate consumers.
+The calculator reads Configuration.IModelCostService. IModelCostCache/RedisModelCostCache
+remains available for eviction of older Gateway entries and their statistics.
 BatchCacheInvalidationService now awaits billing/dependent expiration before accepting a cost
 request into its in-memory queue; only auxiliary Redis expiration remains batched. A failure
 is visible at the event boundary rather than acknowledged into a non-durable billing queue.

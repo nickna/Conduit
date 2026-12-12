@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Constants;
 using ConduitLLM.Configuration.Entities;
@@ -16,21 +15,14 @@ namespace ConduitLLM.Gateway.Services;
 /// </summary>
 public class RedisProviderToolCache : BufferedStatsRedisCacheBase, IProviderToolCache
 {
-    private readonly ISubscriber _subscriber;
-
     protected override string ServiceName => CacheKeys.Stats.ProviderToolService;
 
     public RedisProviderToolCache(
         IConnectionMultiplexer redis,
         ILogger<RedisProviderToolCache> logger)
-        : base(redis, logger, TimeSpan.FromHours(1), ConduitLLM.Core.Serialization.ConduitJsonOptions.Compact)
+        : base(redis, logger, TimeSpan.FromHours(1))
     {
-        _subscriber = redis.GetSubscriber();
-
-        // Subscribe to invalidation channel for cross-instance cache consistency
-        _subscriber.Subscribe(
-            RedisChannel.Literal(CacheKeys.ProviderTool.InvalidationChannel),
-            OnToolInvalidated);
+        Subscribe(RedisChannel.Literal(CacheKeys.ProviderTool.InvalidationChannel), OnToolInvalidated);
 
         Logger.LogDebug("RedisProviderToolCache initialized with {Expiry} TTL", DefaultExpiry);
     }
@@ -42,14 +34,34 @@ public class RedisProviderToolCache : BufferedStatsRedisCacheBase, IProviderTool
     {
         var cacheKey = CacheKeys.ProviderTool.ByProvider(providerType.ToString());
 
-        var result = await GetOrFallbackAsync<List<ProviderTool>>(
-            cacheKey,
-            ServiceName,
-            async () => await databaseFallback(providerType) as List<ProviderTool>,
-            GatewayRedisJsonContext.Default.ListProviderTool,
-            debugLabel: $"Provider tools for {providerType}");
+        var contract = GatewayRedisJsonContext.Default.ListProviderTool;
+        try
+        {
+            if (await TryGetCacheEntryAsync(cacheKey, contract) is { } cached)
+            {
+                await TrackHitAsync(ServiceName);
+                return cached;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error reading cached tools for {ProviderType}", providerType);
+            await TrackMissAsync(ServiceName);
+            return await databaseFallback(providerType);
+        }
 
-        return result ?? new List<ProviderTool>();
+        await TrackMissAsync(ServiceName);
+        var tools = await databaseFallback(providerType);
+        try
+        {
+            await SetCacheEntryAsync(cacheKey, tools, contract);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error caching tools for {ProviderType}", providerType);
+        }
+
+        return tools;
     }
 
     /// <inheritdoc/>
@@ -102,7 +114,7 @@ public class RedisProviderToolCache : BufferedStatsRedisCacheBase, IProviderTool
 
     private void OnToolInvalidated(RedisChannel channel, RedisValue message)
     {
-        _ = OnToolInvalidatedAsync(message);
+        if (!IsDisposed) _ = OnToolInvalidatedAsync(message);
     }
 
     private async Task OnToolInvalidatedAsync(RedisValue message)

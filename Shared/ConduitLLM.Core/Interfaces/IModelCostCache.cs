@@ -1,40 +1,21 @@
-using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Models;
 
 namespace ConduitLLM.Core.Interfaces
 {
     /// <summary>
-    /// Cache interface for Model Cost operations with event-driven invalidation
+    /// Invalidates legacy Redis model costs and reports their statistics.
+    /// Current pricing lookups go through IModelCostService.
     /// </summary>
     public interface IModelCostCache
     {
-        /// <summary>
-        /// Get Model Cost by pattern from cache with database fallback
-        /// </summary>
-        /// <param name="modelIdPattern">The model ID pattern to look up</param>
-        /// <param name="databaseFallback">Function to fetch from database on cache miss</param>
-        /// <returns>Model Cost entity or null if not found</returns>
-        Task<ModelCost?> GetModelCostByPatternAsync(string modelIdPattern, Func<string, Task<ModelCost?>> databaseFallback);
-
-        // Note: Provider-based lookups are not supported as ModelCost entity doesn't contain provider information
-        // This would require joining with ModelProviderMapping or other provider-related entities
-
-        /// <summary>
-        /// Get Model Cost for a specific model ID
-        /// This method finds the best matching pattern for the given model ID
-        /// </summary>
-        /// <param name="modelId">The specific model ID to find costs for</param>
-        /// <param name="databaseFallback">Function to fetch all costs and find best match</param>
-        /// <returns>Best matching Model Cost entity or null if not found</returns>
-        Task<ModelCost?> GetModelCostForModelIdAsync(string modelId, Func<string, Task<ModelCost?>> databaseFallback);
-
         /// <summary>
         /// Invalidate a specific Model Cost in cache
         /// </summary>
         /// <param name="modelCostId">The model cost ID to invalidate</param>
         Task InvalidateModelCostAsync(int modelCostId);
 
-        // Note: Provider-based invalidation is not supported as ModelCost entity doesn't contain provider information
+        /// <summary>Evict a group of IDs locally without publishing another Redis message.</summary>
+        Task InvalidateModelCostsAsync(IReadOnlySet<int> modelCostIds);
 
         /// <summary>
         /// Invalidate Model Cost by pattern

@@ -354,8 +354,13 @@ namespace ConduitLLM.Core.Services
                     var modelCostCache = scope.ServiceProvider.GetService<IModelCostCache>();
                     if (modelCostCache != null)
                     {
-                        var costIds = requests.Select(r => r.EntityId).ToArray();
-                        await InvalidateModelCostBatch(modelCostCache, costIds);
+                        // The event has already been delivered. Do not publish a second Redis batch.
+                        var ids = new HashSet<int>();
+                        foreach (var request in requests)
+                            if (int.TryParse(request.EntityId, out var id))
+                                ids.Add(id);
+                        if (ids.Count > 0)
+                            await modelCostCache.InvalidateModelCostsAsync(ids);
                     }
                     break;
                     
@@ -385,19 +390,6 @@ namespace ConduitLLM.Core.Services
                 // Fallback to individual invalidation
                 var tasks = keys.Select(key => cache.InvalidateVirtualKeyAsync(key));
                 await Task.WhenAll(tasks);
-            }
-        }
-
-        private async Task InvalidateModelCostBatch(IModelCostCache cache, string[] costIds)
-        {
-            // For now, process individually until we implement batch methods
-            // This will be optimized in Sub-issue #2
-            foreach (var costId in costIds)
-            {
-                if (int.TryParse(costId, out var id))
-                {
-                    await cache.InvalidateModelCostAsync(id);
-                }
             }
         }
 

@@ -2,6 +2,9 @@
 
 ## Scope and reproduction
 
+The [current unit inventory](../../scripts/ci/lock-unit-ownership.json) covers 230 cases.
+The historical runs below also covered three tests for the retired Gateway cache populator.
+
 The isolated fixtures use PostgreSQL 16.15 (Compose major) and 17.11, Redis 7.4,
 .NET SDK 10.0.401/runtime 10.0.12, Npgsql 10.0.3, DistributedLock.Postgres 1.3.1
 and DistributedLock.Core 1.0.9. No production sessions, storage or notifications
@@ -14,7 +17,7 @@ integration collection owns disposable PostgreSQL 17 and Redis containers.
 
 ```powershell
 dotnet test Tests/ConduitLLM.IntegrationTests -c Release --filter 'Component=DistributedLock'
-dotnet test Tests/ConduitLLM.Tests -c Release --filter 'FullyQualifiedName~DistributedLock|FullyQualifiedName~PostgresLockIdentity|FullyQualifiedName~MediaCleanup|FullyQualifiedName~MediaDeletion|FullyQualifiedName~AdminMediaServiceSoftDelete|FullyQualifiedName~AdminVirtualKeyService|FullyQualifiedName~MetadataSyncLock|FullyQualifiedName~OpenRouterDriftDetection|FullyQualifiedName~BudgetAlertManager|FullyQualifiedName~DistributedCachePopulator|FullyQualifiedName~CoordinatedConnectionPoolWarmer|FullyQualifiedName~Architecture|FullyQualifiedName~HostApplicationCacheComposition|FullyQualifiedName~MediaLifecycleExtensions'
+dotnet test Tests/ConduitLLM.Tests -c Release --filter 'FullyQualifiedName~DistributedLock|FullyQualifiedName~PostgresLockIdentity|FullyQualifiedName~MediaCleanup|FullyQualifiedName~MediaDeletion|FullyQualifiedName~AdminMediaServiceSoftDelete|FullyQualifiedName~AdminVirtualKeyService|FullyQualifiedName~MetadataSyncLock|FullyQualifiedName~OpenRouterDriftDetection|FullyQualifiedName~BudgetAlertManager|FullyQualifiedName~CoordinatedConnectionPoolWarmer|FullyQualifiedName~Architecture|FullyQualifiedName~HostApplicationCacheComposition|FullyQualifiedName~MediaLifecycleExtensions'
 dotnet run --project tools/ConduitLLM.LockProbe -c Release
 dotnet publish tools/ConduitLLM.LockProbe -c Release -r win-x64 -p:PublishAot=true -o artifacts/lock-probe/native
 ./artifacts/lock-probe/native/ConduitLLM.LockProbe.exe

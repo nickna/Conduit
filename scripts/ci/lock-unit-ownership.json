@@ -13,7 +13,6 @@
   "ConduitLLM.Tests.Core.Extensions.DistributedLockExtensionsTests": 12,
   "ConduitLLM.Tests.Core.Caching.HostApplicationCacheCompositionTests": 4,
   "ConduitLLM.Tests.Admin.Services.MediaCleanupApprovalServiceTests": 4,
-  "ConduitLLM.Tests.Core.Services.DistributedCachePopulatorTests": 3,
   "ConduitLLM.Tests.Admin.Services.AdminMediaServiceSoftDeleteTests": 5,
   "ConduitLLM.Tests.Admin.Services.MetadataSyncLockTests": 1,
   "ConduitLLM.Tests.Core.Extensions.DistributedLockCompositionTests": 1,

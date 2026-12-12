@@ -1,7 +1,6 @@
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Messaging.Wolverine;
 using ConduitLLM.Core.Events;
-using ConduitLLM.Core.Extensions;
 
 using Wolverine;
 using Wolverine.Postgresql;
@@ -66,8 +65,8 @@ namespace ConduitLLM.Core.Messaging
         };
 
         /// <summary>
-        /// Gateway-hosted cache-invalidation / notification events (the Gateway's
-        /// <c>CacheInvalidationMessagingExtensions</c> derives its bridge list from this).
+        /// Gateway-hosted cache-invalidation and notification events. Both hosts
+        /// need publish routes, while the handler implementations stay in Gateway.
         /// </summary>
         public static readonly IReadOnlyList<Type> GatewayCacheInvalidationEvents = new[]
         {
@@ -128,8 +127,13 @@ namespace ConduitLLM.Core.Messaging
         /// <summary>
         /// Shared cache events consumed by BOTH hosts — routed to both service queues.
         /// </summary>
-        public static IReadOnlyList<Type> SharedEvents =>
-            SharedCacheInvalidationMessagingExtensions.BridgedEventTypes;
+        public static IReadOnlyList<Type> SharedEvents { get; } = new[]
+        {
+            typeof(GlobalSettingChanged),
+            typeof(GlobalSettingsReloadRequested),
+            typeof(FunctionConfigurationChanged),
+            typeof(FunctionDiscoveryCacheInvalidationRequested),
+        };
 
         /// <summary>
         /// Gateway→Admin liveness heartbeat (#1067). Admin-only, so it rides the default

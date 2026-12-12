@@ -1,29 +1,16 @@
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Messaging.Wolverine;
 using ConduitLLM.Core.Events;
+using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Serialization;
-using ConduitLLM.Core.Services;
+using ConduitLLM.Gateway.Consumers;
+using ConduitLLM.Gateway.EventHandlers;
+using ConduitLLM.Gateway.Extensions;
 
 public partial class Program
 {
     public static void ConfigureMessagingServices(WebApplicationBuilder builder)
     {
-        // Backend-neutral handler registrations.
-        //
-        // Cache-invalidation / notification IEventHandler<T> implementations (#919):
-        ConduitLLM.Gateway.Extensions.CacheInvalidationMessagingExtensions.AddGatewayCacheInvalidationHandlers(builder.Services);
-        ConduitLLM.Core.Extensions.SharedCacheInvalidationMessagingExtensions.AddSharedCacheInvalidationHandlers(builder.Services);
-
-        // Media-generation orchestrator / notification IEventHandler<T> implementations (#920);
-        // the orchestrator bridges bind to the tuned image-/video-generation queues below.
-        ConduitLLM.Gateway.Extensions.MediaGenerationMessagingExtensions.AddMediaGenerationHandlers(builder.Services);
-
-        // High-risk handlers (#921): ordered spend processing (spend-update-events),
-        // deferred-retry webhook delivery (webhook-delivery), and the batch spend flush.
-        builder.Services.AddEventHandler<ConduitLLM.Core.Events.SpendUpdateRequested, ConduitLLM.Gateway.EventHandlers.SpendUpdateProcessor>();
-        builder.Services.AddEventHandler<ConduitLLM.Configuration.Events.BatchSpendFlushRequestedEvent, ConduitLLM.Gateway.EventHandlers.BatchSpendFlushRequestedHandler>();
-        builder.Services.AddEventHandler<ConduitLLM.Core.Events.WebhookDeliveryRequested, ConduitLLM.Gateway.Consumers.WebhookDeliveryConsumer>();
-
         // Wolverine on the PostgreSQL transport is the only messaging backend as of I3.1
         // (#932, epic #909); the previous backend was removed after the cutover (#930)
         // soaked. Resolve still runs so a stale rollback backend value fails the boot with a
@@ -71,15 +58,12 @@ public partial class Program
 
             opts.UseSystemTextJsonForSerialization(CoreMessagingJsonContext.Configure);
 
-            ConduitLLM.Gateway.Extensions.CacheInvalidationMessagingExtensions.AddGatewayCacheInvalidationBridges(opts);
-            ConduitLLM.Core.Extensions.SharedCacheInvalidationMessagingExtensions.AddSharedCacheInvalidationBridges(opts);
-            ConduitLLM.Gateway.Extensions.MediaGenerationMessagingExtensions.AddMediaGenerationBridges(opts);
-
-            // High-risk bridges (#921); their endpoint tuning is applied by
-            // ListenAsConduitGateway below (#926).
-            opts.AddEventBridge<SpendUpdateRequested>();
-            opts.AddEventBridge<WebhookDeliveryRequested>();
-            opts.AddEventBridge<ConduitLLM.Configuration.Events.BatchSpendFlushRequestedEvent>();
+            opts.AddGatewayCacheInvalidationSubscriptions();
+            opts.AddSharedCacheInvalidationSubscriptions();
+            opts.AddMediaGenerationSubscriptions();
+            opts.AddEventSubscription<SpendUpdateRequested, SpendUpdateProcessor>();
+            opts.AddEventSubscription<WebhookDeliveryRequested, WebhookDeliveryConsumer>();
+            opts.AddEventSubscription<ConduitLLM.Configuration.Events.BatchSpendFlushRequestedEvent, BatchSpendFlushRequestedHandler>();
 
             // Event→queue topology (#926): publish routing identical on all hosts;
             // the Gateway listens on the four tuned queues + gateway-events. Postgres

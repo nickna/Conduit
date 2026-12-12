@@ -136,10 +136,35 @@ default to 15 minutes and use cost ID plus SHA-256 of configuration content; inv
 returns null and is not written. Priced discovery has an internal transition deadline that
 refreshes at effective/expiry boundaries without exposing metadata in HTTP responses.
 
-Repricing expires costs, mappings, rules and discovery. The billing decorator is
-Configuration.IModelCostService; IModelCostCache/RedisModelCostCache is an independent
-auxiliary store. Batch cost requests await actual billing/dependent expiration before queue
-acceptance; only that auxiliary store's expiration stays batched.
+Repricing expires costs, mappings, rules and discovery through
+`Configuration.IModelCostService`. The batch service waits for this expiration before
+accepting a request. Only cleanup of older Gateway entries stays batched.
+
+## Legacy Gateway Redis entries
+
+Current Gateway and Admin builds have no request-time readers or writers for the
+old model-cost and provider-credential payloads. Gateway still cleans up keys for
+older processes sharing Redis. Check each family separately before retiring cleanup.
+
+| Family | What Gateway retains | What to check during rollout |
+| --- | --- | --- |
+| Model costs | Reads only the top-level ID to evict legacy `modelcost:*` entries. Handles `mcost_invalidated` and `mcost_batch_invalidated` without republishing received batches. | Reprice a test model in Admin. Check a warm Gateway uses the new rate, matching legacy aliases disappear and unrelated aliases survive. Watch for repeated batches from older subscribers ([#1834](https://github.com/nickna/Conduit/issues/1834)). |
+| Provider credentials | Deletes the exact `provider:<numeric-id>` key after provider and key changes. Logs Redis failures so settings refresh and key-status notifications can continue. | Test an update and key disable/re-enable. Check the affected key, refresh and notifications independently. Never clear `provider:*` wholesale because it also contains provider error and health state. |
+
+1. Inventory serving and rollback binaries, background jobs, external Redis clients
+   and any separately compiled .NET consumers of the retired cache APIs. Check the
+   actual logical database and every primary. The compatibility scanner uses a single
+   endpoint. Do not infer cluster-wide coverage from its counts.
+2. Watch key creation and expiration, channel traffic, invalidation warnings and
+   `conduit:cache:{modelcost|provider}:stats:*` on each deployment. Older readers
+   can still increment hits and misses. Current invalidation counts measure attempts
+   and do not prove that a key existed. Verify dashboards and alerts against the
+   active application-cache metrics before removing legacy counters.
+3. Keep cleanup through the rollback window and the longest observed legacy TTL
+   after the last writer stops. Investigate persistent keys separately. Before a
+   rollback, drain affected traffic and evict verified stale legacy entries or
+   allow them to expire. Preserve active FusionCache keys, provider tools, virtual
+   keys, error tracking and distributed locks.
 
 ## Rollout and rollback
 

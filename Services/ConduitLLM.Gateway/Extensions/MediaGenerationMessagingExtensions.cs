@@ -1,82 +1,32 @@
-using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Messaging.Wolverine;
 using ConduitLLM.Core.Events;
-
-using Microsoft.Extensions.DependencyInjection;
+using ConduitLLM.Core.Services;
+using ConduitLLM.Gateway.EventHandlers;
 
 using Wolverine;
 
-namespace ConduitLLM.Gateway.Extensions
+namespace ConduitLLM.Gateway.Extensions;
+
+/// <summary>Media orchestration and notifications consumed by Gateway.</summary>
+public static class MediaGenerationMessagingExtensions
 {
-    /// <summary>
-    /// Registration for the media-generation orchestrators and their progress/completed/failed
-    /// handlers, migrated to <c>IEventHandler&lt;T&gt;</c> in epic #909 (issue #920). The
-    /// orchestrators (<c>ImageGenerationOrchestrator</c>, <c>VideoGenerationOrchestrator</c>) consume on the tuned
-    /// <c>image-generation-events</c> / <c>video-generation-events</c> endpoints — their
-    /// bridges are bound there explicitly by <c>Program.Messaging.cs</c> — while the
-    /// progress/completed/failed handlers ride the default (auto-configured) endpoints,
-    /// exactly as their <c>IConsumer&lt;T&gt;</c> predecessors did.
-    /// </summary>
-    public static class MediaGenerationMessagingExtensions
+    public static void AddMediaGenerationSubscriptions(this WolverineOptions options)
     {
-        /// <summary>
-        /// Registers the media-generation <c>IEventHandler&lt;T&gt;</c> implementations.
-        /// </summary>
-        public static IServiceCollection AddMediaGenerationHandlers(this IServiceCollection services)
-        {
-            // Image generation orchestrator (request + cancellation on image-generation-events)
-            services.AddEventHandler<ImageGenerationRequested, ConduitLLM.Core.Services.ImageGenerationOrchestrator>();
-            services.AddEventHandler<ImageGenerationCancelled, ConduitLLM.Core.Services.ImageGenerationOrchestrator>();
+        // Requests and cancellations use the tuned image and video queues.
+        options.AddEventSubscription<ImageGenerationRequested, ImageGenerationOrchestrator>();
+        options.AddEventSubscription<ImageGenerationCancelled, ImageGenerationOrchestrator>();
+        options.AddEventSubscription<VideoGenerationRequested, VideoGenerationOrchestrator>();
+        options.AddEventSubscription<VideoGenerationCancelled, VideoGenerationOrchestrator>();
 
-            // Video generation orchestrator (request + cancellation on video-generation-events)
-            services.AddEventHandler<VideoGenerationRequested, ConduitLLM.Core.Services.VideoGenerationOrchestrator>();
-            services.AddEventHandler<VideoGenerationCancelled, ConduitLLM.Core.Services.VideoGenerationOrchestrator>();
-
-            // Progress / completed / failed notification handlers (default endpoints)
-            services.AddEventHandler<ImageGenerationProgress, Gateway.EventHandlers.ImageGenerationProgressHandler>();
-            services.AddEventHandler<ImageGenerationCompleted, Gateway.EventHandlers.ImageGenerationCompletedHandler>();
-            services.AddEventHandler<ImageGenerationFailed, Gateway.EventHandlers.ImageGenerationFailedHandler>();
-            services.AddEventHandler<VideoGenerationProgress, Gateway.EventHandlers.VideoGenerationProgressHandler>();
-            services.AddEventHandler<VideoGenerationCompleted, Gateway.EventHandlers.VideoGenerationCompletedHandler>();
-            services.AddEventHandler<VideoGenerationFailed, Gateway.EventHandlers.VideoGenerationFailedHandler>();
-            services.AddEventHandler<IndeterminateMediaTaskRetryRequested,
-                Gateway.EventHandlers.IndeterminateMediaTaskRetryRequestedHandler>();
-            services.AddEventHandler<IndeterminateMediaTaskRecoveryRequested,
-                Gateway.EventHandlers.IndeterminateMediaTaskRecoveryRequestedHandler>();
-
-            return services;
-        }
-
-        /// <summary>
-        /// The media-generation event types bridged to handlers. One list drives both
-        /// backends' bridge registration so they cannot drift (epic #909 Phase 2, #925);
-        /// the canonical per-queue lists live in
-        /// <see cref="ConduitLLM.Core.Messaging.ConduitMessagingTopology"/> because the
-        /// Wolverine queue routing (#926) needs them from both hosts.
-        /// </summary>
-        public static readonly IReadOnlyList<Type> BridgedEventTypes =
-            ConduitLLM.Core.Messaging.ConduitMessagingTopology.ImageGenerationEvents
-                .Concat(ConduitLLM.Core.Messaging.ConduitMessagingTopology.VideoGenerationEvents)
-                .Concat(ConduitLLM.Core.Messaging.ConduitMessagingTopology.MediaGenerationDefaultEvents)
-                .ToArray();
-
-        /// <summary>
-        /// Registers the Wolverine bridge handlers for the media-generation events (#925).
-        /// </summary>
-        public static void AddMediaGenerationBridges(this WolverineOptions options)
-        {
-            options.AddEventBridge<ImageGenerationRequested>();
-            options.AddEventBridge<ImageGenerationCancelled>();
-            options.AddEventBridge<VideoGenerationRequested>();
-            options.AddEventBridge<VideoGenerationCancelled>();
-            options.AddEventBridge<IndeterminateMediaTaskRetryRequested>();
-            options.AddEventBridge<IndeterminateMediaTaskRecoveryRequested>();
-            options.AddEventBridge<ImageGenerationProgress>();
-            options.AddEventBridge<ImageGenerationCompleted>();
-            options.AddEventBridge<ImageGenerationFailed>();
-            options.AddEventBridge<VideoGenerationProgress>();
-            options.AddEventBridge<VideoGenerationCompleted>();
-            options.AddEventBridge<VideoGenerationFailed>();
-        }
+        // Recovery and progress notifications use the default queue.
+        options.AddEventSubscription<IndeterminateMediaTaskRetryRequested, IndeterminateMediaTaskRetryRequestedHandler>();
+        options.AddEventSubscription<IndeterminateMediaTaskRecoveryRequested,
+            IndeterminateMediaTaskRecoveryRequestedHandler>();
+        options.AddEventSubscription<ImageGenerationProgress, ImageGenerationProgressHandler>();
+        options.AddEventSubscription<ImageGenerationCompleted, ImageGenerationCompletedHandler>();
+        options.AddEventSubscription<ImageGenerationFailed, ImageGenerationFailedHandler>();
+        options.AddEventSubscription<VideoGenerationProgress, VideoGenerationProgressHandler>();
+        options.AddEventSubscription<VideoGenerationCompleted, VideoGenerationCompletedHandler>();
+        options.AddEventSubscription<VideoGenerationFailed, VideoGenerationFailedHandler>();
     }
 }

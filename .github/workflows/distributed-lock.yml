@@ -62,9 +62,11 @@ jobs:
         if: inputs.repeat_policy_tests
         shell: pwsh
         run: |
-          $classes = (Get-Content scripts/ci/lock-unit-ownership.json -Raw | ConvertFrom-Json).PSObject.Properties.Name
-          $filter = ($classes | ForEach-Object { "FullyQualifiedName~$_" }) -join '|'
+          $inventory = (Get-Content scripts/ci/lock-unit-ownership.json -Raw | ConvertFrom-Json).PSObject.Properties
+          $filter = ($inventory.Name | ForEach-Object { "FullyQualifiedName~$_" }) -join '|'
+          $minimum = ($inventory.Value | Measure-Object -Sum).Sum
           "filter=$filter" | Add-Content $env:GITHUB_OUTPUT
+          "minimum=$minimum" | Add-Content $env:GITHUB_OUTPUT
       - name: Repeat main-owned lock policy cases
         if: inputs.repeat_policy_tests
         uses: ./.github/actions/run-tests
@@ -72,7 +74,7 @@ jobs:
           project: Tests/ConduitLLM.Tests
           suite: repeated-lock-policy-pg${{ matrix.postgres }}
           filter: ${{ steps.repeated-policy.outputs.filter }}
-          minimum: '233'
+          minimum: ${{ steps.repeated-policy.outputs.minimum }}
       # Pure policy/caller tests belong to main correctness; their executed inventory
       # is asserted there. Keep all real database cases and both runtime probes here.
       - name: Real PostgreSQL and Redis integration gates

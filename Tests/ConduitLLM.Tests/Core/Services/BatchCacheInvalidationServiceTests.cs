@@ -82,7 +82,10 @@ namespace ConduitLLM.Tests.Core.Services
             else await _service.QueueInvalidationAsync("42", message, CacheType.ModelCost);
             await _service.FlushAsync();
             billing.Verify(value => value.ClearCacheAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
-            _mockModelCostCache.Verify(value => value.InvalidateModelCostAsync(42), Times.Once);
+            var expected = bulk ? new[] { 42, 43 } : new[] { 42 };
+            _mockModelCostCache.Verify(value => value.InvalidateModelCostsAsync(
+                It.Is<IReadOnlySet<int>>(ids => ids.SetEquals(expected))), Times.Once);
+            _mockModelCostCache.VerifyNoOtherCalls();
         }
 
         [Fact]

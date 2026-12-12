@@ -480,26 +480,16 @@ public sealed class SourceGeneratedJsonCompatibilityTests
     }
 
     [Fact]
-    public void Previous_release_model_cost_cache_entry_is_readable_and_new_entry_is_legacy_readable()
+    public void Legacy_model_cost_invalidation_reads_the_id_from_the_previous_release()
     {
-        var legacyOptions = CaseInsensitivePascalOptions();
+        Assert.False(JsonSerializer.IsReflectionEnabledByDefault);
         var fixture = ReadFixture("redis-model-cost-legacy.json");
 
         var generatedRead = JsonSerializer.Deserialize(
             fixture,
-            GatewayRedisJsonContext.Default.ModelCost);
+            GatewayRedisJsonContext.Default.LegacyModelCost);
         Assert.NotNull(generatedRead);
         Assert.Equal(7, generatedRead.Id);
-        Assert.Equal("Legacy token pricing", generatedRead.CostName);
-
-        var generatedJson = JsonSerializer.Serialize(
-            generatedRead,
-            GatewayRedisJsonContext.Default.ModelCost);
-        var legacyRead = JsonSerializer.Deserialize<ModelCost>(generatedJson, legacyOptions);
-        Assert.NotNull(legacyRead);
-        Assert.Equal(generatedRead.Id, legacyRead.Id);
-        Assert.Equal(generatedRead.PricingModel, legacyRead.PricingModel);
-        Assert.Equal(generatedRead.InputCostPerMillionTokens, legacyRead.InputCostPerMillionTokens);
     }
 
     private static void AssertCompatible<T>(
