@@ -23,12 +23,9 @@ public interface IAdminVirtualKeyService
     /// <returns>The virtual key information, or null if not found</returns>
     Task<VirtualKeyDto?> GetVirtualKeyInfoAsync(int id);
 
-    /// <summary>
-    /// Gets a list of all virtual keys
-    /// </summary>
-    /// <param name="virtualKeyGroupId">Optional filter by virtual key group ID</param>
-    /// <returns>List of virtual key information</returns>
-    Task<List<VirtualKeyDto>> ListVirtualKeysAsync(int? virtualKeyGroupId = null);
+    /// <summary>Gets one page of virtual keys and the total matching the optional group filter.</summary>
+    Task<(List<VirtualKeyDto> Items, int TotalCount)> GetVirtualKeysPageAsync(
+        int page, int pageSize, int? virtualKeyGroupId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Updates an existing virtual key

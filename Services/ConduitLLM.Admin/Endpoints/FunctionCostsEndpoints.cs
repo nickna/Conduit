@@ -25,7 +25,7 @@ public static class FunctionCostsEndpoints
             .WithTags("FunctionCosts");
 
         group.MapGet("/", List).WithName("FunctionCosts_List")
-            .WithSummary("List function pricing records").Produces<List<FunctionCostDto>>();
+            .WithSummary("List function pricing records").ProducesInMemoryPage<FunctionCostDto>();
         group.MapGet("/{id:int}", GetById).WithName("FunctionCosts_GetById")
             .WithSummary("Get a function pricing record")
             .WithParameterDescription("id", "Identifier of the FunctionCosts resource.")

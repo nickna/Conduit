@@ -113,14 +113,14 @@ public sealed class SourceGeneratedJsonCompatibilityTests
     }
 
     [Fact]
-    public void Admin_collection_wrapper_resolves_runtime_dto_items_without_reflection()
+    public void Admin_virtual_key_page_serializes_without_reflection()
     {
-        var page = new PagedResult<object>
+        var page = new PagedResult<VirtualKeyDto>
         {
             Data = [new VirtualKeyDto { Id = 9, KeyName = "CI browser key" }],
             Pagination = PaginationMetadata.Create(1, 50, 1)
         };
-        var json = JsonSerializer.Serialize(page, AdminHttpResponseJsonContext.Default.PagedResultObject);
+        var json = JsonSerializer.Serialize(page, AdminHttpResponseJsonContext.Default.PagedResultVirtualKeyDto);
         Assert.Contains("CI browser key", json);
     }
 
@@ -290,7 +290,7 @@ public sealed class SourceGeneratedJsonCompatibilityTests
             static resolver => resolver is DefaultJsonTypeInfoResolver);
 
         Assert.NotNull(admin.GetTypeInfo(typeof(UpdateModelAuthorDto)));
-        Assert.NotNull(admin.GetTypeInfo(typeof(IEnumerable<ModelAuthorDto>)));
+        Assert.NotNull(admin.GetTypeInfo(typeof(PagedResult<ModelAuthorDto>)));
         Assert.NotNull(admin.GetTypeInfo(typeof(ProviderType?)));
         Assert.NotNull(admin.GetTypeInfo(typeof(Microsoft.AspNetCore.Http.IFormFile)));
         Assert.NotNull(gateway.GetTypeInfo(typeof(EphemeralKeyResponse)));

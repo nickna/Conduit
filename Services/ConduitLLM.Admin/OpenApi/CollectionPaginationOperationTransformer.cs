@@ -1,3 +1,5 @@
+using ConduitLLM.Admin.Endpoints;
+using ConduitLLM.Configuration.DTOs;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using System.Text.Json.Nodes;
@@ -13,16 +15,32 @@ public sealed class CollectionPaginationOperationTransformer : IOpenApiOperation
         CancellationToken cancellationToken)
     {
         if (context.Description.HttpMethod != "GET" ||
-            operation.Description?.Contains("intentionally not a paged collection", StringComparison.Ordinal) == true ||
             operation.Responses is null ||
             !operation.Responses.TryGetValue("200", out var success) ||
             success is not OpenApiResponse response ||
             response.Content is null ||
-            !response.Content.TryGetValue("application/json", out var mediaType) ||
-            mediaType.Schema is not OpenApiSchema { Type: JsonSchemaType.Array } array)
+            !response.Content.TryGetValue("application/json", out var mediaType))
         {
             return Task.CompletedTask;
         }
+
+        var metadata = context.Description.ActionDescriptor.EndpointMetadata;
+        if (metadata.Contains(AdminCollectionResponse.FixedArray))
+            return Task.CompletedTask;
+
+        if (mediaType.Schema?.Type == JsonSchemaType.Array)
+            throw new InvalidOperationException($"Declare a page or a fixed array for {operation.OperationId}.");
+
+        if (!metadata.Contains(AdminCollectionResponse.InlinePage))
+            return Task.CompletedTask;
+
+        // Keep the original required properties without changing named PagedResult schemas
+        // shared by endpoints with typed query parameters (including /models/paged).
+        if (mediaType.Schema?.Properties is not { } properties ||
+            !properties.TryGetValue("data", out var array) ||
+            !properties.TryGetValue("pagination", out var pagination) ||
+            pagination.Properties is null)
+            throw new InvalidOperationException($"Missing page properties for {operation.OperationId}.");
 
         var responseMedia = ConduitLLM.Core.OpenApi.OpenApiMediaTypeNormalizer.CopyForMutation(mediaType);
         response.Content["application/json"] = responseMedia;
@@ -35,30 +53,17 @@ public sealed class CollectionPaginationOperationTransformer : IOpenApiOperation
                 ["pagination"] = new OpenApiSchema
                 {
                     Type = JsonSchemaType.Object,
-                    Properties = new Dictionary<string, IOpenApiSchema>
-                    {
-                        ["page"] = Integer(),
-                        ["pageSize"] = Integer(),
-                        ["totalItems"] = Integer(),
-                        ["totalPages"] = Integer()
-                    },
+                    Properties = pagination.Properties,
                     Required = new HashSet<string> { "page", "pageSize", "totalItems", "totalPages" }
                 }
             },
             Required = new HashSet<string> { "data", "pagination" }
         };
 
-        operation.Parameters ??= [];
         AddQueryParameter(operation, "page", "1-based page number.", 1);
-        AddQueryParameter(operation, "pageSize", "Items per page (maximum 100).", 50);
+        AddQueryParameter(operation, "pageSize", $"Items per page (maximum {Pagination.DefaultMaxPageSize}).", Pagination.DefaultPageSize);
         return Task.CompletedTask;
     }
-
-    private static OpenApiSchema Integer() => new()
-    {
-        Type = JsonSchemaType.Integer,
-        Format = "int32"
-    };
 
     private static void AddQueryParameter(OpenApiOperation operation, string name, string description, int defaultValue)
     {
@@ -76,7 +81,7 @@ public sealed class CollectionPaginationOperationTransformer : IOpenApiOperation
             {
                 Type = JsonSchemaType.Integer,
                 Format = "int32",
-                Default = JsonNode.Parse(defaultValue.ToString())
+                Default = JsonValue.Create(defaultValue)
             }
         });
     }

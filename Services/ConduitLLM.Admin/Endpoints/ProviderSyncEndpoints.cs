@@ -4,7 +4,6 @@ using ConduitLLM.Admin.Auditing;
 using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Models.ProviderSync;
-using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Core.Interfaces;
 
 using Microsoft.AspNetCore.Mvc;
@@ -27,7 +26,7 @@ public static class ProviderSyncEndpoints
             .WithSummary("List detected provider configuration drift")
             .WithParameterDescription("providerId", "Identifier of the configured provider account.")
             .WithParameterDescription("page", "Page number, starting at 1.")
-            .WithParameterDescription("pageSize", "Number of records per page; values are normalized to the supported pagination range.").Produces<List<DriftItemDto>>();
+            .WithParameterDescription("pageSize", "Number of records per page; values are normalized to the supported pagination range.").ProducesAdminPage<DriftItemDto>();
         group.MapGet("/drift/{id:int}", GetDrift).WithName("ProviderSync_GetDrift")
             .WithSummary("Get a provider configuration drift item")
             .WithParameterDescription("id", "Identifier of the ProviderSync resource.")
@@ -52,7 +51,7 @@ public static class ProviderSyncEndpoints
         group.MapGet("/runs", ListRuns).WithName("ProviderSync_ListRuns")
             .WithSummary("List provider synchronization runs")
             .WithParameterDescription("page", "Page number, starting at 1.")
-            .WithParameterDescription("pageSize", "Number of records per page; values are normalized to the supported pagination range.").Produces<List<ProviderSyncRunDto>>();
+            .WithParameterDescription("pageSize", "Number of records per page; values are normalized to the supported pagination range.").ProducesAdminPage<ProviderSyncRunDto>();
         return app;
     }
 
@@ -61,12 +60,14 @@ public static class ProviderSyncEndpoints
         [FromQuery] string? status,
         [FromQuery] string? driftType,
         [FromQuery] int? providerId,
+        CancellationToken cancellationToken,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50)
     {
-        (page, pageSize) = Pagination.Normalize(page, pageSize, maxPageSize: 200);
-        return Results.Ok(await service.GetDriftItemsAsync(
-            status, driftType, providerId, page, pageSize));
+        var request = AdminPageRequest.From(page, pageSize, maxPageSize: 200);
+        var (items, totalCount) = await service.GetDriftItemsAsync(
+            status, driftType, providerId, request.Page, request.PageSize, cancellationToken);
+        return Results.Ok(request.Result(items, totalCount));
     }
 
     private static async Task<IResult> GetDrift(int id, [FromServices] IAdminProviderSyncService service)
@@ -154,11 +155,13 @@ public static class ProviderSyncEndpoints
 
     private static async Task<IResult> ListRuns(
         [FromServices] IAdminProviderSyncService service,
+        CancellationToken cancellationToken,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25)
     {
-        (page, pageSize) = Pagination.Normalize(page, pageSize, defaultPageSize: 25);
-        return Results.Ok(await service.GetSyncRunsAsync(page, pageSize));
+        var request = AdminPageRequest.From(page, pageSize, defaultPageSize: 25);
+        var (items, totalCount) = await service.GetSyncRunsAsync(request.Page, request.PageSize, cancellationToken);
+        return Results.Ok(request.Result(items, totalCount));
     }
 
     private static string CurrentActor(HttpContext context) => context.User.Identity?.Name ?? "admin";

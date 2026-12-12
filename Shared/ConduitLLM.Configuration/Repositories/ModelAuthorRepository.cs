@@ -30,7 +30,7 @@ public class ModelAuthorRepository : RepositoryBase<ModelAuthor, int>, IModelAut
     /// <inheritdoc/>
     protected override IQueryable<ModelAuthor> ApplyDefaultOrdering(IQueryable<ModelAuthor> query)
     {
-        return query.OrderBy(a => a.Name);
+        return query.OrderBy(a => a.Name).ThenBy(a => a.Id);
     }
 
     /// <inheritdoc/>

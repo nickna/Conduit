@@ -6,12 +6,12 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using VirtualKeyUtilities = ConduitLLM.Configuration.Utilities.VirtualKeyUtilities;
 using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Configuration.DTOs.VirtualKey;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Admin.Interfaces;
@@ -27,7 +27,7 @@ namespace ConduitLLM.Admin.Endpoints
     public class VirtualKeyGroupsEndpoints : AdminEndpointHandlerBase
     {
         private readonly IVirtualKeyGroupRepository _groupRepository;
-        private readonly IVirtualKeyRepository _keyRepository;
+        private readonly IAdminVirtualKeyService _virtualKeyService;
         private readonly IConfigurationDbContext _context;
         private readonly IRefundService _refundService;
         private readonly IEventBus? _eventBus;
@@ -37,7 +37,7 @@ namespace ConduitLLM.Admin.Endpoints
         /// </summary>
         public VirtualKeyGroupsEndpoints(
             IVirtualKeyGroupRepository groupRepository,
-            IVirtualKeyRepository keyRepository,
+            IAdminVirtualKeyService virtualKeyService,
             IConfigurationDbContext context,
             IRefundService refundService,
             IHttpContextAccessor httpContextAccessor,
@@ -46,7 +46,7 @@ namespace ConduitLLM.Admin.Endpoints
             : base(null, httpContextAccessor, logger)
         {
             _groupRepository = groupRepository;
-            _keyRepository = keyRepository;
+            _virtualKeyService = virtualKeyService;
             _context = context;
             _refundService = refundService;
             _eventBus = eventBus;
@@ -86,16 +86,19 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithSummary("Delete a virtual key group")
                 .Produces(StatusCodes.Status409Conflict)
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
-            group.MapGet("/{id}/transactions", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, int page = 1, int pageSize = 50) => endpoints.GetTransactionHistory(id, page, pageSize))
+            group.MapGet("/{id}/transactions", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default) =>
+                    endpoints.GetTransactionHistory(id, page, pageSize, cancellationToken))
                 .WithName("VirtualKeyGroups_GetTransactions")
                 .WithSummary("Get transaction history for a virtual key group")
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.")
                 .WithParameterDescription("page", "Page number, starting at 1.")
                 .WithParameterDescription("pageSize", "Number of records per page; values are normalized to the supported pagination range.").Produces<PagedResult<VirtualKeyGroupTransactionDto>>().Produces(StatusCodes.Status404NotFound);
-            group.MapGet("/{id}/keys", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id) => endpoints.GetKeysInGroup(id))
+            group.MapGet("/{id}/keys", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, HttpContext context) =>
+                    endpoints.GetKeysInGroup(id, AdminPageRequest.From(context.Request), context.RequestAborted))
                 .WithName("VirtualKeyGroups_GetKeys")
                 .WithSummary("Get virtual keys in a group")
-                .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces<List<VirtualKeyDto>>().Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.")
+                .ProducesAdminPage<VirtualKeyDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/{id}/refund", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, ProcessRefundRequestDto request, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, HttpContext context) => endpoints.ProcessRefund(id, request, idempotencyKey, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
                 .WithName("VirtualKeyGroups_Refund")
                 .WithParameterDescription("Idempotency-Key", "Client-supplied key for deduplicating repeated requests. Reuse the same key only for the same intended operation.")
@@ -115,17 +118,11 @@ namespace ConduitLLM.Admin.Endpoints
             [FromQuery] int pageSize = 50,
             CancellationToken cancellationToken = default)
         {
-            (page, pageSize) = Pagination.Normalize(page, pageSize);
-
-            var (groups, totalCount) = await _groupRepository.GetPaginatedAsync(page, pageSize, cancellationToken);
-
+            var request = AdminPageRequest.From(page, pageSize);
+            var (groups, totalCount) = await _groupRepository.GetPaginatedAsync(
+                request.Page, request.PageSize, cancellationToken);
             var dtos = groups.Select(group => VirtualKeyGroupDto.FromEntity(group)).ToList();
-
-            return Ok(new PagedResult<VirtualKeyGroupDto>
-            {
-                Data = dtos,
-                Pagination = PaginationMetadata.Create(page, pageSize, totalCount)
-            });
+            return Ok(request.Result(dtos, totalCount));
         }
 
         /// <summary>
@@ -383,28 +380,19 @@ namespace ConduitLLM.Admin.Endpoints
         public async Task<IResult> GetTransactionHistory(
             int id,
             [FromQuery] int page = 1,
-            [FromQuery] int pageSize = 50)
+            [FromQuery] int pageSize = 50,
+            CancellationToken cancellationToken = default)
         {
-            (page, pageSize) = Pagination.Normalize(page, pageSize);
+            var request = AdminPageRequest.From(page, pageSize);
 
-            var group = await _groupRepository.GetByIdAsync(id);
+            var group = await _groupRepository.GetByIdAsync(id, cancellationToken);
             if (group == null)
                 throw new KeyNotFoundException();
 
-            // Get total count (soft delete filter applied automatically via named query filter)
-            var totalCount = await _context.VirtualKeyGroupTransactions
-                .Where(t => t.VirtualKeyGroupId == id)
-                .CountAsync();
-
-            // Calculate pagination
-            var skip = (page - 1) * pageSize;
-
-            // Get paginated transactions (soft delete filter applied automatically via named query filter)
-            var transactions = await _context.VirtualKeyGroupTransactions
+            var (transactions, totalCount) = await _context.VirtualKeyGroupTransactions
                 .Where(t => t.VirtualKeyGroupId == id)
                 .OrderByDescending(t => t.CreatedAt)
-                .Skip(skip)
-                .Take(pageSize)
+                .ThenByDescending(t => t.Id)
                 .Select(t => new VirtualKeyGroupTransactionDto
                 {
                     Id = t.Id,
@@ -419,27 +407,24 @@ namespace ConduitLLM.Admin.Endpoints
                     InitiatedByUserId = t.InitiatedByUserId,
                     CreatedAt = t.CreatedAt
                 })
-                .ToListAsync();
+                .ReadPageAsync(request.Page, request.PageSize, cancellationToken);
 
-            return Ok(new PagedResult<VirtualKeyGroupTransactionDto>
-            {
-                Data = transactions,
-                Pagination = PaginationMetadata.Create(page, pageSize, totalCount)
-            });
+            return Ok(request.Result(transactions, totalCount));
         }
 
         /// <summary>
         /// Get virtual keys in a group
         /// </summary>
-        public async Task<IResult> GetKeysInGroup(int id)
+        private async Task<IResult> GetKeysInGroup(int id, AdminPageRequest page, CancellationToken cancellationToken)
         {
-            var group = await _groupRepository.GetByIdWithKeysAsync(id);
-            if (group == null)
+            if (!await _groupRepository.ExistsAsync(id, cancellationToken))
             {
                 return AdminResults.NotFoundEntity("VirtualKeyGroup", id);
             }
 
-            return Ok(group.VirtualKeys?.Select(VirtualKeyUtilities.MapToDto).ToList() ?? []);
+            var (keys, totalCount) = await _virtualKeyService.GetVirtualKeysPageAsync(
+                page.Page, page.PageSize, id, cancellationToken);
+            return Ok(page.Result(keys, totalCount));
         }
 
         /// <summary>

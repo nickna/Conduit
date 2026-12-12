@@ -46,7 +46,7 @@ namespace ConduitLLM.Admin.Endpoints
             group.MapGet("/", ([FromServices] ProviderToolsEndpoints e, ProviderType? provider = null, bool? isActive = null) => e.GetProviderTools(provider, isActive)).WithName("ProviderTools_GetAll")
                 .WithSummary("Gets all provider tools.")
                 .WithParameterDescription("provider", "Optional provider type filter")
-                .WithParameterDescription("isActive", "Optional active status filter").Produces<IEnumerable<ProviderToolDto>>();
+                .WithParameterDescription("isActive", "Optional active status filter").ProducesInMemoryPage<ProviderToolDto>();
             group.MapGet("/{id}", ([FromServices] ProviderToolsEndpoints e, int id) => e.GetProviderTool(id)).WithName("ProviderTools_GetById")
                 .WithSummary("Gets a specific provider tool by ID.")
                 .WithParameterDescription("id", "Tool ID").Produces<ProviderToolDto>().Produces(StatusCodes.Status404NotFound);
@@ -59,13 +59,13 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithSummary("Deletes a provider tool.")
                 .WithParameterDescription("id", "Tool ID").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
             group.MapGet("/providers", ([FromServices] ProviderToolsEndpoints e) => e.GetToolProviders()).WithName("ProviderTools_GetProviders")
-                .WithSummary("Gets available provider types that support tools.").Produces<IEnumerable<ToolProviderDto>>();
+                .WithSummary("Gets available provider types that support tools.").ProducesInMemoryPage<ToolProviderDto>();
             group.MapGet("/billing-units", ([FromServices] ProviderToolsEndpoints e) => e.GetBillingUnits()).WithName("ProviderTools_GetBillingUnits")
-                .WithSummary("Gets available billing units.").Produces<IEnumerable<string>>();
+                .WithSummary("Gets available billing units.").ProducesInMemoryPage<string>();
             group.MapPost("/import", ([FromServices] ProviderToolsEndpoints e, List<CreateProviderToolDto> tools) => e.ImportProviderTools(tools)).WithName("ProviderTools_Import")
                 .WithSummary("Bulk import provider tools from a JSON array.").Produces<ProviderToolImportResultDto>();
             group.MapGet("/export", ([FromServices] ProviderToolsEndpoints e) => e.ExportProviderTools()).WithName("ProviderTools_Export")
-                .WithSummary("Exports all provider tools as JSON.").Produces<IEnumerable<ProviderToolDto>>();
+                .WithSummary("Exports all provider tools as JSON.").ProducesInMemoryPage<ProviderToolDto>();
             return app;
         }
 

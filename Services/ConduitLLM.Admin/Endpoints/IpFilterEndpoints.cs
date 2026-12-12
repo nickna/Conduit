@@ -52,14 +52,14 @@ public class IpFilterEndpoints : AdminEndpointHandlerBase
 
         group.MapGet("/", ([FromServices] IpFilterEndpoints endpoints) => endpoints.GetAllFilters())
             .WithName("IpFilter_GetAll")
-            .WithSummary("Gets all IP filters").Produces<IEnumerable<IpFilterDto>>();
+            .WithSummary("Gets all IP filters").ProducesInMemoryPage<IpFilterDto>();
         group.MapGet("/enabled", ([FromServices] IpFilterEndpoints endpoints) => endpoints.GetEnabledFilters())
             .WithName("IpFilter_GetEnabled")
-            .WithSummary("Gets all enabled IP filters").Produces<IEnumerable<IpFilterDto>>();
+            .WithSummary("Gets all enabled IP filters").ProducesInMemoryPage<IpFilterDto>();
         group.MapGet("/by-virtual-key/{virtualKeyId}", ([FromServices] IpFilterEndpoints endpoints, int virtualKeyId) => endpoints.GetFiltersByVirtualKey(virtualKeyId))
             .WithName("IpFilter_GetByVirtualKey")
             .WithSummary("Gets the IP filters scoped to a specific virtual key")
-            .WithParameterDescription("virtualKeyId", "The virtual key ID").Produces<IEnumerable<IpFilterDto>>();
+            .WithParameterDescription("virtualKeyId", "The virtual key ID").ProducesInMemoryPage<IpFilterDto>();
         group.MapGet("/{id}", ([FromServices] IpFilterEndpoints endpoints, int id) => endpoints.GetFilterById(id))
             .WithName("IpFilter_GetById")
             .WithSummary("Gets an IP filter by ID")

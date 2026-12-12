@@ -49,7 +49,7 @@ public sealed class AdminConditionalMutationTests
             var groups = new Mock<IVirtualKeyGroupRepository>();
             groups.Setup(x => x.GetByIdAsync(1, default)).ReturnsAsync(new VirtualKeyGroup { Id = 1, GroupName = "group" });
             groups.Setup(x => x.DeleteAsync(1, default)).ThrowsAsync(failure);
-            var endpoints = new VirtualKeyGroupsEndpoints(groups.Object, Mock.Of<IVirtualKeyRepository>(),
+            var endpoints = new VirtualKeyGroupsEndpoints(groups.Object, Mock.Of<IAdminVirtualKeyService>(),
                 Mock.Of<IConfigurationDbContext>(), Mock.Of<IRefundService>(), accessor, NullLogger<VirtualKeyGroupsEndpoints>.Instance);
             result = await endpoints.DeleteGroup(1);
         }
@@ -481,7 +481,7 @@ public sealed class AdminConditionalMutationTests
             _keys = new VirtualKeysEndpoints(keyService, accessor, NullLogger<VirtualKeysEndpoints>.Instance);
             _ips = new IpFilterEndpoints(ipService, accessor, NullLogger<IpFilterEndpoints>.Instance);
             _refundService = new RefundService(Cost.Object, groups, _scoped, NullLogger<RefundService>.Instance);
-            _groups = new VirtualKeyGroupsEndpoints(groups, keys, _scoped, _refundService,
+            _groups = new VirtualKeyGroupsEndpoints(groups, keyService, _scoped, _refundService,
                 accessor, NullLogger<VirtualKeyGroupsEndpoints>.Instance);
         }
 

@@ -51,7 +51,7 @@ public class FunctionConfigurationsEndpoints
             .WithTags("Function Configurations");
         group.MapGet("/", ([FromServices] FunctionConfigurationsEndpoints e) => e.GetAllConfigurations())
             .WithName("FunctionConfigurations_GetAll")
-            .WithSummary("Gets all function configurations.").Produces<List<FunctionConfigurationDto>>();
+            .WithSummary("Gets all function configurations.").ProducesInMemoryPage<FunctionConfigurationDto>();
         group.MapGet("/{id}", ([FromServices] FunctionConfigurationsEndpoints e, int id) => e.GetConfigurationById(id))
             .WithName("FunctionConfigurations_GetById")
             .WithSummary("Gets a function configuration by ID.")
@@ -59,11 +59,11 @@ public class FunctionConfigurationsEndpoints
         group.MapGet("/provider/{providerType}", ([FromServices] FunctionConfigurationsEndpoints e, string providerType) => e.GetConfigurationsByProvider(providerType))
             .WithName("FunctionConfigurations_GetByProvider")
             .WithSummary("Gets function configurations by provider type.")
-            .WithParameterDescription("providerType", "The provider type (e.g., \"Exa\")").Produces<List<FunctionConfigurationDto>>();
+            .WithParameterDescription("providerType", "The provider type (e.g., \"Exa\")").ProducesInMemoryPage<FunctionConfigurationDto>();
         group.MapGet("/purpose/{purpose}", ([FromServices] FunctionConfigurationsEndpoints e, string purpose) => e.GetConfigurationsByPurpose(purpose))
             .WithName("FunctionConfigurations_GetByPurpose")
             .WithSummary("Gets function configurations by purpose.")
-            .WithParameterDescription("purpose", "The purpose (e.g., \"Search\", \"Answer\", \"ContentRetrieval\", \"RAG\")").Produces<List<FunctionConfigurationDto>>();
+            .WithParameterDescription("purpose", "The purpose (e.g., \"Search\", \"Answer\", \"ContentRetrieval\", \"RAG\")").ProducesInMemoryPage<FunctionConfigurationDto>();
         group.MapPost("/", ([FromServices] FunctionConfigurationsEndpoints e, CreateFunctionConfigurationRequest request) => e.CreateConfiguration(request))
             .WithName("FunctionConfigurations_Create")
             .WithSummary("Creates a new function configuration.").Produces<FunctionConfigurationDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest);

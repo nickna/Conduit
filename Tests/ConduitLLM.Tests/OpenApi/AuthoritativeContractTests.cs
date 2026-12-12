@@ -835,8 +835,21 @@ public sealed class AuthoritativeContractTests : IDisposable
                 continue;
 
             var schema = ResolveSchema(_admin, json.GetProperty("schema"));
+            var queryNames = operation.TryGetProperty("parameters", out var parameters)
+                ? parameters.EnumerateArray().Where(p => p.GetProperty("in").GetString() == "query")
+                    .Select(p => p.GetProperty("name").GetString()).ToArray()
+                : [];
             if (schema.TryGetProperty("type", out var type) && type.GetString() == "array")
+            {
                 onlyArrayException.Add(path);
+                queryNames.Should().NotIntersectWith(["page", "pageSize"], path);
+            }
+            else if (schema.TryGetProperty("properties", out var properties) &&
+                     properties.TryGetProperty("pagination", out _))
+            {
+                queryNames.Should().Contain(["page", "pageSize"], path);
+                properties.GetProperty("data").GetProperty("type").GetString().Should().Be("array", path);
+            }
         }
 
         // Both exceptions return a bounded set that pagination cannot meaningfully divide: a tail

@@ -217,7 +217,7 @@ public sealed class VirtualKeyGroupMembershipEtagTests
             _services = new ServiceCollection().AddSingleton(factory).BuildServiceProvider();
             Keys = new VirtualKeyRepository(factory, NullLogger<VirtualKeyRepository>.Instance);
             Groups = new VirtualKeyGroupRepository(factory, NullLogger<VirtualKeyGroupRepository>.Instance);
-            _endpoints = new VirtualKeyGroupsEndpoints(Groups, Keys, _scoped, Mock.Of<IRefundService>(),
+            _endpoints = new VirtualKeyGroupsEndpoints(Groups, Mock.Of<IAdminVirtualKeyService>(), _scoped, Mock.Of<IRefundService>(),
                 _accessor, NullLogger<VirtualKeyGroupsEndpoints>.Instance);
             Database.Seed(db =>
             {

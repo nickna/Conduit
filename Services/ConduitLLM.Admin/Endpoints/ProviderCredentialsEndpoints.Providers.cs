@@ -69,7 +69,8 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithName("ProviderCredentials_GetSettingsSchema")
                 .WithSummary("List configuration metadata declared per provider type")
                 .WithDescription("Returns the configuration and presentation metadata declared by every configurable provider type; this fixed, registry-sized catalog is intentionally not a paged collection.")
-                .Produces<IReadOnlyList<ProviderSettingsSchemaDto>>()
+                .WithMetadata(AdminCollectionResponse.FixedArray)
+                .Produces<ProviderSettingsSchemaDto[]>()
                 .Produces(StatusCodes.Status401Unauthorized)
                 .Produces(StatusCodes.Status403Forbidden)
                 .Produces(StatusCodes.Status429TooManyRequests);
@@ -92,7 +93,7 @@ namespace ConduitLLM.Admin.Endpoints
             group.MapGet("/{providerId:int}/keys", ([FromServices] ProviderCredentialsEndpoints endpoints, int providerId) => endpoints.GetProviderKeyCredentials(providerId))
                 .WithName("ProviderCredentials_GetKeys")
                 .WithSummary("Gets all key credentials for a specific provider")
-                .WithParameterDescription("providerId", "The ID of the provider").Produces<IEnumerable<ProviderKeyCredentialDto>>().Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("providerId", "The ID of the provider").ProducesInMemoryPage<ProviderKeyCredentialDto>().Produces(StatusCodes.Status404NotFound);
             group.MapGet("/{providerId:int}/keys/{keyId:int}", ([FromServices] ProviderCredentialsEndpoints endpoints, int providerId, int keyId) => endpoints.GetProviderKeyCredential(providerId, keyId))
                 .WithName("ProviderCredentials_GetKey")
                 .WithSummary("Gets a specific key credential")
@@ -147,18 +148,10 @@ namespace ConduitLLM.Admin.Endpoints
             [FromQuery] int pageSize = 50,
             CancellationToken cancellationToken = default)
         {
-            (page, pageSize) = Configuration.DTOs.Pagination.Normalize(page, pageSize);
-
-            var (providers, totalCount) = await _providerRepository.GetPaginatedAsync(page, pageSize, cancellationToken);
-            var items = providers.Select(ToProviderDto).ToList();
-
-            var result = new Configuration.DTOs.PagedResult<ProviderDto>
-            {
-                Data = items,
-                Pagination = Configuration.DTOs.PaginationMetadata.Create(page, pageSize, totalCount)
-            };
-
-            return Ok(result);
+            var request = AdminPageRequest.From(page, pageSize);
+            var (providers, totalCount) = await _providerRepository.GetPaginatedAsync(
+                request.Page, request.PageSize, cancellationToken);
+            return Ok(request.Result(providers.Select(ToProviderDto).ToList(), totalCount));
         }
 
         /// <summary>

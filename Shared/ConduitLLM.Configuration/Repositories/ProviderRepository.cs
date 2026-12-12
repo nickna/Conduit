@@ -46,17 +46,13 @@ public sealed class ProviderRepository : IProviderRepository, IProviderRuntimeSe
         CancellationToken cancellationToken = default)
     {
         (page, pageSize) = NormalizePagination(page, pageSize);
-        return await ExecuteAsync(async context =>
-        {
-            var query = WithCredentials(context.Providers.AsNoTracking());
-            var totalCount = await query.CountAsync(cancellationToken);
-            var items = await query
+        return await ExecuteAsync(
+            context => WithCredentials(context.Providers.AsNoTracking())
                 .OrderBy(provider => provider.ProviderType)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync(cancellationToken);
-            return (items, totalCount);
-        }, $"getting paginated providers (page {page}, size {pageSize})", cancellationToken);
+                .ThenBy(provider => provider.Id)
+                .ReadPageAsync(page, pageSize, cancellationToken),
+            $"getting paginated providers (page {page}, size {pageSize})",
+            cancellationToken);
     }
 
     /// <inheritdoc />

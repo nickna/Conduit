@@ -48,10 +48,12 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
             .WithSummary("Generates a new virtual API key").Produces<CreateVirtualKeyResponseDto>(StatusCodes.Status201Created)
             .Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden)
             .RequireAuthorization("MasterKeyPolicy");
-        group.MapGet("/", ([FromServices] VirtualKeysEndpoints endpoints, int? virtualKeyGroupId = null) => endpoints.ListKeys(virtualKeyGroupId))
+        group.MapGet("/", ([FromServices] VirtualKeysEndpoints endpoints, HttpContext context, int? virtualKeyGroupId = null) =>
+                endpoints.ListKeys(AdminPageRequest.From(context.Request), virtualKeyGroupId, context.RequestAborted))
             .WithName("VirtualKeys_GetAll")
             .WithSummary("Retrieves a list of all virtual keys")
-            .WithParameterDescription("virtualKeyGroupId", "Optional filter by virtual key group ID").Produces<List<VirtualKeyDto>>().RequireAuthorization("MasterKeyPolicy");
+            .WithParameterDescription("virtualKeyGroupId", "Optional filter by virtual key group ID")
+            .ProducesAdminPage<VirtualKeyDto>().RequireAuthorization("MasterKeyPolicy");
         group.MapGet("/{id}", ([FromServices] VirtualKeysEndpoints endpoints, int id) => endpoints.GetKeyById(id))
             .WithName("VirtualKeys_GetById")
             .WithSummary("Retrieves details for a specific virtual key by ID")
@@ -129,15 +131,11 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
         return Results.Created($"/v1/admin/virtual-keys/{response.KeyInfo.Id}", response);
     }
 
-    /// <summary>
-    /// Retrieves a list of all virtual keys
-    /// </summary>
-    /// <param name="virtualKeyGroupId">Optional filter by virtual key group ID</param>
-    /// <returns>List of all virtual keys</returns>
-    public async Task<IResult> ListKeys(int? virtualKeyGroupId = null)
+    private async Task<IResult> ListKeys(AdminPageRequest page, int? virtualKeyGroupId, CancellationToken cancellationToken)
     {
-        var result = await _virtualKeyService.ListVirtualKeysAsync(virtualKeyGroupId);
-        return Ok(result);
+        var (keys, totalCount) = await _virtualKeyService.GetVirtualKeysPageAsync(
+            page.Page, page.PageSize, virtualKeyGroupId, cancellationToken);
+        return Ok(page.Result(keys, totalCount));
     }
 
     /// <summary>

@@ -18,10 +18,10 @@ public static class NotificationsEndpoints
             .WithTags("Notifications");
         group.MapGet("/", GetAll).WithName("Notifications_GetAll")
             .WithSummary("List administrative notifications")
-            .Produces<IEnumerable<NotificationDto>>(StatusCodes.Status200OK);
+            .ProducesInMemoryPage<NotificationDto>();
         group.MapGet("/unread", GetUnread).WithName("Notifications_GetUnread")
             .WithSummary("List unread administrative notifications")
-            .Produces<IEnumerable<NotificationDto>>(StatusCodes.Status200OK);
+            .ProducesInMemoryPage<NotificationDto>();
         group.MapGet("/{id}", GetById).WithName("Notifications_GetById")
             .WithSummary("Get an administrative notification")
             .WithParameterDescription("id", "Identifier of the Notifications resource.")

@@ -61,15 +61,17 @@ namespace ConduitLLM.Admin.Endpoints
                 .AddEndpointFilter<OperationLoggingEndpointFilter>()
                 .WithTags("Models");
 
-            group.MapGet("/", ([FromServices] ModelEndpoints endpoints, string? search = null, string? capability = null, bool? hasProviders = null) =>
-                    endpoints.GetAllModels(search, capability, hasProviders))
+            group.MapGet("/", ([FromServices] ModelEndpoints endpoints, HttpContext context,
+                    string? search = null, string? capability = null, bool? hasProviders = null) =>
+                    endpoints.GetModels(AdminPageRequest.From(context.Request), search, capability, hasProviders, context.RequestAborted))
                 .WithName("Model_GetAll")
                 .WithSummary("Gets all models with their capabilities. Supports optional search and filtering.")
                 .WithParameterDescription("search", "Optional search term for model name (case-insensitive partial match)")
                 .WithParameterDescription("capability", "Optional operation or directional modality filter.")
-                .WithParameterDescription("hasProviders", "Optional filter: true = only models with identifiers, false = without").Produces<IEnumerable<ModelDto>>();
-            group.MapGet("/paged", ([FromServices] ModelEndpoints endpoints, int page = 1, int pageSize = 50, string? search = null, string? capability = null, bool? hasProviders = null) =>
-                    endpoints.GetPagedModels(page, pageSize, search, capability, hasProviders))
+                .WithParameterDescription("hasProviders", "Optional filter: true = only models with identifiers, false = without").ProducesAdminPage<ModelDto>();
+            group.MapGet("/paged", ([FromServices] ModelEndpoints endpoints, HttpContext context,
+                    int page = 1, int pageSize = 50, string? search = null, string? capability = null, bool? hasProviders = null) =>
+                    endpoints.GetModels(AdminPageRequest.From(page, pageSize), search, capability, hasProviders, context.RequestAborted))
                 .WithName("Model_GetPaged")
                 .WithSummary("Gets a paginated page of models with optional search and filtering.")
                 .WithParameterDescription("page", "Page number (1-based).")
@@ -84,13 +86,13 @@ namespace ConduitLLM.Admin.Endpoints
             group.MapGet("/search", ([FromServices] ModelEndpoints endpoints, string? query = null) => endpoints.SearchModels(query))
                 .WithName("Model_Search")
                 .WithSummary("Searches for models by name")
-                .WithParameterDescription("query", "The search query").Produces<IEnumerable<ModelDto>>();
+                .WithParameterDescription("query", "The search query").ProducesInMemoryPage<ModelDto>();
             group.MapGet("/provider/models/{provider}", ([FromServices] ModelEndpoints endpoints, string provider) => endpoints.GetModelsByProvider(provider))
                 .WithName("Model_GetByProvider")
                 .WithSummary("Gets models available from a specific provider")
-                .WithParameterDescription("provider", "The provider name (e.g., \"groq\", \"openai\", \"anthropic\")").Produces<IEnumerable<ModelWithProviderIdDto>>().Produces(StatusCodes.Status400BadRequest);
+                .WithParameterDescription("provider", "The provider name (e.g., \"groq\", \"openai\", \"anthropic\")").ProducesInMemoryPage<ModelWithProviderIdDto>().Produces(StatusCodes.Status400BadRequest);
             group.MapGet("/provider/{provider}", ([FromServices] ModelEndpoints endpoints, string provider) => endpoints.GetModelsByProvider(provider))
-                .ExcludeFromDescription();
+                .ProducesInMemoryPage<ModelWithProviderIdDto>().ExcludeFromDescription();
             group.MapPost("/", ([FromServices] ModelEndpoints endpoints, CreateModelDto dto) => endpoints.CreateModel(dto))
                 .WithName("Model_Create")
                 .WithSummary("Creates a new model").Produces<ModelDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
@@ -107,11 +109,11 @@ namespace ConduitLLM.Admin.Endpoints
             group.MapGet("/{id:int}/identifiers", ([FromServices] ModelEndpoints endpoints, int id) => endpoints.GetModelIdentifiers(id))
                 .WithName("Model_GetIdentifiers")
                 .WithSummary("Gets model identifiers for a specific model")
-                .WithParameterDescription("id", "The model ID").Produces<IEnumerable<ModelIdentifierDto>>().Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("id", "The model ID").ProducesInMemoryPage<ModelIdentifierDto>().Produces(StatusCodes.Status404NotFound);
             group.MapGet("/{id:int}/available-providers", ([FromServices] ModelEndpoints endpoints, int id) => endpoints.GetAvailableProviders(id))
                 .WithName("Model_GetAvailableProviders")
                 .WithSummary("Get model associations with configured providers")
-                .WithParameterDescription("id", "The model ID").Produces<IEnumerable<ModelProviderAvailabilityDto>>().Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("id", "The model ID").ProducesInMemoryPage<ModelProviderAvailabilityDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/{id:int}/identifiers", ([FromServices] ModelEndpoints endpoints, int id, ModelIdentifierRequestDto dto) => endpoints.CreateModelIdentifier(id, dto))
                 .WithName("Model_CreateIdentifier")
                 .WithSummary("Creates a new model identifier for a specific model")
@@ -131,7 +133,7 @@ namespace ConduitLLM.Admin.Endpoints
             group.MapGet("/{id:int}/provider-mappings", ([FromServices] ModelEndpoints endpoints, int id) => endpoints.GetModelProviderMappings(id))
                 .WithName("Model_GetProviderMappings")
                 .WithSummary("Gets all provider mappings for a specific model")
-                .WithParameterDescription("id", "The model ID").Produces<IEnumerable<ModelProviderMappingDto>>().Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("id", "The model ID").ProducesInMemoryPage<ModelProviderMappingDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/{id:int}/provider-mappings", ([FromServices] ModelEndpoints endpoints, int id, ModelProviderMappingDto dto) => endpoints.CreateModelProviderMapping(id, dto))
                 .WithName("Model_CreateProviderMapping")
                 .WithSummary("Creates a new provider mapping for a specific model")
@@ -153,52 +155,12 @@ namespace ConduitLLM.Admin.Endpoints
             return app;
         }
 
-        /// <summary>
-        /// Gets all models with their capabilities.
-        /// Supports optional search and filtering.
-        /// </summary>
-        /// <param name="search">Optional search term for model name (case-insensitive partial match)</param>
-        /// <param name="capability">Optional operation or directional modality filter.</param>
-        /// <param name="hasProviders">Optional filter: true = only models with identifiers, false = without</param>
-        /// <returns>List of all matching models</returns>
-        public async Task<IResult> GetAllModels(
-            [FromQuery] string? search = null,
-            [FromQuery] string? capability = null,
-            [FromQuery] bool? hasProviders = null)
+        private async Task<IResult> GetModels(
+            AdminPageRequest page, string? search, string? capability, bool? hasProviders, CancellationToken cancellationToken)
         {
-            var (models, _) = await _modelRepository.GetPaginatedWithFilterAsync(
-                null, null, search, capability, hasProviders);
-
-            var dtos = models.Select(m => m.ToDto()).ToList();
-            return Ok(dtos);
-        }
-
-        /// <summary>
-        /// Gets a paginated page of models with optional search and filtering.
-        /// </summary>
-        /// <param name="page">Page number (1-based).</param>
-        /// <param name="pageSize">Items per page (max 100).</param>
-        /// <param name="search">Optional search term for model name (case-insensitive partial match)</param>
-        /// <param name="capability">Optional operation or directional modality filter.</param>
-        /// <param name="hasProviders">Optional filter: true = only models with identifiers, false = without</param>
-        /// <returns>A paginated result of matching models</returns>
-        public async Task<IResult> GetPagedModels(
-            [FromQuery] int page = 1,
-            [FromQuery] int pageSize = 50,
-            [FromQuery] string? search = null,
-            [FromQuery] string? capability = null,
-            [FromQuery] bool? hasProviders = null)
-        {
-            (page, pageSize) = Pagination.Normalize(page, pageSize);
-
             var (models, totalCount) = await _modelRepository.GetPaginatedWithFilterAsync(
-                page, pageSize, search, capability, hasProviders);
-
-            return Ok(new PagedResult<ModelDto>
-            {
-                Data = models.Select(m => m.ToDto()).ToList(),
-                Pagination = PaginationMetadata.Create(page, pageSize, totalCount)
-            });
+                page.Page, page.PageSize, search, capability, hasProviders, cancellationToken);
+            return Ok(page.Result(models.Select(model => model.ToDto()).ToList(), totalCount));
         }
 
         /// <summary>

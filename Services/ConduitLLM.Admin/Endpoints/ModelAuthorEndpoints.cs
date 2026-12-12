@@ -5,7 +5,6 @@ using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Models.ModelAuthors;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
-using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Extensions;
 
@@ -30,10 +29,11 @@ namespace ConduitLLM.Admin.Endpoints
                 .AddEndpointFilter<OperationLoggingEndpointFilter>()
                 .WithTags("ModelAuthor");
 
-            group.MapGet("/", GetAll)
+            group.MapGet("/", (IModelAuthorRepository repository, HttpContext context) =>
+                    GetPage(repository, AdminPageRequest.From(context.Request), context.RequestAborted))
                 .WithName("ModelAuthors_List")
                 .WithSummary("List model authors")
-                .Produces<IEnumerable<ModelAuthorDto>>(StatusCodes.Status200OK);
+                .ProducesAdminPage<ModelAuthorDto>();
             group.MapGet("/{id:int}", GetById).WithName("ModelAuthors_GetById")
                 .WithSummary("Get a model author")
                 .WithParameterDescription("id", "Identifier of the ModelAuthor resource.")
@@ -43,7 +43,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithName("ModelAuthors_ListSeries")
                 .WithSummary("List model series published by an author")
                 .WithParameterDescription("id", "Identifier of the ModelAuthor resource.")
-                .Produces<IEnumerable<SimpleModelSeriesDto>>(StatusCodes.Status200OK)
+                .ProducesInMemoryPage<SimpleModelSeriesDto>()
                 .Produces<AdminProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json");
             group.MapPost("/", Create)
                 .WithName("ModelAuthors_Create")
@@ -69,11 +69,11 @@ namespace ConduitLLM.Admin.Endpoints
             return app;
         }
 
-        private static async Task<IResult> GetAll(IModelAuthorRepository repository)
+        private static async Task<IResult> GetPage(
+            IModelAuthorRepository repository, AdminPageRequest page, CancellationToken cancellationToken)
         {
-            var authors = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                repository.GetPaginatedAsync);
-            return Results.Ok(authors.Select(a => a.ToDto()));
+            var (authors, totalCount) = await repository.GetPaginatedAsync(page.Page, page.PageSize, cancellationToken);
+            return Results.Ok(page.Result(authors.Select(author => author.ToDto()).ToList(), totalCount));
         }
 
         private static async Task<IResult> GetById(int id, IModelAuthorRepository repository)

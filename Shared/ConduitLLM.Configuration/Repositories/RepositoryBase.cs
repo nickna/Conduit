@@ -277,36 +277,20 @@ public abstract class RepositoryBase<TEntity, TKey> : IRepositoryBase<TEntity, T
     }
 
     /// <inheritdoc/>
-    public virtual async Task<(List<TEntity> Items, int TotalCount)> GetPaginatedAsync(
+    public virtual Task<(List<TEntity> Items, int TotalCount)> GetPaginatedAsync(
         int page,
         int pageSize,
         CancellationToken cancellationToken = default)
     {
-        (page, pageSize) = NormalizePagination(page, pageSize);
-
-        return await ExecuteAsync(async context =>
-        {
-            var query = GetDbSet(context).AsNoTracking();
-            query = ApplyDefaultIncludes(query);
-
-            var totalCount = await query.CountAsync(cancellationToken);
-
-            query = ApplyDefaultOrdering(query);
-            var items = await query
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync(cancellationToken);
-
-            return (items, totalCount);
-        }, cancellationToken, $"getting paginated (page {page}, size {pageSize})");
+        return GetFilteredPaginatedAsync(null, page, pageSize, cancellationToken: cancellationToken);
     }
 
     /// <summary>
     /// Executes a filtered, paginated query with normalized parameters.
     /// Applies default includes and the specified (or default) ordering.
     /// </summary>
-    protected async Task<(List<TEntity> Items, int TotalCount)> GetFilteredPaginatedAsync(
-        Expression<Func<TEntity, bool>> filter,
+    protected Task<(List<TEntity> Items, int TotalCount)> GetFilteredPaginatedAsync(
+        Expression<Func<TEntity, bool>>? filter,
         int page,
         int pageSize,
         Func<IQueryable<TEntity>, IOrderedQueryable<TEntity>>? orderBy = null,
@@ -315,25 +299,15 @@ public abstract class RepositoryBase<TEntity, TKey> : IRepositoryBase<TEntity, T
     {
         (page, pageSize) = NormalizePagination(page, pageSize);
 
-        return await ExecuteAsync(async context =>
+        return ExecuteAsync(context =>
         {
-            var query = GetDbSet(context).AsNoTracking();
-            query = ApplyDefaultIncludes(query);
-            query = query.Where(filter);
+            var query = ApplyDefaultIncludes(GetDbSet(context).AsNoTracking());
+            if (filter != null)
+                query = query.Where(filter);
 
-            var totalCount = await query.CountAsync(cancellationToken);
-
-            var orderedQuery = orderBy != null
-                ? (IQueryable<TEntity>)orderBy(query)
-                : ApplyDefaultOrdering(query);
-
-            var items = await orderedQuery
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync(cancellationToken);
-
-            return (items, totalCount);
-        }, cancellationToken, operationName);
+            var orderedQuery = orderBy != null ? orderBy(query) : ApplyDefaultOrdering(query);
+            return orderedQuery.ReadPageAsync(page, pageSize, cancellationToken);
+        }, cancellationToken, operationName ?? $"getting paginated (page {page}, size {pageSize})");
     }
 
     /// <inheritdoc/>
