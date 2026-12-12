@@ -46,11 +46,9 @@ filesystem enumeration never substitutes additional migrations. Increase
 `-InventoryTimeoutSeconds` (default 30, maximum 600) for a slow local machine.
 The EF output is retained in `artifacts/migrations/inventory.log`.
 
-Active migration sources must match that inventory and have designers. The three
-historical drafts without discoverable metadata are preserved as noncompiled text
-in [Migrations/Archive](../../Shared/ConduitLLM.Configuration/Migrations/Archive/README.md).
-They were deliberately archived without introducing historical migration IDs,
-changing the schema gate, or changing deployment SQL.
+Active migration sources must match that inventory and have designers. See the
+[decisions on three unshipped drafts](../../Shared/ConduitLLM.Configuration/Migrations/Archive/README.md)
+before reconciling databases where operators may have applied them independently.
 
 `-CheckPending` also requires successful pending-model verification. Its timeout
 can be configured with `-PendingTimeoutSeconds`, and diagnostics are saved to
