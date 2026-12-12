@@ -22,7 +22,7 @@ public sealed class RedisProviderCacheTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public async Task ProviderEvents_OnlyEvictLegacyIds_AndStillRefreshAndNotify(bool deleteFails, bool counterFails)
+    public async Task ProviderEvents_OnlyEvictLegacyIds_AndStillRefreshAndNotifyAsync(bool deleteFails, bool counterFails)
     {
         var database = new Mock<IDatabase>(MockBehavior.Strict);
         var redis = new Mock<IConnectionMultiplexer>(MockBehavior.Strict);

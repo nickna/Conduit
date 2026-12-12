@@ -16,7 +16,7 @@ public sealed class RedisProviderToolCacheTests
     private readonly Mock<Func<ProviderType, Task<List<ProviderTool>>>> _fallback = new();
 
     [Fact]
-    public async Task Hit_ReturnsCachedToolsWithoutCallingDatabase()
+    public async Task Hit_ReturnsCachedToolsWithoutCallingDatabaseAsync()
     {
         _database.Setup(db => db.StringGetAsync(ToolKey, CommandFlags.None))
             .ReturnsAsync((RedisValue)"""[{"ToolName":"search","Provider":1}]""");
@@ -32,7 +32,33 @@ public sealed class RedisProviderToolCacheTests
     }
 
     [Fact]
-    public async Task Miss_WhenRedisWriteFails_ReturnsTheFirstDatabaseResult()
+    public async Task CorruptCachedToolsFallBackOnceAsync()
+    {
+        _database.Setup(db => db.StringGetAsync(ToolKey, CommandFlags.None)).ReturnsAsync((RedisValue)"{");
+        List<ProviderTool> tools = [new() { ToolName = "search", Provider = ProviderType.OpenAI }];
+        _fallback.Setup(load => load(ProviderType.OpenAI)).ReturnsAsync(tools);
+
+        using (var cache = CreateCache())
+            Assert.Same(tools, await cache.GetActiveToolsForProviderAsync(ProviderType.OpenAI, _fallback.Object));
+
+        _fallback.Verify(load => load(ProviderType.OpenAI), Times.Once);
+        VerifyFlush("misses");
+    }
+
+    [Fact]
+    public async Task UnexpectedCacheReadFaultPropagatesWithoutDatabaseAccessAsync()
+    {
+        var error = new InvalidOperationException("Unexpected cache failure");
+        _database.Setup(db => db.StringGetAsync(ToolKey, CommandFlags.None)).ThrowsAsync(error);
+        using var cache = CreateCache();
+
+        Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            cache.GetActiveToolsForProviderAsync(ProviderType.OpenAI, _fallback.Object)));
+        _fallback.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Miss_WhenRedisWriteFails_ReturnsTheFirstDatabaseResultAsync()
     {
         List<ProviderTool> tools = [new() { ToolName = "search", Provider = ProviderType.OpenAI }];
         _fallback.Setup(load => load(ProviderType.OpenAI)).ReturnsAsync(tools);
@@ -48,7 +74,7 @@ public sealed class RedisProviderToolCacheTests
     }
 
     [Fact]
-    public async Task Miss_WhenDatabaseFails_PropagatesTheOriginalErrorWithoutRetry()
+    public async Task Miss_WhenDatabaseFails_PropagatesTheOriginalErrorWithoutRetryAsync()
     {
         var failure = new InvalidOperationException("Database unavailable");
         _fallback.Setup(load => load(ProviderType.OpenAI)).ThrowsAsync(failure);

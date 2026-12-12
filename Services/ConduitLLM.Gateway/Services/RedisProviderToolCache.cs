@@ -43,7 +43,7 @@ public class RedisProviderToolCache : BufferedStatsRedisCacheBase, IProviderTool
                 return cached;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsCacheFailure(ex))
         {
             Logger.LogWarning(ex, "Error reading cached tools for {ProviderType}", providerType);
             await TrackMissAsync(ServiceName);
@@ -56,7 +56,7 @@ public class RedisProviderToolCache : BufferedStatsRedisCacheBase, IProviderTool
         {
             await SetCacheEntryAsync(cacheKey, tools, contract);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsCacheFailure(ex))
         {
             Logger.LogWarning(ex, "Error caching tools for {ProviderType}", providerType);
         }

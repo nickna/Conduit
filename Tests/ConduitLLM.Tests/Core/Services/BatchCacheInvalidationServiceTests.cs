@@ -89,7 +89,7 @@ namespace ConduitLLM.Tests.Core.Services
         }
 
         [Fact]
-        public async Task FailedModelCostBatchRetriesBothIdsWithoutRepeatingBillingExpiration()
+        public async Task FailedModelCostBatchRetriesBothIdsWithoutRepeatingBillingExpirationAsync()
         {
             var billing = new Mock<ConduitLLM.Configuration.Interfaces.IModelCostService>();
             _mockServiceProvider.Setup(value => value.GetService(typeof(ConduitLLM.Configuration.Interfaces.IModelCostService)))

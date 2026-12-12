@@ -32,7 +32,7 @@ public sealed class RedisModelCostCache : BufferedStatsRedisCacheBase, IModelCos
         {
             await InvalidateModelCostsAsync(new HashSet<int> { modelCostId });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsCacheFailure(ex))
         {
             Logger.LogError(ex, "Error invalidating legacy model cost {ModelCostId}", modelCostId);
         }
@@ -53,17 +53,16 @@ public sealed class RedisModelCostCache : BufferedStatsRedisCacheBase, IModelCos
             await Database.KeyDeleteAsync(CacheKeys.ModelCost.ByPattern(modelIdPattern));
 
             // Older Gateways also cached exact model aliases under the pattern prefix.
-            foreach (var key in ScanKeys(CacheKeys.ModelCost.PatternPrefix + "*"))
-            {
-                if (key.ToString().AsSpan(CacheKeys.ModelCost.PatternPrefix.Length)
-                    .Contains(modelIdPattern, StringComparison.OrdinalIgnoreCase))
-                    await Database.KeyDeleteAsync(key);
-            }
+            var aliases = ScanKeys(CacheKeys.ModelCost.PatternPrefix + "*")
+                .Where(key => key.ToString().AsSpan(CacheKeys.ModelCost.PatternPrefix.Length)
+                    .Contains(modelIdPattern, StringComparison.OrdinalIgnoreCase));
+            foreach (var key in aliases)
+                await Database.KeyDeleteAsync(key);
 
             await TrackInvalidationAsync(ServiceName);
             Logger.LogDebug("Model cost cache invalidated for pattern: {Pattern}", modelIdPattern);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsCacheFailure(ex))
         {
             Logger.LogError(ex, "Error invalidating Model Cost cache by pattern: {Pattern}", modelIdPattern);
         }
@@ -207,7 +206,7 @@ public sealed class RedisModelCostCache : BufferedStatsRedisCacheBase, IModelCos
                 EntryCount = CountEntries(CacheKeys.ModelCost.Prefix + "*")
             };
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsCacheFailure(ex) || ex is InvalidCastException or FormatException or OverflowException)
         {
             Logger.LogError(ex, "Error getting model cost cache statistics");
             return new CacheStats { LastResetTime = DateTime.UtcNow };

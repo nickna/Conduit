@@ -355,10 +355,10 @@ namespace ConduitLLM.Core.Services
                     if (modelCostCache != null)
                     {
                         // The event has already been delivered. Do not publish a second Redis batch.
-                        var ids = new HashSet<int>();
-                        foreach (var request in requests)
-                            if (int.TryParse(request.EntityId, out var id))
-                                ids.Add(id);
+                        var ids = requests
+                            .Select(request => int.TryParse(request.EntityId, out var id) ? (int?)id : null)
+                            .OfType<int>()
+                            .ToHashSet();
                         if (ids.Count > 0)
                             await modelCostCache.InvalidateModelCostsAsync(ids);
                     }

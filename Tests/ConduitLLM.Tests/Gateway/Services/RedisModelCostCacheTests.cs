@@ -16,7 +16,7 @@ public sealed class RedisModelCostCacheTests
     private static readonly RedisChannel BatchChannel = RedisChannel.Literal(CacheKeys.ModelCost.BatchInvalidationChannel);
 
     [Fact]
-    public async Task IdInvalidationReadsBothLegacyShapesAndLeavesUnrelatedEntriesAlone()
+    public async Task IdInvalidationReadsBothLegacyShapesAndLeavesUnrelatedEntriesAloneAsync()
     {
         var redis = new RedisFixture();
         redis.Entries[CacheKeys.ModelCost.ByPattern("incomplete")] = "{";
@@ -39,7 +39,7 @@ public sealed class RedisModelCostCacheTests
     }
 
     [Fact]
-    public async Task QueuedIdsUseOneScanWithoutPublishingToOlderGateways()
+    public async Task QueuedIdsUseOneScanWithoutPublishingToOlderGatewaysAsync()
     {
         var redis = new RedisFixture();
         redis.Entries[CacheKeys.ModelCost.ById(7)] = """{"Id":7}""";
@@ -55,7 +55,7 @@ public sealed class RedisModelCostCacheTests
     }
 
     [Fact]
-    public async Task QueuedIdsPropagateTransientReadFailuresButSkipNonStringKeys()
+    public async Task QueuedIdsPropagateTransientReadFailuresButSkipNonStringKeysAsync()
     {
         var redis = new RedisFixture();
         RedisKey unrelated = "modelcost:unrelated";
@@ -81,7 +81,7 @@ public sealed class RedisModelCostCacheTests
     }
 
     [Fact]
-    public async Task DirectAndSubscribedInvalidationsAreBestEffortOnReadFailure()
+    public async Task DirectAndSubscribedInvalidationsAreBestEffortOnReadFailureAsync()
     {
         var redis = new RedisFixture();
         RedisKey key = CacheKeys.ModelCost.ById(7);
@@ -100,7 +100,7 @@ public sealed class RedisModelCostCacheTests
     }
 
     [Fact]
-    public async Task LocalBatchScansOnceAndPublishesTheLegacyEnvelopeOnce()
+    public async Task LocalBatchScansOnceAndPublishesTheLegacyEnvelopeOnceAsync()
     {
         var redis = new RedisFixture();
         redis.Entries[CacheKeys.ModelCost.ById(7)] = """{"Id":7}""";
@@ -160,7 +160,7 @@ public sealed class RedisModelCostCacheTests
     }
 
     [Fact]
-    public async Task PatternAndBulkInvalidationRespectLegacyNamespaceAndExposeExistingStats()
+    public async Task PatternAndBulkInvalidationRespectLegacyNamespaceAndExposeExistingStatsAsync()
     {
         var redis = new RedisFixture();
         redis.Entries[CacheKeys.ModelCost.ByPattern("a")] = """{"Id":7}""";
@@ -185,7 +185,7 @@ public sealed class RedisModelCostCacheTests
     }
 
     [SkippableFact]
-    public async Task RedisLegacyBatchDeliveryDeletesAliasAndDoesNotEcho()
+    public async Task RedisLegacyBatchDeliveryDeletesAliasAndDoesNotEchoAsync()
     {
         var configuration = Environment.GetEnvironmentVariable("CONDUIT_CACHE_TEST_REDIS");
         Skip.If(string.IsNullOrWhiteSpace(configuration), "Set CONDUIT_CACHE_TEST_REDIS for Redis contracts.");
