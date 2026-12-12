@@ -476,39 +476,45 @@ namespace ConduitLLM.Core.Services.Abstractions
 
         protected virtual async Task<VirtualKey> ExtractAndValidateVirtualKeyAsync(TEventRequest request)
         {
-            // Get task to retrieve the actual virtual key from metadata
+            // The persisted owner ID is authoritative worker state. Revalidate that ID
+            // without recovering or persisting the plaintext bearer credential.
             var task = await _taskService.GetTaskStatusAsync(GetRequestId(request));
             if (task?.Metadata == null)
             {
                 throw new InvalidOperationException($"Task {GetRequestId(request)} not found or has no metadata");
             }
-            
-            // Extract virtual key from metadata
-            string? virtualKey = null;
-            if (task.Metadata is TaskMetadata taskMetadata && taskMetadata.ExtensionData != null)
+
+            if (task.Metadata.VirtualKeyId <= 0 ||
+                !int.TryParse(GetVirtualKeyId(request), out var eventVirtualKeyId) ||
+                eventVirtualKeyId != task.Metadata.VirtualKeyId)
             {
-                if (taskMetadata.ExtensionData.TryGetValue("VirtualKey", out var virtualKeyObj))
-                {
-                    virtualKey = virtualKeyObj switch
-                    {
-                        string vk => vk,
-                        System.Text.Json.JsonElement jsonElement when jsonElement.ValueKind == System.Text.Json.JsonValueKind.String 
-                            => jsonElement.GetString(),
-                        _ => null
-                    };
-                }
+                throw new UnauthorizedAccessException("Task owner does not match the queued media request");
             }
-            
-            if (string.IsNullOrEmpty(virtualKey))
-            {
-                throw new InvalidOperationException("Virtual key not found in task metadata");
-            }
-            
-            // Validate and get virtual key info
+
             VirtualKeyValidationOutcome validation;
             try
             {
-                validation = await _virtualKeyService.ValidateVirtualKeyAsync(virtualKey);
+                var virtualKey = await _virtualKeyService.GetVirtualKeyInfoForValidationAsync(
+                    task.Metadata.VirtualKeyId);
+                validation = virtualKey is null || virtualKey.Id != task.Metadata.VirtualKeyId
+                    ? VirtualKeyValidationOutcome.Failure(
+                        VirtualKeyValidationFailureCodes.KeyNotFound,
+                        401,
+                        "Virtual key was not found.")
+                    : await VirtualKeyValidationHelper.ValidateVirtualKeyAsync(
+                        virtualKey,
+                        requestedModel: null,
+                        checkBalance: true,
+                        getBalanceSnapshotAsync: async key =>
+                        {
+                            var group = key.VirtualKeyGroup
+                                ?? throw new InvalidOperationException("Missing billing group for media task owner.");
+                            var pendingSpend = _batchSpendService is null
+                                ? 0m
+                                : await _batchSpendService.GetPendingSpendForGroupAsync(group.Id);
+                            return (group, pendingSpend);
+                        },
+                        _logger);
             }
             catch (Exception ex)
             {

@@ -29,8 +29,7 @@ public sealed class MediaTerminalWebhookTests(MediaDispatchFixture fixture)
         await host.StartAsync();
         try
         {
-            var metadata = new TaskMetadata(1) { Model = "test-model", Prompt = "test", WebhookUrl = receiver.Url,
-                ExtensionData = new() { ["VirtualKey"] = "test-key" } };
+            var metadata = new TaskMetadata(1) { Model = "test-model", Prompt = "test", WebhookUrl = receiver.Url };
             var headers = new Dictionary<string, string> { ["Authorization"] = "Bearer accepted-media" };
             var submission = host.Services.GetRequiredService<IMediaTaskSubmission>();
             var id = type == "image" ? await submission.SubmitAsync(new ImageGenerationRequested { VirtualKeyId = 1,
@@ -179,8 +178,7 @@ public sealed class MediaTerminalWebhookTests(MediaDispatchFixture fixture)
     private async Task<string> AcceptAndClaimAsync(IHost host, string type, string url)
     {
         var metadata = new TaskMetadata(1) { Model = "test-model", WebhookUrl = url,
-            WebhookHeaders = new() { ["Authorization"] = "Bearer terminal-test" },
-            ExtensionData = new() { ["VirtualKey"] = "test-key" } };
+            WebhookHeaders = new() { ["Authorization"] = "Bearer terminal-test" } };
         var submission = host.Services.GetRequiredService<IMediaTaskSubmission>();
         var id = type == "image"
             ? await submission.SubmitAsync(new ImageGenerationRequested { VirtualKeyId = 1,

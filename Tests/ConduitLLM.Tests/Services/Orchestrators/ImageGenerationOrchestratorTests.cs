@@ -410,11 +410,15 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 It.IsAny<CancellationToken>()), Times.Once);
         }
 
-        [Fact]
-        public async Task HandleAsync_WhenEstimatedCostCannotBeReserved_ShouldNotCallProvider()
+        [Theory]
+        [InlineData(0, true)]
+        [InlineData(100, false)]
+        public async Task HandleAsync_WhenGroupBalanceIsExhaustedOrReservationFails_ShouldNotCallProvider(
+            int pendingSpend, bool expectReservation)
         {
             // Arrange
             var batchSpendService = new Mock<IBatchSpendUpdateService>();
+            batchSpendService.Setup(x => x.GetPendingSpendForGroupAsync(7)).ReturnsAsync((decimal)pendingSpend);
             batchSpendService
                 .Setup(x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id"))
                 .ReturnsAsync(false);
@@ -441,9 +445,10 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             await orchestrator.HandleAsync(CreateTestEventRequest(), CreateEventContext());
 
             // Assert
+            batchSpendService.Verify(x => x.GetPendingSpendForGroupAsync(7), Times.Once);
             batchSpendService.Verify(
                 x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id"),
-                Times.Once);
+                expectReservation ? Times.Once() : Times.Never());
             ClientFactoryMock.Verify(
                 x => x.GetClientByProviderIdAsync(
                     It.IsAny<int>(),

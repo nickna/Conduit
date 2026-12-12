@@ -129,8 +129,9 @@ namespace ConduitLLM.Gateway.Endpoints
             }
         }
 
-        // Keep operator evidence, provider credential identity and signed recovery
-        // references private without mutating the task service's cached status.
+        // Explicitly allowlist customer-safe metadata without mutating the task
+        // service's cached status. Payloads, webhook configuration, extension data,
+        // provider state and operator recovery evidence remain server-only.
         private static AsyncTaskStatus CustomerStatus(AsyncTaskStatus status) => new()
         {
             TaskId = status.TaskId, TaskType = status.TaskType, State = status.State,
@@ -140,8 +141,7 @@ namespace ConduitLLM.Gateway.Endpoints
             Metadata = status.Metadata is { } metadata ? new TaskMetadata(metadata.VirtualKeyId)
             {
                 Model = metadata.Model, Prompt = metadata.Prompt, CorrelationId = metadata.CorrelationId,
-                Payload = metadata.Payload, VideoId = metadata.VideoId, WebhookUrl = metadata.WebhookUrl,
-                WebhookHeaders = metadata.WebhookHeaders, Priority = metadata.Priority, ExtensionData = metadata.ExtensionData
+                VideoId = metadata.VideoId, Priority = metadata.Priority
             } : null
         };
 

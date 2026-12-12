@@ -18,7 +18,11 @@ public sealed class TasksEndpointsOwnershipTests
     {
         var taskService = new Mock<IAsyncTaskService>();
         var status = new AsyncTaskStatus { TaskId = "task_owned", State = TaskState.Completed,
-            Metadata = new TaskMetadata(1) { Model = "test-model", MediaProvider = new(1, 7, "provider-model", "Test"),
+            Metadata = new TaskMetadata(1) { Model = "test-model", Prompt = "safe prompt", CorrelationId = "safe-correlation",
+                VideoId = "safe-video", Priority = 3, Payload = "private-payload", WebhookUrl = "https://private.example/hook",
+                WebhookHeaders = new() { ["Authorization"] = "Bearer private-webhook" },
+                ExtensionData = new() { ["VirtualKey"] = "private-parent-key", ["Request"] = "private-request" },
+                MediaProvider = new(1, 7, "provider-model", "Test"),
                 ProviderInvocationWorkerId = "private-worker", Reconciliation = new() { Evidence = "private-incident",
                     ResultUrls = ["https://provider.example/media?signature=private-token"] },
                 ReconciliationHistory = [new() { Evidence = "private-history" }] } };
@@ -30,12 +34,18 @@ public sealed class TasksEndpointsOwnershipTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await response.Content.ReadAsStringAsync();
         Assert.Contains("test-model", json);
+        Assert.Contains("safe prompt", json);
+        Assert.Contains("safe-correlation", json);
+        Assert.Contains("safe-video", json);
         Assert.DoesNotContain("private-", json);
         using var document = System.Text.Json.JsonDocument.Parse(json);
         var metadata = document.RootElement.GetProperty("metadata");
-        foreach (var name in new[] { "reconciliation", "reconciliationHistory", "mediaProvider", "providerInvocationWorkerId" })
+        foreach (var name in new[] { "payload", "webhookUrl", "webhookHeaders", "VirtualKey", "Request",
+                     "reconciliation", "reconciliationHistory", "mediaProvider", "providerInvocationWorkerId" })
             Assert.True(!metadata.TryGetProperty(name, out var property) || property.ValueKind == System.Text.Json.JsonValueKind.Null);
         Assert.NotNull(status.Metadata.Reconciliation); Assert.NotNull(status.Metadata.MediaProvider);
+        Assert.Equal("private-parent-key", status.Metadata.ExtensionData!["VirtualKey"]);
+        Assert.Equal("Bearer private-webhook", status.Metadata.WebhookHeaders!["Authorization"]);
     }
 
     [Theory]

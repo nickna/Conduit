@@ -18,7 +18,7 @@ public sealed class MediaDurableAcceptanceTests(MediaDispatchFixture fixture)
 {
     private static TaskMetadata Metadata() => new(1)
     {
-        Model = "test-model", Prompt = "complete prompt", ExtensionData = new() { ["VirtualKey"] = "test-key" }
+        Model = "test-model", Prompt = "complete prompt"
     };
 
     [Fact]

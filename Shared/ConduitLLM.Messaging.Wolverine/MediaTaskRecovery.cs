@@ -61,7 +61,7 @@ public sealed class MediaTaskRecovery(IWolverineRuntime runtime, IEventBus event
                 {
                     var metadata = JsonSerializer.Deserialize(task.Metadata ?? "null", AsyncTaskJsonContext.Default.TaskMetadata)
                         ?? throw new InvalidOperationException("Missing metadata.");
-                    if (metadata.VirtualKeyId != task.VirtualKeyId || !HasVirtualKey(metadata))
+                    if (task.VirtualKeyId <= 0 || metadata.VirtualKeyId != task.VirtualKeyId)
                         throw new InvalidOperationException("Incomplete authorization metadata.");
                     command = MediaGenerationCommandReconstruction.Build(task.Id, task.Type, metadata);
                 }
@@ -122,8 +122,6 @@ public sealed class MediaTaskRecovery(IWolverineRuntime runtime, IEventBus event
         return new(reset, dispatch, indeterminate, blocked);
     }
 
-    private static bool HasVirtualKey(TaskMetadata metadata) => metadata.ExtensionData?.TryGetValue("VirtualKey", out var key) == true &&
-        (key is string text && !string.IsNullOrWhiteSpace(text) || key is JsonElement json && json.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(json.GetString()));
     private static void Record(string outcome, int count) => Recoveries.Add(count, new KeyValuePair<string, object?>("outcome", outcome));
     private sealed record Candidate(string Id, string Type, int State, string? Metadata, int VirtualKeyId, bool ProviderMayHaveRun);
 }

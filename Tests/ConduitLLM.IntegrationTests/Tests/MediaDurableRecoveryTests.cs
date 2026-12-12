@@ -293,8 +293,7 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
         var request = new ImageGenerationRequested { VirtualKeyId = 1, Request = new() { Model = "test-model", Prompt = "legacy complete request" } };
         var original = new TaskMetadata(1)
         {
-            Payload = JsonSerializer.Serialize(request, CoreMessagingJsonContext.Default.ImageGenerationRequested),
-            ExtensionData = new() { ["VirtualKey"] = "test-key" }
+            Payload = JsonSerializer.Serialize(request, CoreMessagingJsonContext.Default.ImageGenerationRequested)
         };
         await fixture.Repository().CreateAsync(new AsyncTask
         {
