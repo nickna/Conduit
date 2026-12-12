@@ -143,12 +143,18 @@ accepting a request. Only cleanup of older Gateway entries stays batched.
 ## Legacy Gateway Redis entries
 
 Current Gateway and Admin builds have no request-time readers or writers for the
-old model-cost and provider-credential payloads. Gateway still cleans up keys for
-older processes sharing Redis. Check each family separately before retiring cleanup.
+old model-cost and provider-credential payloads. Gateway retains two distinct
+cleanup paths for older processes sharing Redis.
+
+**Pause price edits while legacy model-cost readers are serving traffic.**
+The normal `ModelCostChanged` handler expires current billing and discovery data.
+It does not enqueue legacy cleanup or activate the Redis subscriber ([#1839](https://github.com/nickna/Conduit/issues/1839)).
+Drain older readers before repricing and verify the affected keys have expired
+or been explicitly evicted before routing traffic back to them.
 
 | Family | What Gateway retains | What to check during rollout |
 | --- | --- | --- |
-| Model costs | Reads only the top-level ID to evict legacy `modelcost:*` entries. Handles `mcost_invalidated` and `mcost_batch_invalidated` without republishing received batches. | Reprice a test model in Admin. Check a warm Gateway uses the new rate, matching legacy aliases disappear and unrelated aliases survive. Watch for repeated batches from older subscribers ([#1834](https://github.com/nickna/Conduit/issues/1834)). |
+| Model costs | The explicit model-cost batch path resolves the invalidator lazily. Once active it reads only the top-level ID for eviction and handles `mcost_invalidated` and `mcost_batch_invalidated` without republishing received batches. | Verify a warm, upgraded Gateway uses the new rate. Check legacy aliases separately on each Redis primary. Watch for repeated batches from older subscribers ([#1834](https://github.com/nickna/Conduit/issues/1834)). |
 | Provider credentials | Deletes the exact `provider:<numeric-id>` key after provider and key changes. Logs Redis failures so settings refresh and key-status notifications can continue. | Test an update and key disable/re-enable. Check the affected key, refresh and notifications independently. Never clear `provider:*` wholesale because it also contains provider error and health state. |
 
 1. Inventory serving and rollback binaries, background jobs, external Redis clients

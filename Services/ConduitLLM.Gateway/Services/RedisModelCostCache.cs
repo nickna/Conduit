@@ -26,21 +26,24 @@ public sealed class RedisModelCostCache : BufferedStatsRedisCacheBase, IModelCos
         Subscribe(BatchChannel, OnBatchInvalidated);
     }
 
-    public Task InvalidateModelCostAsync(int modelCostId) =>
-        InvalidateModelCostsAsync(new HashSet<int> { modelCostId });
-
-    public async Task InvalidateModelCostsAsync(IReadOnlySet<int> modelCostIds)
+    public async Task InvalidateModelCostAsync(int modelCostId)
     {
         try
         {
-            var keys = await FindKeysByIdAsync(modelCostIds, CancellationToken.None);
-            await DeleteKeysAsync(keys);
-            await TrackInvalidationAsync(ServiceName, modelCostIds.Count);
+            await InvalidateModelCostsAsync(new HashSet<int> { modelCostId });
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Error invalidating {Count} legacy model costs", modelCostIds.Count);
+            Logger.LogError(ex, "Error invalidating legacy model cost {ModelCostId}", modelCostId);
         }
+    }
+
+    // The batch processor requeues failed cleanup without repeating billing expiration.
+    public async Task InvalidateModelCostsAsync(IReadOnlySet<int> modelCostIds)
+    {
+        var keys = await FindKeysByIdAsync(modelCostIds, CancellationToken.None);
+        await DeleteKeysAsync(keys);
+        await TrackInvalidationAsync(ServiceName, modelCostIds.Count);
     }
 
     public async Task InvalidateModelCostByPatternAsync(string modelIdPattern)
@@ -143,13 +146,17 @@ public sealed class RedisModelCostCache : BufferedStatsRedisCacheBase, IModelCos
         foreach (var key in ScanKeys(CacheKeys.ModelCost.Prefix + "*"))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var value = await Database.StringGetAsync(key);
-            if ((string?)value is not { } json) continue;
             try
             {
+                var value = await Database.StringGetAsync(key);
+                if ((string?)value is not { } json) continue;
                 var cost = JsonSerializer.Deserialize(json, GatewayRedisJsonContext.Default.LegacyModelCost);
                 if (cost is not null && ids.Contains(cost.Id))
                     keys.Add(key);
+            }
+            catch (RedisServerException ex) when (ex.Kind == RedisErrorKind.WrongType)
+            {
+                // Other Redis data structures sharing this prefix cannot contain a JSON cost.
             }
             catch (JsonException)
             {

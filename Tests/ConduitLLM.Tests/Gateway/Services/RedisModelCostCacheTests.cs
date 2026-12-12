@@ -55,6 +55,51 @@ public sealed class RedisModelCostCacheTests
     }
 
     [Fact]
+    public async Task QueuedIdsPropagateTransientReadFailuresButSkipNonStringKeys()
+    {
+        var redis = new RedisFixture();
+        RedisKey unrelated = "modelcost:unrelated";
+        RedisKey alias = CacheKeys.ModelCost.ByPattern("alias");
+        redis.Entries[CacheKeys.ModelCost.ById(7)] = """{"Id":7}""";
+        redis.Entries[unrelated] = RedisValue.EmptyString;
+        redis.Entries[alias] = """{"Id":8}""";
+        using var cache = redis.CreateCache();
+        redis.Database.Setup(db => db.StringGetAsync(unrelated, CommandFlags.None))
+            .ThrowsAsync(new RedisServerException(RedisErrorKind.WrongType, CommandFlags.None, "WRONGTYPE not a string"));
+        var retry = new RedisServerException(RedisErrorKind.TryAgain, CommandFlags.None, "TRYAGAIN later");
+        redis.Database.SetupSequence(db => db.StringGetAsync(alias, CommandFlags.None))
+            .ThrowsAsync(retry).ReturnsAsync(redis.Entries[alias]);
+        var ids = new HashSet<int> { 7, 8 };
+
+        Assert.Same(retry, await Assert.ThrowsAsync<RedisServerException>(() => cache.InvalidateModelCostsAsync(ids)));
+        await cache.InvalidateModelCostsAsync(ids);
+
+        Assert.Equal(unrelated, Assert.Single(redis.Entries).Key);
+        Assert.Equal(2, redis.Scans);
+        Assert.Equal(2, (await cache.GetStatsAsync()).InvalidationCount);
+        Assert.Empty(redis.Published);
+    }
+
+    [Fact]
+    public async Task DirectAndSubscribedInvalidationsAreBestEffortOnReadFailure()
+    {
+        var redis = new RedisFixture();
+        RedisKey key = CacheKeys.ModelCost.ById(7);
+        redis.Entries[key] = """{"Id":7}""";
+        using var cache = redis.CreateCache();
+        redis.Database.Setup(db => db.StringGetAsync(key, CommandFlags.None))
+            .ThrowsAsync(new TimeoutException("Redis read timed out"));
+
+        await cache.InvalidateModelCostAsync(7);
+        redis.Handlers[SingleChannel](SingleChannel, "7");
+        redis.Handlers[BatchChannel](BatchChannel, """{"CostIds":["7"]}""");
+
+        Assert.Equal(3, redis.Scans);
+        Assert.Single(redis.Entries);
+        Assert.Empty(redis.Published);
+    }
+
+    [Fact]
     public async Task LocalBatchScansOnceAndPublishesTheLegacyEnvelopeOnce()
     {
         var redis = new RedisFixture();
@@ -181,6 +226,7 @@ public sealed class RedisModelCostCacheTests
 
     private sealed class RedisFixture
     {
+        public readonly Mock<IDatabase> Database = new();
         public readonly Dictionary<RedisKey, RedisValue> Entries = new();
         public readonly Dictionary<RedisChannel, Action<RedisChannel, RedisValue>> Handlers = new();
         public readonly List<(RedisChannel, RedisValue)> Published = [];
@@ -190,16 +236,15 @@ public sealed class RedisModelCostCacheTests
         {
             var endpoint = new DnsEndPoint("localhost", 6379);
             var connection = new Mock<IConnectionMultiplexer>();
-            var database = new Mock<IDatabase>();
             var server = new Mock<IServer>();
             var subscriber = new Mock<ISubscriber>();
             var batch = new Mock<IBatch>();
-            connection.Setup(c => c.GetDatabase(It.IsAny<int>(), It.IsAny<object>())).Returns(database.Object);
+            connection.Setup(c => c.GetDatabase(It.IsAny<int>(), It.IsAny<object>())).Returns(Database.Object);
             connection.Setup(c => c.GetEndPoints(It.IsAny<bool>())).Returns([endpoint]);
             connection.Setup(c => c.GetServer(endpoint, It.IsAny<object>())).Returns(server.Object);
             connection.Setup(c => c.GetSubscriber(It.IsAny<object>())).Returns(subscriber.Object);
-            database.SetupGet(d => d.Multiplexer).Returns(connection.Object);
-            database.SetupGet(d => d.Database).Returns(7);
+            Database.SetupGet(d => d.Multiplexer).Returns(connection.Object);
+            Database.SetupGet(d => d.Database).Returns(7);
             server.SetupGet(s => s.IsConnected).Returns(true);
             server.Setup(s => s.Keys(7, It.IsAny<RedisValue>(), It.IsAny<int>(), It.IsAny<long>(),
                     It.IsAny<int>(), It.IsAny<CommandFlags>()))
@@ -209,10 +254,10 @@ public sealed class RedisModelCostCacheTests
                     var prefix = pattern.ToString().TrimEnd('*');
                     return Entries.Keys.Where(key => key.ToString().StartsWith(prefix, StringComparison.Ordinal)).ToArray();
                 });
-            database.Setup(d => d.CreateBatch(It.IsAny<object>())).Returns(batch.Object);
-            database.Setup(d => d.StringGetAsync(It.IsAny<RedisKey>(), It.IsAny<CommandFlags>()))
+            Database.Setup(d => d.CreateBatch(It.IsAny<object>())).Returns(batch.Object);
+            Database.Setup(d => d.StringGetAsync(It.IsAny<RedisKey>(), It.IsAny<CommandFlags>()))
                 .Returns((RedisKey key, CommandFlags _) => Task.FromResult(Entries.GetValueOrDefault(key)));
-            database.Setup(d => d.KeyDeleteAsync(It.IsAny<RedisKey>(), It.IsAny<CommandFlags>()))
+            Database.Setup(d => d.KeyDeleteAsync(It.IsAny<RedisKey>(), It.IsAny<CommandFlags>()))
                 .Returns((RedisKey key, CommandFlags _) => Task.FromResult(Entries.Remove(key)));
             batch.Setup(b => b.KeyDeleteAsync(It.IsAny<RedisKey>(), It.IsAny<CommandFlags>()))
                 .Returns((RedisKey key, CommandFlags _) => Task.FromResult(Entries.Remove(key)));
