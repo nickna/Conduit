@@ -113,15 +113,15 @@ public static class ModelSeriesEndpoints
 
     private static async Task<IResult> Update(
         int id,
-        JsonMergePatch<UpdateModelSeriesDto> patch,
+        JsonMergePatch<UpdateModelSeriesDto> body,
         [FromServices] IModelSeriesRepository repository,
         HttpContext context,
         ILoggerFactory loggerFactory)
     {
-        var dto = patch.Value;
+        var patch = body.Changes;
         var series = await repository.GetByIdAsync(id)
             ?? throw new KeyNotFoundException($"Model series with ID {id} not found");
-        if (JsonMergePatchState.TryGetPatchedProperty(dto, nameof(dto.Name), series.Name, out var name)
+        if (patch.TryGetPatchedProperty(nameof(UpdateModelSeriesDto.Name), series.Name, out var name)
             && name != series.Name)
         {
             if (string.IsNullOrWhiteSpace(name))
@@ -136,25 +136,22 @@ public static class ModelSeriesEndpoints
             }
             series.Name = name;
         }
-        if (JsonMergePatchState.TryGetPatchedProperty(
-                dto,
-                nameof(dto.Description),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateModelSeriesDto.Description),
                 series.Description,
                 out string? description))
         {
             series.Description = description;
         }
-        if (JsonMergePatchState.TryGetPatchedProperty(
-                dto,
-                nameof(dto.TokenizerType),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateModelSeriesDto.TokenizerType),
                 series.TokenizerType,
                 out var tokenizerType))
         {
             series.TokenizerType = tokenizerType;
         }
-        if (JsonMergePatchState.TryGetPatchedProperty(
-                dto,
-                nameof(dto.Parameters),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateModelSeriesDto.Parameters),
                 StructuredJson.ParseObject(series.Parameters),
                 out Dictionary<string, JsonElement>? parameters))
         {

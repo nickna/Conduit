@@ -4,6 +4,7 @@ using System.Text.Json.Serialization.Metadata;
 
 using ConduitLLM.Admin.Serialization;
 using ConduitLLM.Configuration;
+using ConduitLLM.Configuration.DTOs.VirtualKey;
 using ConduitLLM.Gateway.Options;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -19,6 +20,26 @@ namespace ConduitLLM.SerializationTests;
 
 public sealed class GeneratedHttpContractGraphTests
 {
+    [Fact]
+    public void AdminPatch_PreservesExactAliasKeysWhenMergingLimitsWithoutReflection()
+    {
+        Assert.False(JsonSerializer.IsReflectionEnabledByDefault);
+        using var json = JsonDocument.Parse(
+            """{"modelRateLimits":{"Chat-Large":{"rpm":7},"Old-Alias":null}}""");
+        var patch = MergePatch<UpdateVirtualKeyRequestDto>.Parse(json.RootElement, AdminJsonOptions.Create());
+        var current = new Dictionary<string, ModelRateLimitDto>
+        {
+            ["Chat-Large"] = new() { Rpm = 2, Tpm = 900 },
+            ["Old-Alias"] = new() { Rpm = 1 }
+        };
+
+        Assert.True(patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyRequestDto.ModelRateLimits), current, out var merged));
+        var item = Assert.Single(merged);
+        Assert.Equal("Chat-Large", item.Key);
+        Assert.Equal(7, item.Value.Rpm);
+        Assert.Equal(900, item.Value.Tpm);
+    }
+
     [Fact]
     public async Task AdminRuntimeEndpointsResolveEveryAdvertisedJsonContractWithoutReflection()
     {

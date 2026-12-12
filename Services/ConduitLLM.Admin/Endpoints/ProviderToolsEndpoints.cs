@@ -52,7 +52,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("id", "Tool ID").Produces<ProviderToolDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/", ([FromServices] ProviderToolsEndpoints e, CreateProviderToolDto dto) => e.CreateProviderTool(dto)).WithName("ProviderTools_Create")
                 .WithSummary("Creates a new provider tool.").Produces<ProviderToolDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest);
-            group.MapPatch("/{id}", ([FromServices] ProviderToolsEndpoints e, int id, JsonMergePatch<UpdateProviderToolDto> patch) => e.UpdateProviderTool(id, patch.Value)).AcceptsJsonMergePatch<UpdateProviderToolDto>().WithName("ProviderTools_Update")
+            group.MapPatch("/{id}", ([FromServices] ProviderToolsEndpoints e, int id, JsonMergePatch<UpdateProviderToolDto> patch) => e.UpdateProviderTool(id, patch.Changes)).AcceptsJsonMergePatch<UpdateProviderToolDto>().WithName("ProviderTools_Update")
                 .WithSummary("Updates an existing provider tool.")
                 .WithParameterDescription("id", "Tool ID").Produces<ProviderToolDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
             group.MapDelete("/{id}", ([FromServices] ProviderToolsEndpoints e, int id) => e.DeleteProviderTool(id)).WithName("ProviderTools_Delete")
@@ -162,9 +162,9 @@ namespace ConduitLLM.Admin.Endpoints
         /// Updates an existing provider tool.
         /// </summary>
         /// <param name="id">Tool ID</param>
-        /// <param name="dto">Updated tool data</param>
+        /// <param name="patch">Updated tool data</param>
         /// <returns>Updated provider tool</returns>
-        public async Task<IResult> UpdateProviderTool(int id, UpdateProviderToolDto dto)
+        public async Task<IResult> UpdateProviderTool(int id, MergePatch<UpdateProviderToolDto> patch)
         {
             var tool = await _context.ProviderTools.FindAsync(id);
             if (tool == null)
@@ -172,33 +172,29 @@ namespace ConduitLLM.Admin.Endpoints
                 throw new KeyNotFoundException($"Provider tool with ID '{id}' not found");
             }
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
-                    nameof(dto.IsActive),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderToolDto.IsActive),
                     tool.IsActive,
                     out var isActive))
             {
                 tool.IsActive = isActive;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
-                    nameof(dto.ToolParameters),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderToolDto.ToolParameters),
                     tool.ToolParameters,
                     out string? toolParameters))
             {
                 tool.ToolParameters = toolParameters;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
-                    nameof(dto.CostPerUnit),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderToolDto.CostPerUnit),
                     tool.CostPerUnit,
                     out decimal? costPerUnit))
             {
                 tool.CostPerUnit = costPerUnit;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
-                    nameof(dto.BillingUnit),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderToolDto.BillingUnit),
                     tool.BillingUnit,
                     out string? billingUnit))
             {
@@ -208,9 +204,8 @@ namespace ConduitLLM.Admin.Endpoints
                 }
                 tool.BillingUnit = billingUnit;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
-                    nameof(dto.CostDescription),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderToolDto.CostDescription),
                     tool.CostDescription,
                     out string? costDescription))
             {

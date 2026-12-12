@@ -105,27 +105,27 @@ public static class FunctionCredentialsEndpoints
 
     private static async Task<IResult> Update(
         int id,
-        JsonMergePatch<UpdateFunctionCredentialRequest> patch,
+        JsonMergePatch<UpdateFunctionCredentialRequest> body,
         [FromServices] IFunctionCredentialRepository repository,
         [FromServices] IFunctionCredentialProtector protector,
         HttpContext httpContext,
         ILoggerFactory loggerFactory)
     {
-        var request = patch.Value;
+        var patch = body.Changes;
         var credential = await repository.GetByIdAsync(id) ?? throw new KeyNotFoundException();
-        if (request.TryGetPatchedProperty(nameof(request.ApiKey), credential.ApiKey, out string? apiKey))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCredentialRequest.ApiKey), credential.ApiKey, out string? apiKey))
             credential.ApiKey = apiKey;
-        if (request.TryGetPatchedProperty(nameof(request.BaseUrl), credential.BaseUrl, out string? baseUrl))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCredentialRequest.BaseUrl), credential.BaseUrl, out string? baseUrl))
             credential.BaseUrl = baseUrl;
-        if (request.TryGetPatchedProperty(nameof(request.Organization), credential.Organization, out string? organization))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCredentialRequest.Organization), credential.Organization, out string? organization))
             credential.Organization = organization;
-        if (request.TryGetPatchedProperty(nameof(request.FunctionAccountGroup), credential.FunctionAccountGroup, out short accountGroup))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCredentialRequest.FunctionAccountGroup), credential.FunctionAccountGroup, out short accountGroup))
             credential.FunctionAccountGroup = accountGroup;
-        if (request.TryGetPatchedProperty(nameof(request.IsPrimary), credential.IsPrimary, out bool isPrimary))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCredentialRequest.IsPrimary), credential.IsPrimary, out bool isPrimary))
             credential.IsPrimary = isPrimary;
-        if (request.TryGetPatchedProperty(nameof(request.IsEnabled), credential.IsEnabled, out bool isEnabled))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCredentialRequest.IsEnabled), credential.IsEnabled, out bool isEnabled))
             credential.IsEnabled = isEnabled;
-        if (request.TryGetPatchedProperty(nameof(request.KeyName), credential.KeyName, out string? keyName))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCredentialRequest.KeyName), credential.KeyName, out string? keyName))
             credential.KeyName = keyName;
         EncryptScopedSecret(credential, protector);
         await repository.UpdateAsync(credential);

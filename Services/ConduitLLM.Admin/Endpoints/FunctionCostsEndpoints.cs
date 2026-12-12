@@ -92,11 +92,10 @@ public static class FunctionCostsEndpoints
         HttpContext httpContext,
         ILoggerFactory loggerFactory)
     {
-        var updateDto = patch.Value;
         var existing = await service.GetCostByIdAsync(id) ?? throw new KeyNotFoundException();
-        await service.UpdateCostAsync(MapToEntity(updateDto, existing));
+        await service.UpdateCostAsync(MapToEntity(patch.Changes, existing));
         var updated = await service.GetCostByIdAsync(id);
-        Audit(httpContext, loggerFactory, "Updated", id, updateDto.CostName ?? existing.CostName);
+        Audit(httpContext, loggerFactory, "Updated", id, patch.Changes.Value.CostName ?? existing.CostName);
         return Results.Ok(updated?.ToDto());
     }
 
@@ -154,32 +153,32 @@ public static class FunctionCostsEndpoints
         UpdatedAt = DateTime.UtcNow
     };
 
-    private static FunctionCost MapToEntity(UpdateFunctionCostDto dto, FunctionCost existing)
+    private static FunctionCost MapToEntity(MergePatch<UpdateFunctionCostDto> patch, FunctionCost existing)
     {
-        if (dto.TryGetPatchedProperty(nameof(dto.CostName), existing.CostName, out string? costName))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.CostName), existing.CostName, out string? costName))
             existing.CostName = costName ?? throw new InvalidOperationException("costName cannot be null.");
-        if (dto.TryGetPatchedProperty(nameof(dto.Purpose), existing.Purpose, out FunctionPurpose? purpose))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.Purpose), existing.Purpose, out FunctionPurpose? purpose))
             existing.Purpose = purpose;
-        if (dto.TryGetPatchedProperty(nameof(dto.Description), existing.Description, out string? description))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.Description), existing.Description, out string? description))
             existing.Description = description;
-        if (dto.TryGetPatchedProperty(nameof(dto.BaseCost), existing.BaseCost, out decimal? baseCost))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.BaseCost), existing.BaseCost, out decimal? baseCost))
             existing.BaseCost = baseCost;
-        if (dto.TryGetPatchedProperty(nameof(dto.PricingModel), existing.PricingModel, out FunctionPricingModel pricingModel))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.PricingModel), existing.PricingModel, out FunctionPricingModel pricingModel))
             existing.PricingModel = pricingModel;
-        if (dto.TryGetPatchedProperty(
-                nameof(dto.PricingConfiguration),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateFunctionCostDto.PricingConfiguration),
                 StructuredJson.ParseObject(existing.PricingConfiguration),
                 out Dictionary<string, JsonElement>? pricingConfiguration))
         {
             existing.PricingConfiguration = StructuredJson.SerializeObject(pricingConfiguration);
         }
-        if (dto.TryGetPatchedProperty(nameof(dto.IsActive), existing.IsActive, out bool isActive))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.IsActive), existing.IsActive, out bool isActive))
             existing.IsActive = isActive;
-        if (dto.TryGetPatchedProperty(nameof(dto.Priority), existing.Priority, out int priority))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.Priority), existing.Priority, out int priority))
             existing.Priority = priority;
-        if (dto.TryGetPatchedProperty(nameof(dto.EffectiveDate), existing.EffectiveDate, out DateTime effectiveDate))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.EffectiveDate), existing.EffectiveDate, out DateTime effectiveDate))
             existing.EffectiveDate = effectiveDate;
-        if (dto.TryGetPatchedProperty(nameof(dto.ExpiryDate), existing.ExpiryDate, out DateTime? expiryDate))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.ExpiryDate), existing.ExpiryDate, out DateTime? expiryDate))
             existing.ExpiryDate = expiryDate;
         existing.UpdatedAt = DateTime.UtcNow;
         return existing;

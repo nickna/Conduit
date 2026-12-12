@@ -73,7 +73,7 @@ namespace ConduitLLM.Admin.Endpoints
             g.MapGet("/name/{costName}", ([FromServices] ModelCostsEndpoints e,string costName)=>e.GetModelCostByCostName(costName)).ExcludeFromDescription();
             g.MapPost("/", ([FromServices] ModelCostsEndpoints e,CreateModelCostDto d)=>e.CreateModelCost(d)).WithName("ModelCosts_Create")
                 .WithSummary("Creates a new model cost").Produces<ModelCostDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest);
-            g.MapPatch("/{id:int}", ([FromServices] ModelCostsEndpoints e, int id, JsonMergePatch<UpdateModelCostDto> patch) => e.UpdateModelCost(id, patch.Value)).AcceptsJsonMergePatch<UpdateModelCostDto>().WithName("ModelCosts_Update")
+            g.MapPatch("/{id:int}", ([FromServices] ModelCostsEndpoints e, int id, JsonMergePatch<UpdateModelCostDto> patch) => e.UpdateModelCost(id, patch.Changes)).AcceptsJsonMergePatch<UpdateModelCostDto>().WithName("ModelCosts_Update")
                 .WithSummary("Updates a model cost")
                 .WithParameterDescription("id", "The ID of the model cost to update").Produces<ModelCostDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
             g.MapDelete("/{id:int}", ([FromServices] ModelCostsEndpoints e,int id)=>e.DeleteModelCost(id)).WithName("ModelCosts_Delete")
@@ -200,18 +200,18 @@ namespace ConduitLLM.Admin.Endpoints
         /// Updates a model cost
         /// </summary>
         /// <param name="id">The ID of the model cost to update</param>
-        /// <param name="modelCost">The updated model cost data</param>
-        /// <returns>No content if successful</returns>
-        public async Task<IResult> UpdateModelCost(int id, UpdateModelCostDto modelCost)
+        /// <param name="patch">Changes to the model cost</param>
+        /// <returns>The updated model cost</returns>
+        public async Task<IResult> UpdateModelCost(int id, MergePatch<UpdateModelCostDto> patch)
         {
-            var updated = await _modelCostService.UpdateModelCostAsync(id, modelCost);
+            var updated = await _modelCostService.PatchModelCostAsync(id, patch);
 
             if (updated == null)
             {
                 throw new KeyNotFoundException($"Model cost with ID '{id}' not found");
             }
 
-            LogAdminAudit("Updated", "ModelCost", id, $"CostName: {LoggingSanitizer.S(modelCost.CostName)}");
+            LogAdminAudit("Updated", "ModelCost", id, $"CostName: {LoggingSanitizer.S(patch.Value.CostName)}");
 
             return Results.Ok(updated);
         }

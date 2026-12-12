@@ -80,7 +80,7 @@ namespace ConduitLLM.Admin.Endpoints
             group.MapPost("/", ([FromServices] ProviderCredentialsEndpoints endpoints, CreateProviderRequest request) => endpoints.CreateProvider(request))
                 .WithName("ProviderCredentials_Create")
                 .WithSummary("Creates a new provider").Produces<ProviderDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest);
-            group.MapPatch("/{id:int}", ([FromServices] ProviderCredentialsEndpoints endpoints, int id, JsonMergePatch<UpdateProviderRequest> patch) => endpoints.UpdateProvider(id, patch.Value))
+            group.MapPatch("/{id:int}", ([FromServices] ProviderCredentialsEndpoints endpoints, int id, JsonMergePatch<UpdateProviderRequest> patch) => endpoints.PatchProvider(id, patch.Changes))
                 .AcceptsJsonMergePatch<UpdateProviderRequest>()
                 .WithName("ProviderCredentials_Update")
                 .WithSummary("Updates a provider")
@@ -102,7 +102,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithName("ProviderCredentials_CreateKey")
                 .WithSummary("Creates a new key credential for a provider")
                 .WithParameterDescription("providerId", "The ID of the provider").Produces<ProviderKeyCredentialDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
-            group.MapPatch("/{providerId:int}/keys/{keyId:int}", ([FromServices] ProviderCredentialsEndpoints endpoints, int providerId, int keyId, JsonMergePatch<UpdateKeyRequest> patch) => endpoints.UpdateProviderKeyCredential(providerId, keyId, patch.Value))
+            group.MapPatch("/{providerId:int}/keys/{keyId:int}", ([FromServices] ProviderCredentialsEndpoints endpoints, int providerId, int keyId, JsonMergePatch<UpdateKeyRequest> patch) => endpoints.PatchProviderKeyCredential(providerId, keyId, patch.Changes))
                 .AcceptsJsonMergePatch<UpdateKeyRequest>()
                 .WithName("ProviderCredentials_UpdateKey")
                 .WithSummary("Updates a key credential")
@@ -290,7 +290,10 @@ namespace ConduitLLM.Admin.Endpoints
         /// <param name="id">The ID of the provider to update</param>
         /// <param name="request">The update request containing new provider values</param>
         /// <returns>No content if successful</returns>
-        public async Task<IResult> UpdateProvider(int id, UpdateProviderRequest request)
+        public Task<IResult> UpdateProvider(int id, UpdateProviderRequest request) =>
+            PatchProvider(id, MergePatch<UpdateProviderRequest>.FromValue(request));
+
+        private async Task<IResult> PatchProvider(int id, MergePatch<UpdateProviderRequest> patch)
         {
             var provider = await _providerRepository.GetByIdAsync(id);
             if (provider == null)
@@ -300,9 +303,8 @@ namespace ConduitLLM.Admin.Endpoints
 
             var changes = new List<(string Property, string? OldValue, string? NewValue)>();
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.ProviderName),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderRequest.ProviderName),
                     provider.ProviderName,
                     out var providerName))
             {
@@ -317,9 +319,8 @@ namespace ConduitLLM.Admin.Endpoints
                 }
             }
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.BaseUrl),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderRequest.BaseUrl),
                     provider.BaseUrl,
                     out string? baseUrl)
                 && provider.BaseUrl != baseUrl)
@@ -328,9 +329,8 @@ namespace ConduitLLM.Admin.Endpoints
                 provider.BaseUrl = baseUrl;
             }
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.IsEnabled),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderRequest.IsEnabled),
                     provider.IsEnabled,
                     out var isEnabled)
                 && provider.IsEnabled != isEnabled)
@@ -339,9 +339,8 @@ namespace ConduitLLM.Admin.Endpoints
                 provider.IsEnabled = isEnabled;
             }
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.TrustProviderReportedCosts),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderRequest.TrustProviderReportedCosts),
                     provider.TrustProviderReportedCosts,
                     out var trustProviderReportedCosts)
                 && provider.TrustProviderReportedCosts != trustProviderReportedCosts)
@@ -350,9 +349,8 @@ namespace ConduitLLM.Admin.Endpoints
                 provider.TrustProviderReportedCosts = trustProviderReportedCosts;
             }
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.ProviderCostMarkupMultiplier),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderRequest.ProviderCostMarkupMultiplier),
                     provider.ProviderCostMarkupMultiplier,
                     out var markupMultiplier)
                 && provider.ProviderCostMarkupMultiplier != markupMultiplier)
@@ -361,9 +359,8 @@ namespace ConduitLLM.Admin.Endpoints
                 provider.ProviderCostMarkupMultiplier = markupMultiplier;
             }
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.Settings),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderRequest.Settings),
                     provider.Settings,
                     out Dictionary<string, string>? settings)
                 && !SettingsEqual(provider.Settings, settings))

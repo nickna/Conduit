@@ -130,12 +130,12 @@ namespace ConduitLLM.Admin.Endpoints
 
         private static async Task<IResult> Update(
             int id,
-            JsonMergePatch<UpdateModelAuthorDto> patch,
+            JsonMergePatch<UpdateModelAuthorDto> body,
             IModelAuthorRepository repository,
             HttpContext httpContext,
             ILoggerFactory loggerFactory)
         {
-            var dto = patch.Value;
+            var patch = body.Changes;
             var author = await repository.GetByIdAsync(id);
             if (author == null)
             {
@@ -143,7 +143,7 @@ namespace ConduitLLM.Admin.Endpoints
             }
 
             // Check for name conflicts if the name is being changed
-            if (dto.TryGetPatchedProperty(nameof(dto.Name), author.Name, out string? name))
+            if (patch.TryGetPatchedProperty(nameof(UpdateModelAuthorDto.Name), author.Name, out string? name))
             {
                 if (string.IsNullOrWhiteSpace(name))
                     throw new InvalidOperationException("name cannot be null or empty.");
@@ -155,9 +155,9 @@ namespace ConduitLLM.Admin.Endpoints
                 author.Name = name;
             }
 
-            if (dto.TryGetPatchedProperty(nameof(dto.Description), author.Description, out string? description))
+            if (patch.TryGetPatchedProperty(nameof(UpdateModelAuthorDto.Description), author.Description, out string? description))
                 author.Description = description;
-            if (dto.TryGetPatchedProperty(nameof(dto.WebsiteUrl), author.WebsiteUrl, out string? websiteUrl))
+            if (patch.TryGetPatchedProperty(nameof(UpdateModelAuthorDto.WebsiteUrl), author.WebsiteUrl, out string? websiteUrl))
                 author.WebsiteUrl = websiteUrl;
 
             await repository.UpdateAsync(author);

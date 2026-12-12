@@ -72,7 +72,7 @@ namespace ConduitLLM.Admin.Endpoints
             group.MapPost("/", ([FromServices] VirtualKeyGroupsEndpoints endpoints, CreateVirtualKeyGroupRequestDto request) => endpoints.CreateGroup(request))
                 .WithName("VirtualKeyGroups_Create")
                 .WithSummary("Create a new virtual key group").Produces<VirtualKeyGroupDto>(StatusCodes.Status201Created);
-            group.MapPatch("/{id}", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, JsonMergePatch<UpdateVirtualKeyGroupRequestDto> patch, HttpContext context) => endpoints.UpdateGroup(id, patch.Value, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
+            group.MapPatch("/{id}", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, JsonMergePatch<UpdateVirtualKeyGroupRequestDto> patch, HttpContext context) => endpoints.UpdateGroup(id, patch.Changes, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
                 .AcceptsJsonMergePatch<UpdateVirtualKeyGroupRequestDto>()
                 .WithName("VirtualKeyGroups_Update")
                 .WithSummary("Update a virtual key group")
@@ -170,7 +170,7 @@ namespace ConduitLLM.Admin.Endpoints
         /// <summary>
         /// Update a virtual key group
         /// </summary>
-        public async Task<IResult> UpdateGroup(int id, UpdateVirtualKeyGroupRequestDto request,
+        public async Task<IResult> UpdateGroup(int id, MergePatch<UpdateVirtualKeyGroupRequestDto> patch,
             ResourcePrecondition? precondition = null, CancellationToken cancellationToken = default)
         {
             var changes = new List<(string Property, string? OldValue, string? NewValue)>();
@@ -178,7 +178,7 @@ namespace ConduitLLM.Admin.Endpoints
             var keyCount = 0;
             void ApplyPatch(VirtualKeyGroup group)
             {
-                if (request.TryGetPatchedProperty(nameof(request.GroupName), group.GroupName, out string? groupName))
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.GroupName), group.GroupName, out string? groupName))
                 {
                     if (string.IsNullOrWhiteSpace(groupName))
                         throw new InvalidOperationException("groupName cannot be null or empty.");
@@ -189,13 +189,13 @@ namespace ConduitLLM.Admin.Endpoints
                     }
                 }
 
-                if (request.TryGetPatchedProperty(nameof(request.ExternalGroupId), group.ExternalGroupId, out string? externalGroupId) && group.ExternalGroupId != externalGroupId)
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.ExternalGroupId), group.ExternalGroupId, out string? externalGroupId) && group.ExternalGroupId != externalGroupId)
                 {
                     changes.Add(("ExternalGroupId", group.ExternalGroupId, externalGroupId));
                     group.ExternalGroupId = externalGroupId;
                 }
 
-                if (request.TryGetPatchedProperty(nameof(request.RateLimitRpm), group.RateLimitRpm, out int? rateLimitRpm) &&
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.RateLimitRpm), group.RateLimitRpm, out int? rateLimitRpm) &&
                     group.RateLimitRpm != rateLimitRpm)
                 {
                     changes.Add(("RateLimitRpm", group.RateLimitRpm?.ToString(), rateLimitRpm?.ToString()));
@@ -203,7 +203,7 @@ namespace ConduitLLM.Admin.Endpoints
                     rateLimitsChanged = true;
                 }
 
-                if (request.TryGetPatchedProperty(nameof(request.RateLimitRpd), group.RateLimitRpd, out int? rateLimitRpd) &&
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.RateLimitRpd), group.RateLimitRpd, out int? rateLimitRpd) &&
                     group.RateLimitRpd != rateLimitRpd)
                 {
                     changes.Add(("RateLimitRpd", group.RateLimitRpd?.ToString(), rateLimitRpd?.ToString()));
@@ -211,7 +211,7 @@ namespace ConduitLLM.Admin.Endpoints
                     rateLimitsChanged = true;
                 }
 
-                if (request.TryGetPatchedProperty(nameof(request.RateLimitTpm), group.RateLimitTpm, out int? rateLimitTpm) &&
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.RateLimitTpm), group.RateLimitTpm, out int? rateLimitTpm) &&
                     group.RateLimitTpm != rateLimitTpm)
                 {
                     changes.Add(("RateLimitTpm", group.RateLimitTpm?.ToString(), rateLimitTpm?.ToString()));
@@ -219,7 +219,7 @@ namespace ConduitLLM.Admin.Endpoints
                     rateLimitsChanged = true;
                 }
 
-                if (request.TryGetPatchedProperty(nameof(request.MaxParallelRequests), group.MaxParallelRequests, out int? maxParallelRequests) &&
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.MaxParallelRequests), group.MaxParallelRequests, out int? maxParallelRequests) &&
                     group.MaxParallelRequests != maxParallelRequests)
                 {
                     changes.Add(("MaxParallelRequests", group.MaxParallelRequests?.ToString(), maxParallelRequests?.ToString()));
@@ -439,29 +439,7 @@ namespace ConduitLLM.Admin.Endpoints
                 return AdminResults.NotFoundEntity("VirtualKeyGroup", id);
             }
 
-            var keys = group.VirtualKeys?.Select(k => new VirtualKeyDto
-            {
-                Id = k.Id,
-                KeyName = k.KeyName,
-                KeyPrefix = VirtualKeyUtilities.GenerateKeyPrefix(k.KeyHash),
-                AllowedModels = VirtualKeyUtilities.ParseAllowedModels(k.AllowedModels),
-                FunctionConfigurationIds = VirtualKeyUtilities.ParseFunctionConfigurationIds(
-                    k.AllowedFunctionConfigurationIds),
-                VirtualKeyGroupId = k.VirtualKeyGroupId,
-                IsEnabled = k.IsEnabled,
-                ExpiresAt = k.ExpiresAt,
-                CreatedAt = k.CreatedAt,
-                UpdatedAt = k.UpdatedAt,
-                Metadata = VirtualKeyUtilities.MapToDto(k).Metadata,
-                RateLimitRpm = k.RateLimitRpm,
-                RateLimitRpd = k.RateLimitRpd,
-                RateLimitTpm = k.RateLimitTpm,
-                MaxParallelRequests = k.MaxParallelRequests,
-                RateLimitPriority = k.RateLimitPriority,
-                Description = k.Description
-            }).ToList() ?? new List<VirtualKeyDto>();
-
-            return Ok(keys);
+            return Ok(group.VirtualKeys?.Select(VirtualKeyUtilities.MapToDto).ToList() ?? []);
         }
 
         /// <summary>

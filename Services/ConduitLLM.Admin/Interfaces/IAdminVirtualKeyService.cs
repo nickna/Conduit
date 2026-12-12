@@ -37,8 +37,10 @@ public interface IAdminVirtualKeyService
     /// <param name="request">The update request with new properties</param>
     /// <returns>True if the update was successful, false otherwise</returns>
     Task<bool> UpdateVirtualKeyAsync(int id, UpdateVirtualKeyRequestDto request);
-    Task<VirtualKeyUpdateResult?> UpdateVirtualKeyConditionalAsync(int id,
-        UpdateVirtualKeyRequestDto request, ResourcePrecondition precondition, CancellationToken cancellationToken);
+
+    /// <summary>Applies a merge patch and returns the snapshots and property names used for auditing.</summary>
+    Task<VirtualKeyUpdateResult?> PatchVirtualKeyAsync(int id,
+        MergePatch<UpdateVirtualKeyRequestDto> patch, ResourcePrecondition? precondition, CancellationToken cancellationToken);
 
     /// <summary>
     /// Deletes a virtual key
@@ -107,4 +109,5 @@ public interface IAdminVirtualKeyService
     Task<VirtualKeyUsageDto?> GetUsageByKeyAsync(string keyValue);
 }
 
-public sealed record VirtualKeyUpdateResult(VirtualKeyDto Before, VirtualKeyDto Current);
+public sealed record VirtualKeyUpdateResult(
+    VirtualKeyDto Before, VirtualKeyDto Current, IReadOnlyList<string> ChangedProperties);

@@ -259,7 +259,7 @@ public sealed class VirtualKeyGroupMembershipEtagTests
             var http = Context("PATCH", id);
             http.Request.Headers.IfMatch = tag;
             using var document = JsonDocument.Parse(JsonSerializer.Serialize(new { groupName = name }));
-            var patch = JsonMergePatchState.Parse<UpdateVirtualKeyGroupRequestDto>(document.RootElement, AdminJsonOptions.Create());
+            var patch = MergePatch<UpdateVirtualKeyGroupRequestDto>.Parse(document.RootElement, AdminJsonOptions.Create());
             var result = await new VersionedResourceEndpointFilter().InvokeAsync(new Invocation(http), async _ =>
                 await _endpoints.UpdateGroup(id, patch, VersionedResourceEndpointFilter.ReadPrecondition(http)));
             return (result, http.Response.Headers.ETag.ToString());

@@ -112,16 +112,16 @@ public static class GlobalSettingsEndpoints
         HttpContext context,
         ILoggerFactory loggerFactory)
     {
-        var setting = patch.Value;
+        var setting = patch.Changes.Value;
         var preState = await service.GetSettingByIdAsync(id) ?? throw new KeyNotFoundException();
-        if (!await service.UpdateSettingAsync(id, setting))
+        if (!await service.PatchSettingAsync(id, patch.Changes))
         {
             throw new KeyNotFoundException();
         }
         var changes = new List<(string Property, string? OldValue, string? NewValue)>();
-        if (setting.IsDefined(nameof(setting.Value)) && preState.Value != setting.Value)
+        if (patch.Changes.IsDefined(nameof(setting.Value)) && preState.Value != setting.Value)
             changes.Add(("Value", preState.Value, setting.Value));
-        if (setting.IsDefined(nameof(setting.Description)) && preState.Description != setting.Description)
+        if (patch.Changes.IsDefined(nameof(setting.Description)) && preState.Description != setting.Description)
             changes.Add(("Description", preState.Description, setting.Description));
         if (changes.Count > 0)
         {

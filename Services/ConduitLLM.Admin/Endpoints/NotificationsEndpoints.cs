@@ -80,8 +80,8 @@ public static class NotificationsEndpoints
         HttpContext context,
         ILoggerFactory loggerFactory)
     {
-        var notification = patch.Value;
-        if (!await service.UpdateNotificationAsync(id, notification)) throw new KeyNotFoundException();
+        var notification = patch.Changes.Value;
+        if (!await service.PatchNotificationAsync(id, patch.Changes)) throw new KeyNotFoundException();
         AdminAudit.Log(context, Logger(loggerFactory), "Updated", "Notification", id,
             notification.Message is null ? null : $"Message: {LoggingSanitizer.S(notification.Message)}");
         return Results.Ok(await service.GetNotificationByIdAsync(id) ?? throw new KeyNotFoundException());

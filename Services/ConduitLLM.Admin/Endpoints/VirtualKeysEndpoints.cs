@@ -1,5 +1,5 @@
 using ConduitLLM.Core.OpenApi;
-using System.Text.Json;
+using ConduitLLM.Admin.Auditing;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Interfaces;
@@ -56,7 +56,7 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
             .WithName("VirtualKeys_GetById")
             .WithSummary("Retrieves details for a specific virtual key by ID")
             .WithParameterDescription("id", "The ID of the key to retrieve").Produces<VirtualKeyDto>().Produces(StatusCodes.Status404NotFound).RequireAuthorization("MasterKeyPolicy");
-        group.MapPatch("/{id}", ([FromServices] VirtualKeysEndpoints endpoints, int id, JsonMergePatch<UpdateVirtualKeyRequestDto> patch, HttpContext context) => endpoints.UpdateKey(id, patch.Value, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
+        group.MapPatch("/{id}", ([FromServices] VirtualKeysEndpoints endpoints, int id, JsonMergePatch<UpdateVirtualKeyRequestDto> patch, HttpContext context) => endpoints.UpdateKey(id, patch.Changes, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
             .AcceptsJsonMergePatch<UpdateVirtualKeyRequestDto>()
             .WithName("VirtualKeys_Update")
             .WithSummary("Updates an existing virtual key")
@@ -159,100 +159,24 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
     /// Updates an existing virtual key
     /// </summary>
     /// <param name="id">The ID of the key to update</param>
-    /// <param name="request">The updated key details</param>
+    /// <param name="patch">The fields and merge instructions supplied by the caller.</param>
     /// <param name="precondition">Explicit HTTP version condition, when provided.</param>
     /// <param name="cancellationToken">Request cancellation.</param>
-    /// <returns>No content if successful</returns>
-    public async Task<IResult> UpdateKey(int id, UpdateVirtualKeyRequestDto request,
+    /// <returns>The saved key representation.</returns>
+    public async Task<IResult> UpdateKey(int id, MergePatch<UpdateVirtualKeyRequestDto> patch,
         ResourcePrecondition? precondition = null, CancellationToken cancellationToken = default)
     {
-        VirtualKeyDto preState;
-        VirtualKeyDto? current = null;
-        if (precondition is not null)
-        {
-            var result = await _virtualKeyService.UpdateVirtualKeyConditionalAsync(id, request, precondition, cancellationToken)
-                ?? throw new KeyNotFoundException();
-            preState = result.Before;
-            current = result.Current;
-        }
-        else
-        {
-            // Fetch pre-state for change tracking
-            preState = await _virtualKeyService.GetVirtualKeyInfoAsync(id) ?? throw new KeyNotFoundException();
+        var result = await _virtualKeyService.PatchVirtualKeyAsync(id, patch, precondition, cancellationToken)
+            ?? throw new KeyNotFoundException();
 
-            if (request.TryGetPatchedProperty(
-                        nameof(request.Metadata),
-                        preState.Metadata,
-                        out Dictionary<string, JsonElement>? metadata))
-                request.Metadata = metadata;
-            if (request.TryGetPatchedProperty(
-                        nameof(request.ModelRateLimits),
-                        preState.ModelRateLimits,
-                        out Dictionary<string, ModelRateLimitDto>? modelRateLimits))
-                request.ModelRateLimits = modelRateLimits;
-
-            if (!await _virtualKeyService.UpdateVirtualKeyAsync(id, request))
-                throw new KeyNotFoundException();
-
-        }
-
-        // Build change list from pre-state vs request
-        var changes = new List<(string Property, string? OldValue, string? NewValue)>();
-
-        if (request.HasKeyName && preState.KeyName != request.KeyName)
-            changes.Add(("KeyName", preState.KeyName, request.KeyName));
-        if (request.HasIsEnabled && preState.IsEnabled != request.IsEnabled)
-            changes.Add(("IsEnabled", preState.IsEnabled.ToString(), request.IsEnabled?.ToString()));
-        if (request.HasAllowedModels &&
-            !(preState.AllowedModels ?? []).SequenceEqual(request.AllowedModels ?? []))
-        {
-            changes.Add((
-                "AllowedModels",
-                preState.AllowedModels is null ? "null" : string.Join(',', preState.AllowedModels),
-                request.AllowedModels is null ? "null" : string.Join(',', request.AllowedModels)));
-        }
-        if (request.HasFunctionConfigurationIds &&
-            !preState.FunctionConfigurationIds.SequenceEqual(
-                (request.FunctionConfigurationIds ?? []).Distinct().Order()))
-        {
-            changes.Add((
-                "FunctionConfigurationIds",
-                string.Join(',', preState.FunctionConfigurationIds),
-                string.Join(',', (request.FunctionConfigurationIds ?? []).Distinct().Order())));
-        }
-        if (request.HasExpiresAt && preState.ExpiresAt != request.ExpiresAt)
-            changes.Add(("ExpiresAt", preState.ExpiresAt?.ToString("o") ?? "null", request.ExpiresAt?.ToString("o") ?? "null"));
-        if (request.HasRateLimitRpm && preState.RateLimitRpm != request.RateLimitRpm)
-            changes.Add(("RateLimitRpm", preState.RateLimitRpm?.ToString() ?? "null", request.RateLimitRpm?.ToString() ?? "null"));
-        if (request.HasRateLimitRpd && preState.RateLimitRpd != request.RateLimitRpd)
-            changes.Add(("RateLimitRpd", preState.RateLimitRpd?.ToString() ?? "null", request.RateLimitRpd?.ToString() ?? "null"));
-        if (request.HasRateLimitTpm && preState.RateLimitTpm != request.RateLimitTpm)
-            changes.Add(("RateLimitTpm", preState.RateLimitTpm?.ToString() ?? "null", request.RateLimitTpm?.ToString() ?? "null"));
-        if (request.HasMaxParallelRequests && preState.MaxParallelRequests != request.MaxParallelRequests)
-            changes.Add(("MaxParallelRequests", preState.MaxParallelRequests?.ToString() ?? "null", request.MaxParallelRequests?.ToString() ?? "null"));
-        if (request.HasRateLimitPriority && preState.RateLimitPriority != request.RateLimitPriority)
-            changes.Add(("RateLimitPriority", preState.RateLimitPriority?.ToString() ?? "null", request.RateLimitPriority?.ToString() ?? "null"));
-        if (request.HasModelRateLimits &&
-            DescribeModelLimits(preState.ModelRateLimits) != DescribeModelLimits(request.ModelRateLimits))
-        {
-            changes.Add(("ModelRateLimits",
-                DescribeModelLimits(preState.ModelRateLimits),
-                DescribeModelLimits(request.ModelRateLimits)));
-        }
-        if (request.HasVirtualKeyGroupId && preState.VirtualKeyGroupId != request.VirtualKeyGroupId)
-            changes.Add(("VirtualKeyGroupId", preState.VirtualKeyGroupId.ToString(), request.VirtualKeyGroupId?.ToString()));
-
-        if (changes.Count > 0)
-        {
-            LogAdminAuditWithChanges("VirtualKey", id, changes);
-        }
-        else
-        {
+        if (result.ChangedProperties.Count == 0)
             LogAdminAudit("Updated", "VirtualKey", id, "No changes detected");
-        }
+        else
+            LogAdminAuditWithChanges("VirtualKey", id, VirtualKeyAudit.DescribeChanges(result));
+
         AdminOperationsMetricsService.RecordVirtualKeyOperation("update", "success");
         AdminOperationsMetricsService.RecordConfigurationChange("virtualkey", "update");
-        return Ok(current ?? await _virtualKeyService.GetVirtualKeyInfoAsync(id) ?? throw new KeyNotFoundException());
+        return Ok(result.Current);
     }
 
     /// <summary>
@@ -389,20 +313,5 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
             return AdminResults.NotFoundEntity("Virtual key", null);
         }
         return Ok(result);
-    }
-
-    /// <summary>
-    /// Renders per-model overrides as a stable one-line summary for the audit trail.
-    /// </summary>
-    private static string DescribeModelLimits(Dictionary<string, ModelRateLimitDto>? limits)
-    {
-        if (limits is null || limits.Count == 0)
-        {
-            return "none";
-        }
-
-        return string.Join(", ", limits
-            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
-            .Select(entry => $"{entry.Key}:rpm={entry.Value.Rpm?.ToString() ?? "-"},tpm={entry.Value.Tpm?.ToString() ?? "-"}"));
     }
 }

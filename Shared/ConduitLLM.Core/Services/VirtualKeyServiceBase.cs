@@ -207,23 +207,27 @@ namespace ConduitLLM.Core.Services
                 return false;
             }
 
-            var changedProperties = await ApplyVirtualKeyUpdateAsync(key, request);
+            return await UpdateVirtualKeyCoreAsync(key, request, CancellationToken.None) is not null;
+        }
 
-            if (!changedProperties.Any())
+        /// <summary>Returns the saved changes, an empty list for a no-op, or null when persistence failed.</summary>
+        protected async Task<string[]?> UpdateVirtualKeyCoreAsync(VirtualKey key,
+            UpdateVirtualKeyRequestDto request, CancellationToken cancellationToken)
+        {
+            var changedProperties = await ApplyVirtualKeyUpdateAsync(key, request,
+                groupId => GroupRepository.GetByIdAsync(groupId, cancellationToken));
+            if (changedProperties.Length == 0)
             {
-                Logger.LogDebug("No changes detected for virtual key {KeyId} — skipping update", id);
-                return true;
+                Logger.LogDebug("No changes detected for virtual key {KeyId} — skipping update", key.Id);
+                return changedProperties;
             }
 
             key.UpdatedAt = DateTime.UtcNow;
-            var success = await VirtualKeyRepository.UpdateAsync(key);
+            if (!await VirtualKeyRepository.UpdateAsync(key, cancellationToken))
+                return null;
 
-            if (success)
-            {
-                await NotifyVirtualKeyUpdatedAsync(key, changedProperties);
-            }
-
-            return success;
+            await NotifyVirtualKeyUpdatedAsync(key, changedProperties);
+            return changedProperties;
         }
 
         protected async Task NotifyVirtualKeyUpdatedAsync(VirtualKey key, string[] changed)
@@ -247,7 +251,7 @@ namespace ConduitLLM.Core.Services
 
         /// <summary>Applies a patch to the supplied current entity without saving or publishing.</summary>
         protected async Task<string[]> ApplyVirtualKeyUpdateAsync(VirtualKey key,
-            UpdateVirtualKeyRequestDto request, Func<int, Task<VirtualKeyGroup?>>? getGroupAsync = null)
+            UpdateVirtualKeyRequestDto request, Func<int, Task<VirtualKeyGroup?>> getGroupAsync)
         {
             // Track actual changes
             var changedProperties = new List<string>();
@@ -292,7 +296,7 @@ namespace ConduitLLM.Core.Services
                     throw new InvalidOperationException("Virtual key group ID cannot be null.");
                 if (key.VirtualKeyGroupId != request.VirtualKeyGroupId.Value)
                 {
-                    var newGroup = await (getGroupAsync ?? (groupId => GroupRepository.GetByIdAsync(groupId)))(request.VirtualKeyGroupId.Value);
+                    var newGroup = await getGroupAsync(request.VirtualKeyGroupId.Value);
                     if (newGroup == null)
                     {
                         throw new InvalidOperationException(
@@ -325,7 +329,7 @@ namespace ConduitLLM.Core.Services
                 var metadata = request.Metadata is null or { Count: 0 }
                     ? null
                     : JsonSerializer.Serialize(request.Metadata, CoreHttpJsonContext.Default.DictionaryStringJsonElement);
-                if (key.Metadata != metadata)
+                if (!SameStoredJson(key.Metadata, metadata))
                 {
                     key.Metadata = metadata;
                     changedProperties.Add(nameof(key.Metadata));
@@ -367,7 +371,7 @@ namespace ConduitLLM.Core.Services
                 // The Admin merge-patch adapter has already merged object members. Null or an
                 // empty object clears every override.
                 var serialized = VirtualKeyUtilities.SerializeModelRateLimits(request.ModelRateLimits);
-                if (key.ModelRateLimits != serialized)
+                if (!SameStoredJson(key.ModelRateLimits, serialized))
                 {
                     key.ModelRateLimits = serialized;
                     changedProperties.Add(nameof(key.ModelRateLimits));
@@ -375,6 +379,25 @@ namespace ConduitLLM.Core.Services
             }
 
             return changedProperties.ToArray();
+        }
+
+        // jsonb can reorder members and add whitespace. These differences should not
+        // advance the version, invalidate caches or publish an update.
+        private static bool SameStoredJson(string? stored, string? replacement)
+        {
+            if (stored == replacement) return true;
+            if (stored is null || replacement is null) return false;
+            try
+            {
+                using var left = JsonDocument.Parse(stored);
+                using var right = JsonDocument.Parse(replacement);
+                return JsonElement.DeepEquals(left.RootElement, right.RootElement);
+            }
+            catch (JsonException)
+            {
+                // A malformed legacy document can still be repaired by this update.
+                return false;
+            }
         }
 
         public virtual Task<bool> DeleteVirtualKeyAsync(int id) => DeleteVirtualKeyCoreAsync(id, CancellationToken.None);
