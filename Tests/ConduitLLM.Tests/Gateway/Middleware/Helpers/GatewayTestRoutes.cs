@@ -33,16 +33,16 @@ internal static class GatewayTestRoutes
         using var app = builder.Build();
         app.MapGatewayApiEndpoints();
         var routes = new Dictionary<(string Method, string Path), Endpoint>();
-        foreach (var endpoint in ((IEndpointRouteBuilder)app).DataSources
-            .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>())
+        var trackedRoutes = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.RoutePattern.Parameters.Count == 0)
+            .Select(endpoint => (Endpoint: endpoint, Metadata: endpoint.Metadata.GetMetadata<UsageTrackingMetadata>()))
+            .Where(route => route.Metadata is not null);
+        foreach (var (endpoint, metadata) in trackedRoutes)
         {
-            if (endpoint.RoutePattern.Parameters.Count != 0 ||
-                endpoint.Metadata.GetMetadata<UsageTrackingMetadata>() is not { } metadata)
-                continue;
-
             foreach (var method in endpoint.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods)
                 routes.Add((method, endpoint.RoutePattern.RawText!),
-                    new Endpoint(null, new EndpointMetadataCollection(metadata), endpoint.DisplayName));
+                    new Endpoint(null, new EndpointMetadataCollection(metadata!), endpoint.DisplayName));
         }
         return routes;
     }

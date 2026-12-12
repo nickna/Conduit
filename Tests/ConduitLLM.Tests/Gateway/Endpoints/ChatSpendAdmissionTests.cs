@@ -92,6 +92,41 @@ public sealed class ChatSpendAdmissionTests
     }
 
     [Theory]
+    [InlineData(BillingAdmissionMode.Enforce)]
+    [InlineData(BillingAdmissionMode.Shadow)]
+    public async Task CancelledEstimatePropagatesBeforeReservation(BillingAdmissionMode mode)
+    {
+        using var abort = new CancellationTokenSource();
+        abort.Cancel();
+        var admission = new ChatSpendAdmission(_estimator.Object, _reservations.Object,
+            new BillingAdmissionOptions { Mode = mode }, NullLogger.Instance);
+        _estimator.Setup(x => x.EstimateMaximumCostAsync(It.IsAny<ChatCompletionRequest>(), abort.Token))
+            .Returns(Task.FromCanceled<ChatSpendEstimate>(abort.Token));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => admission.ReserveAsync(
+            new ChatCompletionRequest { Model = "model", Messages = [] }, 42,
+            _context.GetOrCreateRequestAccountingContext(), abort.Token));
+
+        _reservations.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ShadowDoesNotTreatUnexpectedStartFaultAsStorageOutage()
+    {
+        var admission = new ChatSpendAdmission(_estimator.Object, _reservations.Object,
+            new BillingAdmissionOptions { Mode = BillingAdmissionMode.Shadow }, NullLogger.Instance);
+        var accounting = _context.GetOrCreateRequestAccountingContext();
+        accounting.RecordReservation(0.25m);
+        _reservations.Setup(x => x.MarkInvocationStartedAsync(42, _requestId))
+            .ThrowsAsync(new InvalidOperationException("Missing runtime store"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => admission.MarkInvocationStartedAsync(42, accounting));
+
+        Assert.Equal(new SpendReservationEvidence(0.25m, false, false), accounting.Snapshot().Reservation);
+        Assert.False(accounting.Snapshot().IsIndeterminate);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

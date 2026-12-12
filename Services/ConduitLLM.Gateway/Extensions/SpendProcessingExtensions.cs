@@ -52,19 +52,8 @@ internal static class SpendProcessingExtensions
             services.GetRequiredService<IVirtualKeyRuntimeStore>());
 
         var cache = services.GetRequiredService<IVirtualKeyCache>();
-        queue.SpendUpdatesCompleted += async (keyHashes, cancellationToken) =>
-        {
-            try
-            {
-                await cache.InvalidateVirtualKeysAsync(keyHashes, cancellationToken);
-                logger.LogDebug("Cache invalidated for {Count} Virtual Keys after batch spend update", keyHashes.Length);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Failed to invalidate cache after batch spend update");
-            }
-        };
+        // The queue awaits each subscriber, logs failures and propagates shutdown cancellation.
+        queue.SpendUpdatesCompleted += cache.InvalidateVirtualKeysAsync;
         return queue;
     }
 }
