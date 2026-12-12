@@ -168,7 +168,7 @@ public sealed class LegacySpendMaintenanceTests
 
         public CachedApiVirtualKeyService CreateCachedService(IEventBus events = null) => new(
             Keys.Object, Mock.Of<IVirtualKeySpendHistoryRepository>(), Groups.Object,
-            Cache.Object, events, Mock.Of<ILogger<CachedApiVirtualKeyService>>());
+            Cache.Object, Mock.Of<ILogger<CachedApiVirtualKeyService>>(), Batch.Object, events);
 
         public Task UpdateThroughHelperAsync() => SpendUpdateHelper.UpdateSpendAsync(
             KeyId, Cost, Batch.Object, Service, Mock.Of<ILogger>(), BilledAtUtc);

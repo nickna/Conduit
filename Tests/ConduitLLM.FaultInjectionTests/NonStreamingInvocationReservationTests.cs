@@ -79,7 +79,7 @@ public sealed class NonStreamingInvocationReservationTests(BillingFaultFixture f
             .AddSingleton<ISpendReservationService>(reservations).BuildServiceProvider();
         using var canceled = new CancellationTokenSource();
         var context = new DefaultHttpContext { RequestServices = services, RequestAborted = canceled.Token };
-        context.Request.Path = "/v1/conduit/chat/completions";
+        ConduitLLM.Tests.GatewayTestRoutes.SetRequest(context, "/v1/conduit/chat/completions");
         using var body = new MemoryStream();
         context.Response.Body = body;
         context.Items["VirtualKeyId"] = account.KeyId;

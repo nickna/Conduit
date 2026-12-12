@@ -36,15 +36,18 @@ public partial class UsageTrackingMiddleware
         IBillingAuditService billingAuditService,
         IToolCostCalculationService toolCostCalculationService)
     {
-        if (!ShouldTrackUsage(context))
+        // Routing selects the operation by method and template. Batch/file settlement,
+        // cancellations, polling and unmatched requests never enter request accounting.
+        var route = UsageExtractor.GetTrackingMetadata(context);
+        if (route is null || !context.Items.ContainsKey(HttpContextKeys.VirtualKeyId) ||
+            context.Response.StatusCode >= StatusCodes.Status400BadRequest)
         {
             await LogBillingDecisionAsync(context, billingAuditService);
             await _next(context);
             return;
         }
 
-        using var activity = GatewayRequestMetrics.StartUsageTrackingActivity(
-            UsageExtractor.DetermineRequestType(context.Request.Path));
+        using var activity = GatewayRequestMetrics.StartUsageTrackingActivity(route.RequestType);
 
         try
         {
@@ -67,6 +70,7 @@ public partial class UsageTrackingMiddleware
                 {
                     await TrackStreamingUsageAsync(
                         context,
+                        route,
                         costCalculationService,
                         batchSpendService,
                         requestLogService,
@@ -151,32 +155,6 @@ public partial class UsageTrackingMiddleware
                 // Diagnostic logging must not replace the original exception either.
             }
         }
-    }
-
-    private bool ShouldTrackUsage(HttpContext context)
-    {
-        if (!context.Request.Path.StartsWithSegments("/v1") ||
-            // Batch settlement owns accounting. A caller-supplied ID can itself contain a generation path segment.
-            context.Request.Path.StartsWithSegments("/v1/batches") || context.Request.Path.StartsWithSegments("/v1/files") ||
-            !context.Items.ContainsKey("VirtualKeyId") ||
-            context.Response.StatusCode >= StatusCodes.Status400BadRequest)
-        {
-            return false;
-        }
-
-        var path = context.Request.Path.Value?.ToLowerInvariant() ?? string.Empty;
-        if (path.Contains("/tasks/") || path.Contains("/status"))
-            return false;
-
-        return path.Contains("/completions") ||
-               path.Contains("/responses") ||
-               path.Contains("/embeddings") ||
-               path.Contains("/images/generations") ||
-               path.Contains("/audio/transcriptions") ||
-               path.Contains("/audio/speech") ||
-               path.Contains("/videos/generations") ||
-               path.Contains("/rerank") ||
-               path.Contains("/functions/execute");
     }
 
     private static void ApplyProviderBillingPolicy(

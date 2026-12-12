@@ -71,7 +71,7 @@ namespace ConduitLLM.Tests.Http.Middleware.Builders
         /// <summary>
         /// Configures for video generations endpoint.
         /// </summary>
-        public HttpContextBuilder ForVideoGenerations() => WithPath("/v1/conduit/videos/generations");
+        public HttpContextBuilder ForVideoGenerations() => WithPath("/v1/conduit/videos/generations/async");
 
         /// <summary>
         /// Configures for embeddings endpoint.
@@ -91,12 +91,12 @@ namespace ConduitLLM.Tests.Http.Middleware.Builders
         /// <summary>
         /// Configures for functions endpoint.
         /// </summary>
-        public HttpContextBuilder ForFunctions() => WithPath("/v1/conduit/functions");
+        public HttpContextBuilder ForFunctions() => WithPath("/v1/conduit/functions/execute");
 
         /// <summary>
         /// Configures for a polling endpoint (excluded from usage tracking).
         /// </summary>
-        public HttpContextBuilder ForPolling() => WithPath("/v1/conduit/videos/tasks/123/status");
+        public HttpContextBuilder ForPolling() => WithPath("/v1/conduit/videos/generations/tasks/123").WithMethod("GET");
 
         /// <summary>
         /// Configures for a non-API path (excluded from usage tracking).
@@ -326,8 +326,7 @@ namespace ConduitLLM.Tests.Http.Middleware.Builders
         /// <returns>The configured HttpContext.</returns>
         public HttpContext Build()
         {
-            _context.Request.Path = _path;
-            _context.Request.Method = _method;
+            GatewayTestRoutes.SetRequest(_context, _path, _method);
             _context.Response.StatusCode = _statusCode;
 
             if (_virtualKeyId.HasValue)

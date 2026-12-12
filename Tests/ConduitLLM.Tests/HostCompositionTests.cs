@@ -51,8 +51,22 @@ namespace ConduitLLM.Tests;
 
 [Collection("AdminCompositionEnvironment")]
 [Trait("Component", "HostComposition")]
-public sealed class HostCompositionTests
+public sealed partial class HostCompositionTests
 {
+    [Fact]
+    public void GatewaySignalRDoesNotOwnSpendProcessing()
+    {
+        using var variables = new CompositionEnvironment("127.0.0.1:6379,abortConnect=false");
+        var builder = CreateBuilder(true, "Production");
+        global::Program.ConfigureSignalRServices(builder);
+
+        Assert.DoesNotContain(builder.Services, registration =>
+            registration.ServiceType == typeof(IBatchSpendUpdateService) ||
+            registration.ServiceType == typeof(IBatchJobSpendService) ||
+            registration.ServiceType == typeof(BatchSpendLeaderWorker) ||
+            registration.ServiceType == typeof(IBillingAlertingService));
+    }
+
     [Fact]
     public void GenericDatabaseFactory_DoesNotBorrowAnUnrelatedRegisteredDataSource()
     {
@@ -652,27 +666,32 @@ public sealed class HostCompositionTests
 
     private static async Task AssertFunctionCostCompositionAsync(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
     {
-        var descriptor = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionCostService));
+        var descriptor = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionCostReader));
         Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
         using var first = provider.CreateScope();
         using var second = provider.CreateScope();
-        var service = first.ServiceProvider.GetRequiredService<IFunctionCostService>();
-        Assert.Same(service, first.ServiceProvider.GetRequiredService<IFunctionCostService>());
-        Assert.NotSame(service, second.ServiceProvider.GetRequiredService<IFunctionCostService>());
-        var expectedType = typeof(FunctionCostService);
-#if CONDUIT_NATIVE_AOT
+        var service = first.ServiceProvider.GetRequiredService<IFunctionCostReader>();
+        Assert.Same(service, first.ServiceProvider.GetRequiredService<IFunctionCostReader>());
+        Assert.NotSame(service, second.ServiceProvider.GetRequiredService<IFunctionCostReader>());
         if (gateway)
         {
-            expectedType = typeof(StoreBackedFunctionCostService);
+            Assert.IsType<StoreBackedFunctionCostService>(service);
+            Assert.Null(first.ServiceProvider.GetService<IFunctionCostService>());
             var store = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionPricingRuntimeStore));
             Assert.Equal(ServiceLifetime.Singleton, store.Lifetime);
+#if CONDUIT_NATIVE_AOT
             Assert.Equal(typeof(NpgsqlFunctionPricingRuntimeStore), store.ImplementationType);
+#else
+            Assert.Equal(typeof(EfFunctionPricingRuntimeStore), store.ImplementationType);
+#endif
             Assert.Same(first.ServiceProvider.GetRequiredService<IFunctionPricingRuntimeStore>(),
                 second.ServiceProvider.GetRequiredService<IFunctionPricingRuntimeStore>());
         }
-#endif
-        Assert.Equal(expectedType, descriptor.ImplementationType);
-        Assert.IsType(expectedType, service);
+        else
+        {
+            Assert.IsType<FunctionCostService>(service);
+            Assert.Same(service, first.ServiceProvider.GetRequiredService<IFunctionCostService>());
+        }
         var calculator = Assert.IsType<FunctionCostCalculationService>(
             first.ServiceProvider.GetRequiredService<IFunctionCostCalculationService>());
         var configurationId = Random.Shared.Next(1, int.MaxValue);
@@ -702,8 +721,11 @@ public sealed class HostCompositionTests
         finally
         {
             memory.Remove(key);
-            if (provider.GetService<IDistributedCache>() is { } distributed)
+            if (provider.GetKeyedService<IDistributedCache>(FunctionCostService.DistributedCacheKey) is { } distributed)
+            {
                 await distributed.RemoveAsync(key);
+                await distributed.RemoveAsync("FunctionCost:Generation:v1");
+            }
         }
     }
 
@@ -805,18 +827,31 @@ public sealed class HostCompositionTests
                 Field(typeof(ChatEndpoints), "_usageEstimationService", endpoint));
             Assert.Same(scope.GetRequiredService<IOptions<UsageTrackingOptions>>().Value,
                 Field(typeof(ChatEndpoints), "_usageTrackingOptions", endpoint));
-            Assert.Same(scope.GetRequiredService<IChatSpendEstimator>(),
-                Field(typeof(ChatEndpoints), "_chatSpendEstimator", endpoint));
-            Assert.Same(scope.GetRequiredService<ISpendReservationService>(),
-                Field(typeof(ChatEndpoints), "_spendReservationService", endpoint));
-            Assert.Same(scope.GetRequiredService<IOptions<BillingAdmissionOptions>>().Value,
-                Field(typeof(ChatEndpoints), "_billingAdmissionOptions", endpoint));
+            AssertSpendAdmission(scope, endpoint);
+            AssertSpendAdmission(scope, scope.GetRequiredService<ResponsesEndpoints>());
             Assert.Same(scope.GetRequiredService<IProviderErrorTranslator>(),
                 Field(typeof(ChatEndpoints), "_providerErrorTranslator", endpoint));
             Assert.Same(scope.GetRequiredService<IHttpContextAccessor>(),
                 Field(typeof(GatewayEndpointHandlerBase), "_httpContextAccessor", endpoint));
             Assert.Same(scope.GetRequiredService<IEventPublisher>(),
                 Field(typeof(GatewayEndpointHandlerBase), "_eventPublisher", endpoint));
+        }
+
+        static void AssertSpendAdmission(IServiceProvider scope, object endpoint)
+        {
+            var admission = Captured<ChatSpendAdmission>(endpoint);
+            Assert.Same(scope.GetRequiredService<IChatSpendEstimator>(), Captured<IChatSpendEstimator>(admission));
+            Assert.Same(scope.GetRequiredService<ISpendReservationService>(), Captured<ISpendReservationService>(admission));
+            Assert.Same(scope.GetRequiredService<IOptions<BillingAdmissionOptions>>().Value,
+                Captured<BillingAdmissionOptions>(admission));
+        }
+
+        static T Captured<T>(object owner)
+        {
+            var field = Assert.Single(owner.GetType().GetFields(
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic),
+                candidate => candidate.FieldType == typeof(T));
+            return Assert.IsAssignableFrom<T>(field.GetValue(owner));
         }
 
         static object? Field(Type owner, string name, ChatEndpoints endpoint)
@@ -1018,10 +1053,17 @@ public sealed class HostCompositionTests
             Assert.Single(workers.OfType<ProviderKeyReprobeService>());
             Assert.Single(workers.OfType<GatewayHeartbeatPublisher>());
             var batch = Assert.IsType<BatchSpendUpdateService>(provider.GetRequiredService<IBatchSpendUpdateService>());
+            var jobSpend = provider.GetRequiredService<IBatchJobSpendService>();
+            Assert.Same(jobSpend, scope.ServiceProvider.GetRequiredService<IBatchJobSpendService>());
+            AssertBorrowedSingleton(jobSpend, batch);
             var batchWorker = Assert.Single(workers.OfType<BatchSpendLeaderWorker>());
             Assert.Same(provider.GetRequiredService<BatchSpendLeaderWorker>(), batchWorker);
             AssertBorrowedSingleton(batchWorker, batch);
-            AssertBorrowedSingleton(Assert.Single(hosted.OfType<BatchSpendLifecycleHostedService>()), batch);
+            var drain = Assert.Single(hosted.OfType<BatchSpendLifecycleHostedService>());
+            var subscriptions = Assert.Single(hosted.OfType<RedisVirtualKeyCacheLifecycleHostedService>());
+            AssertBorrowedSingleton(drain, batch);
+            Assert.True(Array.IndexOf(hosted, subscriptions) < Array.IndexOf(hosted, drain),
+                "The spend queue must drain before the cache subscription is stopped.");
             Assert.DoesNotContain(workers, worker => worker is BatchSpendUpdateService);
 
             var spend = Assert.IsType<DistributedSpendNotificationService>(provider.GetRequiredService<ISpendNotificationService>());
@@ -1044,7 +1086,7 @@ public sealed class HostCompositionTests
         }
     }
 
-    private static void AssertBorrowedSingleton(IHostedService adapter, object singleton)
+    private static void AssertBorrowedSingleton(object adapter, object singleton)
     {
         var captured = Assert.Single(adapter.GetType().GetFields(
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic),
@@ -1141,6 +1183,10 @@ public sealed class HostCompositionTests
             Assert.Same(factory, typeof(DatabaseHealthCheck).GetField("_connectionFactory",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(health));
         }
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(descriptors,
+            descriptor => descriptor.ServiceType == typeof(ConduitDbContext)).Lifetime);
+        var scopedContext = scope.ServiceProvider.GetRequiredService<ConduitDbContext>();
+        Assert.Same(scopedContext, scope.ServiceProvider.GetRequiredService<ConduitDbContext>());
         var options = provider.GetRequiredService<DbContextOptions<ConduitDbContext>>();
 #pragma warning disable EF1001 // Test-only inspection proves the pinned provider uses the exact host-owned pool.
         Assert.Same(dataSource, options.FindExtension<NpgsqlOptionsExtension>()!.DataSource);

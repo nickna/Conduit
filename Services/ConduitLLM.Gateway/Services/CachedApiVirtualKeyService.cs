@@ -20,21 +20,21 @@ namespace ConduitLLM.Gateway.Services
     {
         private readonly ConduitLLM.Core.Interfaces.IVirtualKeyCache _cache;
         private readonly ILogger<CachedApiVirtualKeyService> _logger;
-        private readonly IBatchSpendUpdateService? _batchSpendService;
+        private readonly IBatchSpendUpdateService _batchSpendService;
 
         public CachedApiVirtualKeyService(
             IVirtualKeyRepository virtualKeyRepository,
             IVirtualKeySpendHistoryRepository spendHistoryRepository,
             IVirtualKeyGroupRepository groupRepository,
             ConduitLLM.Core.Interfaces.IVirtualKeyCache cache,
-            IEventBus? eventBus,
             ILogger<CachedApiVirtualKeyService> logger,
-            IBatchSpendUpdateService? batchSpendService = null)
+            IBatchSpendUpdateService batchSpendService,
+            IEventBus? eventBus = null)
             : base(virtualKeyRepository, groupRepository, spendHistoryRepository, eventBus, logger)
         {
             _cache = cache ?? throw new ArgumentNullException(nameof(cache));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            _batchSpendService = batchSpendService;
+            _batchSpendService = batchSpendService ?? throw new ArgumentNullException(nameof(batchSpendService));
         }
 
         #region Virtual Key Hooks (Cache Invalidation)

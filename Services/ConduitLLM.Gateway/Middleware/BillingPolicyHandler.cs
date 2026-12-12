@@ -19,20 +19,7 @@ namespace ConduitLLM.Gateway.Middleware
         /// </summary>
         public static Task LogBillingDecisionAsync(HttpContext context, IBillingAuditService billingAuditService, ILogger logger)
         {
-            // Only log for API endpoints that would normally be tracked
-            if (!context.Request.Path.StartsWithSegments("/v1"))
-                return Task.CompletedTask;
-
-            var path = context.Request.Path.Value?.ToLowerInvariant() ?? "";
-            var isTrackableEndpoint = path.Contains("/completions") ||
-                                    path.Contains("/responses") ||
-                                    path.Contains("/embeddings") || 
-                                    path.Contains("/images/generations") ||
-                                    path.Contains("/audio/transcriptions") ||
-                                    path.Contains("/audio/speech") ||
-                                    path.Contains("/videos/generations");
-
-            if (!isTrackableEndpoint)
+            if (UsageExtractor.GetTrackingMetadata(context) is null)
                 return Task.CompletedTask;
 
             var virtualKeyId = context.Items.TryGetValue("VirtualKeyId", out var keyId) ? keyId : "none";

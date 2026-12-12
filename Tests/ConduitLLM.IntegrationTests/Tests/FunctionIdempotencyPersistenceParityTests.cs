@@ -645,7 +645,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
             builder.Services.AddSingleton<IFunctionExecutionIdempotencyStore>(services => new FaultStore(this,
                 new NpgsqlFunctionExecutionIdempotencyStore(services.GetRequiredService<NpgsqlDataSource>(),
                     services.GetRequiredService<IVirtualKeyRuntimeStore>())));
-            builder.Services.AddSingleton<IFunctionCostService>(services => new StoreBackedFunctionCostService(
+            builder.Services.AddSingleton<IFunctionCostReader>(services => new StoreBackedFunctionCostService(
                 new NpgsqlFunctionPricingRuntimeStore(services.GetRequiredService<NpgsqlDataSource>()),
                 services.GetRequiredService<IMemoryCache>(), NullLogger<StoreBackedFunctionCostService>.Instance));
             builder.Services.AddSingleton<IFunctionCostCalculationService, FunctionCostCalculationService>();

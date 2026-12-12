@@ -48,9 +48,9 @@ public class DirectApiVirtualKeyServiceTests
             .Setup(repository => repository.GetByKeyHashAsync(
                 ConduitLLM.Configuration.Utilities.VirtualKeyUtilities.HashKey(keyValue)))
             .ReturnsAsync(virtualKey);
-        _groupRepository.Setup(repository => repository.GetByIdAsync(group.Id))
+        _groupRepository.Setup(repository => repository.GetByKeyIdAsync(virtualKey.Id))
             .ReturnsAsync(group);
-        _batchSpendService.Setup(service => service.GetPendingSpendAsync(virtualKey.Id))
+        _batchSpendService.Setup(service => service.GetPendingSpendForGroupAsync(group.Id))
             .ReturnsAsync(group.Balance);
 
         var result = await _service.ValidateVirtualKeyAsync(keyValue);
@@ -60,8 +60,9 @@ public class DirectApiVirtualKeyServiceTests
         Assert.Equal(402, result.HttpStatusCode);
         Assert.Same(virtualKey, result.Key);
         _batchSpendService.Verify(
-            service => service.GetPendingSpendAsync(virtualKey.Id),
+            service => service.GetPendingSpendForGroupAsync(group.Id),
             Times.Once);
+        _batchSpendService.Verify(service => service.GetPendingSpendAsync(It.IsAny<int>()), Times.Never);
     }
 
     [Fact]
@@ -83,12 +84,8 @@ public class DirectApiVirtualKeyServiceTests
 
         Assert.True(result.IsValid);
         Assert.Same(virtualKey, result.Key);
-        _groupRepository.Verify(
-            repository => repository.GetByIdAsync(It.IsAny<int>()),
-            Times.Never);
-        _batchSpendService.Verify(
-            service => service.GetPendingSpendAsync(It.IsAny<int>()),
-            Times.Never);
+        _groupRepository.VerifyNoOtherCalls();
+        _batchSpendService.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -101,12 +98,13 @@ public class DirectApiVirtualKeyServiceTests
     public async Task CachedAndDirectServices_ReturnEquivalentValidationOutcomes(string scenario)
     {
         const string keyValue = "condt_parity";
+        const int keyId = 23;
         var keyHash = ConduitLLM.Configuration.Utilities.VirtualKeyUtilities.HashKey(keyValue);
         var virtualKey = scenario == "missing"
             ? null
             : new VirtualKey
             {
-                Id = 23,
+                Id = keyId,
                 VirtualKeyGroupId = 9,
                 IsEnabled = scenario != "disabled",
                 ExpiresAt = scenario == "expired" ? DateTime.UtcNow.AddMinutes(-1) : null,
@@ -127,7 +125,7 @@ public class DirectApiVirtualKeyServiceTests
             .Setup(repository => repository.GetByKeyHashAsync(keyHash))
             .ReturnsAsync(virtualKey);
         _groupRepository
-            .Setup(repository => repository.GetByIdAsync(group.Id))
+            .Setup(repository => repository.GetByKeyIdAsync(keyId))
             .ReturnsAsync(group);
 
         var cachedService = new CachedApiVirtualKeyService(
@@ -135,7 +133,6 @@ public class DirectApiVirtualKeyServiceTests
             _spendHistoryRepository.Object,
             _groupRepository.Object,
             cache.Object,
-            null,
             Mock.Of<ILogger<CachedApiVirtualKeyService>>(),
             _batchSpendService.Object);
         var requestedModel = scenario == "restricted" ? "claude-3-opus" : null;

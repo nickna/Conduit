@@ -4,6 +4,7 @@ using ConduitLLM.Functions.Utilities;
 using ConduitLLM.Functions.Serialization;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Functions.Services;
@@ -22,6 +23,9 @@ namespace ConduitLLM.Functions.Services;
 /// </remarks>
 public class FunctionCostService : IFunctionCostService
 {
+    /// <summary>Shared pricing storage. Host defaults have different Redis prefixes.</summary>
+    public const string DistributedCacheKey = "conduit-function-pricing";
+
     private readonly IFunctionCostRepository _functionCostRepository;
     private readonly IFunctionCostMappingRepository _functionCostMappingRepository;
     private readonly FunctionCostCache _cache;
@@ -41,7 +45,7 @@ public class FunctionCostService : IFunctionCostService
         IFunctionCostMappingRepository functionCostMappingRepository,
         IMemoryCache memoryCache,
         ILogger<FunctionCostService> logger,
-        IDistributedCache? distributedCache = null)
+        [FromKeyedServices(DistributedCacheKey)] IDistributedCache? distributedCache = null)
     {
         _functionCostRepository = functionCostRepository ?? throw new ArgumentNullException(nameof(functionCostRepository));
         _functionCostMappingRepository = functionCostMappingRepository ?? throw new ArgumentNullException(nameof(functionCostMappingRepository));
@@ -50,31 +54,13 @@ public class FunctionCostService : IFunctionCostService
     }
 
     /// <inheritdoc />
-    public async Task<FunctionCost?> GetCostForConfigurationAsync(
+    public Task<FunctionCost?> GetCostForConfigurationAsync(
         int functionConfigurationId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _cache.GetConfigurationCostAsync(functionConfigurationId, LoadConfigurationCostAsync, cancellationToken);
+
+    private async Task<FunctionCost?> LoadConfigurationCostAsync(int functionConfigurationId, CancellationToken cancellationToken)
     {
-        if (functionConfigurationId <= 0)
-        {
-            throw new ArgumentException("Function configuration ID must be greater than zero", nameof(functionConfigurationId));
-        }
-
-        string cacheKey = $"Config:{functionConfigurationId}";
-        var cache = await _cache.CaptureAsync(cancellationToken);
-
-        // Try hybrid cache first
-        var cachedCost = await cache.GetAsync(
-            cacheKey,
-            FunctionsJsonContext.Default.FunctionCost,
-            cancellationToken);
-        if (cachedCost != null)
-        {
-            _logger.LogDebug("Cache hit for function cost: ConfigId={ConfigId}", functionConfigurationId);
-            return cachedCost;
-        }
-
-        _logger.LogDebug("Cache miss for function cost: ConfigId={ConfigId}, querying database", functionConfigurationId);
-
         // Get active cost mappings for this configuration
         var mappings = await _functionCostMappingRepository.GetByFunctionConfigurationIdAsync(functionConfigurationId, cancellationToken);
 
@@ -116,14 +102,6 @@ public class FunctionCostService : IFunctionCostService
                 functionCost.CostName, functionCost.Priority, functionConfigurationId);
         }
 
-        if (functionCost is not null)
-        {
-            await cache.SetAsync(
-                cacheKey,
-                functionCost,
-                FunctionsJsonContext.Default.FunctionCost,
-                cancellationToken);
-        }
         return functionCost;
     }
 

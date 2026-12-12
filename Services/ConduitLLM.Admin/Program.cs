@@ -11,8 +11,6 @@ using ConduitLLM.Security.Middleware;
 #if CONDUIT_WOLVERINE_CODEGEN
 using JasperFx;
 #endif
-using Microsoft.AspNetCore.OpenApi;
-using Microsoft.OpenApi;
 using ConduitLLM.OpenApi;
 
 using Scalar.AspNetCore;
@@ -50,61 +48,9 @@ public partial class Program
                 ConduitLLM.Messaging.Wolverine.WebhookDeliveryStore>();
             builder.Services.AddAuthorization(options =>
                 options.AddPolicy("MasterKeyPolicy", policy => policy.RequireAssertion(_ => true)));
-            var openApiApp = builder.Build();
-            openApiApp.MapModelAuthorEndpoints();
-            openApiApp.MapModelSeriesEndpoints();
-            openApiApp.MapNotificationsEndpoints();
-            openApiApp.MapAdminTasksEndpoints();
-            openApiApp.MapAdminAuthEndpoints();
-            openApiApp.MapSystemInfoEndpoints();
-            openApiApp.MapAdminMetricsEndpoints();
-            openApiApp.MapConfigurationEndpoints();
-            openApiApp.MapBundledModelCatalogEndpoints();
-            openApiApp.MapFunctionExecutionsEndpoints();
-            openApiApp.MapFunctionCostsEndpoints();
-            openApiApp.MapFunctionCredentialsEndpoints();
-            openApiApp.MapBatchSpendingEndpoints();
-            openApiApp.MapPromptCachingEndpoints();
-            openApiApp.MapProviderSyncEndpoints();
-            openApiApp.MapGlobalSettingsEndpoints();
-            openApiApp.MapMediaEndpoints();
-            openApiApp.MapWebhookRecoveryEndpoints();
-            ProviderCredentialsEndpoints.MapProviderCredentialsEndpoints(openApiApp);
-            ModelEndpoints.MapModelEndpoints(openApiApp);
-            VirtualKeyGroupsEndpoints.MapVirtualKeyGroupsEndpoints(openApiApp);
-            VirtualKeysEndpoints.MapVirtualKeysEndpoints(openApiApp);
-            IpFilterEndpoints.MapIpFilterEndpoints(openApiApp);
-            openApiApp.MapHealthMonitoringEndpoints();
-            AnalyticsEndpoints.MapAnalyticsEndpoints(openApiApp);
-            FunctionConfigurationsEndpoints.MapFunctionConfigurationsEndpoints(openApiApp);
-            ProviderErrorsEndpoints.MapProviderErrorsEndpoints(openApiApp);
-            MediaRetentionEndpoints.MapMediaRetentionEndpoints(openApiApp);
-            ProviderToolsEndpoints.MapProviderToolsEndpoints(openApiApp);
-            PricingEndpoints.MapPricingEndpoints(openApiApp);
-            ModelProviderMappingEndpoints.MapModelProviderMappingEndpoints(openApiApp);
-            ModelCostsEndpoints.MapModelCostsEndpoints(openApiApp);
-            openApiApp.MapAdminBatchEndpoints();
-
-            var outputPath = Environment.GetEnvironmentVariable("CONDUIT_OPENAPI_OUTPUT");
-            if (!string.IsNullOrWhiteSpace(outputPath))
-            {
-                openApiApp.Urls.Add("http://127.0.0.1:0");
-                await openApiApp.StartAsync();
-                try
-                {
-                    await using var output = File.Create(outputPath);
-                    var provider = openApiApp.Services.GetRequiredKeyedService<IOpenApiDocumentProvider>("v1");
-                    var document = await provider.GetOpenApiDocumentAsync(default);
-                    await document.SerializeAsPublishedJsonAsync(output);
-                }
-                finally
-                {
-                    await openApiApp.StopAsync();
-                }
-                return 0;
-            }
-
-            await openApiApp.RunAsync();
+            await using var openApiApp = builder.Build();
+            MapApiEndpoints(openApiApp, includePricing: true);
+            await openApiApp.RunPublishedOpenApiAsync();
             return 0;
         }
 
@@ -195,12 +141,20 @@ public partial class Program
     /// <summary>Maps the unchanged runtime endpoint graph for the host and inventory tests.</summary>
     internal static void MapRuntimeEndpoints(WebApplication app)
     {
-        // ModelAuthor is served by Minimal API endpoints.
+#if CONDUIT_NATIVE_AOT
+        MapApiEndpoints(app, includePricing: false);
+#else
+        MapApiEndpoints(app, includePricing: true);
+#endif
+        MapMonitoringEndpoints(app);
+    }
+
+    private static void MapApiEndpoints(WebApplication app, bool includePricing)
+    {
         app.MapModelAuthorEndpoints();
         app.MapModelSeriesEndpoints();
         app.MapNotificationsEndpoints();
         app.MapAdminTasksEndpoints();
-        app.MapWebhookRecoveryEndpoints();
         app.MapAdminAuthEndpoints();
         app.MapSystemInfoEndpoints();
         app.MapAdminMetricsEndpoints();
@@ -214,6 +168,7 @@ public partial class Program
         app.MapProviderSyncEndpoints();
         app.MapGlobalSettingsEndpoints();
         app.MapMediaEndpoints();
+        app.MapWebhookRecoveryEndpoints();
         ProviderCredentialsEndpoints.MapProviderCredentialsEndpoints(app);
         ModelEndpoints.MapModelEndpoints(app);
         VirtualKeyGroupsEndpoints.MapVirtualKeyGroupsEndpoints(app);
@@ -225,15 +180,11 @@ public partial class Program
         ProviderErrorsEndpoints.MapProviderErrorsEndpoints(app);
         MediaRetentionEndpoints.MapMediaRetentionEndpoints(app);
         ProviderToolsEndpoints.MapProviderToolsEndpoints(app);
-#if !CONDUIT_NATIVE_AOT
-        PricingEndpoints.MapPricingEndpoints(app);
-#endif
+        if (includePricing)
+            PricingEndpoints.MapPricingEndpoints(app);
         ModelProviderMappingEndpoints.MapModelProviderMappingEndpoints(app);
         ModelCostsEndpoints.MapModelCostsEndpoints(app);
         app.MapAdminBatchEndpoints();
-
-        // Map monitoring endpoints (health, metrics, Prometheus)
-        MapMonitoringEndpoints(app);
     }
 
 }

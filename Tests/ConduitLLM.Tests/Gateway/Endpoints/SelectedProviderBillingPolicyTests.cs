@@ -94,7 +94,7 @@ public class SelectedProviderBillingPolicyTests
             .AddSingleton<ISpendReservationService>(reservations.Object)
             .AddSingleton(GatewayEndpointTestHost.FunctionEntitlements(42, "1")).BuildServiceProvider();
         var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Path = path;
+        GatewayTestRoutes.SetRequest(context, path);
         context.Items[HttpContextKeys.VirtualKeyId] = 42;
         context.Response.Body = new MemoryStream();
         // Even an untrusted default provider must remove an earlier request-local policy.

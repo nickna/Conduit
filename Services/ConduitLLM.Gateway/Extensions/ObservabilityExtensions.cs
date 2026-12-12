@@ -1,16 +1,15 @@
-using ConduitLLM.Configuration.Interceptors;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
 namespace ConduitLLM.Gateway.Extensions;
 
 /// <summary>
-/// Extension methods for registering observability services (opt-in tracing, query monitoring)
+/// Extension methods for registering observability services (opt-in tracing, task metrics)
 /// </summary>
 public static class ObservabilityExtensions
 {
     /// <summary>
-    /// Adds opt-in OpenTelemetry tracing and query monitoring. Metrics are served by
+    /// Adds opt-in OpenTelemetry tracing and task metrics. Metrics are served by
     /// prometheus-net; see the remarks in the method body.
     /// </summary>
     public static IServiceCollection AddObservabilityServices(this IServiceCollection services, IConfiguration configuration)
@@ -60,11 +59,6 @@ public static class ObservabilityExtensions
                     });
             });
         }
-
-        // Configure query monitoring for performance tracking
-        services.Configure<QueryMonitoringOptions>(
-            configuration.GetSection(QueryMonitoringOptions.SectionName));
-        services.AddSingleton<QueryMonitoringInterceptor>();
 
         // Register task processing metrics (per-instance)
         services.AddHostedService<Services.TaskProcessingMetricsService>();

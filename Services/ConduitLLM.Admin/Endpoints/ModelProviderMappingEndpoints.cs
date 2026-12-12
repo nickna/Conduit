@@ -1,18 +1,14 @@
 using ConduitLLM.Core.OpenApi;
-using ConduitLLM.Configuration.Interfaces;
 
 using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Auditing;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration.DTOs;
-using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Core.Extensions;
 
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Text.Json;
 
 namespace ConduitLLM.Admin.Endpoints;
 
@@ -22,7 +18,6 @@ namespace ConduitLLM.Admin.Endpoints;
 public class ModelProviderMappingEndpoints
 {
     private readonly IAdminModelProviderMappingService _mappingService;
-    private readonly IProviderService _providerService;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly ILogger<ModelProviderMappingEndpoints> _logger;
 
@@ -30,17 +25,14 @@ public class ModelProviderMappingEndpoints
     /// Initializes the Model Provider Mapping endpoint handler.
     /// </summary>
     /// <param name="mappingService">The model provider mapping service</param>
-    /// <param name="providerService">The provider service</param>
     /// <param name="httpContextAccessor">Accessor for the current request context</param>
     /// <param name="logger">The logger</param>
     public ModelProviderMappingEndpoints(
         IAdminModelProviderMappingService mappingService,
-        IProviderService providerService,
         IHttpContextAccessor httpContextAccessor,
         ILogger<ModelProviderMappingEndpoints> logger)
     {
         _mappingService = mappingService ?? throw new ArgumentNullException(nameof(mappingService));
-        _providerService = providerService ?? throw new ArgumentNullException(nameof(providerService));
         _httpContextAccessor = httpContextAccessor;
         _logger = logger;
     }
@@ -108,38 +100,16 @@ public class ModelProviderMappingEndpoints
     /// <returns>The created mapping</returns>
     public async Task<IResult> CreateMapping(CreateModelProviderMappingDto mappingDto)
     {
-        // An alias may have multiple providers, but never duplicate an alias/provider pair.
-        var existingMappings = await _mappingService.GetAllMappingsAsync();
-        var existingMapping = existingMappings.FirstOrDefault(m =>
-            m.ModelAlias.Equals(mappingDto.ModelAlias, StringComparison.OrdinalIgnoreCase) &&
-            m.ProviderId == mappingDto.ProviderId);
-        if (existingMapping != null)
-        {
-            return AdminResults.Conflict($"A mapping for alias '{mappingDto.ModelAlias}' and provider {mappingDto.ProviderId} already exists");
-        }
+        var result = await _mappingService.AddMappingAsync(mappingDto.ToEntity());
+        if (result.Mapping is not { } createdMapping)
+            return result.ToErrorResult();
 
-        var optionsError = ValidateProviderOptions(mappingDto.ProviderOptions);
-        if (optionsError != null)
-        {
-            return AdminResults.BadRequest(optionsError);
-        }
-
-        var mapping = mappingDto.ToEntity();
-        var success = await _mappingService.AddMappingAsync(mapping);
-
-        if (!success)
-        {
-            return AdminResults.BadRequest("Failed to create model provider mapping. Please check the provider ID.");
-        }
-
-        var createdMapping = await _mappingService.GetMappingByIdAsync(mapping.Id);
-
-        LogAdminAudit("Created", "ModelProviderMapping", createdMapping?.Id,
+        LogAdminAudit("Created", "ModelProviderMapping", createdMapping.Id,
             $"ModelAlias: {LoggingSanitizer.S(mappingDto.ModelAlias)}, ProviderId: {mappingDto.ProviderId}");
         AdminOperationsMetricsService.RecordModelMappingOperation("create", "success");
         AdminOperationsMetricsService.RecordConfigurationChange("modelmapping", "create");
 
-        return Results.Created($"/v1/admin/model-provider-mappings/{createdMapping?.Id}", createdMapping?.ToDto());
+        return Results.Created($"/v1/admin/model-provider-mappings/{createdMapping.Id}", createdMapping.ToDto());
     }
 
     /// <summary>
@@ -147,80 +117,18 @@ public class ModelProviderMappingEndpoints
     /// </summary>
     /// <param name="id">The ID of the mapping to update</param>
     /// <param name="mappingDto">The updated mapping data</param>
-    /// <returns>No content on success</returns>
+    /// <returns>The updated mapping.</returns>
     public async Task<IResult> UpdateMapping(int id, UpdateModelProviderMappingDto mappingDto)
     {
-        var existingMapping = await _mappingService.GetMappingByIdAsync(id);
-        if (existingMapping == null)
-        {
-            throw new KeyNotFoundException($"Model provider mapping with ID '{id}' not found");
-        }
-
-        JsonMergePatchState.TryGetPatchedProperty(
-            mappingDto,
-            nameof(mappingDto.ModelAlias),
-            existingMapping.ModelAlias,
-            out var effectiveAlias);
-        JsonMergePatchState.TryGetPatchedProperty(
-            mappingDto,
-            nameof(mappingDto.ProviderId),
-            existingMapping.ProviderId,
-            out var effectiveProviderId);
-        var mappings = await _mappingService.GetAllMappingsAsync();
-        if (mappings.Any(mapping =>
-            mapping.Id != id &&
-            mapping.ModelAlias.Equals(effectiveAlias, StringComparison.OrdinalIgnoreCase) &&
-            mapping.ProviderId == effectiveProviderId))
-        {
-            return AdminResults.Conflict(
-                $"A mapping for alias '{effectiveAlias}' and provider {effectiveProviderId} already exists");
-        }
-
-        var optionsError = ValidateProviderOptions(
-            ModelProviderMappingMergePatch.GetEffectiveProviderOptions(mappingDto, existingMapping));
-        if (optionsError != null)
-        {
-            return AdminResults.BadRequest(optionsError);
-        }
-
-        ModelProviderMappingMergePatch.Apply(mappingDto, existingMapping);
-        var success = await _mappingService.UpdateMappingAsync(existingMapping);
-
-        if (!success)
-        {
-            throw new InvalidOperationException("Failed to update model provider mapping");
-        }
+        var result = await _mappingService.UpdateMappingAsync(id, mappingDto);
+        if (result.Mapping is not { } updated)
+            return result.ToErrorResult();
 
         LogAdminAudit("Updated", "ModelProviderMapping", id);
         AdminOperationsMetricsService.RecordModelMappingOperation("update", "success");
         AdminOperationsMetricsService.RecordConfigurationChange("modelmapping", "update");
 
-        return Results.Ok((await _mappingService.GetMappingByIdAsync(id) ?? throw new KeyNotFoundException()).ToDto());
-    }
-
-    private static readonly string[] ForbiddenProviderOptionKeys = { "model", "messages", "stream", "stream_options" };
-
-    /// <summary>
-    /// Validates a mapping's ProviderOptions JSON. Returns an error message if invalid, else null.
-    /// The value must be a JSON object and may not contain keys that would hijack the request
-    /// (model/messages/stream/stream_options).
-    /// </summary>
-    private static string? ValidateProviderOptions(Dictionary<string, JsonElement>? providerOptions)
-    {
-        if (providerOptions is null)
-        {
-            return null;
-        }
-
-        foreach (var key in providerOptions.Keys)
-        {
-            if (ForbiddenProviderOptionKeys.Contains(key, StringComparer.OrdinalIgnoreCase))
-            {
-                return $"ProviderOptions may not contain the reserved key '{key}'.";
-            }
-        }
-
-        return null;
+        return Results.Ok(updated.ToDto());
     }
 
     /// <summary>
@@ -230,18 +138,9 @@ public class ModelProviderMappingEndpoints
     /// <returns>No content on success</returns>
     public async Task<IResult> DeleteMapping(int id)
     {
-        var existingMapping = await _mappingService.GetMappingByIdAsync(id);
-        if (existingMapping == null)
-        {
-            throw new KeyNotFoundException($"Model provider mapping with ID '{id}' not found");
-        }
-
-        var success = await _mappingService.DeleteMappingAsync(id);
-
-        if (!success)
-        {
-            throw new InvalidOperationException("Failed to delete model provider mapping");
-        }
+        var result = await _mappingService.DeleteMappingAsync(id);
+        if (result.Status != ModelMappingWriteStatus.Success)
+            return result.ToErrorResult();
 
         LogAdminAudit("Deleted", "ModelProviderMapping", id);
         AdminOperationsMetricsService.RecordModelMappingOperation("delete", "success");
@@ -325,22 +224,11 @@ public class ModelProviderMappingEndpoints
         {
             try
             {
-                var existingMapping = await _mappingService.GetMappingByIdAsync(id);
-                if (existingMapping == null)
-                {
-                    errors.Add($"Mapping with ID {id} not found");
-                    continue;
-                }
-
-                var success = await _mappingService.DeleteMappingAsync(id);
-                if (success)
-                {
+                var deletion = await _mappingService.DeleteMappingAsync(id);
+                if (deletion.Status == ModelMappingWriteStatus.Success)
                     deleted.Add(id);
-                }
                 else
-                {
-                    errors.Add($"Failed to delete mapping with ID {id}");
-                }
+                    errors.Add(deletion.Error ?? $"Failed to delete mapping with ID {id}");
             }
             catch (Exception ex)
             {
@@ -398,24 +286,12 @@ public class ModelProviderMappingEndpoints
         {
             try
             {
-                var existingMapping = await _mappingService.GetMappingByIdAsync(id);
-                if (existingMapping == null)
-                {
-                    errors.Add($"Mapping with ID {id} not found");
-                    continue;
-                }
-
-                existingMapping.IsEnabled = isEnabled;
-                var success = await _mappingService.UpdateMappingAsync(existingMapping);
-
-                if (success)
-                {
-                    updated.Add(existingMapping.ToDto());
-                }
+                var update = await _mappingService.UpdateMappingAsync(
+                    id, new UpdateModelProviderMappingDto { IsEnabled = isEnabled });
+                if (update.Mapping is { } mapping)
+                    updated.Add(mapping.ToDto());
                 else
-                {
-                    errors.Add($"Failed to update mapping with ID {id}");
-                }
+                    errors.Add(update.Error ?? $"Failed to update mapping with ID {id}");
             }
             catch (Exception ex)
             {
@@ -442,6 +318,17 @@ public class ModelProviderMappingEndpoints
     private void LogAdminAudit(string operation, string entityType, object? entityId = null, string? detail = null) => AdminAudit.Log(_httpContextAccessor.HttpContext!, _logger, operation, entityType, entityId, detail);
     private void LogAdminAuditBulk(string operation, string entityType, int successCount, int failureCount) => AdminAudit.LogBulk(_httpContextAccessor.HttpContext!, _logger, operation, entityType, successCount, failureCount);
 
+}
+
+internal static class ModelMappingWriteResults
+{
+    internal static IResult ToErrorResult(this ModelMappingWriteResult result) => result.Status switch
+    {
+        ModelMappingWriteStatus.Missing => AdminResults.NotFound(result.Error!),
+        ModelMappingWriteStatus.Invalid => AdminResults.BadRequest(result.Error!),
+        ModelMappingWriteStatus.Conflict => AdminResults.Conflict(result.Error!),
+        _ => AdminResults.Problem(StatusCodes.Status500InternalServerError, "Failed to save provider mapping.")
+    };
 }
 
 /// <summary>

@@ -33,7 +33,7 @@ public sealed class StreamingAbortFaultTests(BillingFaultFixture fixture)
             NullLogger<DirectApiVirtualKeyService>.Instance);
 
         var context = new DefaultHttpContext();
-        context.Request.Path = "/v1/chat/completions";
+        ConduitLLM.Tests.GatewayTestRoutes.SetRequest(context, "/v1/chat/completions");
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.Body = new DisconnectingResponseStream();
         context.Items["VirtualKeyId"] = account.KeyId;

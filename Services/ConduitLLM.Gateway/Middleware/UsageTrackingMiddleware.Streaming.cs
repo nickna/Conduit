@@ -18,6 +18,7 @@ namespace ConduitLLM.Gateway.Middleware
     {
         private async Task TrackStreamingUsageAsync(
             HttpContext context,
+            UsageTrackingMetadata route,
             ICostCalculationService costCalculationService,
             IBatchSpendUpdateService batchSpendService,
             IRequestLogRuntimeWriter requestLogService,
@@ -25,7 +26,7 @@ namespace ConduitLLM.Gateway.Middleware
             IBillingAuditService billingAuditService,
             IToolCostCalculationService toolCostCalculationService)
         {
-            var endpointType = UsageExtractor.DetermineRequestType(context.Request.Path);
+            var endpointType = route.RequestType;
             var accountingSnapshot = context.GetRequestAccountingSnapshot();
             var finalizationOutcome = accountingSnapshot?.Transport?.Outcome.ToString().ToLowerInvariant() ?? "unknown";
             using var finalizationTimer = SseTransportMetrics.MeasureAccountingFinalization(finalizationOutcome);
@@ -192,7 +193,7 @@ namespace ConduitLLM.Gateway.Middleware
 
             var functionResults = accountingSnapshot?.FunctionExecutions.ToList() ?? [];
 
-            if (endpointType == "chat" && functionResults.Count > 0)
+            if (route.Operation == RequestOperation.ChatCompletion && functionResults.Count > 0)
             {
                 // Use richer function execution data (includes status, cost, execution ID)
                 // Get total function cost from HttpContext
@@ -207,7 +208,7 @@ namespace ConduitLLM.Gateway.Middleware
                 IReadOnlyList<ConduitLLM.Core.Models.ToolCall> streamingToolCalls =
                     accountingSnapshot?.StreamingToolCalls ?? [];
 
-                if (endpointType == "chat" && streamingToolCalls.Count > 0)
+                if (route.Operation == RequestOperation.ChatCompletion && streamingToolCalls.Count > 0)
                 {
                     // Convert to ChatToolCallData format (basic info only - no execution results)
                     var chatToolCallData = new ChatToolCallData
@@ -231,7 +232,7 @@ namespace ConduitLLM.Gateway.Middleware
                 context, model, usage, costCalculationService, billingAuditService);
             var baseCost = pricingResult.Cost;
             var cost = baseCost + knownToolCost + functionExecutionCost;
-            if (endpointType == "chat" && functionResults.Count > 0)
+            if (route.Operation == RequestOperation.ChatCompletion && functionResults.Count > 0)
             {
                 chatToolCallsJson = FunctionExecutionSerializer.SerializeFunctionExecutionResults(
                     functionResults,

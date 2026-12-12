@@ -53,24 +53,10 @@ public static class BillingServicesExtensions
         // Ephemeral key service for direct browser-to-API authentication (used for all direct access including SignalR)
         services.AddScoped<IEphemeralKeyService, EphemeralKeyService>();
 
-        // Each host flushes its own in-memory billing audit queue.
 #if CONDUIT_NATIVE_AOT
         services.AddSingleton<IBillingAuditRuntimeWriter, NpgsqlBillingAuditRuntimeWriter>();
-        services.AddSingleton<IBillingAuditService>(provider => BillingAuditService.CreateWithRuntimePersistence(
-            provider,
-            provider.GetRequiredService<IBillingAuditRuntimeWriter>(),
-            provider.GetRequiredService<ILogger<BillingAuditService>>()));
-        services.AddSingleton<IHostedService>(provider => (BillingAuditService)provider.GetRequiredService<IBillingAuditService>());
-#else
-        services.AddSingleton<IBillingAuditService, BillingAuditService>();
-        services.AddSingleton<IHostedService>(provider => new BatchAuditQueueHostedService(
-            (BillingAuditService)provider.GetRequiredService<IBillingAuditService>()));
-        services.AddLeaderElectedHostedService<BatchAuditRetentionHostedService>(
-            provider => new BatchAuditRetentionHostedService(
-                ((BillingAuditService)provider.GetRequiredService<IBillingAuditService>()).RunDataRetentionAsync,
-                provider.GetRequiredService<ILogger<BatchAuditRetentionHostedService>>()),
-            "BillingAuditService", ownsInnerService: true);
 #endif
+        services.AddBillingAudit();
 
         services.AddOptions<ConduitLLM.Configuration.Options.BillingReconciliationOptions>()
             .BindConfiguration(ConduitLLM.Configuration.Options.BillingReconciliationOptions.SectionName)
@@ -89,24 +75,7 @@ public static class BillingServicesExtensions
             "BillingReconciliationService", ownsInnerService: false);
 #endif
 
-        // Pricing rules engine services for flexible rules-based pricing
-        services.AddScoped<IPricingRulesEvaluator, PricingRulesEvaluator>();
-        services.AddScoped<IPricingRulesValidator, PricingRulesValidator>();
-
-        // Cached pricing rules service for parsed configuration caching (uses the shared application FusionCache)
-        services.AddPricingRulesCache();
-
-#if !CONDUIT_NATIVE_AOT
-        // Local pricing audit flushing is independent of shared retention leadership.
-        services.AddSingleton<IPricingAuditService, PricingAuditService>();
-        services.AddSingleton<IHostedService>(provider => new BatchAuditQueueHostedService(
-            (PricingAuditService)provider.GetRequiredService<IPricingAuditService>()));
-        services.AddLeaderElectedHostedService<BatchAuditRetentionHostedService>(
-            provider => new BatchAuditRetentionHostedService(
-                ((PricingAuditService)provider.GetRequiredService<IPricingAuditService>()).RunDataRetentionAsync,
-                provider.GetRequiredService<ILogger<BatchAuditRetentionHostedService>>()),
-            "PricingAuditService", ownsInnerService: true);
-#endif
+        services.AddPricingRulesAndAudit();
 
         return services;
     }

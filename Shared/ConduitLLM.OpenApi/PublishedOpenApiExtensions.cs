@@ -3,6 +3,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.OpenApi;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.OpenApi;
 
 [assembly: InternalsVisibleTo("ConduitLLM.Tests")]
@@ -13,6 +15,31 @@ namespace ConduitLLM.OpenApi;
 public static class PublishedOpenApiExtensions
 {
     internal const int MaximumDocumentBytes = 16 * 1024 * 1024;
+
+    /// <summary>Runs the metadata-only host, or exports its v1 contract to the requested file.</summary>
+    public static async Task RunPublishedOpenApiAsync(this WebApplication app)
+    {
+        var outputPath = Environment.GetEnvironmentVariable("CONDUIT_OPENAPI_OUTPUT");
+        if (string.IsNullOrWhiteSpace(outputPath))
+        {
+            await app.RunAsync();
+            return;
+        }
+
+        app.Urls.Add("http://127.0.0.1:0");
+        await app.StartAsync();
+        try
+        {
+            var provider = app.Services.GetRequiredKeyedService<IOpenApiDocumentProvider>("v1");
+            var document = await provider.GetOpenApiDocumentAsync(default);
+            await using var output = File.Create(outputPath);
+            await document.SerializeAsPublishedJsonAsync(output);
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
 
     /// <summary>Maps framework OpenAPI generation with the published JSON patch version.</summary>
     public static IEndpointConventionBuilder MapPublishedOpenApi(this IEndpointRouteBuilder endpoints, string pattern)

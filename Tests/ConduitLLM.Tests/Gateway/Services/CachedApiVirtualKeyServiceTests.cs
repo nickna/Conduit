@@ -39,9 +39,9 @@ namespace ConduitLLM.Tests.Http.Services
                 _spendHistoryRepositoryMock.Object,
                 _groupRepositoryMock.Object,
                 _cacheMock.Object,
-                _publishEndpointMock.Object,
                 _loggerMock.Object,
-                _batchSpendServiceMock.Object);
+                _batchSpendServiceMock.Object,
+                _publishEndpointMock.Object);
         }
 
         [Fact]
@@ -66,7 +66,8 @@ namespace ConduitLLM.Tests.Http.Services
             _cacheMock.Verify(c => c.GetVirtualKeyAsync(keyHash, It.IsAny<Func<string, Task<VirtualKey>>>()), Times.Once);
             
             // Verify that group balance is NOT checked for authentication
-            _groupRepositoryMock.Verify(g => g.GetByIdAsync(It.IsAny<int>()), Times.Never);
+            _groupRepositoryMock.VerifyNoOtherCalls();
+            _batchSpendServiceMock.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -125,7 +126,7 @@ namespace ConduitLLM.Tests.Http.Services
             _cacheMock.Setup(c => c.GetVirtualKeyAsync(keyHash, It.IsAny<Func<string, Task<VirtualKey>>>()))
                 .ReturnsAsync(virtualKey);
             
-            _groupRepositoryMock.Setup(g => g.GetByIdAsync(virtualKey.VirtualKeyGroupId))
+            _groupRepositoryMock.Setup(g => g.GetByKeyIdAsync(virtualKey.Id))
                 .ReturnsAsync(group);
 
             // Act
@@ -137,7 +138,7 @@ namespace ConduitLLM.Tests.Http.Services
             Assert.Equal(402, result.HttpStatusCode);
             
             _cacheMock.Verify(c => c.GetVirtualKeyAsync(keyHash, It.IsAny<Func<string, Task<VirtualKey>>>()), Times.Once);
-            _groupRepositoryMock.Verify(g => g.GetByIdAsync(virtualKey.VirtualKeyGroupId), Times.Once);
+            _groupRepositoryMock.Verify(g => g.GetByKeyIdAsync(virtualKey.Id), Times.Once);
             
             // Verify cache invalidation was NOT called (our fix)
             _cacheMock.Verify(c => c.InvalidateVirtualKeyAsync(keyHash), Times.Never);
@@ -155,7 +156,7 @@ namespace ConduitLLM.Tests.Http.Services
             _cacheMock.Setup(c => c.GetVirtualKeyAsync(keyHash, It.IsAny<Func<string, Task<VirtualKey>>>()))
                 .ReturnsAsync(virtualKey);
             
-            _groupRepositoryMock.Setup(g => g.GetByIdAsync(virtualKey.VirtualKeyGroupId))
+            _groupRepositoryMock.Setup(g => g.GetByKeyIdAsync(virtualKey.Id))
                 .ReturnsAsync(group);
 
             // Act
@@ -166,7 +167,7 @@ namespace ConduitLLM.Tests.Http.Services
             Assert.Same(virtualKey, result.Key);
             
             _cacheMock.Verify(c => c.GetVirtualKeyAsync(keyHash, It.IsAny<Func<string, Task<VirtualKey>>>()), Times.Once);
-            _groupRepositoryMock.Verify(g => g.GetByIdAsync(virtualKey.VirtualKeyGroupId), Times.Once);
+            _groupRepositoryMock.Verify(g => g.GetByKeyIdAsync(virtualKey.Id), Times.Once);
             
             // Verify no cache invalidation for valid keys
             _cacheMock.Verify(c => c.InvalidateVirtualKeyAsync(It.IsAny<string>()), Times.Never);
@@ -182,9 +183,9 @@ namespace ConduitLLM.Tests.Http.Services
 
             _cacheMock.Setup(c => c.GetVirtualKeyAsync(keyHash, It.IsAny<Func<string, Task<VirtualKey>>>() ))
                 .ReturnsAsync(virtualKey);
-            _groupRepositoryMock.Setup(g => g.GetByIdAsync(virtualKey.VirtualKeyGroupId))
+            _groupRepositoryMock.Setup(g => g.GetByKeyIdAsync(virtualKey.Id))
                 .ReturnsAsync(CreateGroupWithBalance(5m));
-            _batchSpendServiceMock.Setup(s => s.GetPendingSpendAsync(virtualKey.Id))
+            _batchSpendServiceMock.Setup(s => s.GetPendingSpendForGroupAsync(virtualKey.VirtualKeyGroupId))
                 .ReturnsAsync(5m);
 
             // Act
@@ -194,7 +195,25 @@ namespace ConduitLLM.Tests.Http.Services
             Assert.False(result.IsValid);
             Assert.Equal(VirtualKeyValidationFailureCodes.InsufficientBalance, result.FailureCode);
             Assert.Equal(402, result.HttpStatusCode);
-            _batchSpendServiceMock.Verify(s => s.GetPendingSpendAsync(virtualKey.Id), Times.Once);
+            _batchSpendServiceMock.Verify(s => s.GetPendingSpendForGroupAsync(virtualKey.VirtualKeyGroupId), Times.Once);
+            _batchSpendServiceMock.Verify(s => s.GetPendingSpendAsync(It.IsAny<int>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task ValidateVirtualKeyAsync_WhenPersistedMembershipIsMissing_RejectsCachedKey()
+        {
+            const string keyValue = "condt_removed";
+            var virtualKey = CreateEnabledVirtualKey();
+            _cacheMock.Setup(c => c.GetVirtualKeyAsync(ComputeExpectedHash(keyValue), It.IsAny<Func<string, Task<VirtualKey?>>>()))
+                .ReturnsAsync(virtualKey);
+            _groupRepositoryMock.Setup(g => g.GetByKeyIdAsync(virtualKey.Id))
+                .Returns(Task.FromResult<VirtualKeyGroup?>(null));
+
+            var result = await _service.ValidateVirtualKeyAsync(keyValue);
+
+            Assert.False(result.IsValid);
+            Assert.Equal(VirtualKeyValidationFailureCodes.ValidationError, result.FailureCode);
+            _batchSpendServiceMock.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -350,8 +369,8 @@ namespace ConduitLLM.Tests.Http.Services
                 _spendHistoryRepositoryMock.Object,
                 _groupRepositoryMock.Object,
                 _cacheMock.Object,
-                eventBus: null,
-                _loggerMock.Object);
+                _loggerMock.Object,
+                _batchSpendServiceMock.Object);
 
             var virtualKey = CreateEnabledVirtualKey();
             _virtualKeyRepositoryMock

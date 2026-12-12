@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ConduitLLM.Gateway.Serialization;
+using ConduitLLM.Gateway.UsageTracking;
 
 namespace ConduitLLM.Gateway.Middleware
 {
@@ -8,38 +9,11 @@ namespace ConduitLLM.Gateway.Middleware
     /// </summary>
     public static class UsageExtractor
     {
-        /// <summary>
-        /// Determines the request type from the API path.
-        /// </summary>
-        /// <param name="path">The request path</param>
-        /// <returns>The type of request (chat, completion, embedding, etc.)</returns>
-        public static string DetermineRequestType(PathString path)
-        {
-            var pathValue = path.Value?.ToLowerInvariant() ?? "";
+        public static UsageTrackingMetadata? GetTrackingMetadata(HttpContext context) =>
+            context.GetEndpoint()?.Metadata.GetMetadata<UsageTrackingMetadata>();
 
-            if (pathValue.Contains("/chat/completions"))
-                return "chat";
-            if (pathValue.Contains("/responses"))
-                return "responses";
-            if (pathValue.Contains("/completions"))
-                return "completion";
-            if (pathValue.Contains("/embeddings"))
-                return "embedding";
-            if (pathValue.Contains("/images/generations"))
-                return "image";
-            if (pathValue.Contains("/audio/transcriptions"))
-                return "transcription";
-            if (pathValue.Contains("/audio/speech"))
-                return "tts";
-            if (pathValue.Contains("/videos/generations"))
-                return "video";
-            if (pathValue.Contains("/rerank"))
-                return "rerank";
-            if (pathValue.Contains("/functions/execute"))
-                return "function";
-
-            return "other";
-        }
+        public static string DetermineRequestType(HttpContext context) =>
+            GetTrackingMetadata(context)?.RequestType ?? "other";
 
         /// <summary>
         /// Calculates the response time from the request start time stored in HttpContext.

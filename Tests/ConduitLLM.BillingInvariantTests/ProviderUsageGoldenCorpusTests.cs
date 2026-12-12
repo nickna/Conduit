@@ -117,7 +117,7 @@ public sealed class ProviderUsageGoldenCorpusTests
                 }),
 
             ["video-completion"] = new(
-                Path: "/v1/conduit/videos/generations",
+                Path: "/v1/conduit/videos/generations/async",
                 Operation: RequestOperation.Video,
                 ProviderType: "OpenAI",
                 Model: "golden-video-model",
@@ -254,8 +254,7 @@ public sealed class ProviderUsageGoldenCorpusTests
     private static DefaultHttpContext CreateContext(GoldenCase goldenCase)
     {
         var context = new DefaultHttpContext();
-        context.Request.Path = goldenCase.Path;
-        context.Request.Method = HttpMethods.Post;
+        ConduitLLM.Tests.GatewayTestRoutes.SetRequest(context, goldenCase.Path);
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.Body = new MemoryStream();
         context.Items["VirtualKeyId"] = VirtualKeyId;

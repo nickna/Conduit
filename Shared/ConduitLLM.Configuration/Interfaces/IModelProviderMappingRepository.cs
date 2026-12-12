@@ -32,6 +32,11 @@ namespace ConduitLLM.Configuration.Interfaces
         /// <returns>The model provider mapping entity or null if not found</returns>
         Task<Entities.ModelProviderMapping?> GetByModelNameAsync(string modelName, CancellationToken cancellationToken = default);
         Task<List<Entities.ModelProviderMapping>> GetAllByModelNameAsync(string modelName, CancellationToken cancellationToken = default);
+
+        /// <summary>Find alias owners for write validation using ordinal case-insensitive equality.</summary>
+        Task<List<(int Id, int ProviderId, int ModelId)>> GetAliasAssignmentsForWriteAsync(
+            string alias, CancellationToken cancellationToken = default);
+
         Task<int?> GetCanonicalModelIdForAssociationAsync(int associationId, CancellationToken cancellationToken = default);
 
         /// <summary>
@@ -65,5 +70,9 @@ namespace ConduitLLM.Configuration.Interfaces
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>A list of model provider mappings for the specified model</returns>
         Task<List<Entities.ModelProviderMapping>> GetByModelIdAsync(int modelId, CancellationToken cancellationToken = default);
+
+        /// <summary>Returns this write's mapping with its related data, or null for a missing update target.</summary>
+        Task<Entities.ModelProviderMapping?> SaveWithDetailsAsync(
+            Entities.ModelProviderMapping mapping, bool creating, CancellationToken cancellationToken = default);
     }
 }

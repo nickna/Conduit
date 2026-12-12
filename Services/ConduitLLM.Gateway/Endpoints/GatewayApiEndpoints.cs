@@ -12,6 +12,7 @@ using ConduitLLM.Gateway.DTOs;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Services.Strategies;
 using ConduitLLM.Gateway.RateLimiting;
+using ConduitLLM.Gateway.UsageTracking;
 #if CONDUIT_NATIVE_AOT
 using System.Text.Json;
 using ConduitLLM.Configuration.Interfaces;
@@ -99,6 +100,7 @@ public static class GatewayApiEndpoints
             .Produces<OpenAIErrorResponse>(StatusCodes.Status500InternalServerError);
 
         app.MapPost("/v1/completions", ([FromServices] CompletionsEndpoints endpoints) => endpoints.CreateCompletion())
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.LegacyCompletion, "completion"))
             .RequireAuthorization("VirtualKeyAuthentication")
             .AddEndpointFilter<OperationLoggingEndpointFilter>()
             .WithTags("Completions").WithName("Completions_Create")
@@ -178,6 +180,7 @@ public static class GatewayApiEndpoints
         functions.MapPost("/execute", ([FromServices] FunctionsEndpoints endpoints, FunctionsEndpoints.FunctionExecutionRequest request, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken cancellationToken) => endpoints.ExecuteFunction(request, idempotencyKey, cancellationToken))
             .AddEndpointFilter<RequireBalanceEndpointFilter>()
             .WithName("Functions_Execute")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Function, "function"))
             .WithParameterDescription("Idempotency-Key", "Optional opaque key of 1 to 200 nonblank characters, scoped to the authenticated virtual key. Identical retries replay the stored execution and charge once. Reuse with a different function, parameters or metadata returns 409. Claims have no automatic expiry; running or uncertain outcomes return 409 and are never automatically dispatched again.")
             .WithDescription("Completed retries include Idempotency-Replayed: true. Function-Execution-Id identifies successful and conflicting operations; 409 responses include their execution Location. In-progress retries include Retry-After: 3. Durable result and billing settlement survive Gateway restarts. See the function resources guide for recovery limits.")
             .WithSummary("Executes a function with the provided parameters.").Produces<FunctionExecutionDto>().Produces<OpenAIErrorResponse>(400).Produces<OpenAIErrorResponse>(402).Produces<OpenAIErrorResponse>(404).Produces<OpenAIErrorResponse>(409).Produces<OpenAIErrorResponse>(503).Produces(500);
@@ -187,6 +190,7 @@ public static class GatewayApiEndpoints
             .WithParameterDescription("executionId", "The execution ID").Produces<FunctionExecutionDto>().Produces<OpenAIErrorResponse>(402).Produces<OpenAIErrorResponse>(404).Produces(500);
 
         app.MapPost("/v1/conduit/rerank", ([FromServices] RerankEndpoints endpoints, RerankRequest request, CancellationToken cancellationToken) => endpoints.CreateRerank(request, cancellationToken))
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Rerank, "rerank"))
             .RequireAuthorization("VirtualKeyAuthentication").AddEndpointFilter<RequireBalanceEndpointFilter>()
             .AddEndpointFilter<OperationLoggingEndpointFilter>().WithTags("Rerank").WithName("Rerank_Create")
             .WithSummary("Scores and orders documents by relevance to a query.")
@@ -194,6 +198,7 @@ public static class GatewayApiEndpoints
             .Produces<OpenAIErrorResponse>(402);
 
         app.MapPost("/v1/embeddings", ([FromServices] EmbeddingsEndpoints endpoints, EmbeddingRequest request, CancellationToken cancellationToken) => endpoints.CreateEmbedding(request, cancellationToken))
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Embedding, "embedding"))
             .RequireAuthorization("VirtualKeyAuthentication").AddEndpointFilter<RequireBalanceEndpointFilter>()
             .AddEndpointFilter<TokenRateLimitFilter>()
             .AddEndpointFilter<OperationLoggingEndpointFilter>().WithTags("Embeddings").WithName("Embeddings_Create")
@@ -217,6 +222,7 @@ public static class GatewayApiEndpoints
                     file, model, language, prompt, responseFormat, temperature,
                     chunkingStrategy, stream, cancellationToken))
             .WithName("Audio_CreateTranscription")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Audio, "transcription"))
             .WithSummary("Transcribes uploaded audio to text (OpenAI /audio/transcriptions compatible).")
             .WithDescription("Upload a multipart request of up to 25 MiB with file and model fields. Set stream=true to receive transcript events as text/event-stream on a streaming model. The whisper-1 model ignores stream. A non-streaming request returns application/json by default or text/plain for response_format=text. Response formats and diarization support depend on the provider and model.").DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitMetadata(26_214_400))
@@ -224,6 +230,7 @@ public static class GatewayApiEndpoints
             .Produces<OpenAIErrorResponse>(402);
         audio.MapPost("/speech", ([FromServices] AudioEndpoints endpoints, TextToSpeechRequest request, CancellationToken cancellationToken) => endpoints.CreateSpeech(request, cancellationToken))
             .WithName("Audio_CreateSpeech")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Audio, "tts"))
             .WithSummary("Synthesizes speech from text (OpenAI /audio/speech compatible). Returns raw audio bytes.")
             .WithDescription("Returns generated audio bytes. The response_format selects the encoding; supported formats depend on the configured provider.")
             .Produces<byte[]>(200, "application/octet-stream")
@@ -288,6 +295,7 @@ public static class GatewayApiEndpoints
             .WithTags("Images");
         images.MapPost("/generations", ([FromServices] ImagesEndpoints endpoints, ImageGenerationRequest request, CancellationToken cancellationToken) => endpoints.CreateImage(request, cancellationToken))
             .WithName("Images_Create")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Image, "image"))
             .WithSummary("Creates one or more images given a prompt.").Produces<ImageGenerationResponse>()
             .Produces<OpenAIErrorResponse>(402);
         var conduitImages = app.MapGroup("/v1/conduit/images")
@@ -297,6 +305,7 @@ public static class GatewayApiEndpoints
             .WithTags("Images");
         conduitImages.MapPost("/generations/async", ([FromServices] ImagesEndpoints endpoints, ImageGenerationRequest request) => endpoints.CreateImageAsync(request))
             .WithName("Images_CreateImageAsync")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Image, "image"))
             .WithSummary("Creates an async image generation task.")
             .WithDescription("Accepts an image generation job and returns a task ID. Poll the task status endpoint for completion; acceptance is not the final generation result.")
             .Produces<AsyncTaskResponse>(StatusCodes.Status202Accepted)
@@ -321,6 +330,7 @@ public static class GatewayApiEndpoints
             .WithTags("Videos");
         videos.MapPost("/generations/async", ([FromServices] VideosEndpoints endpoints, VideoGenerationRequest request, CancellationToken cancellationToken) => endpoints.GenerateVideoAsync(request, cancellationToken))
             .WithName("Videos_GenerateAsync")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Video, "video"))
             .WithSummary("Starts an asynchronous video generation task.")
             .WithDescription("Accepts a video generation job and returns a task ID. Status, retry, and cancellation are scoped to the authenticated virtual key.").Produces<AsyncTaskResponse>(202).Produces<OpenAIErrorResponse>(400).Produces<OpenAIErrorResponse>(401).Produces<OpenAIErrorResponse>(403).Produces<OpenAIErrorResponse>(429).Produces<OpenAIErrorResponse>(500)
             .Produces<OpenAIErrorResponse>(402);
@@ -344,6 +354,7 @@ public static class GatewayApiEndpoints
             .AddEndpointFilter<TokenRateLimitFilter>()
             .AddEndpointFilter<OperationLoggingEndpointFilter>()
             .WithTags("Chat").WithName("Chat_CreateCompletion")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.ChatCompletion, "chat"))
             .WithSummary("Creates a chat completion.")
             .WithDescription("Returns a chat completion as application/json. Set stream=true to receive OpenAI text/event-stream chunks and a [DONE] sentinel. Set stream_options.include_usage=true for a final usage chunk when the provider reports usage. Conduit progress and metrics events are available at /v1/conduit/chat/completions. Models and capabilities depend on the virtual key and configured provider.")
             .Produces<ChatCompletionResponse>(200, "application/json")
@@ -359,6 +370,7 @@ public static class GatewayApiEndpoints
             .AddEndpointFilter<TokenRateLimitFilter>()
             .AddEndpointFilter<OperationLoggingEndpointFilter>()
             .WithTags("Chat").WithName("Chat_CreateEnhancedCompletion")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.ChatCompletion, "chat"))
             .WithSummary("Creates a chat completion with Conduit streaming events.")
             .WithDescription("Uses the same chat execution and accounting as /v1/chat/completions. Supports video_url, additional input_audio formats, and provider-specific content parts with a nonempty type discriminator; the configured provider determines support. Known content parts retain their required fields and documented value restrictions. Set stream=true for chat chunks plus named Conduit metrics, reasoning, and tool progress events, followed by [DONE].")
             .Produces<ChatCompletionResponse>(200, "application/json")
@@ -375,6 +387,7 @@ public static class GatewayApiEndpoints
             .AddEndpointFilter<TokenRateLimitFilter>()
             .AddEndpointFilter<OperationLoggingEndpointFilter>()
             .WithTags("Responses").WithName("Responses_Create")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Responses, "responses"))
             .WithDescription("Creates a stateless response using the configured chat provider. Set stream=true for text/event-stream events. Stateful response retrieval and storage are not supported.")
             .WithSummary("Create a stateless model response")
             .Produces<ResponseObject>(200, "application/json")

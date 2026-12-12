@@ -1,14 +1,17 @@
 using ConduitLLM.Core.Extensions;
 using System.Text.Json;
 
+using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Repositories;
+using ConduitLLM.Configuration.Utilities;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Services;
+using Microsoft.EntityFrameworkCore;
 
 using ConduitLLM.Configuration.Messaging;
 namespace ConduitLLM.Admin.Services;
@@ -78,222 +81,200 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
     }
 
     /// <inheritdoc />
-    public async Task<bool> AddMappingAsync(ModelProviderMapping mapping)
+    public async Task<ModelMappingWriteResult> AddMappingAsync(ModelProviderMapping mapping, int? modelId = null)
     {
+        if (modelId.HasValue && !await _modelRepository.ExistsAsync(modelId.Value))
+            return MissingModel(modelId.Value);
+
+        return await SaveMappingAsync(mapping, modelId, patch: null);
+    }
+
+    /// <inheritdoc />
+    public async Task<ModelMappingWriteResult> UpdateMappingAsync(
+        int id, UpdateModelProviderMappingDto patch, int? modelId = null)
+    {
+        var current = await FindForWriteAsync(id, modelId);
+        if (current.Mapping is not { } mapping)
+            return current;
+
+        // Apply the merge patch once to the detached row. Validate the resulting options,
+        // association and alias, including fields omitted from the request.
         try
         {
-            _logger.LogDebug("Adding new model provider mapping for model ID: {ModelId}", LoggingSanitizer.S(mapping.ModelAlias));
+            ModelProviderMappingMergePatch.Apply(patch, mapping);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Invalid(exception.Message);
+        }
+        return await SaveMappingAsync(mapping, modelId, patch);
+    }
 
-            // Validate provider exists by ID
-            var provider = await _providerRepository.GetByIdAsync(mapping.ProviderId);
-            if (provider == null)
+    private async Task<ModelMappingWriteResult> FindForWriteAsync(int id, int? modelId)
+    {
+        if (modelId.HasValue && !await _modelRepository.ExistsAsync(modelId.Value))
+            return MissingModel(modelId.Value);
+
+        var mapping = await _mappingRepository.GetByIdAsync(id);
+        if (mapping is null)
+            return MissingMapping(id);
+
+        if (modelId.HasValue && mapping.ModelProviderTypeAssociation?.ModelId != modelId)
+            return Invalid($"Mapping with ID {id} does not belong to model with ID {modelId}");
+
+        return new(ModelMappingWriteStatus.Success, mapping);
+    }
+
+    private async Task<ModelMappingWriteResult> SaveMappingAsync(
+        ModelProviderMapping mapping, int? modelId, UpdateModelProviderMappingDto? patch)
+    {
+        var creating = patch is null;
+        var validation = await ValidateMappingAsync(mapping, modelId, patch);
+        if (validation is not null)
+            return validation;
+
+        ModelProviderMapping? saved;
+        try
+        {
+            saved = await _mappingRepository.SaveWithDetailsAsync(mapping, creating);
+            if (saved is null)
+                return MissingMapping(mapping.Id);
+        }
+        catch (DbUpdateConcurrencyException) when (!creating)
+        {
+            // The row was deleted between loading the mapping and saving the update.
+            return MissingMapping(mapping.Id);
+        }
+        catch (DbUpdateException ex) when (
+            DbUpdateExceptions.IsUniqueViolation(ex, "IX_ModelProviderMappings_ModelAlias_ProviderId"))
+        {
+            // Another writer may have claimed the alias/provider after validation.
+            return DuplicateAlias(mapping);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving model provider mapping during {Operation}", creating ? "create" : "update");
+            return new(ModelMappingWriteStatus.Failed);
+        }
+
+        mapping.Id = saved.Id;
+        await PublishMappingChangedAsync(saved, creating ? "Created" : "Updated");
+        return new(ModelMappingWriteStatus.Success, saved);
+    }
+
+    private async Task<ModelMappingWriteResult?> ValidateMappingAsync(
+        ModelProviderMapping mapping, int? modelId, UpdateModelProviderMappingDto? patch)
+    {
+        var creating = patch is null;
+        if (string.IsNullOrWhiteSpace(mapping.ModelAlias))
+            return Invalid("Model alias is required.");
+        if (mapping.RoutingWeight is < 0.1m or > 2.0m)
+            return Invalid("Weight must be between 0.1 and 2.");
+        if (ValidateProviderOptions(mapping, patch) is { } optionsError)
+            return Invalid(optionsError);
+
+        var provider = await _providerRepository.GetByIdAsync(mapping.ProviderId);
+        if (provider is null)
+            return Invalid($"Provider with ID {mapping.ProviderId} not found");
+
+        var association = await _modelRepository.GetProviderTypeAssociationByIdAsync(
+            mapping.ModelProviderTypeAssociationId);
+        if (association is not { IsEnabled: true } ||
+            association.Provider != provider.ProviderType ||
+            !association.Identifier.Equals(mapping.ProviderModelId, StringComparison.OrdinalIgnoreCase))
+            return Invalid("The model association is disabled or does not match the provider and model identifier.");
+
+        if (modelId.HasValue && association.ModelId != modelId)
+            return Invalid($"The provider association does not belong to model with ID {modelId}");
+
+        var aliases = await _mappingRepository.GetAliasAssignmentsForWriteAsync(mapping.ModelAlias);
+        if (aliases.Any(other => (creating || other.Id != mapping.Id) && other.ProviderId == mapping.ProviderId))
+            return DuplicateAlias(mapping);
+        if (aliases.Any(other => (creating || other.Id != mapping.Id) && other.ModelId != association.ModelId))
+            return Invalid("The alias is already assigned to a different canonical model.");
+
+        // The model-scoped create route also rejects a second mapping for the same
+        // model/provider pair, even under a different alias.
+        if (creating && modelId.HasValue &&
+            (await _mappingRepository.GetByModelIdAsync(modelId.Value)).Any(other => other.ProviderId == mapping.ProviderId))
+            return Conflict($"A mapping for model ID {modelId} with provider ID {mapping.ProviderId} already exists");
+
+        return null;
+    }
+
+    private static readonly HashSet<string> ReservedProviderOptions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "model", "messages", "stream", "stream_options"
+    };
+
+    private static string? ValidateProviderOptions(ModelProviderMapping mapping, UpdateModelProviderMappingDto? patch)
+    {
+        if (mapping.ProviderOptions is null)
+            return null;
+
+        try
+        {
+            using var json = JsonDocument.Parse(mapping.ProviderOptions);
+            if (json.RootElement.ValueKind != JsonValueKind.Object)
+                return "ProviderOptions must be a JSON object.";
+
+            foreach (var property in json.RootElement.EnumerateObject())
             {
-                _logger.LogWarning("Provider not found with ID: {ProviderId}", mapping.ProviderId);
-                return false;
-            }
-
-            var association = await _modelRepository.GetProviderTypeAssociationByIdAsync(
-                mapping.ModelProviderTypeAssociationId);
-            if (!IsCompatibleAssociation(mapping, provider, association))
-            {
-                _logger.LogWarning(
-                    "Association {AssociationId} is not compatible with provider {ProviderId} and model {ProviderModelId}",
-                    mapping.ModelProviderTypeAssociationId,
-                    mapping.ProviderId,
-                    LoggingSanitizer.S(mapping.ProviderModelId));
-                return false;
-            }
-
-            var existingMappings = await _mappingRepository.GetAllByModelNameAsync(mapping.ModelAlias);
-            if (existingMappings.Any(existing => existing.ProviderId == mapping.ProviderId))
-            {
-                _logger.LogWarning("An alias/provider mapping already exists: {ModelId}/{ProviderId}",
-                    LoggingSanitizer.S(mapping.ModelAlias), mapping.ProviderId);
-                return false;
-            }
-            if (existingMappings.Any(existing =>
-                existing.ModelProviderTypeAssociation?.ModelId != association!.ModelId)) return false;
-            if (mapping.RoutingWeight is < 0.1m or > 2.0m) return false;
-
-            // Set timestamps
-            mapping.CreatedAt = DateTime.UtcNow;
-            mapping.UpdatedAt = DateTime.UtcNow;
-
-            // Add the mapping
-            await _mappingRepository.CreateAsync(mapping);
-
-            // Publish ModelMappingChanged event for creation
-            await PublishEventAsync(
-                new ModelMappingChanged
+                if (ReservedProviderOptions.Contains(property.Name))
                 {
-                    MappingId = mapping.Id,
-                    ModelAlias = mapping.ModelAlias,
-                    ProviderId = mapping.ProviderId,
-                    IsEnabled = mapping.IsEnabled,
-                    ChangeType = "Created",
-                    CorrelationId = Guid.NewGuid().ToString()
-                },
-                $"create model mapping for {mapping.ModelAlias}",
-                new { ModelAlias = mapping.ModelAlias, ProviderId = mapping.ProviderId });
-
-            _logger.LogInformation("Created model provider mapping {ModelAlias} -> provider {ProviderId}",
-                LoggingSanitizer.S(mapping.ModelAlias), mapping.ProviderId);
-
-            return true;
+                    // Older scoped creates allowed reserved keys. Operators must still be able
+                    // to take these mappings out of rotation without editing their options.
+                    if (!mapping.IsEnabled && IsDisableOnly(patch))
+                        return null;
+                    return $"ProviderOptions may not contain the reserved key '{property.Name}'.";
+                }
+            }
+            return null;
         }
-        catch (Exception ex)
+        catch (JsonException)
         {
-            _logger.LogError(ex, "Error adding model provider mapping for model ID: {ModelId}", LoggingSanitizer.S(mapping.ModelAlias));
-            return false;
+            return "ProviderOptions must be a JSON object.";
         }
     }
+
+    private static bool IsDisableOnly(UpdateModelProviderMappingDto? patch) =>
+        patch is { IsEnabled: false } &&
+        !patch.IsDefined(nameof(patch.ProviderOptions)) &&
+        !patch.IsDefined(nameof(patch.ModelAlias)) &&
+        !patch.IsDefined(nameof(patch.ProviderModelId)) &&
+        !patch.IsDefined(nameof(patch.ProviderId)) &&
+        !patch.IsDefined(nameof(patch.ModelProviderTypeAssociationId)) &&
+        !patch.IsDefined(nameof(patch.Priority)) &&
+        !patch.IsDefined(nameof(patch.Weight));
 
     /// <inheritdoc />
-    public async Task<bool> UpdateMappingAsync(ModelProviderMapping mapping)
+    public async Task<ModelMappingWriteResult> DeleteMappingAsync(int id, int? modelId = null)
     {
-        try
-        {
-            _logger.LogDebug("Updating model provider mapping with ID: {Id}", mapping.Id);
+        var current = await FindForWriteAsync(id, modelId);
+        if (current.Mapping is not { } mapping)
+            return current;
 
-            // Check if the mapping exists
-            var existingMapping = await _mappingRepository.GetByIdAsync(mapping.Id);
-            if (existingMapping == null)
-            {
-                _logger.LogWarning("Model provider mapping not found with ID: {Id}", mapping.Id);
-                return false;
-            }
+        if (!await _mappingRepository.DeleteAsync(id))
+            return MissingMapping(id);
 
-            // Validate provider exists by ID
-            var provider = await _providerRepository.GetByIdAsync(mapping.ProviderId);
-            if (provider == null)
-            {
-                _logger.LogWarning("Provider not found with ID: {ProviderId}", mapping.ProviderId);
-                return false;
-            }
-
-
-            var association = await _modelRepository.GetProviderTypeAssociationByIdAsync(
-                mapping.ModelProviderTypeAssociationId);
-            if (!IsCompatibleAssociation(mapping, provider, association))
-            {
-                _logger.LogWarning(
-                    "Association {AssociationId} is not compatible with provider {ProviderId} and model {ProviderModelId}",
-                    mapping.ModelProviderTypeAssociationId,
-                    mapping.ProviderId,
-                    LoggingSanitizer.S(mapping.ProviderModelId));
-                return false;
-            }
-
-            var aliasMappings = await _mappingRepository.GetAllByModelNameAsync(mapping.ModelAlias);
-            if (aliasMappings.Any(other => other.Id != mapping.Id && other.ProviderId == mapping.ProviderId) ||
-                aliasMappings.Any(other => other.Id != mapping.Id &&
-                    other.ModelProviderTypeAssociation?.ModelId != association!.ModelId))
-            {
-                return false;
-            }
-            if (mapping.RoutingWeight is < 0.1m or > 2.0m) return false;
-
-            // Update properties that can be modified
-            existingMapping.ModelAlias = mapping.ModelAlias;
-            existingMapping.ProviderModelId = mapping.ProviderModelId;
-            existingMapping.ProviderId = mapping.ProviderId;
-            existingMapping.ModelProviderTypeAssociationId = mapping.ModelProviderTypeAssociationId;
-            existingMapping.IsEnabled = mapping.IsEnabled;
-            existingMapping.ProviderOptions = mapping.ProviderOptions;
-            existingMapping.RoutingPriority = mapping.RoutingPriority;
-            existingMapping.RoutingWeight = mapping.RoutingWeight;
-
-            existingMapping.UpdatedAt = DateTime.UtcNow;
-
-            // Update the mapping
-            var result = await _mappingRepository.UpdateAsync(existingMapping);
-            
-            if (result)
-            {
-                // Publish ModelMappingChanged event for update
-                await PublishEventAsync(
-                    new ModelMappingChanged
-                    {
-                        MappingId = existingMapping.Id,
-                        ModelAlias = existingMapping.ModelAlias,
-                        ProviderId = existingMapping.ProviderId,
-                        IsEnabled = existingMapping.IsEnabled,
-                        ChangeType = "Updated",
-                        CorrelationId = Guid.NewGuid().ToString()
-                    },
-                    $"update model mapping {existingMapping.Id}",
-                    new { ModelAlias = existingMapping.ModelAlias, ProviderId = existingMapping.ProviderId });
-
-                _logger.LogInformation("Updated model provider mapping {MappingId} ({ModelAlias} -> provider {ProviderId})",
-                    existingMapping.Id, LoggingSanitizer.S(existingMapping.ModelAlias), existingMapping.ProviderId);
-            }
-
-            return result;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error updating model provider mapping with ID: {Id}", mapping.Id);
-            return false;
-        }
+        await PublishMappingChangedAsync(mapping, "Deleted");
+        return current;
     }
 
-    private static bool IsCompatibleAssociation(
-        ModelProviderMapping mapping,
-        Provider provider,
-        ModelProviderTypeAssociation? association) =>
-        association is
-        {
-            IsEnabled: true
-        } &&
-        association.Provider == provider.ProviderType &&
-        association.Identifier.Equals(mapping.ProviderModelId, StringComparison.OrdinalIgnoreCase);
+    private static ModelMappingWriteResult MissingModel(int id) =>
+        new(ModelMappingWriteStatus.Missing, Error: $"Model with ID {id} not found");
 
-    /// <inheritdoc />
-    public async Task<bool> DeleteMappingAsync(int id)
-    {
-        try
-        {
-            _logger.LogDebug("Deleting model provider mapping with ID: {Id}", id);
+    private static ModelMappingWriteResult MissingMapping(int id) =>
+        new(ModelMappingWriteStatus.Missing, Error: $"Provider mapping with ID {id} not found");
 
-            // Check if the mapping exists
-            var existingMapping = await _mappingRepository.GetByIdAsync(id);
-            if (existingMapping == null)
-            {
-                _logger.LogWarning("Model provider mapping not found with ID: {Id}", id);
-                return false;
-            }
+    private static ModelMappingWriteResult Invalid(string message) =>
+        new(ModelMappingWriteStatus.Invalid, Error: message);
 
-            // Delete the mapping
-            var result = await _mappingRepository.DeleteAsync(id);
-            
-            if (result)
-            {
-                // Publish ModelMappingChanged event for deletion
-                await PublishEventAsync(
-                    new ModelMappingChanged
-                    {
-                        MappingId = existingMapping.Id,
-                        ModelAlias = existingMapping.ModelAlias,
-                        ProviderId = existingMapping.ProviderId,
-                        IsEnabled = existingMapping.IsEnabled,
-                        ChangeType = "Deleted",
-                        CorrelationId = Guid.NewGuid().ToString()
-                    },
-                    $"delete model mapping {existingMapping.Id}",
-                    new { ModelAlias = existingMapping.ModelAlias, ProviderId = existingMapping.ProviderId });
+    private static ModelMappingWriteResult Conflict(string message) =>
+        new(ModelMappingWriteStatus.Conflict, Error: message);
 
-                _logger.LogInformation("Deleted model provider mapping {MappingId} ({ModelAlias})",
-                    existingMapping.Id, LoggingSanitizer.S(existingMapping.ModelAlias));
-            }
-
-            return result;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error deleting model provider mapping with ID: {Id}", id);
-            return false;
-        }
-    }
+    private static ModelMappingWriteResult DuplicateAlias(ModelProviderMapping mapping) =>
+        Conflict($"A mapping for alias '{mapping.ModelAlias}' and provider {mapping.ProviderId} already exists");
 
     /// <inheritdoc />
     public async Task<IEnumerable<Provider>> GetProvidersAsync()
@@ -404,7 +385,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
 
                 response.Created.Add(mapping.ToDto());
                 AddMappingToContext(context, mapping);
-                await PublishBulkMappingCreatedAsync(mapping);
+                await PublishMappingChangedAsync(mapping, "Created");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -621,18 +602,18 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             provider);
     }
 
-    private async Task PublishBulkMappingCreatedAsync(ModelProviderMapping mapping) =>
-        await PublishEventAsync(
+    private Task PublishMappingChangedAsync(ModelProviderMapping mapping, string changeType) =>
+        PublishEventAsync(
             new ModelMappingChanged
             {
                 MappingId = mapping.Id,
                 ModelAlias = mapping.ModelAlias,
                 ProviderId = mapping.ProviderId,
                 IsEnabled = mapping.IsEnabled,
-                ChangeType = "Created",
+                ChangeType = changeType,
                 CorrelationId = Guid.NewGuid().ToString()
             },
-            $"bulk create model mapping for {mapping.ModelAlias}",
+            $"{changeType} model mapping {mapping.Id}",
             new { ModelAlias = mapping.ModelAlias, mapping.ProviderId });
 
     private static bool IsEquivalentMapping(

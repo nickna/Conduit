@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Routing;
 using ConduitLLM.Core.Middleware;
 using Prometheus;
 
@@ -10,8 +9,6 @@ namespace ConduitLLM.Admin.Middleware
     /// </summary>
     public class AdminHttpMetricsMiddleware : HttpMetricsMiddlewareBase
     {
-        private const string UnmatchedEndpointLabel = "__unmatched__";
-
         // Core HTTP metrics
         private static readonly Counter RequestsTotal = Prometheus.Metrics
             .CreateCounter("conduit_admin_http_requests_total", "Total number of HTTP requests to Admin API",
@@ -62,24 +59,6 @@ namespace ConduitLLM.Admin.Middleware
             : base(next, logger) { }
 
         protected override bool ShouldSkipMetrics(HttpContext context) => false;
-
-        protected override string GetNormalizedPath(HttpContext context)
-        {
-            if (context.GetEndpoint() is RouteEndpoint routeEndpoint)
-            {
-                var routeTemplate = routeEndpoint.RoutePattern.RawText;
-                if (!string.IsNullOrWhiteSpace(routeTemplate))
-                {
-                    return routeTemplate.StartsWith('/')
-                        ? routeTemplate.ToLowerInvariant()
-                        : $"/{routeTemplate.ToLowerInvariant()}";
-                }
-            }
-
-            // Never put the raw request path into a label. Prometheus retains every label tuple
-            // for the process lifetime, so arbitrary 404 paths must share one bounded bucket.
-            return UnmatchedEndpointLabel;
-        }
 
         protected override void IncrementActiveRequests(string method, string path)
             => ActiveRequests.WithLabels(method, path).Inc();

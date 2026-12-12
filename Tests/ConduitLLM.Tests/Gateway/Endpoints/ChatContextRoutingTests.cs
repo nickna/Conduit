@@ -76,7 +76,7 @@ public class ChatContextRoutingTests
             .ConfigureHttpJsonOptions(options => GatewayJsonOptions.Configure(options.SerializerOptions))
             .AddSingleton<ISpendReservationService>(reservations.Object).BuildServiceProvider();
         var context = new DefaultHttpContext { RequestServices = services };
-        context.Request.Path = path;
+        GatewayTestRoutes.SetRequest(context, path);
         context.Items[HttpContextKeys.VirtualKeyId] = 42;
         context.Response.Body = new MemoryStream();
         var maximumSpend = new Mock<IChatSpendEstimator>();

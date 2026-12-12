@@ -6,14 +6,11 @@ using ConduitLLM.Gateway.Endpoints;
 public partial class Program
 {
     public static void ConfigureMonitoringServices(WebApplicationBuilder builder)
+        => ConfigureMonitoringServices(builder, ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString());
+
+    private static void ConfigureMonitoringServices(WebApplicationBuilder builder, string? redisConnectionString)
     {
         ConfigureOpenApiServices(builder);
-
-        // Get Redis configuration for health checks
-        var redisConnectionString = ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString();
-
-        var connectionStringManager = new ConduitLLM.Core.Data.ConnectionStringManager();
-        var (dbProvider, dbConnectionString) = connectionStringManager.GetProviderAndConnectionString("CoreAPI");
 
         // Add standardized health checks (skip in test environment to avoid conflicts)
         if (builder.Environment.EnvironmentName != "Test")
@@ -53,12 +50,11 @@ public partial class Program
             // Add Redis health check if Redis is configured
             if (!string.IsNullOrEmpty(redisConnectionString))
             {
-                var redisConnStr = redisConnectionString; // Capture for closure
                 healthChecksBuilder.AddTypeActivatedCheck<ConduitLLM.Configuration.HealthChecks.RedisHealthCheck>(
                     "redis",
                     failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy,
                     tags: new[] { "cache", "redis", "billing", "ready" },
-                    args: new object[] { redisConnStr });
+                    args: new object[] { redisConnectionString });
                 
                 // Add circuit breaker health check
                 healthChecksBuilder.AddCheck<ConduitLLM.Configuration.HealthChecks.RedisCircuitBreakerHealthCheck>(

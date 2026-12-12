@@ -1,5 +1,7 @@
 using System.Diagnostics;
+
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Core.Middleware
@@ -21,9 +23,19 @@ namespace ConduitLLM.Core.Middleware
         }
 
         /// <summary>
-        /// Returns a normalized path for metric labels to reduce cardinality.
+        /// Uses the matched route template for every metric recorded during this request.
+        /// Unmatched paths, method mismatches and endpoints without templates share one
+        /// label because Prometheus retains each distinct label tuple for the process lifetime.
         /// </summary>
-        protected abstract string GetNormalizedPath(HttpContext context);
+        protected virtual string GetNormalizedPath(HttpContext context)
+        {
+            var template = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
+            if (string.IsNullOrWhiteSpace(template))
+                return "__unmatched__";
+
+            var normalized = template.ToLowerInvariant();
+            return normalized.StartsWith('/') ? normalized : "/" + normalized;
+        }
 
         /// <summary>
         /// Returns true if metrics should be skipped for this request (e.g., health checks).

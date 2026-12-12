@@ -321,8 +321,9 @@ public sealed class AotDependencyBoundaryTests
         AssertNativeSingleton<IFunctionExecutionRuntimeWriter, NpgsqlFunctionExecutionRuntimeWriter>(services);
         AssertNativeSingleton<IFunctionExecutionRuntimeReader, NpgsqlFunctionExecutionRuntimeReader>(services);
         AssertNativeSingleton<IFunctionPricingRuntimeStore, NpgsqlFunctionPricingRuntimeStore>(services);
+        Assert.DoesNotContain(services, candidate => candidate.ServiceType == typeof(IFunctionCostService));
         var functionCost = Assert.Single(services,
-            candidate => candidate.ServiceType == typeof(IFunctionCostService));
+            candidate => candidate.ServiceType == typeof(IFunctionCostReader));
         Assert.Equal(ServiceLifetime.Scoped, functionCost.Lifetime);
         Assert.Equal(typeof(ConduitLLM.Functions.Services.StoreBackedFunctionCostService), functionCost.ImplementationType);
         var functionClient = Assert.Single(services,

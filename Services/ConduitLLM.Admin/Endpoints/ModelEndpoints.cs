@@ -142,7 +142,8 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("mappingId", "Filter analytics by model-provider mapping identifier.")
                 .WithSummary("Updates a provider mapping for a specific model")
                 .WithParameterDescription("id", "The model ID")
-                .WithParameterDescription("mappingId", "The mapping ID").Produces<ModelProviderMappingDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("mappingId", "The mapping ID").Produces<ModelProviderMappingDto>()
+                .Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
             group.MapDelete("/{id:int}/provider-mappings/{mappingId:int}", ([FromServices] ModelEndpoints endpoints, int id, int mappingId) => endpoints.DeleteModelProviderMapping(id, mappingId))
                 .WithName("Model_DeleteProviderMapping")
                 .WithParameterDescription("mappingId", "Filter analytics by model-provider mapping identifier.")

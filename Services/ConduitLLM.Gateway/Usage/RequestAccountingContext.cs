@@ -12,8 +12,16 @@ public enum RequestOperation
     Function,
     Audio,
     Image,
-    Video
+    Video,
+    LegacyCompletion
 }
+
+/// <summary>
+/// Opts a matched HTTP endpoint into request usage tracking and skipped-billing audits.
+/// The operation identifies the accounting flow and the request type is the published
+/// log and metric label. Balance admission and deferred settlement are independent.
+/// </summary>
+public sealed record UsageTrackingMetadata(RequestOperation Operation, string RequestType);
 
 public enum UsageEvidenceSource
 {

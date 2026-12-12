@@ -35,26 +35,15 @@ public interface IAdminModelProviderMappingService
     /// <returns>List of model provider mappings for the specified model</returns>
     Task<IEnumerable<ModelProviderMapping>> GetMappingsByModelIdAsync(int modelId);
 
-    /// <summary>
-    /// Adds a new model provider mapping
-    /// </summary>
-    /// <param name="mapping">The mapping to add</param>
-    /// <returns>True if the operation was successful</returns>
-    Task<bool> AddMappingAsync(ModelProviderMapping mapping);
+    /// <summary>Creates a mapping, optionally constrained to the model in the route.</summary>
+    Task<ModelMappingWriteResult> AddMappingAsync(ModelProviderMapping mapping, int? modelId = null);
 
-    /// <summary>
-    /// Updates an existing model provider mapping
-    /// </summary>
-    /// <param name="mapping">The mapping to update</param>
-    /// <returns>True if the operation was successful</returns>
-    Task<bool> UpdateMappingAsync(ModelProviderMapping mapping);
+    /// <summary>Checks the original and patched association against the optional model scope.</summary>
+    Task<ModelMappingWriteResult> UpdateMappingAsync(
+        int id, UpdateModelProviderMappingDto patch, int? modelId = null);
 
-    /// <summary>
-    /// Deletes a model provider mapping
-    /// </summary>
-    /// <param name="id">The ID of the mapping to delete</param>
-    /// <returns>True if the operation was successful</returns>
-    Task<bool> DeleteMappingAsync(int id);
+    /// <summary>Deletes a mapping within the optional model scope.</summary>
+    Task<ModelMappingWriteResult> DeleteMappingAsync(int id, int? modelId = null);
 
     /// <summary>
     /// Gets a list of all available providers
@@ -77,3 +66,17 @@ public interface IAdminModelProviderMappingService
         BulkModelMappingCreateRequest request,
         CancellationToken cancellationToken = default);
 }
+
+public enum ModelMappingWriteStatus
+{
+    Success,
+    Missing,
+    Invalid,
+    Conflict,
+    Failed
+}
+
+public sealed record ModelMappingWriteResult(
+    ModelMappingWriteStatus Status,
+    ModelProviderMapping? Mapping = null,
+    string? Error = null);

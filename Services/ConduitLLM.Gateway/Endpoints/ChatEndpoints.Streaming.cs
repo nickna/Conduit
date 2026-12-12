@@ -152,9 +152,9 @@ namespace ConduitLLM.Gateway.Endpoints
             if (previous is not null)
                 await previous(invocation, token);
             token.ThrowIfCancellationRequested();
-            var admissionError = await MarkChatInvocationStartedAsync(virtualKeyId, accounting);
-            if (admissionError is not null)
-                throw new ChatInvocationAdmissionException(admissionError);
+            var admissionError = await _admission.MarkInvocationStartedAsync(virtualKeyId, accounting);
+            if (admissionError is { } failure)
+                throw new ChatInvocationAdmissionException(failure);
             token.ThrowIfCancellationRequested();
             accounting.RecordProviderInvocation(invocation, streaming);
         };

@@ -14,6 +14,10 @@ namespace ConduitLLM.IntegrationTests.Tests;
 public sealed class NativeFunctionFixtureRedisCleanupTests(FunctionCredentialRedisFixture fixture)
     : IClassFixture<FunctionCredentialRedisFixture>
 {
+    private static string PricingPrefix => "conduit:app-cache:" +
+        (Environment.GetEnvironmentVariable("ApplicationCache__Environment")
+            ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production").ToLowerInvariant() + ":v1:";
+
     [Theory]
     [InlineData(0, (int)NativeFunctionFixtureProfile.Exa)]
     [InlineData(5, (int)NativeFunctionFixtureProfile.Exa)]
@@ -39,6 +43,7 @@ public sealed class NativeFunctionFixtureRedisCleanupTests(FunctionCredentialRed
         var sentinels = SentinelKeys(snapshot).ToArray();
         var shared = new[] { "Conduit-DataProtection-Keys", "conduit-tasks:FunctionCost:All",
             "conduit-tasks:FunctionCost:All_Active", "conduit-tasks:FunctionCost:Generation:v1",
+            PricingPrefix + "FunctionCost:Generation:v1",
             RedisKeys.Spend.HistoryStream, CacheKeys.IpFilter.GlobalFilters };
         var beforeShared = new List<byte[]?>();
         foreach (var key in shared)
@@ -162,6 +167,8 @@ public sealed class NativeFunctionFixtureRedisCleanupTests(FunctionCredentialRed
         {
             yield return $"conduit-tasks:FunctionCost:v2:{generation}:Config:{snapshot.ConfigurationId}";
             yield return $"conduit-tasks:FunctionCost:v2:{generation}:Id:{snapshot.CostId}";
+            yield return $"{PricingPrefix}FunctionCost:v2:{generation}:Config:{snapshot.ConfigurationId}";
+            yield return $"{PricingPrefix}FunctionCost:v2:{generation}:Id:{snapshot.CostId}";
         }
         yield return RedisKeys.Spend.Patterns(key.ToString(CultureInfo.InvariantCulture));
         yield return RedisKeys.Spend.SentAlert(key.ToString(CultureInfo.InvariantCulture), "80");
@@ -216,6 +223,9 @@ public sealed class NativeFunctionFixtureRedisCleanupTests(FunctionCredentialRed
         yield return $"conduit-tasks:FunctionCost:v2:{snapshot.Owner:N}:Id:{snapshot.CostId}3";
         yield return $"conduit-tasks:FunctionCost:v2:{snapshot.Owner:N}:All";
         yield return $"conduit-tasks:FunctionCost:v2:{snapshot.Owner:N}:All_Active";
+        yield return $"{PricingPrefix}FunctionCost:v2:{snapshot.Owner:N}:All";
+        yield return $"{PricingPrefix}FunctionCost:v2:{snapshot.Owner:N}:Config:{snapshot.ConfigurationId}3";
+        yield return $"conduit:app-cache:other-{snapshot.Owner:N}:v1:FunctionCost:v2:{snapshot.Owner:N}:Config:{snapshot.ConfigurationId}";
         yield return $"Conduit-DataProtection-Keys:cleanup-sentinel:{snapshot.Owner:N}";
         yield return $"conduit-tasks:FunctionCost:All:cleanup-sentinel:{snapshot.Owner:N}";
         yield return $"spend:history:cleanup-sentinel:{snapshot.Owner:N}";

@@ -218,20 +218,9 @@ namespace ConduitLLM.Tests.Http.Middleware.Helpers
             if (_isStreaming)
                 return;
 
-            var path = context.Request.Path.Value?.ToLowerInvariant() ?? string.Empty;
-            var operation = path switch
-            {
-                var value when value.Contains("/embeddings") => RequestOperation.Embedding,
-                var value when value.Contains("/rerank") => RequestOperation.Rerank,
-                var value when value.Contains("/images/") => RequestOperation.Image,
-                var value when value.Contains("/videos/") => RequestOperation.Video,
-                var value when value.Contains("/audio/") => RequestOperation.Audio,
-                var value when value.Contains("/functions/") => RequestOperation.Function,
-                var value when value.Contains("/completions") => RequestOperation.ChatCompletion,
-                _ => RequestOperation.Unknown
-            };
-            if (operation == RequestOperation.Unknown)
+            if (UsageExtractor.GetTrackingMetadata(context) is not { } route)
                 return;
+            var operation = route.Operation;
 
             var virtualKeyId = context.Items.TryGetValue("VirtualKeyId", out var keyValue) && keyValue is int keyId
                 ? keyId

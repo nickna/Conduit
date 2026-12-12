@@ -1,3 +1,4 @@
+using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs;
@@ -225,7 +226,7 @@ public class AdminModelProviderMappingServiceBulkTests
 
         var result = await _service.AddMappingAsync(mapping);
 
-        Assert.False(result);
+        Assert.Equal(ModelMappingWriteStatus.Invalid, result.Status);
         _mappingRepository.Verify(repository => repository.CreateAsync(
             It.IsAny<ModelProviderMapping>(), It.IsAny<CancellationToken>()), Times.Never);
     }
