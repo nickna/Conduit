@@ -484,7 +484,8 @@ namespace ConduitLLM.Core.Services.Abstractions
                 throw new InvalidOperationException($"Task {GetRequestId(request)} not found or has no metadata");
             }
 
-            if (!int.TryParse(GetVirtualKeyId(request), out var eventVirtualKeyId) ||
+            if (task.Metadata.VirtualKeyId <= 0 ||
+                !int.TryParse(GetVirtualKeyId(request), out var eventVirtualKeyId) ||
                 eventVirtualKeyId != task.Metadata.VirtualKeyId)
             {
                 throw new UnauthorizedAccessException("Task owner does not match the queued media request");
@@ -495,21 +496,23 @@ namespace ConduitLLM.Core.Services.Abstractions
             {
                 var virtualKey = await _virtualKeyService.GetVirtualKeyInfoForValidationAsync(
                     task.Metadata.VirtualKeyId);
-                validation = virtualKey is null
+                validation = virtualKey is null || virtualKey.Id != task.Metadata.VirtualKeyId
                     ? VirtualKeyValidationOutcome.Failure(
                         VirtualKeyValidationFailureCodes.KeyNotFound,
                         401,
                         "Virtual key was not found.")
-                    : await ConduitLLM.Core.Services.VirtualKeyValidationHelper.ValidateVirtualKeyAsync(
+                    : await VirtualKeyValidationHelper.ValidateVirtualKeyAsync(
                         virtualKey,
                         requestedModel: null,
                         checkBalance: true,
                         getBalanceSnapshotAsync: async key =>
                         {
+                            var group = key.VirtualKeyGroup
+                                ?? throw new InvalidOperationException("Missing billing group for media task owner.");
                             var pendingSpend = _batchSpendService is null
                                 ? 0m
-                                : await _batchSpendService.GetPendingSpendAsync(key.Id);
-                            return (key.VirtualKeyGroup, pendingSpend);
+                                : await _batchSpendService.GetPendingSpendForGroupAsync(group.Id);
+                            return (group, pendingSpend);
                         },
                         _logger);
             }

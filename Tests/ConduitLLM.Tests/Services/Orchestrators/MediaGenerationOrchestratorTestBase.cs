@@ -162,8 +162,8 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                     KeyName = "test-virtual-key",
                     KeyHash = "hashed-test-virtual-key",
                     IsEnabled = true,
-                    VirtualKeyGroupId = 1,
-                    VirtualKeyGroup = new VirtualKeyGroup { Id = 1, Balance = 100m }
+                    VirtualKeyGroupId = 7,
+                    VirtualKeyGroup = new VirtualKeyGroup { Id = 7, Balance = 100m }
                 });
 
             // Setup model mapping service
@@ -325,6 +325,28 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         // with the correct token. This is difficult to test generically across all derived
         // orchestrators which have different initialization requirements.
         // Each derived orchestrator can implement its own cancellation test if needed.
+
+        [Fact]
+        public async Task HandleAsync_WhenEventOwnerDiffersFromTask_RejectsBeforeKeyLookupOrGeneration()
+        {
+            var request = CreateTestEventRequest();
+            TaskServiceMock.Setup(x => x.GetTaskStatusAsync(GetRequestId(request), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new AsyncTaskStatus
+                {
+                    TaskId = GetRequestId(request),
+                    State = TaskState.Pending,
+                    Metadata = new TaskMetadata(2)
+                });
+
+            await Orchestrator.HandleAsync(request, CreateEventContext());
+
+            TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(GetRequestId(request), TaskState.Failed,
+                It.IsAny<int?>(), It.IsAny<object?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+            VirtualKeyServiceMock.Verify(x => x.GetVirtualKeyInfoForValidationAsync(
+                It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+            ClientFactoryMock.Verify(x => x.GetClientByProviderIdAsync(
+                It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
 
         [Fact]
         public async Task HandleAsync_WhenVirtualKeyIsInvalid_ShouldFailGracefully()

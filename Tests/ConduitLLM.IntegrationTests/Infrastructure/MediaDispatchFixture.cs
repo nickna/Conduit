@@ -217,11 +217,15 @@ public sealed class MediaDispatchFixture : IAsyncLifetime
             Provider = new Provider { Id = 1, ProviderName = "Test", ProviderType = ProviderType.OpenAI, IsEnabled = true }
         });
         var key = new Mock<ConduitLLM.Core.Interfaces.IVirtualKeyRuntimeService>();
-        key.Setup(k => k.ValidateVirtualKeyAsync(It.IsAny<string>(), It.IsAny<string>()))
+        key.Setup(k => k.GetVirtualKeyInfoForValidationAsync(1, It.IsAny<CancellationToken>()))
             .Returns(async () =>
             {
                 if (BeforeKeyValidation != null) await BeforeKeyValidation();
-                return VirtualKeyValidationOutcome.Success(new VirtualKey { Id = 1, VirtualKeyGroupId = 1, IsEnabled = true });
+                return new VirtualKey
+                {
+                    Id = 1, VirtualKeyGroupId = 1, IsEnabled = true,
+                    VirtualKeyGroup = new VirtualKeyGroup { Id = 1, Balance = 100m }
+                };
             });
         var cost = new Mock<ICostCalculationService>();
         cost.Setup(c => c.CalculateCostAsync(It.IsAny<string>(), It.IsAny<Usage>(), It.IsAny<CancellationToken>())).ReturnsAsync(0.01m);

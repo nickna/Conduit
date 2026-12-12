@@ -40,11 +40,7 @@ public sealed class MediaCancellationFaultTests(BillingFaultFixture fixture)
             {
                 TaskId = "media-fault-task",
                 State = TaskState.Pending,
-                Metadata = new TaskMetadata
-                {
-                    VirtualKeyId = account.KeyId,
-                    ExtensionData = new Dictionary<string, object> { ["VirtualKey"] = "test-key" }
-                }
+                Metadata = new TaskMetadata(account.KeyId)
             });
         taskService.Setup(service => service.TryClaimTaskAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
@@ -96,15 +92,16 @@ public sealed class MediaCancellationFaultTests(BillingFaultFixture fixture)
             });
 
         var virtualKeyService = new Mock<IVirtualKeyService>();
-        virtualKeyService.Setup(service => service.ValidateVirtualKeyAsync("test-key", null))
-            .ReturnsAsync(VirtualKeyValidationOutcome.Success(new VirtualKey
+        virtualKeyService.Setup(service => service.GetVirtualKeyInfoForValidationAsync(account.KeyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new VirtualKey
             {
                 Id = account.KeyId,
                 VirtualKeyGroupId = account.GroupId,
+                VirtualKeyGroup = new VirtualKeyGroup { Id = account.GroupId, Balance = 100m },
                 KeyName = "fault-key",
                 KeyHash = "fault-hash",
                 IsEnabled = true
-            }));
+            });
         var costService = new Mock<ICostCalculationService>();
         costService.Setup(service => service.CalculateCostAsync(
                 "provider-model", It.Is<Usage>(usage => usage.ImageCount == 1), It.IsAny<CancellationToken>()))

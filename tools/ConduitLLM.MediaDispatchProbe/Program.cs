@@ -112,8 +112,7 @@ var submission = new MediaTaskSubmission(host.Services.GetRequiredService<IWolve
     host.Services.GetRequiredService<IEventBus>(), NullLogger<MediaTaskSubmission>.Instance);
 var metadata = new TaskMetadata(1)
 {
-    Model = "test-model", Prompt = "full persisted prompt",
-    ExtensionData = new() { ["VirtualKey"] = "test-key" }
+    Model = "test-model", Prompt = "full persisted prompt"
 };
 Console.Error.WriteLine("PROBE:submitting");
 var id = args.FirstOrDefault() == "video"
