@@ -518,7 +518,7 @@ namespace ConduitLLM.Tests.Providers
         public async Task CreateImageAsync_CapturesProviderCost_AndImageCount()
         {
             // Arrange — response carries b64 image + usage with cost
-            _imagesJson = "{\"created\":1,\"data\":[{\"b64_json\":\"aGVsbG8=\"}],\"usage\":{\"prompt_tokens\":10,\"cost\":0.003}}";
+            _imagesJson = "{\"created\":1,\"data\":[{\"b64_json\":\"aGVsbG8=\"}],\"usage\":{\"prompt_tokens\":10,\"inference_steps\":50,\"cost\":0.003}}";
             var client = CreateClient();
             var request = new ImageGenerationRequest { Prompt = "a cat", Model = "openai/gpt-image-1", N = 1, Quality = "standard", Size = "1024x1024" };
 
@@ -530,6 +530,7 @@ namespace ConduitLLM.Tests.Providers
             result.Data[0].B64Json.Should().Be("aGVsbG8=");
             result.Usage.Should().NotBeNull();
             result.Usage!.ProviderReportedCostUsd.Should().Be(0.003m);
+            result.Usage.InferenceSteps.Should().Be(50);
             result.Usage.ImageCount.Should().Be(1);
             result.Usage.ImageResolution.Should().Be("1024x1024");
         }

@@ -248,7 +248,7 @@ namespace ConduitLLM.Core.Services.Abstractions
                 {
                     // A replacement owner/cancellation is authoritative. Do not overwrite
                     // its state or release the reservation shared by this task ID.
-                    reservationHandedOff |= reservationCreated && !await WasSafelyCancelledAsync(GetRequestId(request));
+                    reservationHandedOff |= reservationCreated && !await IsUnbilledTerminalOutcomeAsync(GetRequestId(request));
                     _metrics.UpdateTaskRegistrySize(-1);
                     _logger.LogWarning("Media task claim was lost before provider invocation for {RequestId}", GetRequestId(request));
                     return;
@@ -298,7 +298,7 @@ namespace ConduitLLM.Core.Services.Abstractions
             {
                 if (!await CanFinalizeClaimAsync(GetRequestId(request), workerId))
                 {
-                    reservationHandedOff |= reservationCreated && !await WasSafelyCancelledAsync(GetRequestId(request));
+                    reservationHandedOff |= reservationCreated && !await IsUnbilledTerminalOutcomeAsync(GetRequestId(request));
                     _metrics.UpdateTaskRegistrySize(-1);
                     return;
                 }
@@ -328,7 +328,7 @@ namespace ConduitLLM.Core.Services.Abstractions
                 if (terminalCommitStarted) throw;
                 if (!await CanFinalizeClaimAsync(GetRequestId(request), workerId))
                 {
-                    reservationHandedOff |= reservationCreated && !await WasSafelyCancelledAsync(GetRequestId(request));
+                    reservationHandedOff |= reservationCreated && !await IsUnbilledTerminalOutcomeAsync(GetRequestId(request));
                     _metrics.UpdateTaskRegistrySize(-1);
                     return;
                 }
@@ -419,8 +419,21 @@ namespace ConduitLLM.Core.Services.Abstractions
             return false;
         }
 
-        private async Task<bool> WasSafelyCancelledAsync(string taskId) =>
-            (await _taskService.GetTaskStatusAsync(taskId, CancellationToken.None))?.State == TaskState.Cancelled;
+        private async Task<bool> IsUnbilledTerminalOutcomeAsync(string taskId) =>
+            await _taskService.GetPersistedStateAsync(taskId, CancellationToken.None)
+                is TaskState.Cancelled or TaskState.Indeterminate;
+
+        // Only signal a committed cancellation. A delayed event must not cancel an
+        // operator retry or claim that an uncertain provider invocation was cancelled.
+        protected async Task<bool> SignalCancellationAsync(string taskId, CancellationToken cancellationToken)
+        {
+            var state = await _taskService.GetPersistedStateAsync(taskId, cancellationToken);
+            if (state is not (TaskState.Cancelled or TaskState.Indeterminate))
+                return false;
+
+            _taskRegistry.TryCancel(taskId);
+            return state == TaskState.Cancelled;
+        }
 
         // Abstract methods that MUST be implemented by derived classes
         protected abstract bool ShouldProcessRequest(TEventRequest request);

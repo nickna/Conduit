@@ -142,6 +142,8 @@ public sealed class MediaTaskTerminalWriter(IWolverineRuntime runtime, IDistribu
         if (recovery) await outbox.PublishAsync(new AsyncTaskUpdated { TaskId = transition.TaskId,
             State = state.ToString(), Progress = transition.Progress ?? 100, IsCompleted = true });
         await transaction.CommitAsync(cancellationToken);
+        if (state == TaskState.Indeterminate && transition.State == TaskState.Cancelled)
+            ConduitLLM.Core.Metrics.MediaTaskIdempotencyMetrics.RecordIndeterminate("api_cancellation");
         try { await outbox.FlushOutgoingMessagesAsync(); }
         catch (Exception) { logger.LogWarning("Terminal callback dispatch deferred; the committed envelope remains recoverable"); }
         try { await cache.RemoveAsync($"{RedisKeys.AsyncTask.Prefix}{transition.TaskId}", CancellationToken.None); }

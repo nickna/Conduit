@@ -3,6 +3,7 @@ using ConduitLLM.Core.Constants;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Services;
 using ConduitLLM.Gateway.Metrics;
 using ConduitLLM.Gateway.UsageTracking;
 using GatewayOpsMetrics = ConduitLLM.Gateway.Services.GatewayOperationsMetricsService;
@@ -36,12 +37,8 @@ namespace ConduitLLM.Gateway.Endpoints
 
                 // Submission estimates are staged only after mapping and owner checks.
                 var accounting = StartAccounting(request, virtualKeyId, modelName);
-                accounting.RecordProviderUsage(new Usage
-                {
-                    ImageCount = request.N,
-                    ImageQuality = request.Quality,
-                    ImageResolution = request.Size
-                }, modelName, UsageEvidenceSource.SubmissionEstimate);
+                accounting.RecordProviderUsage(PricingRuleInputs.ForImage(request, request.N),
+                    modelName, UsageEvidenceSource.SubmissionEstimate);
 
                 // Get virtual key information from service
                 var virtualKey = await _virtualKeyService.GetVirtualKeyInfoForValidationAsync(virtualKeyId);
@@ -110,27 +107,12 @@ namespace ConduitLLM.Gateway.Endpoints
                 if (CurrentVirtualKeyId is not int virtualKeyId)
                     return MissingVirtualKey();
 
-                var task = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, _logger, HttpContext.RequestAborted);
-                if (task is null)
+                var outcome = await _cancellation.CancelAsync(taskId, virtualKeyId, HttpContext.RequestAborted,
+                    AsyncTaskCancellation.Image);
+                if (outcome == CancellationOutcome.Missing)
                     return TaskNotFound();
-
-                // Check if task can be cancelled
-                if (task.State == TaskState.Completed || task.State == TaskState.Failed || task.State == TaskState.Cancelled)
-                {
+                if (outcome == CancellationOutcome.Inactive)
                     return OpenAIError(400, "Task has already completed", "invalid_operation");
-                }
-
-                // Publish cancellation event using the task owner's virtual key ID
-                PublishEventFireAndForget(new ImageGenerationCancelled
-                {
-                    TaskId = taskId,
-                    VirtualKeyId = virtualKeyId,
-                    Reason = "Cancelled by user request",
-                    CancelledAt = DateTime.UtcNow,
-                    CorrelationId = Guid.NewGuid().ToString()
-                }, "cancel image generation", new { TaskId = taskId });
-
-                _logger.LogInformation("Published cancellation event for image generation task {TaskId}", LoggingSanitizer.S(taskId));
 
                 return Ok(new TaskCancellationResponse("Task cancellation requested", taskId));
             }

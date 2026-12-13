@@ -16,6 +16,7 @@ namespace ConduitLLM.Gateway.Endpoints
     public partial class ImagesEndpoints : GatewayEndpointHandlerBase
     {
         private readonly ImageGeneration _generation;
+        private readonly AsyncTaskCancellation _cancellation;
         private readonly ILogger<ImagesEndpoints> _logger;
         private readonly IModelProviderMappingReader _modelMappingService;
         private readonly IAsyncTaskService _taskService;
@@ -29,7 +30,7 @@ namespace ConduitLLM.Gateway.Endpoints
             ILogger<ImagesEndpoints> logger,
             IModelProviderMappingReader modelMappingService,
             IAsyncTaskService taskService,
-            IEventPublisher eventPublisher,
+            AsyncTaskCancellation cancellation,
             ConduitLLM.Core.Interfaces.IVirtualKeyRuntimeService virtualKeyService,
             IMediaLifecycleService mediaLifecycleService,
             IProviderErrorTrackingService errorTrackingService,
@@ -38,8 +39,9 @@ namespace ConduitLLM.Gateway.Endpoints
             IHttpContextAccessor httpContextAccessor,
             IMediaTaskSubmission mediaTaskSubmission,
             LinkGenerator links)
-            : base(eventPublisher, httpContextAccessor, logger)
+            : base(null, httpContextAccessor, logger)
         {
+            _cancellation = cancellation;
             _generation = new ImageGeneration(clientFactory, storageService, mediaLifecycleService,
                 base64MediaProcessor, urlMediaProcessor, mediaTaskSubmission, logger);
             _logger = logger;

@@ -169,6 +169,10 @@ namespace ConduitLLM.Core.Services
         }
 
         /// <inheritdoc/>
+        public async Task<TaskState?> GetPersistedStateAsync(string taskId, CancellationToken cancellationToken = default) =>
+            (TaskState?)(await _store.GetByIdAsync(taskId, cancellationToken))?.State;
+
+        /// <inheritdoc/>
         public async Task<AsyncTaskStatus?> GetTaskStatusAsync(string taskId, CancellationToken cancellationToken = default)
         {
             // Only the log value is normalized. Cache and store lookups require the exact ID.
@@ -228,19 +232,23 @@ namespace ConduitLLM.Core.Services
         }
 
         /// <inheritdoc/>
-        public async Task UpdateTaskStatusAsync(
+        public Task UpdateTaskStatusAsync(
             string taskId, 
             TaskState status, 
             int? progress = null,
             object? result = null, 
             string? error = null, 
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            TryUpdateTaskStatusAsync(taskId, status, progress, result, error, cancellationToken);
+
+        private async Task<bool> TryUpdateTaskStatusAsync(
+            string taskId, TaskState status, int? progress, object? result, string? error,
+            CancellationToken cancellationToken)
         {
             if (_terminalWriter != null && status is not (TaskState.Pending or TaskState.Processing))
             {
                 var json = result == null ? null : JsonSerializer.Serialize(result, result.GetType(), AsyncTaskJsonContext.Default);
-                await _terminalWriter.CommitAsync(new(taskId, status, Progress: progress, ResultJson: json, Error: error), cancellationToken);
-                return;
+                return await _terminalWriter.CommitAsync(new(taskId, status, Progress: progress, ResultJson: json, Error: error), cancellationToken);
             }
             // Get task from database to ensure it exists
             var dbTask = await _store.GetByIdAsync(taskId, cancellationToken);
@@ -249,11 +257,13 @@ namespace ConduitLLM.Core.Services
                 throw new InvalidOperationException($"Task {taskId} not found");
             }
             // Delayed progress notifications cannot reopen a committed terminal task.
-            if (status == TaskState.Processing && dbTask.State >= (int)TaskState.Completed) return;
+            if (status is TaskState.Processing or TaskState.Cancelled && dbTask.State >= (int)TaskState.Completed)
+                return false;
 
+            var requestedCancellation = status == TaskState.Cancelled;
             // Cancellation cannot establish whether an in-flight provider accepted
             // work. Preserve that uncertainty before clearing the task's lease.
-            if (status == TaskState.Cancelled && dbTask.ProviderInvocationStartedAt.HasValue &&
+            if (requestedCancellation && dbTask.ProviderInvocationStartedAt.HasValue &&
                 !dbTask.ProviderInvocationCompletedAt.HasValue)
             {
                 status = TaskState.Indeterminate;
@@ -319,13 +329,16 @@ namespace ConduitLLM.Core.Services
                 var version = dbTask.Version;
                 if (!await _store.TryUpdateProgressAsync(taskId, version, progress,
                     result is null ? null : dbTask.Result, string.IsNullOrEmpty(error) ? null : error, cancellationToken))
-                    return;
+                    return false;
 
                 // Provider acceptance may have updated operation metadata since the initial read.
                 dbTask = await _store.GetByIdAsync(taskId, cancellationToken);
-                if (dbTask == null || dbTask.Version != version || dbTask.State != (int)status) return;
+                if (dbTask == null || dbTask.Version != version || dbTask.State != (int)status) return false;
             }
-            else if (!await _store.UpdateAsync(dbTask, cancellationToken)) return;
+            else if (!await _store.UpdateAsync(dbTask, cancellationToken)) return false;
+
+            if (requestedCancellation && status == TaskState.Indeterminate)
+                Metrics.MediaTaskIdempotencyMetrics.RecordIndeterminate("api_cancellation");
 
             // Update cache
             var taskStatus = ConvertToTaskStatus(dbTask);
@@ -348,6 +361,7 @@ namespace ConduitLLM.Core.Services
                 taskId, 
                 status, 
                 dbTask.Progress);
+            return true;
         }
 
         /// <inheritdoc/>

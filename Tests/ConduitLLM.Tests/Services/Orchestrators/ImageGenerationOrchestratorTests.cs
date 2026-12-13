@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Models.Pricing;
 using ConduitLLM.Core.Services;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ConduitLLM.Configuration.Interfaces;
 using Moq;
 using Xunit;
@@ -51,6 +54,23 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 ErrorTrackingServiceMock.Object,
                 LoggerMock.Object as ILogger<ImageGenerationOrchestrator> ?? new Mock<ILogger<ImageGenerationOrchestrator>>().Object,
                 reconciliationStore: _reconciliationStoreMock?.Object);
+        }
+
+        [Theory]
+        [InlineData(TaskState.Cancelled, true, true)]
+        [InlineData(TaskState.Indeterminate, true, false)]
+        [InlineData(TaskState.Processing, false, false)]
+        public async Task CancellationSignalRespectsCommittedOutcomeAndLaterRetries(
+            TaskState state, bool signal, bool reportCancelled)
+        {
+            TaskServiceMock.Setup(t => t.GetPersistedStateAsync("job", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(state);
+            await Orchestrator.HandleAsync(new ImageGenerationCancelled { TaskId = "job" }, CreateEventContext());
+            TaskRegistryMock.Verify(r => r.TryCancel("job"), signal ? Times.Once() : Times.Never());
+            EventBusMock.Verify(b => b.PublishAsync(It.Is<ImageGenerationProgress>(e => e.Status == "cancelled"),
+                It.IsAny<CancellationToken>()), reportCancelled ? Times.Once() : Times.Never());
+            TaskServiceMock.Verify(t => t.GetPersistedStateAsync("job", It.IsAny<CancellationToken>()), Times.Once);
+            TaskServiceMock.VerifyNoOtherCalls();
         }
 
         protected override ImageGenerationRequested CreateTestEventRequest()
@@ -139,6 +159,44 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 It.IsAny<int?>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
             TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(request.TaskId, TaskState.Indeterminate,
                 It.IsAny<int?>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        public static TheoryData<int?, decimal> StepCharges => new()
+        {
+            { 50, 50m * 0.00015m },
+            { 51, 51m * 0.00013m },
+            { null, 0.00013m }
+        };
+
+        [Theory]
+        [MemberData(nameof(StepCharges))]
+        public async Task HandleAsync_BillsReportedImageStepsOnly(int? steps, decimal expectedCost)
+        {
+            var request = CreateTestEventRequest();
+            request.Request.ExtensionData = new()
+            {
+                ["num_inference_steps"] = JsonSerializer.SerializeToElement(5),
+                ["inference_steps"] = JsonSerializer.SerializeToElement(1),
+                ["pricing_parameters"] = JsonSerializer.SerializeToElement(new { inference_steps = 50 })
+            };
+            var response = CreateTestResponse();
+            response.Usage = new Usage { InferenceSteps = steps, ImageCount = 99, PromptTokens = 300, IsBatch = true };
+            SetupSuccessfulGeneration(response);
+            var evaluator = new PricingRulesEvaluator(NullLogger<PricingRulesEvaluator>.Instance);
+            var template = PricingRuleTemplates.Create("per_step");
+            CostServiceMock.Setup(service => service.CalculateCostAsync(
+                    "provider-model-id", It.IsAny<Usage>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string _, Usage usage, CancellationToken _) => evaluator.Evaluate(template, usage).Cost);
+
+            await Orchestrator.HandleAsync(request, CreateEventContext());
+
+            CostServiceMock.Verify(service => service.CalculateCostAsync("provider-model-id",
+                It.Is<Usage>(usage => usage.InferenceSteps == steps && usage.ImageCount == 2 &&
+                    usage.PromptTokens == null && usage.IsBatch == null),
+                It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(bus => bus.PublishAsync(
+                It.Is<SpendUpdateRequested>(spend => spend.Amount == expectedCost),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]

@@ -3,10 +3,12 @@ namespace ConduitLLM.Core.Models.Pricing;
 /// <summary>Canonical starter configurations for the pricing rules engine.</summary>
 public static class PricingRuleTemplates
 {
-    private static readonly IReadOnlyDictionary<string, PricingRulesConfig> Templates =
-        new Dictionary<string, PricingRulesConfig>(StringComparer.OrdinalIgnoreCase)
+    private sealed record Template(string Description, string Example, PricingRulesConfig Config);
+
+    private static readonly Dictionary<string, Template> Templates =
+        new(StringComparer.OrdinalIgnoreCase)
         {
-            ["per_unit"] = new()
+            ["per_unit"] = new("Per unit pricing (e.g., per image, per video)", "count * rate", new()
             {
                 PricingType = "per_unit",
                 DefaultRate = 0.05m,
@@ -16,34 +18,36 @@ public static class PricingRuleTemplates
                     Rule(1, "HD quality", 0.08m, ("quality", "hd")),
                     Rule(2, "Standard quality", 0.05m, ("quality", "standard"))
                 ]
-            },
-            ["per_second"] = new()
+            }),
+            ["per_second"] = new("Per second pricing (e.g., video duration)", "duration_seconds * rate", new()
             {
                 PricingType = "per_second",
                 DefaultRate = 0.025m,
                 UnitField = "VideoDurationSeconds",
                 Rules =
                 [
-                    Rule(1, "1080p video with audio", 0.15m,
+                    Rule(5, "1080p video with audio", 0.15m,
                         ("resolution", "1080p"), ("with_audio", true)),
                     Rule(2, "1080p video without audio", 0.06m, ("resolution", "1080p")),
                     Rule(3, "720p video", 0.025m, ("resolution", "720p")),
                     Rule(4, "480p video", 0.015m, ("resolution", "480p"))
                 ]
-            },
-            ["per_step"] = new()
+            }),
+            ["per_step"] = new("Per inference step pricing", "inference_steps * rate", new()
             {
                 PricingType = "per_step",
                 DefaultRate = 0.00013m,
                 UnitField = "InferenceSteps",
                 Rules =
                 [
-                    Rule(1, "High quality (50+ steps)", 0.00015m,
-                        ("inference_steps_gte", 50)),
-                    Rule(2, "Standard quality", 0.00013m)
+                    Rule(2, "50 inference steps", 0.00015m, ("inference_steps", 50)),
+                    Rule(1, "Standard quality", 0.00013m)
                 ]
-            }
+            })
         };
+
+    public static IEnumerable<(string Type, string Description, string Example)> SupportedTypes =>
+        Templates.Select(pair => (pair.Key, pair.Value.Description, pair.Value.Example));
 
     /// <summary>
     /// Creates a mutable copy of a canonical template. Unknown types fall back to
@@ -52,9 +56,9 @@ public static class PricingRuleTemplates
     public static PricingRulesConfig Create(string? pricingType)
     {
         var key = string.IsNullOrWhiteSpace(pricingType) ? "per_second" : pricingType;
-        var template = Templates.TryGetValue(key, out var configured)
+        var template = (Templates.TryGetValue(key, out var configured)
             ? configured
-            : Templates["per_second"];
+            : Templates["per_second"]).Config;
 
         return new PricingRulesConfig
         {
