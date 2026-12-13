@@ -27,12 +27,9 @@
     <Compile Remove="Extensions\SignalRConfigurationExtensions.cs" />
     <Compile Remove="Extensions\ApplicationCacheExtensions.cs" />
     <Compile Remove="Services\SignalRNotificationServiceBase.cs" />
-    <Compile Remove="OpenApi\*.cs" />
     <Compile Remove="Services\TiktokenCounter.cs" />
     <Compile Remove="Services\TokenizerEncodingMap.cs" />
     <Compile Remove="Services\S3MediaStorageService.*.cs" />
-    <Compile Remove="Messaging\ConduitMessagingTopology.cs" />
-    <Compile Remove="Extensions\SharedCacheInvalidationMessagingExtensions.cs" />
     <!-- PostgreSQL implementations and EF composition belong to the persistence adapter. -->
     <Compile Remove="Data\ConnectionStringManager.cs" />
     <Compile Remove="Data\DatabaseConnectionFactory.cs" />

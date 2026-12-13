@@ -10,10 +10,8 @@ using ConduitLLM.Core.Models.Responses;
 using ConduitLLM.Core.Models.Rerank;
 using ConduitLLM.Gateway.DTOs;
 using ConduitLLM.Core.Interfaces;
-using ConduitLLM.Core.Services.Strategies;
 using ConduitLLM.Gateway.RateLimiting;
 using ConduitLLM.Gateway.UsageTracking;
-#if CONDUIT_NATIVE_AOT
 using System.Text.Json;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core;
@@ -23,14 +21,12 @@ using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.Options;
-#endif
 
 namespace ConduitLLM.Gateway.Endpoints;
 
 /// <summary>Registers Gateway endpoint handlers and maps their HTTP contracts.</summary>
 public static class GatewayApiEndpoints
 {
-    internal const string ImageStatusRouteName = "Images_GetStatus";
     internal const string VideoStatusRouteName = "Videos_GetTaskStatus";
 
     public static IServiceCollection AddGatewayEndpointHandlers(this IServiceCollection services)
@@ -40,7 +36,6 @@ public static class GatewayApiEndpoints
         services.AddScoped<CompletionsEndpoints>();
         services.AddScoped<DiscoveryEndpoints>();
         services.AddScoped<TasksEndpoints>();
-#if CONDUIT_NATIVE_AOT
         services.AddScoped(provider => FunctionsEndpoints.CreateWithRuntimePersistence(
             provider.GetRequiredService<IFunctionExecutionService>(),
             provider.GetRequiredService<IFunctionExecutionConfigurationStore>(),
@@ -50,19 +45,13 @@ public static class GatewayApiEndpoints
             provider.GetRequiredService<ILogger<FunctionsEndpoints>>(),
             provider.GetRequiredService<IProviderErrorTranslator>(),
             provider.GetRequiredService<ISpendReservationService>()));
-#else
-        services.AddScoped<FunctionsEndpoints>();
-#endif
         services.AddScoped<RerankEndpoints>();
         services.AddScoped<EmbeddingsEndpoints>();
         services.AddScoped<AudioEndpoints>();
         services.AddScoped<MediaEndpoints>();
         services.AddScoped<DownloadsEndpoints>();
-        services.AddScoped<ImagesEndpoints>();
-        services.AddScoped<Base64MediaProcessor>();
-        services.AddScoped<UrlMediaProcessor>();
+        services.AddImageEndpoints();
         services.AddScoped<VideosEndpoints>();
-#if CONDUIT_NATIVE_AOT
         services.AddScoped(provider => ChatEndpoints.CreateWithRuntimePersistence(
             provider.GetRequiredService<Conduit>(),
             provider.GetRequiredService<ILogger<ChatEndpoints>>(),
@@ -80,9 +69,6 @@ public static class GatewayApiEndpoints
             provider.GetService<IProviderErrorTranslator>(),
             provider.GetService<ICostCalculationService>(),
             provider.GetService<IToolCostCalculationService>()));
-#else
-        services.AddScoped<ChatEndpoints>();
-#endif
         services.AddScoped<IResponsesChatExecutor, ResponsesChatExecutor>();
         services.AddScoped<ResponsesEndpoints>();
         return services;
@@ -291,40 +277,7 @@ public static class GatewayApiEndpoints
             .WithParameterDescription("fileId", "The file identifier.").Produces(200)
             .Produces<OpenAIErrorResponse>(404);
 
-        var images = app.MapGroup("/v1/images")
-            .RequireAuthorization("VirtualKeyAuthentication")
-            .AddEndpointFilter<RequireBalanceEndpointFilter>()
-            .AddEndpointFilter<OperationLoggingEndpointFilter>()
-            .WithTags("Images");
-        images.MapPost("/generations", ([FromServices] ImagesEndpoints endpoints, ImageGenerationRequest request, CancellationToken cancellationToken) => endpoints.CreateImage(request, cancellationToken))
-            .WithName("Images_Create")
-            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Image, "image"))
-            .WithSummary("Creates one or more images given a prompt.").Produces<ImageGenerationResponse>()
-            .Produces<OpenAIErrorResponse>(402);
-        var conduitImages = app.MapGroup("/v1/conduit/images")
-            .RequireAuthorization("VirtualKeyAuthentication")
-            .AddEndpointFilter<RequireBalanceEndpointFilter>()
-            .AddEndpointFilter<OperationLoggingEndpointFilter>()
-            .WithTags("Images");
-        conduitImages.MapPost("/generations/async", ([FromServices] ImagesEndpoints endpoints, ImageGenerationRequest request) => endpoints.CreateImageAsync(request))
-            .WithName("Images_CreateImageAsync")
-            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Image, "image"))
-            .WithSummary("Creates an async image generation task.")
-            .WithDescription("Accepts an image generation job and returns a task ID. Poll the task status endpoint for completion; acceptance is not the final generation result.")
-            .Produces<AsyncTaskResponse>(StatusCodes.Status202Accepted)
-            .Produces<OpenAIErrorResponse>(402);
-        conduitImages.MapGet("/generations/{taskId}/status", ([FromServices] ImagesEndpoints endpoints, string taskId) => endpoints.GetGenerationStatus(taskId))
-            .WithName(ImageStatusRouteName)
-            .WithSummary("Gets the status of an async image generation task.")
-            .WithParameterDescription("taskId", "The task ID.").Produces<AsyncTaskStatusResponse>()
-            .Produces<OpenAIErrorResponse>(402)
-            .Produces<OpenAIErrorResponse>(404);
-        conduitImages.MapDelete("/generations/{taskId}", ([FromServices] ImagesEndpoints endpoints, string taskId) => endpoints.CancelGeneration(taskId))
-            .WithName("Images_Cancel")
-            .WithSummary("Cancels an async image generation task.")
-            .WithParameterDescription("taskId", "The task ID to cancel.").Produces<TaskCancellationResponse>()
-            .Produces<OpenAIErrorResponse>(402)
-            .Produces<OpenAIErrorResponse>(404);
+        app.MapImageEndpoints();
 
         var videos = app.MapGroup("/v1/conduit/videos")
             .RequireAuthorization("VirtualKeyAuthentication")

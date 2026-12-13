@@ -30,8 +30,7 @@ namespace ConduitLLM.Gateway.Endpoints
         private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader _modelMappingService;
         private readonly JsonSerializerOptions _jsonSerializerOptions;
         private readonly ConduitLLM.Core.Interfaces.IUsageEstimationService _usageEstimationService;
-        private readonly ConduitLLM.Functions.Interfaces.IFunctionConfigurationRepository? _functionConfigRepository;
-        private readonly ConduitLLM.Persistence.Interfaces.IFunctionExecutionConfigurationStore? _runtimeConfigurationStore;
+        private readonly ConduitLLM.Persistence.Interfaces.IFunctionConfigurationReader? _functionConfigurations;
         private readonly ConduitLLM.Configuration.Interfaces.IGlobalSettingsCacheService _globalSettingsCacheService;
         private readonly UsageTrackingOptions _usageTrackingOptions;
         private readonly ChatSpendAdmission _admission;
@@ -63,7 +62,9 @@ namespace ConduitLLM.Gateway.Endpoints
             _jsonSerializerOptions = jsonSerializerOptions ?? throw new ArgumentNullException(nameof(jsonSerializerOptions));
             _globalSettingsCacheService = globalSettingsCacheService ?? throw new ArgumentNullException(nameof(globalSettingsCacheService));
             _usageEstimationService = usageEstimationService ?? throw new ArgumentNullException(nameof(usageEstimationService));
-            _functionConfigRepository = functionConfigRepository;
+            _functionConfigurations = functionConfigRepository is null
+                ? null
+                : new ConduitLLM.Functions.Services.RepositoryFunctionConfigurationReader(functionConfigRepository);
             _usageTrackingOptions = usageTrackingOptions?.Value ?? new UsageTrackingOptions();
             _admission = new ChatSpendAdmission(
                 chatSpendEstimator, spendReservationService, billingAdmissionOptions?.Value, logger);
@@ -122,7 +123,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 usageTrackingOptions, chatSpendEstimator, spendReservationService, billingAdmissionOptions,
                 httpContextAccessor, providerErrorTranslator, costCalculationService, toolCostCalculationService)
         {
-            _runtimeConfigurationStore = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
+            _functionConfigurations = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
         }
 
         /// <summary>

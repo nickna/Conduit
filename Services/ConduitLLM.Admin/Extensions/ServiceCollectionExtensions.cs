@@ -1,3 +1,4 @@
+using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Security;
 using ConduitLLM.Admin.Services;
@@ -76,8 +77,7 @@ public static class ServiceCollectionExtensions
 
         // Register AdminVirtualKeyService (optional deps use default parameter values)
         services.AddScoped<IAdminVirtualKeyService, AdminVirtualKeyService>();
-        // Register AdminModelProviderMappingService (optional deps use default parameter values)
-        services.AddScoped<IAdminModelProviderMappingService, AdminModelProviderMappingService>();
+        services.AddModelMappingServices();
 
         // Register Analytics services
         services.AddSingleton<IAnalyticsMetrics, AnalyticsMetricsService>();

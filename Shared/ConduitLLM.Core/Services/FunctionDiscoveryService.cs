@@ -6,6 +6,7 @@ using ConduitLLM.Core.Serialization;
 using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Exceptions;
 using ConduitLLM.Functions.Interfaces;
+using ConduitLLM.Functions.Services;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -18,8 +19,7 @@ namespace ConduitLLM.Core.Services;
 /// </summary>
 public class FunctionDiscoveryService : IFunctionDiscoveryService
 {
-    private readonly IFunctionConfigurationRepository? _functionConfigRepository;
-    private readonly IFunctionExecutionConfigurationStore? _runtimeConfigurationStore;
+    private readonly IFunctionConfigurationReader _configurations;
     private readonly IFunctionClientFactory _clientFactory;
     private readonly IFunctionDiscoveryCacheService? _cacheService;
     private readonly ILogger<FunctionDiscoveryService> _logger;
@@ -30,11 +30,10 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
         IFunctionClientFactory clientFactory,
         IFunctionDiscoveryCacheService? cacheService,
         ILogger<FunctionDiscoveryService> logger)
+        : this(new RepositoryFunctionConfigurationReader(
+            functionConfigRepository ?? throw new ArgumentNullException(nameof(functionConfigRepository))),
+            clientFactory, cacheService, logger)
     {
-        _functionConfigRepository = functionConfigRepository ?? throw new ArgumentNullException(nameof(functionConfigRepository));
-        _clientFactory = clientFactory ?? throw new ArgumentNullException(nameof(clientFactory));
-        _cacheService = cacheService; // Nullable - caching is optional
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     /// <summary>Creates discovery using fixed-shape scalar configuration reads.</summary>
@@ -70,12 +69,12 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
         };
 
     private FunctionDiscoveryService(
-        IFunctionExecutionConfigurationStore configurationStore,
+        IFunctionConfigurationReader configurationStore,
         IFunctionClientFactory clientFactory,
         IFunctionDiscoveryCacheService? cacheService,
         ILogger<FunctionDiscoveryService> logger)
     {
-        _runtimeConfigurationStore = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
+        _configurations = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
         _clientFactory = clientFactory ?? throw new ArgumentNullException(nameof(clientFactory));
         _cacheService = cacheService;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -108,7 +107,7 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
         CancellationToken cancellationToken)
     {
         // Load all configurations from database
-        var configurations = await GetConfigurationsAsync(functionConfigurationIds, cancellationToken);
+        var configurations = await _configurations.GetConfigurationsAsync(functionConfigurationIds, cancellationToken);
 
         // Validate all requested configurations were found
         if (configurations.Count != functionConfigurationIds.Count)
@@ -170,7 +169,7 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
 
         await EnsureFunctionAccessAsync(functionConfigurationIds, virtualKeyId, cancellationToken);
 
-        var configurations = await GetConfigurationsAsync(functionConfigurationIds, cancellationToken);
+        var configurations = await _configurations.GetConfigurationsAsync(functionConfigurationIds, cancellationToken);
 
         var mapping = new Dictionary<string, FunctionRoute>();
         foreach (var config in configurations)
@@ -228,12 +227,6 @@ public class FunctionDiscoveryService : IFunctionDiscoveryService
             }
         }
     }
-
-    private async Task<IReadOnlyList<ConduitLLM.Functions.Entities.FunctionConfiguration>> GetConfigurationsAsync(
-        List<int> functionConfigurationIds, CancellationToken cancellationToken)
-        => _runtimeConfigurationStore is not null
-            ? await _runtimeConfigurationStore.GetConfigurationsAsync(functionConfigurationIds, cancellationToken)
-            : await _functionConfigRepository!.GetByIdsAsync(functionConfigurationIds, cancellationToken);
 
     /// <summary>
     /// Whether a configuration's provider discovers its tools dynamically at runtime (MCP) rather

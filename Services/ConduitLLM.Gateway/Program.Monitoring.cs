@@ -2,50 +2,22 @@ using ConduitLLM.Configuration.Data;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Gateway.Extensions;
 using ConduitLLM.Gateway.Endpoints;
+using ConduitLLM.Hosting;
 
 public partial class Program
 {
     public static void ConfigureMonitoringServices(WebApplicationBuilder builder)
         => ConfigureMonitoringServices(builder, ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString());
 
-    private static void ConfigureMonitoringServices(WebApplicationBuilder builder, string? redisConnectionString)
+    internal static void ConfigureMonitoringServices(WebApplicationBuilder builder, string? redisConnectionString)
     {
         ConfigureOpenApiServices(builder);
 
         // Add standardized health checks (skip in test environment to avoid conflicts)
         if (builder.Environment.EnvironmentName != "Test")
         {
-            // Add basic health checks
-            var healthChecksBuilder = builder.Services.AddHealthChecks();
-
-            // Gate /health/ready on the schema being current. Tag must be "ready" —
-            // that's what the readiness endpoint filters on. Wait mode holds readiness
-            // down until the explicit migrator catches the schema up; Skip bypasses it.
-            healthChecksBuilder.AddCheck<ConduitLLM.Configuration.HealthChecks.PendingMigrationsReadinessCheck>(
-                "pending_migrations",
-                failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy,
-                tags: new[] { "ready", "database", "migrations" });
-
-            // Wolverine is the only messaging backend as of #932 (epic #909). Resolve still
-            // runs so a stale rollback backend value fails the boot with a clear pointer to
-            // Wolverine (see MessagingBackendResolver) instead of being silently ignored.
-            _ = ConduitLLM.Configuration.Messaging.MessagingBackendResolver.Resolve(builder.Configuration);
-
-            // Wolverine bus health check (#931): probes the Postgres message store
-            // (inbox/outbox/scheduled/dead-letter counts). Only on the Postgresql
-            // transport — the in-memory dev/CI mode has no store to probe.
-            if (!ConduitLLM.Configuration.Messaging.Wolverine.WolverineMessagingExtensions
-                    .UsesInMemoryTransport(builder.Configuration))
-            {
-                var deadLetterThreshold = builder.Configuration.GetValue(
-                    ConduitLLM.Configuration.Messaging.Wolverine.WolverineBusHealthCheck.DeadLetterThresholdKey, 1);
-
-                healthChecksBuilder.AddTypeActivatedCheck<ConduitLLM.Configuration.Messaging.Wolverine.WolverineBusHealthCheck>(
-                    "wolverine_bus",
-                    failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy,
-                    tags: new[] { "messaging", "wolverine", "ready" },
-                    args: new object[] { deadLetterThreshold });
-            }
+            var healthChecksBuilder = builder.Services.AddHealthChecks()
+                .AddConduitReadinessChecks(builder.Configuration);
 
             // Add Redis health check if Redis is configured
             if (!string.IsNullOrEmpty(redisConnectionString))

@@ -28,6 +28,9 @@ namespace ConduitLLM.Configuration.Extensions
             services.AddScoped<IModelProviderMappingReadRepository>(provider =>
                 provider.GetRequiredService<IModelProviderMappingRepository>());
             services.AddScoped<IModelCostRepository, ModelCostRepository>();
+            services.AddScoped<IFunctionConfigurationRepository, FunctionConfigurationRepository>();
+            services.AddScoped<IFunctionCredentialRepository, FunctionCredentialRepository>();
+            services.AddScoped<IFunctionExecutionRepository, FunctionExecutionRepository>();
             return services.AddCommonRepositories();
         }
 
@@ -81,11 +84,8 @@ namespace ConduitLLM.Configuration.Extensions
             services.AddScoped<IMediaRuntimeStore, EfMediaRuntimeStore>();
 
             // Register Function repositories
-            services.AddScoped<IFunctionConfigurationRepository, FunctionConfigurationRepository>();
             services.AddScoped<IFunctionCostRepository, FunctionCostRepository>();
             services.AddScoped<IFunctionCostMappingRepository, FunctionCostMappingRepository>();
-            services.AddScoped<IFunctionCredentialRepository, FunctionCredentialRepository>();
-            services.AddScoped<IFunctionExecutionRepository, FunctionExecutionRepository>();
 
             return services;
         }

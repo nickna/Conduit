@@ -33,12 +33,9 @@ namespace ConduitLLM.Functions.Services;
 /// </remarks>
 public partial class FunctionExecutionService : IFunctionExecutionService
 {
-    private readonly IFunctionConfigurationRepository? _functionConfigurationRepository;
-    private readonly IFunctionCredentialRepository? _credentialRepository;
-    private readonly IFunctionExecutionRepository? _executionRepository;
-    private readonly IFunctionExecutionConfigurationStore? _runtimeConfigurationStore;
-    private readonly IFunctionExecutionRuntimeWriter? _runtimeWriter;
-    private readonly IFunctionExecutionRuntimeReader? _runtimeReader;
+    private readonly IFunctionExecutionConfigurationStore _configurationStore;
+    private readonly IFunctionExecutionRuntimeWriter _writer;
+    private readonly IFunctionExecutionRuntimeReader _reader;
     private readonly IFunctionCostCalculationService _costCalculationService;
     private readonly IFunctionClientFactory _clientFactory;
     private readonly IFunctionCredentialProtector _credentialProtector;
@@ -55,9 +52,13 @@ public partial class FunctionExecutionService : IFunctionExecutionService
         IFunctionCredentialProtector credentialProtector,
         ILogger<FunctionExecutionService> logger)
     {
-        _functionConfigurationRepository = functionConfigurationRepository ?? throw new ArgumentNullException(nameof(functionConfigurationRepository));
-        _credentialRepository = credentialRepository ?? throw new ArgumentNullException(nameof(credentialRepository));
-        _executionRepository = executionRepository ?? throw new ArgumentNullException(nameof(executionRepository));
+        _configurationStore = new RepositoryFunctionExecutionConfigurationStore(
+            functionConfigurationRepository ?? throw new ArgumentNullException(nameof(functionConfigurationRepository)),
+            credentialRepository ?? throw new ArgumentNullException(nameof(credentialRepository)));
+        var executions = new RepositoryFunctionExecutions(
+            executionRepository ?? throw new ArgumentNullException(nameof(executionRepository)));
+        _reader = executions;
+        _writer = executions;
         _costCalculationService = costCalculationService ?? throw new ArgumentNullException(nameof(costCalculationService));
         _clientFactory = clientFactory ?? throw new ArgumentNullException(nameof(clientFactory));
         _credentialProtector = credentialProtector ?? throw new ArgumentNullException(nameof(credentialProtector));
@@ -80,7 +81,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
         new(configurationStore, writer, reader, costCalculationService, clientFactory, credentialProtector, logger, idempotencyStore);
 
     /// <summary>
-    /// Creates the native runtime service with virtual-key function authorization enabled.
+    /// Creates the Gateway execution service with virtual-key function authorization enabled.
     /// </summary>
     public static FunctionExecutionService CreateAuthorizedWithRuntimePersistence(
         IFunctionExecutionConfigurationStore configurationStore,
@@ -108,9 +109,9 @@ public partial class FunctionExecutionService : IFunctionExecutionService
         ILogger<FunctionExecutionService> logger,
         IFunctionExecutionIdempotencyStore? idempotencyStore)
     {
-        _runtimeConfigurationStore = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
-        _runtimeWriter = writer ?? throw new ArgumentNullException(nameof(writer));
-        _runtimeReader = reader ?? throw new ArgumentNullException(nameof(reader));
+        _configurationStore = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
+        _writer = writer ?? throw new ArgumentNullException(nameof(writer));
+        _reader = reader ?? throw new ArgumentNullException(nameof(reader));
         _costCalculationService = costCalculationService ?? throw new ArgumentNullException(nameof(costCalculationService));
         _clientFactory = clientFactory ?? throw new ArgumentNullException(nameof(clientFactory));
         _credentialProtector = credentialProtector ?? throw new ArgumentNullException(nameof(credentialProtector));
@@ -163,9 +164,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
         try
         {
             // 1. Load function configuration
-            var configuration = _runtimeConfigurationStore is not null
-                ? await _runtimeConfigurationStore.GetConfigurationAsync(functionConfigurationId, cancellationToken)
-                : await _functionConfigurationRepository!.GetByIdAsync(functionConfigurationId, cancellationToken);
+            var configuration = await _configurationStore.GetConfigurationAsync(functionConfigurationId, cancellationToken);
             if (configuration == null)
             {
                 throw new InvalidOperationException($"Function configuration {functionConfigurationId} not found");
@@ -220,15 +219,14 @@ public partial class FunctionExecutionService : IFunctionExecutionService
                 WebhookDelivered = false
             };
 
-            await CreateExecutionAsync(execution, cancellationToken);
+            await _writer.CreateAsync(execution, cancellationToken);
 
             _logger.LogInformation("Created execution record {ExecutionId} for function {ConfigName}",
                 execution.Id, configuration.ConfigurationName);
 
             // 5. Get credentials for this provider type
-            IReadOnlyList<FunctionCredential> credentials = _runtimeConfigurationStore is not null
-                ? await _runtimeConfigurationStore.ListCredentialsForProviderAsync(configuration.ProviderType, cancellationToken)
-                : await _credentialRepository!.GetByProviderTypeAsync(configuration.ProviderType, cancellationToken);
+            var credentials = await _configurationStore.ListCredentialsForProviderAsync(
+                configuration.ProviderType, cancellationToken);
 
             if (!credentials.Any())
             {
@@ -330,7 +328,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
                 FunctionsJsonContext.Default.FunctionExecutionCostDetails);
             execution.ActualCost = actualCost;
 
-            if (!await UpdateExecutionAsync(execution, cancellationToken))
+            if (!await _writer.UpdateAsync(execution, cancellationToken))
                 ReportPersistenceConflict(execution, providerExecutionCompleted: true);
 
             if (billing is not null)
@@ -400,7 +398,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
                             new FunctionExecutionCostDetails { Usage = new(), HttpStatusCode = (int)communicationError.StatusCode },
                             FunctionsJsonContext.Default.FunctionExecutionCostDetails);
                     }
-                    await CreateExecutionAsync(execution, cancellationToken);
+                    await _writer.CreateAsync(execution, cancellationToken);
                 }
                 else
                 {
@@ -420,7 +418,7 @@ public partial class FunctionExecutionService : IFunctionExecutionService
                             FunctionsJsonContext.Default.FunctionExecutionCostDetails);
                     }
 
-                    if (!await UpdateExecutionAsync(execution, cancellationToken))
+                    if (!await _writer.UpdateAsync(execution, cancellationToken))
                         ReportPersistenceConflict(execution, providerExecutionCompleted);
                 }
             }
@@ -605,32 +603,12 @@ public partial class FunctionExecutionService : IFunctionExecutionService
     }
 
     /// <inheritdoc />
-    public async Task<FunctionExecution?> GetExecutionAsync(
-        Guid executionId,
-        CancellationToken cancellationToken = default)
-    {
-        return _runtimeReader is not null
-            ? await _runtimeReader.GetByIdAsync(executionId, cancellationToken)
-            : await _executionRepository!.GetByIdAsync(executionId, cancellationToken);
-    }
+    public Task<FunctionExecution?> GetExecutionAsync(
+        Guid executionId, CancellationToken cancellationToken = default) =>
+        _reader.GetByIdAsync(executionId, cancellationToken);
 
     /// <inheritdoc />
     public async Task<List<FunctionExecution>> ListExecutionsAsync(
-        int virtualKeyId,
-        CancellationToken cancellationToken = default)
-    {
-        return _runtimeReader is not null
-            ? (await _runtimeReader.ListByVirtualKeyAsync(virtualKeyId, cancellationToken)).ToList()
-            : await _executionRepository!.GetByVirtualKeyIdAsync(virtualKeyId, cancellationToken);
-    }
-
-    private Task<Guid> CreateExecutionAsync(FunctionExecution execution, CancellationToken cancellationToken) =>
-        _runtimeWriter is not null
-            ? _runtimeWriter.CreateAsync(execution, cancellationToken)
-            : _executionRepository!.CreateAsync(execution, cancellationToken);
-
-    private Task<bool> UpdateExecutionAsync(FunctionExecution execution, CancellationToken cancellationToken) =>
-        _runtimeWriter is not null
-            ? _runtimeWriter.UpdateAsync(execution, cancellationToken)
-            : _executionRepository!.UpdateAsync(execution, cancellationToken);
+        int virtualKeyId, CancellationToken cancellationToken = default) =>
+        (await _reader.ListByVirtualKeyAsync(virtualKeyId, cancellationToken)).ToList();
 }

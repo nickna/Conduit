@@ -42,7 +42,7 @@ public partial class Program
 #if !CONDUIT_NATIVE_AOT
         builder.Services.AddScoped<PricingEndpoints>();
 #endif
-        builder.Services.AddScoped<ModelProviderMappingEndpoints>();
+        builder.Services.AddModelMappingEndpoints();
         builder.Services.AddScoped<ModelCostsEndpoints>();
         builder.Services.AddScoped<ProviderCredentialsEndpoints>();
         builder.Services.AddScoped<ModelEndpoints>();

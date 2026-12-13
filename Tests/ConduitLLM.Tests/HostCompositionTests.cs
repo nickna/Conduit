@@ -317,11 +317,7 @@ public sealed partial class HostCompositionTests
         AssertAdminGlobalSettingComposition(builder.Services, app.Services);
         AssertAdminIpFilterComposition(builder.Services, app.Services);
         AssertGatewayRedisCaches(builder.Services, false);
-        AssertFunctionClientComposition(builder.Services, app.Services, false);
-        AssertFunctionDiscoveryComposition(builder.Services, app.Services, false);
-        AssertFunctionExecutionComposition(builder.Services, app.Services, false);
-        AssertFunctionsEndpointComposition(builder.Services, app.Services, false);
-        AssertChatEndpointComposition(builder.Services, app.Services, false);
+        AssertFunctionComposition(builder.Services, app.Services, false);
         await AssertFunctionCostCompositionAsync(builder.Services, app.Services, false);
         Assert.Null(app.Services.GetService<IRedisErrorStore>());
         Assert.Null(app.Services.GetService<IProviderErrorTrackingService>());
@@ -347,11 +343,7 @@ public sealed partial class HostCompositionTests
         ResolveRuntimeServices(builder.Services, app.Services);
         AssertWorkerProfile(builder.Services, app.Services, gateway);
         AssertBillingAuditComposition(builder.Services, app.Services);
-        AssertFunctionClientComposition(builder.Services, app.Services, gateway);
-        AssertFunctionDiscoveryComposition(builder.Services, app.Services, gateway);
-        AssertFunctionExecutionComposition(builder.Services, app.Services, gateway);
-        AssertFunctionsEndpointComposition(builder.Services, app.Services, gateway);
-        AssertChatEndpointComposition(builder.Services, app.Services, gateway);
+        AssertFunctionComposition(builder.Services, app.Services, gateway);
         await AssertFunctionCostCompositionAsync(builder.Services, app.Services, gateway);
         if (!gateway)
         {
@@ -541,172 +533,58 @@ public sealed partial class HostCompositionTests
 #endif
     }
 
-    private static void AssertFunctionClientComposition(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
+    private static void AssertFunctionComposition(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
     {
-        var descriptor = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionClientFactory));
-        Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
         using var first = provider.CreateScope();
         using var second = provider.CreateScope();
-        var factory = Assert.IsType<FunctionClientFactory>(first.ServiceProvider.GetRequiredService<IFunctionClientFactory>());
-        Assert.Same(factory, first.ServiceProvider.GetRequiredService<IFunctionClientFactory>());
-        Assert.NotSame(factory, second.ServiceProvider.GetRequiredService<IFunctionClientFactory>());
-#if CONDUIT_NATIVE_AOT
-        if (gateway)
-        {
-            Assert.NotNull(descriptor.ImplementationFactory);
-            var store = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionConfigurationStore));
-            Assert.Equal(ServiceLifetime.Singleton, store.Lifetime);
-            Assert.Equal(typeof(NpgsqlFunctionExecutionConfigurationStore), store.ImplementationType);
-            var resolvedStore = first.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>();
-            Assert.Same(resolvedStore,
-                second.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>());
-            Assert.Same(resolvedStore, typeof(FunctionClientFactory).GetField("_runtimeStore",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(factory));
-            return;
-        }
-#endif
-        Assert.Equal(typeof(FunctionClientFactory), descriptor.ImplementationType);
-    }
 
-    private static void AssertFunctionDiscoveryComposition(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
-    {
+        AssertScoped<IFunctionClientFactory, FunctionClientFactory>();
+        AssertScoped<IFunctionExecutionService, FunctionExecutionService>();
         if (!gateway)
         {
-            Assert.DoesNotContain(descriptors, value => value.ServiceType == typeof(IFunctionDiscoveryService));
+            AssertScoped<IFunctionConfigurationRepository, FunctionConfigurationRepository>();
+            AssertScoped<IFunctionCredentialRepository, FunctionCredentialRepository>();
+            AssertScoped<IFunctionExecutionRepository, FunctionExecutionRepository>();
+            Assert.Null(first.ServiceProvider.GetService<IFunctionExecutionConfigurationStore>());
+            Assert.Null(first.ServiceProvider.GetService<IFunctionDiscoveryService>());
+            Assert.Null(first.ServiceProvider.GetService<FunctionsEndpoints>());
+            Assert.Null(first.ServiceProvider.GetService<ChatEndpoints>());
             return;
         }
 
-        var descriptor = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionDiscoveryService));
-        Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
-        using var first = provider.CreateScope();
-        using var second = provider.CreateScope();
-        var service = Assert.IsType<ConduitLLM.Core.Services.FunctionDiscoveryService>(
-            first.ServiceProvider.GetRequiredService<IFunctionDiscoveryService>());
-        var other = Assert.IsType<ConduitLLM.Core.Services.FunctionDiscoveryService>(
-            second.ServiceProvider.GetRequiredService<IFunctionDiscoveryService>());
-        Assert.Same(service, first.ServiceProvider.GetRequiredService<IFunctionDiscoveryService>());
-        Assert.NotSame(service, other);
-        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        var serviceType = typeof(ConduitLLM.Core.Services.FunctionDiscoveryService);
-        var storeField = serviceType.GetField("_runtimeConfigurationStore", flags);
-        var repositoryField = serviceType.GetField("_functionConfigRepository", flags);
-        Assert.NotNull(storeField);
-        Assert.NotNull(repositoryField);
-        Assert.Same(first.ServiceProvider.GetRequiredService<IFunctionClientFactory>(),
-            serviceType.GetField("_clientFactory", flags)!.GetValue(service));
-        Assert.Same(first.ServiceProvider.GetService<IFunctionDiscoveryCacheService>(),
-            serviceType.GetField("_cacheService", flags)!.GetValue(service));
-        Assert.Same(first.ServiceProvider.GetRequiredService<IVirtualKeyRuntimeStore>(),
-            serviceType.GetField("_virtualKeyStore", flags)!.GetValue(service));
-        Assert.NotNull(descriptor.ImplementationFactory);
-        Assert.Null(descriptor.ImplementationType);
+        AssertScoped<IFunctionDiscoveryService, FunctionDiscoveryService>();
+        AssertScoped<FunctionsEndpoints, FunctionsEndpoints>();
+        AssertScoped<ChatEndpoints, ChatEndpoints>();
+        AssertScoped<ResponsesEndpoints, ResponsesEndpoints>();
+        Assert.Null(first.ServiceProvider.GetService<IFunctionConfigurationRepository>());
+        Assert.Null(first.ServiceProvider.GetService<IFunctionCredentialRepository>());
+        Assert.Null(first.ServiceProvider.GetService<IFunctionExecutionRepository>());
+        AssertSingleton<IFunctionExecutionIdempotencyStore, NpgsqlFunctionExecutionIdempotencyStore>();
 #if CONDUIT_NATIVE_AOT
-        var store = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionConfigurationStore));
-        Assert.Equal(ServiceLifetime.Singleton, store.Lifetime);
-        Assert.Equal(typeof(NpgsqlFunctionExecutionConfigurationStore), store.ImplementationType);
-        var resolvedStore = first.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>();
-        Assert.Same(resolvedStore, second.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>());
-        Assert.Same(resolvedStore, storeField.GetValue(service));
-        Assert.Same(resolvedStore, storeField.GetValue(other));
-        Assert.Null(repositoryField.GetValue(service));
-        Assert.Null(repositoryField.GetValue(other));
+        AssertSingleton<IFunctionExecutionConfigurationStore, NpgsqlFunctionExecutionConfigurationStore>();
+        AssertSingleton<IFunctionExecutionRuntimeWriter, NpgsqlFunctionExecutionRuntimeWriter>();
+        AssertSingleton<IFunctionExecutionRuntimeReader, NpgsqlFunctionExecutionRuntimeReader>();
 #else
-        Assert.Null(storeField.GetValue(service));
-        Assert.Null(storeField.GetValue(other));
-        Assert.Same(first.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(), repositoryField.GetValue(service));
-        Assert.Same(second.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(), repositoryField.GetValue(other));
+        AssertSingleton<IFunctionExecutionConfigurationStore, EfFunctionExecutionConfigurationStore>();
+        AssertSingleton<IFunctionExecutionRuntimeWriter, EfFunctionExecutionRuntimeWriter>();
+        AssertSingleton<IFunctionExecutionRuntimeReader, EfFunctionExecutionRuntimeReader>();
 #endif
-    }
 
-    private static void AssertFunctionExecutionComposition(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
-    {
-        var descriptor = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionService));
-        Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
-        using var first = provider.CreateScope();
-        using var second = provider.CreateScope();
-        var service = Assert.IsType<FunctionExecutionService>(first.ServiceProvider.GetRequiredService<IFunctionExecutionService>());
-        var other = Assert.IsType<FunctionExecutionService>(second.ServiceProvider.GetRequiredService<IFunctionExecutionService>());
-        Assert.Same(service, first.ServiceProvider.GetRequiredService<IFunctionExecutionService>());
-        Assert.NotSame(service, other);
-        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        object? Field(FunctionExecutionService target, string name) =>
-            typeof(FunctionExecutionService).GetField(name, flags)!.GetValue(target);
-        Assert.Same(first.ServiceProvider.GetRequiredService<IFunctionCostCalculationService>(), Field(service, "_costCalculationService"));
-        Assert.Same(first.ServiceProvider.GetRequiredService<IFunctionClientFactory>(), Field(service, "_clientFactory"));
-        Assert.Same(first.ServiceProvider.GetRequiredService<ConduitLLM.Functions.Security.IFunctionCredentialProtector>(),
-            Field(service, "_credentialProtector"));
-        if (gateway)
+        void AssertScoped<T, TImplementation>() where T : class where TImplementation : class, T
         {
-            Assert.Same(first.ServiceProvider.GetRequiredService<IVirtualKeyRuntimeStore>(),
-                Field(service, "_virtualKeyStore"));
-            var claimDescriptor = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionIdempotencyStore));
-            Assert.Equal(ServiceLifetime.Singleton, claimDescriptor.Lifetime);
-            Assert.Null(claimDescriptor.ImplementationType);
-            Assert.NotNull(claimDescriptor.ImplementationFactory);
-            var claims = Assert.IsType<NpgsqlFunctionExecutionIdempotencyStore>(
-                first.ServiceProvider.GetRequiredService<IFunctionExecutionIdempotencyStore>());
-            Assert.Same(claims, second.ServiceProvider.GetRequiredService<IFunctionExecutionIdempotencyStore>());
-            Assert.Same(claims, Field(service, "_idempotencyStore"));
-            Assert.Same(claims, Field(other, "_idempotencyStore"));
+            var registration = Assert.Single(descriptors, d => d.ServiceType == typeof(T));
+            Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
+            var service = Assert.IsType<TImplementation>(first.ServiceProvider.GetRequiredService<T>());
+            Assert.Same(service, first.ServiceProvider.GetRequiredService<T>());
+            Assert.NotSame(service, second.ServiceProvider.GetRequiredService<T>());
         }
-        else
+
+        void AssertSingleton<T, TImplementation>() where T : class where TImplementation : class, T
         {
-            Assert.Null(Field(service, "_idempotencyStore"));
-            Assert.Null(Field(other, "_idempotencyStore"));
-        }
-#if CONDUIT_NATIVE_AOT
-        if (gateway)
-        {
-            Assert.NotNull(descriptor.ImplementationFactory);
-            Assert.Null(descriptor.ImplementationType);
-            foreach (var (contract, implementation, field) in new[]
-                     {
-                         (typeof(IFunctionExecutionConfigurationStore), typeof(NpgsqlFunctionExecutionConfigurationStore), "_runtimeConfigurationStore"),
-                         (typeof(IFunctionExecutionRuntimeWriter), typeof(NpgsqlFunctionExecutionRuntimeWriter), "_runtimeWriter"),
-                         (typeof(IFunctionExecutionRuntimeReader), typeof(NpgsqlFunctionExecutionRuntimeReader), "_runtimeReader")
-                     })
-            {
-                var port = Assert.Single(descriptors, value => value.ServiceType == contract);
-                Assert.Equal(ServiceLifetime.Singleton, port.Lifetime);
-                Assert.Equal(implementation, port.ImplementationType);
-                var resolved = first.ServiceProvider.GetRequiredService(contract);
-                Assert.IsType(implementation, resolved);
-                Assert.Same(resolved, second.ServiceProvider.GetRequiredService(contract));
-                Assert.Same(resolved, Field(service, field));
-                Assert.Same(resolved, Field(other, field));
-            }
-            foreach (var field in new[] { "_functionConfigurationRepository", "_credentialRepository", "_executionRepository" })
-            {
-                Assert.Null(Field(service, field));
-                Assert.Null(Field(other, field));
-            }
-            return;
-        }
-#endif
-        if (gateway)
-        {
-            Assert.Null(descriptor.ImplementationType);
-            Assert.NotNull(descriptor.ImplementationFactory);
-        }
-        else
-        {
-            Assert.Equal(typeof(FunctionExecutionService), descriptor.ImplementationType);
-            Assert.Null(descriptor.ImplementationFactory);
-        }
-        foreach (var field in new[] { "_runtimeConfigurationStore", "_runtimeWriter", "_runtimeReader" })
-        {
-            Assert.Null(Field(service, field));
-            Assert.Null(Field(other, field));
-        }
-        foreach (var (contract, field) in new[]
-                 {
-                     (typeof(IFunctionConfigurationRepository), "_functionConfigurationRepository"),
-                     (typeof(IFunctionCredentialRepository), "_credentialRepository"),
-                     (typeof(IFunctionExecutionRepository), "_executionRepository")
-                 })
-        {
-            Assert.Same(first.ServiceProvider.GetRequiredService(contract), Field(service, field));
-            Assert.Same(second.ServiceProvider.GetRequiredService(contract), Field(other, field));
+            var registration = Assert.Single(descriptors, d => d.ServiceType == typeof(T));
+            Assert.Equal(ServiceLifetime.Singleton, registration.Lifetime);
+            var service = Assert.IsType<TImplementation>(first.ServiceProvider.GetRequiredService<T>());
+            Assert.Same(service, second.ServiceProvider.GetRequiredService<T>());
         }
     }
 
@@ -742,169 +620,28 @@ public sealed partial class HostCompositionTests
             first.ServiceProvider.GetRequiredService<IFunctionCostCalculationService>());
         var configurationId = Random.Shared.Next(1, int.MaxValue);
         var memory = provider.GetRequiredService<IMemoryCache>();
-        var cache = service.GetType().GetField("_cache",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(service)!;
-        var capture = (Task)cache.GetType().GetMethod("CaptureAsync")!.Invoke(cache, [CancellationToken.None])!;
-        await capture;
-        var snapshot = capture.GetType().GetProperty("Result")!.GetValue(capture)!;
-        var key = (string)snapshot.GetType().GetMethod("BuildKey",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(snapshot, [$"Config:{configurationId}"])!;
         var cost = new FunctionCost
         {
             Id = 91, CostName = "Composition pricing", PricingModel = FunctionPricingModel.FlatRate,
             CostPerExecution = 0.12500001m, BaseCost = 0.12500001m
         };
+        // Warm the public reader in the same cache namespace without inspecting private fields.
+        var source = new Moq.Mock<IFunctionPricingRuntimeStore>(Moq.MockBehavior.Strict);
+        source.Setup(store => store.FindEligibleCostAsync(configurationId, Moq.It.IsAny<DateTime>(), CancellationToken.None))
+            .Returns(Task.FromResult<FunctionCost?>(cost));
+        var warmer = new StoreBackedFunctionCostService(source.Object, memory,
+            NullLogger<StoreBackedFunctionCostService>.Instance,
+            provider.GetKeyedService<IDistributedCache>(FunctionCostService.DistributedCacheKey));
         try
         {
-            await (Task)snapshot.GetType().GetMethod("SetAsync")!.MakeGenericMethod(typeof(FunctionCost))
-                .Invoke(snapshot, [$"Config:{configurationId}", cost, FunctionsJsonContext.Default.FunctionCost, CancellationToken.None])!;
-            Assert.True(memory.TryGetValue(key, out _));
+            Assert.NotNull(await warmer.GetCostForConfigurationAsync(configurationId));
             Assert.Equal(0.12500001m, await calculator.EstimateCostAsync(configurationId,
                 new Dictionary<string, object> { ["query"] = "snow" }));
             Assert.Equal(0.12500001m, await calculator.CalculateCostAsync(configurationId, new FunctionExecutionUsage()));
         }
         finally
         {
-            memory.Remove(key);
-            if (provider.GetKeyedService<IDistributedCache>(FunctionCostService.DistributedCacheKey) is { } distributed)
-            {
-                await distributed.RemoveAsync(key);
-                await distributed.RemoveAsync("FunctionCost:Generation:v1");
-            }
-        }
-    }
-
-    private static void AssertFunctionsEndpointComposition(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
-    {
-        if (!gateway)
-        {
-            Assert.DoesNotContain(descriptors, value => value.ServiceType == typeof(FunctionsEndpoints));
-            return;
-        }
-
-        var descriptor = Assert.Single(descriptors, value => value.ServiceType == typeof(FunctionsEndpoints));
-        Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
-        using var first = provider.CreateScope();
-        using var second = provider.CreateScope();
-        var handler = Assert.IsType<FunctionsEndpoints>(first.ServiceProvider.GetRequiredService<FunctionsEndpoints>());
-        var other = Assert.IsType<FunctionsEndpoints>(second.ServiceProvider.GetRequiredService<FunctionsEndpoints>());
-        Assert.Same(handler, first.ServiceProvider.GetRequiredService<FunctionsEndpoints>());
-        Assert.NotSame(handler, other);
-        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        var storeField = typeof(FunctionsEndpoints).GetField("_runtimeConfigurationStore", flags);
-        var repositoryField = typeof(FunctionsEndpoints).GetField("_configurationRepository", flags);
-        Assert.NotNull(storeField);
-        Assert.NotNull(repositoryField);
-#if CONDUIT_NATIVE_AOT
-        Assert.NotNull(descriptor.ImplementationFactory);
-        Assert.Null(descriptor.ImplementationType);
-        var store = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionConfigurationStore));
-        Assert.Equal(ServiceLifetime.Singleton, store.Lifetime);
-        Assert.Equal(typeof(NpgsqlFunctionExecutionConfigurationStore), store.ImplementationType);
-        var resolvedStore = first.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>();
-        Assert.Same(resolvedStore, second.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>());
-        Assert.Same(resolvedStore, storeField.GetValue(handler));
-        Assert.Same(resolvedStore, storeField.GetValue(other));
-        Assert.Null(repositoryField.GetValue(handler));
-        Assert.Null(repositoryField.GetValue(other));
-#else
-        Assert.Equal(typeof(FunctionsEndpoints), descriptor.ImplementationType);
-        Assert.Null(descriptor.ImplementationFactory);
-        Assert.Null(storeField.GetValue(handler));
-        Assert.Null(storeField.GetValue(other));
-        Assert.Same(first.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(), repositoryField.GetValue(handler));
-        Assert.Same(second.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(), repositoryField.GetValue(other));
-#endif
-    }
-
-    private static void AssertChatEndpointComposition(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
-    {
-        if (!gateway)
-        {
-            Assert.DoesNotContain(descriptors, value => value.ServiceType == typeof(ChatEndpoints));
-            return;
-        }
-
-        var descriptor = Assert.Single(descriptors, value => value.ServiceType == typeof(ChatEndpoints));
-        Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
-        using var first = provider.CreateScope();
-        using var second = provider.CreateScope();
-        var handler = Assert.IsType<ChatEndpoints>(first.ServiceProvider.GetRequiredService<ChatEndpoints>());
-        var other = Assert.IsType<ChatEndpoints>(second.ServiceProvider.GetRequiredService<ChatEndpoints>());
-        Assert.Same(handler, first.ServiceProvider.GetRequiredService<ChatEndpoints>());
-        Assert.NotSame(handler, other);
-#if CONDUIT_NATIVE_AOT
-        Assert.NotNull(descriptor.ImplementationFactory);
-        Assert.Null(descriptor.ImplementationType);
-        var store = Assert.Single(descriptors, value => value.ServiceType == typeof(IFunctionExecutionConfigurationStore));
-        Assert.Equal(ServiceLifetime.Singleton, store.Lifetime);
-        Assert.Equal(typeof(NpgsqlFunctionExecutionConfigurationStore), store.ImplementationType);
-        var resolvedStore = first.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>();
-        Assert.Same(resolvedStore, second.ServiceProvider.GetRequiredService<IFunctionExecutionConfigurationStore>());
-        Assert.Same(resolvedStore, Field(typeof(ChatEndpoints), "_runtimeConfigurationStore", handler));
-        Assert.Same(resolvedStore, Field(typeof(ChatEndpoints), "_runtimeConfigurationStore", other));
-        Assert.Null(Field(typeof(ChatEndpoints), "_functionConfigRepository", handler));
-        Assert.Null(Field(typeof(ChatEndpoints), "_functionConfigRepository", other));
-#else
-        Assert.Equal(typeof(ChatEndpoints), descriptor.ImplementationType);
-        Assert.Null(descriptor.ImplementationFactory);
-        Assert.Null(Field(typeof(ChatEndpoints), "_runtimeConfigurationStore", handler));
-        Assert.Null(Field(typeof(ChatEndpoints), "_runtimeConfigurationStore", other));
-        Assert.Same(first.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(),
-            Field(typeof(ChatEndpoints), "_functionConfigRepository", handler));
-        Assert.Same(second.ServiceProvider.GetRequiredService<IFunctionConfigurationRepository>(),
-            Field(typeof(ChatEndpoints), "_functionConfigRepository", other));
-#endif
-        AssertDependencies(first.ServiceProvider, handler);
-        AssertDependencies(second.ServiceProvider, other);
-
-        static void AssertDependencies(IServiceProvider scope, ChatEndpoints endpoint)
-        {
-            Assert.Same(scope.GetRequiredService<Conduit>(), Field(typeof(ChatEndpoints), "_conduit", endpoint));
-            Assert.Same(scope.GetRequiredService<ILogger<ChatEndpoints>>(), Field(typeof(ChatEndpoints), "_logger", endpoint));
-            Assert.Same(scope.GetRequiredService<IModelProviderMappingReader>(),
-                Field(typeof(ChatEndpoints), "_modelMappingService", endpoint));
-            Assert.Same(scope.GetRequiredService<JsonSerializerOptions>(),
-                Field(typeof(ChatEndpoints), "_jsonSerializerOptions", endpoint));
-            Assert.Same(scope.GetRequiredService<IGlobalSettingsCacheService>(),
-                Field(typeof(ChatEndpoints), "_globalSettingsCacheService", endpoint));
-            Assert.Same(scope.GetRequiredService<IUsageEstimationService>(),
-                Field(typeof(ChatEndpoints), "_usageEstimationService", endpoint));
-            Assert.Same(scope.GetRequiredService<IOptions<UsageTrackingOptions>>().Value,
-                Field(typeof(ChatEndpoints), "_usageTrackingOptions", endpoint));
-            AssertSpendAdmission(scope, endpoint);
-            AssertSpendAdmission(scope, scope.GetRequiredService<ResponsesEndpoints>());
-            Assert.Same(scope.GetRequiredService<IProviderErrorTranslator>(),
-                Field(typeof(ChatEndpoints), "_providerErrorTranslator", endpoint));
-            Assert.Same(scope.GetRequiredService<IHttpContextAccessor>(),
-                Field(typeof(GatewayEndpointHandlerBase), "_httpContextAccessor", endpoint));
-            Assert.Same(scope.GetRequiredService<IEventPublisher>(),
-                Field(typeof(GatewayEndpointHandlerBase), "_eventPublisher", endpoint));
-        }
-
-        static void AssertSpendAdmission(IServiceProvider scope, object endpoint)
-        {
-            var admission = Captured<ChatSpendAdmission>(endpoint);
-            Assert.Same(scope.GetRequiredService<IChatSpendEstimator>(), Captured<IChatSpendEstimator>(admission));
-            Assert.Same(scope.GetRequiredService<ISpendReservationService>(), Captured<ISpendReservationService>(admission));
-            Assert.Same(scope.GetRequiredService<IOptions<BillingAdmissionOptions>>().Value,
-                Captured<BillingAdmissionOptions>(admission));
-        }
-
-        static T Captured<T>(object owner)
-        {
-            var field = Assert.Single(owner.GetType().GetFields(
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic),
-                candidate => candidate.FieldType == typeof(T));
-            return Assert.IsAssignableFrom<T>(field.GetValue(owner));
-        }
-
-        static object? Field(Type owner, string name, ChatEndpoints endpoint)
-        {
-            var field = owner.GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            Assert.NotNull(field);
-            return field.GetValue(endpoint);
+            await warmer.ClearCacheAsync();
         }
     }
 

@@ -24,8 +24,7 @@ namespace ConduitLLM.Gateway.Endpoints;
 public class FunctionsEndpoints : GatewayEndpointHandlerBase
 {
     private readonly IFunctionExecutionService _executionService;
-    private readonly IFunctionConfigurationRepository? _configurationRepository;
-    private readonly IFunctionExecutionConfigurationStore? _runtimeConfigurationStore;
+    private readonly IFunctionConfigurationReader _configurations;
     private readonly ConduitLLM.Functions.Services.FunctionParameterValidationService _validationService;
     private readonly ILogger<FunctionsEndpoints> _logger;
     private readonly IProviderErrorTranslator _errorTranslator;
@@ -43,14 +42,10 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
         ILogger<FunctionsEndpoints> logger,
         IProviderErrorTranslator errorTranslator,
         ISpendReservationService spendReservationService)
-        : base(eventPublisher, httpContextAccessor, logger)
+        : this(executionService, new ConduitLLM.Functions.Services.RepositoryFunctionConfigurationReader(
+            configurationRepository ?? throw new ArgumentNullException(nameof(configurationRepository))),
+            validationService, eventPublisher, httpContextAccessor, logger, errorTranslator, spendReservationService)
     {
-        _executionService = executionService ?? throw new ArgumentNullException(nameof(executionService));
-        _configurationRepository = configurationRepository ?? throw new ArgumentNullException(nameof(configurationRepository));
-        _validationService = validationService ?? throw new ArgumentNullException(nameof(validationService));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _errorTranslator = errorTranslator ?? throw new ArgumentNullException(nameof(errorTranslator));
-        _spendReservationService = spendReservationService ?? throw new ArgumentNullException(nameof(spendReservationService));
     }
 
     /// <summary>
@@ -71,7 +66,7 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
 
     private FunctionsEndpoints(
         IFunctionExecutionService executionService,
-        IFunctionExecutionConfigurationStore configurationStore,
+        IFunctionConfigurationReader configurationStore,
         ConduitLLM.Functions.Services.FunctionParameterValidationService validationService,
         IEventPublisher eventPublisher,
         IHttpContextAccessor httpContextAccessor,
@@ -81,7 +76,7 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
         : base(eventPublisher, httpContextAccessor, logger)
     {
         _executionService = executionService ?? throw new ArgumentNullException(nameof(executionService));
-        _runtimeConfigurationStore = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
+        _configurations = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
         _validationService = validationService ?? throw new ArgumentNullException(nameof(validationService));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _errorTranslator = errorTranslator ?? throw new ArgumentNullException(nameof(errorTranslator));
@@ -166,9 +161,7 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
             }
 
             // Validate function configuration exists and is enabled
-            var configuration = _runtimeConfigurationStore is not null
-                ? await _runtimeConfigurationStore.GetConfigurationAsync(request.FunctionConfigurationId, cancellationToken)
-                : await _configurationRepository!.GetByIdAsync(request.FunctionConfigurationId, cancellationToken);
+            var configuration = await _configurations.GetConfigurationAsync(request.FunctionConfigurationId, cancellationToken);
             if (configuration == null)
             {
                 return OpenAIError(404, $"Function configuration {request.FunctionConfigurationId} not found", "not_found", "not_found_error");

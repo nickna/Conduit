@@ -367,6 +367,23 @@ all 24 persisted fields, opposite-host ownership and exact configured accounting
 That proof does not qualify stateful sessions, agentic MCP or broader server
 interoperability.
 
+### Gateway function composition
+
+The rollout above describes the original per-consumer migrations. Gateway now
+selects the configuration and credential store, execution reader and writer
+once at startup. [Managed registration](../../Services/ConduitLLM.Gateway/Extensions/FunctionServicesExtensions.cs)
+uses singleton EF adapters backed by the context factory.
+[Native registration](../../Services/ConduitLLM.Gateway/Extensions/NativeRuntimePersistenceExtensions.cs)
+retains the qualified Npgsql adapters. The scoped Chat and Functions endpoints,
+tool discovery, client factory and execution service use the same configuration
+store. Access checks still precede configuration reads. Pricing and durable
+claims retain their own ports.
+
+Admin management and callers of the original public constructors keep using
+repositories through compatibility adapters. This change does not extend the
+native workload matrix. Keep the PostgreSQL parity suites and published
+process probes as gates for changing the selected native operations.
+
 ## Options considered
 
 1. **Wait for production-supported EF NativeAOT.** Rejected as the only plan: it

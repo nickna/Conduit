@@ -1,0 +1,186 @@
+using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Core.Events;
+using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Serialization;
+using ConduitLLM.Core.Services.Strategies;
+using ConduitLLM.Gateway.UsageTracking;
+
+namespace ConduitLLM.Gateway.Endpoints;
+
+/// <summary>Executes image generation here or submits a durable command for a worker.</summary>
+internal sealed class ImageGeneration(
+    ILLMClientFactory clients,
+    IMediaStorageService storage,
+    IMediaLifecycleService lifecycle,
+    Base64MediaProcessor base64Processor,
+    UrlMediaProcessor urlProcessor,
+    IMediaTaskSubmission submission,
+    ILogger<ImagesEndpoints> logger)
+{
+    public async Task<ImageGenerationResponse> GenerateAsync(
+        ImageGenerationRequest request, string alias, ModelProviderMapping mapping,
+        int? virtualKeyId, string requestId, IRequestAccountingContext accounting,
+        CancellationToken cancellationToken)
+    {
+        var client = await clients.GetClientAsync(alias);
+        request.Model = mapping.ProviderModelId;
+        var response = await client.CreateImageAsync(request, cancellationToken: cancellationToken);
+
+        // Record the provider's work before any subsequent storage failure or cancellation.
+        var usage = response.Usage ?? new Usage();
+        usage.ImageCount ??= response.Data.Count;
+        usage.ImageQuality ??= request.Quality;
+        usage.ImageResolution ??= request.Size;
+        accounting.RecordProviderUsage(usage, alias,
+            response.Usage is null ? UsageEvidenceSource.Estimated : UsageEvidenceSource.Provider);
+
+        await StoreGeneratedImagesAsync(response, request, mapping, virtualKeyId, requestId, cancellationToken);
+        return response;
+    }
+
+    public Task<string> SubmitAsync(
+        ImageGenerationRequest request, int virtualKeyId, string keyHash,
+        string userId, CancellationToken cancellationToken)
+    {
+        var command = new ImageGenerationRequested
+        {
+            VirtualKeyId = virtualKeyId,
+            VirtualKeyHash = keyHash,
+            Request = request,
+            UserId = userId,
+            Priority = 0,
+            RequestedAt = DateTime.UtcNow,
+            CorrelationId = Guid.NewGuid().ToString()
+        };
+
+        // The worker revalidates ownership. Never persist the bearer credential.
+        var metadata = new TaskMetadata(virtualKeyId)
+        {
+            Model = request.Model,
+            Prompt = request.Prompt,
+            CorrelationId = command.CorrelationId,
+            Payload = System.Text.Json.JsonSerializer.Serialize(
+                command, CoreMessagingJsonContext.Default.ImageGenerationRequested)
+        };
+        return submission.SubmitAsync(command, metadata, cancellationToken);
+    }
+
+    private async Task StoreGeneratedImagesAsync(
+        ImageGenerationResponse response,
+        ImageGenerationRequest request,
+        ModelProviderMapping mapping,
+        int? virtualKeyId,
+        string requestId,
+        CancellationToken cancellationToken)
+    {
+        var modelInfo = new GenerationModelInfo
+        {
+            ModelId = request.Model ?? "unknown",
+            ModelAlias = mapping.ModelAlias ?? request.Model ?? "unknown",
+            ProviderId = mapping.ProviderId,
+            Provider = mapping.Provider,
+            ModelCostId = mapping.ModelProviderTypeAssociation?.ModelCostId
+        };
+
+        for (var index = 0; index < response.Data.Count; index++)
+        {
+            var imageData = response.Data[index];
+            if (string.IsNullOrEmpty(imageData.B64Json) && string.IsNullOrEmpty(imageData.Url))
+            {
+                logger.LogWarning("Image data has neither URL nor base64 content at index {Index}", index);
+                continue;
+            }
+
+            var context = new MediaProcessingContext
+            {
+                MediaType = MediaType.Image,
+                Index = index,
+                ModelInfo = modelInfo,
+                Prompt = request.Prompt,
+                VirtualKeyId = virtualKeyId ?? 0,
+                CreatedBy = request.User,
+                RequestId = requestId,
+                CorrelationId = requestId
+            };
+
+            ProcessedMediaItem processed;
+            try
+            {
+                processed = !string.IsNullOrEmpty(imageData.B64Json)
+                    ? await base64Processor.ProcessAsync(imageData, context, cancellationToken)
+                    : await urlProcessor.ProcessAsync(imageData, context, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Failed to store generated image at index {Index}", index);
+                continue;
+            }
+
+            imageData.Url = processed.Url;
+            if (!string.IsNullOrEmpty(processed.StorageKey))
+            {
+                await TrackStoredImageAsync(processed, request, mapping, virtualKeyId);
+            }
+
+            if (request.ResponseFormat == "b64_json" && !string.IsNullOrEmpty(processed.StorageKey))
+            {
+                using var storedStream = await storage.GetStreamAsync(processed.StorageKey);
+                if (storedStream is not null)
+                {
+                    using var buffer = new MemoryStream();
+                    await storedStream.CopyToAsync(buffer, cancellationToken);
+                    imageData.B64Json = Convert.ToBase64String(buffer.ToArray());
+                }
+                imageData.Url = null;
+            }
+            else if (request.ResponseFormat == "url")
+            {
+                imageData.B64Json = null;
+            }
+        }
+    }
+
+    private async Task TrackStoredImageAsync(
+        ProcessedMediaItem processed,
+        ImageGenerationRequest request,
+        ModelProviderMapping mapping,
+        int? ownerId)
+    {
+        if (ownerId is not int virtualKeyId || string.IsNullOrEmpty(processed.StorageKey))
+        {
+            logger.LogWarning("Could not determine virtual key ID for media tracking");
+            return;
+        }
+
+        try
+        {
+            var info = await storage.GetInfoAsync(processed.StorageKey);
+            await lifecycle.TrackMediaAsync(
+                virtualKeyId,
+                processed.StorageKey,
+                "image",
+                new MediaLifecycleMetadata
+                {
+                    ContentType = info?.ContentType ?? "image/png",
+                    SizeBytes = info?.SizeBytes ?? 0,
+                    Provider = mapping.Provider?.ProviderType.ToString() ?? "unknown",
+                    Model = request.Model ?? "unknown",
+                    Prompt = request.Prompt,
+                    StorageUrl = processed.Url,
+                    PublicUrl = processed.Url
+                });
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(
+                exception,
+                "Failed to track media ownership for {StorageKey}, but continuing with response",
+                processed.StorageKey);
+        }
+    }
+}

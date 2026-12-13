@@ -1,15 +1,10 @@
-using ConduitLLM.Core.OpenApi;
-
-using ConduitLLM.Admin.Extensions;
-using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Auditing;
+using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Core.Extensions;
-
-using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Admin.Endpoints;
 
@@ -38,40 +33,8 @@ public class ModelProviderMappingEndpoints
         _logger = logger;
     }
 
-    public static IEndpointRouteBuilder MapModelProviderMappingEndpoints(IEndpointRouteBuilder app)
-    {
-        var g = app.MapGroup("/v1/admin/model-provider-mappings").RequireAuthorization("MasterKeyPolicy").AddEndpointFilter<OperationLoggingEndpointFilter>().WithTags("Model Provider Mappings");
-        g.MapGet("/", ([FromServices] ModelProviderMappingEndpoints e) => e.GetAllMappings()).WithName("ModelProviderMapping_GetAll")
-            .WithCollectionPagination()
-            .WithSummary("Gets all model provider mappings").Produces<IEnumerable<ModelProviderMappingDto>>();
-        g.MapGet("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id) => e.GetMappingById(id)).WithName("ModelProviderMapping_GetById")
-            .WithSummary("Gets a specific model provider mapping by ID")
-            .WithParameterDescription("id", "The ID of the mapping to retrieve").Produces<ModelProviderMappingDto>().Produces(StatusCodes.Status404NotFound);
-        g.MapPost("/", ([FromServices] ModelProviderMappingEndpoints e, CreateModelProviderMappingDto dto) => e.CreateMapping(dto)).WithName("ModelProviderMapping_Create")
-            .WithSummary("Creates a new model provider mapping").Produces<ModelProviderMappingDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
-        g.MapPatch("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id, ModelProviderMappingMergePatch patch) => e.UpdateMapping(id, patch.Value)).AcceptsJsonMergePatch<UpdateModelProviderMappingDto>().WithName("ModelProviderMapping_Update")
-            .WithSummary("Updates an existing model provider mapping")
-            .WithParameterDescription("id", "The ID of the mapping to update").Produces<ModelProviderMappingDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
-        g.MapDelete("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id) => e.DeleteMapping(id)).WithName("ModelProviderMapping_Delete")
-            .WithSummary("Deletes a model provider mapping")
-            .WithParameterDescription("id", "The ID of the mapping to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
-        g.MapGet("/providers", ([FromServices] ModelProviderMappingEndpoints e) => e.GetProviders()).WithName("ModelProviderMapping_GetProviders")
-            .WithCollectionPagination()
-            .WithSummary("Gets all available providers").Produces<IEnumerable<ProviderDto>>();
-        g.MapPost("/bulk/preview", ([FromServices] ModelProviderMappingEndpoints e, BulkModelMappingPreviewRequest d) => e.PreviewBulkMappings(d)).WithName("ModelProviderMapping_PreviewBulk")
-            .WithSummary("Resolves model associations and conflicts before bulk creation.").Produces<BulkModelMappingPreviewResponse>().Produces(StatusCodes.Status400BadRequest);
-        g.MapPost("/bulk", ([FromServices] ModelProviderMappingEndpoints e, BulkModelMappingCreateRequest d) => e.CreateBulkMappings(d)).WithName("ModelProviderMapping_CreateBulk")
-            .WithSummary("Resolve and create multiple model provider mappings")
-            .WithDescription("Uses partial-success semantics. Equivalent existing mappings satisfy retries without creating duplicates.")
-            .Produces<BulkModelMappingCreateResponse>().Produces(StatusCodes.Status400BadRequest);
-        g.MapPost("/bulk/delete", ([FromServices] ModelProviderMappingEndpoints e, List<int> ids) => e.DeleteBulkMappings(ids)).WithName("ModelProviderMapping_DeleteBulk")
-            .WithSummary("Deletes multiple model provider mappings in a single operation").Produces<BulkDeleteResult>().Produces(StatusCodes.Status400BadRequest);
-        g.MapPost("/bulk/enable", ([FromServices] ModelProviderMappingEndpoints e, List<int> ids) => e.EnableBulkMappings(ids)).WithName("ModelProviderMapping_EnableBulk")
-            .WithSummary("Enables multiple model provider mappings in a single operation").Produces<BulkUpdateResult>().Produces(StatusCodes.Status400BadRequest);
-        g.MapPost("/bulk/disable", ([FromServices] ModelProviderMappingEndpoints e, List<int> ids) => e.DisableBulkMappings(ids)).WithName("ModelProviderMapping_DisableBulk")
-            .WithSummary("Disables multiple model provider mappings in a single operation").Produces<BulkUpdateResult>().Produces(StatusCodes.Status400BadRequest);
-        return app;
-    }
+    public static IEndpointRouteBuilder MapModelProviderMappingEndpoints(IEndpointRouteBuilder app) =>
+        app.MapModelMappings();
 
     /// <summary>
     /// Gets all model provider mappings
@@ -200,10 +163,7 @@ public class ModelProviderMappingEndpoints
 
         var result = await _mappingService.CreateBulkMappingsAsync(request);
 
-        LogAdminAuditBulk("BulkCreated", "ModelProviderMapping", result.SuccessCount, result.FailureCount);
-        AdminOperationsMetricsService.RecordModelMappingOperation(
-            "bulk_create",
-            result.IsSuccess ? "success" : result.IsPartialSuccess ? "partial" : "failed");
+        RecordBulkOperation("BulkCreated", "bulk_create", result.SuccessCount, result.FailureCount);
 
         return Results.Ok(result);
     }
@@ -249,8 +209,7 @@ public class ModelProviderMappingEndpoints
             FailureCount = errors.Count
         };
 
-        LogAdminAuditBulk("BulkDeleted", "ModelProviderMapping", result.SuccessCount, result.FailureCount);
-        AdminOperationsMetricsService.RecordModelMappingOperation("bulk_delete", "success");
+        RecordBulkOperation("BulkDeleted", "bulk_delete", result.SuccessCount, result.FailureCount);
 
         return Results.Ok(result);
     }
@@ -312,15 +271,24 @@ public class ModelProviderMappingEndpoints
             FailureCount = errors.Count
         };
 
-        LogAdminAuditBulk(isEnabled ? "BulkEnabled" : "BulkDisabled", "ModelProviderMapping", result.SuccessCount, result.FailureCount);
-        AdminOperationsMetricsService.RecordModelMappingOperation(isEnabled ? "bulk_enable" : "bulk_disable", "success");
+        RecordBulkOperation(
+            isEnabled ? "BulkEnabled" : "BulkDisabled",
+            isEnabled ? "bulk_enable" : "bulk_disable",
+            result.SuccessCount, result.FailureCount);
 
         return Results.Ok(result);
     }
 
     private void LogAdminAudit(string operation, string entityType, object? entityId = null, string? detail = null) => AdminAudit.Log(_httpContextAccessor.HttpContext!, _logger, operation, entityType, entityId, detail);
-    private void LogAdminAuditBulk(string operation, string entityType, int successCount, int failureCount) => AdminAudit.LogBulk(_httpContextAccessor.HttpContext!, _logger, operation, entityType, successCount, failureCount);
 
+    private void RecordBulkOperation(string auditAction, string metricOperation, int successCount, int failureCount)
+    {
+        AdminAudit.LogBulk(_httpContextAccessor.HttpContext!, _logger, auditAction, "ModelProviderMapping", successCount, failureCount);
+        AdminOperationsMetricsService.RecordModelMappingOperation(metricOperation, BulkMetricStatus(successCount, failureCount));
+    }
+
+    internal static string BulkMetricStatus(int successCount, int failureCount) =>
+        failureCount == 0 ? "success" : successCount > 0 ? "partial" : "failed";
 }
 
 internal static class ModelMappingWriteResults

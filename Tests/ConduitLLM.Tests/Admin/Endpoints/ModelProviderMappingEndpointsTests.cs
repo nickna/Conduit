@@ -5,9 +5,7 @@ using System.Text;
 using System.Text.Json;
 
 using ConduitLLM.Admin.Endpoints;
-using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Serialization;
-using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
@@ -28,6 +26,20 @@ namespace ConduitLLM.Tests.Admin.Endpoints;
 
 public sealed class ModelProviderMappingEndpointsTests
 {
+    [Theory]
+    [InlineData("/v1/admin/model-provider-mappings")]
+    [InlineData("/v1/admin/models/1/provider-mappings")]
+    public async Task MappingRoutes_RejectAnonymousAccess(string path)
+    {
+        var (host, _, _) = CreateHost();
+        using (host)
+        {
+            host.Client.DefaultRequestHeaders.Add("X-Test-Anonymous", "true");
+            using var response = await host.Client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+    }
+
     [Fact]
     public async Task AuthenticatedPostPutGet_RoundTripsThroughRealRepositories()
     {
@@ -598,6 +610,15 @@ public sealed class ModelProviderMappingEndpointsTests
         }
     }
 
+    [Theory]
+    [InlineData(2, 0, "success")]
+    [InlineData(1, 1, "partial")]
+    [InlineData(0, 2, "failed")]
+    public void BulkMetricStatus_ReportsItemOutcomes(int succeeded, int failed, string expected)
+    {
+        Assert.Equal(expected, ModelProviderMappingEndpoints.BulkMetricStatus(succeeded, failed));
+    }
+
     [Fact]
     public async Task BulkStatusAndDelete_ContinueAfterMissingIdAndOnlyPublishForPersistedChanges()
     {
@@ -672,13 +693,13 @@ public sealed class ModelProviderMappingEndpointsTests
                 services.AddScoped<IModelProviderMappingRepository, EditAfterReadRepository>();
             else
                 services.AddScoped<IModelProviderMappingRepository, ModelProviderMappingRepository>();
-            services.AddScoped<IAdminModelProviderMappingService, AdminModelProviderMappingService>();
-            services.AddScoped<ModelProviderMappingEndpoints>();
+            services.AddModelMappingEndpoints();
+            services.AddModelMappingServices();
             services.AddScoped<ModelEndpoints>();
         }, endpoints =>
         {
-            ModelProviderMappingEndpoints.MapModelProviderMappingEndpoints(endpoints);
             ModelEndpoints.MapModelEndpoints(endpoints);
+            endpoints.MapModelMappings();
         }, database, validateServiceProvider: true);
         return (host, database, seed);
     }

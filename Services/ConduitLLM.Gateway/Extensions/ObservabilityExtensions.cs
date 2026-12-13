@@ -1,4 +1,5 @@
-using OpenTelemetry.Resources;
+using ConduitLLM.Hosting;
+
 using OpenTelemetry.Trace;
 
 namespace ConduitLLM.Gateway.Extensions;
@@ -9,56 +10,18 @@ namespace ConduitLLM.Gateway.Extensions;
 public static class ObservabilityExtensions
 {
     /// <summary>
-    /// Adds opt-in OpenTelemetry tracing and task metrics. Metrics are served by
-    /// prometheus-net; see the remarks in the method body.
+    /// Adds opt-in OpenTelemetry tracing and task metrics served by prometheus-net.
     /// </summary>
     public static IServiceCollection AddObservabilityServices(this IServiceCollection services, IConfiguration configuration)
     {
-        // Metrics are exported by prometheus-net's meter adapter, which subscribes to every
-        // System.Diagnostics.Metrics instrument and serves /metrics. There is deliberately no
-        // OpenTelemetry MeterProvider: a second one would duplicate aggregation state for a
-        // pipeline with no exporter attached.
-        //
-        // Tracing is opt-in and requires an explicitly configured collector. Defaulting it on
-        // pointed every deployment at a localhost collector that does not exist.
-        var otlpEndpoint = configuration["Telemetry:OtlpEndpoint"];
-        var tracingEnabled = configuration.GetValue<bool>("Telemetry:TracingEnabled", false)
-            && !string.IsNullOrWhiteSpace(otlpEndpoint);
-
-        if (tracingEnabled)
+        services.AddConduitTracing(configuration, "ConduitLLM.Gateway", tracing =>
         {
-            services.AddOpenTelemetry().WithTracing(tracerProviderBuilder =>
-            {
-                tracerProviderBuilder
-                    .SetResourceBuilder(ResourceBuilder.CreateDefault()
-                        .AddService(serviceName: "ConduitLLM.Gateway", serviceVersion: "1.0.0"))
-                    .AddAspNetCoreInstrumentation(options =>
-                    {
-                        // Filter out health check endpoints to reduce noise
-                        options.Filter = httpContext =>
-                            !httpContext.Request.Path.StartsWithSegments("/health") &&
-                            !httpContext.Request.Path.StartsWithSegments("/metrics");
-                    })
-                    .AddHttpClientInstrumentation()
 #if !CONDUIT_NATIVE_AOT
-                    .AddSqlClientInstrumentation(options =>
-                    {
-                        options.RecordException = true;
-                    })
+            tracing.AddSqlClientInstrumentation(options => options.RecordException = true);
 #endif
-                    .AddRedisInstrumentation()
-                    .AddSource("ConduitLLM.SignalR")
-                    .AddSource("ConduitLLM.MediaGeneration")
-                    .AddSource("ConduitLLM.Gateway.Requests")
-                    .AddSource("ConduitLLM.Providers")
-                    // Wolverine message-processing spans (#931).
-                    .AddSource("Wolverine")
-                    .AddOtlpExporter(options =>
-                    {
-                        options.Endpoint = new Uri(otlpEndpoint!);
-                    });
-            });
-        }
+            tracing.AddRedisInstrumentation()
+                .AddSource("ConduitLLM.SignalR", "ConduitLLM.MediaGeneration", "ConduitLLM.Gateway.Requests");
+        });
 
         // Register task processing metrics (per-instance)
         services.AddHostedService<Services.TaskProcessingMetricsService>();

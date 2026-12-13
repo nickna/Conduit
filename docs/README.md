@@ -18,6 +18,7 @@ These four cover the system end to end:
   request contract, PDF parsing, limits, and capability discovery.
 - **[API contracts and documentation](./api-guides/openapi-maintenance.md)** — authoritative contracts,
   authentication, error handling, request examples, and regeneration/validation.
+- **[Gateway and Admin ownership](./architecture/README.md)** — feature entry points, writes, events, readers and tests.
 - **[Monitoring](./monitoring.md)** — health checks, metrics, real-time streams, and alerting.
 
 Deeper operational runbooks stand on their own and are linked from Monitoring:

@@ -55,9 +55,10 @@ namespace ConduitLLM.Configuration.Messaging
                     "(Wolverine is the default) or set it to 'Wolverine'.");
             }
 
-            if (Enum.TryParse<MessagingBackend>(trimmed, ignoreCase: true, out var backend))
+            // Enum.TryParse also accepts numeric values and comma-separated lists.
+            if (trimmed.Equals(nameof(MessagingBackend.Wolverine), StringComparison.OrdinalIgnoreCase))
             {
-                return backend;
+                return MessagingBackend.Wolverine;
             }
 
             throw new InvalidOperationException(

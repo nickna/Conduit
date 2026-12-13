@@ -215,7 +215,6 @@ public sealed class ModernRequestUnionBindingTests
                 services.AddSingleton(keys.Object);
                 services.AddSingleton(Mock.Of<IUsageEstimationService>());
                 services.AddSingleton(Mock.Of<IEventBus>());
-                services.AddSingleton(new Mock<ConduitLLM.Persistence.Interfaces.IFunctionExecutionConfigurationStore>(MockBehavior.Strict).Object);
                 services.AddScoped<Conduit>();
             });
             return fixture;

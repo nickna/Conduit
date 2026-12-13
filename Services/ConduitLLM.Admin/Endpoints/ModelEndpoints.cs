@@ -137,29 +137,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("id", "The model ID")
                 .WithParameterDescription("identifierId", "The identifier ID to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
 
-            group.MapGet("/{id:int}/provider-mappings", ([FromServices] ModelEndpoints endpoints, int id) => endpoints.GetModelProviderMappings(id))
-                .WithName("Model_GetProviderMappings")
-                .WithCollectionPagination()
-                .WithSummary("Gets all provider mappings for a specific model")
-                .WithParameterDescription("id", "The model ID").Produces<IEnumerable<ModelProviderMappingDto>>().Produces(StatusCodes.Status404NotFound);
-            group.MapPost("/{id:int}/provider-mappings", ([FromServices] ModelEndpoints endpoints, int id, ModelProviderMappingDto dto) => endpoints.CreateModelProviderMapping(id, dto))
-                .WithName("Model_CreateProviderMapping")
-                .WithSummary("Creates a new provider mapping for a specific model")
-                .WithParameterDescription("id", "The model ID").Produces<ModelProviderMappingDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
-            group.MapPatch("/{id:int}/provider-mappings/{mappingId:int}", ([FromServices] ModelEndpoints endpoints, int id, int mappingId, ModelProviderMappingMergePatch patch) => endpoints.UpdateModelProviderMapping(id, mappingId, patch.Value))
-                .AcceptsJsonMergePatch<UpdateModelProviderMappingDto>()
-                .WithName("Model_UpdateProviderMapping")
-                .WithParameterDescription("mappingId", "Filter analytics by model-provider mapping identifier.")
-                .WithSummary("Updates a provider mapping for a specific model")
-                .WithParameterDescription("id", "The model ID")
-                .WithParameterDescription("mappingId", "The mapping ID").Produces<ModelProviderMappingDto>()
-                .Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
-            group.MapDelete("/{id:int}/provider-mappings/{mappingId:int}", ([FromServices] ModelEndpoints endpoints, int id, int mappingId) => endpoints.DeleteModelProviderMapping(id, mappingId))
-                .WithName("Model_DeleteProviderMapping")
-                .WithParameterDescription("mappingId", "Filter analytics by model-provider mapping identifier.")
-                .WithSummary("Deletes a provider mapping for a specific model")
-                .WithParameterDescription("id", "The model ID")
-                .WithParameterDescription("mappingId", "The mapping ID to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
+            group.MapScopedModelMappings();
             return app;
         }
 

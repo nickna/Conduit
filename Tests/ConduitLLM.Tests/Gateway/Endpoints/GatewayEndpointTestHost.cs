@@ -72,6 +72,10 @@ internal sealed class GatewayEndpointTestHost : IAsyncDisposable
                         });
                     });
                     configure?.Invoke(services);
+                    // Chat resolves the store even when a request has no functions. Only
+                    // fixtures explicitly configuring functions should perform a lookup.
+                    services.TryAddSingleton<IFunctionExecutionConfigurationStore>(_ =>
+                        new Mock<IFunctionExecutionConfigurationStore>(MockBehavior.Strict).Object);
                 });
                 webHost.Configure(app =>
                 {
