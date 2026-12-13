@@ -143,10 +143,9 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         if (changes is null)
             return null;
 
-        var target = JsonMerge.ObjectTarget(StructuredJson.ParseObject(current));
         // Preserve the caller's exact option names, including nested keys that differ only by case.
         var patch = JsonNode.Parse(StructuredJson.SerializeObject(changes)!);
-        return JsonMerge.Apply(target, patch)?.ToJsonString();
+        return JsonMerge.ApplyObject(StructuredJson.ParseObject(current), patch)?.ToJsonString();
     }
 
     private async Task<ModelMappingWriteResult> FindForWriteAsync(int id, int? modelId)

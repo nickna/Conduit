@@ -423,29 +423,72 @@ public sealed class ModelProviderMappingEndpointsTests
             var saved = await verification.ModelProviderMappings.AsNoTracking().SingleAsync();
             using var options = JsonDocument.Parse(saved.ProviderOptions!);
             Assert.False(options.RootElement.TryGetProperty("CustomFlag", out _));
-            Assert.Equal(7, options.RootElement.GetProperty("keepFlag").GetProperty("NestedKey").GetInt32());
+            Assert.Equal(7, options.RootElement.GetProperty("KeepFlag").GetProperty("NestedKey").GetInt32());
             Assert.True(options.RootElement.GetProperty("NewFlag").GetBoolean());
 
             using var nestedBody = new StringContent(
-                """{"providerOptions":{"Extra":{"ABC":1,"abc":2}}}""",
+                """{"providerOptions":{"NewFlag":false,"Extra":{"ABC":1,"abc":2}}}""",
                 Encoding.UTF8, "application/merge-patch+json");
             using var nestedResponse = await host.Client.PatchAsync(path, nestedBody);
             Assert.Equal(HttpStatusCode.OK, nestedResponse.StatusCode);
             var latest = await verification.ModelProviderMappings.AsNoTracking().SingleAsync();
             using var nested = JsonDocument.Parse(latest.ProviderOptions!);
+            Assert.False(nested.RootElement.GetProperty("NewFlag").GetBoolean());
+            Assert.False(nested.RootElement.TryGetProperty("newFlag", out _));
             var supplied = nested.RootElement.GetProperty("Extra");
             Assert.Equal(1, supplied.GetProperty("ABC").GetInt32());
             Assert.Equal(2, supplied.GetProperty("abc").GetInt32());
 
             using var deleteKey = new StringContent(
-                """{"providerOptions":{"extra":{"ABC":null}}}""",
+                """{"providerOptions":{"NewFlag":null,"extra":{"ABC":null}}}""",
                 Encoding.UTF8, "application/merge-patch+json");
             using var deleteResponse = await host.Client.PatchAsync(path, deleteKey);
             Assert.Equal(HttpStatusCode.OK, deleteResponse.StatusCode);
             var afterDelete = await deleteResponse.Content.ReadFromJsonAsync<ModelProviderMappingDto>(json);
-            var extra = afterDelete!.ProviderOptions!["extra"];
+            Assert.False(afterDelete!.ProviderOptions!.ContainsKey("newFlag"));
+            var extra = afterDelete.ProviderOptions["extra"];
             Assert.False(extra.TryGetProperty("ABC", out _));
             Assert.Equal(2, extra.GetProperty("abc").GetInt32());
+            var final = await verification.ModelProviderMappings.AsNoTracking().SingleAsync();
+            using var stored = JsonDocument.Parse(final.ProviderOptions!);
+            Assert.Equal(2, stored.RootElement.GetProperty("Extra").GetProperty("abc").GetInt32());
+        }
+    }
+
+    [Fact]
+    public async Task Patch_AmbiguousProviderOptionRequiresTheExactStoredName()
+    {
+        var changes = new List<ModelMappingChanged>();
+        var (host, database, seed) = CreateHost(changes, useAdminJson: true);
+        using (host)
+        {
+            await using var context = database.CreateContext();
+            var mapping = new ModelProviderMapping
+            {
+                ModelAlias = "ambiguous",
+                ProviderId = seed.OpenAiProviderId,
+                ProviderModelId = ModelMappingSeed.OpenAiModelId,
+                ModelProviderTypeAssociationId = seed.OpenAiAssociationId,
+                ProviderOptions = """{"URL":1,"Url":2}"""
+            };
+            context.ModelProviderMappings.Add(mapping);
+            await context.SaveChangesAsync();
+            var path = $"/v1/admin/model-provider-mappings/{mapping.Id}";
+
+            using var ambiguous = new StringContent("""{"providerOptions":{"url":null}}""",
+                Encoding.UTF8, "application/merge-patch+json");
+            using var rejected = await host.Client.PatchAsync(path, ambiguous);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.Empty(changes);
+
+            using var exact = new StringContent("""{"providerOptions":{"URL":null}}""",
+                Encoding.UTF8, "application/merge-patch+json");
+            using var response = await host.Client.PatchAsync(path, exact);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var saved = await context.ModelProviderMappings.AsNoTracking().SingleAsync();
+            using var options = JsonDocument.Parse(saved.ProviderOptions!);
+            Assert.Equal("Url", Assert.Single(options.RootElement.EnumerateObject()).Name);
+            Assert.Equal(2, options.RootElement.GetProperty("Url").GetInt32());
         }
     }
 

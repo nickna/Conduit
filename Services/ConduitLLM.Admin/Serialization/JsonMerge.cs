@@ -6,16 +6,21 @@ namespace ConduitLLM.Admin.Serialization;
 /// <summary>Applies RFC 7386 to a JSON value. The target tree may be modified.</summary>
 internal static class JsonMerge
 {
-    // A provider can use nested option keys that differ only by case. Keep the
-    // Admin dictionary naming policy, but compare JSON members exactly.
-    private static readonly AdminInternalJsonContext AdminObjectContext = new(
-        new JsonSerializerOptions(AdminJsonOptions.Create()) { PropertyNameCaseInsensitive = false });
+    private static readonly AdminInternalJsonContext ObjectContext = new(new JsonSerializerOptions());
+    private static readonly JsonNamingPolicy? ReadKeyPolicy = AdminJsonOptions.Create().DictionaryKeyPolicy;
 
-    /// <summary>Use the top-level dictionary names visible on a resource read as the merge target.</summary>
-    public static JsonNode? ObjectTarget(Dictionary<string, JsonElement>? current) =>
-        current is null ? null : JsonSerializer.SerializeToNode(current, AdminObjectContext.DictionaryStringJsonElement);
+    public static JsonNode? ApplyObject(Dictionary<string, JsonElement>? current, JsonNode? patch)
+    {
+        var target = current is null ? null : JsonSerializer.SerializeToNode(current, ObjectContext.DictionaryStringJsonElement);
+        // GET applies its dictionary key policy only at the top level. Resolve those names
+        // against the original keys without renaming stored options or nested JSON members.
+        var readNames = current is not null && ReadKeyPolicy is { } policy
+            ? current.Keys.ToLookup(policy.ConvertName, StringComparer.Ordinal)
+            : null;
+        return Apply(target, patch, readNames);
+    }
 
-    public static JsonNode? Apply(JsonNode? target, JsonNode? patch)
+    private static JsonNode? Apply(JsonNode? target, JsonNode? patch, ILookup<string, string>? readNames = null)
     {
         if (patch is not JsonObject patchObject)
             return patch?.DeepClone();
@@ -23,15 +28,24 @@ internal static class JsonMerge
         var targetObject = target as JsonObject ?? [];
         foreach (var property in patchObject)
         {
+            var key = property.Key;
+            if (readNames is not null && !targetObject.ContainsKey(key))
+            {
+                key = readNames[key].ToArray() switch
+                {
+                    [] => key,
+                    [var stored] => stored,
+                    _ => throw new InvalidOperationException($"Provider option '{key}' is ambiguous. Use the exact stored name.")
+                };
+            }
+
             if (property.Value is null)
             {
-                targetObject.Remove(property.Key);
+                targetObject.Remove(key);
                 continue;
             }
 
-            targetObject[property.Key] = Apply(
-                targetObject[property.Key]?.DeepClone(),
-                property.Value);
+            targetObject[key] = Apply(targetObject[key]?.DeepClone(), property.Value);
         }
 
         return targetObject;
