@@ -4,7 +4,6 @@ using ConduitLLM.Configuration.Services;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Tests.Helpers;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using StackExchange.Redis;
@@ -106,9 +105,9 @@ public sealed class BatchSpendPendingReadTests
         {
             var redis = new Mock<IConnectionMultiplexer>();
             redis.Setup(value => value.GetDatabase(It.IsAny<int>(), It.IsAny<object>())).Returns(Database.Object);
-            Batch = new BatchSpendUpdateService(Mock.Of<IServiceScopeFactory>(),
+            Batch = new BatchSpendUpdateService(Store.Object,
                 new TestRedisConnectionFactory(redis.Object), Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions()),
-                NullLogger<BatchSpendUpdateService>.Instance, Mock.Of<IBillingAlertingService>(), runtimeStore: Store.Object);
+                NullLogger<BatchSpendUpdateService>.Instance, Mock.Of<IBillingAlertingService>());
         }
 
         public void Dispose() => Batch.Dispose();

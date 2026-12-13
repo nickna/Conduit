@@ -378,9 +378,9 @@ public sealed class NonStreamingInvocationReservationTests(BillingFaultFixture f
         NpgsqlDataSource dataSource, RedisConnectionFactory redisFactory)
     {
         var startup = new StartupLogger();
-        var batch = new BatchSpendUpdateService(Mock.Of<IServiceScopeFactory>(), redisFactory,
+        var batch = new BatchSpendUpdateService(new NpgsqlVirtualKeyRuntimeStore(dataSource), redisFactory,
             Options.Create(new BatchSpendingOptions { FlushIntervalSeconds = 3600, MaximumIntervalSeconds = 7200 }),
-            startup, Mock.Of<IBillingAlertingService>(), runtimeStore: new NpgsqlVirtualKeyRuntimeStore(dataSource));
+            startup, Mock.Of<IBillingAlertingService>());
         try
         {
             await batch.StartAsync(CancellationToken.None);

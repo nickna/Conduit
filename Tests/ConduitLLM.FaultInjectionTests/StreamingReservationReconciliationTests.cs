@@ -370,9 +370,9 @@ public sealed class StreamingReservationReconciliationTests(BillingFaultFixture 
                 Id = account.KeyId, VirtualKeyGroupId = account.GroupId,
                 Group = new VirtualKeyGroupRuntimeRecord { Id = account.GroupId, Balance = 100m }
             });
-        using var reconciler = new BatchSpendUpdateService(Mock.Of<IServiceScopeFactory>(), factory.Object,
+        using var reconciler = new BatchSpendUpdateService(store.Object, factory.Object,
             Options.Create(new BatchSpendingOptions { FlushIntervalSeconds = 3600, MaximumIntervalSeconds = 7200 }),
-            NullLogger<BatchSpendUpdateService>.Instance, Mock.Of<IBillingAlertingService>(), runtimeStore: store.Object);
+            NullLogger<BatchSpendUpdateService>.Instance, Mock.Of<IBillingAlertingService>());
 
         (await reconciler.ReconcileSpendReservationAsync(account.KeyId, request, 0.07m,
             SpendReconciliationDisposition.AuthoritativeProviderCost, "operator", "confirmed statement")).Status

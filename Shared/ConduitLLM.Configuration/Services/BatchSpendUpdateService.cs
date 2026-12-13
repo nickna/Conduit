@@ -1,14 +1,11 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using ConduitLLM.Configuration.Enums;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Options;
 using ConduitLLM.Configuration.Exceptions;
-using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
@@ -21,12 +18,11 @@ namespace ConduitLLM.Configuration.Services
     /// </summary>
     public partial class BatchSpendUpdateService : BackgroundService, IBatchSpendUpdateService, IAsyncDisposable
     {
-        private readonly IServiceScopeFactory _serviceScopeFactory;
         private readonly ILogger<BatchSpendUpdateService> _logger;
         private readonly RedisConnectionFactory _redisConnectionFactory;
         private readonly IBillingAlertingService _alertingService;
         private readonly IRedisCircuitBreaker? _circuitBreaker;
-        private readonly IVirtualKeyRuntimeStore? _runtimeStore;
+        private readonly IVirtualKeyRuntimeStore _runtimeStore;
         private readonly BatchSpendingOptions _options;
         private readonly TimeSpan _flushInterval;
         private readonly TimeSpan _reservationTtl;
@@ -59,29 +55,20 @@ namespace ConduitLLM.Configuration.Services
         /// </summary>
         public event Func<string[], CancellationToken, Task>? SpendUpdatesCompleted;
 
-        /// <summary>
-        /// Initializes a new instance of the BatchSpendUpdateService
-        /// </summary>
-        /// <param name="serviceScopeFactory">Service scope factory for creating scoped services</param>
-        /// <param name="redisConnectionFactory">Redis connection factory</param>
-        /// <param name="options">Batch spending configuration options</param>
-        /// <param name="logger">Logger instance</param>
         public BatchSpendUpdateService(
-            IServiceScopeFactory serviceScopeFactory,
+            IVirtualKeyRuntimeStore runtimeStore,
             RedisConnectionFactory redisConnectionFactory,
             IOptions<BatchSpendingOptions> options,
             ILogger<BatchSpendUpdateService> logger,
             IBillingAlertingService alertingService,
-            IRedisCircuitBreaker? circuitBreaker = null,
-            IVirtualKeyRuntimeStore? runtimeStore = null)
+            IRedisCircuitBreaker? circuitBreaker = null)
         {
-            _serviceScopeFactory = serviceScopeFactory;
+            _runtimeStore = runtimeStore ?? throw new ArgumentNullException(nameof(runtimeStore));
             _redisConnectionFactory = redisConnectionFactory;
             _options = options.Value;
             _logger = logger;
             _alertingService = alertingService;
             _circuitBreaker = circuitBreaker;
-            _runtimeStore = runtimeStore;
 
             // Validate and apply configuration
             var validationResult = _options.Validate();
@@ -604,59 +591,17 @@ namespace ConduitLLM.Configuration.Services
                 new RedisValue[] { reservationId, virtualKeyId });
         }
 
-        private async Task<int?> GetGroupIdAsync(int virtualKeyId, CancellationToken cancellationToken = default)
+        private async Task<int?> GetGroupIdAsync(int virtualKeyId, CancellationToken cancellationToken = default) =>
+            (await GetKeyAndBalanceAsync(virtualKeyId, cancellationToken))?.GroupId;
+
+        private async Task<VirtualKeySpendSnapshot?> GetKeyAndBalanceAsync(
+            int virtualKeyId, CancellationToken cancellationToken = default)
         {
-            if (_runtimeStore is IVirtualKeySpendSnapshotStore spendSnapshots)
-            {
-                return (await spendSnapshots.GetSpendSnapshotAsync(virtualKeyId, cancellationToken))?.GroupId;
-            }
+            if (_runtimeStore is IVirtualKeySpendSnapshotStore snapshots)
+                return await snapshots.GetSpendSnapshotAsync(virtualKeyId, cancellationToken);
 
-            if (_runtimeStore is not null)
-            {
-                return (await _runtimeStore.GetByIdAsync(virtualKeyId, cancellationToken))?.VirtualKeyGroupId;
-            }
-
-#if CONDUIT_NATIVE_AOT
-            throw new InvalidOperationException(
-                "NativeAOT batch spending requires IVirtualKeyRuntimeStore.");
-#else
-            using var scope = _serviceScopeFactory.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<IConfigurationDbContext>();
-            return await context.VirtualKeys
-                .Where(vk => vk.Id == virtualKeyId)
-                .Select(vk => (int?)vk.VirtualKeyGroupId)
-                .FirstOrDefaultAsync(cancellationToken);
-#endif
-        }
-
-        private async Task<(int GroupId, decimal Balance)?> GetKeyAndBalanceAsync(int virtualKeyId)
-        {
-            if (_runtimeStore is IVirtualKeySpendSnapshotStore spendSnapshots)
-            {
-                var snapshot = await spendSnapshots.GetSpendSnapshotAsync(virtualKeyId);
-                return snapshot is null ? null : (snapshot.Value.GroupId, snapshot.Value.Balance);
-            }
-
-            if (_runtimeStore is not null)
-            {
-                var key = await _runtimeStore.GetByIdAsync(virtualKeyId);
-                return key is null ? null : (key.VirtualKeyGroupId, key.Group.Balance);
-            }
-
-#if CONDUIT_NATIVE_AOT
-            throw new InvalidOperationException(
-                "NativeAOT batch spending requires IVirtualKeyRuntimeStore.");
-#else
-            using var scope = _serviceScopeFactory.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<IConfigurationDbContext>();
-            var keyAndBalance = await context.VirtualKeys
-                .Where(key => key.Id == virtualKeyId)
-                .Select(key => new { key.VirtualKeyGroupId, key.VirtualKeyGroup!.Balance })
-                .FirstOrDefaultAsync();
-            return keyAndBalance is null
-                ? null
-                : (keyAndBalance.VirtualKeyGroupId, keyAndBalance.Balance);
-#endif
+            var key = await _runtimeStore.GetByIdAsync(virtualKeyId, cancellationToken);
+            return key is null ? null : new VirtualKeySpendSnapshot(key.VirtualKeyGroupId, key.Group.Balance);
         }
 
         private static decimal ParseRedisDecimal(RedisValue value)
@@ -740,11 +685,7 @@ namespace ConduitLLM.Configuration.Services
                     "Batch flush: finalized claim {ClaimId} for group {GroupId} — amount {Cost:C}, new balance: {NewBalance:C}, applied: {Applied} ({Processed}/{Total})",
                     claim.ClaimId, claim.GroupId, claim.TotalCost, result.NewBalance, result.Applied, processedCount, claims.Count);
 
-                // Note: We don't need to create additional transaction records here
-                // because AdjustBalanceIdempotentAsync already creates one with the correct balance.
-                // The individual key usage tracking is already handled in the description.
-
-                updatedKeyHashes.AddRange(await GetKeyHashesByGroupIdAsync(claim.GroupId, cancellationToken));
+                updatedKeyHashes.AddRange(await _runtimeStore.GetKeyHashesByGroupIdAsync(claim.GroupId, cancellationToken));
             }
 
             flushStopwatch.Stop();
@@ -822,120 +763,39 @@ namespace ConduitLLM.Configuration.Services
             ApplyLedgerAsync(claim.GroupId, claim.TotalCost, description, claim.ClaimId,
                 $"batch-spend:{claim.ClaimId}", claim.BillingWindowStartUtc, cancellationToken);
 
-        private async Task<VirtualKeyBalanceAdjustmentResult> ApplyLedgerAsync(int groupId, decimal amount,
+        private Task<VirtualKeyBalanceAdjustmentResult> ApplyLedgerAsync(int groupId, decimal amount,
             string description, string referenceId, string idempotencyKey, DateTime? window, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_runtimeStore is not null)
-            {
-                return await _runtimeStore.AdjustBalanceAsync(new VirtualKeyBalanceAdjustment(
-                    groupId,
-                    -amount,
-                    description,
-                    "System",
-                    VirtualKeyBalanceReferenceType.System,
-                    referenceId,
-                    idempotencyKey,
-                    window), cancellationToken);
-            }
-
-#if CONDUIT_NATIVE_AOT
-            throw new InvalidOperationException(
-                "NativeAOT batch spending requires IVirtualKeyRuntimeStore.");
-#else
-            using var scope = _serviceScopeFactory.CreateScope();
-            var repository = scope.ServiceProvider.GetRequiredService<IVirtualKeyGroupRepository>();
-            cancellationToken.ThrowIfCancellationRequested();
-            var result = window.HasValue
-                ? await repository.AdjustBalanceIdempotentAsync(
-                    groupId, -amount, idempotencyKey,
-                    description, "System", ReferenceType.System, referenceId,
-                    window.Value)
-                : await repository.AdjustBalanceIdempotentAsync(
-                    groupId, -amount, idempotencyKey,
-                    description, "System", ReferenceType.System, referenceId);
-            return new VirtualKeyBalanceAdjustmentResult(
-                result.NewBalance,
-                result.LifetimeSpent,
-                result.Applied);
-#endif
-        }
-
-        private async Task<IReadOnlyList<string>> GetKeyHashesByGroupIdAsync(int groupId, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_runtimeStore is not null)
-            {
-                return await _runtimeStore.GetKeyHashesByGroupIdAsync(groupId, cancellationToken);
-            }
-
-#if CONDUIT_NATIVE_AOT
-            throw new InvalidOperationException(
-                "NativeAOT batch spending requires IVirtualKeyRuntimeStore.");
-#else
-            using var scope = _serviceScopeFactory.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<IConfigurationDbContext>();
-            return await context.VirtualKeys
-                .AsNoTracking()
-                .Where(key => key.VirtualKeyGroupId == groupId)
-                .OrderBy(key => key.Id)
-                .Select(key => key.KeyHash)
-                .ToListAsync(cancellationToken);
-#endif
+            return _runtimeStore.AdjustBalanceAsync(new VirtualKeyBalanceAdjustment(
+                groupId,
+                -amount,
+                description,
+                "System",
+                VirtualKeyBalanceReferenceType.System,
+                referenceId,
+                idempotencyKey,
+                window), cancellationToken);
         }
 
         private async Task<string?> ApplyFallbackAsync(
             FallbackSpendUpdate fallback, CancellationToken cancellationToken)
         {
-            if (_runtimeStore is not null)
-            {
-                var key = await _runtimeStore.GetByIdAsync(fallback.VirtualKeyId, cancellationToken);
-                if (key is null)
-                {
-                    return null;
-                }
-
-                cancellationToken.ThrowIfCancellationRequested();
-                await _runtimeStore.AdjustBalanceAsync(new VirtualKeyBalanceAdjustment(
-                    key.VirtualKeyGroupId,
-                    -fallback.Cost,
-                    $"API usage by virtual key #{fallback.VirtualKeyId} (recovered from fallback queue)",
-                    "System",
-                    VirtualKeyBalanceReferenceType.VirtualKey,
-                    fallback.VirtualKeyId.ToString(CultureInfo.InvariantCulture),
-                    IdempotencyKey: fallback.IdempotencyKey,
-                    BillingWindowStartUtc: fallback.BillingWindowStartUtc), cancellationToken);
-                return key.KeyHash;
-            }
-
-#if CONDUIT_NATIVE_AOT
-            throw new InvalidOperationException(
-                "NativeAOT batch spending requires IVirtualKeyRuntimeStore.");
-#else
-            using var scope = _serviceScopeFactory.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<IConfigurationDbContext>();
-            var repository = scope.ServiceProvider.GetRequiredService<IVirtualKeyGroupRepository>();
-            var keyRecord = await context.VirtualKeys
-                .Where(key => key.Id == fallback.VirtualKeyId)
-                .Select(key => new { key.VirtualKeyGroupId, key.KeyHash })
-                .FirstOrDefaultAsync(cancellationToken);
-            if (keyRecord is null)
-            {
+            var key = await _runtimeStore.GetByIdAsync(fallback.VirtualKeyId, cancellationToken);
+            if (key is null)
                 return null;
-            }
 
             cancellationToken.ThrowIfCancellationRequested();
-            await repository.AdjustBalanceIdempotentAsync(
-                keyRecord.VirtualKeyGroupId,
+            await _runtimeStore.AdjustBalanceAsync(new VirtualKeyBalanceAdjustment(
+                key.VirtualKeyGroupId,
                 -fallback.Cost,
-                fallback.IdempotencyKey,
                 $"API usage by virtual key #{fallback.VirtualKeyId} (recovered from fallback queue)",
                 "System",
-                ReferenceType.VirtualKey,
+                VirtualKeyBalanceReferenceType.VirtualKey,
                 fallback.VirtualKeyId.ToString(CultureInfo.InvariantCulture),
-                fallback.BillingWindowStartUtc);
-            return keyRecord.KeyHash;
-#endif
+                IdempotencyKey: fallback.IdempotencyKey,
+                BillingWindowStartUtc: fallback.BillingWindowStartUtc), cancellationToken);
+            return key.KeyHash;
         }
 
         private async Task<List<SpendClaim>> ClaimPendingSpendAsync(IServer server, IDatabase db, CancellationToken cancellationToken)

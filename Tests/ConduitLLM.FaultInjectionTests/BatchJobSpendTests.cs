@@ -7,7 +7,6 @@ using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -108,9 +107,9 @@ public sealed class BatchJobSpendTests(BillingFaultFixture fixture)
         using var factory = new RedisConnectionFactory(
             Options.Create(new CacheOptions { RedisConnectionString = fixture.RedisConnectionString }),
             NullLogger<RedisConnectionFactory>.Instance);
-        await using var ordinary = new BatchSpendUpdateService(Mock.Of<IServiceScopeFactory>(), factory,
+        await using var ordinary = new BatchSpendUpdateService(store.Object, factory,
             Options.Create(new BatchSpendingOptions()), NullLogger<BatchSpendUpdateService>.Instance,
-            Mock.Of<IBillingAlertingService>(), runtimeStore: store.Object);
+            Mock.Of<IBillingAlertingService>());
 
         Assert.False(await ordinary.TryReserveSpendAsync(account.KeyId, 5m, "stale"));
         Assert.Equal(2, reads);
@@ -242,15 +241,12 @@ public sealed class BatchJobSpendTests(BillingFaultFixture fixture)
     {
         var account = await fixture.SeedAccountAsync();
         var job = Job(account);
-        var repository = fixture.CreateGroupRepository();
-        var fault = new Mock<IVirtualKeyGroupRepository>();
-        fault.Setup(r => r.AdjustBalanceIdempotentAsync(It.IsAny<int>(), It.IsAny<decimal>(),
-                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<ReferenceType>(),
-                It.IsAny<string?>(), It.IsAny<DateTime>()))
-            .Returns(async (int group, decimal amount, string id, string? description, string? initiator,
-                ReferenceType type, string? reference, DateTime window) =>
+        var inner = fixture.CreateSpendStore();
+        var fault = BillingFaultFixture.InterceptDebits(inner);
+        fault.Setup(r => r.AdjustBalanceAsync(It.IsAny<VirtualKeyBalanceAdjustment>(), It.IsAny<CancellationToken>()))
+            .Returns(async (VirtualKeyBalanceAdjustment adjustment, CancellationToken token) =>
             {
-                await repository.AdjustBalanceIdempotentAsync(group, amount, id, description, initiator, type, reference, window);
+                await inner.AdjustBalanceAsync(adjustment, token);
                 throw new IOException("Lost acknowledgement");
             });
         await using var batch = fixture.CreateBatchService(fault.Object);

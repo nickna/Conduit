@@ -1,5 +1,3 @@
-using ConduitLLM.Configuration.Entities;
-using ConduitLLM.Configuration.Enums;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Events;
@@ -8,43 +6,27 @@ using ConduitLLM.Persistence.Interfaces;
 
 namespace ConduitLLM.Gateway.EventHandlers
 {
-    /// <summary>
-    /// Processes spend update requests in ordered fashion per virtual key
-    /// Eliminates race conditions and dual update paths
-    /// Uses proper dependency injection with IServiceScopeFactory
-    /// </summary>
+    /// <summary>Debits one spend request and publishes its outcome, including retries.</summary>
     public class SpendUpdateProcessor : IEventHandler<SpendUpdateRequested>
     {
-        private readonly IServiceScopeFactory _serviceScopeFactory;
+        private readonly IVirtualKeyRuntimeStore _runtimeStore;
         private readonly IEventBus _eventBus;
         private readonly ILogger<SpendUpdateProcessor> _logger;
         private readonly IBatchSpendUpdateService? _batchSpendService;
 
-        /// <summary>
-        /// Initializes a new instance of the SpendUpdateProcessor
-        /// </summary>
-        /// <param name="serviceScopeFactory">Service scope factory for creating scoped services</param>
-        /// <param name="eventBus">Event bus for publishing follow-on events</param>
-        /// <param name="logger">Logger instance</param>
-        /// <param name="batchSpendService">Optional service used to release completed spend reservations</param>
         public SpendUpdateProcessor(
-            IServiceScopeFactory serviceScopeFactory,
+            IVirtualKeyRuntimeStore runtimeStore,
             IEventBus eventBus,
             ILogger<SpendUpdateProcessor> logger,
             IBatchSpendUpdateService? batchSpendService = null)
         {
-            _serviceScopeFactory = serviceScopeFactory ?? throw new ArgumentNullException(nameof(serviceScopeFactory));
+            _runtimeStore = runtimeStore ?? throw new ArgumentNullException(nameof(runtimeStore));
             _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _batchSpendService = batchSpendService;
         }
 
-        /// <summary>
-        /// Processes spend update requests in ordered fashion
-        /// This replaces the dual update paths (individual + batch) with single ordered processing
-        /// </summary>
-        /// <param name="request">The spend update request</param>
-        /// <param name="context">Delivery context</param>
+        /// <inheritdoc />
         public async Task HandleAsync(SpendUpdateRequested request, IEventContext context)
         {
             if (string.IsNullOrWhiteSpace(request.RequestId))
@@ -61,52 +43,7 @@ namespace ConduitLLM.Gateway.EventHandlers
                 return;
             }
 
-            // Create a scope to get the repositories
-            using var scope = _serviceScopeFactory.CreateScope();
-            var runtimeStore = scope.ServiceProvider.GetService<IVirtualKeyRuntimeStore>();
-#if !CONDUIT_NATIVE_AOT
-            IVirtualKeyGroupRepository? groupRepository = null;
-#endif
-            VirtualKey? virtualKey;
-            VirtualKeyGroup? group;
-            if (runtimeStore is not null)
-            {
-                var snapshot = await runtimeStore.GetByIdAsync(request.KeyId);
-                virtualKey = snapshot is null ? null : new VirtualKey
-                {
-                    Id = snapshot.Id,
-                    KeyName = snapshot.KeyName,
-                    KeyHash = snapshot.KeyHash,
-                    VirtualKeyGroupId = snapshot.VirtualKeyGroupId
-                };
-                group = snapshot is null ? null : new VirtualKeyGroup
-                {
-                    Id = snapshot.Group.Id,
-                    Balance = snapshot.Group.Balance
-                };
-            }
-            else
-            {
-#if CONDUIT_NATIVE_AOT
-                throw new InvalidOperationException(
-                    "NativeAOT spend updates require IVirtualKeyRuntimeStore.");
-#else
-                var virtualKeyRepository = scope.ServiceProvider.GetService<IVirtualKeyRepository>();
-                groupRepository = scope.ServiceProvider.GetService<IVirtualKeyGroupRepository>();
-                if (virtualKeyRepository is null || groupRepository is null)
-                {
-                    _logger.LogError(
-                        "Virtual key or group repository not available - spend update for key {KeyId} cannot be processed",
-                        request.KeyId);
-                    // Retain the durable message for retry if its debit cannot be applied.
-                    throw new InvalidOperationException(
-                        "Spend updates require both IVirtualKeyRepository and IVirtualKeyGroupRepository.");
-                }
-                virtualKey = await virtualKeyRepository.GetByIdAsync(request.KeyId);
-                group = virtualKey is null ? null : await groupRepository.GetByIdAsync(virtualKey.VirtualKeyGroupId);
-#endif
-            }
-
+            var virtualKey = await _runtimeStore.GetByIdAsync(request.KeyId);
             _logger.LogDebug("Processing spend update request for key {KeyId}: amount {Amount}, requestId {RequestId}",
                 request.KeyId, request.Amount, request.RequestId);
 
@@ -117,13 +54,7 @@ namespace ConduitLLM.Gateway.EventHandlers
                 return;
             }
 
-            // Get the key's group
-            if (group == null)
-            {
-                _logger.LogError("Virtual key {KeyId} has invalid group ID {GroupId}", request.KeyId, virtualKey.VirtualKeyGroupId);
-                return;
-            }
-
+            var group = virtualKey.Group;
             var previousBalance = group.Balance;
             var description = $"API usage by virtual key #{request.KeyId}";
 
@@ -132,32 +63,10 @@ namespace ConduitLLM.Gateway.EventHandlers
             // so an at-least-once redelivery cannot double-charge.
             var billingWindow = ConduitLLM.Configuration.Utilities.BillingTimeUtilities.GetBillingWindowStartUtc(
                 request.BilledAtUtc ?? request.Timestamp);
-            VirtualKeyBalanceAdjustmentResult result;
-            if (runtimeStore is not null)
-            {
-                result = await runtimeStore.AdjustBalanceAsync(new VirtualKeyBalanceAdjustment(
-                    group.Id, -request.Amount, description, "System",
-                    VirtualKeyBalanceReferenceType.VirtualKey, request.KeyId.ToString(),
-                    SpendIdempotency.KeyFor(request.RequestId), billingWindow));
-            }
-            else
-            {
-#if CONDUIT_NATIVE_AOT
-                throw new InvalidOperationException("NativeAOT spend updates require IVirtualKeyRuntimeStore.");
-#else
-                var legacyResult = await groupRepository!.AdjustBalanceIdempotentAsync(
-                    group.Id,
-                    -request.Amount,
-                    SpendIdempotency.KeyFor(request.RequestId),
-                    description,
-                    "System",
-                    ReferenceType.VirtualKey,
-                    request.KeyId.ToString(),
-                    billingWindow);
-                result = new VirtualKeyBalanceAdjustmentResult(
-                    legacyResult.NewBalance, legacyResult.LifetimeSpent, legacyResult.Applied);
-#endif
-            }
+            var result = await _runtimeStore.AdjustBalanceAsync(new VirtualKeyBalanceAdjustment(
+                group.Id, -request.Amount, description, "System",
+                VirtualKeyBalanceReferenceType.VirtualKey, request.KeyId.ToString(),
+                SpendIdempotency.KeyFor(request.RequestId), billingWindow));
 
             var newBalance = result.NewBalance;
             var newSpend = result.LifetimeSpent;
@@ -216,8 +125,5 @@ namespace ConduitLLM.Gateway.EventHandlers
                     group.Id, virtualKey.Id, virtualKey.KeyName, newBalance);
             }
         }
-
-        // Note: Threshold approaching notifications are no longer applicable in the bank account model
-        // Groups have a balance that decreases, not a budget that fills up
     }
 }

@@ -57,12 +57,11 @@ public sealed class BatchBillingLifecycleTests(PostgresLockTestContainerFixture 
             context.Add(sibling);
             await context.SaveChangesAsync(ct);
 
-            await using var services = new ServiceCollection().BuildServiceProvider();
             using var redis = new RedisConnectionFactory(Options.Create(new CacheOptions
                 { RedisConnectionString = postgres.RedisConnectionString }), NullLogger<RedisConnectionFactory>.Instance);
-            await using var spend = new BatchSpendUpdateService(services.GetRequiredService<IServiceScopeFactory>(), redis,
+            await using var spend = new BatchSpendUpdateService(new NpgsqlVirtualKeyRuntimeStore(source), redis,
                 Options.Create(new BatchSpendingOptions()), NullLogger<BatchSpendUpdateService>.Instance,
-                Mock.Of<IBillingAlertingService>(), runtimeStore: new NpgsqlVirtualKeyRuntimeStore(source));
+                Mock.Of<IBillingAlertingService>());
             var store = new NpgsqlBatchRuntimeStore(source);
             var billing = new Gateway.Services.Batches.BatchBilling(store, spend.JobSpend);
             var recovery = new BatchAccountingRecovery(store, spend.JobSpend, Options.Create(new BatchWorkerOptions { DeleteProviderFiles = false }));

@@ -104,8 +104,8 @@ depends on `IRequestLogRuntimeWriter`, which maps the existing DTO onto a comple
 backend-neutral `RequestLogRuntimeRecord`. JIT Gateway retains the batched EF writer;
 native Gateway selects an immediate typed-Npgsql writer. The same change routes
 `BatchSpendUpdateService` key/group lookup, atomic debit, idempotency, and cache-
-invalidation hash lookup through `IVirtualKeyRuntimeStore` when the Gateway supplies
-one. EF remains the fallback for legacy constructors and non-Gateway hosts. The write
+invalidation hash lookup through the required `IVirtualKeyRuntimeStore`. The queue and
+event processor use the EF store on JIT and the typed Npgsql store on NativeAOT. The write
 contract has real-PostgreSQL EF/Npgsql parity and published NativeAOT process coverage.
 Reporting, retention, and management queries over request logs remain JIT-only.
 

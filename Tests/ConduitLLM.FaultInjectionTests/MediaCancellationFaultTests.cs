@@ -12,7 +12,7 @@ using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Validation;
 using ConduitLLM.Gateway.EventHandlers;
 using AwesomeAssertions;
-using Microsoft.Extensions.DependencyInjection;
+using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -28,11 +28,7 @@ public sealed class MediaCancellationFaultTests(BillingFaultFixture fixture)
         var account = await fixture.SeedAccountAsync();
         using var cancellation = new CancellationTokenSource();
 
-        var services = new ServiceCollection();
-        services.AddScoped<IVirtualKeyRepository>(_ => fixture.CreateKeyRepository());
-        services.AddScoped<IVirtualKeyGroupRepository>(_ => fixture.CreateGroupRepository());
-        using var provider = services.BuildServiceProvider();
-        var bus = new ProcessingEventBus(provider.GetRequiredService<IServiceScopeFactory>(), cancellation);
+        var bus = new ProcessingEventBus(fixture.CreateSpendStore(), cancellation);
 
         var taskService = new Mock<IAsyncTaskService>();
         taskService.Setup(service => service.GetTaskStatusAsync("media-fault-task", It.IsAny<CancellationToken>()))
@@ -142,7 +138,7 @@ public sealed class MediaCancellationFaultTests(BillingFaultFixture fixture)
         bus.ProcessedSpendEvents.Should().Be(1);
     }
 
-    private sealed class ProcessingEventBus(IServiceScopeFactory scopeFactory, CancellationTokenSource cancellation) : IEventBus
+    private sealed class ProcessingEventBus(IVirtualKeyRuntimeStore store, CancellationTokenSource cancellation) : IEventBus
     {
         public int ProcessedSpendEvents { get; private set; }
 
@@ -152,7 +148,7 @@ public sealed class MediaCancellationFaultTests(BillingFaultFixture fixture)
             if (@event is not SpendUpdateRequested spend) return;
 
             var processor = new SpendUpdateProcessor(
-                scopeFactory,
+                store,
                 this,
                 NullLogger<SpendUpdateProcessor>.Instance);
             await processor.HandleAsync(spend, new TestEventContext(CancellationToken.None));

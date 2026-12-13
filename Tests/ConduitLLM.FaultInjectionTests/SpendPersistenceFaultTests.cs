@@ -1,6 +1,5 @@
-using ConduitLLM.Configuration.Enums;
+using ConduitLLM.Persistence;
 using ConduitLLM.Configuration.Interfaces;
-using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Gateway.Middleware;
 using ConduitLLM.Gateway.Services;
 using AwesomeAssertions;
@@ -19,24 +18,21 @@ public sealed class SpendPersistenceFaultTests(BillingFaultFixture fixture)
     {
         const decimal cost = 0.0042m;
         var account = await fixture.SeedAccountAsync();
-        var realRepository = fixture.CreateGroupRepository();
+        var inner = fixture.CreateSpendStore();
         var committed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var acknowledge = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pausedRepository = new Mock<IVirtualKeyGroupRepository>();
-        pausedRepository.Setup(repository => repository.AdjustBalanceIdempotentAsync(
-                It.IsAny<int>(), It.IsAny<decimal>(), It.IsAny<string>(), It.IsAny<string?>(),
-                It.IsAny<string?>(), It.IsAny<ReferenceType>(), It.IsAny<string?>(), It.IsAny<DateTime>()))
-            .Returns(async (int groupId, decimal amount, string idempotencyKey, string? description,
-                string? initiatedBy, ReferenceType referenceType, string? referenceId, DateTime billingWindow) =>
+        var pausedStore = BillingFaultFixture.InterceptDebits(inner);
+        pausedStore.Setup(store => store.AdjustBalanceAsync(
+                It.IsAny<VirtualKeyBalanceAdjustment>(), It.IsAny<CancellationToken>()))
+            .Returns(async (VirtualKeyBalanceAdjustment adjustment, CancellationToken token) =>
             {
-                var result = await realRepository.AdjustBalanceIdempotentAsync(
-                    groupId, amount, idempotencyKey, description, initiatedBy, referenceType, referenceId, billingWindow);
+                var result = await inner.AdjustBalanceAsync(adjustment, token);
                 committed.TrySetResult();
                 await acknowledge.Task;
                 return result;
             });
 
-        await using var batch = fixture.CreateBatchService(pausedRepository.Object);
+        await using var batch = fixture.CreateBatchService(pausedStore.Object);
         await batch.QueueSpendUpdateAsync(account.KeyId, cost, DateTime.UtcNow);
         var flush = batch.FlushPendingUpdatesAsync();
         try
@@ -114,15 +110,13 @@ public sealed class SpendPersistenceFaultTests(BillingFaultFixture fixture)
         const decimal secondCost = 3.75m;
         var first = await fixture.SeedAccountAsync();
         var second = await fixture.SeedAccountAsync();
-        var realRepository = fixture.CreateGroupRepository();
-        var faultingRepository = new Mock<IVirtualKeyGroupRepository>();
+        var inner = fixture.CreateSpendStore();
+        var faultingStore = BillingFaultFixture.InterceptDebits(inner);
         var calls = 0;
 
-        faultingRepository.Setup(repository => repository.AdjustBalanceIdempotentAsync(
-                It.IsAny<int>(), It.IsAny<decimal>(), It.IsAny<string>(), It.IsAny<string?>(),
-                It.IsAny<string?>(), It.IsAny<ReferenceType>(), It.IsAny<string?>(), It.IsAny<DateTime>()))
-            .Returns(async (int groupId, decimal amount, string idempotencyKey, string? description,
-                string? initiatedBy, ReferenceType referenceType, string? referenceId, DateTime billingWindow) =>
+        faultingStore.Setup(store => store.AdjustBalanceAsync(
+                It.IsAny<VirtualKeyBalanceAdjustment>(), It.IsAny<CancellationToken>()))
+            .Returns(async (VirtualKeyBalanceAdjustment adjustment, CancellationToken token) =>
             {
                 calls++;
                 if (calls == 2)
@@ -130,12 +124,10 @@ public sealed class SpendPersistenceFaultTests(BillingFaultFixture fixture)
                     await fixture.StopPostgresAsync();
                 }
 
-                return await realRepository.AdjustBalanceIdempotentAsync(
-                    groupId, amount, idempotencyKey, description, initiatedBy,
-                    referenceType, referenceId, billingWindow);
+                return await inner.AdjustBalanceAsync(adjustment, token);
             });
 
-        await using var batch = fixture.CreateBatchService(faultingRepository.Object);
+        await using var batch = fixture.CreateBatchService(faultingStore.Object);
         var billedAt = new DateTime(2026, 7, 19, 12, 0, 0, DateTimeKind.Utc);
         await batch.QueueSpendUpdateAsync(first.KeyId, firstCost, billedAt);
         await batch.QueueSpendUpdateAsync(second.KeyId, secondCost, billedAt);

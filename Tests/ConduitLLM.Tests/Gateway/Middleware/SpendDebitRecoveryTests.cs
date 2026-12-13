@@ -14,7 +14,6 @@ using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Tests.Helpers;
 using ConduitLLM.Tests.TestInfrastructure;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -31,14 +30,11 @@ public sealed class SpendDebitRecoveryTests
     private static readonly DateTime BillingWindowUtc = new(2026, 10, 11, 4, 0, 0, DateTimeKind.Utc);
 
     [Theory]
-    [InlineData("direct", false)]
-    [InlineData("direct", true)]
-    [InlineData("cached", false)]
-    [InlineData("cached", true)]
-    [InlineData("store", false)]
-    [InlineData("store", true)]
+    [InlineData("direct")]
+    [InlineData("cached")]
+    [InlineData("store")]
     public async Task UpdateSpendAsync_WhenDebitCommitsBeforeTimeout_FallbackRecoveryDoesNotDebitAgain(
-        string runtime, bool storeBackedRecovery)
+        string runtime)
     {
         using var database = new SqliteTestDatabase();
         var group = new VirtualKeyGroup
@@ -101,14 +97,10 @@ public sealed class SpendDebitRecoveryTests
             _ => new StoreBackedVirtualKeyRuntimeService(ambiguousStore.Object,
                 NullLogger<StoreBackedVirtualKeyRuntimeService>.Instance)
         };
-        var services = new ServiceCollection();
-        services.AddScoped<IConfigurationDbContext>(_ => database.CreateContext());
-        services.AddSingleton<IVirtualKeyGroupRepository>(repository);
-        using var provider = services.BuildServiceProvider();
         using var redis = CreateRedisFactory();
-        using var batch = new BatchSpendUpdateService(provider.GetRequiredService<IServiceScopeFactory>(),
+        using var batch = new BatchSpendUpdateService(store,
             redis, Options.Create(new BatchSpendingOptions()), NullLogger<BatchSpendUpdateService>.Instance,
-            Mock.Of<IBillingAlertingService>(), runtimeStore: storeBackedRecovery ? store : null);
+            Mock.Of<IBillingAlertingService>());
 
         await Assert.ThrowsAsync<BillingSystemException>(() => SpendUpdateHelper.UpdateSpendAsync(
             KeyId, Cost, batch, service, NullLogger.Instance, BilledAtUtc));
