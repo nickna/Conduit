@@ -52,14 +52,14 @@ public class IpFilterEndpoints : AdminEndpointHandlerBase
 
         group.MapGet("/", ([FromServices] IpFilterEndpoints endpoints) => endpoints.GetAllFilters())
             .WithName("IpFilter_GetAll")
-            .WithSummary("Gets all IP filters").Produces<IEnumerable<IpFilterDto>>();
+            .WithSummary("Gets all IP filters").ProducesInMemoryPage<IpFilterDto>();
         group.MapGet("/enabled", ([FromServices] IpFilterEndpoints endpoints) => endpoints.GetEnabledFilters())
             .WithName("IpFilter_GetEnabled")
-            .WithSummary("Gets all enabled IP filters").Produces<IEnumerable<IpFilterDto>>();
+            .WithSummary("Gets all enabled IP filters").ProducesInMemoryPage<IpFilterDto>();
         group.MapGet("/by-virtual-key/{virtualKeyId}", ([FromServices] IpFilterEndpoints endpoints, int virtualKeyId) => endpoints.GetFiltersByVirtualKey(virtualKeyId))
             .WithName("IpFilter_GetByVirtualKey")
             .WithSummary("Gets the IP filters scoped to a specific virtual key")
-            .WithParameterDescription("virtualKeyId", "The virtual key ID").Produces<IEnumerable<IpFilterDto>>();
+            .WithParameterDescription("virtualKeyId", "The virtual key ID").ProducesInMemoryPage<IpFilterDto>();
         group.MapGet("/{id}", ([FromServices] IpFilterEndpoints endpoints, int id) => endpoints.GetFilterById(id))
             .WithName("IpFilter_GetById")
             .WithSummary("Gets an IP filter by ID")
@@ -68,7 +68,7 @@ public class IpFilterEndpoints : AdminEndpointHandlerBase
             .WithName("IpFilter_Create")
             .WithSummary("Creates a new IP filter").Produces<IpFilterDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden);
-        group.MapPatch("/{id}", ([FromServices] IpFilterEndpoints endpoints, int id, JsonMergePatch<UpdateIpFilterDto> patch, HttpContext context) => endpoints.UpdateFilter(id, patch.Value, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
+        group.MapPatch("/{id}", ([FromServices] IpFilterEndpoints endpoints, int id, JsonMergePatch<UpdateIpFilterDto> patch, HttpContext context) => endpoints.UpdateFilter(id, patch.Changes, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
             .AcceptsJsonMergePatch<UpdateIpFilterDto>()
             .WithName("IpFilter_Update")
             .WithSummary("Updates an existing IP filter")
@@ -161,20 +161,20 @@ public class IpFilterEndpoints : AdminEndpointHandlerBase
     /// Updates an existing IP filter
     /// </summary>
     /// <param name="id">The ID of the filter to update</param>
-    /// <param name="filter">The updated filter data</param>
+    /// <param name="patch">The updated filter data</param>
     /// <param name="precondition">Explicit HTTP version condition, when provided.</param>
     /// <param name="cancellationToken">Request cancellation.</param>
-    /// <returns>No content if successful</returns>
-    public async Task<IResult> UpdateFilter(int id, UpdateIpFilterDto filter,
+    /// <returns>The updated filter</returns>
+    public async Task<IResult> UpdateFilter(int id, MergePatch<UpdateIpFilterDto> patch,
         ResourcePrecondition? precondition = null, CancellationToken cancellationToken = default)
     {
         IpFilterDto? current = null;
         bool success;
         string? errorMessage;
         if (precondition is null)
-            (success, errorMessage) = await _ipFilterService.UpdateFilterAsync(id, filter);
+            (success, errorMessage) = await _ipFilterService.PatchFilterAsync(id, patch);
         else
-            (success, errorMessage, current) = await _ipFilterService.UpdateFilterConditionalAsync(id, filter, precondition, cancellationToken);
+            (success, errorMessage, current) = await _ipFilterService.PatchFilterConditionalAsync(id, patch, precondition, cancellationToken);
 
         if (!success)
         {
@@ -186,6 +186,7 @@ public class IpFilterEndpoints : AdminEndpointHandlerBase
             throw new InvalidOperationException(errorMessage);
         }
 
+        var filter = patch.Value;
         LogAdminAudit("Updated", "IpFilter", id, $"CIDR: {LoggingSanitizer.S(filter.IpAddressOrCidr)}, Type: {filter.FilterType}");
         return Ok(current ?? await _ipFilterService.GetFilterByIdAsync(id) ?? throw new KeyNotFoundException());
     }

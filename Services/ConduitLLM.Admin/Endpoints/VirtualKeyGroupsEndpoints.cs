@@ -6,12 +6,12 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using VirtualKeyUtilities = ConduitLLM.Configuration.Utilities.VirtualKeyUtilities;
 using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Configuration.DTOs.VirtualKey;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Admin.Interfaces;
@@ -27,7 +27,7 @@ namespace ConduitLLM.Admin.Endpoints
     public class VirtualKeyGroupsEndpoints : AdminEndpointHandlerBase
     {
         private readonly IVirtualKeyGroupRepository _groupRepository;
-        private readonly IVirtualKeyRepository _keyRepository;
+        private readonly IAdminVirtualKeyService _virtualKeyService;
         private readonly IConfigurationDbContext _context;
         private readonly IRefundService _refundService;
         private readonly IEventBus? _eventBus;
@@ -37,7 +37,7 @@ namespace ConduitLLM.Admin.Endpoints
         /// </summary>
         public VirtualKeyGroupsEndpoints(
             IVirtualKeyGroupRepository groupRepository,
-            IVirtualKeyRepository keyRepository,
+            IAdminVirtualKeyService virtualKeyService,
             IConfigurationDbContext context,
             IRefundService refundService,
             IHttpContextAccessor httpContextAccessor,
@@ -46,7 +46,7 @@ namespace ConduitLLM.Admin.Endpoints
             : base(null, httpContextAccessor, logger)
         {
             _groupRepository = groupRepository;
-            _keyRepository = keyRepository;
+            _virtualKeyService = virtualKeyService;
             _context = context;
             _refundService = refundService;
             _eventBus = eventBus;
@@ -72,7 +72,7 @@ namespace ConduitLLM.Admin.Endpoints
             group.MapPost("/", ([FromServices] VirtualKeyGroupsEndpoints endpoints, CreateVirtualKeyGroupRequestDto request) => endpoints.CreateGroup(request))
                 .WithName("VirtualKeyGroups_Create")
                 .WithSummary("Create a new virtual key group").Produces<VirtualKeyGroupDto>(StatusCodes.Status201Created);
-            group.MapPatch("/{id}", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, JsonMergePatch<UpdateVirtualKeyGroupRequestDto> patch, HttpContext context) => endpoints.UpdateGroup(id, patch.Value, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
+            group.MapPatch("/{id}", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, JsonMergePatch<UpdateVirtualKeyGroupRequestDto> patch, HttpContext context) => endpoints.UpdateGroup(id, patch.Changes, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
                 .AcceptsJsonMergePatch<UpdateVirtualKeyGroupRequestDto>()
                 .WithName("VirtualKeyGroups_Update")
                 .WithSummary("Update a virtual key group")
@@ -86,16 +86,19 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithSummary("Delete a virtual key group")
                 .Produces(StatusCodes.Status409Conflict)
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
-            group.MapGet("/{id}/transactions", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, int page = 1, int pageSize = 50) => endpoints.GetTransactionHistory(id, page, pageSize))
+            group.MapGet("/{id}/transactions", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, int page = 1, int pageSize = 50, CancellationToken cancellationToken = default) =>
+                    endpoints.GetTransactionHistory(id, page, pageSize, cancellationToken))
                 .WithName("VirtualKeyGroups_GetTransactions")
                 .WithSummary("Get transaction history for a virtual key group")
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.")
                 .WithParameterDescription("page", "Page number, starting at 1.")
                 .WithParameterDescription("pageSize", "Number of records per page; values are normalized to the supported pagination range.").Produces<PagedResult<VirtualKeyGroupTransactionDto>>().Produces(StatusCodes.Status404NotFound);
-            group.MapGet("/{id}/keys", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id) => endpoints.GetKeysInGroup(id))
+            group.MapGet("/{id}/keys", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, HttpContext context) =>
+                    endpoints.GetKeysInGroup(id, AdminPageRequest.From(context.Request), context.RequestAborted))
                 .WithName("VirtualKeyGroups_GetKeys")
                 .WithSummary("Get virtual keys in a group")
-                .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces<List<VirtualKeyDto>>().Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.")
+                .ProducesAdminPage<VirtualKeyDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/{id}/refund", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, ProcessRefundRequestDto request, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, HttpContext context) => endpoints.ProcessRefund(id, request, idempotencyKey, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
                 .WithName("VirtualKeyGroups_Refund")
                 .WithParameterDescription("Idempotency-Key", "Client-supplied key for deduplicating repeated requests. Reuse the same key only for the same intended operation.")
@@ -115,17 +118,11 @@ namespace ConduitLLM.Admin.Endpoints
             [FromQuery] int pageSize = 50,
             CancellationToken cancellationToken = default)
         {
-            (page, pageSize) = Pagination.Normalize(page, pageSize);
-
-            var (groups, totalCount) = await _groupRepository.GetPaginatedAsync(page, pageSize, cancellationToken);
-
+            var request = AdminPageRequest.From(page, pageSize);
+            var (groups, totalCount) = await _groupRepository.GetPaginatedAsync(
+                request.Page, request.PageSize, cancellationToken);
             var dtos = groups.Select(group => VirtualKeyGroupDto.FromEntity(group)).ToList();
-
-            return Ok(new PagedResult<VirtualKeyGroupDto>
-            {
-                Data = dtos,
-                Pagination = PaginationMetadata.Create(page, pageSize, totalCount)
-            });
+            return Ok(request.Result(dtos, totalCount));
         }
 
         /// <summary>
@@ -170,7 +167,7 @@ namespace ConduitLLM.Admin.Endpoints
         /// <summary>
         /// Update a virtual key group
         /// </summary>
-        public async Task<IResult> UpdateGroup(int id, UpdateVirtualKeyGroupRequestDto request,
+        public async Task<IResult> UpdateGroup(int id, MergePatch<UpdateVirtualKeyGroupRequestDto> patch,
             ResourcePrecondition? precondition = null, CancellationToken cancellationToken = default)
         {
             var changes = new List<(string Property, string? OldValue, string? NewValue)>();
@@ -178,7 +175,7 @@ namespace ConduitLLM.Admin.Endpoints
             var keyCount = 0;
             void ApplyPatch(VirtualKeyGroup group)
             {
-                if (request.TryGetPatchedProperty(nameof(request.GroupName), group.GroupName, out string? groupName))
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.GroupName), group.GroupName, out string? groupName))
                 {
                     if (string.IsNullOrWhiteSpace(groupName))
                         throw new InvalidOperationException("groupName cannot be null or empty.");
@@ -189,13 +186,13 @@ namespace ConduitLLM.Admin.Endpoints
                     }
                 }
 
-                if (request.TryGetPatchedProperty(nameof(request.ExternalGroupId), group.ExternalGroupId, out string? externalGroupId) && group.ExternalGroupId != externalGroupId)
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.ExternalGroupId), group.ExternalGroupId, out string? externalGroupId) && group.ExternalGroupId != externalGroupId)
                 {
                     changes.Add(("ExternalGroupId", group.ExternalGroupId, externalGroupId));
                     group.ExternalGroupId = externalGroupId;
                 }
 
-                if (request.TryGetPatchedProperty(nameof(request.RateLimitRpm), group.RateLimitRpm, out int? rateLimitRpm) &&
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.RateLimitRpm), group.RateLimitRpm, out int? rateLimitRpm) &&
                     group.RateLimitRpm != rateLimitRpm)
                 {
                     changes.Add(("RateLimitRpm", group.RateLimitRpm?.ToString(), rateLimitRpm?.ToString()));
@@ -203,7 +200,7 @@ namespace ConduitLLM.Admin.Endpoints
                     rateLimitsChanged = true;
                 }
 
-                if (request.TryGetPatchedProperty(nameof(request.RateLimitRpd), group.RateLimitRpd, out int? rateLimitRpd) &&
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.RateLimitRpd), group.RateLimitRpd, out int? rateLimitRpd) &&
                     group.RateLimitRpd != rateLimitRpd)
                 {
                     changes.Add(("RateLimitRpd", group.RateLimitRpd?.ToString(), rateLimitRpd?.ToString()));
@@ -211,7 +208,7 @@ namespace ConduitLLM.Admin.Endpoints
                     rateLimitsChanged = true;
                 }
 
-                if (request.TryGetPatchedProperty(nameof(request.RateLimitTpm), group.RateLimitTpm, out int? rateLimitTpm) &&
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.RateLimitTpm), group.RateLimitTpm, out int? rateLimitTpm) &&
                     group.RateLimitTpm != rateLimitTpm)
                 {
                     changes.Add(("RateLimitTpm", group.RateLimitTpm?.ToString(), rateLimitTpm?.ToString()));
@@ -219,7 +216,7 @@ namespace ConduitLLM.Admin.Endpoints
                     rateLimitsChanged = true;
                 }
 
-                if (request.TryGetPatchedProperty(nameof(request.MaxParallelRequests), group.MaxParallelRequests, out int? maxParallelRequests) &&
+                if (patch.TryGetPatchedProperty(nameof(UpdateVirtualKeyGroupRequestDto.MaxParallelRequests), group.MaxParallelRequests, out int? maxParallelRequests) &&
                     group.MaxParallelRequests != maxParallelRequests)
                 {
                     changes.Add(("MaxParallelRequests", group.MaxParallelRequests?.ToString(), maxParallelRequests?.ToString()));
@@ -383,28 +380,19 @@ namespace ConduitLLM.Admin.Endpoints
         public async Task<IResult> GetTransactionHistory(
             int id,
             [FromQuery] int page = 1,
-            [FromQuery] int pageSize = 50)
+            [FromQuery] int pageSize = 50,
+            CancellationToken cancellationToken = default)
         {
-            (page, pageSize) = Pagination.Normalize(page, pageSize);
+            var request = AdminPageRequest.From(page, pageSize);
 
-            var group = await _groupRepository.GetByIdAsync(id);
+            var group = await _groupRepository.GetByIdAsync(id, cancellationToken);
             if (group == null)
                 throw new KeyNotFoundException();
 
-            // Get total count (soft delete filter applied automatically via named query filter)
-            var totalCount = await _context.VirtualKeyGroupTransactions
-                .Where(t => t.VirtualKeyGroupId == id)
-                .CountAsync();
-
-            // Calculate pagination
-            var skip = (page - 1) * pageSize;
-
-            // Get paginated transactions (soft delete filter applied automatically via named query filter)
-            var transactions = await _context.VirtualKeyGroupTransactions
+            var (transactions, totalCount) = await _context.VirtualKeyGroupTransactions
                 .Where(t => t.VirtualKeyGroupId == id)
                 .OrderByDescending(t => t.CreatedAt)
-                .Skip(skip)
-                .Take(pageSize)
+                .ThenByDescending(t => t.Id)
                 .Select(t => new VirtualKeyGroupTransactionDto
                 {
                     Id = t.Id,
@@ -419,49 +407,24 @@ namespace ConduitLLM.Admin.Endpoints
                     InitiatedByUserId = t.InitiatedByUserId,
                     CreatedAt = t.CreatedAt
                 })
-                .ToListAsync();
+                .ReadPageAsync(request.Page, request.PageSize, cancellationToken);
 
-            return Ok(new PagedResult<VirtualKeyGroupTransactionDto>
-            {
-                Data = transactions,
-                Pagination = PaginationMetadata.Create(page, pageSize, totalCount)
-            });
+            return Ok(request.Result(transactions, totalCount));
         }
 
         /// <summary>
         /// Get virtual keys in a group
         /// </summary>
-        public async Task<IResult> GetKeysInGroup(int id)
+        private async Task<IResult> GetKeysInGroup(int id, AdminPageRequest page, CancellationToken cancellationToken)
         {
-            var group = await _groupRepository.GetByIdWithKeysAsync(id);
-            if (group == null)
+            if (!await _groupRepository.ExistsAsync(id, cancellationToken))
             {
                 return AdminResults.NotFoundEntity("VirtualKeyGroup", id);
             }
 
-            var keys = group.VirtualKeys?.Select(k => new VirtualKeyDto
-            {
-                Id = k.Id,
-                KeyName = k.KeyName,
-                KeyPrefix = VirtualKeyUtilities.GenerateKeyPrefix(k.KeyHash),
-                AllowedModels = VirtualKeyUtilities.ParseAllowedModels(k.AllowedModels),
-                FunctionConfigurationIds = VirtualKeyUtilities.ParseFunctionConfigurationIds(
-                    k.AllowedFunctionConfigurationIds),
-                VirtualKeyGroupId = k.VirtualKeyGroupId,
-                IsEnabled = k.IsEnabled,
-                ExpiresAt = k.ExpiresAt,
-                CreatedAt = k.CreatedAt,
-                UpdatedAt = k.UpdatedAt,
-                Metadata = VirtualKeyUtilities.MapToDto(k).Metadata,
-                RateLimitRpm = k.RateLimitRpm,
-                RateLimitRpd = k.RateLimitRpd,
-                RateLimitTpm = k.RateLimitTpm,
-                MaxParallelRequests = k.MaxParallelRequests,
-                RateLimitPriority = k.RateLimitPriority,
-                Description = k.Description
-            }).ToList() ?? new List<VirtualKeyDto>();
-
-            return Ok(keys);
+            var (keys, totalCount) = await _virtualKeyService.GetVirtualKeysPageAsync(
+                page.Page, page.PageSize, id, cancellationToken);
+            return Ok(page.Result(keys, totalCount));
         }
 
         /// <summary>

@@ -9,8 +9,12 @@ namespace ConduitLLM.Admin.Services;
 
 public partial class AdminIpFilterService
 {
-    public async Task<(bool Success, string? ErrorMessage, IpFilterDto? Filter)> UpdateFilterConditionalAsync(
-        int id, UpdateIpFilterDto filter, ResourcePrecondition precondition, CancellationToken cancellationToken)
+    public Task<(bool Success, string? ErrorMessage, IpFilterDto? Filter)> UpdateFilterConditionalAsync(
+        int id, UpdateIpFilterDto filter, ResourcePrecondition precondition, CancellationToken cancellationToken) =>
+        PatchFilterConditionalAsync(id, MergePatch<UpdateIpFilterDto>.FromValue(filter), precondition, cancellationToken);
+
+    public async Task<(bool Success, string? ErrorMessage, IpFilterDto? Filter)> PatchFilterConditionalAsync(
+        int id, MergePatch<UpdateIpFilterDto> patch, ResourcePrecondition precondition, CancellationToken cancellationToken)
     {
         string? error = null;
         List<string> changed = [];
@@ -21,7 +25,7 @@ public partial class AdminIpFilterService
             updated = await conditionalRepository.UpdateConditionalAsync(id,
                 entity => ValidatePrecondition(entity, precondition), entity =>
                 {
-                    (changed, error) = ApplyFilterPatch(entity, filter);
+                    (changed, error) = ApplyFilterPatch(entity, patch);
                     if (changed.Count > 0) entity.UpdatedAt = DateTime.UtcNow;
                     return error is null && changed.Count > 0;
                 }, cancellationToken);
@@ -34,7 +38,7 @@ public partial class AdminIpFilterService
             dto = await ResourceMutationGuard.ExecuteAsync<IpFilterEntity, IpFilterDto>(db, id, precondition,
                 (_, entity, _) =>
                 {
-                    (changed, error) = ApplyFilterPatch(entity, filter);
+                    (changed, error) = ApplyFilterPatch(entity, patch);
                     if (changed.Count > 0) entity.UpdatedAt = DateTime.UtcNow;
                     updated = entity;
                     return Task.CompletedTask;

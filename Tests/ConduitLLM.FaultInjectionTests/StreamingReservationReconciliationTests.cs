@@ -11,7 +11,6 @@ using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Entities;
-using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Middleware;
@@ -90,8 +89,8 @@ public sealed class StreamingReservationReconciliationTests(BillingFaultFixture 
                     ToolResultMessages = [new Message { Role = "tool", Content = "found", ToolCallId = "call-1" }]
                 };
             });
-        var configs = new Mock<IFunctionConfigurationRepository>();
-        configs.Setup(x => x.GetByIdsAsync(It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+        var configs = new Mock<IFunctionExecutionConfigurationStore>();
+        configs.Setup(x => x.GetConfigurationsAsync(It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new FunctionConfiguration { Id = 1, ConfigurationName = "lookup", IsEnabled = true }]);
         var settings = new Mock<IGlobalSettingsCacheService>();
         settings.Setup(x => x.GetMaxAgenticIterationsAsync()).ReturnsAsync(5);

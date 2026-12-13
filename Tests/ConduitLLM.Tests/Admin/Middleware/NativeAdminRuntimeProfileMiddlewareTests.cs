@@ -107,7 +107,7 @@ public sealed class NativeAdminRuntimeProfileMiddlewareTests
     [Theory]
     [InlineData("inspect", "GET", "/v1/admin/webhook-deliveries/")]
     [InlineData("backlog", "GET", "/v1/admin/webhook-deliveries/backlog")]
-    [InlineData("dead-letters", "GET", "/v1/admin/webhook-deliveries/dead-letters")]
+    [InlineData("dead-letters", "GET", "/v1/admin/webhook-deliveries/dead-letters?limit=3&page=2&pageSize=2")]
     [InlineData("replay", "POST", "/v1/admin/webhook-deliveries/owned-delivery/replay")]
     public async Task QualificationEnablesTheFourRealWebhookHandlersWithGeneratedJsonContracts(
         string operation, string method, string path)
@@ -127,8 +127,9 @@ public sealed class NativeAdminRuntimeProfileMiddlewareTests
                     .ReturnsAsync(new WebhookBacklog(1, 2, 3, 4, 5));
                 break;
             case "dead-letters":
-                recovery.Setup(service => service.DeadLettersAsync(50, It.IsAny<CancellationToken>()))
-                    .ReturnsAsync(new List<WebhookDeadLetterInspection>());
+                recovery.Setup(service => service.DeadLettersAsync(3, It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(Enumerable.Range(1, 3).Select(i =>
+                        new WebhookDeadLetterInspection(Guid.NewGuid(), $"delivery-{i}", DateTimeOffset.UnixEpoch)).ToList());
                 break;
             case "replay":
                 recovery.Setup(service => service.ReplayAsync("owned-delivery", It.Is<WebhookReplayRequest>(request =>
@@ -153,7 +154,27 @@ public sealed class NativeAdminRuntimeProfileMiddlewareTests
             using var response = await client.SendAsync(request, deadline.Token);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
-            if (operation is "inspect" or "dead-letters") Assert.Empty(body.RootElement.EnumerateArray());
+            if (operation is "inspect" or "dead-letters")
+            {
+                var data = body.RootElement.GetProperty("data");
+                var pagination = body.RootElement.GetProperty("pagination");
+                if (operation == "inspect")
+                {
+                    Assert.Empty(data.EnumerateArray());
+                    Assert.Equal(1, pagination.GetProperty("page").GetInt32());
+                    Assert.Equal(50, pagination.GetProperty("pageSize").GetInt32());
+                    Assert.Equal(0, pagination.GetProperty("totalItems").GetInt32());
+                    Assert.Equal(0, pagination.GetProperty("totalPages").GetInt32());
+                }
+                else
+                {
+                    Assert.Equal("delivery-3", Assert.Single(data.EnumerateArray()).GetProperty("deliveryId").GetString());
+                    Assert.Equal(2, pagination.GetProperty("page").GetInt32());
+                    Assert.Equal(2, pagination.GetProperty("pageSize").GetInt32());
+                    Assert.Equal(3, pagination.GetProperty("totalItems").GetInt32());
+                    Assert.Equal(2, pagination.GetProperty("totalPages").GetInt32());
+                }
+            }
             else if (operation == "backlog") Assert.Equal(1, body.RootElement.GetProperty("pending").GetInt64());
             else
             {

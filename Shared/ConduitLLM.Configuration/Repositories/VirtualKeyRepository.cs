@@ -54,7 +54,7 @@ namespace ConduitLLM.Configuration.Repositories
         /// <inheritdoc/>
         protected override IQueryable<VirtualKey> ApplyDefaultOrdering(IQueryable<VirtualKey> query)
         {
-            return query.OrderBy(vk => vk.KeyName);
+            return query.OrderBy(vk => vk.KeyName).ThenBy(vk => vk.Id);
         }
 
         /// <inheritdoc/>
@@ -130,9 +130,8 @@ namespace ConduitLLM.Configuration.Repositories
                 vk => vk.VirtualKeyGroupId == virtualKeyGroupId,
                 pageNumber,
                 pageSize,
-                q => q.OrderBy(vk => vk.KeyName),
-                cancellationToken,
-                $"getting paginated by group ID {virtualKeyGroupId}");
+                cancellationToken: cancellationToken,
+                operationName: $"getting paginated by group ID {virtualKeyGroupId}");
         }
 
         /// <inheritdoc/>

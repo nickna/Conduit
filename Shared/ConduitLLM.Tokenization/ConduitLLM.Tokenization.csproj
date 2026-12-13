@@ -19,11 +19,4 @@
   <ItemGroup>
     <ProjectReference Include="..\ConduitLLM.Core\ConduitLLM.Core.csproj" />
   </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\ConduitLLM.Core\Services\TiktokenCounter.cs"
-             Link="Services\TiktokenCounter.cs" />
-    <Compile Include="..\ConduitLLM.Core\Services\TokenizerEncodingMap.cs"
-             Link="Services\TokenizerEncodingMap.cs" />
-  </ItemGroup>
 </Project>

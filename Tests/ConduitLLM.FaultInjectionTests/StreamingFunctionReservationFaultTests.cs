@@ -7,6 +7,7 @@ using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Billing;
+using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
@@ -15,7 +16,6 @@ using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
 using ConduitLLM.Functions.Entities;
-using ConduitLLM.Functions.Interfaces;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
@@ -89,8 +89,8 @@ public sealed class StreamingFunctionReservationFaultTests(BillingFaultFixture f
                     ToolResultMessages = [new Message { Role = MessageRole.Tool, ToolCallId = "call-1", Content = "result" }]
                 };
             });
-        var repository = new Mock<IFunctionConfigurationRepository>();
-        repository.Setup(service => service.GetByIdsAsync(It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+        var configurationStore = new Mock<IFunctionExecutionConfigurationStore>();
+        configurationStore.Setup(service => service.GetConfigurationsAsync(It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new FunctionConfiguration { Id = 1, ConfigurationName = "lookup", IsEnabled = true }]);
         var settings = new Mock<IGlobalSettingsCacheService>();
         settings.Setup(service => service.GetMinAgenticIterationsAsync()).ReturnsAsync(1);
@@ -116,7 +116,7 @@ public sealed class StreamingFunctionReservationFaultTests(BillingFaultFixture f
                 functionDiscoveryService: discovery.Object, agenticOrchestrationService: orchestration.Object),
             NullLogger<ChatEndpoints>.Instance, Mock.Of<IModelProviderMappingService>(),
             GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(), settings.Object, estimator.Object,
-            repository.Object,
+            configurationStore.Object,
             chatSpendEstimator: spendEstimator.Object,
             spendReservationService: reservations,
             billingAdmissionOptions: Options.Create(new BillingAdmissionOptions

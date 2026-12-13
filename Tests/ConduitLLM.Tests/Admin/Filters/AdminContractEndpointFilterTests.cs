@@ -17,10 +17,22 @@ namespace ConduitLLM.Tests.Admin.Filters;
 public sealed class AdminContractEndpointFilterTests
 {
     [Fact]
-    public async Task CollectionFilter_UsesCanonicalPaginationAndHandlesMaximumPage()
+    public async Task LoggingFilter_ReturnsTheOriginalResultWithoutReadingTheCollection()
     {
         var filter = new OperationLoggingEndpointFilter(
             NullLogger<OperationLoggingEndpointFilter>.Instance);
+        var original = Results.Ok(new[] { 1 }.Select<int, int>(_ => throw new InvalidOperationException()));
+
+        var result = await filter.InvokeAsync(Context("GET", "/v1/admin/example"),
+            _ => ValueTask.FromResult<object?>(original));
+
+        Assert.Same(original, result);
+    }
+
+    [Fact]
+    public async Task CollectionFilter_UsesCanonicalPaginationAndHandlesMaximumPage()
+    {
+        var filter = new CollectionPaginationEndpointFilter<int>();
         var context = Context("GET", "/v1/admin/example");
         context.HttpContext.Request.QueryString = new QueryString("?page=2&pageSize=2");
 
@@ -28,9 +40,9 @@ public sealed class AdminContractEndpointFilterTests
             context,
             _ => ValueTask.FromResult<object?>(Results.Ok(new[] { 1, 2, 3, 4, 5 })));
 
-        var page = Assert.IsType<PagedResult<object?>>(
+        var page = Assert.IsType<PagedResult<int>>(
             Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
-        Assert.Equal(new object?[] { 3, 4 }, page.Data);
+        Assert.Equal(new[] { 3, 4 }, page.Data);
         Assert.Equal(2, page.Pagination.Page);
         Assert.Equal(2, page.Pagination.PageSize);
         Assert.Equal(5, page.Pagination.TotalItems);
@@ -44,7 +56,7 @@ public sealed class AdminContractEndpointFilterTests
             context,
             _ => ValueTask.FromResult<object?>(Results.Ok(new[] { 1, 2, 3 })));
 
-        page = Assert.IsType<PagedResult<object?>>(
+        page = Assert.IsType<PagedResult<int>>(
             Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
         Assert.Empty(page.Data);
         Assert.Equal(int.MaxValue, page.Pagination.Page);
@@ -52,19 +64,51 @@ public sealed class AdminContractEndpointFilterTests
     }
 
     [Theory]
-    [InlineData("/v1/admin/provider-errors/recent")]
-    [InlineData("/v1/admin/providers/settings-schema")]
-    public async Task CollectionFilter_DoesNotWrapDocumentedArrayResponses(string path)
+    [InlineData("")]
+    [InlineData("?page=-1&pageSize=0")]
+    [InlineData("?page=bad&pageSize=bad")]
+    [InlineData("?page=2&page=3&pageSize=1&pageSize=4")]
+    public async Task CollectionFilter_CountsALazySequenceOnceAndDefaultsInvalidInput(string query)
     {
-        var filter = new OperationLoggingEndpointFilter(
-            NullLogger<OperationLoggingEndpointFilter>.Instance);
-        var original = Results.Ok(new[] { 1, 2, 3 });
+        var reads = 0;
+        IEnumerable<int> Items()
+        {
+            for (var i = 0; i < 57; i++)
+            {
+                reads++;
+                yield return i;
+            }
+        }
 
-        var result = await filter.InvokeAsync(
-            Context("GET", path),
-            _ => ValueTask.FromResult<object?>(original));
+        var context = Context("GET", "/v1/admin/example");
+        context.HttpContext.Request.QueryString = new QueryString(query);
+        var result = await new CollectionPaginationEndpointFilter<int>().InvokeAsync(
+            context, _ => ValueTask.FromResult<object?>(Results.Ok(Items())));
 
-        Assert.Same(original, result);
+        var page = Assert.IsType<PagedResult<int>>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+        Assert.Equal(57, reads);
+        Assert.Equal(Enumerable.Range(0, 50), page.Data);
+        Assert.Equal(1, page.Pagination.Page);
+        Assert.Equal(50, page.Pagination.PageSize);
+        Assert.Equal(57, page.Pagination.TotalItems);
+        Assert.Equal(2, page.Pagination.TotalPages);
+    }
+
+    [Fact]
+    public async Task CollectionFilter_PreservesErrorsMutationsAndAlreadyPagedResults()
+    {
+        var filter = new CollectionPaginationEndpointFilter<int>();
+        foreach (var (method, original) in new[]
+        {
+            ("GET", Results.BadRequest(new[] { 1 })),
+            ("POST", Results.Ok(new[] { 1 })),
+            ("GET", Results.Ok(new PagedResult<int>()))
+        })
+        {
+            var result = await filter.InvokeAsync(Context(method, "/v1/admin/example"),
+                _ => ValueTask.FromResult<object?>(original));
+            Assert.Same(original, result);
+        }
     }
 
     [Theory]

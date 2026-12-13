@@ -49,6 +49,9 @@ namespace ConduitLLM.Admin.Interfaces
         /// <returns>True if update was successful, false if the model cost was not found</returns>
         Task<ModelCostDto?> UpdateModelCostAsync(int id, UpdateModelCostDto modelCost);
 
+        /// <summary>Applies the patch and validates the effective pricing configuration.</summary>
+        Task<ModelCostDto?> PatchModelCostAsync(int id, MergePatch<UpdateModelCostDto> patch);
+
         /// <summary>
         /// Deletes a model cost
         /// </summary>

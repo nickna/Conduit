@@ -43,11 +43,11 @@ public static class MediaEndpoints
             .WithParameterDescription("includeDeleted", "Include soft-deleted media records when true.")
             .WithSummary("List media owned by a virtual key")
             .WithParameterDescription("virtualKeyId", "Identifier of the virtual key.")
-            .Produces<List<MediaRecordResponse>>();
+            .ProducesInMemoryPage<MediaRecordResponse>();
         media.MapGet("/search", SearchMedia).WithName("Media_Search")
             .WithParameterDescription("pattern", "Required nonblank storage-key search pattern. Missing or blank values return 400.")
             .WithSummary("Search stored media records")
-            .Produces<List<MediaRecordResponse>>()
+            .ProducesInMemoryPage<MediaRecordResponse>()
             .Produces<AdminProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json");
         media.MapDelete("/{mediaId}", DeleteMedia).WithName("Media_Delete")
             .WithSummary("Delete a media record")
@@ -113,7 +113,7 @@ public static class MediaEndpoints
         cleanup.MapGet("/approvals", GetPendingApprovals)
             .WithName("MediaCleanup_GetPendingApprovals")
             .WithSummary("List large scheduled cleanup scopes awaiting approval")
-            .Produces<List<MediaCleanupApprovalDto>>()
+            .ProducesInMemoryPage<MediaCleanupApprovalDto>()
             .Produces<AdminProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")
             .Produces<AdminProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")
             .Produces<AdminProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json");

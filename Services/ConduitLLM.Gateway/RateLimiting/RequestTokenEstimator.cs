@@ -4,6 +4,8 @@ using System.Text.Json;
 using ConduitLLM.Configuration.Options;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Models.Responses;
+using ConduitLLM.Gateway.Services;
 
 namespace ConduitLLM.Gateway.RateLimiting;
 
@@ -47,7 +49,7 @@ public sealed class RequestTokenEstimator
     /// are not, so they carry no token window.
     /// </summary>
     public static bool IsTokenBearing(object request) =>
-        request is ChatCompletionRequest or EmbeddingRequest;
+        request is ChatCompletionRequest or CreateResponseRequest or EmbeddingRequest;
 
     /// <summary>
     /// The model alias the caller asked for, used to resolve per-model overrides without
@@ -56,6 +58,7 @@ public sealed class RequestTokenEstimator
     public static string? TryGetModel(object? request) => request switch
     {
         ChatCompletionRequest chat => chat.Model,
+        CreateResponseRequest response => response.Model,
         EmbeddingRequest embedding => embedding.Model,
         _ => null
     };
@@ -71,6 +74,8 @@ public sealed class RequestTokenEstimator
             return request switch
             {
                 ChatCompletionRequest chat => await EstimateChatAsync(chat),
+                CreateResponseRequest response when ResponseTranslation.FromRequest(response).Request is { } translated
+                    => await EstimateChatAsync(translated),
                 EmbeddingRequest embedding => await EstimateEmbeddingAsync(embedding),
                 _ => null
             };

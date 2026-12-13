@@ -45,9 +45,9 @@ namespace ConduitLLM.Admin.Endpoints
         }
 
         /// <summary>Updates a provider mapping for a specific model.</summary>
-        public async Task<IResult> UpdateModelProviderMapping(int id, int mappingId, UpdateModelProviderMappingDto mappingDto)
+        public async Task<IResult> UpdateModelProviderMapping(int id, int mappingId, MergePatch<UpdateModelProviderMappingDto> patch)
         {
-            var result = await _mappingService.UpdateMappingAsync(mappingId, mappingDto, id);
+            var result = await _mappingService.PatchMappingAsync(mappingId, patch, id);
             if (result.Mapping is not { } updated)
                 return result.ToErrorResult();
 

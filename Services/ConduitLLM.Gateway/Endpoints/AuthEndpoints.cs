@@ -1,6 +1,7 @@
 using ConduitLLM.Core.Models;
 
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using ConduitLLM.Gateway.Filters;
 using ConduitLLM.Gateway.Models;
 using ConduitLLM.Gateway.Services;
@@ -8,10 +9,25 @@ using ConduitLLM.Gateway.Services;
 namespace ConduitLLM.Gateway.Endpoints
 {
     /// <summary>
-    /// Controller for authentication-related operations
+    /// Endpoints for authentication-related operations
     /// </summary>
     public class AuthEndpoints : GatewayEndpointHandlerBase
     {
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            app.MapPost("/v1/conduit/auth/ephemeral-key",
+                ([FromServices] AuthEndpoints endpoints, GenerateEphemeralKeyRequest? request) =>
+                    endpoints.GenerateEphemeralKey(request))
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithTags("Authentication")
+                .WithName("Auth_GenerateEphemeralKey")
+                .WithSummary("Generate an ephemeral key for the authenticated virtual key")
+                .Produces<EphemeralKeyResponse>(StatusCodes.Status200OK)
+                .Produces<OpenAIErrorResponse>(StatusCodes.Status401Unauthorized)
+                .Produces<OpenAIErrorResponse>(StatusCodes.Status500InternalServerError);
+        }
+
         private readonly IEphemeralKeyService _ephemeralKeyService;
 
         public AuthEndpoints(

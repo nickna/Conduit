@@ -77,7 +77,7 @@ group.MapGet("/{id}", (int id, WidgetEndpoints endpoints) => endpoints.Get(id))
     .Produces<AdminProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json");
 ```
 
-Import `ConduitLLM.Core.OpenApi` for `WithParameterDescription`. The shared transformer transfers metadata without reflection or loading XML files at runtime. Shared transformers document middleware failures, request IDs, and bodyless responses; endpoint definitions own operation-specific statuses and successful response shapes.
+The shared transformers live in [Shared/ConduitLLM.OpenApi](../../Shared/ConduitLLM.OpenApi/). Import `ConduitLLM.Core.OpenApi` for `WithParameterDescription`. The shared transformer transfers metadata without reflection or loading XML files at runtime. Shared transformers document middleware failures, request IDs, and bodyless responses. Endpoint definitions own operation-specific statuses and successful response shapes.
 
 ```bash
 dotnet restore Conduit.slnx

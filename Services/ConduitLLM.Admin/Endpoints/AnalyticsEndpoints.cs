@@ -62,7 +62,7 @@ public class AnalyticsEndpoints
             .WithParameterDescription("id", "The ID of the log to retrieve").Produces<LogRequestDto>().Produces(StatusCodes.Status404NotFound);
         group.MapGet("/logs/models", ([FromServices] AnalyticsEndpoints e) => e.GetDistinctModels())
             .WithName("Analytics_GetDistinctModels")
-            .WithSummary("Gets a list of distinct model names from request logs").Produces<IEnumerable<string>>();
+            .WithSummary("Gets a list of distinct model names from request logs").ProducesInMemoryPage<string>();
         group.MapGet("/costs/summary", ([FromServices] AnalyticsEndpoints e, string timeframe = "daily", DateTime? startDate = null, DateTime? endDate = null) => e.GetCostSummary(timeframe, startDate, endDate))
             .WithName("Analytics_GetCostSummary")
             .WithSummary("Gets cost dashboard summary data")

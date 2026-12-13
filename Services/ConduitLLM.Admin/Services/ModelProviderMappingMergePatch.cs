@@ -2,80 +2,72 @@ using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Functions.Utilities;
 
-namespace ConduitLLM.Admin.Endpoints;
+namespace ConduitLLM.Admin.Services;
 
 internal static class ModelProviderMappingMergePatch
 {
     private static Dictionary<string, System.Text.Json.JsonElement>? GetEffectiveProviderOptions(
-        UpdateModelProviderMappingDto request,
+        MergePatch<UpdateModelProviderMappingDto> patch,
         ModelProviderMapping mapping)
     {
-        JsonMergePatchState.TryGetPatchedProperty(
-            request,
-            nameof(request.ProviderOptions),
+        patch.TryGetPatchedProperty(
+            nameof(UpdateModelProviderMappingDto.ProviderOptions),
             StructuredJson.ParseObject(mapping.ProviderOptions),
             out Dictionary<string, System.Text.Json.JsonElement>? providerOptions);
         return providerOptions;
     }
 
-    public static void Apply(UpdateModelProviderMappingDto request, ModelProviderMapping mapping)
+    public static void Apply(MergePatch<UpdateModelProviderMappingDto> patch, ModelProviderMapping mapping)
     {
-        if (JsonMergePatchState.TryGetPatchedProperty(
-                request,
-                nameof(request.ModelAlias),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateModelProviderMappingDto.ModelAlias),
                 mapping.ModelAlias,
                 out var modelAlias))
         {
             mapping.ModelAlias = RequireText(modelAlias, "modelAlias");
         }
-        if (JsonMergePatchState.TryGetPatchedProperty(
-                request,
-                nameof(request.ProviderModelId),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateModelProviderMappingDto.ProviderModelId),
                 mapping.ProviderModelId,
                 out var providerModelId))
         {
             mapping.ProviderModelId = RequireText(providerModelId, "providerModelId");
         }
-        if (JsonMergePatchState.TryGetPatchedProperty(
-                request,
-                nameof(request.ProviderId),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateModelProviderMappingDto.ProviderId),
                 mapping.ProviderId,
                 out var providerId))
         {
             mapping.ProviderId = providerId;
         }
-        if (JsonMergePatchState.TryGetPatchedProperty(
-                request,
-                nameof(request.ModelProviderTypeAssociationId),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateModelProviderMappingDto.ModelProviderTypeAssociationId),
                 mapping.ModelProviderTypeAssociationId,
                 out var associationId))
         {
             mapping.ModelProviderTypeAssociationId = associationId;
         }
-        if (JsonMergePatchState.TryGetPatchedProperty(
-                request,
-                nameof(request.IsEnabled),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateModelProviderMappingDto.IsEnabled),
                 mapping.IsEnabled,
                 out var isEnabled))
         {
             mapping.IsEnabled = isEnabled;
         }
-        if (JsonMergePatchState.IsDefined(request, nameof(request.ProviderOptions)))
+        if (patch.IsDefined(nameof(UpdateModelProviderMappingDto.ProviderOptions)))
         {
             mapping.ProviderOptions = StructuredJson.SerializeObject(
-                GetEffectiveProviderOptions(request, mapping));
+                GetEffectiveProviderOptions(patch, mapping));
         }
-        if (JsonMergePatchState.TryGetPatchedProperty(
-                request,
-                nameof(request.Priority),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateModelProviderMappingDto.Priority),
                 mapping.RoutingPriority,
                 out var priority))
         {
             mapping.RoutingPriority = priority;
         }
-        if (JsonMergePatchState.TryGetPatchedProperty(
-                request,
-                nameof(request.Weight),
+        if (patch.TryGetPatchedProperty(
+                nameof(UpdateModelProviderMappingDto.Weight),
                 mapping.RoutingWeight,
                 out var weight))
         {

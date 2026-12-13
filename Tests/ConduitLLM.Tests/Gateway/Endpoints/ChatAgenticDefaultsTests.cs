@@ -8,8 +8,8 @@ using ConduitLLM.Core;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Functions.Entities;
-using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Gateway.Options;
+using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
@@ -57,8 +57,8 @@ public class ChatAgenticDefaultsTests
         settings.Setup(s => s.GetDefaultAgenticModeEnabledAsync()).ReturnsAsync(false);
         settings.Setup(s => s.GetMaxAgenticIterationsAsync()).ReturnsAsync(3);
         settings.Setup(s => s.GetMinAgenticIterationsAsync()).ReturnsAsync(1);
-        var functions = new Mock<IFunctionConfigurationRepository>();
-        functions.Setup(s => s.GetByIdsAsync(It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+        var functions = new Mock<IFunctionExecutionConfigurationStore>();
+        functions.Setup(s => s.GetConfigurationsAsync(It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new FunctionConfiguration { Id = 7, ConfigurationName = "search", IsEnabled = true }]);
         var keys = new Mock<IVirtualKeyRuntimeService>();
         keys.Setup(s => s.ValidateVirtualKeyAsync(It.IsAny<string>(), It.IsAny<string>()))
@@ -90,6 +90,8 @@ public class ChatAgenticDefaultsTests
             (streaming ? "true" : "false") + options + "}",
             Encoding.UTF8, "application/json"));
         var body = await response.Content.ReadAsStringAsync();
+        functions.Verify(store => store.GetConfigurationsAsync(
+            It.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 7 })), It.IsAny<CancellationToken>()), Times.Once);
         if (expectedEnabled is null)
         {
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest, body);

@@ -1,6 +1,9 @@
 using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Middleware;
 using ConduitLLM.Admin.Serialization;
+using ConduitLLM.Configuration.Data;
+using ConduitLLM.Configuration.Messaging.Wolverine;
+using ConduitLLM.Core.Diagnostics;
 using ConduitLLM.Core.Extensions;
 
 using OpenTelemetry.Resources;
@@ -17,34 +20,9 @@ public partial class Program
     /// </summary>
     private static void ConfigureMonitoringServices(WebApplicationBuilder builder, ILogger startupLogger)
     {
-        // Add basic health checks
-        var healthChecksBuilder = builder.Services.AddHealthChecks();
-
-        // Gate /health/ready on the schema being current. Tag must be "ready" —
-        // that's what the readiness endpoint filters on. Wait mode holds readiness
-        // down until the explicit migrator catches the schema up; Skip bypasses it.
-        healthChecksBuilder.AddCheck<ConduitLLM.Configuration.HealthChecks.PendingMigrationsReadinessCheck>(
-            "pending_migrations",
-            failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy,
-            tags: new[] { "ready", "database", "migrations" });
-
-        // Wolverine bus health check (#931): probes the Postgres message store
-        // (inbox/outbox/scheduled/dead-letter counts). Only on the Postgresql
-        // transport — the in-memory dev/CI mode has no store to probe.
-        if (ConduitLLM.Configuration.Messaging.MessagingBackendResolver.Resolve(builder.Configuration)
-                == ConduitLLM.Configuration.Messaging.MessagingBackend.Wolverine
-            && !ConduitLLM.Configuration.Messaging.Wolverine.WolverineMessagingExtensions
-                .UsesInMemoryTransport(builder.Configuration))
-        {
-            var deadLetterThreshold = builder.Configuration.GetValue(
-                ConduitLLM.Configuration.Messaging.Wolverine.WolverineBusHealthCheck.DeadLetterThresholdKey, 1);
-
-            healthChecksBuilder.AddTypeActivatedCheck<ConduitLLM.Configuration.Messaging.Wolverine.WolverineBusHealthCheck>(
-                "wolverine_bus",
-                failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy,
-                tags: new[] { "messaging", "wolverine", "ready" },
-                args: new object[] { deadLetterThreshold });
-        }
+        builder.Services.AddHealthChecks()
+            .AddMigrationReadinessCheck()
+            .AddWolverineBusReadinessCheck(builder.Configuration);
 
         // Add connection pool warmer with coordinated warming to prevent thundering herd during deployments
         builder.Services.AddCoordinatedConnectionPoolWarming(builder.Configuration, "AdminAPI");
@@ -111,7 +89,7 @@ public partial class Program
         });
         app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
         {
-            Predicate = check => check.Tags.Contains("ready") || check.Tags.Count == 0
+            Predicate = ReadinessChecks.Includes
         });
 
 #if CONDUIT_NATIVE_AOT

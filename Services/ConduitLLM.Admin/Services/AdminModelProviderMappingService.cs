@@ -1,7 +1,6 @@
 using ConduitLLM.Core.Extensions;
 using System.Text.Json;
 
-using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
@@ -90,8 +89,12 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
     }
 
     /// <inheritdoc />
-    public async Task<ModelMappingWriteResult> UpdateMappingAsync(
-        int id, UpdateModelProviderMappingDto patch, int? modelId = null)
+    public Task<ModelMappingWriteResult> UpdateMappingAsync(
+        int id, UpdateModelProviderMappingDto patch, int? modelId = null) =>
+        PatchMappingAsync(id, MergePatch<UpdateModelProviderMappingDto>.FromValue(patch), modelId);
+
+    public async Task<ModelMappingWriteResult> PatchMappingAsync(
+        int id, MergePatch<UpdateModelProviderMappingDto> patch, int? modelId = null)
     {
         var current = await FindForWriteAsync(id, modelId);
         if (current.Mapping is not { } mapping)
@@ -126,7 +129,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
     }
 
     private async Task<ModelMappingWriteResult> SaveMappingAsync(
-        ModelProviderMapping mapping, int? modelId, UpdateModelProviderMappingDto? patch)
+        ModelProviderMapping mapping, int? modelId, MergePatch<UpdateModelProviderMappingDto>? patch)
     {
         var creating = patch is null;
         var validation = await ValidateMappingAsync(mapping, modelId, patch);
@@ -163,7 +166,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
     }
 
     private async Task<ModelMappingWriteResult?> ValidateMappingAsync(
-        ModelProviderMapping mapping, int? modelId, UpdateModelProviderMappingDto? patch)
+        ModelProviderMapping mapping, int? modelId, MergePatch<UpdateModelProviderMappingDto>? patch)
     {
         var creating = patch is null;
         if (string.IsNullOrWhiteSpace(mapping.ModelAlias))
@@ -207,7 +210,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         "model", "messages", "stream", "stream_options"
     };
 
-    private static string? ValidateProviderOptions(ModelProviderMapping mapping, UpdateModelProviderMappingDto? patch)
+    private static string? ValidateProviderOptions(ModelProviderMapping mapping, MergePatch<UpdateModelProviderMappingDto>? patch)
     {
         if (mapping.ProviderOptions is null)
             return null;
@@ -237,15 +240,15 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         }
     }
 
-    private static bool IsDisableOnly(UpdateModelProviderMappingDto? patch) =>
-        patch is { IsEnabled: false } &&
-        !patch.IsDefined(nameof(patch.ProviderOptions)) &&
-        !patch.IsDefined(nameof(patch.ModelAlias)) &&
-        !patch.IsDefined(nameof(patch.ProviderModelId)) &&
-        !patch.IsDefined(nameof(patch.ProviderId)) &&
-        !patch.IsDefined(nameof(patch.ModelProviderTypeAssociationId)) &&
-        !patch.IsDefined(nameof(patch.Priority)) &&
-        !patch.IsDefined(nameof(patch.Weight));
+    private static bool IsDisableOnly(MergePatch<UpdateModelProviderMappingDto>? patch) =>
+        patch is { Value.IsEnabled: false } &&
+        !patch.IsDefined(nameof(UpdateModelProviderMappingDto.ProviderOptions)) &&
+        !patch.IsDefined(nameof(UpdateModelProviderMappingDto.ModelAlias)) &&
+        !patch.IsDefined(nameof(UpdateModelProviderMappingDto.ProviderModelId)) &&
+        !patch.IsDefined(nameof(UpdateModelProviderMappingDto.ProviderId)) &&
+        !patch.IsDefined(nameof(UpdateModelProviderMappingDto.ModelProviderTypeAssociationId)) &&
+        !patch.IsDefined(nameof(UpdateModelProviderMappingDto.Priority)) &&
+        !patch.IsDefined(nameof(UpdateModelProviderMappingDto.Weight));
 
     /// <inheritdoc />
     public async Task<ModelMappingWriteResult> DeleteMappingAsync(int id, int? modelId = null)

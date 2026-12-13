@@ -157,12 +157,6 @@ public partial class UsageTrackingMiddleware
         }
     }
 
-    private static void ApplyProviderBillingPolicy(
-        HttpContext context,
-        ConduitLLM.Core.Models.Usage usage,
-        bool includeAggregateReportedCost = true)
-        => ProviderUsagePricing.ApplyProviderBillingPolicy(context, usage, includeAggregateReportedCost);
-
     private static bool HasTypedAccountingEvidence(RequestAccountingSnapshot? snapshot) =>
         snapshot is not null &&
         (snapshot.ProviderUsage is { Source: not UsageEvidenceSource.SubmissionEstimate } ||

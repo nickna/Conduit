@@ -7,16 +7,18 @@ using System.Text.Json;
 using ConduitLLM.Core;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
-using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Gateway.Metrics;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.UsageTracking;
 using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Models;
+using ConduitLLM.Gateway.RateLimiting;
+using ConduitLLM.Persistence.Interfaces;
 using GatewayOpsMetrics = ConduitLLM.Gateway.Services.GatewayOperationsMetricsService;
 
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints
 {
@@ -25,13 +27,48 @@ namespace ConduitLLM.Gateway.Endpoints
     /// </summary>
     public partial class ChatEndpoints : GatewayEndpointHandlerBase
     {
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            RouteHandlerBuilder MapCompletion(string path, string operationId) =>
+                app.MapPost(path,
+                    ([FromServices] ChatEndpoints endpoints, ChatCompletionRequest request, CancellationToken cancellationToken) =>
+                        endpoints.CreateChatCompletion(request, cancellationToken))
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<ChatContentValidationFilter>()
+                .AddEndpointFilter<RequireBalanceEndpointFilter>()
+                .AddEndpointFilter<TokenRateLimitFilter>()
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithTags("Chat")
+                .WithName(operationId)
+                .WithMetadata(new UsageTrackingMetadata(RequestOperation.ChatCompletion, "chat"));
+
+            MapCompletion("/v1/chat/completions", "Chat_CreateCompletion")
+                .WithSummary("Creates a chat completion.")
+                .WithDescription("Returns a chat completion as application/json. Set stream=true to receive OpenAI text/event-stream chunks and a [DONE] sentinel. Set stream_options.include_usage=true for a final usage chunk when the provider reports usage. Conduit progress and metrics events are available at /v1/conduit/chat/completions. Models and capabilities depend on the virtual key and configured provider.")
+                .Produces<ChatCompletionResponse>(200, "application/json")
+                .Produces<OpenAIErrorResponse>(400)
+                .Produces<OpenAIErrorResponse>(404)
+                .Produces<OpenAIErrorResponse>(500)
+                .Produces<OpenAIErrorResponse>(402);
+
+            MapCompletion("/v1/conduit/chat/completions", "Chat_CreateEnhancedCompletion")
+                .WithSummary("Creates a chat completion with Conduit streaming events.")
+                .WithDescription("Uses the same chat execution and accounting as /v1/chat/completions. Supports video_url, additional input_audio formats, and provider-specific content parts with a nonempty type discriminator; the configured provider determines support. Known content parts retain their required fields and documented value restrictions. Set stream=true for chat chunks plus named Conduit metrics, reasoning, and tool progress events, followed by [DONE].")
+                .Produces<ChatCompletionResponse>(200, "application/json")
+                .Produces<OpenAIErrorResponse>(400)
+                .Produces<OpenAIErrorResponse>(404)
+                .Produces<OpenAIErrorResponse>(408)
+                .Produces<OpenAIErrorResponse>(413)
+                .Produces<OpenAIErrorResponse>(500)
+                .Produces<OpenAIErrorResponse>(402);
+        }
+
         private readonly Conduit _conduit;
         private readonly ILogger<ChatEndpoints> _logger;
         private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingService _modelMappingService;
         private readonly JsonSerializerOptions _jsonSerializerOptions;
         private readonly ConduitLLM.Core.Interfaces.IUsageEstimationService _usageEstimationService;
-        private readonly ConduitLLM.Functions.Interfaces.IFunctionConfigurationRepository? _functionConfigRepository;
-        private readonly ConduitLLM.Persistence.Interfaces.IFunctionExecutionConfigurationStore? _runtimeConfigurationStore;
+        private readonly IFunctionExecutionConfigurationStore? _configurationStore;
         private readonly ConduitLLM.Configuration.Interfaces.IGlobalSettingsCacheService _globalSettingsCacheService;
         private readonly UsageTrackingOptions _usageTrackingOptions;
         private readonly ChatSpendAdmission _admission;
@@ -47,7 +84,7 @@ namespace ConduitLLM.Gateway.Endpoints
             IEventPublisher eventPublisher,
             ConduitLLM.Configuration.Interfaces.IGlobalSettingsCacheService globalSettingsCacheService,
             ConduitLLM.Core.Interfaces.IUsageEstimationService usageEstimationService,
-            ConduitLLM.Functions.Interfaces.IFunctionConfigurationRepository? functionConfigRepository = null,
+            IFunctionExecutionConfigurationStore? configurationStore = null,
             IOptions<UsageTrackingOptions>? usageTrackingOptions = null,
             IChatSpendEstimator? chatSpendEstimator = null,
             ISpendReservationService? spendReservationService = null,
@@ -63,7 +100,7 @@ namespace ConduitLLM.Gateway.Endpoints
             _jsonSerializerOptions = jsonSerializerOptions ?? throw new ArgumentNullException(nameof(jsonSerializerOptions));
             _globalSettingsCacheService = globalSettingsCacheService ?? throw new ArgumentNullException(nameof(globalSettingsCacheService));
             _usageEstimationService = usageEstimationService ?? throw new ArgumentNullException(nameof(usageEstimationService));
-            _functionConfigRepository = functionConfigRepository;
+            _configurationStore = configurationStore;
             _usageTrackingOptions = usageTrackingOptions?.Value ?? new UsageTrackingOptions();
             _admission = new ChatSpendAdmission(
                 chatSpendEstimator, spendReservationService, billingAdmissionOptions?.Value, logger);
@@ -72,57 +109,6 @@ namespace ConduitLLM.Gateway.Endpoints
             // Default to External so an unwired construction sanitizes rather than leaks.
             _providerErrorTranslator = providerErrorTranslator
                 ?? new ProviderErrorTranslator(new ConduitLLM.Core.Configuration.CustomerErrorOptions());
-        }
-
-        /// <summary>
-        /// Creates a chat handler over scalar function configuration reads while
-        /// preserving the public repository constructor and its optional defaults.
-        /// </summary>
-        public static ChatEndpoints CreateWithRuntimePersistence(
-            Conduit conduit,
-            ILogger<ChatEndpoints> logger,
-            ConduitLLM.Configuration.Interfaces.IModelProviderMappingService modelMappingService,
-            JsonSerializerOptions jsonSerializerOptions,
-            IEventPublisher eventPublisher,
-            ConduitLLM.Configuration.Interfaces.IGlobalSettingsCacheService globalSettingsCacheService,
-            ConduitLLM.Core.Interfaces.IUsageEstimationService usageEstimationService,
-            ConduitLLM.Persistence.Interfaces.IFunctionExecutionConfigurationStore configurationStore,
-            IOptions<UsageTrackingOptions>? usageTrackingOptions = null,
-            IChatSpendEstimator? chatSpendEstimator = null,
-            ISpendReservationService? spendReservationService = null,
-            IOptions<BillingAdmissionOptions>? billingAdmissionOptions = null,
-            IHttpContextAccessor? httpContextAccessor = null,
-            ConduitLLM.Core.Interfaces.IProviderErrorTranslator? providerErrorTranslator = null,
-            ConduitLLM.Core.Interfaces.ICostCalculationService? costCalculationService = null,
-            ConduitLLM.Gateway.Services.IToolCostCalculationService? toolCostCalculationService = null) =>
-            new(conduit, logger, modelMappingService, jsonSerializerOptions, eventPublisher,
-                globalSettingsCacheService, usageEstimationService, configurationStore, usageTrackingOptions,
-                chatSpendEstimator, spendReservationService, billingAdmissionOptions, httpContextAccessor,
-                providerErrorTranslator, costCalculationService, toolCostCalculationService);
-
-        private ChatEndpoints(
-            Conduit conduit,
-            ILogger<ChatEndpoints> logger,
-            ConduitLLM.Configuration.Interfaces.IModelProviderMappingService modelMappingService,
-            JsonSerializerOptions jsonSerializerOptions,
-            IEventPublisher eventPublisher,
-            ConduitLLM.Configuration.Interfaces.IGlobalSettingsCacheService globalSettingsCacheService,
-            ConduitLLM.Core.Interfaces.IUsageEstimationService usageEstimationService,
-            ConduitLLM.Persistence.Interfaces.IFunctionExecutionConfigurationStore configurationStore,
-            IOptions<UsageTrackingOptions>? usageTrackingOptions,
-            IChatSpendEstimator? chatSpendEstimator,
-            ISpendReservationService? spendReservationService,
-            IOptions<BillingAdmissionOptions>? billingAdmissionOptions,
-            IHttpContextAccessor? httpContextAccessor,
-            ConduitLLM.Core.Interfaces.IProviderErrorTranslator? providerErrorTranslator,
-            ConduitLLM.Core.Interfaces.ICostCalculationService? costCalculationService,
-            ConduitLLM.Gateway.Services.IToolCostCalculationService? toolCostCalculationService)
-            : this(conduit, logger, modelMappingService, jsonSerializerOptions, eventPublisher,
-                globalSettingsCacheService, usageEstimationService, functionConfigRepository: null,
-                usageTrackingOptions, chatSpendEstimator, spendReservationService, billingAdmissionOptions,
-                httpContextAccessor, providerErrorTranslator, costCalculationService, toolCostCalculationService)
-        {
-            _runtimeConfigurationStore = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
         }
 
         /// <summary>
@@ -136,13 +122,21 @@ namespace ConduitLLM.Gateway.Endpoints
                 request.Model, request.Stream == true);
             var operationStopwatch = Stopwatch.StartNew();
 
-            _logger.LogInformation("Received /v1/chat/completions request for model: {Model}", LoggingSanitizer.S(request.Model));
+            _logger.LogInformation("Received /v1/chat/completions request");
 
             HttpContext.Items["IsStreamingRequest"] = request.Stream == true;
 
             ApplySessionAffinity(request);
 
-            await PopulateProviderMetadataAsync(request, activity);
+            try
+            {
+                await ChatProviderRouting.PopulateAliasAsync(HttpContext, _modelMappingService, request.Model, activity);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ChatProviderRouting.IsLookupFailure(ex))
+            {
+                // Both the alias and the lookup exception can contain request data.
+                _logger.LogWarning("Provisional provider lookup failed ({FailureType})", ex.GetType().Name);
+            }
 
             var modalitySummary = ConduitLLM.Core.Utilities.MultimodalContentInspector.Inspect(request.Messages);
             _logger.LogDebug(
@@ -164,6 +158,7 @@ namespace ConduitLLM.Gateway.Endpoints
             }
 
             await ApplyAgenticDefaultsAsync(request);
+            var previousRouteObserver = request.ProviderRouteSelected;
 
             try
             {
@@ -182,6 +177,7 @@ namespace ConduitLLM.Gateway.Endpoints
                     return GatewayResults.SpendAdmissionError(failure);
                 }
 
+                request.ProviderRouteSelected += accountingContext.RecordProviderRoute;
                 if (request.Stream != true)
                 {
                     return await HandleNonStreamingRequestAsync(request, virtualKeyId, operationStopwatch, cancellationToken);
@@ -204,18 +200,10 @@ namespace ConduitLLM.Gateway.Endpoints
                 activity?.SetTag("http.response.status_code", error.StatusCode);
                 activity?.SetTag("provider.http_status_code", ex.StatusCode is null ? null : (int)ex.StatusCode.Value);
 
-                if (error.StatusCode >= StatusCodes.Status500InternalServerError)
-                {
-                    _logger.LogError(ex,
-                        "Provider communication failed for model {Model}; upstream status {UpstreamStatus} mapped to HTTP {StatusCode}",
-                        LoggingSanitizer.S(request.Model), ex.StatusCode, error.StatusCode);
-                }
-                else
-                {
-                    _logger.LogWarning(ex,
-                        "Provider rejected chat request for model {Model}; upstream status {UpstreamStatus} mapped to HTTP {StatusCode}",
-                        LoggingSanitizer.S(request.Model), ex.StatusCode, error.StatusCode);
-                }
+                var level = error.StatusCode >= StatusCodes.Status500InternalServerError ? LogLevel.Error : LogLevel.Warning;
+                _logger.Log(level,
+                    "Chat provider request failed with {ErrorCode}, upstream status {UpstreamStatus} mapped to HTTP {StatusCode}",
+                    error.Code, ex.StatusCode, error.StatusCode);
 
                 GatewayOpsMetrics.RecordLlmOperation(
                     "chat_completion",
@@ -240,6 +228,10 @@ namespace ConduitLLM.Gateway.Endpoints
                 activity?.SetTag("error.type", ex.GetType().Name);
                 GatewayOpsMetrics.RecordLlmOperation("chat_completion", request.Model, "error", operationStopwatch.Elapsed.TotalSeconds);
                 throw;
+            }
+            finally
+            {
+                request.ProviderRouteSelected = previousRouteObserver;
             }
         }
 
@@ -359,60 +351,6 @@ namespace ConduitLLM.Gateway.Endpoints
             using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(virtualKeyHash));
             request.RoutingAffinityKey = Convert.ToHexString(
                 hmac.ComputeHash(Encoding.UTF8.GetBytes(affinitySource ?? string.Empty))).ToLowerInvariant();
-        }
-
-        private async Task PopulateProviderMetadataAsync(ChatCompletionRequest request, Activity? activity)
-        {
-            try
-            {
-                var modelMapping = await _modelMappingService.GetMappingByModelAliasAsync(request.Model);
-                if (modelMapping != null)
-                {
-                    HttpContext.Items["ProviderId"] = modelMapping.ProviderId;
-                    HttpContext.Items["ProviderType"] = modelMapping.Provider?.ProviderType;
-                    if (modelMapping.Provider is not null)
-                    {
-                        HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.PromptCachingEligible] =
-                            PromptCachingCapabilityCatalog.IsEligible(
-                                modelMapping.Provider.ProviderType.ToString(), modelMapping.ProviderModelId);
-                    }
-                    activity?.SetTag("gateway.provider_id", modelMapping.ProviderId);
-                    activity?.SetTag("gateway.provider_type", modelMapping.Provider?.ProviderType.ToString());
-
-                    if (modelMapping.ModelProviderTypeAssociation?.ModelCostId != null)
-                    {
-                        HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.ModelCostId] = modelMapping.ModelProviderTypeAssociation.ModelCostId;
-                    }
-
-                    ConduitLLM.Gateway.Services.ProviderUsagePricing.SetProviderBillingPolicy(HttpContext, modelMapping.Provider);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to get provider info for model {Model}", LoggingSanitizer.S(request.Model));
-            }
-        }
-
-        private async Task CaptureSelectedRouteAsync(ChatCompletionRequest request)
-        {
-            if (request.SelectedMappingId is not int mappingId) return;
-            var mapping = await _modelMappingService.GetMappingByIdAsync(mappingId);
-            if (mapping is null) return;
-            ConduitLLM.Gateway.Services.ProviderUsagePricing.SetProviderBillingPolicy(HttpContext, mapping.Provider);
-            HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.ModelProviderMappingId] = mappingId;
-            HttpContext.Items["ProviderId"] = mapping.ProviderId;
-            HttpContext.Items["ProviderType"] = mapping.Provider?.ProviderType;
-            if (mapping.Provider is not null)
-                HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.PromptCachingEligible] =
-                    PromptCachingCapabilityCatalog.IsEligible(mapping.Provider.ProviderType.ToString(), mapping.ProviderModelId);
-            HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.RoutingAffinityUsed] = request.RoutingAffinityUsed;
-            HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.RoutingDecisionReason] = request.RoutingDecisionReason;
-            HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.RoutingFailoverCount] = request.RoutingFailoverCount;
-            HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.PromptCachingPolicyApplied] = request.PromptCachingIntent is not null;
-            if (mapping.ModelProviderTypeAssociation?.ModelCostId is int modelCostId)
-                HttpContext.Items[ConduitLLM.Gateway.Constants.HttpContextKeys.ModelCostId] = modelCostId;
-            PromptCachingMetrics.RecordRouting(request.Model, mapping.Provider?.ProviderType.ToString() ?? "unknown",
-                mappingId, request.RoutingDecisionReason ?? "unknown", request.RoutingFailoverCount);
         }
 
         private async Task ApplyAgenticDefaultsAsync(ChatCompletionRequest request)

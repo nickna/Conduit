@@ -18,10 +18,10 @@ public static class NotificationsEndpoints
             .WithTags("Notifications");
         group.MapGet("/", GetAll).WithName("Notifications_GetAll")
             .WithSummary("List administrative notifications")
-            .Produces<IEnumerable<NotificationDto>>(StatusCodes.Status200OK);
+            .ProducesInMemoryPage<NotificationDto>();
         group.MapGet("/unread", GetUnread).WithName("Notifications_GetUnread")
             .WithSummary("List unread administrative notifications")
-            .Produces<IEnumerable<NotificationDto>>(StatusCodes.Status200OK);
+            .ProducesInMemoryPage<NotificationDto>();
         group.MapGet("/{id}", GetById).WithName("Notifications_GetById")
             .WithSummary("Get an administrative notification")
             .WithParameterDescription("id", "Identifier of the Notifications resource.")
@@ -80,8 +80,8 @@ public static class NotificationsEndpoints
         HttpContext context,
         ILoggerFactory loggerFactory)
     {
-        var notification = patch.Value;
-        if (!await service.UpdateNotificationAsync(id, notification)) throw new KeyNotFoundException();
+        var notification = patch.Changes.Value;
+        if (!await service.PatchNotificationAsync(id, patch.Changes)) throw new KeyNotFoundException();
         AdminAudit.Log(context, Logger(loggerFactory), "Updated", "Notification", id,
             notification.Message is null ? null : $"Message: {LoggingSanitizer.S(notification.Message)}");
         return Results.Ok(await service.GetNotificationByIdAsync(id) ?? throw new KeyNotFoundException());

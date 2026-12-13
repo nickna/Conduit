@@ -17,7 +17,7 @@ namespace ConduitLLM.Gateway.Extensions;
 public static class FunctionServicesExtensions
 {
     /// <summary>
-    /// Adds function services including repositories, execution, cost calculation, and agentic orchestration
+    /// Adds Gateway function services after the shared repositories have been registered.
     /// </summary>
     public static IServiceCollection AddFunctionServices(this IServiceCollection services)
     {
@@ -26,27 +26,25 @@ public static class FunctionServicesExtensions
             new NpgsqlFunctionExecutionIdempotencyStore(
                 provider.GetRequiredService<NpgsqlDataSource>(),
                 new NpgsqlVirtualKeyRuntimeStore(provider.GetRequiredService<NpgsqlDataSource>())));
-        // Register Function repositories
-        services.AddScoped<IFunctionConfigurationRepository, FunctionConfigurationRepository>();
 
-        // Register Function services
 #if !CONDUIT_NATIVE_AOT
+        services.AddSingleton<IFunctionExecutionConfigurationStore, EfFunctionExecutionConfigurationStore>();
         services.AddSingleton<IFunctionPricingRuntimeStore, EfFunctionPricingRuntimeStore>();
 #endif
         services.AddScoped<IFunctionCostReader, StoreBackedFunctionCostService>();
         services.AddScoped<IFunctionCostCalculationService, FunctionCostCalculationService>();
         services.AddSingleton<IFunctionCredentialProtector, FunctionCredentialProtector>();
-#if CONDUIT_NATIVE_AOT
-        // Explicit construction preserves the legacy constructor without permitting
-        // DI to choose its longer repository-backed signature for native requests.
+        // Both constructor signatures are resolvable. Keep client creation on its existing persistence path.
         services.AddScoped<IFunctionClientFactory>(provider => new FunctionClientFactory(
+#if CONDUIT_NATIVE_AOT
             provider.GetRequiredService<IFunctionExecutionConfigurationStore>(),
+#else
+            provider.GetRequiredService<IFunctionConfigurationRepository>(),
+            provider.GetRequiredService<IFunctionCredentialRepository>(),
+#endif
             provider.GetRequiredService<IFunctionCredentialProtector>(),
             provider.GetRequiredService<ILoggerFactory>(),
             provider.GetService<IHttpClientFactory>()));
-#else
-        services.AddScoped<IFunctionClientFactory, FunctionClientFactory>();
-#endif
 #if CONDUIT_NATIVE_AOT
         services.AddScoped<IFunctionExecutionService>(provider =>
             FunctionExecutionService.CreateAuthorizedWithRuntimePersistence(

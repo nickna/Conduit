@@ -19,10 +19,9 @@ public sealed partial class HostCompositionTests
     [InlineData(false, "Postgresql")]
     public void Messaging_HandlersBridgesAndGeneratedRegistryMatchHostRoutes(bool gateway, string transport)
     {
-        using var variables = new CompositionEnvironment(gateway ? "127.0.0.1:6379,abortConnect=false" : null);
-        var builder = CreateBuilder(gateway, "Production");
-        builder.Configuration[WolverineMessagingExtensions.TransportKey] = transport;
-        ConfigureHost(builder, gateway);
+        using var variables = new CompositionEnvironment(gateway ? "127.0.0.1:6379,abortConnect=false" : null, transport);
+        var builder = ConfigureHost(gateway, "Production");
+        Assert.Equal(transport, builder.Configuration[WolverineMessagingExtensions.TransportKey]);
 
         // Shared events fan out once per service. No host should consume an event on two queues.
         Assert.Equal(26, Topology.GatewayCacheInvalidationEvents.Count);

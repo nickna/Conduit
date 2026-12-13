@@ -1,6 +1,7 @@
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Enums;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
@@ -58,7 +59,10 @@ public class UsageTrackingProviderCostTests
             [new() { Iteration = 1, Usage = first }, new() { Iteration = 2, Usage = second }],
             policy, aggregateCost);
 
-        Assert.Equal(expectedCost, Assert.Single(fixture.Logs).Cost);
+        var log = Assert.Single(fixture.Logs);
+        Assert.Equal(expectedCost, log.Cost);
+        Assert.Equal(trusted && firstCost.HasValue && secondCost.HasValue
+            ? RequestBillingMethod.ProviderReportedCost : RequestBillingMethod.ModelCost, log.BillingMethod);
         Assert.Equal(expectedCost, Assert.Single(fixture.QueuedCosts));
         var tokenLookups = trusted
             ? (firstCost.HasValue ? 0 : 1) + (secondCost.HasValue ? 0 : 1)
@@ -76,6 +80,66 @@ public class UsageTrackingProviderCostTests
             Assert.Null(usage.PricingFallbackReason);
         });
         Assert.False(fixture.Context.GetRequestAccountingSnapshot()!.IsIndeterminate);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Trusted_zero_across_providers_is_a_configured_charge(bool streaming)
+    {
+        var first = new ProviderCostBillingPolicy { TrustProviderReportedCost = true };
+        var second = new ProviderCostBillingPolicy { TrustProviderReportedCost = true, MarkupMultiplier = 2m };
+        var fixture = await TrackAsync(streaming, false, TokenUsage(0m),
+            [new() { Iteration = 1, Usage = TokenUsage(0m) }, new() { Iteration = 2, Usage = TokenUsage(0m) }],
+            second, reportedCost: 0m, routes:
+            [
+                new(1, 1, ProviderType.OpenRouter, null, first, false),
+                new(2, 2, ProviderType.Groq, null, second, false)
+            ]);
+
+        Assert.Empty(fixture.QueuedCosts);
+        Assert.Equal(BillingAuditEventType.ConfiguredZeroCost, Assert.Single(fixture.Audits).EventType);
+        var log = Assert.Single(fixture.Logs);
+        Assert.Equal(RequestBillingMethod.ProviderReportedCost, log.BillingMethod);
+        Assert.Equal(0m, log.ProviderReportedCostUsd);
+        Assert.Null(log.ProviderCostMarkupMultiplier);
+        Assert.Equal(2, log.ProviderId);
+        Assert.False(fixture.Context.GetRequestAccountingSnapshot()!.IsIndeterminate);
+        fixture.ModelCosts.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cache_savings_only_include_calls_with_their_own_rate(bool streaming)
+    {
+        var policy = new ProviderCostBillingPolicy { TrustProviderReportedCost = true };
+        var first = TokenUsage(0.01m);
+        first.CachedInputTokens = 3;
+        first.CachedWriteTokens = 2;
+        var second = TokenUsage(0.02m);
+        second.CachedInputTokens = 4;
+        second.CachedWriteTokens = 1;
+        var aggregate = new Usage { PromptTokens = 20, CompletionTokens = 10, TotalTokens = 30,
+            CachedInputTokens = 7, CachedWriteTokens = 3, ProviderReportedCostUsd = 0.03m };
+        var fixture = await TrackAsync(streaming, true, aggregate,
+            [new() { Iteration = 1, Usage = first }, new() { Iteration = 2, Usage = second }],
+            policy, reportedCost: 0.03m, modelCost: new ModelCost
+            {
+                Id = 17, IsActive = true, InputCostPerMillionTokens = 2.5m,
+                CachedInputCostPerMillionTokens = 0.5m, CachedInputWriteCostPerMillionTokens = 3.5m
+            }, routes:
+            [
+                new(1, 1, ProviderType.OpenRouter, 17, policy, true),
+                new(2, 2, ProviderType.Groq, null, policy, true)
+            ]);
+
+        var log = Assert.Single(fixture.Logs);
+        Assert.Equal(0.03m, log.Cost);
+        Assert.Equal(0.000006m, log.CachedReadSavings);
+        Assert.Equal(0.000002m, log.CacheWritePremium);
+        fixture.ModelCosts.Verify(service => service.GetCostByIdAsync(17, It.IsAny<CancellationToken>()), Times.Exactly(2));
+        fixture.ModelCosts.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -131,7 +195,8 @@ public class UsageTrackingProviderCostTests
 
     private static async Task<TrackedRequest> TrackAsync(
         bool streaming, bool selectedCostId, Usage aggregate, List<ProviderCallUsage> calls,
-        ProviderCostBillingPolicy policy, decimal? reportedCost, ModelCost modelCost = null)
+        ProviderCostBillingPolicy policy, decimal? reportedCost, ModelCost modelCost = null,
+        ProviderBillingRoute[] routes = null)
     {
         using var services = new ServiceCollection().BuildServiceProvider();
         var context = new DefaultHttpContext { RequestServices = services };
@@ -169,6 +234,11 @@ public class UsageTrackingProviderCostTests
             ctx.Response.ContentType = streaming ? "text/event-stream" : "application/json";
             var accounting = ctx.GetOrCreateRequestAccountingContext();
             accounting.SetOperation(RequestOperation.ChatCompletion, 42, "test-model");
+            for (var i = 0; i < (routes?.Length ?? 0); i++)
+            {
+                accounting.RecordProviderInvocation(i + 1);
+                accounting.RecordProviderRoute(routes[i]);
+            }
             accounting.RecordProviderUsage(aggregate, "test-model", UsageEvidenceSource.Provider);
             accounting.RecordProviderCalls(calls);
             return Task.CompletedTask;

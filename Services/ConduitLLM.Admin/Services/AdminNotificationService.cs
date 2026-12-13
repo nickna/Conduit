@@ -1,5 +1,4 @@
 using ConduitLLM.Admin.Extensions;
-using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Extensions;
@@ -168,7 +167,10 @@ namespace ConduitLLM.Admin.Services
         }
 
         /// <inheritdoc />
-        public async Task<bool> UpdateNotificationAsync(int id, UpdateNotificationDto notification)
+        public Task<bool> UpdateNotificationAsync(int id, UpdateNotificationDto notification) =>
+            PatchNotificationAsync(id, MergePatch<UpdateNotificationDto>.FromValue(notification));
+
+        public async Task<bool> PatchNotificationAsync(int id, MergePatch<UpdateNotificationDto> patch)
         {
             _logger.LogDebug("Updating notification with ID: {Id}", id);
 
@@ -180,13 +182,13 @@ namespace ConduitLLM.Admin.Services
                 return false;
             }
 
-            if (notification.TryGetPatchedProperty(
-                    nameof(notification.IsRead),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateNotificationDto.IsRead),
                     existingNotification.IsRead,
                     out bool isRead))
                 existingNotification.IsRead = isRead;
-            if (notification.TryGetPatchedProperty(
-                    nameof(notification.Message),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateNotificationDto.Message),
                     existingNotification.Message,
                     out string? message))
                 existingNotification.Message = message

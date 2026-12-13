@@ -42,6 +42,10 @@ public interface IAdminModelProviderMappingService
     Task<ModelMappingWriteResult> UpdateMappingAsync(
         int id, UpdateModelProviderMappingDto patch, int? modelId = null);
 
+    /// <summary>Merges provider options and validates the resulting mapping in the optional model scope.</summary>
+    Task<ModelMappingWriteResult> PatchMappingAsync(
+        int id, MergePatch<UpdateModelProviderMappingDto> patch, int? modelId = null);
+
     /// <summary>Deletes a mapping within the optional model scope.</summary>
     Task<ModelMappingWriteResult> DeleteMappingAsync(int id, int? modelId = null);
 
