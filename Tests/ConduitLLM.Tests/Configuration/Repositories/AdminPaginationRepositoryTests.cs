@@ -3,6 +3,10 @@ using System.Data.Common;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Repositories;
+using ConduitLLM.Functions.Entities;
+using ConduitLLM.Functions.Enums;
+using ConduitLLM.Functions.Interfaces;
+using ConduitLLM.Persistence;
 using ConduitLLM.Tests.TestInfrastructure;
 
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -142,6 +146,79 @@ public sealed class AdminPaginationRepositoryTests
             page => tasks.GetByStateAsync(0, page, 2), 4, nameof(AsyncTask.UpdatedAt), descending: true);
 
         Assert.Equal(new[] { "b", "c" }, items.Select(task => task.Id));
+    }
+
+    [Theory]
+    [InlineData(false, 5)]
+    [InlineData(true, 4)]
+    public async Task Notifications_PageAfterFilteringAndBreakCreatedAtTies(bool unreadOnly, int total)
+    {
+        var reads = new ReadTrace();
+        await using var database = new SqliteTestDatabase(reads);
+        var notifications = new NotificationRepository(database.CreateDbContextFactory(), NullLogger<NotificationRepository>.Instance);
+        database.Seed(db =>
+        {
+            var now = DateTime.UtcNow;
+            foreach (var id in new[] { 5, 3, 2, 1, 4 })
+                db.Notifications.Add(new Notification
+                {
+                    Id = id, Message = $"notice-{id}", IsRead = id == 1,
+                    CreatedAt = id == 5 ? now.AddMinutes(1) : now
+                });
+            db.SaveChanges();
+        });
+
+        var page = await reads.CheckSecondPageAsync(
+            number => unreadOnly
+                ? notifications.GetUnreadPaginatedAsync(number, 2)
+                : notifications.GetPaginatedAsync(number, 2),
+            total, nameof(Notification.CreatedAt), descending: true);
+
+        Assert.Equal(unreadOnly ? new[] { 3, 4 } : new[] { 2, 3 }, page.Select(n => n.Id));
+    }
+
+    [Fact]
+    public async Task FunctionHistory_AppliesAllFiveFiltersInSqlBeforePagingAndSkipsConfigurationDetails()
+    {
+        var reads = new ReadTrace();
+        await using var database = new SqliteTestDatabase(reads);
+        var executions = new FunctionExecutionRepository(
+            database.CreateDbContextFactory(), NullLogger<FunctionExecutionRepository>.Instance);
+        await database.SeedAsync(DurableLifecycleTestData.SeedRequiredGraphAsync);
+        static Guid Id(int i) => Guid.Parse($"00000000-0000-0000-0000-{i:000000000000}");
+        database.Seed(db =>
+        {
+            var now = DateTime.UtcNow.AddHours(-2);
+            foreach (var i in new[] { 8, 7, 6, 5, 4, 3, 2, 1 })
+            {
+                var execution = DurableLifecycleTestData.NewFunctionExecution(
+                    i > 4 ? now.AddMinutes(1) : now,
+                    i > 4 ? ExecutionState.Failed : ExecutionState.Pending, Id(i));
+                execution.LeasedBy = "worker";
+                execution.LeaseExpiryTime = now;
+                execution.NextRetryAt = now;
+                db.FunctionExecutions.Add(execution);
+            }
+            db.SaveChanges();
+        });
+
+        async Task Check(FunctionExecutionFilter filter, int total, int firstId, string field, bool descending = false)
+        {
+            var page = await reads.CheckSecondPageAsync(
+                number => executions.GetHistoryPageAsync(filter, number, 2), total, field, descending);
+            Assert.Equal(new[] { Id(firstId), Id(firstId + 1) }, page.Select(e => e.Id));
+            Assert.All(page, e => Assert.Null(e.FunctionConfiguration));
+        }
+
+        await Check(new FunctionExecutionFilter.ByVirtualKey(DurableLifecycleTestData.VirtualKeyId),
+            8, 7, nameof(FunctionExecution.RequestedAt), descending: true);
+        await Check(new FunctionExecutionFilter.ByConfiguration(DurableLifecycleTestData.FunctionConfigurationId),
+            8, 7, nameof(FunctionExecution.RequestedAt), descending: true);
+        await Check(new FunctionExecutionFilter.ByState(ExecutionState.Pending), 4, 3, nameof(FunctionExecution.RequestedAt));
+        await Check(new FunctionExecutionFilter.ExpiredLeases(), 4, 3, nameof(FunctionExecution.LeaseExpiryTime));
+        await Check(new FunctionExecutionFilter.ReadyForRetry(), 4, 7, nameof(FunctionExecution.NextRetryAt));
+        Assert.Empty((await executions.GetHistoryPageAsync(new FunctionExecutionFilter.ByVirtualKey(-1), 1, 2)).Items);
+        Assert.Empty((await executions.GetHistoryPageAsync(new FunctionExecutionFilter.ByConfiguration(-1), 1, 2)).Items);
     }
 
     private static Model CreateModel(int id, string name, bool chat = true, bool hasProvider = true)

@@ -1,4 +1,4 @@
-// TokenizerType lives in the global namespace (Shared/ConduitLLM.Configuration/Entities/TokenizerType.cs).
+// TokenizerType lives in the global namespace (Shared/ConduitLLM.Persistence.Abstractions/Configuration/Entities/TokenizerType.cs).
 
 namespace ConduitLLM.Core.Services
 {

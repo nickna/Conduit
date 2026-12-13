@@ -10,6 +10,12 @@ using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Configuration.Repositories
 {
+    /// <summary>Reads the complete graphs for one identifier, including future candidates.</summary>
+    internal interface IModelCostCandidates
+    {
+        Task<List<ModelCost>> GetCandidatesAsync(string identifier, CancellationToken cancellationToken);
+    }
+
     /// <summary>
     /// Repository implementation for model costs using Entity Framework Core.
     /// </summary>
@@ -25,7 +31,7 @@ namespace ConduitLLM.Configuration.Repositories
     /// This repository enables the application to manage these cost records and calculate usage expenses.
     /// </para>
     /// </remarks>
-    public class ModelCostRepository : RepositoryBase<ModelCost, int>, IModelCostRepository
+    public class ModelCostRepository : RepositoryBase<ModelCost, int>, IModelCostRepository, IModelCostCandidates
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="ModelCostRepository"/> class.
@@ -58,6 +64,15 @@ namespace ConduitLLM.Configuration.Repositories
         {
             return query.OrderBy(m => m.CostName);
         }
+
+        Task<List<ModelCost>> IModelCostCandidates.GetCandidatesAsync(
+            string identifier, CancellationToken cancellationToken) =>
+            ExecuteAsync(context =>
+            {
+                var matches = context.ModelCosts.AsNoTracking().Where(cost => cost.IsActive &&
+                    cost.ModelProviderTypeAssociations.Any(link => link.IsEnabled && link.Identifier == identifier));
+                return ApplyDefaultOrdering(ApplyDefaultIncludes(matches)).ToListAsync(cancellationToken);
+            }, cancellationToken, nameof(IModelCostCandidates.GetCandidatesAsync));
 
         private static IQueryable<ModelCost> ApplyProviderFilter(
             IQueryable<ModelCost> query,

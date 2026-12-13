@@ -31,7 +31,7 @@ public class NotificationRepository : RepositoryBase<Notification, int>, INotifi
     /// <inheritdoc/>
     protected override IQueryable<Notification> ApplyDefaultOrdering(IQueryable<Notification> query)
     {
-        return query.OrderByDescending(n => n.CreatedAt);
+        return query.OrderByDescending(n => n.CreatedAt).ThenBy(n => n.Id);
     }
 
     /// <summary>
@@ -43,19 +43,12 @@ public class NotificationRepository : RepositoryBase<Notification, int>, INotifi
     }
 
     /// <inheritdoc/>
-    public async Task<(List<Notification> Items, int TotalCount)> GetUnreadPaginatedAsync(
+    public Task<(List<Notification> Items, int TotalCount)> GetUnreadPaginatedAsync(
         int pageNumber,
         int pageSize,
-        CancellationToken cancellationToken = default)
-    {
-        return await GetFilteredPaginatedAsync(
-            n => !n.IsRead,
-            pageNumber,
-            pageSize,
-            q => q.OrderByDescending(n => n.CreatedAt),
-            cancellationToken,
-            "getting unread notifications");
-    }
+        CancellationToken cancellationToken = default) =>
+        GetFilteredPaginatedAsync(n => !n.IsRead, pageNumber, pageSize,
+            cancellationToken: cancellationToken, operationName: "getting unread notifications");
 
     /// <inheritdoc/>
     public async Task<List<Notification>> GetUnreadByVirtualKeyIdAsync(

@@ -86,8 +86,9 @@ promotion requires a fresh authorized subscription. Unavailable role lookups rev
 connection is closed if revocation cannot finish within its deadline.
 
 The [Gateway endpoint map](../Services/ConduitLLM.Gateway/Program.Endpoints.cs) declares the supported
-hub routes, and the [Gateway hubs](../Services/ConduitLLM.Gateway/Hubs/) define their subscriptions
-and events. Treat those as the source of truth.
+hub routes, including those for [spend notifications](../Services/ConduitLLM.Gateway/Features/SpendNotifications/).
+See the corresponding feature or [shared Gateway hubs](../Services/ConduitLLM.Gateway/Hubs/)
+for subscriptions and events.
 
 ## Provider health
 

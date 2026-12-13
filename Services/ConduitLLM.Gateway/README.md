@@ -16,7 +16,21 @@ The running Gateway and the offline OpenAPI exporter both use
 [MapGatewayApiEndpoints](Endpoints/GatewayApiEndpoints.cs). Start there to find
 a feature. Each feature maps its routes, filters and response metadata beside
 its handlers. For example, [ChatEndpoints](Features/Chat/ChatEndpoints.cs) shares
-one filter sequence across both chat paths.
+one filter sequence across both chat paths. Enhanced chat marks its route with
+metadata that both validation and streaming read.
+
+- [Discovery](Features/Discovery/) owns the model catalog, metadata, cache loader and warmer.
+  Admin preview and Gateway share the [capability definitions](../../Shared/ConduitLLM.Core/Services/DiscoveryCapabilities.cs).
+- [Functions](Features/Functions/) checks for retries before charging for new work.
+  The execution service owns the atomic claim and validates the request fingerprint.
+- [Images](Features/Images/) and [Videos](Features/Videos/) share the
+  [task ownership check](Features/Tasks/AsyncTaskOwnership.cs) with [Tasks](Features/Tasks/).
+  [Audio](Features/Audio/) owns transcription and speech routes.
+- [Spend notifications](Features/SpendNotifications/) groups the hub, subscription lifecycle and alerts.
+
+HTTP authentication sets the [rate-limit snapshot](RateLimiting/HttpRateLimitContext.cs)
+once per request. Request, concurrency and token checks share it. Token reservations
+and SignalR connection state have separate lifetimes.
 
 Register scoped handlers in
 [AddGatewayEndpointHandlers](Endpoints/GatewayEndpointServiceCollectionExtensions.cs).

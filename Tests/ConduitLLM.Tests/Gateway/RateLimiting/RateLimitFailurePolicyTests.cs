@@ -144,11 +144,7 @@ public class RateLimitFailureModeMiddlewareTests
         var ctx = new DefaultHttpContext();
         ctx.Request.Path = "/v1/chat/completions";
         ctx.Response.Body = new MemoryStream();
-        ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-        if (rpm.HasValue)
-        {
-            ctx.Items["VirtualKey.RateLimitRpm"] = rpm.Value;
-        }
+        ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpm = rpm });
 
         var middleware = new VirtualKeyRateLimitMiddleware(
             next: _ => { _nextCalled = true; return Task.CompletedTask; },

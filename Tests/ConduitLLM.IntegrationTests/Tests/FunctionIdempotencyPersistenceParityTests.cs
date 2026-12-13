@@ -125,6 +125,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
         Assert.Equal(executionId, replay.Id);
         Assert.True(replay.Replayed);
         Assert.Equal(first.Body.GetProperty("output").GetRawText(), replay.Body.GetProperty("output").GetRawText());
+        Assert.Equal(2, fixture.ClaimReads);
         Assert.Equal(1, fixture.Provider.Count("canonical"));
         await fixture.AssertAccountingAsync(fixture.Primary, 1);
 
@@ -370,7 +371,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
             privateFailure, "ERROR", "ERROR", PostgresErrorCodes.ConnectionFailure,
             detail: privateFailure, internalQuery: privateFailure));
         failure.Data["request"] = fixture.Body(privateQuery);
-        if (failClaimRead) fixture.SecondClaimReadFailure = failure;
+        if (failClaimRead) fixture.ClaimReadFailure = failure;
         else fixture.SettlementFailure = failure;
 
         var body = fixture.Body(privateQuery);
@@ -380,7 +381,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
         var assertion = Record.Exception(() => first.AssertStatus(HttpStatusCode.OK));
         Assert.NotNull(assertion);
         Assert.Contains("Fixture-wide recent exception diagnostics", assertion.Message);
-        Assert.Contains(failClaimRead ? typeof(FunctionsEndpoints).FullName!
+        Assert.Contains(failClaimRead ? typeof(RequireBalanceEndpointFilter).FullName!
             : typeof(FunctionExecutionService).FullName!, assertion.Message);
         Assert.Contains(typeof(IOException).FullName!, assertion.Message);
         Assert.Contains(typeof(PostgresException).FullName!, assertion.Message);
@@ -402,7 +403,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
         else Assert.Null(first.HeaderId);
         await fixture.AssertAccountingAsync(fixture.Primary, 0);
 
-        fixture.SecondClaimReadFailure = null;
+        fixture.ClaimReadFailure = null;
         fixture.SettlementFailure = null;
         var recovered = await fixture.PostAsync(1, privateKey, body);
         recovered.AssertStatus(HttpStatusCode.OK);
@@ -500,7 +501,8 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
         internal bool FailCompletion;
         internal bool FailSettlement;
         internal bool FailReservationSettlement;
-        internal Exception? SecondClaimReadFailure;
+        internal Exception? ClaimReadFailure;
+        internal int ClaimReads;
         internal Exception? SettlementFailure;
         internal CancellationToken Token => _deadline.Token;
 
@@ -692,7 +694,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
                     GatewayJsonOptions.Create(), context.RequestAborted);
                 var key = context.Request.Headers.TryGetValue("Idempotency-Key", out var value) ? value.ToString() : null;
                 return await handler.ExecuteFunction(body!, key, context.RequestAborted);
-            }).AddEndpointFilter<RequireBalanceEndpointFilter>();
+            }).AddEndpointFilter<FunctionExecutionAdmissionFilter>();
             app.MapGet("/v1/conduit/functions/executions/{id:guid}",
                 (Guid id, HttpContext context, FunctionsEndpoints handler) => handler.GetExecution(id, context.RequestAborted));
             try { await app.StartAsync(Token); }
@@ -839,14 +841,12 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
 
     private sealed class FaultStore(Fixture fixture, IFunctionExecutionIdempotencyStore inner) : IFunctionExecutionIdempotencyStore
     {
-        private int _claimReads;
         public Task<FunctionExecutionClaim> ClaimAsync(int keyId, string keyHash, string fingerprint, CancellationToken cancellationToken = default) =>
             inner.ClaimAsync(keyId, keyHash, fingerprint, cancellationToken);
         public Task<FunctionExecutionClaim?> FindAsync(int keyId, string keyHash, CancellationToken cancellationToken = default)
         {
-            // The balance filter reads first. Fail the handler's own read to
-            // exercise its explicit logger rather than the filter's DI logger.
-            if (Interlocked.Increment(ref _claimReads) == 2 && fixture.SecondClaimReadFailure is { } failure)
+            Interlocked.Increment(ref fixture.ClaimReads);
+            if (fixture.ClaimReadFailure is { } failure)
                 throw failure;
             return inner.FindAsync(keyId, keyHash, cancellationToken);
         }

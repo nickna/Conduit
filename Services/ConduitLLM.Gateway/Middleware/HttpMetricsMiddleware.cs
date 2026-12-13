@@ -1,4 +1,5 @@
 using ConduitLLM.Core.Middleware;
+using ConduitLLM.Gateway.Endpoints;
 using Prometheus;
 
 namespace ConduitLLM.Gateway.Middleware
@@ -126,7 +127,7 @@ namespace ConduitLLM.Gateway.Middleware
             long responseBytes, HttpContext context)
         {
             var statusCodeStr = statusCode.ToString();
-            var virtualKeyId = GetVirtualKeyId(context);
+            var virtualKeyId = context.GetVirtualKeyId()?.ToString() ?? "anonymous";
 
             ResponseSize.WithLabels(method, path, statusCodeStr).Observe(responseBytes);
             RequestsTotal.WithLabels(method, path, statusCodeStr, virtualKeyId).Inc();
@@ -139,16 +140,5 @@ namespace ConduitLLM.Gateway.Middleware
             }
         }
 
-        private static string GetVirtualKeyId(HttpContext context)
-        {
-            var virtualKeyId = context.User?.FindFirst("VirtualKeyId")?.Value;
-            if (!string.IsNullOrEmpty(virtualKeyId))
-                return virtualKeyId;
-
-            if (context.Items.TryGetValue("VirtualKeyId", out var keyId) && keyId is string strKeyId)
-                return strKeyId;
-
-            return "anonymous";
-        }
     }
 }

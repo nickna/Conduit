@@ -103,6 +103,27 @@ public sealed class FusionDiscoveryCacheTests
     }
 
     [Fact]
+    public async Task NewDiscoveryEntriesAreIsolatedFromLegacyFilterKeysInTheSameGeneration()
+    {
+        using var host = Host();
+        var service = host.GetRequiredService<IDiscoveryCacheService>();
+        var generation = await host.GetRequiredService<ApplicationCacheGeneration>().GetAsync(ApplicationCacheDomain.Discovery);
+        var storage = host.GetRequiredKeyedService<IFusionCache>(ApplicationCacheOptions.ServiceKey);
+        var policy = host.GetRequiredService<ApplicationCacheOptions>().Entry(TimeSpan.FromHours(1));
+
+        // A legacy host with pricing hidden could cache an empty result for a literal
+        // filter of "chat:with_pricing" under the key used for priced chat discovery.
+        var legacy = $"discovery:{generation}:capability:chat:with_pricing";
+        await storage.SetAsync(legacy, new DiscoveryModelsResult { Count = 0, Data = [] }, policy);
+        var key = DiscoveryCacheKeys.Build("chat", includePricing: true);
+        Assert.Null(await service.GetDiscoveryResultsAsync(key));
+
+        await service.SetDiscoveryResultsAsync(key, Payload(pricing: true));
+        Assert.Single((await service.GetDiscoveryResultsAsync(key))!.Data);
+        Assert.Empty((await storage.GetOrDefaultAsync<DiscoveryModelsResult>(legacy))!.Data);
+    }
+
+    [Fact]
     public async Task KeysPreserveCapabilityVirtualKeyAndPricingVariantsAndBroadDependencies()
     {
         using var host = Host();

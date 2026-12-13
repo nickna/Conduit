@@ -200,7 +200,7 @@ namespace ConduitLLM.Gateway.Endpoints
             var response = HttpContext.Response;
             var sseWriter = response.CreateEnhancedSSEWriter(
                 _jsonSerializerOptions,
-                enhancedEvents: Request.Path.StartsWithSegments("/v1/conduit", StringComparison.OrdinalIgnoreCase));
+                enhancedEvents: EnhancedChatMetadata.IsEnabled(HttpContext));
 
             var accountingContext = HttpContext.GetOrCreateRequestAccountingContext();
             var requestId = accountingContext.BillingRequestId;

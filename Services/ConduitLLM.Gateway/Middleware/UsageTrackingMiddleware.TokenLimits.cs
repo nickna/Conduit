@@ -17,7 +17,7 @@ public partial class UsageTrackingMiddleware
     /// </remarks>
     private async Task ReconcileTokenReservationAsync(HttpContext context, Usage usage)
     {
-        if (!context.Items.ContainsKey(RateLimitContextKeys.TokenReservation))
+        if (context.Features.Get<TokenReservation>() is null)
         {
             return;
         }

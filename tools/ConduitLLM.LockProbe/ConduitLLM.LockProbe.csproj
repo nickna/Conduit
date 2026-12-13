@@ -11,7 +11,7 @@
     <PackageReference Include="prometheus-net" />
     <Compile Include="../../Shared/ConduitLLM.Core/Services/PostgresLockIdentity.cs" Link="PostgresLockIdentity.cs" />
     <!-- Compile the exact production lock slice without unrelated EF/Wolverine host roots. -->
-    <Compile Include="../../Shared/ConduitLLM.Core/Services/PostgresDistributedLockProvider.cs" Link="PostgresDistributedLockProvider.cs" />
+    <Compile Include="../../Shared/ConduitLLM.Persistence.Composition/Services/PostgresDistributedLockProvider.cs" Link="PostgresDistributedLockProvider.cs" />
     <Compile Include="../../Shared/ConduitLLM.Core/Metrics/DistributedLockMetrics.cs" Link="DistributedLockMetrics.cs" />
     <Compile Include="../../Shared/ConduitLLM.Core/Interfaces/IDistributedLockProvider.cs" Link="IDistributedLockProvider.cs" />
     <Compile Include="../../Shared/ConduitLLM.Core/Interfaces/IDistributedLockOwnership.cs" Link="IDistributedLockOwnership.cs" />

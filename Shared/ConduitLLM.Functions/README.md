@@ -172,7 +172,7 @@ Use each host's OpenAPI document for request contracts and the complete manageme
 
 `FunctionConfigurationChanged` invalidates cached function discovery after configuration changes. `FunctionDiscoveryCacheInvalidationRequested` requests explicit discovery cache invalidation. Both hosts have generated Wolverine handlers for these shared contracts. Production messaging uses Wolverine with PostgreSQL durability; these events do not execute functions.
 
-The supported transport is defined by [`MessagingBackend`](../ConduitLLM.Configuration/Messaging/MessagingBackend.cs); host registration lives in [Gateway](../../Services/ConduitLLM.Gateway/Program.Messaging.cs) and [Admin](../../Services/ConduitLLM.Admin/Program.Messaging.cs). Use these registrations when extending configuration events or their handlers.
+The supported transport is defined by [`MessagingBackend`](../ConduitLLM.Contracts/Messaging/MessagingBackend.cs); host registration lives in [Gateway](../../Services/ConduitLLM.Gateway/Program.Messaging.cs) and [Admin](../../Services/ConduitLLM.Admin/Program.Messaging.cs). Use these registrations when extending configuration events or their handlers.
 
 ### Provider Implementations
 

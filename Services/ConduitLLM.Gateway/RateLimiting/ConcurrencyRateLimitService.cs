@@ -84,14 +84,16 @@ public sealed class ConcurrencyRateLimitService : IConcurrencyRateLimitService
 
     public async Task<ConcurrencyDecision?> TryAcquireAsync(HttpContext context)
     {
-        if (context.Items[RateLimitContextKeys.KeyHash] is not string keyHash || string.IsNullOrEmpty(keyHash))
+        var limits = context.Features.Get<HttpRateLimitContext>();
+        if (limits is null || string.IsNullOrEmpty(limits.KeyHash))
         {
             return null;
         }
 
-        var keyMax = context.Items[RateLimitContextKeys.MaxParallelRequests] as int?;
-        var groupId = context.Items[RateLimitContextKeys.GroupId] as int?;
-        var groupMax = context.Items[RateLimitContextKeys.GroupMaxParallelRequests] as int?;
+        var keyHash = limits.KeyHash;
+        var keyMax = limits.MaxParallelRequests;
+        var groupId = limits.GroupId;
+        var groupMax = limits.GroupMaxParallelRequests;
 
         var hasKeyLimit = keyMax is > 0;
         var hasGroupLimit = groupId is not null && groupMax is > 0;
@@ -115,7 +117,7 @@ public sealed class ConcurrencyRateLimitService : IConcurrencyRateLimitService
             // A low-priority key sees a capped group ceiling, so it sheds first once the
             // group's shared slots pass the saturation threshold.
             var saturationFraction = RateLimitSaturationPolicy.SaturationFractionFor(
-                context.Items[RateLimitContextKeys.Priority] as int?,
+                limits.Priority,
                 _options.PrioritySaturationThreshold);
             var (groupLimit, groupScope) = saturationFraction is double fraction
                 ? (RateLimitSaturationPolicy.Cap(groupCeiling, fraction),

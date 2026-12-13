@@ -44,8 +44,10 @@ public sealed class FusionDiscoveryCacheService : IDiscoveryCacheService
         _localEntry = _entry.Duplicate(); _localEntry.SkipDistributedCacheRead = true;
     }
 
+    // Older hosts embedded arbitrary filter text in the key, including the pricing suffix.
+    // Keep invalidations shared, but isolate payloads throughout a rolling upgrade.
     private async ValueTask<string> KeyAsync(string key, CancellationToken token) =>
-        $"discovery:{await _generation.GetAsync(Domain, token)}:{key}";
+        $"discovery:{await _generation.GetAsync(Domain, token)}:v2:{key}";
     private static DiscoveryModelsResult Copy(DiscoveryModelsResult value, bool detach = false) => new()
     {
         Count = value.Count, CapabilityFilter = value.CapabilityFilter, PricingRefreshAt = value.PricingRefreshAt,

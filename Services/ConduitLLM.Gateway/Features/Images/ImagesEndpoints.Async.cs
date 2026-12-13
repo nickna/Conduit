@@ -88,7 +88,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 if (CurrentVirtualKeyId is not int virtualKeyId)
                     return MissingVirtualKey();
 
-                var task = await GetOwnedTaskAsync(taskId, virtualKeyId);
+                var task = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, _logger, HttpContext.RequestAborted);
                 return task is null ? TaskNotFound() : Ok(ImageMappings.ToStatus(task));
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !HttpContext.RequestAborted.IsCancellationRequested)
@@ -110,7 +110,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 if (CurrentVirtualKeyId is not int virtualKeyId)
                     return MissingVirtualKey();
 
-                var task = await GetOwnedTaskAsync(taskId, virtualKeyId);
+                var task = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, _logger, HttpContext.RequestAborted);
                 if (task is null)
                     return TaskNotFound();
 
@@ -139,17 +139,6 @@ namespace ConduitLLM.Gateway.Endpoints
                 _logger.LogError(ex, "Error cancelling task {TaskId}", LoggingSanitizer.S(taskId));
                 return OpenAIError(500, "An error occurred while cancelling the task", "internal_error", "server_error");
             }
-        }
-
-        private async Task<AsyncTaskStatus?> GetOwnedTaskAsync(string taskId, int virtualKeyId)
-        {
-            var task = await _taskService.GetTaskStatusAsync(taskId, HttpContext.RequestAborted);
-            if (AsyncTaskOwnership.IsOwnedBy(task, virtualKeyId))
-                return task;
-
-            // Absent, unverifiable and foreign tasks have the same customer-facing response.
-            _logger.LogWarning("Image task {TaskId} unavailable for virtual key {VirtualKeyId}", LoggingSanitizer.S(taskId), virtualKeyId);
-            return null;
         }
 
         private static IResult MissingVirtualKey() =>

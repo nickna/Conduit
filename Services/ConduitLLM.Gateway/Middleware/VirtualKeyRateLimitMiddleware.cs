@@ -9,14 +9,14 @@ namespace ConduitLLM.Gateway.Middleware
     /// <summary>
     /// Enforces per-virtual-key sliding-window RPM/RPD rate limits via
     /// <see cref="IVirtualKeyRateLimitService"/>. The authenticated key's hash and
-    /// configured limits are stashed in <c>HttpContext.Items</c> by
+    /// configured limits are captured in <see cref="HttpRateLimitContext"/> by
     /// <c>VirtualKeyAuthenticationHandler</c>, so this middleware does no DB lookups.
     /// </summary>
     /// <remarks>
     /// Behavior contract:
     /// - Excluded paths (health, metrics, public media, SignalR hubs) are passed through.
     /// - Requests not authenticated via the VirtualKey scheme (e.g., Backend service-to-service)
-    ///   are passed through — they have no <c>VirtualKey.KeyHash</c> in <c>HttpContext.Items</c>.
+    ///   are passed through because they have no authenticated rate-limit context.
     /// - A key with no request, daily or concurrency ceiling is unlimited and costs no round-trip.
     /// - On rate-limit rejection, returns 429 with <c>Retry-After</c> and an OpenAI-shaped error body.
     /// - On any internal exception (Redis unavailable, etc.), logs a warning and lets the request
@@ -68,36 +68,30 @@ namespace ConduitLLM.Gateway.Middleware
                 return;
             }
 
-            // Only authenticated VirtualKey-scheme requests carry a KeyHash in Items.
-            // Backend-scheme and unauthenticated requests pass through unrestricted here.
-            if (context.Items[RateLimitContextKeys.KeyHash] is not string keyHash || string.IsNullOrEmpty(keyHash))
+            var limits = context.Features.Get<HttpRateLimitContext>();
+            if (limits is null || string.IsNullOrEmpty(limits.KeyHash))
             {
                 await _next(context);
                 return;
             }
 
-            var keyLimits = new RequestRateLimits(
-                context.Items[RateLimitContextKeys.Rpm] as int?,
-                context.Items[RateLimitContextKeys.Rpd] as int?);
-            var maxParallel = context.Items[RateLimitContextKeys.MaxParallelRequests] as int?;
+            var keyHash = limits.KeyHash;
+            var keyLimits = new RequestRateLimits(limits.Rpm, limits.Rpd);
+            var maxParallel = limits.MaxParallelRequests;
 
             // Group ceilings apply on top of the key's own; the tighter of the two governs.
-            var groupId = context.Items[RateLimitContextKeys.GroupId] as int?;
+            var groupId = limits.GroupId;
             var groupLimits = groupId is null
                 ? default
-                : new RequestRateLimits(
-                    context.Items[RateLimitContextKeys.GroupRpm] as int?,
-                    context.Items[RateLimitContextKeys.GroupRpd] as int?);
-            var groupMaxParallel = groupId is null
-                ? null
-                : context.Items[RateLimitContextKeys.GroupMaxParallelRequests] as int?;
+                : new RequestRateLimits(limits.GroupRpm, limits.GroupRpd);
+            var groupMaxParallel = groupId is null ? null : limits.GroupMaxParallelRequests;
 
             // A low-priority key is admitted against a reduced fraction of each group ceiling,
             // so it sheds first once the group's shared windows pass the saturation threshold.
             var saturationFraction = groupId is null
                 ? null
                 : RateLimitSaturationPolicy.SaturationFractionFor(
-                    context.Items[RateLimitContextKeys.Priority] as int?,
+                    limits.Priority,
                     _options.PrioritySaturationThreshold);
 
             // Nothing configured at either tier = unlimited; skip the Redis round-trip entirely.

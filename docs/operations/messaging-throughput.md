@@ -23,7 +23,7 @@ ceiling  =  min(  receive batch ÷ poll interval  ,  handler concurrency ÷ hand
 rows per poll and polls on a fixed interval, so a queue with a small batch has a hard rate cap
 no matter how fast its handler is or how many nodes are running. The batch comes from each
 endpoint's `PrefetchCount` in
-[`ConduitEndpointPolicies`](../../Shared/ConduitLLM.Configuration/Messaging/ConduitEndpointPolicies.cs);
+[`ConduitEndpointPolicies`](../../Shared/ConduitLLM.Contracts/Messaging/ConduitEndpointPolicies.cs);
 the interval is set alongside it in
 [`WolverineEndpointPolicy.ListenWithPolicy`](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineEndpointPolicy.cs).
 

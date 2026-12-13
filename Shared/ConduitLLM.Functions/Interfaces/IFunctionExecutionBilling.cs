@@ -6,6 +6,9 @@ namespace ConduitLLM.Functions.Interfaces;
 /// </summary>
 public interface IFunctionExecutionBilling
 {
+    /// <summary>Admission covered a previous operation only. A new dispatch requires a fresh request.</summary>
+    bool ReplayOnly => false;
+
     /// <summary>Atomically reserves the conservative estimate before provider dispatch.</summary>
     Task ReserveAsync(int virtualKeyId, Guid executionId, decimal estimatedCost);
 

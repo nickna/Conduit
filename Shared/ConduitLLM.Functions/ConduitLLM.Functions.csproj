@@ -20,14 +20,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ConduitLLM.Persistence.Abstractions\ConduitLLM.Persistence.Abstractions.csproj" />
-    <Compile Remove="Entities\**\*.cs;Enums\*.cs;
-                     Interfaces\IAuditEvent.cs;
-                     Interfaces\IFunctionCallAuditService.cs;
-                     Interfaces\IFunctionConfigurationRepository.cs;
-                     Interfaces\IFunctionCredentialRepository.cs;
-                     Interfaces\IFunctionCostRepository.cs;
-                     Interfaces\IFunctionCostMappingRepository.cs;
-                     Interfaces\IFunctionExecutionRepository.cs" />
   </ItemGroup>
 
   <!-- Guard the resolved transitive graph: unused package references do not show
@@ -40,5 +32,4 @@
     <Error Condition="'@(_ForbiddenFunctionPackage)' != ''"
       Text="Functions must remain independent of persistence and build tooling. Resolved forbidden packages: @(_ForbiddenFunctionPackage)." />
   </Target>
-
 </Project>

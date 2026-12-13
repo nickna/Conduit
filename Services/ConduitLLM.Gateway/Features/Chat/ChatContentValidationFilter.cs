@@ -3,7 +3,6 @@ using System.Text.Json;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Serialization;
-using Microsoft.AspNetCore.Routing;
 
 namespace ConduitLLM.Gateway.Endpoints;
 
@@ -13,9 +12,7 @@ public sealed class ChatContentValidationFilter : IEndpointFilter
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var request = context.Arguments.OfType<ChatCompletionRequest>().Single();
-        var providerExtensions = context.HttpContext.GetEndpoint()?.Metadata
-            .GetMetadata<IEndpointNameMetadata>()?.EndpointName == "Chat_CreateEnhancedCompletion";
-        Validate(request, providerExtensions);
+        Validate(request, EnhancedChatMetadata.IsEnabled(context.HttpContext));
         return next(context);
     }
 

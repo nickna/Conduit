@@ -57,7 +57,7 @@ public class TokenRateLimitServiceTests
 
         await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(500L));
 
-        var reservation = context.Items[RateLimitContextKeys.TokenReservation].Should().BeOfType<TokenReservation>().Subject;
+        var reservation = Assert.IsType<TokenReservation>(context.Features.Get<TokenReservation>());
         reservation.EntryId.Should().Be("entry-42");
         reservation.ReservedTokens.Should().Be(500);
         reservation.SettledTokens.Should().BeNull();
@@ -73,7 +73,7 @@ public class TokenRateLimitServiceTests
 
         decision!.IsAllowed.Should().BeFalse();
         decision.Limit.Should().Be(100_000);
-        context.Items.Should().NotContainKey(RateLimitContextKeys.TokenReservation,
+        context.Features.Get<TokenReservation>().Should().BeNull(
             "a denied request was never admitted, so there is nothing to reconcile");
     }
 
@@ -97,8 +97,7 @@ public class TokenRateLimitServiceTests
     [InlineData(null, 10_000)] // A group ceiling needs a group ID.
     public async Task ReserveAsync_WithoutAnApplicableCeiling_SkipsEstimationAndStorage(int? tpm, int? groupTpm)
     {
-        var context = NewContext(tpm);
-        context.Items[RateLimitContextKeys.GroupTpm] = groupTpm;
+        var context = NewContext(tpm, groupTpm: groupTpm);
 
         var decision = await _service.ReserveAsync(context, "gpt-5", _estimate.Object);
 
@@ -115,10 +114,7 @@ public class TokenRateLimitServiceTests
         int groupTpm, long estimate, long expectedLimit, long expectedWeight)
     {
         SetupWindow(allowed: expectedLimit > 0, current: 0, limit: expectedLimit);
-        var context = NewContext(tpm: null);
-        context.Items[RateLimitContextKeys.GroupId] = 5;
-        context.Items[RateLimitContextKeys.GroupTpm] = groupTpm;
-        context.Items[RateLimitContextKeys.Priority] = RateLimitSaturationPolicy.LowPriority;
+        var context = NewContext(null, 5, groupTpm, RateLimitSaturationPolicy.LowPriority);
 
         await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(estimate));
 
@@ -137,13 +133,7 @@ public class TokenRateLimitServiceTests
     public async Task ReserveAsync_NormalOrHighPriorityKey_SeesTheFullGroupCeiling(int? priority)
     {
         SetupWindow(allowed: true, current: 0, limit: 10_000);
-        var context = NewContext(tpm: null);
-        context.Items[RateLimitContextKeys.GroupId] = 5;
-        context.Items[RateLimitContextKeys.GroupTpm] = 10_000;
-        if (priority.HasValue)
-        {
-            context.Items[RateLimitContextKeys.Priority] = priority.Value;
-        }
+        var context = NewContext(null, 5, 10_000, priority);
 
         await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(100L));
 
@@ -156,7 +146,7 @@ public class TokenRateLimitServiceTests
     public async Task ReserveAsync_WithoutAnAuthenticatedKey_DoesNothing()
     {
         var context = new DefaultHttpContext();
-        context.Items[RateLimitContextKeys.Tpm] = 10_000;
+        context.Features.Set(new HttpRateLimitContext("") { Tpm = 10_000 });
 
         (await _service.ReserveAsync(context, "gpt-5", _estimate.Object)).Should().BeNull();
         _estimate.Verify(estimate => estimate(), Times.Never);
@@ -229,14 +219,13 @@ public class TokenRateLimitServiceTests
         _limiter.Verify(x => x.ReconcileAsync(TpmKey, "entry-1", 3_000, 0), Times.Once);
     }
 
-    private static DefaultHttpContext NewContext(int? tpm)
+    private static DefaultHttpContext NewContext(int? tpm, int? groupId = null, int? groupTpm = null, int? priority = null)
     {
         var context = new DefaultHttpContext();
-        context.Items[RateLimitContextKeys.KeyHash] = KeyHash;
-        if (tpm.HasValue)
+        context.Features.Set(new HttpRateLimitContext(KeyHash)
         {
-            context.Items[RateLimitContextKeys.Tpm] = tpm.Value;
-        }
+            Tpm = tpm, GroupId = groupId, GroupTpm = groupTpm, Priority = priority
+        });
 
         return context;
     }

@@ -82,8 +82,7 @@ public partial class Program
         app.UseCoreApiSecurity();
 
         // Enforce per-virtual-key RPM/RPD rate limits (placed before metrics so rejected
-        // requests aren't counted as served). Reads VirtualKey.KeyHash + RateLimitRpm/Rpd
-        // stashed by VirtualKeyAuthenticationHandler; Backend-scheme requests pass through.
+        // requests aren't counted as served). Only VirtualKey authentication sets the limit context.
         app.UseVirtualKeyRateLimiting();
 
         // Add HTTP metrics middleware for comprehensive request tracking

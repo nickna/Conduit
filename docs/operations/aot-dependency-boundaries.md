@@ -2,8 +2,9 @@
 
 Issue [#1372](https://github.com/nickna/Conduit/issues/1372) implements the assembly
 direction in [ADR 0009](../decisions/0009-staged-native-persistence-refactor.md).
-Namespaces and linked source locations are compatibility details; the compiling
-assembly and the evaluated dependency graph determine ownership.
+Shared sources live in the projects that compile them. Some types retain their
+original namespaces for compatibility. See the [ownership map](../architecture/README.md#which-project-compiles-it)
+for examples and the few sources intentionally compiled into multiple assemblies.
 
 ## Project owners and allowed direction
 

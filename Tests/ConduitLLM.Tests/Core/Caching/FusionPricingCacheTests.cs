@@ -6,6 +6,7 @@ using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -48,12 +49,47 @@ public sealed class FusionPricingCacheTests
     private static Mock<IModelCostService> Inner(ModelCost? cost)
     {
         var inner = new Mock<IModelCostService>();
+        // Model the production reader with one candidate per lookup. Tests can
+        // still change the repository result or block it to observe coalescing.
+        var schedule = inner.As<IModelCostScheduleReader>();
+        schedule.Setup(reader => reader.SelectByIdAsync(It.IsAny<int>(), It.IsAny<TimeProvider>(), It.IsAny<CancellationToken>()))
+            .Returns(async (int id, TimeProvider clock, CancellationToken token) =>
+                ModelCostSelection.At(await inner.Object.GetCostByIdAsync(id, token), clock.GetUtcNow().UtcDateTime));
+        schedule.Setup(reader => reader.SelectForModelAsync(It.IsAny<string>(), It.IsAny<TimeProvider>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string id, TimeProvider clock, CancellationToken token) =>
+                ModelCostSelection.At(await inner.Object.GetCostForModelAsync(id, token), clock.GetUtcNow().UtcDateTime));
         inner.Setup(service => service.GetCostForModelAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(cost);
         inner.Setup(service => service.GetCostByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(cost);
         inner.Setup(service => service.ListModelCostsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(cost is null ? [] : [cost]);
         inner.Setup(service => service.UpdateModelCostAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
         inner.Setup(service => service.DeleteModelCostAsync(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
         return inner;
+    }
+
+    [Fact]
+    public async Task ReaderWithoutScheduleRechecksIdentifiersAndMissingIdsButCachesActiveIds()
+    {
+        using var host = Host(Inner(null).Object);
+        using var scope = host.CreateScope();
+        var managed = scope.ServiceProvider.GetRequiredService<IModelCostService>();
+        Assert.Null(await managed.GetCostByIdAsync(42));
+
+        var source = new Mock<IModelCostReader>(MockBehavior.Strict);
+        var replacement = Cost();
+        replacement.Id = 43;
+        source.SetupSequence(reader => reader.GetCostForModelAsync("model", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => null).ReturnsAsync(Cost()).ReturnsAsync(replacement);
+        source.SetupSequence(reader => reader.GetCostByIdAsync(42, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => null).ReturnsAsync(Cost());
+        var reader = ActivatorUtilities.CreateInstance<FusionModelCostReader>(host, source.Object);
+
+        Assert.Null(await reader.GetCostForModelAsync("model"));
+        Assert.Equal(42, (await reader.GetCostForModelAsync("model"))!.Id);
+        Assert.Equal(43, (await reader.GetCostForModelAsync("model"))!.Id);
+        Assert.Null(await reader.GetCostByIdAsync(42));
+        Assert.Equal(42, (await reader.GetCostByIdAsync(42))!.Id);
+        Assert.Equal(42, (await reader.GetCostByIdAsync(42))!.Id);
+        source.Verify(value => value.GetCostByIdAsync(42, It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -163,6 +199,28 @@ public sealed class FusionPricingCacheTests
     }
 
     [Fact]
+    public async Task ManagedLookupsIgnorePreScheduleEntriesInTheSameGeneration()
+    {
+        var price = Cost();
+        var inner = Inner(price);
+        using var host = Host(inner.Object);
+        using var scope = host.CreateScope();
+        var generation = await host.GetRequiredService<ApplicationCacheGeneration>().GetAsync(ApplicationCacheDomain.Costs);
+        var storage = host.GetRequiredKeyedService<IFusionCache>(ApplicationCacheOptions.ServiceKey);
+        var policy = host.GetRequiredService<ApplicationCacheOptions>().Entry(TimeSpan.FromHours(1));
+        var stale = Cost();
+        stale.InputCostPerMillionTokens = 1m;
+        var until = DateTime.UtcNow.AddHours(1);
+        await storage.SetAsync($"costs:{generation}:modelcost:id:42", new CostLookupResult(null, until), policy);
+        await storage.SetAsync($"costs:{generation}:modelcost:pattern:model",
+            new CostLookupResult(CostCacheSnapshot.From(stale), until), policy);
+
+        var reader = scope.ServiceProvider.GetRequiredService<IModelCostService>();
+        Assert.Equal(0.25m, (await reader.GetCostByIdAsync(42))!.InputCostPerMillionTokens);
+        Assert.Equal(0.25m, (await reader.GetCostForModelAsync("model"))!.InputCostPerMillionTokens);
+    }
+
+    [Fact]
     public async Task ObsoleteCostPayloadFallsBackToCurrentBillingData()
     {
         var cost = Cost(); var inner = Inner(cost);
@@ -170,7 +228,7 @@ public sealed class FusionPricingCacheTests
         var generation = await host.GetRequiredService<ApplicationCacheGeneration>().GetAsync(ApplicationCacheDomain.Costs);
         var snapshot = CostCacheSnapshot.From(cost) with { Version = 0 };
         await host.GetRequiredKeyedService<IFusionCache>(ApplicationCacheOptions.ServiceKey).SetAsync(
-            $"costs:{generation}:modelcost:id:42", new CostLookupResult(snapshot, DateTime.UtcNow.AddHours(1)),
+            $"costs:{generation}:schedule-v1:modelcost:id:42", new CostLookupResult(snapshot, DateTime.UtcNow.AddHours(1)),
             host.GetRequiredService<ApplicationCacheOptions>().Entry(TimeSpan.FromHours(1)));
         var value = await scope.ServiceProvider.GetRequiredService<IModelCostService>().GetCostByIdAsync(42);
         Assert.Equal(0.25m, value!.InputCostPerMillionTokens);

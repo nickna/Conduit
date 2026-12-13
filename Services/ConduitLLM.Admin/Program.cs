@@ -160,9 +160,7 @@ public partial class Program
         app.MapAdminMetricsEndpoints();
         app.MapConfigurationEndpoints();
         app.MapBundledModelCatalogEndpoints();
-        app.MapFunctionExecutionsEndpoints();
-        app.MapFunctionCostsEndpoints();
-        app.MapFunctionCredentialsEndpoints();
+        app.MapAdminFunctionOperations();
         app.MapBatchSpendingEndpoints();
         app.MapPromptCachingEndpoints();
         app.MapProviderSyncEndpoints();
@@ -176,6 +174,7 @@ public partial class Program
         IpFilterEndpoints.MapIpFilterEndpoints(app);
         app.MapHealthMonitoringEndpoints();
         AnalyticsEndpoints.MapAnalyticsEndpoints(app);
+        // Retain the published path order in the offline OpenAPI export.
         FunctionConfigurationsEndpoints.MapFunctionConfigurationsEndpoints(app);
         ProviderErrorsEndpoints.MapProviderErrorsEndpoints(app);
         MediaRetentionEndpoints.MapMediaRetentionEndpoints(app);

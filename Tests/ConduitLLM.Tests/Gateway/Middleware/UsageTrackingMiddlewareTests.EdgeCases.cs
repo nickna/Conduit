@@ -36,7 +36,7 @@ namespace ConduitLLM.Tests.Http.Middleware
 
             await Invoker.WithNextDelegate(http =>
             {
-                http.Items[RateLimitContextKeys.TokenReservation] = new TokenReservation("entry", 94, ["key"]);
+                http.Features.Set(new TokenReservation("entry", 94, ["key"]));
                 http.Response.ContentType = contentType;
                 var accounting = http.GetOrCreateRequestAccountingContext();
                 accounting.SetOperation(RequestOperation.Responses, 7, "model-a");

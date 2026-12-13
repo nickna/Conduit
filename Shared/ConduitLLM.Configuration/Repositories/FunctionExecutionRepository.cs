@@ -2,6 +2,7 @@ using ConduitLLM.Configuration.Utilities;
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Interfaces;
+using ConduitLLM.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -39,80 +40,80 @@ public class FunctionExecutionRepository : RepositoryBase<FunctionExecution, Gui
     /// <inheritdoc/>
     protected override IQueryable<FunctionExecution> ApplyDefaultOrdering(IQueryable<FunctionExecution> query)
     {
-        return query.OrderByDescending(e => e.RequestedAt);
+        return query.OrderByDescending(e => e.RequestedAt).ThenBy(e => e.Id);
     }
 
     #region Query Methods
 
     /// <inheritdoc/>
-    public async Task<List<FunctionExecution>> GetByVirtualKeyIdAsync(int virtualKeyId, CancellationToken cancellationToken = default)
+    public Task<(List<FunctionExecution> Items, int TotalCount)> GetHistoryPageAsync(
+        FunctionExecutionFilter filter, int page, int pageSize, CancellationToken cancellationToken = default)
     {
-        return await ExecuteAsync(async context =>
-            await GetDbSet(context)
-                .AsNoTracking()
-                .Include(e => e.FunctionConfiguration)
-                .Where(e => e.VirtualKeyId == virtualKeyId)
-                .OrderByDescending(e => e.RequestedAt)
-                .ToListAsync(cancellationToken),
-            cancellationToken);
-    }
-
-    /// <inheritdoc/>
-    public async Task<List<FunctionExecution>> GetByFunctionConfigurationIdAsync(int functionConfigurationId, CancellationToken cancellationToken = default)
-    {
-        return await ExecuteAsync(async context =>
-            await GetDbSet(context)
-                .AsNoTracking()
-                .Where(e => e.FunctionConfigurationId == functionConfigurationId)
-                .OrderByDescending(e => e.RequestedAt)
-                .ToListAsync(cancellationToken),
-            cancellationToken);
-    }
-
-    /// <inheritdoc/>
-    public async Task<List<FunctionExecution>> GetByStateAsync(ExecutionState state, CancellationToken cancellationToken = default)
-    {
-        return await ExecuteAsync(async context =>
-            await GetDbSet(context)
-                .AsNoTracking()
-                .Include(e => e.FunctionConfiguration)
-                .Where(e => e.State == state)
-                .OrderBy(e => e.RequestedAt)
-                .ToListAsync(cancellationToken),
-            cancellationToken);
-    }
-
-    /// <inheritdoc/>
-    public async Task<List<FunctionExecution>> GetExpiredLeasesAsync(CancellationToken cancellationToken = default)
-    {
-        return await ExecuteAsync(async context =>
+        (page, pageSize) = NormalizePagination(page, pageSize);
+        return ExecuteAsync(context =>
         {
-            var now = DateTime.UtcNow;
-            return await GetDbSet(context)
-                .AsNoTracking()
-                .Include(e => e.FunctionConfiguration)
-                .Where(e => e.LeasedBy != null
-                    && e.LeaseExpiryTime < now
-                    && (e.State == ExecutionState.Pending || e.State == ExecutionState.Running))
-                .ToListAsync(cancellationToken);
-        }, cancellationToken);
+            // The Admin execution DTO only reads execution columns. Keep the full configuration
+            // includes on the worker reads below, outside the count and page queries.
+            var executions = GetDbSet(context).AsNoTracking();
+            var ordered = filter switch
+            {
+                FunctionExecutionFilter.ByVirtualKey key => ForVirtualKey(executions, key.Id),
+                FunctionExecutionFilter.ByConfiguration config => ForConfiguration(executions, config.Id),
+                FunctionExecutionFilter.ByState state => InState(executions, state.State),
+                FunctionExecutionFilter.ExpiredLeases => ExpiredLeases(executions).OrderBy(e => e.LeaseExpiryTime),
+                FunctionExecutionFilter.ReadyForRetry => ReadyForRetry(executions).OrderBy(e => e.NextRetryAt),
+                _ => throw new ArgumentOutOfRangeException(nameof(filter))
+            };
+            return ordered.ThenBy(e => e.Id).ReadPageAsync(page, pageSize, cancellationToken);
+        }, cancellationToken, nameof(GetHistoryPageAsync));
+    }
+
+    private static IOrderedQueryable<FunctionExecution> ForVirtualKey(IQueryable<FunctionExecution> executions, int id) =>
+        executions.Where(e => e.VirtualKeyId == id).OrderByDescending(e => e.RequestedAt);
+
+    private static IOrderedQueryable<FunctionExecution> ForConfiguration(IQueryable<FunctionExecution> executions, int id) =>
+        executions.Where(e => e.FunctionConfigurationId == id).OrderByDescending(e => e.RequestedAt);
+
+    private static IOrderedQueryable<FunctionExecution> InState(IQueryable<FunctionExecution> executions, ExecutionState state) =>
+        executions.Where(e => e.State == state).OrderBy(e => e.RequestedAt);
+
+    private static IQueryable<FunctionExecution> ExpiredLeases(IQueryable<FunctionExecution> executions)
+    {
+        var now = DateTime.UtcNow;
+        return executions.Where(e => e.LeasedBy != null && e.LeaseExpiryTime < now
+            && (e.State == ExecutionState.Pending || e.State == ExecutionState.Running));
+    }
+
+    private static IQueryable<FunctionExecution> ReadyForRetry(IQueryable<FunctionExecution> executions)
+    {
+        var now = DateTime.UtcNow;
+        return executions.Where(e => e.State == ExecutionState.Failed && e.NextRetryAt != null && e.NextRetryAt <= now);
     }
 
     /// <inheritdoc/>
-    public async Task<List<FunctionExecution>> GetReadyForRetryAsync(CancellationToken cancellationToken = default)
-    {
-        return await ExecuteAsync(async context =>
-        {
-            var now = DateTime.UtcNow;
-            return await GetDbSet(context)
-                .AsNoTracking()
-                .Include(e => e.FunctionConfiguration)
-                .Where(e => e.State == ExecutionState.Failed
-                    && e.NextRetryAt != null
-                    && e.NextRetryAt <= now)
-                .ToListAsync(cancellationToken);
-        }, cancellationToken);
-    }
+    public Task<List<FunctionExecution>> GetByVirtualKeyIdAsync(int virtualKeyId, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(context => ForVirtualKey(GetDbSet(context).AsNoTracking(), virtualKeyId)
+            .Include(e => e.FunctionConfiguration).ToListAsync(cancellationToken), cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<List<FunctionExecution>> GetByFunctionConfigurationIdAsync(int functionConfigurationId, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(context => ForConfiguration(GetDbSet(context).AsNoTracking(), functionConfigurationId)
+            .ToListAsync(cancellationToken), cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<List<FunctionExecution>> GetByStateAsync(ExecutionState state, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(context => InState(GetDbSet(context).AsNoTracking(), state)
+            .Include(e => e.FunctionConfiguration).ToListAsync(cancellationToken), cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<List<FunctionExecution>> GetExpiredLeasesAsync(CancellationToken cancellationToken = default) =>
+        ExecuteAsync(context => ExpiredLeases(GetDbSet(context).AsNoTracking())
+            .Include(e => e.FunctionConfiguration).ToListAsync(cancellationToken), cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<List<FunctionExecution>> GetReadyForRetryAsync(CancellationToken cancellationToken = default) =>
+        ExecuteAsync(context => ReadyForRetry(GetDbSet(context).AsNoTracking())
+            .Include(e => e.FunctionConfiguration).ToListAsync(cancellationToken), cancellationToken);
 
     #endregion
 
