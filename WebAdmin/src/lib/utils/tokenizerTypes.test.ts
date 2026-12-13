@@ -36,7 +36,7 @@ describe('tokenizerTypes', () => {
     });
 
     it('maps legacy numeric ordinals to the matching backend enum member', () => {
-      // Ordinals mirror Shared/ConduitLLM.Configuration/Entities/TokenizerType.cs.
+      // Ordinals mirror Shared/ConduitLLM.Persistence.Abstractions/Configuration/Entities/TokenizerType.cs.
       expect(parseTokenizerType(0)).toBe(TokenizerType.None);
       expect(parseTokenizerType(1)).toBe(TokenizerType.Cl100KBase);
       expect(parseTokenizerType(5)).toBe(TokenizerType.O200KBase);

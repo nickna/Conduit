@@ -118,7 +118,7 @@ export const TOKENIZER_SHORT_NAMES: Record<TokenizerType, string> = {
 
 /**
  * Ordinals of the backend C# `TokenizerType` enum
- * (`Shared/ConduitLLM.Configuration/Entities/TokenizerType.cs`).
+ * (`Shared/ConduitLLM.Persistence.Abstractions/Configuration/Entities/TokenizerType.cs`).
  *
  * The Admin API serializes this enum as camelCase strings
  * (`JsonStringEnumConverter(..., allowIntegerValues: false)`), so these

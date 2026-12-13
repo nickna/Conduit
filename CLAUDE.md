@@ -447,7 +447,7 @@ under `WebAdmin/src/app/api/`
   circuit-breaker, rate-limit, ordering), translated to Wolverine by `WolverineEndpointPolicy`.
 
 **See:** `docs/configuration.md` (messaging section) and
-`Shared/ConduitLLM.Configuration/Messaging/`
+`Shared/ConduitLLM.Contracts/Messaging/`
 
 ## Real-Time Updates
 
@@ -456,7 +456,7 @@ under `WebAdmin/src/app/api/`
 - Falls back to polling if WebSocket fails
 - Specialized hubs for content-generation, task-tracking, spend-notifications, virtual-key-management, webhook-delivery, and others
 - Observability hubs (metrics, health-monitoring, security-monitoring, usage-analytics) were removed — Prometheus/Grafana owns that surface
-- Hub source: `Services/ConduitLLM.Gateway/Hubs/`
+- Hub sources live in `Services/ConduitLLM.Gateway/Hubs/` and the corresponding `Features/` folders.
 
 **See:** [`docs/monitoring.md`](docs/monitoring.md#real-time-event-streams) and
 [`docs/configuration.md`](docs/configuration.md#reliable-signalr-queue-delivery)
