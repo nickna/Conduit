@@ -95,11 +95,7 @@ namespace ConduitLLM.Gateway.Services
                 var dbContextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ConduitDbContext>>();
 
                 // Warm cache for common capability filters
-                var commonCapabilities = _options.WarmupCapabilities ?? new List<string>
-                {
-                    "chat", "image_input", "video_input", "audio_input", "file_input",
-                    "image_generation", "video_generation"
-                };
+                var commonCapabilities = _options.WarmupCapabilities ?? new DiscoveryCacheOptions().WarmupCapabilities;
 
                 // First, warm the cache with all models (no filter)
                 await WarmCacheForCapability(dbContextFactory, null, stoppingToken);

@@ -223,11 +223,54 @@ public sealed class DiscoveryEndpointsPricingTests : IDisposable
         Assert.True((await GetSingleModelAsync(priced, "speech_to_text")).TryGetProperty("pricing", out _));
     }
 
-    private void SeedMapping(ModelCost? cost)
+    [Fact]
+    public async Task EveryAdvertisedCapabilityMatchesSupportingModelsAndExcludesUnsupportedModels()
+    {
+        SeedMapping(null, allCapabilities: true);
+        using var host = FusionDiscoveryCacheTests.Host();
+        var cache = host.GetRequiredService<IDiscoveryCacheService>();
+        var endpoints = CreateEndpoints(cache: cache);
+        using var advertised = JsonDocument.Parse(await RenderAsync(await endpoints.GetCapabilities()));
+        var names = advertised.RootElement.GetProperty("capabilities").EnumerateArray()
+            .Select(value => value.GetString()!).ToArray();
+        Assert.Contains("tool_use", names);
+        Assert.Contains("function_calling", names);
+        Assert.DoesNotContain("json_mode", names);
+        var unsupported = DiscoveryCapabilities.Project(new ConduitLLM.Configuration.DTOs.ModelCapabilitiesDto(), null);
+        foreach (var name in names)
+        {
+            Assert.False(DiscoveryCapabilities.Predicate(name)(unsupported));
+            var model = await GetSingleModelAsync(endpoints, name);
+            Assert.True(model.GetProperty("capabilities").GetProperty(name).GetBoolean(), name);
+        }
+        Assert.Equal(await RenderAsync(await endpoints.GetModels("function_calling")),
+            await RenderAsync(await endpoints.GetModels("TOOL-USE")));
+    }
+
+    [Fact]
+    public async Task WarmedToolUseFilterAndFunctionCallingShareOneVariant()
+    {
+        SeedMapping(null, allCapabilities: true);
+        var warmer = new DiscoveryCacheWarmingService(Mock.Of<IServiceProvider>(), _cache.Object,
+            Options.Create(new DiscoveryCacheOptions()), GatewayJsonOptions.Create(),
+            Mock.Of<ILogger<DiscoveryCacheWarmingService>>());
+        await warmer.WarmCacheForCapability(_database.CreateDbContextFactory(), "tool_use", CancellationToken.None);
+        await GetSingleModelAsync(CreateEndpoints(), "function_calling");
+        _cache.Verify(cache => cache.SetDiscoveryResultsAsync("capability:function_calling:with_pricing",
+            It.Is<DiscoveryModelsResult>(result => result.Count == 1), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    private void SeedMapping(ModelCost? cost, bool allCapabilities = false)
     {
         _database.Seed(context =>
         {
             var model = ModelTestHelper.CreateCompleteTestModel(Alias);
+            if (allCapabilities)
+            {
+                model.SupportsFunctionCalling = model.SupportsStreaming = model.SupportsEmbeddings = true;
+                model.SupportsVideoGeneration = model.SupportsImageGeneration = true;
+                model.InputModalitiesJson = """["text","image"]""";
+            }
             model.SupportsSpeechToText = true;
             model.SupportsTextToSpeech = true;
             model.SupportsRerank = true;

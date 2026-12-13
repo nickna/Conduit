@@ -42,26 +42,24 @@ public static class DiscoveryModelProjector
 
         var models = new List<DiscoveredModelDto>();
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        var matches = DiscoveryCapabilities.Predicate(capability);
         foreach (var mapping in modelMappings)
         {
             var association = mapping.ModelProviderTypeAssociation;
             var model = association?.Model;
-            if (model is null)
+            if (association is null || model is null)
             {
                 logger.LogWarning("Model mapping {ModelAlias} has no model data", mapping.ModelAlias);
                 continue;
             }
 
             var capabilities = ModelCapabilityResolver.Resolve(model, association);
-            if (!SupportsCapability(capability, mapping.Provider?.ProviderType, capabilities))
-            {
-                continue;
-            }
-
-            var maxInputTokens = association!.MaxInputTokens ?? model.MaxInputTokens ?? 0;
-            var maxOutputTokens = association.MaxOutputTokens ?? model.MaxOutputTokens ?? 0;
-            var supportsPdf = capabilities.SupportsFileInput ||
-                              mapping.Provider?.ProviderType == ProviderType.OpenRouter;
+            var maxInputTokens = capabilities.MaxInputTokens ?? 0;
+            var maxOutputTokens = capabilities.MaxOutputTokens ?? 0;
+            var projection = DiscoveryCapabilities.Project(capabilities, mapping.Provider?.ProviderType,
+                toolUse: capabilities.SupportsFunctionCalling,
+                maxTokens: maxInputTokens + maxOutputTokens, maxOutputTokens: maxOutputTokens);
+            if (!matches(projection)) continue;
 
             models.Add(new DiscoveredModelDto(
                 mapping.ModelAlias,
@@ -78,81 +76,17 @@ public static class DiscoveryModelProjector
                 capabilities.CapabilitySource.ToString().ToLowerInvariant(),
                 capabilities.CapabilitiesLastVerifiedAt,
                 model.ModelParameters ?? model.Series?.Parameters ?? "{}",
-                new DiscoveryModelCapabilitiesDto(
-                    capabilities.SupportsChat,
-                    capabilities.SupportsStreaming,
-                    capabilities.SupportsImageInput,
-                    capabilities.SupportsVideoInput,
-                    capabilities.SupportsAudioInput,
-                    capabilities.SupportsFileInput,
-                    capabilities.SupportsVision,
-                    capabilities.SupportsVideoUnderstanding,
-                    capabilities.SupportsImageGeneration,
-                    capabilities.SupportsVideoGeneration,
-                    capabilities.SupportsEmbeddings,
-                    capabilities.SupportsFunctionCalling,
-                    capabilities.SupportsSpeechToText,
-                    capabilities.SupportsTextToSpeech,
-                    capabilities.SupportsRerank,
-                    capabilities.SupportsFunctionCalling,
-                    null,
-                    maxInputTokens + maxOutputTokens,
-                    maxOutputTokens,
-                    supportsPdf),
+                projection,
                 includePricing ? BuildPricing(association.ModelCost, now) : null)
-                { PricingRefreshAt = includePricing ? PricingRefresh(association.ModelCost, now) : null });
+                { PricingRefreshAt = includePricing ? association.ModelCost?.NextTransitionAfter(now) : null });
         }
 
         return models;
     }
 
-    private static bool SupportsCapability(
-        string? capability,
-        ProviderType? providerType,
-        ModelCapabilitiesDto capabilities)
-    {
-        if (string.IsNullOrWhiteSpace(capability))
-        {
-            return true;
-        }
-
-        return capability.Replace("-", "_").ToLowerInvariant() switch
-        {
-            "chat" => capabilities.SupportsChat,
-            "streaming" or "chat_stream" => capabilities.SupportsStreaming,
-            "vision" => capabilities.SupportsVision,
-            "image_input" => capabilities.SupportsImageInput,
-            "video_input" => capabilities.SupportsVideoInput,
-            "audio_input" => capabilities.SupportsAudioInput,
-            "file_input" => capabilities.SupportsFileInput,
-            "pdf_input" => capabilities.SupportsFileInput || providerType == ProviderType.OpenRouter,
-            "video_understanding" => capabilities.SupportsVideoUnderstanding,
-            "video_generation" => capabilities.SupportsVideoGeneration,
-            "image_generation" => capabilities.SupportsImageGeneration,
-            "embeddings" => capabilities.SupportsEmbeddings,
-            "function_calling" => capabilities.SupportsFunctionCalling,
-            "speech_to_text" or "audio_transcription" => capabilities.SupportsSpeechToText,
-            "text_to_speech" => capabilities.SupportsTextToSpeech,
-            "rerank" => capabilities.SupportsRerank,
-            _ => false
-        };
-    }
-
-    private static DateTime? PricingRefresh(ModelCost? cost, DateTime now)
-    {
-        if (cost is not { IsActive: true }) return null;
-        if (cost.EffectiveDate > now) return cost.EffectiveDate;
-        return cost.ExpiryDate > now ? cost.ExpiryDate : null;
-    }
-
     private static DiscoveryModelPricingDto? BuildPricing(ModelCost? cost, DateTime now)
     {
-        if (cost is not { IsActive: true }
-            || cost.EffectiveDate > now
-            || (cost.ExpiryDate.HasValue && cost.ExpiryDate.Value <= now))
-        {
-            return null;
-        }
+        if (cost?.IsEffectiveAt(now) != true) return null;
 
         return new DiscoveryModelPricingDto(
             cost.PricingModel.ToString().ToLowerInvariant(),

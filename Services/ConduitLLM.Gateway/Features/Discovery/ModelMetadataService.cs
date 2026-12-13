@@ -1,4 +1,4 @@
-using ConduitLLM.Configuration.DTOs;
+using ConduitLLM.Core.Services;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Models;
 using ConduitLLM.Gateway.DTOs;
@@ -52,24 +52,7 @@ public sealed class ModelMetadataService : IModelMetadataService
             capabilities.OutputModalities ?? [],
             capabilities.CapabilitySource.ToString().ToLowerInvariant(),
             capabilities.CapabilitiesLastVerifiedAt,
-            new DiscoveryModelCapabilitiesDto(
-                capabilities.SupportsChat,
-                capabilities.SupportsStreaming,
-                capabilities.SupportsImageInput,
-                capabilities.SupportsVideoInput,
-                capabilities.SupportsAudioInput,
-                capabilities.SupportsFileInput,
-                capabilities.SupportsVision,
-                capabilities.SupportsVideoUnderstanding,
-                capabilities.SupportsImageGeneration,
-                capabilities.SupportsVideoGeneration,
-                capabilities.SupportsEmbeddings,
-                capabilities.SupportsFunctionCalling,
-                capabilities.SupportsSpeechToText,
-                capabilities.SupportsTextToSpeech,
-                capabilities.SupportsRerank,
-                PdfInput: capabilities.SupportsFileInput ||
-                          mapping.Provider?.ProviderType == ConduitLLM.Configuration.ProviderType.OpenRouter),
+            DiscoveryCapabilities.Project(capabilities, mapping.Provider?.ProviderType),
             capabilities.MaxInputTokens,
             capabilities.MaxOutputTokens);
     }

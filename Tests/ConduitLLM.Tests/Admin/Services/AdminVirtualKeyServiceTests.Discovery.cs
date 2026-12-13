@@ -21,6 +21,7 @@ public partial class AdminVirtualKeyServiceTests
         _database.Seed(context =>
         {
             var model = ModelTestHelper.CreateCompleteTestModel("preview-model");
+            model.SupportsFunctionCalling = true;
             var provider = new Provider
             {
                 ProviderName = "OpenAI",
@@ -69,6 +70,14 @@ public partial class AdminVirtualKeyServiceTests
         Assert.Equal(modelPreview.MaxInputTokens + modelPreview.MaxOutputTokens, modelPreview.MaxTokens);
         Assert.Equal(1m, modelPreview.Pricing!.InputCostPerMillionTokens);
         Assert.Equal(response.Data.Count, response.Count);
+        foreach (var filter in new[] { "function_calling", "tool_use", "TOOL-USE" })
+        {
+            var filtered = await _service.PreviewDiscoveryAsync(keyId, filter);
+            var preview = Assert.Single(filtered!.Data);
+            Assert.True(preview.Capabilities.ToolUse);
+            Assert.Equal(modelPreview.Id, preview.Id);
+        }
+        Assert.Empty((await _service.PreviewDiscoveryAsync(keyId, "json_mode"))!.Data);
     }
 
     [Fact]

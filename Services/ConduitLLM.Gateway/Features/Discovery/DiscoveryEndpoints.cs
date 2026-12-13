@@ -98,13 +98,12 @@ namespace ConduitLLM.Gateway.Endpoints
         }
 
         private readonly IDbContextFactory<ConduitDbContext> _dbContextFactory;
-        private readonly IModelCapabilityService _modelCapabilityService;
         private readonly IVirtualKeyRuntimeService _virtualKeyService;
         private readonly IDiscoveryCacheService _discoveryCacheService;
         private readonly JsonSerializerOptions _wireJsonOptions;
         private readonly DiscoveryCacheOptions _discoveryOptions;
         private readonly TimeProvider _clock;
-        private readonly IFunctionDiscoveryRuntimeStore? _functionDiscoveryStore;
+        private IFunctionDiscoveryRuntimeStore? _functionDiscoveryStore;
 
         /// <summary>
         /// Initializes the Discovery endpoint handler.
@@ -121,15 +120,12 @@ namespace ConduitLLM.Gateway.Endpoints
             : base(null, httpContextAccessor, logger)
         {
             _dbContextFactory = dbContextFactory ?? throw new ArgumentNullException(nameof(dbContextFactory));
-            _modelCapabilityService = modelCapabilityService ?? throw new ArgumentNullException(nameof(modelCapabilityService));
+            ArgumentNullException.ThrowIfNull(modelCapabilityService);
             _virtualKeyService = virtualKeyService ?? throw new ArgumentNullException(nameof(virtualKeyService));
             _discoveryCacheService = discoveryCacheService ?? throw new ArgumentNullException(nameof(discoveryCacheService));
             _clock = clock ?? TimeProvider.System;
             _wireJsonOptions = wireJsonOptions ?? throw new ArgumentNullException(nameof(wireJsonOptions));
             _discoveryOptions = (discoveryOptions ?? throw new ArgumentNullException(nameof(discoveryOptions))).Value;
-#if !CONDUIT_NATIVE_AOT
-            _functionDiscoveryStore = new EfFunctionDiscoveryRuntimeStore(_dbContextFactory);
-#endif
         }
 
         /// <summary>Initializes discovery with the selected function persistence backend.</summary>
@@ -149,8 +145,13 @@ namespace ConduitLLM.Gateway.Endpoints
             _functionDiscoveryStore = functionDiscoveryStore ?? throw new ArgumentNullException(nameof(functionDiscoveryStore));
         }
 
-        private IFunctionDiscoveryRuntimeStore FunctionDiscoveryStore => _functionDiscoveryStore
-            ?? throw new InvalidOperationException("Native function discovery requires its runtime persistence store.");
+        // Only callers of the legacy constructor need the managed fallback.
+        private IFunctionDiscoveryRuntimeStore FunctionDiscoveryStore =>
+#if CONDUIT_NATIVE_AOT
+            _functionDiscoveryStore ?? throw new InvalidOperationException("Native function discovery requires its runtime persistence store.");
+#else
+            _functionDiscoveryStore ??= new EfFunctionDiscoveryRuntimeStore(_dbContextFactory);
+#endif
 
         /// <summary>
         /// Discovery is authentication-protected but not balance-protected. A valid key may
@@ -215,30 +216,8 @@ namespace ConduitLLM.Gateway.Endpoints
         /// Gets all available capabilities in the system.
         /// </summary>
         /// <returns>List of all available capabilities.</returns>
-        public async Task<IResult> GetCapabilities()
-        {
-            await Task.CompletedTask;
-
-            // Return all known capabilities
-            var capabilities = new[]
-            {
-                "chat",
-                "chat_stream",
-                "vision",
-                "video_generation",
-                "image_generation",
-                "embeddings",
-                "speech_to_text",
-                "text_to_speech",
-                "rerank",
-                "function_calling",
-                "tool_use"
-                // "json_mode" is intentionally not advertised: per-model JSON-mode
-                // support is not tracked, so filtering by it could never match
-            };
-
-            return Ok(new DiscoveryCapabilitiesResponse(capabilities));
-        }
+        public Task<IResult> GetCapabilities() =>
+            Task.FromResult(Ok(new DiscoveryCapabilitiesResponse(DiscoveryCapabilities.Advertised)));
 
         /// <summary>
         /// Gets UI parameters for a specific model to enable dynamic UI generation.
