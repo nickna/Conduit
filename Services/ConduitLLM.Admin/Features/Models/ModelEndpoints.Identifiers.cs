@@ -4,7 +4,7 @@ using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Configuration.Models;
-using ConduitLLM.Core.Events;
+using ConduitLLM.Admin.Services;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Functions.Utilities;
 using Microsoft.AspNetCore.Mvc;
@@ -150,7 +150,7 @@ namespace ConduitLLM.Admin.Endpoints
 
             model.Identifiers.Add(identifier);
             await _modelRepository.UpdateModelAsync(model);
-            await PublishIdentifierCapabilityChangeAsync(model, "Created");
+            await _eventBus.PublishAsync(ModelIdentifierChanges.Changed(model, "Created"));
 
             LogAdminAudit("Created", "ModelIdentifier", identifier.Id,
                 $"ModelId: {id}, Identifier: {LoggingSanitizer.S(dto.Identifier)}");
@@ -230,80 +230,10 @@ namespace ConduitLLM.Admin.Endpoints
             {
                 identifier.Metadata = StructuredJson.SerializeObject(metadata);
             }
-            if (patch.TryGetPatchedProperty(
-                    nameof(dto.MaxInputTokens),
-                    identifier.MaxInputTokens,
-                    out int? maxInputTokens))
-            {
-                identifier.MaxInputTokens = maxInputTokens;
-            }
-            if (patch.TryGetPatchedProperty(
-                    nameof(dto.MaxOutputTokens),
-                    identifier.MaxOutputTokens,
-                    out int? maxOutputTokens))
-            {
-                identifier.MaxOutputTokens = maxOutputTokens;
-            }
-            if (patch.TryGetPatchedProperty(
-                    nameof(dto.SpeedScore),
-                    identifier.SpeedScore,
-                    out decimal? speedScore))
-            {
-                identifier.SpeedScore = speedScore;
-            }
-            if (patch.TryGetPatchedProperty(
-                    nameof(dto.QualityScore),
-                    identifier.QualityScore,
-                    out decimal? qualityScore))
-            {
-                identifier.QualityScore = qualityScore;
-            }
-            if (patch.TryGetPatchedProperty(
-                    nameof(dto.ProviderVariation),
-                    identifier.ProviderVariation,
-                    out string? providerVariation))
-            {
-                identifier.ProviderVariation = providerVariation;
-            }
-            if (patch.TryGetPatchedProperty(
-                    nameof(dto.InputModalities),
-                    ModelModalities.Parse(identifier.InputModalitiesJson),
-                    out IReadOnlyList<string>? inputModalities))
-            {
-                identifier.InputModalitiesJson = ModelModalities.Serialize(inputModalities);
-            }
-            if (patch.TryGetPatchedProperty(
-                    nameof(dto.OutputModalities),
-                    ModelModalities.Parse(identifier.OutputModalitiesJson),
-                    out IReadOnlyList<string>? outputModalities))
-            {
-                identifier.OutputModalitiesJson = ModelModalities.Serialize(outputModalities);
-            }
-            if (patch.TryGetPatchedProperty(
-                    nameof(dto.OperationalCapabilities),
-                    ModelCapabilityResolver.DeserializeOverrides(identifier.OperationalCapabilitiesJson),
-                    out ProviderOperationalCapabilities? operationalCapabilities))
-            {
-                identifier.OperationalCapabilitiesJson =
-                    ModelCapabilityResolver.SerializeOverrides(operationalCapabilities);
-            }
-            if (patch.TryGetPatchedProperty(
-                    nameof(dto.CapabilitySource),
-                    identifier.CapabilitySource,
-                    out ModelCapabilitySource? capabilitySource))
-            {
-                identifier.CapabilitySource = capabilitySource;
-            }
-            if (patch.TryGetPatchedProperty(
-                    nameof(dto.CapabilitiesLastVerifiedAt),
-                    identifier.CapabilitiesLastVerifiedAt,
-                    out DateTime? capabilitiesLastVerifiedAt))
-            {
-                identifier.CapabilitiesLastVerifiedAt = capabilitiesLastVerifiedAt;
-            }
+            ModelIdentifierChanges.ApplyOverrides(identifier, patch);
 
             await _modelRepository.UpdateModelAsync(model);
-            await PublishIdentifierCapabilityChangeAsync(model, "Updated");
+            await _eventBus.PublishAsync(ModelIdentifierChanges.Changed(model, "Updated"));
 
             LogAdminAudit("Updated", "ModelIdentifier", identifierId,
                 $"ModelId: {id}, Identifier: {LoggingSanitizer.S(identifier.Identifier)}");
@@ -332,26 +262,9 @@ namespace ConduitLLM.Admin.Endpoints
             }
 
             LogAdminAudit("Deleted", "ModelIdentifier", identifierId, $"ModelId: {id}");
-            await PublishIdentifierCapabilityChangeAsync(model, "Deleted");
+            await _eventBus.PublishAsync(ModelIdentifierChanges.Changed(model, "Deleted"));
 
             return NoContent();
-        }
-
-        private async Task PublishIdentifierCapabilityChangeAsync(Model model, string changeType)
-        {
-            await _eventBus.PublishAsync(new ModelUpdated
-            {
-                ModelId = model.Id,
-                ModelName = model.Name,
-                ModelSeriesId = model.ModelSeriesId,
-                ChangeType = $"Identifier{changeType}",
-                ChangedProperties =
-                [
-                    "InputModalities",
-                    "OutputModalities",
-                    "OperationalCapabilities"
-                ]
-            });
         }
     }
 }

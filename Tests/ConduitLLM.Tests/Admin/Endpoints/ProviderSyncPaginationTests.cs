@@ -104,6 +104,7 @@ public sealed class ProviderSyncPaginationTests
         {
             services.AddSingleton(database.CreateDbContextFactory());
             services.AddSingleton(Mock.Of<IAdminModelCostService>());
+            services.AddSingleton(Mock.Of<IAdminModelProviderMappingService>());
             services.AddScoped<IAdminProviderSyncService, AdminProviderSyncService>();
         }, endpoints => endpoints.MapProviderSyncEndpoints(), database);
     }

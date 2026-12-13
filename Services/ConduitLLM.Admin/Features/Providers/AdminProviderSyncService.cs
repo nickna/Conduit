@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Models.ProviderSync;
+using ConduitLLM.Admin.Models.Models;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Data;
 using ConduitLLM.Configuration.DTOs;
@@ -23,18 +24,21 @@ namespace ConduitLLM.Admin.Services
     {
         private readonly IDbContextFactory<ConduitDbContext> _dbFactory;
         private readonly IAdminModelCostService _modelCostService;
+        private readonly IAdminModelProviderMappingService _mappings;
 
         private static readonly JsonSerializerOptions JsonOptions = ConduitLLM.Core.Serialization.ConduitJsonOptions.Compact;
 
         public AdminProviderSyncService(
             IDbContextFactory<ConduitDbContext> dbFactory,
             IAdminModelCostService modelCostService,
+            IAdminModelProviderMappingService mappings,
             ILogger<AdminProviderSyncService> logger,
             IEventBus? eventBus = null)
             : base(eventBus, logger)
         {
             _dbFactory = dbFactory;
             _modelCostService = modelCostService;
+            _mappings = mappings;
         }
 
         /// <inheritdoc />
@@ -90,7 +94,12 @@ namespace ConduitLLM.Admin.Services
             if (item.Status != DriftStatus.Pending)
                 return new DriftActionResultDto { Id = id, Success = false, Error = $"Drift item is already {item.Status}." };
 
-            var mapping = await db.ModelProviderMappings
+            // Identifier overrides and the review are saved together. Mapping and price
+            // writers own their own transactions, so never save their snapshots again.
+            var changesIdentifier = item.DriftType is DriftType.ContextWindow or DriftType.Capabilities;
+            var mappings = changesIdentifier ? db.ModelProviderMappings.AsTracking() : db.ModelProviderMappings.AsNoTracking();
+            var mapping = await mappings
+                .Include(m => m.Provider)
                 .Include(m => m.ModelProviderTypeAssociation).ThenInclude(a => a.Model)
                 .Include(m => m.ModelProviderTypeAssociation).ThenInclude(a => a.ModelCost)
                 .FirstOrDefaultAsync(m => m.Id == item.ModelProviderMappingId);
@@ -99,7 +108,12 @@ namespace ConduitLLM.Admin.Services
 
             // Staleness guard: if Conduit's current values changed since detection, refuse to apply.
             var liveCurrent = RecomputeCurrentJson(item.DriftType, mapping);
-            if (liveCurrent != null && !JsonEquivalent(liveCurrent, item.CurrentValuesJson))
+            if (mapping.ProviderId != item.ProviderId || mapping.Provider.ProviderType != ProviderType.OpenRouter ||
+                !string.Equals(mapping.ProviderModelId, item.OpenRouterModelId, StringComparison.Ordinal) ||
+                mapping.ModelProviderTypeAssociation.Provider != ProviderType.OpenRouter ||
+                !string.Equals(mapping.ModelProviderTypeAssociation.Identifier, item.OpenRouterModelId, StringComparison.OrdinalIgnoreCase) ||
+                (item.DriftType == DriftType.MissingCost && mapping.ModelProviderTypeAssociation.ModelCostId.HasValue) ||
+                (liveCurrent != null && !JsonEquivalent(liveCurrent, item.CurrentValuesJson)))
             {
                 return new DriftActionResultDto
                 {
@@ -112,7 +126,26 @@ namespace ConduitLLM.Admin.Services
 
             try
             {
-                await ApplyDriftAsync(db, item, mapping);
+                if (item.DriftType is DriftType.ModelRemoved or DriftType.ModelDeprecated)
+                {
+                    var result = await _mappings.DisableMappingAsync(mapping);
+                    if (result.Status != ModelMappingWriteStatus.Success)
+                        return new DriftActionResultDto
+                        {
+                            Id = id,
+                            Stale = result.Status is ModelMappingWriteStatus.Conflict or ModelMappingWriteStatus.Missing,
+                            Error = result.Error ?? "Could not disable the reviewed mapping."
+                        };
+                }
+                else
+                {
+                    await ApplyDriftAsync(item, mapping);
+                }
+
+                item.Status = DriftStatus.Applied;
+                item.ResolvedAt = DateTime.UtcNow;
+                item.ResolvedBy = actor;
+                await db.SaveChangesAsync();
             }
             catch (Exception ex)
             {
@@ -120,10 +153,9 @@ namespace ConduitLLM.Admin.Services
                 return new DriftActionResultDto { Id = id, Success = false, Error = ex.Message };
             }
 
-            item.Status = DriftStatus.Applied;
-            item.ResolvedAt = DateTime.UtcNow;
-            item.ResolvedBy = actor;
-            await db.SaveChangesAsync();
+            if (changesIdentifier)
+                await PublishEventAsync(ModelIdentifierChanges.Changed(mapping.ModelProviderTypeAssociation.Model, "Updated"),
+                    "update provider-specific model overrides");
 
             return new DriftActionResultDto { Id = id, Success = true };
         }
@@ -190,7 +222,7 @@ namespace ConduitLLM.Admin.Services
             return (items, totalCount);
         }
 
-        private async Task ApplyDriftAsync(ConduitDbContext db, ProviderMetadataDriftItem item, ModelProviderMapping mapping)
+        private async Task ApplyDriftAsync(ProviderMetadataDriftItem item, ModelProviderMapping mapping)
         {
             var mpta = mapping.ModelProviderTypeAssociation;
 
@@ -202,7 +234,8 @@ namespace ConduitLLM.Admin.Services
                     var cost = mpta?.ModelCost
                         ?? throw new InvalidOperationException("Mapping has no ModelCost to update.");
                     var dto = BuildUpdateDto(cost, proposed);
-                    await _modelCostService.UpdateModelCostAsync(cost.Id, dto); // fires ModelCostChanged -> cache invalidation
+                    if (await _modelCostService.UpdateModelCostAsync(cost.Id, dto) is null)
+                        throw new InvalidOperationException("The reviewed model cost no longer exists.");
                     break;
                 }
                 case DriftType.MissingCost:
@@ -217,45 +250,33 @@ namespace ConduitLLM.Admin.Services
                 case DriftType.ContextWindow:
                 {
                     var proposed = Deserialize<ContextWindowDriftPayload>(item.ProposedValuesJson);
-                    if (mpta == null)
-                        throw new InvalidOperationException("Mapping has no provider-type association to update.");
-                    // Provider-scoped override (safe for other providers of the same canonical model).
-                    var tracked = await db.ModelProviderTypeAssociations.FirstAsync(a => a.Id == mpta.Id);
-                    if (proposed.MaxInputTokens.HasValue) tracked.MaxInputTokens = proposed.MaxInputTokens;
-                    if (proposed.MaxOutputTokens.HasValue) tracked.MaxOutputTokens = proposed.MaxOutputTokens;
-                    await db.SaveChangesAsync();
+                    ModelIdentifierChanges.ApplyOverrides(mpta, MergePatch<ModelIdentifierRequestDto>.FromValue(new()
+                    {
+                        MaxInputTokens = proposed.MaxInputTokens,
+                        MaxOutputTokens = proposed.MaxOutputTokens
+                    }));
                     break;
                 }
                 case DriftType.Capabilities:
                 {
                     var proposed = Deserialize<CapabilitiesDriftPayload>(item.ProposedValuesJson);
-                    if (mpta?.Model == null)
-                        throw new InvalidOperationException("Mapping has no model to update.");
-                    // OpenRouter reports provider-scoped capabilities; do not mutate other providers.
-                    var tracked = await db.ModelProviderTypeAssociations.FirstAsync(a => a.Id == mpta.Id);
-                    tracked.InputModalitiesJson = ModelModalities.Serialize(proposed.InputModalities);
-                    tracked.OutputModalitiesJson = ModelModalities.Serialize(proposed.OutputModalities);
-                    tracked.OperationalCapabilitiesJson = ModelCapabilityResolver.SerializeOverrides(new()
+                    var capabilities = ModelCapabilityResolver.DeserializeOverrides(mpta.OperationalCapabilitiesJson) ?? new();
+                    capabilities.SupportsVision = proposed.SupportsVision;
+                    capabilities.SupportsFunctionCalling = proposed.SupportsFunctionCalling;
+                    capabilities.SupportsImageGeneration = proposed.SupportsImageGeneration;
+                    capabilities.SupportsVideoGeneration = proposed.SupportsVideoGeneration;
+                    ModelIdentifierChanges.ApplyOverrides(mpta, MergePatch<ModelIdentifierRequestDto>.FromValue(new()
                     {
-                        SupportsVision = proposed.SupportsVision,
-                        SupportsFunctionCalling = proposed.SupportsFunctionCalling,
-                        SupportsImageGeneration = proposed.SupportsImageGeneration,
-                        SupportsVideoGeneration = proposed.SupportsVideoGeneration
-                    });
-                    tracked.CapabilitySource = ModelCapabilitySource.ProviderApi;
-                    tracked.CapabilitiesLastVerifiedAt = DateTime.UtcNow;
-                    await db.SaveChangesAsync();
+                        InputModalities = proposed.InputModalities,
+                        OutputModalities = proposed.OutputModalities,
+                        OperationalCapabilities = capabilities,
+                        CapabilitySource = ModelCapabilitySource.ProviderApi,
+                        CapabilitiesLastVerifiedAt = DateTime.UtcNow
+                    }));
                     break;
                 }
-                case DriftType.ModelRemoved:
-                case DriftType.ModelDeprecated:
-                {
-                    // Disable the mapping so it stops routing to the removed/deprecated model.
-                    var tracked = await db.ModelProviderMappings.FirstAsync(m => m.Id == mapping.Id);
-                    tracked.IsEnabled = false;
-                    await db.SaveChangesAsync();
-                    break;
-                }
+                default:
+                    throw new InvalidOperationException($"Unsupported provider change {item.DriftType}.");
             }
         }
 

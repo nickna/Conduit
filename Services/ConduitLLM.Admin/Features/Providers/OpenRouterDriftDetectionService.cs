@@ -193,22 +193,35 @@ namespace ConduitLLM.Admin.Services
                     x => x.ModelProviderMappingId == mapping.Id && x.DriftType == driftType && x.Status == DriftStatus.Pending,
                     cancellationToken);
 
-                if (detected.TryGetValue(driftType, out var d))
+                var hasDrift = detected.TryGetValue(driftType, out var d);
+                // Approvals identify only a review ID. Never retarget a pending decision
+                // after a provider switch, a model rename or a new proposal.
+                if (existingPending != null && (!hasDrift ||
+                    existingPending.ProviderId != mapping.ProviderId || existingPending.OpenRouterModelId != modelId ||
+                    existingPending.CurrentValuesJson != d.current || existingPending.ProposedValuesJson != d.proposed))
+                {
+                    existingPending.Status = DriftStatus.AutoResolved;
+                    existingPending.ResolvedAt = DateTime.UtcNow;
+                    existingPending.ResolvedBy = "system:auto-resolve";
+                    existingPending.LastSyncRunId = run.Id;
+                    run.ItemsAutoResolved++;
+                    existingPending = null;
+                }
+
+                if (hasDrift)
                 {
                     if (existingPending != null)
                     {
-                        existingPending.CurrentValuesJson = d.current;
-                        existingPending.ProposedValuesJson = d.proposed;
                         existingPending.LastDetectedAt = DateTime.UtcNow;
                         existingPending.LastSyncRunId = run.Id;
-                        existingPending.OpenRouterModelId = modelId;
                         run.ItemsUpdated++;
                     }
                     else
                     {
                         // Don't re-open an item an admin dismissed with the same proposal.
                         var lastDismissed = await db.ProviderMetadataDriftItems
-                            .Where(x => x.ModelProviderMappingId == mapping.Id && x.DriftType == driftType && x.Status == DriftStatus.Dismissed)
+                            .Where(x => x.ModelProviderMappingId == mapping.Id && x.DriftType == driftType && x.Status == DriftStatus.Dismissed &&
+                                x.ProviderId == mapping.ProviderId && x.OpenRouterModelId == modelId)
                             .OrderByDescending(x => x.Id)
                             .FirstOrDefaultAsync(cancellationToken);
                         if (lastDismissed != null && lastDismissed.ProposedValuesJson == d.proposed)
@@ -229,14 +242,6 @@ namespace ConduitLLM.Admin.Services
                         });
                         run.ItemsCreated++;
                     }
-                }
-                else if (existingPending != null)
-                {
-                    existingPending.Status = DriftStatus.AutoResolved;
-                    existingPending.ResolvedAt = DateTime.UtcNow;
-                    existingPending.ResolvedBy = "system:auto-resolve";
-                    existingPending.LastSyncRunId = run.Id;
-                    run.ItemsAutoResolved++;
                 }
             }
         }

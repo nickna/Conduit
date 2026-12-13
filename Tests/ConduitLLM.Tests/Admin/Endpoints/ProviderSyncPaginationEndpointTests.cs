@@ -84,6 +84,7 @@ public sealed class ProviderSyncPaginationEndpointTests
             services.ConfigureHttpJsonOptions(options => AdminJsonOptions.Configure(options.SerializerOptions));
             services.AddSingleton(database.CreateDbContextFactory());
             services.AddSingleton(Mock.Of<IAdminModelCostService>());
+            services.AddSingleton(Mock.Of<IAdminModelProviderMappingService>());
             services.AddScoped<IAdminProviderSyncService, AdminProviderSyncService>();
         }, endpoints => endpoints.MapProviderSyncEndpoints());
 

@@ -100,6 +100,15 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         if (current.Mapping is not { } mapping)
             return current;
 
+        return await ApplyAndSaveAsync(mapping, patch, modelId);
+    }
+
+    public Task<ModelMappingWriteResult> DisableMappingAsync(ModelProviderMapping reviewed) =>
+        ApplyAndSaveAsync(reviewed, DisableOnly, reviewed.ModelProviderTypeAssociation.ModelId);
+
+    private async Task<ModelMappingWriteResult> ApplyAndSaveAsync(
+        ModelProviderMapping mapping, ModelProviderMappingPatch patch, int? modelId)
+    {
         // The conditional save must compare against the exact row used for the merge.
         var expected = ModelProviderMappingSnapshot.Capture(mapping);
         try
