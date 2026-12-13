@@ -80,6 +80,31 @@ public class SelectedProviderBillingPolicyTests
         mappings.Verify(service => service.GetMappingByIdAsync(23), started ? Times.Once() : Times.Never());
     }
 
+    [Fact]
+    public async Task CancelledSelectedLookupClearsAliasBeforePropagating()
+    {
+        var context = new DefaultHttpContext();
+        context.Items["ProviderId"] = 1;
+        context.Items[HttpContextKeys.ModelCostId] = 17;
+        context.Items[HttpContextKeys.ProviderBillingPolicy] = new ProviderCostBillingPolicy { TrustProviderReportedCost = true };
+        var accounting = context.GetOrCreateRequestAccountingContext();
+        accounting.RecordProviderInvocation(1);
+        var mappings = new Mock<IModelProviderMappingService>();
+        mappings.Setup(service => service.GetMappingByIdAsync(23)).ThrowsAsync(new OperationCanceledException());
+        var request = new ChatCompletionRequest { Model = "routed-model", Messages = [], SelectedMappingId = 23 };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ChatProviderRouting.CaptureSelectedAsync(context, request, mappings.Object, NullLogger.Instance));
+
+        var snapshot = accounting.Snapshot();
+        Assert.True(snapshot.IsIndeterminate);
+        Assert.Equal(new ProviderBillingRoute(23, null, null, null, null, false), snapshot.RouteFor(1));
+        Assert.Equal(23, context.Items[HttpContextKeys.ModelProviderMappingId]);
+        Assert.False(context.Items.ContainsKey("ProviderId"));
+        Assert.False(context.Items.ContainsKey(HttpContextKeys.ModelCostId));
+        Assert.False(context.Items.ContainsKey(HttpContextKeys.ProviderBillingPolicy));
+    }
+
     [Theory]
     [MemberData(nameof(Cases))]
     public async Task ActualSelectedProviderPolicy_DeterminesSummarySettlementAndLog(

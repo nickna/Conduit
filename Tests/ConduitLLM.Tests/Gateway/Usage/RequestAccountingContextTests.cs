@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ConduitLLM.Configuration;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Interfaces;
@@ -43,6 +44,45 @@ public class RequestAccountingContextTests
         Assert.Same(result, await ProviderUsagePricing.GetOrCalculateToolsAsync(http, pricing.Object));
         pricing.Verify(service => service.CalculateToolCostsAsync(It.IsAny<ToolUsageData>(), ProviderType.OpenRouter), Times.Once);
         pricing.Verify(service => service.CalculateToolCostsAsync(It.IsAny<ToolUsageData>(), ProviderType.Groq), Times.Once);
+    }
+
+    [Fact]
+    public async Task HostedTools_SerializationFailureRetainsKnownCostForReconciliation()
+    {
+        var http = new DefaultHttpContext();
+        http.GetOrCreateRequestAccountingContext().RecordProviderToolUsage(new ProviderToolUsage
+            { Tools = [new ProviderToolUsageItem { ToolName = "browser_search", Count = 1 }] });
+        var pricing = new Mock<IToolCostCalculationService>();
+        pricing.Setup(x => x.SerializeToolUsage(It.IsAny<ToolUsageData>())).Throws(new JsonException("Invalid tool data"));
+        pricing.Setup(x => x.CalculateToolCostsAsync(It.IsAny<ToolUsageData>(), ProviderType.OpenAI))
+            .ReturnsAsync(new ToolCostResult { TotalCost = 0.03m });
+
+        var evidence = await ProviderUsagePricing.GetOrCalculateToolsAsync(http, pricing.Object);
+
+        Assert.Null(evidence.Cost);
+        Assert.Equal(0.03m, evidence.KnownCost);
+        Assert.Equal("Invalid tool data", evidence.FailureReason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HostedTools_CancellationDoesNotCacheAPricingFailure(bool duringSerialization)
+    {
+        var http = new DefaultHttpContext();
+        var accounting = http.GetOrCreateRequestAccountingContext();
+        accounting.RecordProviderToolUsage(new ProviderToolUsage
+            { Tools = [new ProviderToolUsageItem { ToolName = "browser_search", Count = 1 }] });
+        var pricing = new Mock<IToolCostCalculationService>();
+        if (duringSerialization)
+            pricing.Setup(x => x.SerializeToolUsage(It.IsAny<ToolUsageData>())).Throws(new OperationCanceledException());
+        else
+            pricing.Setup(x => x.CalculateToolCostsAsync(It.IsAny<ToolUsageData>(), ProviderType.OpenAI))
+                .ThrowsAsync(new OperationCanceledException());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ProviderUsagePricing.GetOrCalculateToolsAsync(http, pricing.Object));
+        Assert.Null(accounting.Snapshot().ProviderToolPricing);
     }
 
     [Theory]

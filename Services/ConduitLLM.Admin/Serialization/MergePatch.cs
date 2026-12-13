@@ -20,10 +20,11 @@ public sealed class MergePatch<T> where T : class
         _options = options;
         _mergeObjects = mergeObjects;
         _fields = new(options.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        foreach (var property in document.EnumerateObject())
+        var fields = document.EnumerateObject()
+            .Where(property => mergeObjects || property.Value.ValueKind != JsonValueKind.Null);
+        foreach (var property in fields)
         {
-            if (mergeObjects || property.Value.ValueKind != JsonValueKind.Null)
-                _fields[property.Name] = property.Value;
+            _fields[property.Name] = property.Value;
         }
     }
 

@@ -593,19 +593,18 @@ namespace ConduitLLM.Admin.Endpoints
         /// </summary>
         private static string[] GetChangedProperties(MergePatch<UpdateModelDto> patch)
         {
-            var dto = patch.Value;
             string[] properties =
             [
-                nameof(dto.Name), nameof(dto.ModelSeriesId), nameof(dto.InputModalities),
-                nameof(dto.OutputModalities), nameof(dto.CapabilitySource),
-                nameof(dto.CapabilitiesLastVerifiedAt), nameof(dto.ClearDirectionalCapabilities),
-                nameof(dto.SupportsChat), nameof(dto.SupportsVision),
-                nameof(dto.SupportsFunctionCalling), nameof(dto.SupportsStreaming),
-                nameof(dto.SupportsImageGeneration), nameof(dto.SupportsVideoGeneration),
-                nameof(dto.SupportsSpeechToText), nameof(dto.SupportsTextToSpeech),
-                nameof(dto.SupportsRerank), nameof(dto.SupportsEmbeddings),
-                nameof(dto.MaxInputTokens), nameof(dto.MaxOutputTokens),
-                nameof(dto.IsActive), nameof(dto.ModelParameters)
+                nameof(UpdateModelDto.Name), nameof(UpdateModelDto.ModelSeriesId), nameof(UpdateModelDto.InputModalities),
+                nameof(UpdateModelDto.OutputModalities), nameof(UpdateModelDto.CapabilitySource),
+                nameof(UpdateModelDto.CapabilitiesLastVerifiedAt), nameof(UpdateModelDto.ClearDirectionalCapabilities),
+                nameof(UpdateModelDto.SupportsChat), nameof(UpdateModelDto.SupportsVision),
+                nameof(UpdateModelDto.SupportsFunctionCalling), nameof(UpdateModelDto.SupportsStreaming),
+                nameof(UpdateModelDto.SupportsImageGeneration), nameof(UpdateModelDto.SupportsVideoGeneration),
+                nameof(UpdateModelDto.SupportsSpeechToText), nameof(UpdateModelDto.SupportsTextToSpeech),
+                nameof(UpdateModelDto.SupportsRerank), nameof(UpdateModelDto.SupportsEmbeddings),
+                nameof(UpdateModelDto.MaxInputTokens), nameof(UpdateModelDto.MaxOutputTokens),
+                nameof(UpdateModelDto.IsActive), nameof(UpdateModelDto.ModelParameters)
             ];
             return properties.Where(patch.IsDefined).ToArray();
         }

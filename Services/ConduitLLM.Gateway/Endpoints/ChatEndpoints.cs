@@ -7,7 +7,6 @@ using System.Text.Json;
 using ConduitLLM.Core;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
-using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Gateway.Metrics;
 using ConduitLLM.Gateway.Options;
@@ -123,7 +122,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 request.Model, request.Stream == true);
             var operationStopwatch = Stopwatch.StartNew();
 
-            _logger.LogInformation("Received /v1/chat/completions request for model: {Model}", LoggingSanitizer.S(request.Model));
+            _logger.LogInformation("Received /v1/chat/completions request");
 
             HttpContext.Items["IsStreamingRequest"] = request.Stream == true;
 
@@ -133,9 +132,10 @@ namespace ConduitLLM.Gateway.Endpoints
             {
                 await ChatProviderRouting.PopulateAliasAsync(HttpContext, _modelMappingService, request.Model, activity);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is ArgumentException || ChatProviderRouting.IsLookupFailure(ex))
             {
-                _logger.LogWarning(ex, "Failed to get provider info for model {Model}", LoggingSanitizer.S(request.Model));
+                // Both the alias and the lookup exception can contain request data.
+                _logger.LogWarning("Provisional provider lookup failed ({FailureType})", ex.GetType().Name);
             }
 
             var modalitySummary = ConduitLLM.Core.Utilities.MultimodalContentInspector.Inspect(request.Messages);
@@ -200,18 +200,10 @@ namespace ConduitLLM.Gateway.Endpoints
                 activity?.SetTag("http.response.status_code", error.StatusCode);
                 activity?.SetTag("provider.http_status_code", ex.StatusCode is null ? null : (int)ex.StatusCode.Value);
 
-                if (error.StatusCode >= StatusCodes.Status500InternalServerError)
-                {
-                    _logger.LogError(ex,
-                        "Provider communication failed for model {Model}; upstream status {UpstreamStatus} mapped to HTTP {StatusCode}",
-                        LoggingSanitizer.S(request.Model), ex.StatusCode, error.StatusCode);
-                }
-                else
-                {
-                    _logger.LogWarning(ex,
-                        "Provider rejected chat request for model {Model}; upstream status {UpstreamStatus} mapped to HTTP {StatusCode}",
-                        LoggingSanitizer.S(request.Model), ex.StatusCode, error.StatusCode);
-                }
+                var level = error.StatusCode >= StatusCodes.Status500InternalServerError ? LogLevel.Error : LogLevel.Warning;
+                _logger.Log(level,
+                    "Chat provider request failed with {ErrorCode}, upstream status {UpstreamStatus} mapped to HTTP {StatusCode}",
+                    error.Code, ex.StatusCode, error.StatusCode);
 
                 GatewayOpsMetrics.RecordLlmOperation(
                     "chat_completion",

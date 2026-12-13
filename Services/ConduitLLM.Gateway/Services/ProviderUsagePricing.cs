@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Configuration;
@@ -64,7 +65,7 @@ public static class ProviderUsagePricing
                 ? ToolCostCalculationService.SerializeToolUsageSnapshot(usage)
                 : toolCostCalculationService.SerializeToolUsage(usage);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
         {
             failures.Add(ex.Message);
         }
@@ -89,7 +90,7 @@ public static class ProviderUsagePricing
                 missing.AddRange(ex.UnconfiguredToolNames);
                 failures.Add(ex.Message);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is InvalidOperationException or OverflowException or TimeoutException)
             {
                 // Preserve charges from the remaining invocations for reconciliation.
                 failures.Add(ex.Message);

@@ -13,6 +13,7 @@ using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.UsageTracking;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -27,6 +28,8 @@ public sealed class ChatSpendAdmissionTests
     private readonly Mock<ISpendReservationService> _reservations = new();
     private readonly Mock<ILLMClientFactory> _factory = new();
     private readonly Mock<ILLMClient> _client = new();
+    private readonly Mock<IModelProviderMappingService> _mappings = new();
+    private readonly Mock<ILogger<ChatEndpoints>> _logger = new();
     private readonly string _requestId;
 
     public ChatSpendAdmissionTests()
@@ -61,6 +64,22 @@ public sealed class ChatSpendAdmissionTests
         _reservations.VerifyNoOtherCalls();
         Assert.Null(_context.GetRequestAccountingSnapshot().Reservation);
         Assert.Single(_client.Invocations);
+    }
+
+    [Fact]
+    public async Task ProvisionalLookupTimeoutStillEnforcesAdmissionWithoutLoggingRequestData()
+    {
+        _mappings.Setup(x => x.GetMappingByModelAliasAsync("model"))
+            .ThrowsAsync(new TimeoutException("model\r\nprivate lookup details"));
+
+        await InvokeAsync(false, BillingAdmissionMode.Enforce);
+
+        _reservations.Verify(x => x.ReserveAsync(42, _requestId, 0.25m), Times.Once);
+        Assert.Single(_client.Invocations);
+        var warning = Assert.Single(_logger.Invocations, call =>
+            call.Method.Name == nameof(ILogger.Log) && call.Arguments[0] is LogLevel.Warning);
+        Assert.Null(warning.Arguments[3]);
+        Assert.Equal("Provisional provider lookup failed (TimeoutException)", warning.Arguments[2].ToString());
     }
 
     [Theory]
@@ -191,7 +210,7 @@ public sealed class ChatSpendAdmissionTests
     private Task<IResult> InvokeAsync(bool responses, BillingAdmissionMode mode, bool stream = false)
     {
         var conduit = new Conduit(_factory.Object, NullLogger<Conduit>.Instance);
-        var mappings = Mock.Of<IModelProviderMappingService>();
+        var mappings = _mappings.Object;
         var usage = Mock.Of<IUsageEstimationService>();
         var accessor = new HttpContextAccessor { HttpContext = _context };
         var options = Options.Create(new BillingAdmissionOptions { Mode = mode });
@@ -203,7 +222,7 @@ public sealed class ChatSpendAdmissionTests
                     Model = "model", Input = JsonSerializer.SerializeToElement("hello"), Stream = stream, Store = false
                 }, _context.RequestAborted);
 
-        return new ChatEndpoints(conduit, NullLogger<ChatEndpoints>.Instance, mappings, GatewayJsonOptions.Create(),
+        return new ChatEndpoints(conduit, _logger.Object, mappings, GatewayJsonOptions.Create(),
             Mock.Of<IEventPublisher>(), Mock.Of<IGlobalSettingsCacheService>(), usage,
             chatSpendEstimator: _estimator.Object, spendReservationService: _reservations.Object,
             billingAdmissionOptions: options, httpContextAccessor: accessor)
