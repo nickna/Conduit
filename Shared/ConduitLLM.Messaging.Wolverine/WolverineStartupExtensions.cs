@@ -1,4 +1,11 @@
+using System.Reflection;
+
 using ConduitLLM.Configuration.Data;
+using ConduitLLM.Core.Extensions;
+using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Messaging;
+using ConduitLLM.Core.Serialization;
+using ConduitLLM.Messaging.Wolverine;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +16,7 @@ using Microsoft.Extensions.Logging;
 
 using Npgsql;
 
+using Wolverine;
 using Wolverine.Persistence.Durability;
 using Wolverine.Runtime;
 
@@ -16,12 +24,34 @@ namespace ConduitLLM.Configuration.Messaging.Wolverine;
 
 public static class WolverineStartupExtensions
 {
+    /// <summary>Validate the backend before choosing the transport for listeners and readiness.</summary>
+    public static bool UsesPostgresTransport(IConfiguration configuration)
+    {
+        _ = MessagingBackendResolver.Resolve(configuration);
+        return !WolverineMessagingExtensions.UsesInMemoryTransport(configuration);
+    }
+
+    /// <summary>Common web host wiring. Each host adds its own handlers and queue listeners.</summary>
+    public static void ConfigureConduitWebHost(this WolverineOptions options, Assembly applicationAssembly,
+        bool postgresTransport)
+    {
+        // Generated adapters live in the calling host, not the Wolverine integration assembly.
+        options.ApplicationAssembly = applicationAssembly;
+        options.UseSystemTextJsonForSerialization(CoreMessagingJsonContext.Configure);
+        options.Services.AddWolverineEventBus();
+        options.Services.AddScoped<IMediaTaskTerminalWriter, MediaTaskTerminalWriter>();
+        options.Services.AddScoped<IMediaTaskReconciliationStore, MediaTaskReconciliationStore>();
+        options.AddSharedCacheInvalidationSubscriptions();
+
+        if (postgresTransport)
+            options.ApplyConduitPublishRouting();
+    }
+
     /// <summary>Probe the PostgreSQL message store only when the transport uses one.</summary>
     public static IHealthChecksBuilder AddWolverineBusReadinessCheck(
         this IHealthChecksBuilder checks, IConfiguration configuration)
     {
-        if (MessagingBackendResolver.Resolve(configuration) != MessagingBackend.Wolverine ||
-            WolverineMessagingExtensions.UsesInMemoryTransport(configuration))
+        if (!UsesPostgresTransport(configuration))
             return checks;
 
         var threshold = configuration.GetValue(WolverineBusHealthCheck.DeadLetterThresholdKey, 1);

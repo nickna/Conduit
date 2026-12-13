@@ -1,3 +1,4 @@
+using ConduitLLM.Core.Extensions;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Extensions;
 
@@ -18,7 +19,8 @@ public partial class Program
         ConfigureMessagingServices(builder);
         ConfigureSignalRServices(builder, redis);
         builder.Services.AddGatewaySpendProcessing(builder.Configuration);
-        ConfigureMediaServices(builder);
+        builder.Services.AddMediaServices(builder.Configuration);
+        builder.Services.AddGatewayBatches(builder.Configuration);
         builder.Services.AddGatewayEndpointHandlers();
         ConfigureOpenApiServices(builder);
         ConfigureMonitoringServices(builder, redis);

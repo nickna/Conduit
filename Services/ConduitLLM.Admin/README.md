@@ -4,6 +4,10 @@ The Admin API manages Conduit's providers, virtual keys, model mappings, costs,
 routing, and media lifecycle. Operators and the WebAdmin UI use this service;
 inference clients use the separate [Gateway API](../ConduitLLM.Gateway/).
 
+Find each [feature](Features/) in the [ownership map](../../docs/architecture/README.md).
+[Program.cs](Program.cs) lists the routes. [Program.Composition.cs](Program.Composition.cs)
+registers HTTP handlers for runtime and offline OpenAPI generation.
+
 Start with the root [architecture and quick start](../../README.md),
 [configuration guide](../../docs/configuration.md), and
 [API contract guide](../../docs/api-guides/openapi-maintenance.md).

@@ -4,6 +4,8 @@ using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Functions.Security;
 using ConduitLLM.Functions.Services;
+using ConduitLLM.Gateway.Billing;
+using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 
@@ -16,9 +18,18 @@ namespace ConduitLLM.Gateway.Extensions;
 /// </summary>
 public static class FunctionServicesExtensions
 {
-    /// <summary>
-    /// Adds function services including repositories, execution, cost calculation, and agentic orchestration
-    /// </summary>
+    internal static IServiceCollection AddFunctionEndpoints(this IServiceCollection services) =>
+        services.AddScoped(provider => FunctionsEndpoints.CreateWithRuntimePersistence(
+            provider.GetRequiredService<IFunctionExecutionService>(),
+            provider.GetRequiredService<IFunctionExecutionConfigurationStore>(),
+            provider.GetRequiredService<FunctionParameterValidationService>(),
+            provider.GetRequiredService<IEventPublisher>(),
+            provider.GetRequiredService<IHttpContextAccessor>(),
+            provider.GetRequiredService<ILogger<FunctionsEndpoints>>(),
+            provider.GetRequiredService<IProviderErrorTranslator>(),
+            provider.GetRequiredService<ISpendReservationService>()));
+
+    /// <summary>Register function execution, pricing, discovery and orchestration for Gateway.</summary>
     public static IServiceCollection AddFunctionServices(this IServiceCollection services)
     {
         // The same fixed-shape durable claim and ledger adapter serves both runtimes.

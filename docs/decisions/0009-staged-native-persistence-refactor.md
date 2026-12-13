@@ -367,7 +367,7 @@ interoperability.
 
 The rollout above describes the original per-consumer migrations. Gateway now
 selects the configuration and credential store, execution reader and writer
-once at startup. [Managed registration](../../Services/ConduitLLM.Gateway/Extensions/FunctionServicesExtensions.cs)
+once at startup. [Managed registration](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionServicesExtensions.cs)
 uses singleton EF adapters backed by the context factory.
 [Native registration](../../Services/ConduitLLM.Gateway/Extensions/NativeRuntimePersistenceExtensions.cs)
 retains the qualified Npgsql adapters. The scoped Chat and Functions endpoints,
