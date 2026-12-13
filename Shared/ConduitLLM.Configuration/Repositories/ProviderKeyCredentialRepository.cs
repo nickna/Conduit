@@ -107,15 +107,19 @@ public sealed class ProviderKeyCredentialRepository :
     {
         ArgumentNullException.ThrowIfNull(credential);
 
+        var submittedId = credential.Id;
+        var requestedPrimary = credential.IsPrimary;
+        var submittedCreatedAt = credential.CreatedAt;
         return await ExecuteAsync(context => context.ExecuteInTransactionAsync(async ct =>
         {
             context.ChangeTracker.Clear();
+            // A rolled-back insert can leave both the generated ID and an automatic
+            // promotion on the entity. Re-evaluate the caller's intent under the lock.
+            credential.Id = submittedId;
+            credential.IsPrimary = requestedPrimary;
             await LockProviderAsync(context, credential.ProviderId, ct);
             var now = DateTime.UtcNow;
-            if (credential.CreatedAt == default)
-            {
-                credential.CreatedAt = now;
-            }
+            credential.CreatedAt = submittedCreatedAt == default ? now : submittedCreatedAt;
             credential.UpdatedAt = now;
 
             if (credential.IsEnabled && credential.IsPrimary)
