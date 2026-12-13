@@ -172,9 +172,14 @@ public class ChatAgenticCostSummaryTests
                         throw new LLMCommunicationException("later provider unavailable", HttpStatusCode.ServiceUnavailable, null);
                     if (calls == 2 && scenario == "throw-provider")
                         throw new InvalidOperationException("later provider exploded");
-                    var missing = scenario == "all-missing" || (calls == 1 && scenario is "missing-first" or "single-estimate") ||
-                        (calls == 2 && scenario is "missing-second" or "fallback-missing" or "forced-final-missing") ||
-                        (calls == 3 && scenario == "fallback-limit-gap");
+                    var missing = scenario switch
+                    {
+                        "all-missing" => true,
+                        "missing-first" or "single-estimate" => calls == 1,
+                        "missing-second" or "fallback-missing" or "forced-final-missing" => calls == 2,
+                        "fallback-limit-gap" => calls == 3,
+                        _ => false
+                    };
                     return Response(missing ? null : calls == 1 ? firstUsage : secondUsage,
                         toolCall: scenario != "single-estimate" && (calls == 1 || scenario == "fallback-limit-gap" && calls == 2),
                         hostedTool: routeUnavailable && calls == 1);

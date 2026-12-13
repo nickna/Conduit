@@ -51,7 +51,8 @@ public sealed class DistributedDiscoveryCacheTests
         await using (var connection = new NpgsqlConnection(root.ConnectionString))
         {
             await connection.OpenAsync();
-            await new NpgsqlCommand($"CREATE DATABASE \"{database}\"", connection).ExecuteNonQueryAsync();
+            await using var create = new NpgsqlCommand($"CREATE DATABASE \"{database}\"", connection);
+            await create.ExecuteNonQueryAsync();
         }
         var connectionString = new NpgsqlConnectionStringBuilder(postgres) { Database = database }.ConnectionString;
         var factory = new ContextFactory(new DbContextOptionsBuilder<ConduitDbContext>().UseNpgsql(connectionString).Options);
@@ -59,64 +60,66 @@ public sealed class DistributedDiscoveryCacheTests
         await using var proxy = new RedisNetworkProxy(redis);
         var state = new FailureState();
         var gatewaySchema = $"gateway_{run}";
-        IHost? admin = null, gateway1 = null, gateway2 = null;
+
+        TestHost CreateHost(string role) =>
+            new(BuildHost(role, connectionString, proxy.ConnectionString, environment, factory, state, gatewaySchema));
+
         try
         {
             var costId = await SeedAsync(factory);
-            admin = BuildHost("admin", connectionString, proxy.ConnectionString, environment, factory, state, gatewaySchema);
-            gateway1 = BuildHost("gateway", connectionString, proxy.ConnectionString, environment, factory, state, gatewaySchema);
-            gateway2 = BuildHost("gateway", connectionString, proxy.ConnectionString, environment, factory, state, gatewaySchema);
+            await using var admin = CreateHost("admin");
             await admin.StartAsync();
-            await gateway1.StartAsync();
-            await gateway2.StartAsync();
-            await AssertVariantsAsync(gateway1, factory, 0.25m);
-            await AssertVariantsAsync(gateway2, factory, 0.25m);
 
-            // Disconnect actual L2 and pub/sub TCP sockets below the domain, retaining PostgreSQL transport.
-            proxy.Disconnect();
-            using (var scope = admin.Services.CreateScope())
+            // Stop both original Gateways before reconnecting Redis and starting their replacements.
+            Guid failedMessage;
+            await using (var first = CreateHost("gateway"))
+            await using (var second = CreateHost("gateway"))
             {
-                var result = await scope.ServiceProvider.GetRequiredService<AdminModelCostService>()
-                    .UpdateModelCostAsync(costId, new UpdateModelCostDto { InputCostPerMillionTokens = 0.5m, PricingConfiguration = Pricing("""{"defaultRate":0.5,"rules":[]}""") });
-                Assert.Equal(0.5m, result!.InputCostPerMillionTokens);
+                await first.StartAsync();
+                await second.StartAsync();
+                await AssertVariantsAsync(first, factory, 0.25m);
+                await AssertVariantsAsync(second, factory, 0.25m);
+
+                // Disconnect actual L2 and pub/sub TCP sockets below the domain, retaining PostgreSQL transport.
+                proxy.Disconnect();
+                using (var scope = admin.Services.CreateScope())
+                {
+                    var result = await scope.ServiceProvider.GetRequiredService<AdminModelCostService>()
+                        .UpdateModelCostAsync(costId, new UpdateModelCostDto { InputCostPerMillionTokens = 0.5m, PricingConfiguration = Pricing("""{"defaultRate":0.5,"rules":[]}""") });
+                    Assert.Equal(0.5m, result!.InputCostPerMillionTokens);
+                }
+                failedMessage = Assert.IsType<Guid>(await state.FirstFailure.Task.WaitAsync(TimeSpan.FromSeconds(30)));
+                string scheduledTable;
+                await using (var connection = new NpgsqlConnection(connectionString))
+                {
+                    await connection.OpenAsync();
+                    // Weasel normalizes the transport identifier. Inspect the provisioned fixture metadata.
+                    await using var lookup = new NpgsqlCommand("SELECT tablename FROM pg_tables WHERE schemaname = 'wolverine_queues' AND tablename LIKE '%gateway%scheduled'", connection);
+                    scheduledTable = Assert.IsType<string>(await lookup.ExecuteScalarAsync());
+                }
+                await UntilAsync(async () =>
+                {
+                    await using var connection = new NpgsqlConnection(connectionString);
+                    await connection.OpenAsync();
+                    // PostgreSQL transport uses its native scheduled table, rather than inbox status.
+                    await using var query = new NpgsqlCommand($"SELECT count(*) FROM wolverine_queues.\"{scheduledTable.Replace("\"", "\"\"")}\" WHERE id = @id", connection);
+                    query.Parameters.AddWithValue("id", failedMessage);
+                    var count = await query.ExecuteScalarAsync();
+                    return Convert.ToInt64(count) > 0;
+                }, TimeSpan.FromSeconds(10), "Required failure must be persisted as a scheduled transport retry.");
+                await UntilAsync(async () => await VariantsMatchAsync(first.Services, factory, 0.5m) && await VariantsMatchAsync(second.Services, factory, 0.5m),
+                    TimeSpan.FromSeconds(5), "Disconnected caches must fall back to current PostgreSQL results within the discovery outage bound.");
+                using (var cold = ColdHost(proxy.ConnectionString, environment, factory))
+                    await UntilAsync(() => VariantsMatchAsync(cold, factory, 0.5m), TimeSpan.FromSeconds(5),
+                        "A new cache instance starting during the Redis outage must serve current database results.");
             }
-            var failedMessage = await state.FirstFailure.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            Assert.NotNull(failedMessage);
-            string scheduledTable;
-            await using (var connection = new NpgsqlConnection(connectionString))
-            {
-                await connection.OpenAsync();
-                // Weasel normalizes the transport identifier. Inspect the provisioned fixture metadata.
-                scheduledTable = (string)(await new NpgsqlCommand("SELECT tablename FROM pg_tables WHERE schemaname = 'wolverine_queues' AND tablename LIKE '%gateway%scheduled'", connection).ExecuteScalarAsync())!;
-                Assert.NotNull(scheduledTable);
-            }
-            await UntilAsync(async () =>
-            {
-                await using var connection = new NpgsqlConnection(connectionString);
-                await connection.OpenAsync();
-                // PostgreSQL transport uses its native scheduled table, rather than inbox status.
-                await using var query = new NpgsqlCommand($"SELECT count(*) FROM wolverine_queues.\"{scheduledTable.Replace("\"", "\"\"")}\" WHERE id = @id", connection);
-                query.Parameters.AddWithValue("id", failedMessage.Value);
-                var count = await query.ExecuteScalarAsync();
-                return Convert.ToInt64(count) > 0;
-            }, TimeSpan.FromSeconds(10), "Required failure must be persisted as a scheduled transport retry.");
-            await UntilAsync(async () => await VariantsMatchAsync(gateway1.Services, factory, 0.5m) && await VariantsMatchAsync(gateway2.Services, factory, 0.5m),
-                TimeSpan.FromSeconds(5), "Disconnected caches must fall back to current PostgreSQL results within the discovery outage bound.");
-            using (var cold = ColdHost(proxy.ConnectionString, environment, factory))
-                await UntilAsync(() => VariantsMatchAsync(cold, factory, 0.5m), TimeSpan.FromSeconds(5),
-                    "A new cache instance starting during the Redis outage must serve current database results.");
-            await gateway1.StopAsync();
-            gateway1.Dispose();
-            gateway1 = null;
-            await gateway2.StopAsync();
-            gateway2.Dispose();
-            gateway2 = null;
+
             proxy.Reconnect();
-            gateway1 = BuildHost("gateway", connectionString, proxy.ConnectionString, environment, factory, state, gatewaySchema);
-            gateway2 = BuildHost("gateway", connectionString, proxy.ConnectionString, environment, factory, state, gatewaySchema);
+            await using var gateway1 = CreateHost("gateway");
+            await using var gateway2 = CreateHost("gateway");
             await gateway1.StartAsync();
             await gateway2.StartAsync();
-            await UntilAsync(() => Task.FromResult(state.Succeeded.Contains(failedMessage.Value)), TimeSpan.FromSeconds(30),
+            await UntilAsync(() => Task.FromResult(state.Succeeded.Contains(failedMessage)), TimeSpan.FromSeconds(30),
                 "The original persisted message must retry successfully after host restart.");
             await AssertVariantsAsync(gateway1, factory, 0.5m);
             await AssertVariantsAsync(gateway2, factory, 0.5m);
@@ -148,16 +151,24 @@ public sealed class DistributedDiscoveryCacheTests
         }
         finally
         {
-            foreach (var host in new[] { gateway2, gateway1, admin }.Where(host => host is not null))
-            {
-                await host!.StopAsync();
-                host.Dispose();
-            }
             // Only the generated fixture database is eligible for removal.
             Assert.StartsWith("conduit_cachegate_", database);
             await using var connection = new NpgsqlConnection(root.ConnectionString);
             await connection.OpenAsync();
-            await new NpgsqlCommand($"DROP DATABASE \"{database}\" WITH (FORCE)", connection).ExecuteNonQueryAsync();
+            await using var drop = new NpgsqlCommand($"DROP DATABASE \"{database}\" WITH (FORCE)", connection);
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private sealed class TestHost(IHost host) : IAsyncDisposable
+    {
+        public IServiceProvider Services => host.Services;
+        public Task StartAsync() => host.StartAsync();
+
+        public async ValueTask DisposeAsync()
+        {
+            using (host)
+                await host.StopAsync();
         }
     }
 
@@ -282,7 +293,7 @@ public sealed class DistributedDiscoveryCacheTests
         return true;
     }
 
-    private static async Task AssertVariantsAsync(IHost host, IDbContextFactory<ConduitDbContext> factory, decimal price) =>
+    private static async Task AssertVariantsAsync(TestHost host, IDbContextFactory<ConduitDbContext> factory, decimal price) =>
         Assert.True(await VariantsMatchAsync(host.Services, factory, price));
 
     private static async Task AssertVariantsAsync(IServiceProvider provider, IDbContextFactory<ConduitDbContext> factory, decimal price) =>

@@ -192,21 +192,25 @@ public sealed class MediaRequestDelegateHostTests : IDisposable
             It.IsAny<MediaDeletionRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    [Fact]
-    public async Task SimpleRetention_RejectsOutOfRangeRequestsBeforeSaving()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(366)]
+    [InlineData(400)]
+    [InlineData(3650)]
+    public async Task SimpleRetention_RejectsOutOfRangeRequestsBeforeSaving(int days)
     {
-        const string path = "/v1/admin/media-cleanup-jobs/simple-retention";
-        foreach (var days in new[] { 0, 366, 400, 3650 })
-        {
-            using var body = JsonBody($$"""{"retentionDays":{{days}}}""");
-            using var response = await _client.PostAsync(path, body);
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        }
+        using var body = JsonBody($$"""{"retentionDays":{{days}}}""");
+        using var response = await _client.PostAsync("/v1/admin/media-cleanup-jobs/simple-retention", body);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         _factory.Status.Verify(service => service.SetSimpleRetentionOverrideAsync(
             It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 
+    [Fact]
+    public async Task SimpleRetention_AcceptsMaximumDays()
+    {
         using var validBody = JsonBody("""{"retentionDays":365}""");
-        using var saved = await _client.PostAsync(path, validBody);
+        using var saved = await _client.PostAsync("/v1/admin/media-cleanup-jobs/simple-retention", validBody);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         _factory.Status.Verify(service => service.SetSimpleRetentionOverrideAsync(365, It.IsAny<CancellationToken>()), Times.Once);
     }
