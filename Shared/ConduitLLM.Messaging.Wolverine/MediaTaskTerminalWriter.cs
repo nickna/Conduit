@@ -163,7 +163,13 @@ public sealed class MediaTaskTerminalWriter(IWolverineRuntime runtime, IDistribu
         if (state == TaskState.Indeterminate && transition.State == TaskState.Cancelled)
             ConduitLLM.Core.Metrics.MediaTaskIdempotencyMetrics.RecordIndeterminate("api_cancellation");
         try { await outbox.FlushOutgoingMessagesAsync(); }
-        catch (Exception) { logger.LogWarning("Terminal message dispatch deferred; the committed envelope remains recoverable"); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
+        {
+            // A transport failure cannot undo the commit. Wolverine will retry the
+            // durable envelope, and the caller still needs to signal its local worker.
+            logger.LogWarning("Terminal dispatch deferred after {FailureType}. The committed envelope remains recoverable",
+                ex.GetType().Name);
+        }
         try { await cache.RemoveAsync($"{RedisKeys.AsyncTask.Prefix}{transition.TaskId}", CancellationToken.None); }
         catch (Exception) { logger.LogWarning("Terminal task cache invalidation failed for {TaskId}", transition.TaskId); }
         if (recovery)

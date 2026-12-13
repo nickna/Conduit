@@ -315,14 +315,14 @@ public sealed class ProviderKeyCredentialRepository :
     private static async Task LockProviderAsync(ConduitDbContext context, int providerId, CancellationToken ct)
     {
         if (context.Database.IsNpgsql())
-            await context.Database.ExecuteSqlInterpolatedAsync(
+            await context.Database.ExecuteSqlAsync(
                 $"""SELECT 1 FROM "Providers" WHERE "Id" = {providerId} FOR UPDATE""", ct);
     }
 
     private static async Task LockCredentialOwnerAsync(ConduitDbContext context, int keyId, CancellationToken ct)
     {
         if (context.Database.IsNpgsql())
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
+            await context.Database.ExecuteSqlAsync($"""
                 SELECT 1 FROM "Providers"
                 WHERE "Id" = (SELECT "ProviderId" FROM "ProviderKeyCredentials" WHERE "Id" = {keyId})
                 FOR UPDATE
