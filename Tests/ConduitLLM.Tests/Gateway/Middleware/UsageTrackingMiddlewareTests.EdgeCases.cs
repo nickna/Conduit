@@ -4,6 +4,7 @@ using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.Middleware;
+using ConduitLLM.Gateway.RateLimiting;
 using ConduitLLM.Gateway.UsageTracking;
 using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Tests.Http.Middleware.Builders;
@@ -22,6 +23,32 @@ namespace ConduitLLM.Tests.Http.Middleware
     /// </summary>
     public partial class UsageTrackingMiddlewareTests
     {
+        [Theory]
+        [InlineData("application/json")]
+        [InlineData("text/event-stream")]
+        public async Task Responses_ReconcilesReservedTokensOnceWithActualUsage(string contentType)
+        {
+            var context = new HttpContextBuilder().WithPath("/v1/responses").WithVirtualKey(7).Build();
+            var limits = new Mock<ITokenRateLimitService>();
+            await using var services = new ServiceCollection().AddSingleton(limits.Object).BuildServiceProvider();
+            context.RequestServices = services;
+            Fixture.SetupDefaultCost(0.001m);
+
+            await Invoker.WithNextDelegate(http =>
+            {
+                http.Items[RateLimitContextKeys.TokenReservation] = new TokenReservation("entry", 94, ["key"]);
+                http.Response.ContentType = contentType;
+                var accounting = http.GetOrCreateRequestAccountingContext();
+                accounting.SetOperation(RequestOperation.Responses, 7, "model-a");
+                accounting.RecordProviderUsage(new Usage { PromptTokens = 30, CompletionTokens = 5, TotalTokens = 35 },
+                    "model-a", UsageEvidenceSource.Provider);
+                return Task.CompletedTask;
+            }).InvokeAsync(context);
+
+            limits.Verify(service => service.ReconcileAsync(context, 35), Times.Once);
+            limits.VerifyNoOtherCalls();
+        }
+
         [Fact]
         public async Task NonStreaming_ExceptionBeforeWork_PreservesFailureWithoutMissingUsageAudit()
         {

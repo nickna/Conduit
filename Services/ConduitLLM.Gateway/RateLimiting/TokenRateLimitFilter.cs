@@ -1,4 +1,6 @@
+using ConduitLLM.Core.Models.Responses;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Gateway.Services;
 
 namespace ConduitLLM.Gateway.RateLimiting;
 
@@ -37,7 +39,7 @@ public sealed class TokenRateLimitFilter : IEndpointFilter
     {
         var http = context.HttpContext;
 
-        var request = FindTokenBearingRequest(context);
+        var request = PrepareTokenRequest(context);
         if (request is null)
         {
             return await next(context);
@@ -104,10 +106,19 @@ public sealed class TokenRateLimitFilter : IEndpointFilter
     /// Picks the bound request DTO out of the route's arguments; which position it occupies
     /// varies by route.
     /// </summary>
-    private static object? FindTokenBearingRequest(EndpointFilterInvocationContext context)
+    private static object? PrepareTokenRequest(EndpointFilterInvocationContext context)
     {
         foreach (var argument in context.Arguments)
         {
+            if (argument is CreateResponseRequest response)
+            {
+                // Share the exact prompt with the handler. A failed translation returns null
+                // so the handler can report its validation error without reserving capacity.
+                var translation = ResponseTranslation.FromRequest(response);
+                context.HttpContext.Features.Set(translation);
+                return translation.Request;
+            }
+
             if (argument is not null && RequestTokenEstimator.IsTokenBearing(argument))
             {
                 return argument;

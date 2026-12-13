@@ -85,9 +85,11 @@ A key exhausted at 23:50 recovers gradually as its oldest requests age out — n
 A request's token cost is only known after the provider answers, but admission has to be decided
 before the provider is called, or the limit polices nothing. So:
 
-1. At admission, prompt tokens are counted from the bound request and a completion budget is added.
-   A request that declares no `max_tokens` would otherwise be able to reserve the whole window, so
-   it reserves a configured default instead; a request declaring an enormous ceiling is clamped.
+1. At admission, the Gateway counts prompt tokens and adds a completion budget for text generation.
+   Chat uses `max_completion_tokens` or the legacy `max_tokens`. For `/v1/responses`, the Gateway counts
+   the translated messages, including `instructions`, and uses `max_output_tokens`. Both routes use
+   the configured default when the caller omits the ceiling and cap the reservation at the configured
+   maximum. Embeddings count only input tokens.
 2. When the response is billed, the reservation is corrected to actual usage across every token
    window it touched.
 

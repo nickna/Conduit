@@ -23,8 +23,10 @@ public sealed class GatewayRouteContractTests
 {
     private const string Chat = """{"model":"probe","messages":[{"role":"user","content":"hello"}]}""";
     private const string Embedding = """{"model":"probe","input":"hello"}""";
+    private const string Response = """{"model":"probe","input":"hello","store":false}""";
     private readonly Mock<IVirtualKeyRuntimeService> _keys = new(MockBehavior.Strict);
     private readonly Mock<ITokenRateLimitService> _tokens = new(MockBehavior.Strict);
+    private readonly Mock<ILLMClientFactory> _clients = new(MockBehavior.Strict);
 
     [Fact]
     public async Task GatewayMap_PreservesAuthorizationAndUploadLimits()
@@ -69,7 +71,7 @@ public sealed class GatewayRouteContractTests
     [InlineData("/v1/chat/completions", Chat)]
     [InlineData("/v1/conduit/chat/completions", Chat)]
     [InlineData("/v1/embeddings", Embedding)]
-    [InlineData("/v1/responses", """{"model":"probe","input":"hello","store":false}""")]
+    [InlineData("/v1/responses", Response)]
     public async Task InsufficientBalance_RejectsBeforeReservingTokens(string path, string json)
     {
         _keys.Setup(service => service.ValidateVirtualKeyAsync("test-key", null))
@@ -87,6 +89,8 @@ public sealed class GatewayRouteContractTests
     [InlineData("/v1/chat/completions", Chat)]
     [InlineData("/v1/conduit/chat/completions", Chat)]
     [InlineData("/v1/embeddings", Embedding)]
+    [InlineData("/v1/responses", Response)]
+    [InlineData("/v1/responses", """{"model":"probe","input":"hello","store":false,"stream":true}""")]
     public async Task TokenLimitedRoutes_EnforceReservationsForTheRequestedModel(string path, string json)
     {
         _keys.Setup(service => service.ValidateVirtualKeyAsync("test-key", null))
@@ -101,6 +105,22 @@ public sealed class GatewayRouteContractTests
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
         Assert.Equal("TPM", Assert.Single(response.Headers.GetValues("X-RateLimit-Scope")));
         Assert.Single(_tokens.Invocations);
+        Assert.Empty(_clients.Invocations);
+    }
+
+    [Fact]
+    public async Task InvalidResponseInput_ReturnsValidationErrorWithoutReservingTokens()
+    {
+        _keys.Setup(service => service.ValidateVirtualKeyAsync("test-key", null))
+            .ReturnsAsync(VirtualKeyValidationOutcome.Success(new VirtualKey { Id = 1 }));
+        await using var host = await StartHostAsync();
+        using var body = Json("""{"model":"probe","input":[],"store":false}""");
+        using var response = await host.Client.PostAsync("/v1/responses", body);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("unsupported_parameter", await response.Content.ReadAsStringAsync());
+        Assert.Empty(_tokens.Invocations);
+        Assert.Empty(_clients.Invocations);
     }
 
     private static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
@@ -111,7 +131,7 @@ public sealed class GatewayRouteContractTests
         services.AddSingleton(GatewayJsonOptions.Create());
         services.AddSingleton(_keys.Object);
         services.AddSingleton(_tokens.Object);
-        services.AddSingleton(Mock.Of<ILLMClientFactory>());
+        services.AddSingleton(_clients.Object);
         services.AddSingleton(Mock.Of<IModelProviderMappingService>());
         services.AddSingleton(Mock.Of<IGlobalSettingsCacheService>());
         services.AddSingleton(Mock.Of<IUsageEstimationService>());

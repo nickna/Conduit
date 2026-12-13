@@ -4,12 +4,15 @@ using System.Text.Json;
 
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Options;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Models.Responses;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Options;
+using ConduitLLM.Gateway.RateLimiting;
+using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
 
 using AwesomeAssertions;
@@ -43,7 +46,7 @@ public sealed class ResponsesEndpointsTests
             }
             """);
 
-        var result = ResponsesEndpoints.Translate(request);
+        var result = ResponseTranslation.FromRequest(request);
 
         result.Error.Should().BeNull();
         result.Request.Should().NotBeNull();
@@ -72,7 +75,7 @@ public sealed class ResponsesEndpointsTests
             }
             """);
 
-        var result = ResponsesEndpoints.Translate(request);
+        var result = ResponseTranslation.FromRequest(request);
 
         result.Error.Should().BeNull();
         result.Request!.Messages.Select(message => message.Role)
@@ -92,7 +95,7 @@ public sealed class ResponsesEndpointsTests
     [InlineData("""{"model":"m","input":"x","store":false,"future_field":true}""", "future_field")]
     public void Translate_RejectsInvalidCoreInput(string json, string parameter)
     {
-        var result = ResponsesEndpoints.Translate(Deserialize(json));
+        var result = ResponseTranslation.FromRequest(Deserialize(json));
 
         result.Error.Should().NotBeNull();
         result.Error!.Parameter.Should().Be(parameter);
@@ -125,7 +128,7 @@ public sealed class ResponsesEndpointsTests
         var request = Deserialize(
             $$"""{"model":"m","input":"x","store":false,"{{field}}":{{value}}}""");
 
-        var result = ResponsesEndpoints.Translate(request);
+        var result = ResponseTranslation.FromRequest(request);
 
         result.Error.Should().NotBeNull();
         result.Error!.Parameter.Should().Be(field);
@@ -142,7 +145,7 @@ public sealed class ResponsesEndpointsTests
         var request = Deserialize(
             $$"""{"model":"m","input":{{input}},"store":false}""");
 
-        var result = ResponsesEndpoints.Translate(request);
+        var result = ResponseTranslation.FromRequest(request);
 
         result.Error!.Parameter.Should().Be(parameter);
     }
@@ -202,6 +205,45 @@ public sealed class ResponsesEndpointsTests
         accounting!.Operation.Should().Be(RequestOperation.Responses);
         accounting.VirtualKeyId.Should().Be(7);
         accounting.ProviderUsage!.Usage.TotalTokens.Should().Be(5);
+    }
+
+    [Theory]
+    [InlineData(RateLimitContextKeys.Tpm)]
+    [InlineData(RateLimitContextKeys.GroupTpm)]
+    [InlineData(RateLimitContextKeys.ModelRateLimits)]
+    public async Task TokenWindow_ReservesTheSameMessagesSentToTheStream(string window)
+    {
+        var request = Deserialize("""
+            {"model":"model-a","store":false,"stream":true,"max_output_tokens":64,
+             "input":[{"role":"assistant","content":"Prior answer"},{"role":"user","content":"Continue"}]}
+            """);
+        var executor = new Mock<IResponsesChatExecutor>();
+        executor.Setup(service => service.StreamAsync(
+                It.IsAny<ChatCompletionRequest>(), 7, It.IsAny<CancellationToken>()))
+            .Returns(StreamChunks());
+        var (endpoint, context) = CreateEndpoint(executor.Object);
+        context.Items[RateLimitContextKeys.GroupId] = 1;
+        context.Items[window] = window == RateLimitContextKeys.ModelRateLimits
+            ? """{"model-a":{"tpm":1000}}"""
+            : 1_000;
+
+        var counter = new Mock<ITokenCounter>();
+        counter.Setup(c => c.EstimateTokenCountAsync("model-a", It.IsAny<List<Message>>()))
+            .ReturnsAsync(new TokenCount(30, TokenCountFidelity.Exact));
+        var estimator = new RequestTokenEstimator(
+            counter.Object, new RateLimitOptions(), NullLogger<RequestTokenEstimator>.Instance);
+        var limits = new Mock<ITokenRateLimitService>(MockBehavior.Strict);
+        limits.Setup(service => service.ReserveAsync(context, "model-a", 94))
+            .ReturnsAsync((TokenRateLimitDecision?)null);
+        var filter = new TokenRateLimitFilter(limits.Object, estimator, Mock.Of<IRateLimitFailurePolicy>());
+
+        await filter.InvokeAsync(EndpointFilterInvocationContext.Create(context, request),
+            async _ => await endpoint.CreateResponse(request));
+
+        limits.Verify(service => service.ReserveAsync(context, "model-a", 94), Times.Once);
+        var sent = Assert.IsType<ChatCompletionRequest>(Assert.Single(executor.Invocations).Arguments[0]);
+        Assert.Same(sent.Messages, Assert.Single(counter.Invocations).Arguments[1]);
+        Assert.Equal(["Prior answer", "Continue"], sent.Messages.Select(m => (string?)m.Content));
     }
 
     [Fact]
