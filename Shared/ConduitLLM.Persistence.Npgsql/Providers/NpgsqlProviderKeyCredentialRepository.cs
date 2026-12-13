@@ -10,7 +10,7 @@ namespace ConduitLLM.Persistence.Npgsql;
 /// NativeAOT-compatible typed Npgsql implementation of provider-credential
 /// persistence and primary selection.
 /// </summary>
-public sealed class NpgsqlProviderKeyCredentialRepository : IProviderKeyCredentialRepository
+public sealed class NpgsqlProviderKeyCredentialRepository : IProviderKeyCredentialRepository, IProviderPrimaryKeyStore
 {
     private const int DefaultPageSize = 20;
     private const int MaxPageSize = 100;
@@ -174,7 +174,7 @@ public sealed class NpgsqlProviderKeyCredentialRepository : IProviderKeyCredenti
         return await ExecuteTransactionAsync(async (connection, transaction, ct) =>
         {
             var providerId = await FindProviderIdAsync(connection, transaction, credential.Id, ct);
-            if (!providerId.HasValue)
+            if (!providerId.HasValue || (credential.ProviderId != 0 && credential.ProviderId != providerId.Value))
             {
                 return false;
             }
@@ -291,27 +291,37 @@ public sealed class NpgsqlProviderKeyCredentialRepository : IProviderKeyCredenti
         int providerId,
         int keyId,
         CancellationToken cancellationToken = default) =>
-        await ExecuteTransactionAsync(async (connection, transaction, ct) =>
+        await SetPrimaryWithPreviousAsync(providerId, keyId, cancellationToken) is not null;
+
+    /// <inheritdoc />
+    public Task<int?> SetPrimaryWithPreviousAsync(
+        int providerId,
+        int keyId,
+        CancellationToken cancellationToken = default) =>
+        ExecuteTransactionAsync<int?>(async (connection, transaction, ct) =>
         {
             await LockProviderAsync(connection, transaction, providerId, ct);
             await using (var target = connection.CreateCommand())
             {
                 target.Transaction = transaction;
                 target.CommandText = """
-                    SELECT 1 FROM "ProviderKeyCredentials"
+                    SELECT "IsEnabled", "IsPrimary" FROM "ProviderKeyCredentials"
                     WHERE "Id" = @keyId AND "ProviderId" = @providerId
                     FOR UPDATE
                     """;
                 target.Parameters.AddWithValue("keyId", NpgsqlDbType.Integer, keyId);
                 target.Parameters.AddWithValue("providerId", NpgsqlDbType.Integer, providerId);
-                if (await target.ExecuteScalarAsync(ct) is null)
-                {
-                    return false;
-                }
+                await using var reader = await target.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    return null;
+                if (!reader.GetBoolean(0))
+                    throw new InvalidOperationException("Cannot set a disabled key as primary");
+                if (reader.GetBoolean(1))
+                    return keyId;
             }
 
             var now = DateTime.UtcNow;
-            await DemotePrimariesAsync(
+            var previous = await DemotePrimariesAsync(
                 connection,
                 transaction,
                 providerId,
@@ -328,7 +338,9 @@ public sealed class NpgsqlProviderKeyCredentialRepository : IProviderKeyCredenti
                 """;
             promote.Parameters.AddWithValue("updatedAt", NpgsqlDbType.TimestampTz, now);
             promote.Parameters.AddWithValue("keyId", NpgsqlDbType.Integer, keyId);
-            return await promote.ExecuteNonQueryAsync(ct) > 0;
+            if (await promote.ExecuteNonQueryAsync(ct) != 1)
+                throw new InvalidOperationException("The selected key could not be promoted.");
+            return previous;
         }, cancellationToken);
 
     /// <inheritdoc />
@@ -429,7 +441,7 @@ public sealed class NpgsqlProviderKeyCredentialRepository : IProviderKeyCredenti
             : null;
     }
 
-    private static async Task DemotePrimariesAsync(
+    private static async Task<int> DemotePrimariesAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         int providerId,
@@ -445,6 +457,7 @@ public sealed class NpgsqlProviderKeyCredentialRepository : IProviderKeyCredenti
             WHERE "ProviderId" = @providerId
               AND "IsPrimary"
               AND (@exceptId IS NULL OR "Id" <> @exceptId)
+            RETURNING "Id"
             """;
         command.Parameters.AddWithValue("updatedAt", NpgsqlDbType.TimestampTz, updatedAt);
         command.Parameters.AddWithValue("providerId", NpgsqlDbType.Integer, providerId);
@@ -452,7 +465,7 @@ public sealed class NpgsqlProviderKeyCredentialRepository : IProviderKeyCredenti
         {
             Value = exceptCredentialId.HasValue ? exceptCredentialId.Value : DBNull.Value
         });
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        return await command.ExecuteScalarAsync(cancellationToken) is int previous ? previous : 0;
     }
 
     private static async Task<bool> HasEnabledCredentialAsync(

@@ -214,9 +214,14 @@ public sealed partial class ProviderPersistenceParityTests
 
         (await credentials.SetPrimaryKeyAsync(openAi.Id, second.Id)).Should().BeTrue();
         (await credentials.GetPrimaryKeyAsync(openAi.Id))!.Id.Should().Be(second.Id);
+        var primary = Assert.IsAssignableFrom<IProviderPrimaryKeyStore>(credentials);
+        (await primary.SetPrimaryWithPreviousAsync(openAi.Id, first.Id)).Should().Be(second.Id);
+        (await primary.SetPrimaryWithPreviousAsync(openAi.Id, first.Id)).Should().Be(first.Id);
+        (await primary.SetPrimaryWithPreviousAsync(openAi.Id, -1)).Should().BeNull();
 
         var update = await credentials.GetByIdAsync(second.Id);
         update.Should().NotBeNull();
+        update!.IsPrimary = true;
         update!.ApiKey = "enc:v1:second-rotated";
         update.BaseUrl = "https://example.invalid/key";
         update.SecretSettings = new Dictionary<string, string>

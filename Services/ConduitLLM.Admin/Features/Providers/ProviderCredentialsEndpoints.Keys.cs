@@ -2,7 +2,9 @@ using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Core.Extensions;
-using ConduitLLM.Admin.Extensions;
+using ConduitLLM.Configuration.Events;
+using ConduitLLM.Configuration.Exceptions;
+using ConduitLLM.Configuration.Services;
 using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Providers.Configuration;
@@ -34,9 +36,9 @@ namespace ConduitLLM.Admin.Endpoints
         /// <returns>The key credential</returns>
         public async Task<IResult> GetProviderKeyCredential(int providerId, int keyId)
         {
-            var key = await _keyRepository.GetByIdAsync(keyId);
+            var key = await _credentialWriter.FindAsync(providerId, keyId, HttpContext.RequestAborted);
 
-            if (key == null || key.ProviderId != providerId)
+            if (key == null)
             {
                 Logger.LogWarning("Key credential not found {KeyId} for provider {ProviderId}", keyId, providerId);
                 return AdminResults.NotFoundEntity("Key credential", keyId);
@@ -70,30 +72,16 @@ namespace ConduitLLM.Admin.Endpoints
                     $"{provider.ProviderType} requires: {string.Join(", ", missingSecrets)}.");
             }
 
-            // The (ProviderId, ApiKey) unique index compares ciphertext, and Data Protection
-            // produces different ciphertext for the same plaintext on every write — the database
-            // cannot catch semantic duplicates. Compare revealed values instead (#1261).
-            if (!string.IsNullOrEmpty(request.ApiKey))
-            {
-                var existingKeys = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                    _keyRepository.GetByProviderIdPaginatedAsync, providerId);
-                if (existingKeys.Any(k => TryRevealApiKey(k.ApiKey) == request.ApiKey))
-                {
-                    Logger.LogWarning("Duplicate API key attempted for provider {ProviderId} ({ProviderName})",
-                        providerId, LoggingSanitizer.S(provider.ProviderName));
-                    return AdminResults.Conflict(
-                        $"An API key with this value already exists for {provider.ProviderName}. Each API key must be unique per provider.",
-                        "duplicate_provider_key");
-                }
-            }
+            if (request.ProviderAccountGroup is < 0 or > 32)
+                return BadRequest("Provider account group must be between 0 and 32.");
 
             var keyCredential = new ProviderKeyCredential
             {
                 ProviderId = providerId,
-                ApiKey = _secretProtector.Protect(request.ApiKey),
+                ApiKey = request.ApiKey,
                 KeyName = request.KeyName,
                 BaseUrl = request.BaseUrl,
-                SecretSettings = _secretProtector.ProtectAll(request.SecretSettings),
+                SecretSettings = request.SecretSettings,
                 IsPrimary = request.IsPrimary,
                 IsEnabled = request.IsEnabled,
                 ProviderAccountGroup = (short)(request.ProviderAccountGroup ?? 0),
@@ -101,40 +89,26 @@ namespace ConduitLLM.Admin.Endpoints
                 UpdatedAt = DateTime.UtcNow
             };
 
-            var createdKeyId = await _keyRepository.CreateAsync(keyCredential);
-
-            // After CreateAsync, keyCredential has its Id populated and IsPrimary potentially modified
-            // Publish key created event
-            PublishEventFireAndForget(new ConduitLLM.Configuration.Events.ProviderKeyCredentialCreated
+            ProviderKeyCredentialCreated created;
+            try
             {
-                KeyId = createdKeyId,
-                ProviderId = providerId,
-                IsPrimary = keyCredential.IsPrimary,
-                IsEnabled = keyCredential.IsEnabled,
-                CorrelationId = Guid.NewGuid().ToString()
-            }, "create provider key", new { ProviderId = providerId, KeyId = createdKeyId });
+                created = await _credentialWriter.CreateAsync(provider, keyCredential, HttpContext.RequestAborted);
+            }
+            catch (DuplicateProviderKeyException ex)
+            {
+                return AdminResults.Conflict(ex.Message, "duplicate_provider_key");
+            }
+            catch (ProviderCredentialValidationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
 
+            var createdKeyId = created.KeyId;
+            PublishEventFireAndForget(created, "create provider key", new { ProviderId = providerId, KeyId = createdKeyId });
             LogAdminAudit("Created", "ProviderKeyCredential", createdKeyId, $"Provider: {providerId}, KeyName: {LoggingSanitizer.S(keyCredential.KeyName)}");
             AdminOperationsMetricsService.RecordConfigurationChange("providerkey", "create");
 
             return Results.Created($"/v1/admin/providers/{providerId}/keys/{createdKeyId}", ToKeyDto(keyCredential));
-        }
-
-        /// <summary>
-        /// Reveals a stored API key for duplicate comparison. An unreadable row (rotated or
-        /// lost Data Protection key ring) must not block creating a new key, so it compares
-        /// as no-match instead of throwing.
-        /// </summary>
-        private string? TryRevealApiKey(string? storedApiKey)
-        {
-            try
-            {
-                return _secretProtector.Reveal(storedApiKey);
-            }
-            catch (InvalidOperationException)
-            {
-                return null;
-            }
         }
 
         /// <summary>
@@ -149,8 +123,8 @@ namespace ConduitLLM.Admin.Endpoints
 
         private async Task<IResult> PatchProviderKeyCredential(int providerId, int keyId, MergePatch<UpdateKeyRequest> patch)
         {
-            var key = await _keyRepository.GetByIdAsync(keyId);
-            if (key == null || key.ProviderId != providerId)
+            var key = await _credentialWriter.FindAsync(providerId, keyId, HttpContext.RequestAborted);
+            if (key == null)
             {
                 Logger.LogWarning("Key credential not found for update {KeyId}", keyId);
                 return AdminResults.NotFoundEntity("Key credential", keyId);
@@ -159,9 +133,7 @@ namespace ConduitLLM.Admin.Endpoints
             // Track changes with before/after values
             var changes = new List<(string Property, string? OldValue, string? NewValue)>();
 
-            // Opportunistically protect legacy plaintext keys whenever the credential is written.
-            // Protect is idempotent, so already-encrypted values are left untouched.
-            key.ApiKey = _secretProtector.Protect(key.ApiKey);
+            var wasPrimary = key.IsPrimary;
 
             if (patch.TryGetPatchedProperty(
                     nameof(UpdateKeyRequest.KeyName),
@@ -174,11 +146,11 @@ namespace ConduitLLM.Admin.Endpoints
             }
             if (patch.TryGetPatchedProperty(
                     nameof(UpdateKeyRequest.ApiKey),
-                    _secretProtector.Reveal(key.ApiKey),
+                    key.ApiKey,
                     out string? apiKey))
             {
                 changes.Add(("ApiKey", "***", "***")); // Never log API key values
-                key.ApiKey = _secretProtector.Protect(apiKey);
+                key.ApiKey = apiKey;
             }
             if (patch.TryGetPatchedProperty(
                     nameof(UpdateKeyRequest.BaseUrl),
@@ -195,7 +167,13 @@ namespace ConduitLLM.Admin.Endpoints
                     out Dictionary<string, string>? secretSettings))
             {
                 changes.Add(("SecretSettings", "***", "***"));
-                key.SecretSettings = _secretProtector.ProtectAll(secretSettings);
+                if (key.Provider is { } provider)
+                {
+                    var missing = ProviderConfigurationRegistry.GetMissingRequiredSecrets(provider.ProviderType, secretSettings);
+                    if (missing.Count > 0)
+                        return BadRequest($"{provider.ProviderType} requires: {string.Join(", ", missing)}.");
+                }
+                key.SecretSettings = secretSettings;
             }
             if (patch.TryGetPatchedProperty(
                     nameof(UpdateKeyRequest.IsPrimary),
@@ -219,19 +197,31 @@ namespace ConduitLLM.Admin.Endpoints
                     nameof(UpdateKeyRequest.ProviderAccountGroup),
                     (int)key.ProviderAccountGroup,
                     out var providerAccountGroup)
-                && key.ProviderAccountGroup != (short)providerAccountGroup)
+                && key.ProviderAccountGroup != providerAccountGroup)
             {
+                if (providerAccountGroup is < 0 or > 32)
+                    return BadRequest("Provider account group must be between 0 and 32.");
                 changes.Add(("ProviderAccountGroup", key.ProviderAccountGroup.ToString(), providerAccountGroup.ToString()));
                 key.ProviderAccountGroup = (short)providerAccountGroup;
             }
 
-            key.UpdatedAt = DateTime.UtcNow;
-
-            await _keyRepository.UpdateAsync(key);
-
-            var changedProperties = changes.Count > 0
-                ? changes.Select(c => c.Property).ToArray()
-                : Array.Empty<string>();
+            ProviderKeyCredentialUpdated? updated;
+            try
+            {
+                updated = await _credentialWriter.UpdateAsync(key, wasPrimary, changes.Select(c => c.Property), HttpContext.RequestAborted);
+            }
+            catch (DuplicateProviderKeyException ex)
+            {
+                return AdminResults.BadRequest(ex.Message, "duplicate_provider_key");
+            }
+            catch (ProviderCredentialValidationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+            if (updated is null)
+                return AdminResults.NotFoundEntity("Key credential", keyId);
+            if (wasPrimary != key.IsPrimary && !changes.Any(change => change.Property == nameof(key.IsPrimary)))
+                changes.Add((nameof(key.IsPrimary), wasPrimary.ToString(), key.IsPrimary.ToString()));
 
             if (changes.Count > 0)
             {
@@ -243,14 +233,8 @@ namespace ConduitLLM.Admin.Endpoints
             }
             AdminOperationsMetricsService.RecordConfigurationChange("providerkey", "update");
 
-            // Publish key updated event
-            PublishEventFireAndForget(new ConduitLLM.Configuration.Events.ProviderKeyCredentialUpdated
-            {
-                KeyId = keyId,
-                ProviderId = providerId,
-                ChangedProperties = changedProperties,
-                CorrelationId = Guid.NewGuid().ToString()
-            }, "update provider key", new { ProviderId = providerId, KeyId = keyId });
+            if (updated.ChangedProperties.Length > 0)
+                PublishEventFireAndForget(updated, "update provider key", new { ProviderId = providerId, KeyId = keyId });
 
             return Ok(ToKeyDto(key));
         }
@@ -286,26 +270,21 @@ namespace ConduitLLM.Admin.Endpoints
         /// <returns>No content if successful</returns>
         public async Task<IResult> DeleteProviderKeyCredential(int providerId, int keyId)
         {
-            var key = await _keyRepository.GetByIdAsync(keyId);
-            if (key == null || key.ProviderId != providerId)
+            var key = await _credentialWriter.FindAsync(providerId, keyId, HttpContext.RequestAborted);
+            if (key == null)
             {
                 Logger.LogWarning("Key credential not found for deletion {KeyId}", keyId);
                 return AdminResults.NotFoundEntity("Key credential", keyId);
             }
 
-            await _keyRepository.DeleteAsync(keyId);
+            var deleted = await _credentialWriter.DeleteAsync(key, HttpContext.RequestAborted);
+            if (deleted is null)
+                return AdminResults.NotFoundEntity("Key credential", keyId);
 
             LogAdminAudit("Deleted", "ProviderKeyCredential", keyId, $"Provider: {providerId}, KeyName: {LoggingSanitizer.S(key.KeyName)}");
             AdminOperationsMetricsService.RecordConfigurationChange("providerkey", "delete");
 
-            // Publish key deleted event
-            PublishEventFireAndForget(new ConduitLLM.Configuration.Events.ProviderKeyCredentialDeleted
-            {
-                KeyId = keyId,
-                ProviderId = providerId,
-                CorrelationId = Guid.NewGuid().ToString()
-            }, "delete provider key", new { ProviderId = providerId, KeyId = keyId });
-
+            PublishEventFireAndForget(deleted, "delete provider key", new { ProviderId = providerId, KeyId = keyId });
             return NoContent();
         }
 
@@ -317,40 +296,22 @@ namespace ConduitLLM.Admin.Endpoints
         /// <returns>No content if successful</returns>
         public async Task<IResult> SetPrimaryKey(int providerId, int keyId)
         {
-            var key = await _keyRepository.GetByIdAsync(keyId);
-            if (key == null || key.ProviderId != providerId)
+            ProviderKeyCredentialPrimaryChanged? change;
+            try
             {
-                Logger.LogWarning("Key credential not found {KeyId} for provider {ProviderId}", keyId, providerId);
+                change = await _credentialWriter.SetPrimaryAsync(providerId, keyId, HttpContext.RequestAborted);
+            }
+            catch (ProviderCredentialValidationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+            if (change is null)
                 return AdminResults.NotFoundEntity("Key credential", keyId);
-            }
 
-            // Unset all other primary keys for this provider
-            var allKeys = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                _keyRepository.GetByProviderIdPaginatedAsync, providerId);
-            foreach (var otherKey in allKeys.Where(k => k.IsPrimary && k.Id != keyId))
-            {
-                otherKey.IsPrimary = false;
-                otherKey.UpdatedAt = DateTime.UtcNow;
-                await _keyRepository.UpdateAsync(otherKey);
-            }
-
-            // Set this key as primary
-            key.IsPrimary = true;
-            key.UpdatedAt = DateTime.UtcNow;
-            await _keyRepository.UpdateAsync(key);
-
-            LogAdminAudit("SetPrimary", "ProviderKeyCredential", keyId, $"Provider: {providerId}, KeyName: {LoggingSanitizer.S(key.KeyName)}");
+            LogAdminAudit("SetPrimary", "ProviderKeyCredential", keyId, $"Provider: {providerId}");
             AdminOperationsMetricsService.RecordConfigurationChange("providerkey", "set_primary");
-
-            // Publish primary key changed event
-            PublishEventFireAndForget(new ConduitLLM.Configuration.Events.ProviderKeyCredentialPrimaryChanged
-            {
-                ProviderId = providerId,
-                OldPrimaryKeyId = 0, // Not tracking old primary in this method
-                NewPrimaryKeyId = keyId,
-                CorrelationId = Guid.NewGuid().ToString()
-            }, "set primary key", new { ProviderId = providerId, KeyId = keyId });
-
+            if (change.OldPrimaryKeyId != keyId)
+                PublishEventFireAndForget(change, "set primary key", new { ProviderId = providerId, KeyId = keyId });
             return NoContent();
         }
     }

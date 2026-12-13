@@ -3,6 +3,16 @@ using ConduitLLM.Configuration.Entities;
 namespace ConduitLLM.Configuration.Interfaces;
 
 /// <summary>
+/// Reports the previous primary from the same transaction that promotes the target.
+/// Kept separate so existing custom credential repositories remain compatible.
+/// </summary>
+public interface IProviderPrimaryKeyStore
+{
+    /// <returns>Previous key ID, zero if none, or null if the target does not belong to the provider.</returns>
+    Task<int?> SetPrimaryWithPreviousAsync(int providerId, int keyId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Complete persistence operations for provider credentials and primary-key
 /// selection.
 /// </summary>
