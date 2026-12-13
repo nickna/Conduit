@@ -5,9 +5,11 @@ using ConduitLLM.Functions.Interfaces;
 namespace ConduitLLM.Gateway.Billing;
 
 /// <summary>Adapts direct function execution to the shared spend-reservation lifecycle.</summary>
-internal sealed class FunctionExecutionBilling(ISpendReservationService reservations)
+internal sealed class FunctionExecutionBilling(ISpendReservationService reservations, bool replayOnly = false)
     : IFunctionExecutionBilling
 {
+    public bool ReplayOnly { get; } = replayOnly;
+
     public async Task ReserveAsync(int virtualKeyId, Guid executionId, decimal estimatedCost)
     {
         var result = await reservations.ReserveAsync(

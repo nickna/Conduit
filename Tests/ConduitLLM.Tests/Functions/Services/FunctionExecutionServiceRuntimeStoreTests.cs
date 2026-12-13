@@ -8,6 +8,7 @@ using ConduitLLM.Functions.Models;
 using ConduitLLM.Functions.Security;
 using ConduitLLM.Functions.Serialization;
 using ConduitLLM.Functions.Services;
+using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,34 @@ namespace ConduitLLM.Tests.Functions.Services;
 
 public sealed class FunctionExecutionServiceRuntimeStoreTests
 {
+    [Fact]
+    public async Task ReplayOnlyRequestAbandonsNewOwnershipIfPreviousClaimWasReleased()
+    {
+        using var fixture = new Fixture(true);
+        var claims = new Mock<IFunctionExecutionIdempotencyStore>(MockBehavior.Strict);
+        var executionId = Guid.NewGuid();
+        claims.Setup(store => store.ClaimAsync(Fixture.VirtualKeyId, It.IsAny<string>(), It.IsAny<string>(), fixture.Token))
+            .ReturnsAsync((int id, string hash, string fingerprint, CancellationToken _) =>
+                new FunctionExecutionClaim(id, hash, fingerprint, executionId, 1, DateTime.UtcNow,
+                    FunctionExecutionClaimState.Claimed, null, null, IsOwner: true));
+        claims.Setup(store => store.AbandonAsync(It.Is<FunctionExecutionClaim>(c => c.ExecutionId == executionId),
+            It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var service = FunctionExecutionService.CreateWithRuntimePersistence(
+            fixture.RuntimeConfiguration.Object, fixture.Writer, fixture.RuntimeReader.Object, fixture.Calculator.Object,
+            fixture.ClientFactory.Object, fixture.Protector.Object, NullLogger<FunctionExecutionService>.Instance, claims.Object);
+
+        var failure = await Assert.ThrowsAsync<FunctionBillingException>(() => service.ExecuteAsync(
+            Fixture.ConfigurationId, Fixture.VirtualKeyId, fixture.Parameters, "abandoned",
+            cancellationToken: fixture.Token, billing: Mock.Of<IFunctionExecutionBilling>(b => b.ReplayOnly)));
+
+        Assert.Equal(503, failure.StatusCode);
+        claims.Verify(store => store.AbandonAsync(It.Is<FunctionExecutionClaim>(c => c.ExecutionId == executionId),
+            It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Empty(fixture.Events);
+        Assert.Equal(0, fixture.ProviderCalls);
+        fixture.AssertBoundary(0, 0);
+    }
+
     [Fact]
     public void ExistingPublicRepositoryConstructorRemainsTheOnlyPublicConstructor()
     {

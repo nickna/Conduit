@@ -134,6 +134,14 @@ public partial class FunctionExecutionService
         var completed = false;
         try
         {
+            // The previous owner can abandon an unused claim between HTTP admission
+            // and the atomic claim. This request skipped balance and schema checks.
+            // Release our newly acquired row before any execution work can start.
+            if (billing?.ReplayOnly == true)
+                throw new FunctionBillingException(503, "billing_unavailable",
+                    "The previous function claim was released. Retry with the same Idempotency-Key.",
+                    canAbandonClaim: true);
+
             var execution = await ExecuteCoreAsync(functionConfigurationId, virtualKeyId, parameters,
                 metadata, providerToolName, claim.ExecutionId, claim, token, billing);
             var resultJson = JsonSerializer.Serialize(execution, FunctionsJsonContext.Default.FunctionExecution);

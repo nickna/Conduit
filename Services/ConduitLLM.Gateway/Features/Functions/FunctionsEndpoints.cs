@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using ConduitLLM.Functions.DTOs;
 using ConduitLLM.Functions.Extensions;
@@ -39,7 +37,7 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
                 [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
                 CancellationToken cancellationToken) =>
                 endpoints.ExecuteFunction(request, idempotencyKey, cancellationToken))
-            .AddEndpointFilter<RequireBalanceEndpointFilter>()
+            .AddEndpointFilter<FunctionExecutionAdmissionFilter>()
             .WithName("Functions_Execute")
             .WithMetadata(new UsageTrackingMetadata(RequestOperation.Function, "function"))
             .WithParameterDescription("Idempotency-Key", "Optional opaque key of 1 to 200 nonblank characters, scoped to the authenticated virtual key. Identical retries replay the stored execution and charge once. Reuse with a different function, parameters or metadata returns 409. Claims have no automatic expiry; running or uncertain outcomes return 409 and are never automatically dispatched again.")
@@ -168,35 +166,31 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
                     "function_configuration_id");
             }
 
-            var billing = new FunctionExecutionBilling(_spendReservationService);
-
             // Existing scoped operations remain readable even after their configuration
             // changes. The execution service verifies the complete request fingerprint.
+            var check = HttpContext.Features.Get<FunctionPreflight>();
+            if (check is not null && !check.Matches(keyId, idempotencyKey))
+                return OpenAIError(400, "Idempotency-Key does not match admission.", "invalid_idempotency_key");
             if (idempotencyKey is not null)
             {
-                if (Request.Headers.TryGetValue("Idempotency-Key", out var headerValues) && headerValues.Count != 1)
-                    return OpenAIError(400, "Supply exactly one Idempotency-Key header value.", "invalid_idempotency_key");
-                if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 200)
-                    return OpenAIError(400, "Idempotency-Key must contain 1 to 200 nonblank characters.", "invalid_idempotency_key");
-                var store = HttpContext.RequestServices.GetService<IFunctionExecutionIdempotencyStore>();
-                if (store is null)
-                    return OpenAIError(503, "Durable function idempotency is unavailable.", "idempotency_unavailable", "server_error");
-                var keyHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey)));
-                bool existing;
-                try { existing = await store.FindAsync(keyId, keyHash, cancellationToken) is not null; }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-                catch (Exception ex)
+                if (check is null)
                 {
-                    _logger.LogError(ex, "Could not read durable function claims for virtual key {VirtualKeyId}", keyId);
-                    return OpenAIError(503, "Durable function idempotency is unavailable.", "idempotency_unavailable", "server_error");
+                    // Direct callers do not run endpoint filters.
+                    if (Request.Headers.TryGetValue("Idempotency-Key", out var values) && values.Count != 1)
+                        return FunctionPreflight.DuplicateHeader();
+                    if (!FunctionPreflight.IsValid(idempotencyKey))
+                        return OpenAIError(400, "Idempotency-Key must contain 1 to 200 nonblank characters.", "invalid_idempotency_key");
+                    check = await FunctionPreflight.ReadAsync(HttpContext, keyId, idempotencyKey, _logger, cancellationToken);
+                    if (check.Failure is not null) return check.Failure;
                 }
-                if (existing)
+
+                if (check.ReplayOnly)
                 {
                     var replay = await _executionService.ExecuteAsync(
                         request.FunctionConfigurationId, keyId,
                         request.Parameters ?? new Dictionary<string, object>(),
                         idempotencyKey, request.Metadata, cancellationToken: cancellationToken,
-                        billing: billing);
+                        billing: new FunctionExecutionBilling(_spendReservationService, replayOnly: true));
                     return ExecutionResult(replay, keyId,
                         replay.FunctionConfiguration?.ConfigurationName ?? $"function:{replay.FunctionConfigurationId}");
                 }
@@ -260,7 +254,7 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
                 idempotencyKey,
                 request.Metadata,
                 cancellationToken: cancellationToken,
-                billing: billing);
+                billing: new FunctionExecutionBilling(_spendReservationService));
 
             return ExecutionResult(execution, keyId, configuration.ConfigurationName);
         }

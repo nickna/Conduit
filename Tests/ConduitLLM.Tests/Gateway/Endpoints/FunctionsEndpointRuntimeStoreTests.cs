@@ -28,6 +28,44 @@ namespace ConduitLLM.Tests.Gateway.Endpoints;
 
 public sealed class FunctionsEndpointRuntimeStoreTests
 {
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task AdmissionReadsOnceAndOnlyReplaysForEntitledKeys(bool existing, bool entitled)
+    {
+        using var fixture = new Fixture(true);
+        fixture.Context.RequestAborted = fixture.Token;
+        fixture.Context.Request.Headers["Idempotency-Key"] = Fixture.Key;
+        fixture.Context.Items["VirtualKey"] = "fixture-key";
+        var keys = new Mock<IVirtualKeyRuntimeService>(MockBehavior.Strict);
+        if (!existing)
+            keys.Setup(k => k.ValidateVirtualKeyAsync("fixture-key", null)).ReturnsAsync(
+                ConduitLLM.Core.Models.VirtualKeyValidationOutcome.Success(
+                    new ConduitLLM.Configuration.Entities.VirtualKey { Id = Fixture.VirtualKeyId }));
+        if (!entitled)
+            fixture.VirtualKeys.Setup(store => store.GetByIdAsync(Fixture.VirtualKeyId, fixture.Token))
+                .ReturnsAsync((VirtualKeyRuntimeRecord?)null);
+        if (existing)
+        {
+            fixture.Claims.Setup(store => store.FindAsync(Fixture.VirtualKeyId, It.IsAny<string>(), fixture.Token))
+                .ReturnsAsync(new FunctionExecutionClaim(Fixture.VirtualKeyId, "hash", "fingerprint", fixture.Execution.Id,
+                    1, DateTime.UtcNow, FunctionExecutionClaimState.Completed, "{}", DateTime.UtcNow));
+            fixture.Execution.IsIdempotencyReplay = true;
+            fixture.Configuration = null;
+        }
+        var filter = new FunctionExecutionAdmissionFilter(keys.Object, Mock.Of<ILogger<RequireBalanceEndpointFilter>>());
+        var result = await filter.InvokeAsync(EndpointFilterInvocationContext.Create(fixture.Context, fixture.Request),
+            async _ => await fixture.ExecuteAsync());
+        using var body = await fixture.RenderAsync(Assert.IsAssignableFrom<IResult>(result), entitled ? 200 : 403);
+
+        fixture.Claims.Verify(store => store.FindAsync(Fixture.VirtualKeyId, It.IsAny<string>(), fixture.Token), Times.Once);
+        keys.Verify(k => k.ValidateVirtualKeyAsync("fixture-key", null), existing ? Times.Never() : Times.Once());
+        if (entitled) Assert.Equal(existing, fixture.ExecutedBilling!.ReplayOnly);
+        else Assert.Equal("function_not_allowed", body.RootElement.GetProperty("error").GetProperty("code").GetString());
+        fixture.AssertBoundary(existing ? 0 : 1, entitled ? 1 : 0, 0);
+    }
+
     [Fact]
     public async Task ExistingClaimSkipsConfigurationLookupEvenIfTheConfigurationWasDeleted()
     {
