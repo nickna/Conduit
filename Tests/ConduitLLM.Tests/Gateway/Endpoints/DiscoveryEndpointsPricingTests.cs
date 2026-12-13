@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Core.Caching;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
@@ -221,27 +222,39 @@ public sealed class DiscoveryEndpointsPricingTests : IDisposable
         var unpriced = await GetSingleModelAsync(CreateEndpoints(exposePricing: false, cache: cache), "speech_to_text");
         Assert.False(unpriced.TryGetProperty("pricing", out _));
         Assert.True((await GetSingleModelAsync(priced, "speech_to_text")).TryGetProperty("pricing", out _));
+        // An unknown filter must not select the priced variant when pricing has been disabled.
+        var hidden = CreateEndpoints(exposePricing: false, cache: cache);
+        using var invalid = JsonDocument.Parse(await RenderAsync(await hidden.GetModels("speech_to_text:with_pricing")));
+        Assert.Empty(invalid.RootElement.GetProperty("data").EnumerateArray());
     }
 
     [Fact]
     public async Task EveryAdvertisedCapabilityMatchesSupportingModelsAndExcludesUnsupportedModels()
     {
-        SeedMapping(null, allCapabilities: true);
+        _database.Seed(ModelTestHelper.SeedDiscoveryModels);
         using var host = FusionDiscoveryCacheTests.Host();
         var cache = host.GetRequiredService<IDiscoveryCacheService>();
         var endpoints = CreateEndpoints(cache: cache);
+        var warmer = new DiscoveryCacheWarmingService(Mock.Of<IServiceProvider>(), cache,
+            Options.Create(new DiscoveryCacheOptions { ExposePricing = true }), GatewayJsonOptions.Create(),
+            Mock.Of<ILogger<DiscoveryCacheWarmingService>>());
+        using var all = JsonDocument.Parse(await RenderAsync(await endpoints.GetModels()));
+        Assert.Equal(2, all.RootElement.GetProperty("count").GetInt32());
         using var advertised = JsonDocument.Parse(await RenderAsync(await endpoints.GetCapabilities()));
         var names = advertised.RootElement.GetProperty("capabilities").EnumerateArray()
             .Select(value => value.GetString()!).ToArray();
         Assert.Contains("tool_use", names);
         Assert.Contains("function_calling", names);
         Assert.DoesNotContain("json_mode", names);
-        var unsupported = DiscoveryCapabilities.Project(new ConduitLLM.Configuration.DTOs.ModelCapabilitiesDto(), null);
         foreach (var name in names)
         {
-            Assert.False(DiscoveryCapabilities.Predicate(name)(unsupported));
-            var model = await GetSingleModelAsync(endpoints, name);
+            var model = await GetSingleModelAsync(CreateEndpoints(), name);
+            Assert.Equal("supported", model.GetProperty("id").GetString());
             Assert.True(model.GetProperty("capabilities").GetProperty(name).GetBoolean(), name);
+            await warmer.WarmCacheForCapability(_database.CreateDbContextFactory(), name, CancellationToken.None);
+            var warmed = await cache.GetDiscoveryResultsAsync(DiscoveryCacheKeys.Build(name, includePricing: true));
+            Assert.Equal("supported", Assert.Single(warmed!.Data).GetProperty("id").GetString());
+            Assert.Equal(model.GetRawText(), (await GetSingleModelAsync(endpoints, name)).GetRawText());
         }
         Assert.Equal(await RenderAsync(await endpoints.GetModels("function_calling")),
             await RenderAsync(await endpoints.GetModels("TOOL-USE")));
@@ -250,7 +263,7 @@ public sealed class DiscoveryEndpointsPricingTests : IDisposable
     [Fact]
     public async Task WarmedToolUseFilterAndFunctionCallingShareOneVariant()
     {
-        SeedMapping(null, allCapabilities: true);
+        _database.Seed(ModelTestHelper.SeedDiscoveryModels);
         var warmer = new DiscoveryCacheWarmingService(Mock.Of<IServiceProvider>(), _cache.Object,
             Options.Create(new DiscoveryCacheOptions()), GatewayJsonOptions.Create(),
             Mock.Of<ILogger<DiscoveryCacheWarmingService>>());
@@ -260,17 +273,11 @@ public sealed class DiscoveryEndpointsPricingTests : IDisposable
             It.Is<DiscoveryModelsResult>(result => result.Count == 1), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
-    private void SeedMapping(ModelCost? cost, bool allCapabilities = false)
+    private void SeedMapping(ModelCost? cost)
     {
         _database.Seed(context =>
         {
             var model = ModelTestHelper.CreateCompleteTestModel(Alias);
-            if (allCapabilities)
-            {
-                model.SupportsFunctionCalling = model.SupportsStreaming = model.SupportsEmbeddings = true;
-                model.SupportsVideoGeneration = model.SupportsImageGeneration = true;
-                model.InputModalitiesJson = """["text","image"]""";
-            }
             model.SupportsSpeechToText = true;
             model.SupportsTextToSpeech = true;
             model.SupportsRerank = true;

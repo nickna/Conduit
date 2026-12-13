@@ -2,6 +2,7 @@ using System.Text.Json;
 using ConduitLLM.Admin.Serialization;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Core.Services;
 using ConduitLLM.Tests.Helpers;
 
 using Moq;
@@ -10,6 +11,21 @@ namespace ConduitLLM.Tests.Admin.Services;
 
 public partial class AdminVirtualKeyServiceTests
 {
+    [Fact]
+    public async Task PreviewDiscoveryAsync_RecognizesEveryAdvertisedFilter()
+    {
+        const int keyId = 17;
+        _mockVirtualKeyRepository.Setup(repository => repository.GetByIdAsync(keyId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new VirtualKey { Id = keyId, IsEnabled = true });
+        _database.Seed(ModelTestHelper.SeedDiscoveryModels);
+        Assert.Equal(2, (await _service.PreviewDiscoveryAsync(keyId))!.Count);
+        foreach (var filter in DiscoveryCapabilities.Advertised)
+        {
+            var response = await _service.PreviewDiscoveryAsync(keyId, filter);
+            Assert.Equal("supported", Assert.Single(response!.Data).Id);
+        }
+    }
+
     [Fact]
     public async Task PreviewDiscoveryAsync_ReturnsTheSharedDiscoveryProjection()
     {

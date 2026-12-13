@@ -1,3 +1,4 @@
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 
 namespace ConduitLLM.Tests.Helpers
@@ -8,6 +9,32 @@ namespace ConduitLLM.Tests.Helpers
     public static class ModelTestHelper
     {
         private static int _nextModelId = 1000;
+
+        /// <summary>Two enabled mappings, only one of which supports the advertised filters.</summary>
+        internal static void SeedDiscoveryModels(ConduitDbContext context)
+        {
+            var provider = new Provider
+            {
+                ProviderName = "Discovery",
+                ProviderType = ProviderType.OpenAI,
+                IsEnabled = true
+            };
+            context.Providers.Add(provider);
+            context.SaveChanges();
+
+            foreach (var supports in new[] { true, false })
+            {
+                var model = CreateCompleteTestModel(supports ? "supported" : "unsupported", supportsChat: supports);
+                model.InputModalitiesJson = supports ? """["text","image"]""" : """["text"]""";
+                model.SupportsFunctionCalling = model.SupportsStreaming = model.SupportsEmbeddings = supports;
+                model.SupportsVideoGeneration = model.SupportsImageGeneration = supports;
+                model.SupportsSpeechToText = model.SupportsTextToSpeech = model.SupportsRerank = supports;
+                var mapping = CreateMapping(model, provider.Id);
+                mapping.ModelProviderTypeAssociation!.Provider = provider.ProviderType;
+                context.ModelProviderMappings.Add(mapping);
+            }
+            context.SaveChanges();
+        }
 
         /// <summary>
         /// Creates a GPT-4 model with chat and vision capabilities

@@ -46,8 +46,10 @@ public static class DiscoveryCapabilities
         return Array.Find(Filters, filter => filter.Name == name || filter.Alias == name);
     }
 
-    public static string? CanonicalName(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : Find(value)?.Name ?? value;
+    // Unknown filters all match the empty set. Never embed their raw input in a cache key,
+    // where it could collide with a different variant's pricing suffix.
+    internal static string? CacheVariant(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : Find(value)?.Name ?? "unsupported";
 
     public static Func<DiscoveryModelCapabilitiesDto, bool> Predicate(string? value)
     {
