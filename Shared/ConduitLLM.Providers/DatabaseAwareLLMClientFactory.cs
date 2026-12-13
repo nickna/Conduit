@@ -88,8 +88,18 @@ namespace ConduitLLM.Providers
             if (routingEnabled && policy.CacheAffinityEnabled && _distributedCache is not null &&
                 !string.IsNullOrWhiteSpace(request.RoutingAffinityKey))
             {
-                var cachedId = await _distributedCache.GetStringAsync(
-                    RoutedChatClient.AffinityCacheKey(request.Model, request.RoutingAffinityKey), cancellationToken);
+                string? cachedId = null;
+                try
+                {
+                    cachedId = await _distributedCache.GetStringAsync(
+                        RoutedChatClient.AffinityCacheKey(request.Model, request.RoutingAffinityKey), cancellationToken);
+                }
+                catch (Exception ex) when (RedisCacheServiceBase.IsCacheFailure(ex))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    _logger.LogWarning("Chat affinity lookup failed ({ErrorType}). Using ranked routes.", ex.GetType().Name);
+                }
+
                 if (int.TryParse(cachedId, out var affinityId))
                 {
                     var affinity = ordered.FirstOrDefault(route => route.Mapping.Id == affinityId);

@@ -6,6 +6,7 @@ using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Policies;
+using ConduitLLM.Core.Services;
 
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
@@ -166,13 +167,22 @@ internal sealed class RoutedChatClient : ILLMClient
             try
             {
                 Bind(mapping);
-                var response = await client.CreateChatCompletionAsync(request, apiKey, cancellationToken);
+                ChatCompletionResponse response;
+                try
+                {
+                    response = await client.CreateChatCompletionAsync(request, apiKey, cancellationToken);
+                }
+                catch (Exception ex) when (TransientErrorPolicy.IsTransient(ex, cancellationToken))
+                {
+                    RouteCircuitRegistry.Failure(mapping.Id);
+                    _request.RoutingFailoverCount++;
+                    last = ex;
+                    continue;
+                }
+
+                // A completed provider invocation must never be replayed for an affinity write.
                 await SuccessAsync(mapping, cancellationToken);
                 return response;
-            }
-            catch (Exception ex) when (TransientErrorPolicy.IsTransient(ex, cancellationToken))
-            {
-                RouteCircuitRegistry.Failure(mapping.Id); _request.RoutingFailoverCount++; last = ex;
             }
             finally { RouteCircuitRegistry.ReleaseProbe(mapping.Id, probeClaimToken); }
         }
@@ -261,9 +271,19 @@ internal sealed class RoutedChatClient : ILLMClient
     private async Task SuccessAsync(ModelProviderMapping mapping, CancellationToken cancellationToken)
     {
         RouteCircuitRegistry.Success(mapping.Id);
-        if (_cache is not null && _policy.CacheAffinityEnabled && !string.IsNullOrWhiteSpace(_request.RoutingAffinityKey))
+        if (_cache is null || !_policy.CacheAffinityEnabled || string.IsNullOrWhiteSpace(_request.RoutingAffinityKey))
+            return;
+
+        try
+        {
             await _cache.SetStringAsync(AffinityCacheKey(_request.Model, _request.RoutingAffinityKey), mapping.Id.ToString(),
                 new DistributedCacheEntryOptions { SlidingExpiration = TimeSpan.FromSeconds(_policy.AffinityTtlSeconds) }, cancellationToken);
+        }
+        catch (Exception ex) when (RedisCacheServiceBase.IsCacheFailure(ex))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _logger?.LogWarning("Chat affinity update failed ({ErrorType}). Keeping the provider response.", ex.GetType().Name);
+        }
     }
     internal static string AffinityCacheKey(string alias, string key) => $"routing:affinity:{alias}:{key}";
     public Task<List<string>> ListModelsAsync(string? apiKey = null, CancellationToken cancellationToken = default) => _routes[0].Client.ListModelsAsync(apiKey, cancellationToken);

@@ -13,6 +13,96 @@ namespace ConduitLLM.Tests.Providers;
 
 public sealed class RoutedChatClientStreamingTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AffinityWriteTimeout_PreservesCompletedResponseAndDoesNotFailOver(bool streaming)
+    {
+        var fixture = new AffinityWriteFixture(new TimeoutException("cache unavailable"));
+
+        if (streaming)
+        {
+            var ids = new List<string?>();
+            await foreach (var chunk in fixture.Client.StreamChatCompletionAsync(fixture.Request))
+                ids.Add(chunk.Id);
+            Assert.Equal(new[] { "first", "second" }, ids);
+        }
+        else
+        {
+            Assert.Same(fixture.Response, await fixture.Client.CreateChatCompletionAsync(fixture.Request));
+        }
+
+        fixture.VerifySingleInvocation();
+    }
+
+    [Fact]
+    public async Task CreateChatCompletionAsync_UnexpectedAffinityError_PropagatesWithoutReplayingProvider()
+    {
+        // TransientErrorPolicy follows inner exceptions. This is not a provider failure.
+        var error = new InvalidOperationException("unexpected cache error", new TimeoutException());
+        var fixture = new AffinityWriteFixture(error);
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => fixture.Client.CreateChatCompletionAsync(fixture.Request));
+
+        Assert.Same(error, thrown);
+        fixture.VerifySingleInvocation();
+    }
+
+    [Fact]
+    public async Task CreateChatCompletionAsync_CancelledDuringAffinityWrite_PropagatesWithoutReplayingProvider()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var fixture = new AffinityWriteFixture(new OperationCanceledException(cancellation.Token), cancellation);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => fixture.Client.CreateChatCompletionAsync(fixture.Request, cancellationToken: cancellation.Token));
+
+        fixture.VerifySingleInvocation();
+    }
+
+    private sealed class AffinityWriteFixture
+    {
+        private readonly Mock<ILLMClient> _backup = new(MockBehavior.Strict);
+        private readonly Mock<IDistributedCache> _cache = new(MockBehavior.Strict);
+        private readonly int _primaryId = Random.Shared.Next(2_000_001, 3_000_000);
+        public ChatCompletionRequest Request { get; } = CreateRequest();
+        public ChatCompletionResponse Response { get; }
+        public RoutedChatClient Client { get; }
+
+        public AffinityWriteFixture(Exception error, CancellationTokenSource? cancelOnWrite = null)
+        {
+            Response = new ChatCompletionResponse
+            {
+                Id = "primary", Model = Request.Model, Created = 1, Object = "chat.completion",
+                Choices = [], Usage = new Usage { PromptTokens = 17 }
+            };
+            var primary = new Mock<ILLMClient>(MockBehavior.Strict);
+            primary.Setup(client => client.CreateChatCompletionAsync(Request, null, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Response);
+            primary.Setup(client => client.StreamChatCompletionAsync(Request, null, It.IsAny<CancellationToken>()))
+                .Returns(CompletedStream());
+            _cache.Setup(store => store.SetAsync(It.IsAny<string>(), It.IsAny<byte[]>(),
+                    It.IsAny<DistributedCacheEntryOptions>(), It.IsAny<CancellationToken>()))
+                .Callback(() => cancelOnWrite?.Cancel())
+                .ThrowsAsync(error);
+            var first = new ModelProviderMapping { Id = _primaryId };
+            var second = new ModelProviderMapping { Id = _primaryId + 1 };
+            Client = new RoutedChatClient([(first, primary.Object), (second, _backup.Object)],
+                Request, _cache.Object, new ModelRoutePolicy());
+        }
+
+        public void VerifySingleInvocation()
+        {
+            _cache.Verify(store => store.SetAsync(It.IsAny<string>(), It.IsAny<byte[]>(),
+                It.IsAny<DistributedCacheEntryOptions>(), It.IsAny<CancellationToken>()), Times.Once);
+            Assert.Equal(_primaryId, Request.SelectedMappingId);
+            Assert.Equal(0, Request.RoutingFailoverCount);
+            Assert.True(RouteCircuitRegistry.IsAvailable(_primaryId));
+            _backup.VerifyNoOtherCalls();
+        }
+    }
+
     [Fact]
     public async Task StreamChatCompletionAsync_DefersSuccessAndAffinityUntilStreamCompletes()
     {
