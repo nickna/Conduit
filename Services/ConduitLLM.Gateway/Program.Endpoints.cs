@@ -8,7 +8,6 @@ public partial class Program
 {
     public static void ConfigureEndpoints(WebApplication app)
     {
-        app.MapModelsEndpoints();
         app.MapGatewayApiEndpoints();
 
         var nativeRuntime = ConduitSignalRProtocolPolicy.IsNativeAot;

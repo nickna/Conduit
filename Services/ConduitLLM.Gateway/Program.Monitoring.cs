@@ -2,7 +2,6 @@ using ConduitLLM.Configuration.Data;
 using ConduitLLM.Configuration.Messaging.Wolverine;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Gateway.Extensions;
-using ConduitLLM.Gateway.Endpoints;
 
 public partial class Program
 {
@@ -11,8 +10,6 @@ public partial class Program
 
     private static void ConfigureMonitoringServices(WebApplicationBuilder builder, string? redisConnectionString)
     {
-        ConfigureOpenApiServices(builder);
-
         // Add standardized health checks (skip in test environment to avoid conflicts)
         if (builder.Environment.EnvironmentName != "Test")
         {
@@ -80,26 +77,5 @@ public partial class Program
                 return new ConduitLLM.Gateway.Services.GatewayOperationsMetricsService(serviceProvider, logger);
             },
             "GatewayOperationsMetricsService");
-    }
-
-    /// <summary>Registers only the services required to describe HTTP endpoints.</summary>
-    public static void ConfigureOpenApiServices(WebApplicationBuilder builder)
-    {
-        builder.Services.AddGatewayEndpointHandlers();
-        builder.Services.AddEndpointsApiExplorer();
-        builder.Services.AddOpenApi("v1", options =>
-        {
-            // Keep runtime and offline documents on the published OpenAPI 3.1 contract.
-            options.OpenApiVersion = Microsoft.OpenApi.OpenApiSpecVersion.OpenApi3_1;
-            options.AddDocumentTransformer<ConduitLLM.Gateway.OpenApi.CoreApiDocumentTransformer>();
-            options.AddOperationTransformer<ConduitLLM.Core.OpenApi.OperationMetadataTransformer>();
-            options.AddOperationTransformer<ConduitLLM.Gateway.OpenApi.VirtualKeySecurityOperationTransformer>();
-            options.AddOperationTransformer<ConduitLLM.Gateway.OpenApi.ResponseContractOperationTransformer>();
-            options.AddSchemaTransformer<ConduitLLM.Gateway.OpenApi.StructuredJsonSchemaTransformer>();
-            options.AddDocumentTransformer<ConduitLLM.Gateway.OpenApi.ProviderChatDocumentTransformer>();
-            options.AddDocumentTransformer<ConduitLLM.Core.OpenApi.UnusedSchemaPruningDocumentTransformer>();
-            options.AddDocumentTransformer<ConduitLLM.Core.OpenApi.OperationIdValidationDocumentTransformer>();
-            options.AddDocumentTransformer<ConduitLLM.Core.OpenApi.DocumentationLineEndingDocumentTransformer>();
-        });
     }
 }

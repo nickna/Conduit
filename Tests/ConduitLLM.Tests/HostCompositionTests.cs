@@ -54,6 +54,21 @@ namespace ConduitLLM.Tests;
 public sealed partial class HostCompositionTests
 {
     [Fact]
+    public async Task GatewayOpenApi_MapsRoutesWithoutRuntimeHandlers()
+    {
+        var builder = CreateBuilder(true, "Development");
+        global::Program.ConfigureBasicSettings(builder);
+        global::Program.ConfigureOpenApiServices(builder);
+        builder.Services.AddAuthorization();
+
+        await using var app = builder.Build();
+        app.MapGatewayApiEndpoints();
+
+        Assert.DoesNotContain(builder.Services, descriptor =>
+            typeof(GatewayEndpointHandlerBase).IsAssignableFrom(descriptor.ServiceType));
+    }
+
+    [Fact]
     public void GatewaySignalRDoesNotOwnSpendProcessing()
     {
         using var variables = new CompositionEnvironment("127.0.0.1:6379,abortConnect=false");

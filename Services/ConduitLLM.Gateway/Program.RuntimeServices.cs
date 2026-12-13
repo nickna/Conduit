@@ -1,3 +1,4 @@
+using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Extensions;
 
 public partial class Program
@@ -18,6 +19,8 @@ public partial class Program
         ConfigureSignalRServices(builder, redis);
         builder.Services.AddGatewaySpendProcessing(builder.Configuration);
         ConfigureMediaServices(builder);
+        builder.Services.AddGatewayEndpointHandlers();
+        ConfigureOpenApiServices(builder);
         ConfigureMonitoringServices(builder, redis);
         builder.Services.AddConduitRateLimiting(builder.Configuration, redis);
     }

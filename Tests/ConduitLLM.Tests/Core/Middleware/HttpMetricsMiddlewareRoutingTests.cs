@@ -33,7 +33,6 @@ public sealed class HttpMetricsMiddlewareRoutingTests
         app.Run(_ => Task.CompletedTask);
         if (gateway)
         {
-            app.MapModelsEndpoints();
             app.MapGatewayApiEndpoints();
         }
         else

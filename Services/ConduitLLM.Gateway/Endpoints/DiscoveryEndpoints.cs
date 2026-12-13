@@ -7,9 +7,11 @@ using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Core.OpenApi;
 using ConduitLLM.Configuration.DTOs;
 using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
 using ConduitLLM.Gateway.DTOs;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Functions.Utilities;
@@ -25,11 +27,76 @@ using GatewayDiscoveredModelDto = ConduitLLM.Configuration.DTOs.DiscoveredModelD
 namespace ConduitLLM.Gateway.Endpoints
 {
     /// <summary>
-    /// Controller for discovering model capabilities and provider features.
+    /// Endpoints for discovering model capabilities and provider features.
     /// Provides runtime discovery for virtual key holders to understand available models and their capabilities.
     /// </summary>
     public class DiscoveryEndpoints : GatewayEndpointHandlerBase
     {
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            var discovery = app.MapGroup("/v1/conduit/discovery")
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithTags("Discovery");
+
+#if CONDUIT_NATIVE_AOT
+            discovery.MapGet("/models", (string? capability) => GatewayResults.OpenAIError(
+                    StatusCodes.Status501NotImplemented,
+                    "Model catalog discovery is not supported by the native-aot runtime profile.",
+                    "not_implemented"))
+#else
+            discovery.MapGet("/models",
+                ([FromServices] DiscoveryEndpoints endpoints, string? capability) =>
+                    endpoints.GetModels(capability))
+#endif
+                .WithName("Discovery_GetModels")
+                .WithSummary("Gets all discovered models and their capabilities for authenticated virtual keys.")
+                .WithParameterDescription("capability", "Optional capability filter (e.g., \"video_generation\", \"vision\")")
+                .Produces<DiscoveryModelsResponse>();
+
+            discovery.MapGet("/capabilities",
+                ([FromServices] DiscoveryEndpoints endpoints) =>
+                    endpoints.GetCapabilities())
+                .WithName("Discovery_GetCapabilities")
+                .WithSummary("Gets all available capabilities in the system.")
+                .Produces<DiscoveryCapabilitiesResponse>();
+
+#if CONDUIT_NATIVE_AOT
+            discovery.MapGet("/models/{model}/parameters", (string model) => GatewayResults.OpenAIError(
+                    StatusCodes.Status501NotImplemented,
+                    "Model catalog discovery is not supported by the native-aot runtime profile.",
+                    "not_implemented"))
+#else
+            discovery.MapGet("/models/{model}/parameters",
+                ([FromServices] DiscoveryEndpoints endpoints, string model) =>
+                    endpoints.GetModelParameters(model))
+#endif
+                .WithName("Discovery_GetModelParameters")
+                .WithSummary("Gets UI parameters for a specific model to enable dynamic UI generation.")
+                .WithParameterDescription("model", "The model alias or identifier to get parameters for")
+                .Produces<ModelParametersResponse>()
+                .Produces<OpenAIErrorResponse>(404);
+
+            discovery.MapGet("/functions",
+                ([FromServices] DiscoveryEndpoints endpoints, string? purpose, string? providerType) =>
+                    endpoints.GetFunctions(purpose, providerType))
+                .WithName("Discovery_GetFunctions")
+                .WithSummary("Gets all available function configurations for authenticated virtual keys.")
+                .WithParameterDescription("purpose", "Optional purpose filter (e.g., \"Search\", \"Answer\", \"RAG\")")
+                .WithParameterDescription("providerType", "Optional provider type filter (e.g., \"Exa\", \"Perplexity\")")
+                .Produces<FunctionDiscoveryResponse>();
+
+            discovery.MapGet("/functions/{functionConfigurationId}/parameters",
+                ([FromServices] DiscoveryEndpoints endpoints, int functionConfigurationId) =>
+                    endpoints.GetFunctionParameters(functionConfigurationId))
+                .WithName("Discovery_GetFunctionParameters")
+                .WithSummary("Get the parameter schema for a function configuration")
+                .WithDescription("Use the schema to generate input controls for function execution.")
+                .WithParameterDescription("functionConfigurationId", "The function configuration ID")
+                .Produces<FunctionParametersResponseDto>()
+                .Produces<OpenAIErrorResponse>(404);
+        }
+
         private readonly IDbContextFactory<ConduitDbContext> _dbContextFactory;
         private readonly IModelCapabilityService _modelCapabilityService;
         private readonly IVirtualKeyRuntimeService _virtualKeyService;

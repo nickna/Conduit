@@ -1,9 +1,7 @@
-using ConduitLLM.Gateway.Endpoints;
+using ConduitLLM.Tests.Gateway.Endpoints;
 using ConduitLLM.Gateway.UsageTracking;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ConduitLLM.Tests;
 
@@ -24,14 +22,7 @@ internal static class GatewayTestRoutes
 
     private static Dictionary<(string Method, string Path), Endpoint> LoadRoutes()
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-        {
-            ApplicationName = typeof(GatewayApiEndpoints).Assembly.GetName().Name,
-            EnvironmentName = "Testing"
-        });
-        builder.Services.AddAuthorization();
-        using var app = builder.Build();
-        app.MapGatewayApiEndpoints();
+        using var app = GatewayEndpointTestHost.CreateRouteInventory();
         var routes = new Dictionary<(string Method, string Path), Endpoint>();
         var trackedRoutes = ((IEndpointRouteBuilder)app).DataSources
             .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()

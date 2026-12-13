@@ -46,10 +46,11 @@ credentials, so frontend PRs retain that complete packaged lane. Generated clien
 types cross the API boundary and therefore select the full plan.
 
 Backend service/component selection is deferred. Admin and Gateway share projects,
-DTOs, persistence, messaging, authentication and generated code; linked source such
-as `Shared/ConduitLLM.Core/OpenApi/*.cs` is also compiled by the OpenAPI project.
-Project-reference edges alone do not describe all of these dependencies. Unknown
-paths select everything until their ownership has executable regression coverage.
+DTOs, persistence, messaging, authentication and generated code. Both hosts use
+the transformers in `Shared/ConduitLLM.OpenApi/`. Some projects also compile
+linked source files from neighboring directories, so project references alone
+do not describe all of these dependencies. Unknown paths select everything
+until their ownership has executable regression coverage.
 Dependency audits remain on every PR because advisory and exception-expiry state
 can change without a package-file edit.
 

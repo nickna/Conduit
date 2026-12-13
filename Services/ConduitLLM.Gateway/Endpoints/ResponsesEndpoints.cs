@@ -12,9 +12,11 @@ using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.Serialization;
 using ConduitLLM.Gateway.UsageTracking;
+using ConduitLLM.Gateway.RateLimiting;
 
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints;
 
@@ -49,6 +51,30 @@ internal sealed class ResponsesChatExecutor(Conduit conduit) : IResponsesChatExe
 /// <summary>Implements the stateless, text-only Responses API subset from ADR 0001.</summary>
 public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
 {
+    internal static void MapRoutes(IEndpointRouteBuilder app)
+    {
+        app.MapPost("/v1/responses",
+            ([FromServices] ResponsesEndpoints endpoints, CreateResponseRequest request, CancellationToken cancellationToken) =>
+                endpoints.CreateResponse(request, cancellationToken))
+            .RequireAuthorization("VirtualKeyAuthentication")
+            .AddEndpointFilter<RequireBalanceEndpointFilter>()
+            .AddEndpointFilter<TokenRateLimitFilter>()
+            .AddEndpointFilter<OperationLoggingEndpointFilter>()
+            .WithTags("Responses")
+            .WithName("Responses_Create")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Responses, "responses"))
+            .WithDescription("Creates a stateless response using the configured chat provider. Set stream=true for text/event-stream events. Stateful response retrieval and storage are not supported.")
+            .WithSummary("Create a stateless model response")
+            .Produces<ResponseObject>(200, "application/json")
+            .Produces<OpenAIErrorResponse>(400)
+            .Produces<OpenAIErrorResponse>(401)
+            .Produces<OpenAIErrorResponse>(402)
+            .Produces<OpenAIErrorResponse>(403)
+            .Produces<OpenAIErrorResponse>(404)
+            .Produces<OpenAIErrorResponse>(429)
+            .Produces<OpenAIErrorResponse>(500);
+    }
+
     private readonly IResponsesChatExecutor _executor;
     private readonly IModelProviderMappingService _modelMappingService;
     private readonly IUsageEstimationService _usageEstimationService;

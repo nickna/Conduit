@@ -35,6 +35,21 @@ internal sealed class GatewayEndpointTestHost : IAsyncDisposable
         Client = host.GetTestClient();
     }
 
+    /// <summary>Builds the production route table without activating dependencies of individual handlers.</summary>
+    public static WebApplication CreateRouteInventory()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ApplicationName = typeof(GatewayApiEndpoints).Assembly.GetName().Name,
+            EnvironmentName = "Testing"
+        });
+        builder.WebHost.UseTestServer();
+        var app = builder.Build();
+        app.UseRouting();
+        app.MapGatewayApiEndpoints();
+        return app;
+    }
+
     public static async Task<GatewayEndpointTestHost> StartAsync(
         Action<IServiceCollection>? configure = null,
         bool exposeOpenApi = false)

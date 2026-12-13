@@ -4,12 +4,13 @@ using ConduitLLM.Core.Configuration;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models.Audio;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Core.Models;
 using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
 using Microsoft.AspNetCore.Http.Features;
-
+using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints
 {
@@ -19,6 +20,48 @@ namespace ConduitLLM.Gateway.Endpoints
     /// </summary>
     public class AudioEndpoints : GatewayEndpointHandlerBase
     {
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            var audio = app.MapGroup("/v1/audio")
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<RequireBalanceEndpointFilter>()
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithTags("Audio");
+
+            audio.MapPost("/transcriptions",
+                ([FromServices] AudioEndpoints endpoints,
+                    [FromForm] IFormFile file,
+                    [FromForm] string model,
+                    [FromForm] string? language,
+                    [FromForm] string? prompt,
+                    [FromForm(Name = "response_format")] string? responseFormat,
+                    [FromForm] double? temperature,
+                    [FromForm(Name = "chunking_strategy")] string? chunkingStrategy,
+                    [FromForm] bool? stream,
+                    CancellationToken cancellationToken) =>
+                    endpoints.CreateTranscription(
+                        file, model, language, prompt, responseFormat, temperature,
+                        chunkingStrategy, stream, cancellationToken))
+                .WithName("Audio_CreateTranscription")
+                .WithMetadata(new UsageTrackingMetadata(RequestOperation.Audio, "transcription"))
+                .WithSummary("Transcribes uploaded audio to text (OpenAI /audio/transcriptions compatible).")
+                .WithDescription("Upload a multipart request of up to 25 MiB with file and model fields. Set stream=true to receive transcript events as text/event-stream on a streaming model. The whisper-1 model ignores stream. A non-streaming request returns application/json by default or text/plain for response_format=text. Response formats and diarization support depend on the provider and model.")
+                .DisableAntiforgery()
+                .WithMetadata(new RequestSizeLimitMetadata(26_214_400))
+                .Produces<AudioTranscriptionResponse>()
+                .Produces<OpenAIErrorResponse>(402);
+
+            audio.MapPost("/speech",
+                ([FromServices] AudioEndpoints endpoints, TextToSpeechRequest request, CancellationToken cancellationToken) =>
+                    endpoints.CreateSpeech(request, cancellationToken))
+                .WithName("Audio_CreateSpeech")
+                .WithMetadata(new UsageTrackingMetadata(RequestOperation.Audio, "tts"))
+                .WithSummary("Synthesizes speech from text (OpenAI /audio/speech compatible). Returns raw audio bytes.")
+                .WithDescription("Returns generated audio bytes. The response_format selects the encoding; supported formats depend on the configured provider.")
+                .Produces<byte[]>(200, "application/octet-stream")
+                .Produces<OpenAIErrorResponse>(402);
+        }
+
         private readonly ILLMClientFactory _clientFactory;
         private readonly IModelProviderMappingService _modelMappingService;
         private readonly ILogger<AudioEndpoints> _logger;
