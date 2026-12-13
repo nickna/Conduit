@@ -127,7 +127,7 @@ internal static class Program
                     .Any(value => value.GetString() == "CONDUIT_NATIVE_AOT"), "Native profile define was omitted.");
             });
 
-            var discoveryPath = Path.Combine(root, "Shared", "ConduitLLM.Core", "Services", "DiscoveryModelProjector.cs");
+            var discoveryPath = Path.Combine(root, "Shared", "ConduitLLM.Persistence.Composition", "Services", "DiscoveryModelProjector.cs");
             var discovery = await AnalyzeAsync("DiscoverySource", [discoveryPath], references, []);
             Check("actual current discovery projector compiles against existing managed output", () => NoCompilerErrors(discovery));
             Check("actual discovery chain preserves terminal and navigation evidence", () =>

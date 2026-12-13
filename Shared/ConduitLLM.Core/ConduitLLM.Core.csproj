@@ -24,23 +24,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Remove="Extensions\ApplicationCacheExtensions.cs" />
-    <Compile Remove="Services\S3MediaStorageService.*.cs" />
-    <!-- PostgreSQL implementations and EF composition belong to the persistence adapter. -->
-    <Compile Remove="Data\ConnectionStringManager.cs" />
-    <Compile Remove="Data\DatabaseConnectionFactory.cs" />
-    <Compile Remove="Data\Extensions\DatabaseServiceExtensions.cs" />
-    <Compile Remove="Extensions\DistributedLockServiceExtensions.cs" />
-    <Compile Remove="Services\PostgresDistributedLockProvider.cs" />
-    <Compile Remove="Services\DiscoveryModelProjector.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
     <InternalsVisibleTo Include="ConduitLLM.Tests" />
     <InternalsVisibleTo Include="ConduitLLM.Providers" />
     <InternalsVisibleTo Include="ConduitLLM.Persistence.Composition" />
     <InternalsVisibleTo Include="ConduitLLM.SerializationTests" />
     <InternalsVisibleTo Include="ConduitLLM.Tokenization" />
   </ItemGroup>
-
 </Project>

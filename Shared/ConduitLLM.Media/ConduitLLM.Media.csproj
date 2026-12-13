@@ -14,9 +14,4 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ConduitLLM.Tests" />
   </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\ConduitLLM.Core\Services\S3MediaStorageService.*.cs"
-             Link="Services\%(Filename)%(Extension)" />
-  </ItemGroup>
 </Project>
