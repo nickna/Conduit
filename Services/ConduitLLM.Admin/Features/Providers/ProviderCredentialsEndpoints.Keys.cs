@@ -4,6 +4,7 @@ using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Configuration.Events;
 using ConduitLLM.Configuration.Exceptions;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Services;
 using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Services;
@@ -310,7 +311,8 @@ namespace ConduitLLM.Admin.Endpoints
 
             LogAdminAudit("SetPrimary", "ProviderKeyCredential", keyId, $"Provider: {providerId}");
             AdminOperationsMetricsService.RecordConfigurationChange("providerkey", "set_primary");
-            if (change.OldPrimaryKeyId != keyId)
+            // A custom repository's separate pre-read cannot establish a no-op.
+            if (_keyRepository is not IProviderPrimaryKeyStore || change.OldPrimaryKeyId != keyId)
                 PublishEventFireAndForget(change, "set primary key", new { ProviderId = providerId, KeyId = keyId });
             return NoContent();
         }

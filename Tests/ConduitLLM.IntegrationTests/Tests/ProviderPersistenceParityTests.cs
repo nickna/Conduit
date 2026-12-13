@@ -30,6 +30,88 @@ public sealed partial class ProviderPersistenceParityTests
         _fixture = fixture;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DuplicateCheckReadsAllStoredKeysExceptTheEditedCredentialInOneCommandAsync(bool useEf)
+    {
+        var schema = $"credential_snapshot_{Guid.NewGuid():N}";
+        try
+        {
+            await CreateSchemaAsync(schema);
+            await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
+            var providers = new NpgsqlProviderRepository(source);
+            var provider = await CreateJoinedReadProviderAsync(providers);
+            await SeedJoinedReadCredentialsAsync(source, provider.Id, 105);
+            await SeedJoinedReadCredentialsAsync(source, (await CreateJoinedReadProviderAsync(providers)).Id, 3);
+            IProviderApiKeySnapshotReader reader = useEf
+                ? new ProviderKeyCredentialRepository(new TestDbContextFactory(source), NullLogger<ProviderKeyCredentialRepository>.Instance)
+                : new NpgsqlProviderKeyCredentialRepository(source);
+            var current = (await providers.GetByIdAsync(provider.Id))!.ProviderKeyCredentials.Single(key => key.IsPrimary);
+
+            using var commands = new ProviderReadCommandCounter();
+            var all = await reader.GetApiKeysForComparisonAsync(provider.Id, null);
+            commands.TakeCount().Should().Be(1);
+            all.Should().HaveCount(104).And.OnlyHaveUniqueItems();
+            all.Should().Contain("enc:v1:key-104"); // disabled
+            var others = await reader.GetApiKeysForComparisonAsync(provider.Id, current.Id);
+            commands.TakeCount().Should().Be(1);
+            others.Should().BeEquivalentTo(all.Where(value => value != current.ApiKey));
+        }
+        finally
+        {
+            await DropSchemaAsync(schema);
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentEfAndTypedSelectionWaitForTheProviderAndReportOnePromotionAsync()
+    {
+        var schema = $"credential_lock_{Guid.NewGuid():N}";
+        try
+        {
+            await CreateSchemaAsync(schema);
+            var settings = new NpgsqlConnectionStringBuilder(WithSearchPath(schema)) { ApplicationName = schema };
+            await using var source = NpgsqlDataSource.Create(settings.ConnectionString);
+            var provider = await CreateJoinedReadProviderAsync(new NpgsqlProviderRepository(source));
+            var typed = new NpgsqlProviderKeyCredentialRepository(source);
+            var ef = new ProviderKeyCredentialRepository(new TestDbContextFactory(source), NullLogger<ProviderKeyCredentialRepository>.Instance);
+            var first = await typed.CreateAsync(new ProviderKeyCredential { ProviderId = provider.Id });
+            var second = await typed.CreateAsync(new ProviderKeyCredential { ProviderId = provider.Id });
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var ct = timeout.Token;
+            await using var blocker = await source.OpenConnectionAsync(ct);
+            await using var transaction = await blocker.BeginTransactionAsync(ct);
+            await using var hold = blocker.CreateCommand();
+            hold.CommandText = """SELECT "Id" FROM "Providers" WHERE "Id" = @id FOR UPDATE""";
+            hold.Parameters.AddWithValue("id", provider.Id);
+            Assert.Equal(provider.Id, await hold.ExecuteScalarAsync(ct));
+
+            var efSelection = ef.SetPrimaryWithPreviousAsync(provider.Id, second, ct);
+            var typedSelection = typed.SetPrimaryWithPreviousAsync(provider.Id, second, ct);
+            await using var waiters = source.CreateCommand("""
+                SELECT count(*) FROM pg_stat_activity
+                WHERE application_name = @name AND wait_event_type = 'Lock' AND query LIKE '%"Providers"%'
+                """);
+            waiters.Parameters.AddWithValue("name", schema);
+            while ((long)(await waiters.ExecuteScalarAsync(ct))! < 2)
+            {
+                Assert.False(efSelection.IsCompleted || typedSelection.IsCompleted);
+                await Task.Delay(20, ct);
+            }
+            await transaction.CommitAsync(ct);
+
+            var previous = await Task.WhenAll(efSelection, typedSelection);
+            previous.Should().BeEquivalentTo(new int?[] { first, second });
+            (await typed.GetPrimaryKeyAsync(provider.Id, ct))!.Id.Should().Be(second);
+        }
+        finally
+        {
+            await DropSchemaAsync(schema);
+        }
+    }
+
     [Fact]
     public async Task EfAndTypedNpgsqlImplementTheSameProviderCredentialContract()
     {

@@ -8,8 +8,20 @@ namespace ConduitLLM.Configuration.Interfaces;
 /// </summary>
 public interface IProviderPrimaryKeyStore
 {
-    /// <returns>Previous key ID, zero if none, or null if the target does not belong to the provider.</returns>
+    /// <summary>Promote an enabled credential and return the primary it replaced in the same transaction.</summary>
+    /// <returns>
+    /// The previous key ID, <paramref name="keyId"/> if already primary, zero if none,
+    /// or null if the target does not belong to the provider.
+    /// </returns>
     Task<int?> SetPrimaryWithPreviousAsync(int providerId, int keyId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Reads the stored API keys for duplicate validation in a single snapshot.</summary>
+public interface IProviderApiKeySnapshotReader
+{
+    /// <summary>Include disabled credentials and exclude the credential being edited, if any.</summary>
+    Task<List<string>> GetApiKeysForComparisonAsync(
+        int providerId, int? exceptKeyId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

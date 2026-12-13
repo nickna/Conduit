@@ -1,7 +1,6 @@
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Events;
 using ConduitLLM.Configuration.Exceptions;
-using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Security;
 
@@ -70,17 +69,12 @@ public sealed class ProviderCredentialWriter(
         if (checkDuplicate && !string.IsNullOrEmpty(key.ApiKey))
         {
             var value = protector is null ? key.ApiKey : protector.Reveal(key.ApiKey);
-            var candidates = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                keys.GetByProviderIdPaginatedAsync, key.ProviderId, cancellationToken: ct);
-            var match = candidates.FirstOrDefault(other => other.Id != exceptKeyId && RevealForComparison(other.ApiKey) == value);
-            if (match is not null)
+            var candidates = await GetApiKeysForComparisonAsync(key.ProviderId, exceptKeyId, ct);
+            if (candidates.Any(other => RevealForComparison(other) == value))
             {
-                provider ??= match.Provider;
                 if (provider is null)
                     throw new ProviderCredentialValidationException("An API key with this value already exists for this provider.");
-                throw new DuplicateProviderKeyException(
-                    $"An API key with this value already exists for {provider.ProviderName}. Each API key must be unique per provider.",
-                    provider, key.ProviderId);
+                throw new DuplicateProviderKeyException(provider, key.ProviderId);
             }
         }
 
@@ -91,6 +85,21 @@ public sealed class ProviderCredentialWriter(
             key.ApiKey = protector.Protect(key.ApiKey);
             key.SecretSettings = protector.ProtectAll(key.SecretSettings);
         }
+    }
+
+    private async Task<List<string>> GetApiKeysForComparisonAsync(int providerId, int? exceptKeyId, CancellationToken ct)
+    {
+        if (keys is IProviderApiKeySnapshotReader reader)
+            return await reader.GetApiKeysForComparisonAsync(providerId, exceptKeyId, ct);
+
+        // A custom repository can support the legacy one-page contract. Never combine
+        // pages from different points in time or accept a partial result as unique.
+        var (items, total) = await keys.GetByProviderIdPaginatedAsync(providerId, 1, 100, ct);
+        if (items is null || items.Count != total || items.Any(item => item.ProviderId != providerId) ||
+            items.Select(item => item.Id).Distinct().Count() != total)
+            throw new ProviderCredentialValidationException("Could not verify API key uniqueness for this provider.");
+        return items.Where(item => item.Id != exceptKeyId && item.ApiKey is not null)
+            .Select(item => item.ApiKey!).ToList();
     }
 
     private string? RevealForComparison(string? stored)

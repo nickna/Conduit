@@ -23,7 +23,7 @@ namespace ConduitLLM.Configuration.Exceptions
         /// <param name="provider">The provider</param>
         /// <param name="providerId">The provider credential ID</param>
         public DuplicateProviderKeyException(Provider provider, int providerId)
-            : base($"An API key with this value already exists for {provider}. Each API key must be unique per provider.")
+            : base($"An API key with this value already exists for {provider.ProviderName}. Each API key must be unique per provider.")
         {
             Provider = provider;
             ProviderId = providerId;

@@ -10,7 +10,8 @@ namespace ConduitLLM.Persistence.Npgsql;
 /// NativeAOT-compatible typed Npgsql implementation of provider-credential
 /// persistence and primary selection.
 /// </summary>
-public sealed class NpgsqlProviderKeyCredentialRepository : IProviderKeyCredentialRepository, IProviderPrimaryKeyStore
+public sealed class NpgsqlProviderKeyCredentialRepository :
+    IProviderKeyCredentialRepository, IProviderPrimaryKeyStore, IProviderApiKeySnapshotReader
 {
     private const int DefaultPageSize = 20;
     private const int MaxPageSize = 100;
@@ -90,6 +91,23 @@ public sealed class NpgsqlProviderKeyCredentialRepository : IProviderKeyCredenti
             credentials.Add(credential);
         }
         return (credentials, totalCount);
+    }
+
+    /// <inheritdoc />
+    public async Task<List<string>> GetApiKeysForComparisonAsync(
+        int providerId, int? exceptKeyId, CancellationToken cancellationToken = default)
+    {
+        await using var command = _dataSource.CreateCommand("""
+            SELECT "ApiKey" FROM "ProviderKeyCredentials"
+            WHERE "ProviderId" = @providerId AND "Id" IS DISTINCT FROM @exceptId AND "ApiKey" IS NOT NULL
+            """);
+        command.Parameters.AddWithValue("providerId", NpgsqlDbType.Integer, providerId);
+        command.Parameters.AddWithValue("exceptId", NpgsqlDbType.Integer, (object?)exceptKeyId ?? DBNull.Value);
+        var candidates = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            candidates.Add(reader.GetString(0));
+        return candidates;
     }
 
     /// <inheritdoc />

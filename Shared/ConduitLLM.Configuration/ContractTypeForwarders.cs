@@ -255,6 +255,7 @@ using System.Runtime.CompilerServices;
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IndeterminateTaskRetryPreparationStatus))]
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.INotificationRepository))]
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IPricingAuditService))]
+[assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IProviderApiKeySnapshotReader))]
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IProviderKeyCredentialRepository))]
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IProviderPrimaryKeyStore))]
 [assembly: TypeForwardedTo(typeof(global::ConduitLLM.Configuration.Interfaces.IProviderRepository))]

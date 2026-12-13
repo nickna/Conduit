@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 
 using ConduitLLM.Admin.Services;
@@ -119,7 +120,7 @@ namespace ConduitLLM.Tests.Admin.Services
         [Theory]
         [InlineData(DriftType.ModelRemoved)]
         [InlineData(DriftType.ModelDeprecated)]
-        public async Task ApprovalDisablesMappingAndExpiresWarmGatewayRouting(DriftType type)
+        public async Task ApprovalDisablesMappingAndExpiresWarmGatewayRoutingAsync(DriftType type)
         {
             SeedOpenRouterMapping();
             await CreateService(type == DriftType.ModelRemoved ? """{"data":[]}""" :
@@ -161,7 +162,7 @@ namespace ConduitLLM.Tests.Admin.Services
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public async Task MovedOrConcurrentlyUpdatedMappingLeavesReviewPending(bool moved)
+        public async Task MovedOrConcurrentlyUpdatedMappingLeavesReviewPendingAsync(bool moved)
         {
             SeedOpenRouterMapping();
             await CreateService("""{"data":[]}""").RunSyncAsync("Manual");
@@ -187,7 +188,47 @@ namespace ConduitLLM.Tests.Admin.Services
         }
 
         [Fact]
-        public async Task RepeatedSyncCannotRetargetAnApprovalToANewProvider()
+        public async Task ApprovalCommittedDuringSyncPreventsRetirementAndReplacementAsync()
+        {
+            SeedOpenRouterMapping();
+            await CreateService("""{"data":[]}""").RunSyncAsync("Manual");
+            using var db = _database.CreateContext();
+            db.ModelProviderMappings.Single().ProviderModelId = "renamed";
+            db.SaveChanges();
+
+            var options = new DbContextOptionsBuilder<ConduitDbContext>(_dbOptions)
+                .AddInterceptors(new ApproveBeforeRetirement(db)).Options;
+            _dbFactory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => new ConduitDbContext(options));
+            var result = await CreateService("""{"data":[]}""").RunSyncAsync("Manual");
+
+            Assert.Equal("Completed", result.Status);
+            Assert.Equal(0, result.ItemsAutoResolved);
+            Assert.Equal(0, result.ItemsCreated);
+            var original = db.ProviderMetadataDriftItems.Single();
+            Assert.Equal(DriftStatus.Applied, original.Status);
+            Assert.Equal("reviewer", original.ResolvedBy);
+        }
+
+        private sealed class ApproveBeforeRetirement(ConduitDbContext reviewer) : DbTransactionInterceptor
+        {
+            public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+                DbConnection connection, TransactionStartingEventData eventData,
+                InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+            {
+                // Let the reviewer win after detection has read the pending row.
+                var pending = eventData.Context?.ChangeTracker.Entries<ProviderMetadataDriftItem>()
+                    .SingleOrDefault(entry => entry.Entity.Status == DriftStatus.Pending);
+                if (pending != null)
+                    await reviewer.ProviderMetadataDriftItems.Where(x => x.Id == pending.Entity.Id)
+                        .ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, DriftStatus.Applied)
+                            .SetProperty(x => x.ResolvedBy, "reviewer"), cancellationToken);
+                return result;
+            }
+        }
+
+        [Fact]
+        public async Task RepeatedSyncCannotRetargetAnApprovalToANewProviderAsync()
         {
             SeedOpenRouterMapping();
             var detector = CreateService("""{"data":[]}""");
@@ -208,7 +249,7 @@ namespace ConduitLLM.Tests.Admin.Services
         }
 
         [Fact]
-        public async Task ApprovedCapabilitiesAndTokenLimitsChangeOnlyTheProviderAndInvalidateBothTimes()
+        public async Task ApprovedCapabilitiesAndTokenLimitsChangeOnlyTheProviderAndInvalidateBothTimesAsync()
         {
             SeedOpenRouterMapping();
             await CreateService("""

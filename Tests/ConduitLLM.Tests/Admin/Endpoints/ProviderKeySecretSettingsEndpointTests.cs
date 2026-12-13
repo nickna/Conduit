@@ -271,7 +271,7 @@ public class ProviderKeySecretSettingsEndpointTests
     [Theory]
     [InlineData(1, false, 400)]
     [InlineData(2, true, 404)]
-    public async Task BothPromotionRoutesRejectDisabledOrForeignCredentials(int owner, bool enabled, int status)
+    public async Task BothPromotionRoutesRejectDisabledOrForeignCredentialsAsync(int owner, bool enabled, int status)
     {
         _keyRepository.Setup(repository => repository.GetByIdAsync(9, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ProviderKeyCredential { Id = 9, ProviderId = owner, IsEnabled = enabled });
@@ -290,7 +290,7 @@ public class ProviderKeySecretSettingsEndpointTests
     [InlineData(0)]
     [InlineData(9)]
     [InlineData(null)]
-    public async Task PrimarySelectionUsesSingleStoreTransitionAndOnlyPublishesActualChanges(int? previous)
+    public async Task PrimarySelectionUsesSingleStoreTransitionAndOnlyPublishesActualChangesAsync(int? previous)
     {
         var store = _keyRepository.As<IProviderPrimaryKeyStore>();
         _keyRepository.Setup(repository => repository.GetByIdAsync(9, It.IsAny<CancellationToken>()))
@@ -312,7 +312,23 @@ public class ProviderKeySecretSettingsEndpointTests
     }
 
     [Fact]
-    public async Task PatchReportsTheStoredPromotionEvenWhenOnlyEnablingWasRequested()
+    public async Task LegacyPrimarySelectionPublishesEvenWhenThePriorReadReturnedTheTargetAsync()
+    {
+        var key = new ProviderKeyCredential { Id = 9, ProviderId = 1, IsPrimary = true };
+        _keyRepository.Setup(repo => repo.GetByIdAsync(9, It.IsAny<CancellationToken>())).ReturnsAsync(key);
+        _keyRepository.Setup(repo => repo.GetPrimaryKeyAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(key);
+        _keyRepository.Setup(repo => repo.SetPrimaryKeyAsync(1, 9, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var result = await CreateEndpoints().SetPrimaryKey(1, 9);
+
+        Assert.Equal(204, ((IStatusCodeHttpResult)result).StatusCode);
+        _events.Verify(events => events.PublishFireAndForget(
+            It.Is<ProviderKeyCredentialPrimaryChanged>(e => e.ProviderId == 1 && e.NewPrimaryKeyId == 9),
+            It.IsAny<string>(), It.IsAny<object>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task PatchReportsTheStoredPromotionEvenWhenOnlyEnablingWasRequestedAsync()
     {
         var key = new ProviderKeyCredential { Id = 9, ProviderId = 1, IsEnabled = false, ApiKey = "legacy" };
         _keyRepository.Setup(repository => repository.GetByIdAsync(9, It.IsAny<CancellationToken>())).ReturnsAsync(key);
@@ -328,7 +344,7 @@ public class ProviderKeySecretSettingsEndpointTests
     }
 
     [Fact]
-    public async Task FailedUpdatesAndDeletesReturnNotFoundWithoutPublishing()
+    public async Task FailedUpdatesAndDeletesReturnNotFoundWithoutPublishingAsync()
     {
         var key = new ProviderKeyCredential { Id = 9, ProviderId = 1 };
         _keyRepository.Setup(repository => repository.GetByIdAsync(9, It.IsAny<CancellationToken>())).ReturnsAsync(key);
@@ -342,17 +358,35 @@ public class ProviderKeySecretSettingsEndpointTests
     }
 
     [Fact]
-    public async Task PatchCannotRotateToAnotherCredentialsEncryptedValue()
+    public async Task PatchCannotRotateToAnotherCredentialsEncryptedValueAsync()
     {
+        var snapshot = _keyRepository.As<IProviderApiKeySnapshotReader>();
         var provider = new Provider { Id = 1, ProviderType = ProviderType.OpenAI, ProviderName = "openai" };
         var key = new ProviderKeyCredential { Id = 9, ProviderId = 1, Provider = provider };
-        var other = new ProviderKeyCredential { Id = 7, ProviderId = 1, ApiKey = _protector.Protect("other") };
         _keyRepository.Setup(repository => repository.GetByIdAsync(9, It.IsAny<CancellationToken>())).ReturnsAsync(key);
-        _keyRepository.Setup(repository => repository.GetByProviderIdPaginatedAsync(1, 1, 100, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<ProviderKeyCredential> { key, other }, 2));
+        snapshot.Setup(reader => reader.GetApiKeysForComparisonAsync(1, 9, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<string> { _protector.Protect("other") });
         var result = await CreateEndpoints().UpdateProviderKeyCredential(1, 9, new UpdateKeyRequest { ApiKey = "other" });
         Assert.Equal(400, ((IStatusCodeHttpResult)result).StatusCode);
+        snapshot.Verify(reader => reader.GetApiKeysForComparisonAsync(1, 9, It.IsAny<CancellationToken>()), Times.Once);
+        _keyRepository.Verify(repository => repository.GetByProviderIdPaginatedAsync(1, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
         _keyRepository.Verify(repository => repository.UpdateAsync(It.IsAny<ProviderKeyCredential>(), It.IsAny<CancellationToken>()), Times.Never);
+        _events.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task IncompleteLegacyKeySnapshotRejectsRotationWithoutRequestingMorePagesAsync()
+    {
+        var key = new ProviderKeyCredential { Id = 9, ProviderId = 1 };
+        _keyRepository.Setup(repo => repo.GetByIdAsync(9, It.IsAny<CancellationToken>())).ReturnsAsync(key);
+        _keyRepository.Setup(repo => repo.GetByProviderIdPaginatedAsync(1, 1, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new List<ProviderKeyCredential> { key }, 2));
+
+        var result = await CreateEndpoints().UpdateProviderKeyCredential(1, 9, new UpdateKeyRequest { ApiKey = "replacement" });
+
+        Assert.Equal(400, ((IStatusCodeHttpResult)result).StatusCode);
+        _keyRepository.Verify(repo => repo.GetByProviderIdPaginatedAsync(1, It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Once);
+        _keyRepository.Verify(repo => repo.UpdateAsync(It.IsAny<ProviderKeyCredential>(), It.IsAny<CancellationToken>()), Times.Never);
         _events.VerifyNoOtherCalls();
     }
 

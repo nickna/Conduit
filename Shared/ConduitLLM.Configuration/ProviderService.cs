@@ -221,11 +221,12 @@ namespace ConduitLLM.Configuration
 
             keyCredential.Id = keyId;
             keyCredential.ProviderId = existing.ProviderId;
+            keyCredential.Provider = existing.Provider;
             var updated = await _credentials.UpdateAsync(keyCredential, existing.IsPrimary, changedProperties);
             if (updated is null)
                 return false;
-            if (updated.ChangedProperties.Length > 0)
-                await _eventBus.PublishAsync(updated);
+            // A retry after a failed publish can observe the edit already committed.
+            await _eventBus.PublishAsync(updated);
             return true;
         }
 
@@ -263,8 +264,8 @@ namespace ConduitLLM.Configuration
             var change = await _credentials.SetPrimaryAsync(providerId, keyId);
             if (change is null)
                 return false;
-            if (change.OldPrimaryKeyId != keyId)
-                await _eventBus.PublishAsync(change);
+            // Reselection also invalidates caches after an earlier publish failed.
+            await _eventBus.PublishAsync(change);
             return true;
         }
 

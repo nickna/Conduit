@@ -274,7 +274,7 @@ namespace ConduitLLM.Tests.Configuration.Repositories
         }
 
         [Fact]
-        public async Task PatchPromotionRollsBackThePreviousPrimaryAndOtherFieldsTogether()
+        public async Task PatchPromotionRollsBackThePreviousPrimaryAndOtherFieldsTogetherAsync()
         {
             _context.AddRange(
                 new Provider { Id = 1, ProviderType = ProviderType.OpenAI, IsEnabled = true },
