@@ -17,11 +17,11 @@ public interface IModelMetadataService
 /// </summary>
 public sealed class ModelMetadataService : IModelMetadataService
 {
-    private readonly IModelProviderMappingRepository _mappingRepository;
+    private readonly IModelProviderMappingReadRepository _mappingRepository;
     private readonly ILogger<ModelMetadataService> _logger;
 
     public ModelMetadataService(
-        IModelProviderMappingRepository mappingRepository,
+        IModelProviderMappingReadRepository mappingRepository,
         ILogger<ModelMetadataService> logger)
     {
         _mappingRepository = mappingRepository;
@@ -30,15 +30,10 @@ public sealed class ModelMetadataService : IModelMetadataService
 
     public async Task<ModelMetadataDto?> GetModelMetadataAsync(string modelId)
     {
-        var mappings = await _mappingRepository.GetAllByModelNameAsync(modelId);
-        var mapping = mappings.FirstOrDefault(candidate =>
-            candidate.IsEnabled &&
-            candidate.Provider?.IsEnabled == true &&
-            candidate.ModelProviderTypeAssociation?.IsEnabled == true);
-
+        var mapping = await _mappingRepository.GetEnabledByAliasAsync(modelId);
         var association = mapping?.ModelProviderTypeAssociation;
         var model = association?.Model;
-        if (model is null)
+        if (mapping is not { IsEnabled: true } || model is null)
         {
             _logger.LogDebug("No enabled metadata found for model {ModelId}", modelId);
             return null;
@@ -49,7 +44,7 @@ public sealed class ModelMetadataService : IModelMetadataService
             modelId,
             model.Id,
             model.Name,
-            mapping!.Provider?.ProviderType.ToString().ToLowerInvariant(),
+            mapping.Provider?.ProviderType.ToString().ToLowerInvariant(),
             association!.Identifier,
             model.Description,
             model.ModelCardUrl,

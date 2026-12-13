@@ -146,6 +146,8 @@ public interface IRequestAccountingContext
 
     void RecordProviderRoute(ProviderBillingRoute route);
 
+    void RecordProviderRoute(ProviderBillingRoute route, int? invocation);
+
     void RecordProviderStreamCompleted(int invocation);
 
     void RecordProviderToolCallUsage(int invocation, ProviderToolUsage toolUsage);
@@ -260,15 +262,19 @@ public sealed class RequestAccountingContext : IRequestAccountingContext
         }
     }
 
-    public void RecordProviderRoute(ProviderBillingRoute route)
+    public void RecordProviderRoute(ProviderBillingRoute route) => RecordProviderRoute(route, null);
+
+    public void RecordProviderRoute(ProviderBillingRoute route, int? invocation)
     {
         lock (_sync)
         {
             // Retries replace the route for this invocation only. Earlier agentic calls
             // keep the rates and provider policy in effect when they were dispatched.
-            _providerRoute = route;
-            if (_currentInvocation != 0)
-                _invocationRoutes[_currentInvocation] = route;
+            var ordinal = invocation ?? _currentInvocation;
+            if (ordinal == _currentInvocation)
+                _providerRoute = route;
+            if (ordinal != 0)
+                _invocationRoutes[ordinal] = route;
             _providerPricing = null;
             _providerToolPricing = null;
         }

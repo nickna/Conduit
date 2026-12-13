@@ -8,7 +8,7 @@ namespace ConduitLLM.Providers.Batches;
 
 /// <summary>Ranks a whole file once, without chat affinity, client creation or recovery probe claims.</summary>
 public sealed class BatchRoutePolicy(
-    IModelProviderMappingService mappings,
+    IModelProviderMappingReader mappings,
     ILogger<BatchRoutePolicy> logger,
     IGlobalSettingsCacheService? settings = null,
     IModelRoutePolicyReader? routePolicyReader = null,

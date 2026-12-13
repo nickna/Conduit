@@ -43,7 +43,7 @@ namespace ConduitLLM.Core.Services
                 catch (Exception ex) when (i < retryCount - 1)
                 {
                     _logger.LogWarning(ex, "Cache operation failed for task {TaskId}, attempt {Attempt} of {MaxAttempts}", 
-                        taskId, i + 1, retryCount);
+                        LoggingSanitizer.S(taskId), i + 1, retryCount);
                     await Task.Delay(delay, cancellationToken);
                     delay = TimeSpan.FromMilliseconds(delay.TotalMilliseconds * 2); // Exponential backoff
                 }

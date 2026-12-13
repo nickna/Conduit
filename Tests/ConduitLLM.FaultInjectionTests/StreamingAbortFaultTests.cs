@@ -63,7 +63,7 @@ public sealed class StreamingAbortFaultTests(BillingFaultFixture fixture)
         var endpoints = new ChatEndpoints(
             new Conduit(clientFactory.Object, NullLogger<Conduit>.Instance),
             NullLogger<ChatEndpoints>.Instance,
-            Mock.Of<IModelProviderMappingService>(),
+            Mock.Of<IModelProviderMappingReader>(),
             GatewayJsonOptions.Create(),
             Mock.Of<IEventPublisher>(),
             Mock.Of<IGlobalSettingsCacheService>(),

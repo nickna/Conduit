@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 using ConduitLLM.Configuration.Entities;
 
 namespace ConduitLLM.Configuration.Interfaces
@@ -8,6 +10,17 @@ namespace ConduitLLM.Configuration.Interfaces
     /// </summary>
     public interface IModelCostRepository : IRepositoryBase<ModelCost, int>
     {
+        /// <summary>
+        /// Atomically apply a price change. A null original inserts, a null replacement deletes.
+        /// For updates and deletes, the persisted price must still match the original snapshot.
+        /// A null association list preserves links on update and an empty list removes them. The optional callback
+        /// stages invalidation in the same transaction, with the saved ID and whether links changed.
+        /// </summary>
+        Task<(int Id, bool AssociationsChanged)> SaveWithAssociationsAsync(
+            ModelCost? original, ModelCost? replacement, IReadOnlyCollection<int>? associationIds,
+            Func<DbTransaction, int, bool, Task>? beforeCommit,
+            CancellationToken cancellationToken = default);
+
         /// <summary>
         /// Gets a model cost by cost name
         /// </summary>

@@ -154,7 +154,7 @@ public sealed class NonStreamingInvocationReservationTests(BillingFaultFixture f
             Id = 23, ProviderId = 1, Provider = provider,
             ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = 17, MaxInputTokens = 100 }
         };
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(service => service.GetMappingByModelAliasAsync(Model)).ReturnsAsync(mapping);
         mappings.Setup(service => service.GetMappingByIdAsync(23)).ReturnsAsync(mapping);
         var costs = new Mock<IModelCostService>();
@@ -208,7 +208,7 @@ public sealed class NonStreamingInvocationReservationTests(BillingFaultFixture f
             modelProviderMappingService: mappings.Object,
             contextOptions: Options.Create(new ContextManagementOptions()),
             functionDiscoveryService: discovery.Object, agenticOrchestrationService: orchestration.Object);
-        var endpoint = new ChatEndpoints(core, NullLogger<ChatEndpoints>.Instance, mappings.Object,
+        var endpoint = ChatEndpoints.CreateWithRuntimePersistence(core, NullLogger<ChatEndpoints>.Instance, mappings.Object,
             GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(), settings.Object, estimator.Object, configs.Object,
             chatSpendEstimator: maximumSpend.Object, spendReservationService: reservations,
             billingAdmissionOptions: Options.Create(new BillingAdmissionOptions { Mode = BillingAdmissionMode.Enforce }),

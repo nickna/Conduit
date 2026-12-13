@@ -49,7 +49,7 @@ public static class ModelsEndpoints
     }
 
     private static async Task<IResult> ListModels(
-        [FromServices] IModelProviderMappingRepository repository,
+        [FromServices] IModelProviderMappingReadRepository repository,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
@@ -72,7 +72,8 @@ public static class ModelsEndpoints
         }
 
         var data = allMappings
-            .Where(mapping => mapping.IsEnabled)
+            .Where(mapping => mapping.IsEnabled && mapping.Provider?.IsEnabled != false &&
+                mapping.ModelProviderTypeAssociation?.IsEnabled != false)
             .GroupBy(mapping => mapping.ModelAlias, StringComparer.Ordinal)
             .Select(group => ToModel(group.OrderBy(mapping => mapping.CreatedAt).First()))
             .ToList();
@@ -82,10 +83,10 @@ public static class ModelsEndpoints
 
     private static async Task<IResult> RetrieveModel(
         string model,
-        [FromServices] IModelProviderMappingRepository repository,
+        [FromServices] IModelProviderMappingReadRepository repository,
         CancellationToken cancellationToken)
     {
-        var mapping = await repository.GetByModelNameAsync(model, cancellationToken);
+        var mapping = await repository.GetEnabledByAliasAsync(model, cancellationToken);
         return mapping is null || !mapping.IsEnabled
             ? GatewayResults.OpenAIError(
                 StatusCodes.Status404NotFound,

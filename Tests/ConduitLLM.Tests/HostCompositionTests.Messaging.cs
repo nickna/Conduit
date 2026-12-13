@@ -1,7 +1,9 @@
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Messaging.Wolverine;
 using ConduitLLM.Core.Events;
+using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Gateway.EventHandlers;
+using ConduitLLM.Messaging.Wolverine;
 using Microsoft.Extensions.DependencyInjection;
 using Wolverine.Runtime.Handlers;
 
@@ -22,6 +24,15 @@ public sealed partial class HostCompositionTests
         using var variables = new CompositionEnvironment(gateway ? "127.0.0.1:6379,abortConnect=false" : null, transport);
         var builder = ConfigureHost(gateway, "Production");
         Assert.Equal(transport, builder.Configuration[WolverineMessagingExtensions.TransportKey]);
+
+        CheckScoped<IEventBus, WolverineEventBus>();
+        CheckScoped<IMediaTaskTerminalWriter, MediaTaskTerminalWriter>();
+        CheckScoped<IMediaTaskReconciliationStore, MediaTaskReconciliationStore>();
+        CheckScoped<IWebhookRecovery, WebhookDeliveryStore>();
+        CheckScoped<IWebhookDeliveryStore, WebhookDeliveryStore>(gateway);
+        CheckScoped<IMediaTaskSubmission, MediaTaskSubmission>(gateway);
+        CheckScoped<IMediaTaskRecovery, MediaTaskRecovery>(gateway);
+        CheckScoped<IModelCostChangeOutbox, ModelCostChangeOutbox>(!gateway && transport == "Postgresql");
 
         // Shared events fan out once per service. No host should consume an event on two queues.
         Assert.Equal(26, Topology.GatewayCacheInvalidationEvents.Count);
@@ -58,6 +69,20 @@ public sealed partial class HostCompositionTests
         var registryType = assembly.GetType("Internal.Generated.WolverineHandlers.GeneratedHandlerRegistry", throwOnError: true)!;
         var registry = Assert.IsAssignableFrom<HandlerRegistry>(Activator.CreateInstance(registryType));
         Assert.Equal(bridges.OrderBy(type => type.FullName), registry.HandlerTypes().OrderBy(type => type.FullName));
+
+        void CheckScoped<TContract, TImplementation>(bool expected = true) where TImplementation : TContract
+        {
+            var registrations = builder.Services.Where(service => service.ServiceType == typeof(TContract));
+            if (!expected)
+            {
+                Assert.Empty(registrations);
+                return;
+            }
+
+            var registration = Assert.Single(registrations);
+            Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
+            Assert.Equal(typeof(TImplementation), registration.ImplementationType);
+        }
 
         ServiceDescriptor[] Registrations(Type contract)
         {

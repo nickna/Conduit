@@ -12,6 +12,31 @@ namespace ConduitLLM.Tests.Configuration.Services;
 public class ModelCostServiceTests
 {
     [Fact]
+    public async Task ManagedReaderUsesOnlyRepositoryQueriesForIdentifierAndIdPrices()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        var now = DateTime.UtcNow;
+        ModelCost Price(int id, int priority, DateTime effective) => new()
+        {
+            Id = id, Priority = priority, EffectiveDate = effective, IsActive = true,
+            ModelProviderTypeAssociations = [new() { Identifier = "provider/model", IsEnabled = true }]
+        };
+        var active = Price(42, 2, now.AddDays(-2));
+        var future = Price(43, 3, now.AddDays(1));
+        var lowerPriority = Price(44, 1, now.AddDays(-1));
+        var repository = new Mock<IReadOnlyRepository<ModelCost, int>>(MockBehavior.Strict);
+        repository.Setup(source => source.GetPaginatedAsync(1, It.IsAny<int>(), token))
+            .ReturnsAsync((new List<ModelCost> { lowerPriority, future, active }, 3));
+        repository.Setup(source => source.GetByIdAsync(43, token)).ReturnsAsync(future);
+        IModelCostReader reader = new ModelCostReader(repository.Object, Mock.Of<ILogger<ModelCostReader>>());
+
+        Assert.False(reader is IModelCostService);
+        Assert.Equal(42, (await reader.GetCostForModelAsync("provider/model", token))!.Id);
+        Assert.Null(await reader.GetCostByIdAsync(43, token));
+    }
+
+    [Fact]
     public async Task UpdateModelCostAsync_CopiesAllMutableFields()
     {
         var originalCreatedAt = DateTime.UtcNow.AddYears(-1);

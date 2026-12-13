@@ -3,17 +3,10 @@ using ConduitLLM.Configuration.Entities;
 namespace ConduitLLM.Configuration.Interfaces;
 
 /// <summary>
-/// Service for managing model costs across different LLM models.
+/// Looks up active prices for billing. Each result belongs to the caller,
+/// including any related models and associations.
 /// </summary>
-/// <remarks>
-/// This interface is part of a three-layer architecture where each layer has its own IModelCostService:
-/// 1. Configuration layer (this interface) - Handles database operations and caching
-/// 2. Core layer - Provides a simplified interface for cost calculations
-/// 3. WebAdmin layer - Provides admin API operations
-/// 
-/// This separation follows Clean Architecture principles and maintains proper layer boundaries.
-/// </remarks>
-public interface IModelCostService
+public interface IModelCostReader
 {
     /// <summary>
     /// Gets the cost for a specific model identifier
@@ -30,7 +23,18 @@ public interface IModelCostService
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>The model cost or null if not found</returns>
     Task<ModelCost?> GetCostByIdAsync(int modelCostId, CancellationToken cancellationToken = default);
+}
 
+/// <summary>Expires billing prices cached by ID or model identifier.</summary>
+public interface IModelCostCacheInvalidator
+{
+    /// <summary>Clears the model cost cache.</summary>
+    Task ClearCacheAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>Manages the complete model price catalog.</summary>
+public interface IModelCostService : IModelCostReader, IModelCostCacheInvalidator
+{
     /// <summary>
     /// Lists all model costs in the system
     /// </summary>
@@ -60,11 +64,4 @@ public interface IModelCostService
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>True if successfully deleted, false if not found</returns>
     Task<bool> DeleteModelCostAsync(int id, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Clears the cache for model costs asynchronously.
-    /// </summary>
-    /// <param name="cancellationToken">Cancellation token</param>
-    /// <returns>A task representing the asynchronous operation</returns>
-    Task ClearCacheAsync(CancellationToken cancellationToken = default);
 }

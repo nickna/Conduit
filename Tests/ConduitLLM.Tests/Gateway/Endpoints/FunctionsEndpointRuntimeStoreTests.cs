@@ -28,12 +28,29 @@ namespace ConduitLLM.Tests.Gateway.Endpoints;
 
 public sealed class FunctionsEndpointRuntimeStoreTests
 {
+    [Fact]
+    public async Task ExistingClaimSkipsConfigurationLookupEvenIfTheConfigurationWasDeleted()
+    {
+        using var fixture = new Fixture(true);
+        fixture.Configuration = null;
+        fixture.Execution.IsIdempotencyBillingSettled = true;
+        fixture.Execution.IsIdempotencyReplay = true;
+        fixture.Claims.Setup(store => store.FindAsync(Fixture.VirtualKeyId, It.IsAny<string>(), fixture.Token))
+            .ReturnsAsync(new FunctionExecutionClaim(Fixture.VirtualKeyId, "hash", "fingerprint", fixture.Execution.Id,
+                1, DateTime.UtcNow, FunctionExecutionClaimState.Completed, "{}", DateTime.UtcNow));
+
+        using var response = await fixture.RenderAsync(await fixture.ExecuteAsync(), 200);
+
+        Assert.Equal("true", fixture.Context.Response.Headers["Idempotency-Replayed"]);
+        fixture.AssertBoundary(0, 1, 0);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task SettledKeyedExecutionsDoNotPublishAnotherDebit(bool replay)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(true);
         fixture.Execution.IsIdempotencyBillingSettled = true;
         fixture.Execution.IsIdempotencyReplay = replay;
 
@@ -53,7 +70,7 @@ public sealed class FunctionsEndpointRuntimeStoreTests
     [InlineData("idempotency_outcome_unknown")]
     public async Task IdempotencyConflictsExposeStableExecutionIdentity(string code)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(true);
         fixture.ExecutionError = new FunctionIdempotencyException(409, code, fixture.Execution.Id, "Existing operation");
 
         using var body = await fixture.RenderAsync(await fixture.ExecuteAsync(), 409);
@@ -65,28 +82,26 @@ public sealed class FunctionsEndpointRuntimeStoreTests
     }
 
     [Fact]
-    public async Task ExistingClaimSkipsConfigurationLookupEvenIfTheConfigurationWasDeleted()
+    public void ExistingRepositoryConstructorRemainsTheOnlyPublicConstructor()
     {
-        using var fixture = new Fixture();
-        fixture.Configuration = null;
-        fixture.Execution.IsIdempotencyBillingSettled = true;
-        fixture.Execution.IsIdempotencyReplay = true;
-        fixture.Claims.Setup(store => store.FindAsync(Fixture.VirtualKeyId, It.IsAny<string>(), fixture.Token))
-            .ReturnsAsync(new FunctionExecutionClaim(Fixture.VirtualKeyId, "hash", "fingerprint", fixture.Execution.Id,
-                1, DateTime.UtcNow, FunctionExecutionClaimState.Completed, "{}", DateTime.UtcNow));
-
-        using var response = await fixture.RenderAsync(await fixture.ExecuteAsync(), 200);
-
-        Assert.Equal("true", fixture.Context.Response.Headers["Idempotency-Replayed"]);
-        fixture.AssertBoundary(0, 1, 0);
+        Assert.NotNull(typeof(FunctionsEndpoints).GetConstructor(
+        [
+            typeof(IFunctionExecutionService), typeof(IFunctionConfigurationRepository),
+            typeof(FunctionParameterValidationService), typeof(IEventPublisher),
+            typeof(IHttpContextAccessor), typeof(ILogger<FunctionsEndpoints>), typeof(IProviderErrorTranslator),
+            typeof(ISpendReservationService)
+        ]));
+        Assert.Single(typeof(FunctionsEndpoints).GetConstructors());
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("not-an-integer")]
-    public async Task AuthenticationRejectsExecuteAndReadBeforeAnyPersistence(string claim)
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, "not-an-integer")]
+    [InlineData(true, "not-an-integer")]
+    public async Task AuthenticationRejectsExecuteAndReadBeforeAnyPersistence(bool runtime, string claim)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         fixture.Context.User = claim == null
             ? new ClaimsPrincipal()
             : new ClaimsPrincipal(new ClaimsIdentity([new Claim("VirtualKeyId", claim)], "fixture"));
@@ -98,10 +113,12 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         fixture.AssertBoundary(0, 0, 0);
     }
 
-    [Fact]
-    public async Task NullRequestIsBadRequestBeforeAuthenticationAndPersistence()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NullRequestIsBadRequestBeforeAuthenticationAndPersistence(bool runtime)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         fixture.Context.User = new ClaimsPrincipal();
         using var body = await fixture.RenderAsync(
             await fixture.Handler.ExecuteFunction(null, Fixture.Key, fixture.Token), 400);
@@ -109,10 +126,12 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         fixture.AssertBoundary(0, 0, 0);
     }
 
-    [Fact]
-    public async Task UnentitledKeyIsRejectedBeforeConfigurationLookup()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnentitledKeyIsRejectedBeforeConfigurationLookup(bool runtime)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         fixture.VirtualKeys.Setup(value => value.GetByIdAsync(Fixture.VirtualKeyId, fixture.Token))
             .ReturnsAsync(new VirtualKeyRuntimeRecord
             {
@@ -134,11 +153,13 @@ public sealed class FunctionsEndpointRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task MissingAndDisabledConfigurationsRejectBeforeExecution(bool disabled)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task MissingAndDisabledConfigurationsRejectBeforeExecution(bool runtime, bool disabled)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         if (disabled) fixture.Configuration.IsEnabled = false;
         else fixture.Configuration = null;
         using var body = await fixture.RenderAsync(await fixture.ExecuteAsync(), disabled ? 400 : 404);
@@ -151,13 +172,16 @@ public sealed class FunctionsEndpointRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData("invalid", 400)]
-    [InlineData("unexpected", 500)]
-    [InlineData("cancelled", 500)]
+    [InlineData(false, "invalid", 400)]
+    [InlineData(true, "invalid", 400)]
+    [InlineData(false, "unexpected", 500)]
+    [InlineData(true, "unexpected", 500)]
+    [InlineData(false, "cancelled", 500)]
+    [InlineData(true, "cancelled", 500)]
     public async Task ConfigurationLookupFailuresPreserveResponsesWithoutExecutionAccountingOrFallback(
-        string failure, int status)
+        bool runtime, string failure, int status)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         const string detail = "configuration lookup failed";
         Exception error = failure switch
         {
@@ -165,7 +189,10 @@ public sealed class FunctionsEndpointRuntimeStoreTests
             "cancelled" => new OperationCanceledException(detail, fixture.Token),
             _ => new Exception(detail)
         };
-        fixture.Store.Setup(value => value.GetConfigurationAsync(Fixture.ConfigurationId, fixture.Token)).ThrowsAsync(error);
+        if (runtime)
+            fixture.Store.Setup(value => value.GetConfigurationAsync(Fixture.ConfigurationId, fixture.Token)).ThrowsAsync(error);
+        else
+            fixture.Repository.Setup(value => value.GetByIdAsync(Fixture.ConfigurationId, fixture.Token)).ThrowsAsync(error);
 
         using var body = await fixture.RenderAsync(await fixture.ExecuteAsync(), status);
         AssertError(body, status == 400 ? detail : "An unexpected error occurred during function execution",
@@ -180,11 +207,13 @@ public sealed class FunctionsEndpointRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RequiredAndNumericTypeValidationUseTheActualValidationService(bool missingRequired)
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task RequiredAndNumericTypeValidationUseTheActualValidationService(bool runtime, bool missingRequired)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         fixture.Request.Parameters = Dictionary(missingRequired
             ? """{"numResults":3}"""
             : """{"query":"fixture","numResults":"three"}""");
@@ -198,10 +227,12 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         fixture.AssertBoundary(1, 0, 0);
     }
 
-    [Fact]
-    public async Task MalformedSchemaLogsWarningsAndStillExecutesTheOriginalRequest()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MalformedSchemaLogsWarningsAndStillExecutesTheOriginalRequest(bool runtime)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         fixture.Configuration.ParameterSchema = "{ malformed";
         using var body = await fixture.RenderAsync(await fixture.ExecuteAsync());
         Assert.Equal("completed", body.RootElement.GetProperty("status").GetString());
@@ -235,16 +266,17 @@ public sealed class FunctionsEndpointRuntimeStoreTests
             ("number", "null", "Parameter 'value' must not be null or undefined"),
             ("select", "null", "Parameter 'value' must not be null or undefined")
         };
-        foreach (var (type, json, error) in cases)
-            yield return [type, json, error!];
+        foreach (var runtime in new[] { false, true })
+            foreach (var (type, json, error) in cases)
+                yield return [runtime, type, json, error!];
     }
 
     [Theory]
     [MemberData(nameof(JsonPrimitiveValidationCases))]
     public async Task JsonBoundPrimitiveValidationPreservesWireValuesAndRejectsInvalidRequestsBeforeExecution(
-        string type, string json, string? error)
+        bool runtime, string type, string json, string? error)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         ConfigurePrimitiveRequest(fixture, type, json);
         var originalParameters = fixture.Request.Parameters!;
         JsonElement? originalValue = originalParameters["value"] is null
@@ -288,17 +320,18 @@ public sealed class FunctionsEndpointRuntimeStoreTests
 
     public static IEnumerable<object[]> InMemoryNullPrimitiveCases()
     {
-        foreach (var type in new[] { "string", "boolean", "number", "select" })
-            foreach (var representation in new[] { "clr-null", "json-null", "undefined" })
-                yield return [type, representation];
+        foreach (var runtime in new[] { false, true })
+            foreach (var type in new[] { "string", "boolean", "number", "select" })
+                foreach (var representation in new[] { "clr-null", "json-null", "undefined" })
+                    yield return [runtime, type, representation];
     }
 
     [Theory]
     [MemberData(nameof(InMemoryNullPrimitiveCases))]
     public async Task NullAndUndefinedElementsRejectWithoutMutatingTheParameterDictionary(
-        string type, string representation)
+        bool runtime, string type, string representation)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         ConfigurePrimitiveRequest(fixture, type, "null");
         var originalParameters = fixture.Request.Parameters!;
         // Undefined has no JSON literal. Start from the generated wire request,
@@ -341,10 +374,12 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         };
     }
 
-    [Fact]
-    public async Task NullParametersAreExecutedAsAnEmptyDictionaryWithoutChangingTheRequest()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NullParametersAreExecutedAsAnEmptyDictionaryWithoutChangingTheRequest(bool runtime)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         fixture.Request.Parameters = null;
         fixture.Configuration.ParameterSchema = null;
         using var body = await fixture.RenderAsync(await fixture.ExecuteAsync());
@@ -356,12 +391,15 @@ public sealed class FunctionsEndpointRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData("actual")]
-    [InlineData("estimate")]
-    [InlineData("zero")]
-    public async Task SuccessfulDtoAndAccountingPreserveProductionJsonAndCostFallbacks(string costSource)
+    [InlineData(false, "actual")]
+    [InlineData(true, "actual")]
+    [InlineData(false, "estimate")]
+    [InlineData(true, "estimate")]
+    [InlineData(false, "zero")]
+    [InlineData(true, "zero")]
+    public async Task SuccessfulDtoAndAccountingPreserveProductionJsonAndCostFallbacks(bool runtime, string costSource)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         fixture.Execution.ActualCost = costSource == "actual" ? .75m : null;
         fixture.Execution.EstimatedCost = costSource == "zero" ? null : 1.25m;
         var expectedCost = costSource switch { "actual" => .75m, "estimate" => 1.25m, _ => 0m };
@@ -393,16 +431,22 @@ public sealed class FunctionsEndpointRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData("rate-limit", 429, "rate_limit_exceeded", "rate_limit_error")]
-    [InlineData("provider-auth", 502, "provider_authentication_error", "server_error")]
-    [InlineData("provider-unavailable", 503, "provider_unavailable", "server_error")]
-    [InlineData("invalid", 400, "invalid_request", "invalid_request_error")]
-    [InlineData("unexpected", 500, "internal_error", "server_error")]
-    [InlineData("cancelled", 500, "internal_error", "server_error")]
+    [InlineData(false, "rate-limit", 429, "rate_limit_exceeded", "rate_limit_error")]
+    [InlineData(true, "rate-limit", 429, "rate_limit_exceeded", "rate_limit_error")]
+    [InlineData(false, "provider-auth", 502, "provider_authentication_error", "server_error")]
+    [InlineData(true, "provider-auth", 502, "provider_authentication_error", "server_error")]
+    [InlineData(false, "provider-unavailable", 503, "provider_unavailable", "server_error")]
+    [InlineData(true, "provider-unavailable", 503, "provider_unavailable", "server_error")]
+    [InlineData(false, "invalid", 400, "invalid_request", "invalid_request_error")]
+    [InlineData(true, "invalid", 400, "invalid_request", "invalid_request_error")]
+    [InlineData(false, "unexpected", 500, "internal_error", "server_error")]
+    [InlineData(true, "unexpected", 500, "internal_error", "server_error")]
+    [InlineData(false, "cancelled", 500, "internal_error", "server_error")]
+    [InlineData(true, "cancelled", 500, "internal_error", "server_error")]
     public async Task ExecutionExceptionsPreserveProviderMappingsAndInheritedCancellationResponse(
-        string failure, int status, string code, string type)
+        bool runtime, string failure, int status, string code, string type)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         const string detail = "provider or execution detail";
         fixture.ExecutionError = failure switch
         {
@@ -433,12 +477,15 @@ public sealed class FunctionsEndpointRuntimeStoreTests
     }
 
     [Theory]
-    [InlineData("missing")]
-    [InlineData("other-owner")]
-    [InlineData("own")]
-    public async Task ExecutionReadHidesOtherOwnersAndNeverReadsConfiguration(string ownership)
+    [InlineData(false, "missing")]
+    [InlineData(true, "missing")]
+    [InlineData(false, "other-owner")]
+    [InlineData(true, "other-owner")]
+    [InlineData(false, "own")]
+    [InlineData(true, "own")]
+    public async Task ExecutionReadHidesOtherOwnersAndNeverReadsConfiguration(bool runtime, string ownership)
     {
-        using var fixture = new Fixture();
+        using var fixture = new Fixture(runtime);
         if (ownership == "missing") fixture.ReadExecution = null;
         if (ownership == "other-owner") fixture.Execution.VirtualKeyId = Fixture.VirtualKeyId + 1;
         using var body = await fixture.RenderAsync(
@@ -497,12 +544,14 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         public const int ConfigurationId = 9253;
         public const int VirtualKeyId = 4853;
         public const string Key = "endpoint-idempotency";
+        private readonly bool _runtime;
         private readonly CancellationTokenSource _source = new();
         private readonly ServiceProvider _services;
         public CancellationToken Token => _source.Token;
         public JsonSerializerOptions WireOptions { get; } = GatewayJsonOptions.Create();
         public DefaultHttpContext Context { get; }
         public FunctionsEndpoints Handler { get; }
+        public Mock<IFunctionConfigurationRepository> Repository { get; } = new(MockBehavior.Strict);
         public Mock<IFunctionExecutionIdempotencyStore> Claims { get; } = new();
         public Mock<IFunctionExecutionConfigurationStore> Store { get; } = new(MockBehavior.Strict);
         public Mock<IFunctionExecutionService> Service { get; } = new(MockBehavior.Strict);
@@ -532,8 +581,9 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         public CancellationToken ExecutedToken { get; private set; }
         public IFunctionExecutionBilling? ExecutedBilling { get; private set; }
 
-        public Fixture()
+        public Fixture(bool runtime)
         {
+            _runtime = runtime;
             _services = new ServiceCollection().AddLogging()
                 .AddSingleton(Claims.Object)
                 .AddSingleton(VirtualKeys.Object)
@@ -575,6 +625,7 @@ public sealed class FunctionsEndpointRuntimeStoreTests
                     AllowedFunctionConfigurationIds = ConfigurationId.ToString(),
                     Group = new VirtualKeyGroupRuntimeRecord { Id = 1, GroupName = "fixture" }
                 });
+            Repository.Setup(value => value.GetByIdAsync(ConfigurationId, Token)).Returns(() => Task.FromResult(Configuration));
             Store.Setup(value => value.GetConfigurationAsync(ConfigurationId, Token)).Returns(() => Task.FromResult(Configuration));
             Service.Setup(value => value.ExecuteAsync(ConfigurationId, VirtualKeyId,
                     It.IsAny<Dictionary<string, object>>(), It.IsAny<string>(), It.IsAny<Dictionary<string, object>>(),
@@ -595,8 +646,11 @@ public sealed class FunctionsEndpointRuntimeStoreTests
             var validation = new FunctionParameterValidationService(ValidationLog);
             var accessor = new HttpContextAccessor { HttpContext = Context };
             var errorTranslator = new ProviderErrorTranslator(new CustomerErrorOptions { Mode = CustomerErrorMode.External });
-            Handler = new FunctionsEndpoints(Service.Object, Store.Object, validation, Events.Object, accessor,
-                EndpointLog, errorTranslator, Reservations.Object);
+            Handler = runtime
+                ? FunctionsEndpoints.CreateWithRuntimePersistence(Service.Object, Store.Object, validation, Events.Object,
+                    accessor, EndpointLog, errorTranslator, Reservations.Object)
+                : new FunctionsEndpoints(Service.Object, Repository.Object, validation, Events.Object, accessor,
+                    EndpointLog, errorTranslator, Reservations.Object);
         }
 
         public Task<IResult> ExecuteAsync() => Handler.ExecuteFunction(Request, Key, Token);
@@ -613,8 +667,18 @@ public sealed class FunctionsEndpointRuntimeStoreTests
 
         public void AssertBoundary(int configurationReads, int executions, int executionReads)
         {
-            Store.Verify(value => value.GetConfigurationAsync(ConfigurationId, Token), Times.Exactly(configurationReads));
-            Store.VerifyNoOtherCalls();
+            if (_runtime)
+            {
+                Store.Verify(value => value.GetConfigurationAsync(ConfigurationId, Token), Times.Exactly(configurationReads));
+                Store.VerifyNoOtherCalls();
+                Repository.VerifyNoOtherCalls();
+            }
+            else
+            {
+                Repository.Verify(value => value.GetByIdAsync(ConfigurationId, Token), Times.Exactly(configurationReads));
+                Repository.VerifyNoOtherCalls();
+                Store.VerifyNoOtherCalls();
+            }
             Service.Verify(value => value.ExecuteAsync(ConfigurationId, VirtualKeyId,
                 It.IsAny<Dictionary<string, object>>(), Key, It.IsAny<Dictionary<string, object>>(), null, Token,
                 It.IsAny<IFunctionExecutionBilling>()), Times.Exactly(executions));

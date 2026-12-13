@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Enums;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core;
 using ConduitLLM.Core.Configuration;
@@ -40,9 +41,111 @@ public class ChatContextRoutingTests
     {
         var request = Request(streaming);
         var usage = new Usage { PromptTokens = 10, CompletionTokens = 5, TotalTokens = 15 };
+        var (context, log, modelCosts, reservations) = await RunBilledChatAsync(path, request, usage, Mappings(), replacement);
+
+        Assert.Equal(0.001m, log.Cost);
+        reservations.Verify(service => service.SettleAsync(42, It.IsAny<string>(), log.Cost, It.IsAny<DateTime?>()), Times.Once);
+        Assert.Equal(2, log.ProviderId);
+        Assert.Equal(23, context.Items[HttpContextKeys.ModelCostId]);
+        Assert.True(request.RoutingAffinityUsed);
+        Assert.Equal("selected-route", request.RoutingDecisionReason);
+        Assert.Equal(2, request.RoutingFailoverCount);
+        modelCosts.Verify(service => service.GetCostByIdAsync(23, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    public static IEnumerable<object[]> FailoverCases()
+    {
+        foreach (var path in new[] { "/v1/chat/completions", "/v1/conduit/chat/completions" })
+        foreach (var streaming in new[] { false, true })
+        foreach (var scenario in new[] { "missing-mapping", "lookup-error", "untrusted", "missing-report", "trusted-report" })
+            yield return [path, streaming, scenario];
+    }
+
+    [Theory]
+    [MemberData(nameof(FailoverCases))]
+    public async Task FailoverWithoutSelectedPrice_NeverBillsAliasOrInheritsItsTrust(
+        string path, bool streaming, string scenario)
+    {
+        var mappings = Mappings(trustAlias: true);
+        var trusted = scenario is "missing-report" or "trusted-report";
+        var selected = mappings.Setup(service => service.GetMappingByIdAsync(23));
+        if (scenario == "lookup-error")
+            selected.ThrowsAsync(new InvalidOperationException("Selected route unavailable"));
+        else
+            selected.ReturnsAsync(scenario == "missing-mapping" ? null : new ModelProviderMapping
+            {
+                Id = 23, ProviderId = 2,
+                Provider = new Provider { Id = 2, ProviderType = ProviderType.OpenRouter,
+                    TrustProviderReportedCosts = trusted, ProviderCostMarkupMultiplier = 2m },
+                ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = null }
+            });
+
+        var usage = new Usage { PromptTokens = 10, CompletionTokens = 5, TotalTokens = 15,
+            ProviderReportedCostUsd = scenario == "missing-report" ? null : 0.01m };
+        var (context, log, modelCosts, reservations) = await RunBilledChatAsync(
+            path, Request(streaming), usage, mappings, "custom", failover: true);
+
+        var snapshot = context.GetRequestAccountingSnapshot()!;
+        Assert.True(snapshot.Reservation!.InvocationStarted);
+        Assert.False(context.Items.ContainsKey(HttpContextKeys.ModelCostId));
+        modelCosts.VerifyNoOtherCalls();
+        if (scenario is "missing-mapping" or "lookup-error")
+        {
+            Assert.Null(log.ProviderId);
+            Assert.Null(log.ProviderType);
+        }
+        else
+        {
+            Assert.Equal(2, log.ProviderId);
+            Assert.Equal("OpenRouter", log.ProviderType);
+        }
+        if (!trusted)
+            Assert.False(context.Items.ContainsKey(HttpContextKeys.ProviderBillingPolicy));
+
+        if (scenario == "trusted-report")
+        {
+            Assert.False(snapshot.IsIndeterminate);
+            Assert.True(snapshot.Reservation.Closed);
+            Assert.Equal(RequestBillingMethod.ProviderReportedCost, log.BillingMethod);
+            Assert.Equal(2m, log.ProviderCostMarkupMultiplier);
+            Assert.Equal(0.02m, log.Cost);
+            reservations.Verify(service => service.SettleAsync(42, snapshot.BillingRequestId, 0.02m, It.IsAny<DateTime?>()), Times.Once);
+            return;
+        }
+
+        Assert.True(snapshot.IsIndeterminate);
+        Assert.False(snapshot.Reservation.Closed);
+        Assert.Null(snapshot.ProviderPricing!.Cost);
+        Assert.Equal(0m, log.Cost);
+        Assert.Null(log.BilledAtUtc);
+        Assert.Null(log.ProviderReportedCostUsd);
+        Assert.Null(log.ProviderCostMarkupMultiplier);
+        reservations.Verify(service => service.RecordKnownIndeterminateSpendAsync(
+            42, snapshot.BillingRequestId, 0m, It.IsAny<string>(), It.IsAny<DateTime?>()), Times.Once);
+        reservations.Verify(service => service.MarkIndeterminateAsync(
+            42, snapshot.BillingRequestId, It.IsAny<string>()), Times.Once);
+        reservations.Verify(service => service.SettleAsync(
+            It.IsAny<int>(), It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<DateTime?>()), Times.Never);
+        reservations.Verify(service => service.ReleaseAsync(It.IsAny<int>(), It.IsAny<string>()), Times.Never);
+    }
+
+    private static async Task<(HttpContext Context, LogRequestDto Log, Mock<IModelCostService> Costs,
+        Mock<ISpendReservationService> Reservations)> RunBilledChatAsync(string path, ChatCompletionRequest request,
+        Usage usage, Mock<IModelProviderMappingReader> mappings, string replacement, bool failover = false)
+    {
+        // The router can change the selected mapping after the invocation has already started.
+        void OnInvocation(ChatCompletionRequest active, string? apiKey, CancellationToken token)
+        {
+            if (!failover) return;
+            Assert.Equal(17, active.SelectedMappingId);
+            active.SelectedMappingId = 23;
+            active.RoutingFailoverCount++;
+        }
+
         var client = new Mock<ILLMClient>();
         client.Setup(service => service.CreateChatCompletionAsync(
                 It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()))
+            .Callback<ChatCompletionRequest, string?, CancellationToken>(OnInvocation)
             .ReturnsAsync(new ChatCompletionResponse
             {
                 Id = "response", Created = 0, Object = "chat.completion", Model = "routed-model", Usage = usage,
@@ -51,9 +154,9 @@ public class ChatContextRoutingTests
             });
         client.Setup(service => service.StreamChatCompletionAsync(
                 It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()))
+            .Callback<ChatCompletionRequest, string?, CancellationToken>(OnInvocation)
             .Returns(Chunks(usage));
-        var factory = Factory(client.Object, request);
-        var mappings = Mappings();
+        var factory = Factory(client.Object, request, failover ? 17 : 23);
         var conduit = new Conduit(factory.Object, NullLogger<Conduit>.Instance, Manager(replacement),
             mappings.Object, Options.Create(new ContextManagementOptions()));
         var modelCosts = new Mock<IModelCostService>();
@@ -68,9 +171,10 @@ public class ChatContextRoutingTests
         reservations.Setup(service => service.ReserveAsync(42, It.IsAny<string>(), 0.25m))
             .ReturnsAsync(new SpendReservationResult(SpendReservationOutcome.Reserved, 0.25m));
         reservations.Setup(service => service.MarkInvocationStartedAsync(42, It.IsAny<string>())).ReturnsAsync(true);
-        decimal? settled = null;
         reservations.Setup(service => service.SettleAsync(42, It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<DateTime?>()))
-            .Callback<int, string, decimal, DateTime?>((_, _, cost, _) => settled = cost)
+            .ReturnsAsync(new SpendReservationSettlementResult(SpendReservationSettlementStatus.Settled, 0m));
+        reservations.Setup(service => service.RecordKnownIndeterminateSpendAsync(
+                42, It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<string>(), It.IsAny<DateTime?>()))
             .ReturnsAsync(new SpendReservationSettlementResult(SpendReservationSettlementStatus.Settled, 0m));
         using var services = new ServiceCollection().AddLogging()
             .ConfigureHttpJsonOptions(options => GatewayJsonOptions.Configure(options.SerializerOptions))
@@ -99,20 +203,17 @@ public class ChatContextRoutingTests
             await result.ExecuteAsync(ctx);
         }, NullLogger<UsageTrackingMiddleware>.Instance);
 
-        await middleware.InvokeAsync(context, pricing, Mock.Of<IBatchSpendUpdateService>(), writer.Object,
-            Mock.Of<IVirtualKeyRuntimeService>(), Mock.Of<IBillingAuditService>(), Mock.Of<IToolCostCalculationService>());
+        var batchSpend = new Mock<IBatchSpendUpdateService>();
+        var virtualKeys = new Mock<IVirtualKeyRuntimeService>();
+        await middleware.InvokeAsync(context, pricing, batchSpend.Object, writer.Object,
+            virtualKeys.Object, Mock.Of<IBillingAuditService>(), Mock.Of<IToolCostCalculationService>());
 
         Assert.Equal(200, context.Response.StatusCode);
-        Assert.Equal(0.001m, settled);
         var log = Assert.Single(logs);
-        Assert.Equal(settled, log.Cost);
-        Assert.Equal(2, log.ProviderId);
+        Assert.Equal(usage.PromptTokens, log.InputTokens);
+        Assert.Equal(usage.CompletionTokens, log.OutputTokens);
         Assert.Equal(23, log.ModelProviderMappingId);
-        Assert.Equal(23, context.Items[HttpContextKeys.ModelCostId]);
         Assert.Equal(23, request.SelectedMappingId);
-        Assert.True(request.RoutingAffinityUsed);
-        Assert.Equal("selected-route", request.RoutingDecisionReason);
-        Assert.Equal(2, request.RoutingFailoverCount);
         Assert.Equal(2, request.Messages.Count);
         Assert.Equal(new[] { 1 }, context.GetRequestAccountingSnapshot()!.ProviderInvocations);
         Assert.Same(usage, Assert.Single(context.GetRequestAccountingSnapshot()!.ProviderCalls).Usage);
@@ -122,10 +223,12 @@ public class ChatContextRoutingTests
         Assert.Null(request.FunctionExecutionCompleted);
         Assert.Null(request.ProviderStreamUsageObserved);
         Assert.Null(request.ProviderStreamCompleted);
-        if (streaming)
+        if (request.Stream == true)
             Assert.Equal(new[] { 1 }, context.GetRequestAccountingSnapshot()!.CompletedStreamingProviderInvocations);
-        modelCosts.Verify(service => service.GetCostByIdAsync(23, It.IsAny<CancellationToken>()), Times.Once);
         modelCosts.Verify(service => service.GetCostByIdAsync(17, It.IsAny<CancellationToken>()), Times.Never);
+        batchSpend.VerifyNoOtherCalls();
+        virtualKeys.VerifyNoOtherCalls();
+        return (context, log, modelCosts, reservations);
     }
 
     [Fact]
@@ -240,7 +343,7 @@ public class ChatContextRoutingTests
         Assert.Same(original.ProviderStreamCompleted, active.ProviderStreamCompleted);
     }
 
-    private static Mock<ILLMClientFactory> Factory(ILLMClient client, ChatCompletionRequest original)
+    private static Mock<ILLMClientFactory> Factory(ILLMClient client, ChatCompletionRequest original, int initialMappingId = 23)
     {
         var factory = new Mock<ILLMClientFactory>();
         factory.Setup(service => service.GetClientForChatAsync(It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>()))
@@ -249,7 +352,7 @@ public class ChatContextRoutingTests
                 Assert.NotSame(original, active);
                 Assert.Single(active.Messages);
                 AssertRuntimeInputs(original, active);
-                active.SelectedMappingId = 23;
+                active.SelectedMappingId = initialMappingId;
                 active.RoutingAffinityUsed = true;
                 active.RoutingDecisionReason = "selected-route";
                 active.RoutingFailoverCount = 2;
@@ -257,12 +360,13 @@ public class ChatContextRoutingTests
         return factory;
     }
 
-    private static Mock<IModelProviderMappingService> Mappings()
+    private static Mock<IModelProviderMappingReader> Mappings(bool trustAlias = false)
     {
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(service => service.GetMappingByModelAliasAsync("routed-model"))
             .ReturnsAsync(new ModelProviderMapping { Id = 17, ProviderId = 1,
-                Provider = new Provider { Id = 1, ProviderType = ProviderType.OpenAI },
+                Provider = new Provider { Id = 1, ProviderType = ProviderType.OpenAI,
+                    TrustProviderReportedCosts = trustAlias, ProviderCostMarkupMultiplier = 7m },
                 ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = 17, MaxInputTokens = 100 } });
         mappings.Setup(service => service.GetMappingByIdAsync(23))
             .ReturnsAsync(new ModelProviderMapping { Id = 23, ProviderId = 2,

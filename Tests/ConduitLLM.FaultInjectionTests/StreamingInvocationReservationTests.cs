@@ -141,7 +141,7 @@ public sealed class StreamingInvocationReservationTests(BillingFaultFixture fixt
             Id = 23, ProviderId = 1, Provider = routedProvider,
             ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = 17, MaxInputTokens = 100 }
         };
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(service => service.GetMappingByModelAliasAsync(Model)).ReturnsAsync(mapping);
         mappings.Setup(service => service.GetMappingByIdAsync(23)).ReturnsAsync(mapping);
         var modelCosts = new Mock<IModelCostService>();
@@ -176,7 +176,7 @@ public sealed class StreamingInvocationReservationTests(BillingFaultFixture fixt
             modelProviderMappingService: mappings.Object, contextOptions: Options.Create(new ContextManagementOptions()),
             functionDiscoveryService: discovery.Object, agenticOrchestrationService: orchestration.Object);
         var endpointLogger = new EndpointLogger();
-        var endpoint = new ChatEndpoints(core, endpointLogger, mappings.Object,
+        var endpoint = ChatEndpoints.CreateWithRuntimePersistence(core, endpointLogger, mappings.Object,
             GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(), settings.Object, estimator.Object, configs.Object,
             usageTrackingOptions: Options.Create(new UsageTrackingOptions { AccountingFinalizationTimeoutSeconds = 1 }),
             chatSpendEstimator: maximumSpend.Object, spendReservationService: reservations,

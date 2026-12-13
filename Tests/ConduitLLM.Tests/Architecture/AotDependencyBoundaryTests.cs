@@ -296,7 +296,7 @@ public sealed class AotDependencyBoundaryTests
         services.AddScoped<IFunctionExecutionRuntimeWriter>(_ => null!);
         services.AddScoped<IFunctionExecutionRuntimeReader>(_ => null!);
         services.AddScoped<IModelProviderMappingRuntimeStore>(_ => null!);
-        services.AddScoped<IModelProviderMappingRepository>(_ => null!);
+        services.AddScoped<IModelProviderMappingReadRepository>(_ => null!);
 
         services.AddBillingAndPricingServices();
         services.UseNativeRuntimePersistence();
@@ -315,7 +315,7 @@ public sealed class AotDependencyBoundaryTests
         AssertNativeSingleton<IRequestLogRuntimeStore, NpgsqlBatchingRequestLogRuntimeStore>(services);
         AssertNativeSingleton<IRequestLogRuntimeWriter, StoreBackedRequestLogRuntimeWriter>(services);
         AssertNativeSingleton<IModelProviderMappingRuntimeStore, NpgsqlModelProviderMappingRuntimeStore>(services);
-        AssertNativeSingleton<IModelProviderMappingRepository, StoreBackedModelProviderMappingRepository>(services);
+        AssertNativeSingleton<IModelProviderMappingReadRepository, StoreBackedModelProviderMappingRepository>(services);
         AssertNativeSingleton<IFunctionDiscoveryRuntimeStore, NpgsqlFunctionDiscoveryRuntimeStore>(services);
         AssertNativeSingleton<IFunctionExecutionConfigurationStore, NpgsqlFunctionExecutionConfigurationStore>(services);
         AssertNativeSingleton<IFunctionExecutionRuntimeWriter, NpgsqlFunctionExecutionRuntimeWriter>(services);
@@ -343,18 +343,21 @@ public sealed class AotDependencyBoundaryTests
         var functionsEndpoint = Assert.Single(services,
             candidate => candidate.ServiceType == typeof(FunctionsEndpoints));
         Assert.Equal(ServiceLifetime.Scoped, functionsEndpoint.Lifetime);
-        Assert.Equal(typeof(FunctionsEndpoints), functionsEndpoint.ImplementationType);
+        Assert.NotNull(functionsEndpoint.ImplementationFactory);
+        Assert.Null(functionsEndpoint.ImplementationType);
         var chatEndpoint = Assert.Single(services,
             candidate => candidate.ServiceType == typeof(ChatEndpoints));
         Assert.Equal(ServiceLifetime.Scoped, chatEndpoint.Lifetime);
-        Assert.Equal(typeof(ChatEndpoints), chatEndpoint.ImplementationType);
+        Assert.NotNull(chatEndpoint.ImplementationFactory);
+        Assert.Null(chatEndpoint.ImplementationType);
         Assert.DoesNotContain(services, candidate => candidate.ServiceType == typeof(IFunctionConfigurationRepository));
-        var modelCost = Assert.Single(
-            services,
-            candidate => candidate.ServiceType == typeof(IModelCostService));
+        Assert.DoesNotContain(services, candidate => candidate.ServiceType == typeof(IModelCostService));
+        var modelCost = Assert.Single(services, candidate => candidate.ServiceType == typeof(IModelCostReader));
         Assert.Equal(ServiceLifetime.Scoped, modelCost.Lifetime);
         Assert.NotNull(modelCost.ImplementationFactory);
         Assert.Null(modelCost.ImplementationType);
+        var invalidator = Assert.Single(services, candidate => candidate.ServiceType == typeof(IModelCostCacheInvalidator));
+        Assert.Equal(ServiceLifetime.Scoped, invalidator.Lifetime);
         var nativeCostLoader = Assert.Single(services,
             candidate => candidate.ServiceType == typeof(StoreBackedModelCostService));
         Assert.Equal(ServiceLifetime.Scoped, nativeCostLoader.Lifetime);

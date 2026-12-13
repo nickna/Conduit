@@ -177,7 +177,11 @@ recommendations are checked against the WR-7 workload measurements below.
 ## Restricted recovery and retention (WR-6)
 
 All routes below require Admin's `MasterKeyPolicy`. They expose safe receipt
-metadata, never request JSON, callback URLs, custom headers, or payloads:
+metadata and omit request JSON, callback URLs, custom headers, and payloads.
+The receipt and dead-letter lists return `data` and `pagination`. The `limit`
+parameter (default 50) bounds the records retrieved before `page` and
+`pageSize` select a page. The total count describes that bounded set.
+An empty page returns `data: []`.
 
 * `GET /v1/admin/webhook-deliveries/?owner=1&taskId=...&eventId=...&limit=50`
   filters by owner/task/event (maximum 100 rows).

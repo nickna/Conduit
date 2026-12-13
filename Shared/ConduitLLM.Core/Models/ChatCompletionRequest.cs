@@ -360,6 +360,11 @@ public class ChatCompletionRequest
     [JsonIgnore] public string? RoutingDecisionReason { get; set; }
     [JsonIgnore] public int RoutingFailoverCount { get; set; }
 
+    // An agentic request can switch mappings between provider invocations. The final
+    // SelectedMappingId alone cannot identify the provider of an earlier response.
+    internal Dictionary<int, int>? InvocationMappings { get; set; }
+    [JsonIgnore] public IReadOnlyDictionary<int, int>? ProviderCallMappings => InvocationMappings;
+
     /// <summary>Server-only accounting observers, retained when context management replaces this request.</summary>
     [JsonIgnore] public Action<ProviderBillingRoute>? ProviderRouteSelected { get; set; }
     [JsonIgnore] public Func<int, CancellationToken, Task>? ProviderInvocationStarting { get; set; }
@@ -374,6 +379,7 @@ public class ChatCompletionRequest
         target.PromptCachingIntent = PromptCachingIntent;
         target.RoutingAffinityKey = RoutingAffinityKey;
         target.SelectedMappingId = SelectedMappingId;
+        target.InvocationMappings = InvocationMappings;
         target.RoutingAffinityUsed = RoutingAffinityUsed;
         target.RoutingDecisionReason = RoutingDecisionReason;
         target.RoutingFailoverCount = RoutingFailoverCount;

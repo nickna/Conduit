@@ -16,14 +16,17 @@ namespace ConduitLLM.Tests.Admin.Filters;
 
 public sealed class AdminContractEndpointFilterTests
 {
-    [Fact]
-    public async Task LoggingFilter_ReturnsTheOriginalResultWithoutReadingTheCollection()
+    [Theory]
+    [InlineData("/v1/admin/example")]
+    [InlineData("/v1/admin/provider-errors/recent")]
+    [InlineData("/v1/admin/providers/settings-schema")]
+    public async Task LoggingFilter_ReturnsTheOriginalResultWithoutReadingTheCollection(string path)
     {
         var filter = new OperationLoggingEndpointFilter(
             NullLogger<OperationLoggingEndpointFilter>.Instance);
         var original = Results.Ok(new[] { 1 }.Select<int, int>(_ => throw new InvalidOperationException()));
 
-        var result = await filter.InvokeAsync(Context("GET", "/v1/admin/example"),
+        var result = await filter.InvokeAsync(Context("GET", path),
             _ => ValueTask.FromResult<object?>(original));
 
         Assert.Same(original, result);

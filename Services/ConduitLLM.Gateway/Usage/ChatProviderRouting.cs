@@ -36,7 +36,7 @@ internal static class ChatProviderRouting
         }
     }
 
-    public static async Task PopulateAliasAsync(HttpContext context, IModelProviderMappingService mappings,
+    public static async Task PopulateAliasAsync(HttpContext context, IModelProviderMappingReader mappings,
         string alias, Activity? activity = null)
     {
         var mapping = await mappings.GetMappingByModelAliasAsync(alias);
@@ -45,9 +45,17 @@ internal static class ChatProviderRouting
     }
 
     public static async Task CaptureSelectedAsync(HttpContext context, ChatCompletionRequest request,
-        IModelProviderMappingService mappings, ILogger logger)
+        IModelProviderMappingReader mappings, ILogger logger)
     {
-        if (request.SelectedMappingId is not int id) return;
+        if (request.SelectedMappingId is not int id)
+        {
+            if (request.PromptCachingIntent is not null)
+            {
+                context.Items[HttpContextKeys.PromptCachingEligible] = true;
+                context.Items[HttpContextKeys.PromptCachingPolicyApplied] = true;
+            }
+            return;
+        }
 
         var accounting = context.GetOrCreateRequestAccountingContext();
         var snapshot = accounting.Snapshot();
@@ -62,31 +70,57 @@ internal static class ChatProviderRouting
             snapshot.ProviderUsage is null && snapshot.ProviderToolUsage is null && snapshot.ProviderCalls.Count == 0)
             return;
 
-        // Alternate client factories can supply just the selected ID.
+        // Alternate client factories can supply IDs without a dispatch snapshot.
+        // Resolve each distinct ID once, including earlier agentic calls after a switch.
+        var calls = request.ProviderCallMappings;
+        var switched = calls?.Values.Any(mappingId => mappingId != id) == true;
+        Dictionary<int, ProviderBillingRoute>? previous = switched ? new() : null;
         ProviderBillingRoute? route = null;
         try
         {
-            var mapping = await mappings.GetMappingByIdAsync(id);
-            if (mapping?.Id == id)
-                route = ProviderBillingRoute.From(mapping);
-            else
-                logger.LogError("Selected provider mapping {MappingId} was unavailable after invocation", id);
-        }
-        catch (Exception ex) when (IsLookupFailure(ex))
-        {
-            logger.LogError(ex, "Failed to capture selected provider mapping {MappingId} after invocation", id);
+            route = await ResolveAsync(id);
+            if (previous is not null)
+            {
+                foreach (var mappingId in calls!.Values)
+                    if (mappingId != id && !previous.ContainsKey(mappingId))
+                        previous.Add(mappingId, await ResolveAsync(mappingId));
+            }
         }
         finally
         {
             // Even when cancellation or an unexpected error propagates, settlement
             // must never use the provisional alias for a dispatched request.
-            if (route is null)
+            route ??= Missing(id);
+            if (previous is not null)
             {
-                route = new ProviderBillingRoute(id, null, null, null, null, false);
-                accounting.MarkIndeterminate(Unavailable);
+                foreach (var (invocation, mappingId) in calls!)
+                    accounting.RecordProviderRoute(mappingId == id ? route
+                        : previous.GetValueOrDefault(mappingId) ?? Missing(mappingId), invocation);
             }
             accounting.RecordProviderRoute(route);
             PublishSelected(context, request, route);
+        }
+
+        async Task<ProviderBillingRoute> ResolveAsync(int mappingId)
+        {
+            try
+            {
+                var mapping = await mappings.GetMappingByIdAsync(mappingId);
+                if (mapping?.Id == mappingId)
+                    return ProviderBillingRoute.From(mapping);
+                logger.LogError("Selected provider mapping {MappingId} was unavailable after invocation", mappingId);
+            }
+            catch (Exception ex) when (IsLookupFailure(ex))
+            {
+                logger.LogError(ex, "Failed to capture selected provider mapping {MappingId} after invocation", mappingId);
+            }
+            return Missing(mappingId);
+        }
+
+        ProviderBillingRoute Missing(int mappingId)
+        {
+            accounting.MarkIndeterminate(Unavailable);
+            return new ProviderBillingRoute(mappingId, null, null, null, null, false);
         }
     }
 

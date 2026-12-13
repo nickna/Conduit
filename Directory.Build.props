@@ -58,7 +58,7 @@
     <!-- Wolverine 6.14 constructs its closed intrinsic serializers through
          Activator. Preserve those bounded internal types until the
          upstream library publishes NativeAOT metadata/source-generation. -->
-    <RdXmlFile Include="$(MSBuildThisFileDirectory)Shared\ConduitLLM.Configuration\Messaging\Wolverine\Wolverine.NativeAot.rd.xml" />
+    <RdXmlFile Include="$(MSBuildThisFileDirectory)Shared\ConduitLLM.Messaging.Wolverine\Wolverine.NativeAot.rd.xml" />
   </ItemGroup>
 
   <ItemGroup>

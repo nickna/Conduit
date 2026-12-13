@@ -1557,7 +1557,7 @@ export interface paths {
     };
     /**
      * List configuration metadata declared per provider type
-     * @description Returns the configuration and presentation metadata declared by every configurable provider type; this fixed, registry-sized catalog is intentionally not a paged collection.
+     * @description Returns the configuration and presentation metadata for every configurable provider type in the registry.
      */
     get: operations["ProviderCredentials_GetSettingsSchema"];
     put?: never;
@@ -1699,7 +1699,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Gets all models with their capabilities. Supports optional search and filtering. */
+    /** Gets a page of models with their capabilities and optional filters. */
     get: operations["Model_GetAll"];
     put?: never;
     /** Creates a new model */
@@ -2597,7 +2597,7 @@ export interface paths {
     };
     /**
      * Get recent errors across all providers
-     * @description Returns a bounded tail window of the most recent provider errors; this is intentionally not a paged collection.
+     * @description Returns up to the requested limit of the most recent provider errors.
      */
     get: operations["ProviderErrors_GetRecent"];
     put?: never;
@@ -5407,6 +5407,16 @@ export interface components {
        *     Null means using policy-based retention.
        */
       simpleRetentionOverrideDays?: null | number;
+      /**
+       * Format: int32
+       * @description Minimum days allowed for a simple retention override.
+       */
+      simpleRetentionMinimumDays?: number;
+      /**
+       * Format: int32
+       * @description Maximum days allowed for a simple retention override.
+       */
+      simpleRetentionMaximumDays?: number;
       /** @description Whether the simple retention override is active. */
       isSimpleRetentionOverrideActive?: boolean;
     };
@@ -6250,47 +6260,55 @@ export interface components {
       };
       groupQuotaUsage?: components["schemas"]["MediaGroupQuotaUsage"][];
     };
+    PagedResultOfDriftItemDto: {
+      data: components["schemas"]["DriftItemDto"][];
+      pagination: components["schemas"]["PaginationMetadata"];
+    };
     PagedResultOfIndeterminateTaskDto: {
-      data?: components["schemas"]["IndeterminateTaskDto"][];
-      pagination?: components["schemas"]["PaginationMetadata"];
+      data: components["schemas"]["IndeterminateTaskDto"][];
+      pagination: components["schemas"]["PaginationMetadata"];
     };
     PagedResultOfLogRequestDto: {
-      data?: components["schemas"]["LogRequestDto"][];
-      pagination?: components["schemas"]["PaginationMetadata"];
+      data: components["schemas"]["LogRequestDto"][];
+      pagination: components["schemas"]["PaginationMetadata"];
     };
     PagedResultOfModelCostDto: {
       data: components["schemas"]["ModelCostDto"][];
       pagination: components["schemas"]["PaginationMetadata"];
     };
     PagedResultOfModelDto: {
-      data?: components["schemas"]["ModelDto"][];
-      pagination?: components["schemas"]["PaginationMetadata"];
+      data: components["schemas"]["ModelDto"][];
+      pagination: components["schemas"]["PaginationMetadata"];
     };
     PagedResultOfPricingAuditEventDto: {
-      data?: components["schemas"]["PricingAuditEventDto"][];
-      pagination?: components["schemas"]["PaginationMetadata"];
+      data: components["schemas"]["PricingAuditEventDto"][];
+      pagination: components["schemas"]["PaginationMetadata"];
     };
     PagedResultOfProviderDto: {
-      data?: components["schemas"]["ProviderDto"][];
-      pagination?: components["schemas"]["PaginationMetadata"];
+      data: components["schemas"]["ProviderDto"][];
+      pagination: components["schemas"]["PaginationMetadata"];
+    };
+    PagedResultOfProviderSyncRunDto: {
+      data: components["schemas"]["ProviderSyncRunDto"][];
+      pagination: components["schemas"]["PaginationMetadata"];
     };
     PagedResultOfVirtualKeyGroupDto: {
-      data?: components["schemas"]["VirtualKeyGroupDto"][];
-      pagination?: components["schemas"]["PaginationMetadata"];
+      data: components["schemas"]["VirtualKeyGroupDto"][];
+      pagination: components["schemas"]["PaginationMetadata"];
     };
     PagedResultOfVirtualKeyGroupTransactionDto: {
-      data?: components["schemas"]["VirtualKeyGroupTransactionDto"][];
-      pagination?: components["schemas"]["PaginationMetadata"];
+      data: components["schemas"]["VirtualKeyGroupTransactionDto"][];
+      pagination: components["schemas"]["PaginationMetadata"];
     };
     PaginationMetadata: {
       /** Format: int32 */
-      page?: number;
+      page: number;
       /** Format: int32 */
-      pageSize?: number;
+      pageSize: number;
       /** Format: int32 */
-      totalItems?: number;
+      totalItems: number;
       /** Format: int32 */
-      totalPages?: number;
+      totalPages: number;
     };
     /** @description Pricing audit event DTO */
     PricingAuditEventDto: {
@@ -7678,7 +7696,7 @@ export interface components {
     UpdateSimpleRetentionRequest: {
       /**
        * Format: int32
-       * @description Retention days (1-365), or null to clear the override and use policy-based retention.
+       * @description Retention days, or null to clear the override and use policy-based retention.
        */
       retentionDays?: null | number;
     };
@@ -14668,7 +14686,7 @@ export interface operations {
         providerId?: number;
         /** @description Page number, starting at 1. */
         page?: number;
-        /** @description Number of records per page; values are normalized to the supported pagination range. */
+        /** @description Items per page (default 50, maximum 200). */
         pageSize?: number;
       };
       header?: never;
@@ -14685,19 +14703,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": {
-            data: components["schemas"]["DriftItemDto"][];
-            pagination: {
-              /** Format: int32 */
-              page: number;
-              /** Format: int32 */
-              pageSize: number;
-              /** Format: int32 */
-              totalItems: number;
-              /** Format: int32 */
-              totalPages: number;
-            };
-          };
+          "application/json": components["schemas"]["PagedResultOfDriftItemDto"];
         };
       };
       /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
@@ -15365,7 +15371,7 @@ export interface operations {
       query?: {
         /** @description Page number, starting at 1. */
         page?: number;
-        /** @description Number of records per page; values are normalized to the supported pagination range. */
+        /** @description Items per page (default 25, maximum 100). */
         pageSize?: number;
       };
       header?: never;
@@ -15382,19 +15388,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": {
-            data: components["schemas"]["ProviderSyncRunDto"][];
-            pagination: {
-              /** Format: int32 */
-              page: number;
-              /** Format: int32 */
-              pageSize: number;
-              /** Format: int32 */
-              totalItems: number;
-              /** Format: int32 */
-              totalPages: number;
-            };
-          };
+          "application/json": components["schemas"]["PagedResultOfProviderSyncRunDto"];
         };
       };
       /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
@@ -20807,19 +20801,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": {
-            data: components["schemas"]["ModelDto"][];
-            pagination: {
-              /** Format: int32 */
-              page: number;
-              /** Format: int32 */
-              pageSize: number;
-              /** Format: int32 */
-              totalItems: number;
-              /** Format: int32 */
-              totalPages: number;
-            };
-          };
+          "application/json": components["schemas"]["PagedResultOfModelDto"];
         };
       };
       /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
@@ -23236,6 +23218,8 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
+          /** @description Strong validator for conditional resource mutations. */
+          ETag: string;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;
@@ -23380,6 +23364,8 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
+          /** @description Strong validator for conditional resource mutations. */
+          ETag: string;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;
@@ -23522,8 +23508,6 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
-          /** @description Strong validator for conditional resource mutations. */
-          ETag: string;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;
@@ -23633,8 +23617,6 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
-          /** @description Strong validator for conditional resource mutations. */
-          ETag: string;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;
@@ -23760,6 +23742,8 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
+          /** @description Strong validator for conditional resource mutations. */
+          ETag: string;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;
@@ -24373,6 +24357,8 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
+          /** @description Strong validator for conditional resource mutations. */
+          ETag: string;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;
@@ -24615,8 +24601,6 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
-          /** @description Strong validator for conditional resource mutations. */
-          ETag: string;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;
@@ -24801,8 +24785,6 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
-          /** @description Strong validator for conditional resource mutations. */
-          ETag: string;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;
@@ -25013,8 +24995,6 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
-          /** @description Strong validator for conditional resource mutations. */
-          ETag: string;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;
@@ -25892,6 +25872,8 @@ export interface operations {
       /** @description OK */
       200: {
         headers: {
+          /** @description Strong validator for conditional resource mutations. */
+          ETag: string;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;
@@ -33598,6 +33580,17 @@ export interface operations {
           "application/problem+json": components["schemas"]["AdminProblemDetails"];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
       /** @description The request exceeded an applicable rate limit. */
       429: {
         headers: {
@@ -33697,6 +33690,17 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;

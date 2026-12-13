@@ -1,96 +1,34 @@
 using ConduitLLM.Configuration.Entities;
-using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Configuration.Interfaces;
 
 using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Configuration.Services;
 
-/// <summary>
-/// Service for managing and retrieving model costs. Pure repository operations — caching is handled by the FusionModelCostService decorator.
-/// </summary>
-public class ModelCostService : IModelCostService
+/// <summary>Manages the complete model price catalog through the repository.</summary>
+public class ModelCostService : ModelCostReader, IModelCostService
 {
     private readonly IModelCostRepository _modelCostRepository;
-    private readonly IModelProviderMappingRepository _modelProviderMappingRepository;
-    private readonly ILogger<ModelCostService> _logger;
 
-    /// <summary>
-    /// Creates a new instance of the ModelCostService
-    /// </summary>
-    /// <param name="modelCostRepository">The model cost repository</param>
-    /// <param name="modelProviderMappingRepository">The model provider mapping repository</param>
-    /// <param name="logger">The logger</param>
+    public ModelCostService(IModelCostRepository modelCostRepository, ILogger<ModelCostService> logger)
+        : base(modelCostRepository, logger)
+    {
+        _modelCostRepository = modelCostRepository;
+    }
+
+    /// <summary>Preserves the constructor used by existing management clients and probes.</summary>
     public ModelCostService(
         IModelCostRepository modelCostRepository,
         IModelProviderMappingRepository modelProviderMappingRepository,
         ILogger<ModelCostService> logger)
+        : this(modelCostRepository, logger)
     {
-        _modelCostRepository = modelCostRepository ?? throw new ArgumentNullException(nameof(modelCostRepository));
-        _modelProviderMappingRepository = modelProviderMappingRepository ?? throw new ArgumentNullException(nameof(modelProviderMappingRepository));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        ArgumentNullException.ThrowIfNull(modelProviderMappingRepository);
     }
 
     /// <inheritdoc />
-    public async Task<ModelCost?> GetCostForModelAsync(string modelId, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(modelId))
-        {
-            throw new ArgumentException("Model ID cannot be empty", nameof(modelId));
-        }
-
-        // Get all model costs with their associated ModelProviderTypeAssociations
-        var allCosts = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-            _modelCostRepository.GetPaginatedAsync, cancellationToken: cancellationToken);
-
-        // Find a cost where one of its associated ModelProviderTypeAssociations has this identifier
-        var now = DateTime.UtcNow;
-        var modelCost = allCosts
-            .Where(cost => cost.IsActive && cost.EffectiveDate <= now)
-            .Where(cost => !cost.ExpiryDate.HasValue || cost.ExpiryDate.Value > now)
-            .Where(cost => cost.ModelProviderTypeAssociations.Any(assoc =>
-                assoc.Identifier == modelId && assoc.IsEnabled))
-            .OrderByDescending(cost => cost.Priority)
-            .ThenByDescending(cost => cost.EffectiveDate)
-            .FirstOrDefault();
-
-        if (modelCost == null)
-        {
-            _logger.LogDebug("No model cost found for identifier: {ModelId}", modelId);
-        }
-
-        return modelCost;
-    }
-
-    /// <inheritdoc />
-    public async Task<ModelCost?> GetCostByIdAsync(int modelCostId, CancellationToken cancellationToken = default)
-    {
-        var modelCost = await _modelCostRepository.GetByIdAsync(modelCostId, cancellationToken);
-
-        if (modelCost == null)
-        {
-            _logger.LogDebug("No model cost found for ID: {ModelCostId}", modelCostId);
-            return null;
-        }
-
-        // Validate the cost is active and within date range
-        var now = DateTime.UtcNow;
-        if (!modelCost.IsActive || modelCost.EffectiveDate > now ||
-            (modelCost.ExpiryDate.HasValue && modelCost.ExpiryDate.Value <= now))
-        {
-            _logger.LogDebug("Model cost ID {ModelCostId} exists but is not active or outside date range", modelCostId);
-            return null;
-        }
-
-        return modelCost;
-    }
-
-    /// <inheritdoc />
-    public async Task<List<ModelCost>> ListModelCostsAsync(CancellationToken cancellationToken = default)
-    {
-        return await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-            _modelCostRepository.GetPaginatedAsync, cancellationToken: cancellationToken);
-    }
+    public Task<List<ModelCost>> ListModelCostsAsync(CancellationToken cancellationToken = default) =>
+        ReadAllAsync(cancellationToken);
 
     /// <inheritdoc />
     public async Task AddModelCostAsync(ModelCost modelCost, CancellationToken cancellationToken = default)

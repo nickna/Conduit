@@ -49,6 +49,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Shared host wiring stays internal to each web host. -->
+    <Compile Include="..\..\Shared\Hosting\HostMonitoringExtensions.cs" Link="Hosting\HostMonitoringExtensions.cs" />
     <Compile Update="Internal\Generated\**\*.cs" Watch="false" />
   </ItemGroup>
 

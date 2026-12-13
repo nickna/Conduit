@@ -13114,7 +13114,7 @@
           {
             "name": "pageSize",
             "in": "query",
-            "description": "Number of records per page; values are normalized to the supported pagination range.",
+            "description": "Items per page (default 50, maximum 200).",
             "schema": {
               "type": "integer",
               "format": "int32",
@@ -13136,46 +13136,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "required": [
-                    "data",
-                    "pagination"
-                  ],
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/DriftItemDto"
-                      }
-                    },
-                    "pagination": {
-                      "required": [
-                        "page",
-                        "pageSize",
-                        "totalItems",
-                        "totalPages"
-                      ],
-                      "type": "object",
-                      "properties": {
-                        "page": {
-                          "type": "integer",
-                          "format": "int32"
-                        },
-                        "pageSize": {
-                          "type": "integer",
-                          "format": "int32"
-                        },
-                        "totalItems": {
-                          "type": "integer",
-                          "format": "int32"
-                        },
-                        "totalPages": {
-                          "type": "integer",
-                          "format": "int32"
-                        }
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/PagedResultOfDriftItemDto"
                 }
               }
             }
@@ -14492,7 +14453,7 @@
           {
             "name": "pageSize",
             "in": "query",
-            "description": "Number of records per page; values are normalized to the supported pagination range.",
+            "description": "Items per page (default 25, maximum 100).",
             "schema": {
               "type": "integer",
               "format": "int32",
@@ -14514,46 +14475,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "required": [
-                    "data",
-                    "pagination"
-                  ],
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/ProviderSyncRunDto"
-                      }
-                    },
-                    "pagination": {
-                      "required": [
-                        "page",
-                        "pageSize",
-                        "totalItems",
-                        "totalPages"
-                      ],
-                      "type": "object",
-                      "properties": {
-                        "page": {
-                          "type": "integer",
-                          "format": "int32"
-                        },
-                        "pageSize": {
-                          "type": "integer",
-                          "format": "int32"
-                        },
-                        "totalItems": {
-                          "type": "integer",
-                          "format": "int32"
-                        },
-                        "totalPages": {
-                          "type": "integer",
-                          "format": "int32"
-                        }
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/PagedResultOfProviderSyncRunDto"
                 }
               }
             }
@@ -22475,7 +22397,7 @@
           "Provider Credentials"
         ],
         "summary": "List configuration metadata declared per provider type",
-        "description": "Returns the configuration and presentation metadata declared by every configurable provider type; this fixed, registry-sized catalog is intentionally not a paged collection.",
+        "description": "Returns the configuration and presentation metadata for every configurable provider type in the registry.",
         "operationId": "ProviderCredentials_GetSettingsSchema",
         "responses": {
           "200": {
@@ -25250,7 +25172,7 @@
         "tags": [
           "Models"
         ],
-        "summary": "Gets all models with their capabilities. Supports optional search and filtering.",
+        "summary": "Gets a page of models with their capabilities and optional filters.",
         "operationId": "Model_GetAll",
         "parameters": [
           {
@@ -25312,46 +25234,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "required": [
-                    "data",
-                    "pagination"
-                  ],
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/ModelDto"
-                      }
-                    },
-                    "pagination": {
-                      "required": [
-                        "page",
-                        "pageSize",
-                        "totalItems",
-                        "totalPages"
-                      ],
-                      "type": "object",
-                      "properties": {
-                        "page": {
-                          "type": "integer",
-                          "format": "int32"
-                        },
-                        "pageSize": {
-                          "type": "integer",
-                          "format": "int32"
-                        },
-                        "totalItems": {
-                          "type": "integer",
-                          "format": "int32"
-                        },
-                        "totalPages": {
-                          "type": "integer",
-                          "format": "int32"
-                        }
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/PagedResultOfModelDto"
                 }
               }
             }
@@ -29932,6 +29815,13 @@
           "200": {
             "description": "OK",
             "headers": {
+              "ETag": {
+                "description": "Strong validator for conditional resource mutations.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
                 "schema": {
@@ -30463,6 +30353,13 @@
           "200": {
             "description": "OK",
             "headers": {
+              "ETag": {
+                "description": "Strong validator for conditional resource mutations.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
                 "schema": {
@@ -30739,13 +30636,6 @@
           "200": {
             "description": "OK",
             "headers": {
-              "ETag": {
-                "description": "Strong validator for conditional resource mutations.",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              },
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
                 "schema": {
@@ -30968,13 +30858,6 @@
           "200": {
             "description": "OK",
             "headers": {
-              "ETag": {
-                "description": "Strong validator for conditional resource mutations.",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              },
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
                 "schema": {
@@ -31243,6 +31126,13 @@
           "200": {
             "description": "OK",
             "headers": {
+              "ETag": {
+                "description": "Strong validator for conditional resource mutations.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
                 "schema": {
@@ -32183,6 +32073,13 @@
           "200": {
             "description": "OK",
             "headers": {
+              "ETag": {
+                "description": "Strong validator for conditional resource mutations.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
                 "schema": {
@@ -32895,13 +32792,6 @@
           "200": {
             "description": "OK",
             "headers": {
-              "ETag": {
-                "description": "Strong validator for conditional resource mutations.",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              },
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
                 "schema": {
@@ -33260,13 +33150,6 @@
           "200": {
             "description": "OK",
             "headers": {
-              "ETag": {
-                "description": "Strong validator for conditional resource mutations.",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              },
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
                 "schema": {
@@ -33679,13 +33562,6 @@
           "200": {
             "description": "OK",
             "headers": {
-              "ETag": {
-                "description": "Strong validator for conditional resource mutations.",
-                "required": true,
-                "schema": {
-                  "type": "string"
-                }
-              },
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
                 "schema": {
@@ -35223,6 +35099,13 @@
           "200": {
             "description": "OK",
             "headers": {
+              "ETag": {
+                "description": "Strong validator for conditional resource mutations.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
                 "schema": {
@@ -40976,7 +40859,7 @@
           "Provider Errors"
         ],
         "summary": "Get recent errors across all providers",
-        "description": "Returns a bounded tail window of the most recent provider errors; this is intentionally not a paged collection.",
+        "description": "Returns up to the requested limit of the most recent provider errors.",
         "operationId": "ProviderErrors_GetRecent",
         "parameters": [
           {
@@ -50963,6 +50846,24 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
           "401": {
             "description": "The master key is missing, invalid, or expired. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
             "headers": {
@@ -51141,6 +51042,24 @@
           },
           "404": {
             "description": "Not Found",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "headers": {
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
@@ -59341,6 +59260,16 @@
             "description": "Simple retention override in days.\nWhen set, all media is deleted after this many days regardless of account balance.\nNull means using policy-based retention.",
             "format": "int32"
           },
+          "simpleRetentionMinimumDays": {
+            "type": "integer",
+            "description": "Minimum days allowed for a simple retention override.",
+            "format": "int32"
+          },
+          "simpleRetentionMaximumDays": {
+            "type": "integer",
+            "description": "Maximum days allowed for a simple retention override.",
+            "format": "int32"
+          },
           "isSimpleRetentionOverrideActive": {
             "type": "boolean",
             "description": "Whether the simple retention override is active."
@@ -61343,7 +61272,29 @@
           }
         }
       },
+      "PagedResultOfDriftItemDto": {
+        "required": [
+          "data",
+          "pagination"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriftItemDto"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMetadata"
+          }
+        }
+      },
       "PagedResultOfIndeterminateTaskDto": {
+        "required": [
+          "data",
+          "pagination"
+        ],
         "type": "object",
         "properties": {
           "data": {
@@ -61358,6 +61309,10 @@
         }
       },
       "PagedResultOfLogRequestDto": {
+        "required": [
+          "data",
+          "pagination"
+        ],
         "type": "object",
         "properties": {
           "data": {
@@ -61390,6 +61345,10 @@
         }
       },
       "PagedResultOfModelDto": {
+        "required": [
+          "data",
+          "pagination"
+        ],
         "type": "object",
         "properties": {
           "data": {
@@ -61404,6 +61363,10 @@
         }
       },
       "PagedResultOfPricingAuditEventDto": {
+        "required": [
+          "data",
+          "pagination"
+        ],
         "type": "object",
         "properties": {
           "data": {
@@ -61418,6 +61381,10 @@
         }
       },
       "PagedResultOfProviderDto": {
+        "required": [
+          "data",
+          "pagination"
+        ],
         "type": "object",
         "properties": {
           "data": {
@@ -61431,7 +61398,29 @@
           }
         }
       },
+      "PagedResultOfProviderSyncRunDto": {
+        "required": [
+          "data",
+          "pagination"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderSyncRunDto"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMetadata"
+          }
+        }
+      },
       "PagedResultOfVirtualKeyGroupDto": {
+        "required": [
+          "data",
+          "pagination"
+        ],
         "type": "object",
         "properties": {
           "data": {
@@ -61446,6 +61435,10 @@
         }
       },
       "PagedResultOfVirtualKeyGroupTransactionDto": {
+        "required": [
+          "data",
+          "pagination"
+        ],
         "type": "object",
         "properties": {
           "data": {
@@ -61460,6 +61453,12 @@
         }
       },
       "PaginationMetadata": {
+        "required": [
+          "page",
+          "pageSize",
+          "totalItems",
+          "totalPages"
+        ],
         "type": "object",
         "properties": {
           "page": {
@@ -64889,11 +64888,13 @@
         "type": "object",
         "properties": {
           "retentionDays": {
+            "maximum": 365,
+            "minimum": 1,
             "type": [
               "null",
               "integer"
             ],
-            "description": "Retention days (1-365), or null to clear the override and use policy-based retention.",
+            "description": "Retention days, or null to clear the override and use policy-based retention.",
             "format": "int32"
           }
         },

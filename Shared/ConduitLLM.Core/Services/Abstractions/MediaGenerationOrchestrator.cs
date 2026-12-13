@@ -16,7 +16,7 @@ using ConduitLLM.Core.Validation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using IVirtualKeyRuntimeService = ConduitLLM.Core.Interfaces.IVirtualKeyRuntimeService;
-using IModelProviderMappingService = ConduitLLM.Configuration.Interfaces.IModelProviderMappingService;
+using IModelProviderMappingReader = ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader;
 using IBatchSpendUpdateService = ConduitLLM.Configuration.Interfaces.IBatchSpendUpdateService;
 
 namespace ConduitLLM.Core.Services.Abstractions
@@ -48,7 +48,7 @@ namespace ConduitLLM.Core.Services.Abstractions
         protected readonly IAsyncTaskService _taskService;
         protected readonly IMediaStorageService _storageService;
         protected readonly IEventBus _eventBus;
-        protected readonly IModelProviderMappingService _modelMappingService;
+        protected readonly IModelProviderMappingReader _modelMappingService;
         protected readonly IVirtualKeyRuntimeService _virtualKeyService;
         protected readonly ICostCalculationService _costService;
         protected readonly ICancellableTaskRegistry _taskRegistry;
@@ -69,7 +69,7 @@ namespace ConduitLLM.Core.Services.Abstractions
             IAsyncTaskService taskService,
             IMediaStorageService storageService,
             IEventBus eventBus,
-            IModelProviderMappingService modelMappingService,
+            IModelProviderMappingReader modelMappingService,
             IVirtualKeyRuntimeService virtualKeyService,
             ICostCalculationService costService,
             ICancellableTaskRegistry taskRegistry,

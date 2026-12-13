@@ -9,6 +9,7 @@ using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Models.Batches;
 using ConduitLLM.Gateway.Billing;
+using ConduitLLM.Gateway.Extensions;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.Services.Batches;
 using ConduitLLM.Persistence;
@@ -34,7 +35,7 @@ public sealed class BatchRoutingTests
         Id = "file-local", VirtualKeyId = 51, ObjectKey = "private", FileName = "test.jsonl", Purpose = BatchFilePurpose.Input
     };
     private readonly Mock<IVirtualKeyRuntimeService> _keys = new(MockBehavior.Strict);
-    private readonly Mock<IModelProviderMappingService> _mappings = new(MockBehavior.Strict);
+    private readonly Mock<IModelProviderMappingReader> _mappings = new(MockBehavior.Strict);
     private readonly Mock<IProviderRepository> _providers = new(MockBehavior.Strict);
     private readonly Mock<IBatchRuntimeStore> _store = new(MockBehavior.Strict);
     private readonly Mock<IBatchObjectStore> _objects = new(MockBehavior.Strict);
@@ -281,7 +282,7 @@ public sealed class BatchRoutingTests
         builder.Configuration["BatchRouting:Providers:1:Models:0"] = "upstream-1";
         builder.Configuration["BatchRouting:Providers:2:Enabled"] = "true";
         builder.Configuration["BatchRouting:Providers:2:Models:0"] = "upstream-2";
-        global::Program.ConfigureMediaServices(builder);
+        builder.Services.AddGatewayBatches(builder.Configuration);
         using var services = builder.Services.BuildServiceProvider();
         using var scope = services.CreateScope();
         _options.Providers = scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<BatchRoutingOptions>>().Value.Providers;

@@ -85,11 +85,11 @@ public partial class Program
 
         // ========== Repositories ==========
 
-        builder.Services.AddRepositories();
+        builder.Services.AddGatewayRepositories();
 
         // ========== Model Services ==========
 
-        // Note: ModelProviderMappingService+decorator and ProviderService registered via AddSharedApplicationServices() above
+        // Note: ModelProviderMappingReader+decorator and ProviderService registered via AddSharedApplicationServices() above
 
         // Register System Notification Service
         builder.Services.AddSingleton<ISystemNotificationService, SystemNotificationService>();

@@ -69,7 +69,7 @@ public class SelectedProviderBillingPolicyTests
         var accounting = context.GetOrCreateRequestAccountingContext();
         accounting.RecordReservation(0.25m);
         if (started) accounting.MarkInvocationStarted();
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         var request = new ChatCompletionRequest { Model = "routed-model", Messages = [], SelectedMappingId = 23 };
 
         await ChatProviderRouting.CaptureSelectedAsync(context, request, mappings.Object, NullLogger.Instance);
@@ -89,7 +89,7 @@ public class SelectedProviderBillingPolicyTests
         context.Items[HttpContextKeys.ProviderBillingPolicy] = new ProviderCostBillingPolicy { TrustProviderReportedCost = true };
         var accounting = context.GetOrCreateRequestAccountingContext();
         accounting.RecordProviderInvocation(1);
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(service => service.GetMappingByIdAsync(23)).ThrowsAsync(new OperationCanceledException());
         var request = new ChatCompletionRequest { Model = "routed-model", Messages = [], SelectedMappingId = 23 };
 
@@ -140,7 +140,7 @@ public class SelectedProviderBillingPolicyTests
             });
         client.Setup(service => service.StreamChatCompletionAsync(
                 It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>())).Returns(Stream(rawUsage));
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(service => service.GetMappingByModelAliasAsync("routed-model"))
             .ReturnsAsync(new ModelProviderMapping { Id = 17, ProviderId = 1, Provider = aliasProvider,
                 ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = 17 } });
@@ -212,7 +212,7 @@ public class SelectedProviderBillingPolicyTests
         var configs = new Mock<IFunctionExecutionConfigurationStore>();
         configs.Setup(service => service.GetConfigurationsAsync(It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new FunctionConfiguration { Id = 1, ConfigurationName = "lookup", IsEnabled = true }]);
-        var chat = new ChatEndpoints(conduit, NullLogger<ChatEndpoints>.Instance, mappings.Object,
+        var chat = ChatEndpoints.CreateWithRuntimePersistence(conduit, NullLogger<ChatEndpoints>.Instance, mappings.Object,
             GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(), settings.Object, Mock.Of<IUsageEstimationService>(),
             configs.Object, chatSpendEstimator: maximumSpend.Object, spendReservationService: reservations.Object,
             billingAdmissionOptions: admission, httpContextAccessor: accessor, costCalculationService: pricing);

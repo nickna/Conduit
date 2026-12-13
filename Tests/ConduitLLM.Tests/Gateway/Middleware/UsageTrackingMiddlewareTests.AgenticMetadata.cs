@@ -118,16 +118,16 @@ public partial class UsageTrackingMiddlewareTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ProcessResponseAsync_ChatToolCalls_LogRedactedMetadata(bool streaming)
+    [InlineData("application/json")]
+    [InlineData("text/event-stream")]
+    public async Task ChatToolCalls_LogOneRequestWithoutArgumentValues(string contentType)
     {
         var context = new HttpContextBuilder().ForChatCompletions().WithVirtualKey(123).Build();
         Fixture.SetupDefaultCost(0.10m);
 
         await Invoker.WithNextDelegate(ctx =>
         {
-            ctx.Response.ContentType = streaming ? "text/event-stream" : "application/json";
+            ctx.Response.ContentType = contentType;
             var accounting = ctx.GetOrCreateRequestAccountingContext();
             accounting.SetOperation(RequestOperation.ChatCompletion, 123, "test-model");
             accounting.RecordProviderUsage(new Usage { PromptTokens = 100 }, "test-model", UsageEvidenceSource.Provider);
@@ -147,11 +147,13 @@ public partial class UsageTrackingMiddlewareTests
         Assert.NotNull(log.Metadata);
         Assert.Equal("chat_with_tools", log.Metadata["type"].GetString());
         Assert.Equal(1, log.Metadata["toolCallCount"].GetInt32());
-        var tool = Assert.Single(log.Metadata["toolCalls"].EnumerateArray());
-        Assert.Equal("call-1", tool.GetProperty("id").GetString());
-        Assert.Equal("lookup", tool.GetProperty("functionName").GetString());
-        Assert.True(tool.GetProperty("hasArguments").GetBoolean());
+        var call = Assert.Single(log.Metadata["toolCalls"].EnumerateArray());
+        Assert.Equal("call-1", call.GetProperty("id").GetString());
+        Assert.Equal("lookup", call.GetProperty("functionName").GetString());
+        Assert.True(call.GetProperty("hasArguments").GetBoolean());
         Assert.DoesNotContain("private-value", System.Text.Json.JsonSerializer.Serialize(log.Metadata));
+        Fixture.BatchSpendService.Verify(service => service.QueueSpendUpdateAsync(
+            123, log.Cost, It.IsAny<DateTime?>()), Times.Once);
     }
 
     [Fact]

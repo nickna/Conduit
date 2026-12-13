@@ -14,13 +14,13 @@ namespace ConduitLLM.Tests.Core.Services
     [Trait("Component", "Core")]
     public abstract class CostCalculationServiceTestBase : TestBase
     {
-        protected readonly Mock<IModelCostService> _modelCostServiceMock;
+        protected readonly Mock<IModelCostReader> _modelCostServiceMock;
         protected readonly Mock<ILogger<CostCalculationService>> _loggerMock;
         protected readonly CostCalculationService _service;
 
         protected CostCalculationServiceTestBase(ITestOutputHelper output) : base(output)
         {
-            _modelCostServiceMock = new Mock<IModelCostService>();
+            _modelCostServiceMock = new Mock<IModelCostReader>();
             _loggerMock = CreateLogger<CostCalculationService>();
             _service = new CostCalculationService(_modelCostServiceMock.Object, _loggerMock.Object);
         }

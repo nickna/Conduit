@@ -19,6 +19,8 @@ namespace ConduitLLM.Gateway.Endpoints
     /// </summary>
     public class VideosEndpoints : GatewayEndpointHandlerBase
     {
+        private const string StatusRouteName = "Videos_GetTaskStatus";
+
         internal static void MapRoutes(IEndpointRouteBuilder app)
         {
             var videos = app.MapGroup("/v1/conduit/videos")
@@ -45,7 +47,7 @@ namespace ConduitLLM.Gateway.Endpoints
             videos.MapGet("/generations/tasks/{taskId}",
                 ([FromServices] VideosEndpoints endpoints, string taskId, CancellationToken cancellationToken) =>
                     endpoints.GetTaskStatus(taskId, cancellationToken))
-                .WithName("Videos_GetTaskStatus")
+                .WithName(StatusRouteName)
                 .WithSummary("Gets the status of a video generation task.")
                 .WithParameterDescription("taskId", "Identifier returned when the asynchronous task was accepted.")
                 .Produces<VideoGenerationTaskStatus>()
@@ -83,9 +85,10 @@ namespace ConduitLLM.Gateway.Endpoints
 
         private readonly IAsyncTaskService _taskService;
         private readonly IMediaTaskSubmission _mediaTaskSubmission;
+        private readonly LinkGenerator _links;
         private readonly IOperationTimeoutProvider _timeoutProvider;
         private readonly ICancellableTaskRegistry _taskRegistry;
-        private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingService _modelMappingService;
+        private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader _modelMappingService;
 
         /// <summary>
         /// Initializes the Videos endpoint handler.
@@ -95,14 +98,16 @@ namespace ConduitLLM.Gateway.Endpoints
             IOperationTimeoutProvider timeoutProvider,
             ICancellableTaskRegistry taskRegistry,
             ILogger<VideosEndpoints> logger,
-            ConduitLLM.Configuration.Interfaces.IModelProviderMappingService modelMappingService,
+            ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader modelMappingService,
             IEventPublisher eventPublisher,
             IHttpContextAccessor httpContextAccessor,
-            IMediaTaskSubmission mediaTaskSubmission)
+            IMediaTaskSubmission mediaTaskSubmission,
+            LinkGenerator links)
             : base(eventPublisher, httpContextAccessor, logger)
         {
             _taskService = taskService ?? throw new ArgumentNullException(nameof(taskService));
             _mediaTaskSubmission = mediaTaskSubmission;
+            _links = links;
             _timeoutProvider = timeoutProvider ?? throw new ArgumentNullException(nameof(timeoutProvider));
             _taskRegistry = taskRegistry ?? throw new ArgumentNullException(nameof(taskRegistry));
             _modelMappingService = modelMappingService ?? throw new ArgumentNullException(nameof(modelMappingService));
@@ -206,7 +211,8 @@ namespace ConduitLLM.Gateway.Endpoints
                 Status = TaskStateConstants.Pending,
                 CreatedAt = DateTime.UtcNow,
                 EstimatedCompletionTime = DateTime.UtcNow.AddSeconds(60),
-                CheckStatusUrl = $"/v1/conduit/videos/generations/tasks/{taskId}"
+                CheckStatusUrl = _links.GetPathByName(HttpContext, StatusRouteName,
+                    new RouteValueDictionary { ["taskId"] = taskId })
             };
             accounting.RecordMetadata(JsonSerializer.Serialize(
                 new MediaTaskAccountingMetadata(

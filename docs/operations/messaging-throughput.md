@@ -25,7 +25,7 @@ no matter how fast its handler is or how many nodes are running. The batch comes
 endpoint's `PrefetchCount` in
 [`ConduitEndpointPolicies`](../../Shared/ConduitLLM.Configuration/Messaging/ConduitEndpointPolicies.cs);
 the interval is set alongside it in
-[`WolverineEndpointPolicy.ListenWithPolicy`](../../Shared/ConduitLLM.Configuration/Messaging/Wolverine/WolverineEndpointPolicy.cs).
+[`WolverineEndpointPolicy.ListenWithPolicy`](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineEndpointPolicy.cs).
 
 Measurement matches the model closely — a queue delivers about 95% of `batch ÷ interval` when
 its handler is not the constraint. Reproduce with the harness (see [below](#reproducing-the-measurements)).
@@ -41,7 +41,7 @@ its handler is not the constraint. Reproduce with the harness (see [below](#repr
 `spend-update-events` — by a wide margin, and it is also the least able to grow.
 
 Its policy is `ConcurrentMessageLimit = 1`, which
-[translates](../../Shared/ConduitLLM.Configuration/Messaging/Wolverine/WolverineEndpointPolicy.cs)
+[translates](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineEndpointPolicy.cs)
 to `ListenWithStrictOrdering`: exactly **one node** listens, handling messages **sequentially**.
 That is the correct semantics for ordered financial processing, but it has a consequence worth
 stating plainly:

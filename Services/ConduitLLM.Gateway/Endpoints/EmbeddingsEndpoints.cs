@@ -39,12 +39,12 @@ namespace ConduitLLM.Gateway.Endpoints
         }
 
         private readonly Conduit _conduit;
-        private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingService _modelMappingService;
+        private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader _modelMappingService;
 
         public EmbeddingsEndpoints(
             Conduit conduit,
             ILogger<EmbeddingsEndpoints> logger,
-            ConduitLLM.Configuration.Interfaces.IModelProviderMappingService modelMappingService,
+            ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader modelMappingService,
             IEventPublisher eventPublisher,
             IHttpContextAccessor httpContextAccessor) : base(eventPublisher, httpContextAccessor, logger)
         {

@@ -12,9 +12,9 @@ namespace ConduitLLM.CacheProbe;
 
 internal static class MappingDomainProbe
 {
-    internal static FusionModelProviderMappingService Service(ServiceProvider host, IModelProviderMappingService inner) => new(inner,
+    internal static FusionModelProviderMappingService Service(ServiceProvider host, IModelProviderMappingReader inner) => new(inner,
         host.GetRequiredKeyedService<IFusionCache>(ApplicationCacheOptions.ServiceKey), host.GetRequiredService<ApplicationCacheOptions>(),
-        host.GetRequiredService<ApplicationCacheGeneration>(), Invalidator(host),
+        host.GetRequiredService<ApplicationCacheGeneration>(),
         NullLogger<FusionModelProviderMappingService>.Instance);
     private static ModelMappingCacheInvalidator Invalidator(ServiceProvider host) => new(
         host.GetRequiredKeyedService<IFusionCache>(ApplicationCacheOptions.ServiceKey), host.GetRequiredService<ApplicationCacheGeneration>());
@@ -58,12 +58,12 @@ internal static class MappingDomainProbe
             || !value.ModelProviderTypeAssociation.Model.Parameters!.Contains("temperature", StringComparison.Ordinal))
             throw new InvalidOperationException("Mapping graph lost routing, pricing or inherited parameters.");
     }
-    internal sealed class FixtureMappingService : IModelProviderMappingService
+    internal sealed class FixtureMappingService : IModelProviderMappingReader
     {
         public int Loads;
         public bool FailReads;
         public TaskCompletionSource? Barrier;
-        public TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task<ModelProviderMapping?> GetMappingByModelAliasAsync(string alias)
         {
             Loads++; if (FailReads) throw new InvalidOperationException("L2 must not load");
@@ -76,12 +76,5 @@ internal static class MappingDomainProbe
         public Task<ModelProviderMapping?> GetMappingByIdAsync(int id) => throw new NotSupportedException();
         public Task<List<ModelProviderMapping>> GetAllMappingsAsync() => throw new NotSupportedException();
         public Task<List<ModelProviderMapping>> GetMappingsByModelAliasAsync(string alias) => throw new NotSupportedException();
-        public Task AddMappingAsync(ModelProviderMapping mapping) => throw new NotSupportedException();
-        public Task UpdateMappingAsync(ModelProviderMapping mapping) => throw new NotSupportedException();
-        public Task DeleteMappingAsync(int id) => throw new NotSupportedException();
-        public Task<(bool success, string? errorMessage, ModelProviderMapping? createdMapping)> ValidateAndCreateMappingAsync(ModelProviderMapping mapping) => throw new NotSupportedException();
-        public Task<(bool success, string? errorMessage)> ValidateAndUpdateMappingAsync(int id, ModelProviderMapping mapping) => throw new NotSupportedException();
-        public Task<bool> ProviderExistsByIdAsync(int id) => throw new NotSupportedException();
-        public Task<List<(int Id, string ProviderName)>> GetAvailableProvidersAsync() => throw new NotSupportedException();
     }
 }

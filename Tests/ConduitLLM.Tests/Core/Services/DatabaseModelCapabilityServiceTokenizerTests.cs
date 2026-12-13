@@ -17,13 +17,13 @@ namespace ConduitLLM.Tests.Core.Services;
 /// </summary>
 public sealed class DatabaseModelCapabilityServiceTokenizerTests
 {
-    private readonly Mock<IModelProviderMappingRepository> _repository = new();
+    private readonly Mock<IModelProviderMappingReadRepository> _repository = new();
 
     [Fact]
     public async Task GetTokenizerTypeAsync_KnownModel_ReturnsEnumName()
     {
         _repository
-            .Setup(repository => repository.GetByModelNameAsync("gpt-4o", It.IsAny<CancellationToken>()))
+            .Setup(repository => repository.GetEnabledByAliasAsync("gpt-4o", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ModelProviderMapping
             {
                 ModelAlias = "gpt-4o",
@@ -39,10 +39,47 @@ public sealed class DatabaseModelCapabilityServiceTokenizerTests
     }
 
     [Fact]
+    public async Task GetTokenizerTypeAsync_ProviderModelFallbackUsesOnlyEnabledRoutesInPriorityOrder()
+    {
+        var candidates = new List<ModelProviderMapping>
+        {
+            Mapping(1, mappingEnabled: false),
+            Mapping(2, providerEnabled: false),
+            Mapping(3, associationEnabled: false)
+        };
+        _repository.Setup(repository => repository.GetEnabledByAliasAsync("PROVIDER-ID", default))
+            .ReturnsAsync((ModelProviderMapping?)null);
+        _repository.Setup(repository => repository.GetPaginatedAsync(1, 100, default))
+            .ReturnsAsync(() => (candidates, candidates.Count));
+
+        Assert.Null(await CreateService().GetTokenizerTypeAsync("PROVIDER-ID"));
+
+        candidates.Add(Mapping(5));
+        candidates.Add(Mapping(4, tokenizer: TokenizerType.O200KBase));
+        Assert.Equal("O200KBase", await CreateService().GetTokenizerTypeAsync("PROVIDER-ID"));
+
+        static ModelProviderMapping Mapping(int priority, bool mappingEnabled = true,
+            bool providerEnabled = true, bool associationEnabled = true, TokenizerType tokenizer = TokenizerType.Cl100KBase) =>
+            new()
+            {
+                ModelAlias = $"route-{priority}",
+                ProviderModelId = "provider-id",
+                IsEnabled = mappingEnabled,
+                RoutingPriority = priority,
+                Provider = new Provider { IsEnabled = providerEnabled },
+                ModelProviderTypeAssociation = new ModelProviderTypeAssociation
+                {
+                    IsEnabled = associationEnabled,
+                    Model = new Model { TokenizerType = tokenizer }
+                }
+            };
+    }
+
+    [Fact]
     public async Task GetTokenizerTypeAsync_UnknownModel_ReturnsNullNotFabricatedDefault()
     {
         _repository
-            .Setup(repository => repository.GetByModelNameAsync("unknown", It.IsAny<CancellationToken>()))
+            .Setup(repository => repository.GetEnabledByAliasAsync("unknown", It.IsAny<CancellationToken>()))
             .ReturnsAsync((ModelProviderMapping?)null);
         _repository
             .Setup(repository => repository.GetPaginatedAsync(
@@ -58,7 +95,7 @@ public sealed class DatabaseModelCapabilityServiceTokenizerTests
     public async Task GetTokenizerTypeAsync_LookupFails_ReturnsNullNotFabricatedDefault()
     {
         _repository
-            .Setup(repository => repository.GetByModelNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(repository => repository.GetEnabledByAliasAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("database unavailable"));
 
         var result = await CreateService().GetTokenizerTypeAsync("gpt-4o");

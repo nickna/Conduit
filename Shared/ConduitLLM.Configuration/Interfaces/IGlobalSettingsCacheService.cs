@@ -1,3 +1,4 @@
+using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Core.Models;
 
 namespace ConduitLLM.Configuration.Interfaces;
@@ -37,6 +38,9 @@ public interface IGlobalSettingsCacheService
     /// or the default value of true if the setting doesn't exist.
     /// </returns>
     Task<bool> GetDefaultAgenticModeEnabledAsync();
+
+    /// <summary>Read the effective routing policy and emergency switch from one cache snapshot.</summary>
+    RoutingDefaultsDto GetRoutingDefaults();
 
     /// <summary>
     /// Gets a raw setting value by key from the cache.

@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 
+using ConduitLLM.Admin.Middleware;
+
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -30,7 +32,8 @@ internal sealed class AdminEndpointTestHost : IDisposable
         Action<IServiceCollection> configureServices,
         Action<IEndpointRouteBuilder> mapEndpoints,
         IDisposable? ownedResource = null,
-        bool validateServiceProvider = false)
+        bool validateServiceProvider = false,
+        bool useExceptionHandling = false)
     {
         var host = new HostBuilder()
             .UseDefaultServiceProvider(options =>
@@ -53,6 +56,8 @@ internal sealed class AdminEndpointTestHost : IDisposable
                 });
                 webHost.Configure(app =>
                 {
+                    if (useExceptionHandling)
+                        app.UseAdminExceptionHandling();
                     app.UseRouting();
                     app.UseAuthentication();
                     app.UseAuthorization();

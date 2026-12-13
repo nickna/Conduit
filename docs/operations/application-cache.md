@@ -136,9 +136,35 @@ default to 15 minutes and use cost ID plus SHA-256 of configuration content; inv
 returns null and is not written. Priced discovery has an internal transition deadline that
 refreshes at effective/expiry boundaries without exposing metadata in HTTP responses.
 
-Repricing expires costs, mappings, rules and discovery through
-`Configuration.IModelCostService`. The batch service waits for this expiration before
-accepting a request. Only cleanup of older Gateway entries stays batched.
+## Mapping and price changes
+
+Gateway routing uses `IModelProviderMappingReader`. A single alias lookup returns
+the first enabled mapping with an enabled provider and association, ordered by
+routing priority and ID. The candidate list keeps disabled entries for callers
+that need the whole route. Single aliases, candidate lists, IDs and the catalog
+use distinct keys under `mappings:v2`. Older entries expire on their existing TTL.
+Use `IModelMappingCacheInvalidator` for explicit expiration. Migrate consumers of
+the old `IModelProviderMappingService` registration to the reader and send writes
+through Admin. Neither host registers the old mapping service.
+
+Both Admin mapping PATCH routes preserve omitted fields and merge nested
+provider options with the stored document. A null option removes that key.
+If a competing write changes the mapping during the operation, Admin returns
+HTTP 409. Fetch the current mapping and reapply the intended changes.
+
+Gateway billing looks up prices through `IModelCostReader`. The same scoped
+cache also implements `IModelCostCacheInvalidator`. Repricing clears that cache
+and separately expires mappings, rules and discovery. The batch service waits
+for this expiration before accepting a request. Only cleanup of older Gateway
+entries stays batched. Admin retains catalog management through `IModelCostService`.
+
+With PostgreSQL messaging, Admin commits the price, its association changes
+and the Wolverine `ModelCostChanged` outbox entry in one transaction. A failed
+outbox write rolls back the edit. A failure sending after commit leaves delivery
+to Wolverine recovery. Check the Admin outbox and Gateway queue when a committed
+change has yet to reach a warm cache. In-memory messaging in development and
+tests uses best-effort delivery. A concurrent change during a price PATCH or
+DELETE returns HTTP 409. Reload the price before retrying.
 
 ## Legacy Gateway Redis entries
 

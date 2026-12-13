@@ -66,13 +66,18 @@ namespace ConduitLLM.Tests.Messaging
                 .WithMessage("*Wolverine*");
         }
 
-        [Fact]
-        public void Resolve_UnrecognizedValue_Throws()
+        [Theory]
+        [InlineData("Rebus")]
+        [InlineData("0")]
+        [InlineData("1")]
+        [InlineData("-1")]
+        [InlineData("Wolverine,Wolverine")]
+        public void Resolve_UnrecognizedValue_Throws(string value)
         {
-            var act = () => MessagingBackendResolver.Resolve(BuildConfiguration("Rebus"));
+            var act = () => MessagingBackendResolver.Resolve(BuildConfiguration(value));
 
             act.Should().Throw<InvalidOperationException>()
-                .WithMessage("*Rebus*")
+                .WithMessage($"*{value}*")
                 .WithMessage("*Wolverine*");
         }
     }

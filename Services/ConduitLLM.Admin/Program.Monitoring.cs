@@ -5,8 +5,8 @@ using ConduitLLM.Configuration.Data;
 using ConduitLLM.Configuration.Messaging.Wolverine;
 using ConduitLLM.Core.Diagnostics;
 using ConduitLLM.Core.Extensions;
+using ConduitLLM.Hosting;
 
-using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
 using Prometheus;
@@ -18,7 +18,7 @@ public partial class Program
     /// <summary>
     /// Configures health checks, OpenTelemetry metrics/tracing, and monitoring services.
     /// </summary>
-    private static void ConfigureMonitoringServices(WebApplicationBuilder builder, ILogger startupLogger)
+    internal static void ConfigureMonitoringServices(WebApplicationBuilder builder, ILogger startupLogger)
     {
         builder.Services.AddHealthChecks()
             .AddMigrationReadinessCheck()
@@ -27,48 +27,8 @@ public partial class Program
         // Add connection pool warmer with coordinated warming to prevent thundering herd during deployments
         builder.Services.AddCoordinatedConnectionPoolWarming(builder.Configuration, "AdminAPI");
 
-        // Metrics are exported by prometheus-net's meter adapter, which subscribes to every
-        // System.Diagnostics.Metrics instrument and serves /metrics. There is deliberately no
-        // OpenTelemetry MeterProvider: a second one would duplicate aggregation state for a
-        // pipeline with no exporter attached.
-        //
-        // Tracing is opt-in and requires an explicitly configured collector. Defaulting it on
-        // pointed every deployment at a localhost collector that does not exist.
-        var otlpEndpoint = builder.Configuration["Telemetry:OtlpEndpoint"];
-        var tracingEnabled = builder.Configuration.GetValue<bool>("Telemetry:TracingEnabled", false)
-            && !string.IsNullOrWhiteSpace(otlpEndpoint);
-
-        if (tracingEnabled)
-        {
-            builder.Services.AddOpenTelemetry().WithTracing(tracerProviderBuilder =>
-            {
-                tracerProviderBuilder
-                    .SetResourceBuilder(ResourceBuilder.CreateDefault()
-                        .AddService(serviceName: "ConduitLLM.Admin", serviceVersion: "1.0.0"))
-                    .AddAspNetCoreInstrumentation(options =>
-                    {
-                        // Filter out health check endpoints to reduce noise
-                        options.Filter = httpContext =>
-                            !httpContext.Request.Path.StartsWithSegments("/health") &&
-                            !httpContext.Request.Path.StartsWithSegments("/metrics");
-                    })
-                    .AddHttpClientInstrumentation()
-                    .AddSource("ConduitLLM.Admin.Requests")
-                    .AddSource("ConduitLLM.Providers")
-                    // Wolverine message-processing spans (#931).
-                    .AddSource("Wolverine")
-                    .AddOtlpExporter(options =>
-                    {
-                        options.Endpoint = new Uri(otlpEndpoint!);
-                    });
-            });
-            startupLogger.LogInformation("OpenTelemetry tracing enabled — exporting to {OtlpEndpoint}", otlpEndpoint);
-        }
-        else
-        {
-            startupLogger.LogInformation(
-                "OpenTelemetry tracing disabled (set Telemetry:TracingEnabled=true and Telemetry:OtlpEndpoint to enable)");
-        }
+        builder.Services.AddConduitTracing(builder.Configuration, "ConduitLLM.Admin",
+            tracing => tracing.AddSource("ConduitLLM.Admin.Requests"), startupLogger);
 
         // Add monitoring services - with leader election
 #if !CONDUIT_NATIVE_AOT

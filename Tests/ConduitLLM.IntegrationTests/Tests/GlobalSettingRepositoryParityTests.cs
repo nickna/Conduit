@@ -227,6 +227,83 @@ public sealed class GlobalSettingRepositoryParityTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task MultiKeyUpsertCommitsTogetherAndRollsBackOnSecondWriteFailure(bool typed)
+    {
+        const string enabled = "Routing.Chat.Enabled";
+        const string defaults = "Routing.Defaults";
+        var schema = SettingSchema("multi", typed);
+        using var deadline = new CancellationTokenSource(TestLimit);
+        var token = deadline.Token;
+        try
+        {
+            await CreateSchemaAsync(schema);
+            await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
+            var repository = SettingsRepository(typed, source, new SettingsContextFactory(source));
+
+            var inserted = await repository.UpsertManyAsync([
+                new(enabled, "True", "Emergency switch"),
+                new(defaults, "{}", "Original policy")
+            ], token);
+            var initial = (await IndependentRowsAsync(schema, token)).ToDictionary(row => row.Key);
+            Assert.Equal(2, initial.Count);
+            Assert.Equal("True", initial[enabled].Value);
+            Assert.Equal("{}", initial[defaults].Value);
+            Assert.All(initial.Values, row => Assert.True(row.Id > 0));
+            Assert.Equal(new[]
+            {
+                new GlobalSettingChange(initial[enabled].Id, enabled, Created: true),
+                new GlobalSettingChange(initial[defaults].Id, defaults, Created: true)
+            }, inserted);
+
+            const string policy = """{"costWeight":0.7}""";
+            // Request a different order from the first insert and from key order.
+            var mixed = await repository.UpsertManyAsync([
+                new("extra", "added"),
+                new(defaults, policy, "Updated policy"),
+                new(enabled, "False")
+            ], token);
+            var committed = (await IndependentRowsAsync(schema, token)).ToDictionary(row => row.Key);
+            Assert.Equal(3, committed.Count);
+            Assert.Equal(new[]
+            {
+                new GlobalSettingChange(committed["extra"].Id, "extra", Created: true),
+                new GlobalSettingChange(initial[defaults].Id, defaults, Created: false),
+                new GlobalSettingChange(initial[enabled].Id, enabled, Created: false)
+            }, mixed);
+            foreach (var original in initial.Values)
+            {
+                Assert.Equal(original.Id, committed[original.Key].Id);
+                Assert.Equal(original.CreatedAt, committed[original.Key].CreatedAt);
+            }
+            Assert.Equal("False", committed[enabled].Value);
+            Assert.Equal("Emergency switch", committed[enabled].Description);
+            Assert.Equal(policy, committed[defaults].Value);
+            Assert.Equal("Updated policy", committed[defaults].Description);
+            Assert.Equal("added", committed["extra"].Value);
+            Assert.Null(committed["extra"].Description);
+
+            // Only the second change violates this database constraint. Both writes pass input validation.
+            await using var constraint = source.CreateCommand("""
+                ALTER TABLE "GlobalSettings" ADD CONSTRAINT reject_second_write
+                CHECK ("Key" <> 'Routing.Defaults' OR "Value" <> '{}')
+                """);
+            await constraint.ExecuteNonQueryAsync(token);
+            var error = await Record.ExceptionAsync(() => repository.UpsertManyAsync([
+                new(enabled, "True"), new(defaults, "{}")
+            ], token));
+            Assert.NotNull(error);
+            var postgres = FindPostgresException(error!);
+            Assert.Equal(PostgresErrorCodes.CheckViolation, postgres?.SqlState);
+            Assert.Equal("reject_second_write", postgres!.ConstraintName);
+            var afterFailure = await IndependentRowsAsync(schema, token);
+            Assert.Equal(committed.Values.OrderBy(row => row.Id), afterFailure.OrderBy(row => row.Id));
+        }
+        finally { await DropSchemaAsync(schema); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task AllFieldsAndSuccessfulMutationBoundariesHaveIndependentOracles(bool typed)
     {
         var schema = SettingSchema("fields", typed);

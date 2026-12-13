@@ -15,7 +15,7 @@ lifecycle.
 The running Gateway and the offline OpenAPI exporter both use
 [MapGatewayApiEndpoints](Endpoints/GatewayApiEndpoints.cs). Start there to find
 a feature. Each feature maps its routes, filters and response metadata beside
-its handlers. For example, [ChatEndpoints](Endpoints/ChatEndpoints.cs) shares
+its handlers. For example, [ChatEndpoints](Features/Chat/ChatEndpoints.cs) shares
 one filter sequence across both chat paths.
 
 Register scoped handlers in

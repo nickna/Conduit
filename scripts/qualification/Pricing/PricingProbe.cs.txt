@@ -104,7 +104,7 @@ public static class PricingProbe
     private static async Task<object> Replay(IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
-        var cost = (FusionModelCostService)scope.ServiceProvider.GetRequiredService<IModelCostService>();
+        var cost = (FusionModelCostReader)scope.ServiceProvider.GetRequiredService<IModelCostReader>();
         var generation = services.GetRequiredService<ApplicationCacheGeneration>();
         var model = await cost.ProbeLoader.GetCostByIdAsync(-9005) ?? throw new InvalidOperationException("Missing fixture");
         var snapshot = CostCacheSnapshot.From(model);

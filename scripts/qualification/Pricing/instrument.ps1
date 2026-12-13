@@ -10,12 +10,20 @@ function Replace-Once($path, $old, $new) {
 }
 $core = 'Shared/ConduitLLM.Core'
 Copy-Item "$PSScriptRoot/PricingProbe.cs.txt" "$Source/$core/Caching/PricingProbe.cs"
-$cost = "$core/Services/FusionModelCostService.cs"
-Replace-Once $cost 'private DateTime Now =>' @'
-internal IModelCostService ProbeLoader => _inner;
+$cost = "$core/Services/FusionModelCostReader.cs"
+$loader = 'IModelCostReader'
+if (-not (Test-Path (Join-Path $Source $cost))) {
+    # The ADR 0010 baseline predates the split between billing reads and management.
+    $cost = "$core/Services/FusionModelCostService.cs"
+    $loader = 'IModelCostService'
+    Replace-Once "$core/Caching/PricingProbe.cs" 'FusionModelCostReader' 'FusionModelCostService'
+    Replace-Once "$core/Caching/PricingProbe.cs" 'IModelCostReader' 'IModelCostService'
+}
+Replace-Once $cost 'private DateTime Now =>' @"
+internal $loader ProbeLoader => _inner;
     internal void ProbeSkipLocal() => _localEntry.SkipMemoryCacheRead = _positiveEntry.SkipMemoryCacheRead = true;
     private DateTime Now =>
-'@
+"@
 Replace-Once $cost 'var key = $"costs:{await _generation.GetAsync(Domain, token)}:{logicalKey}";' @'
 var sample = PricingProbe.Begin();
             var key = $"costs:{await _generation.GetAsync(Domain, token)}:{logicalKey}";

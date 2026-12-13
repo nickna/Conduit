@@ -61,14 +61,16 @@ namespace ConduitLLM.Admin.Endpoints
                 .AddEndpointFilter<OperationLoggingEndpointFilter>()
                 .WithTags("Models");
 
+            // The original list accepts malformed page values, while /paged uses strict integer binding.
             group.MapGet("/", ([FromServices] ModelEndpoints endpoints, HttpContext context,
                     string? search = null, string? capability = null, bool? hasProviders = null) =>
                     endpoints.GetModels(AdminPageRequest.From(context.Request), search, capability, hasProviders, context.RequestAborted))
                 .WithName("Model_GetAll")
-                .WithSummary("Gets all models with their capabilities. Supports optional search and filtering.")
+                .WithSummary("Gets a page of models with their capabilities and optional filters.")
                 .WithParameterDescription("search", "Optional search term for model name (case-insensitive partial match)")
                 .WithParameterDescription("capability", "Optional operation or directional modality filter.")
-                .WithParameterDescription("hasProviders", "Optional filter: true = only models with identifiers, false = without").ProducesAdminPage<ModelDto>();
+                .WithParameterDescription("hasProviders", "Optional filter: true = only models with identifiers, false = without")
+                .Produces<PagedResult<ModelDto>>().WithMetadata(AdminCollectionResponse.NamedPage);
             group.MapGet("/paged", ([FromServices] ModelEndpoints endpoints, HttpContext context,
                     int page = 1, int pageSize = 50, string? search = null, string? capability = null, bool? hasProviders = null) =>
                     endpoints.GetModels(AdminPageRequest.From(page, pageSize), search, capability, hasProviders, context.RequestAborted))
@@ -130,28 +132,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("id", "The model ID")
                 .WithParameterDescription("identifierId", "The identifier ID to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
 
-            group.MapGet("/{id:int}/provider-mappings", ([FromServices] ModelEndpoints endpoints, int id) => endpoints.GetModelProviderMappings(id))
-                .WithName("Model_GetProviderMappings")
-                .WithSummary("Gets all provider mappings for a specific model")
-                .WithParameterDescription("id", "The model ID").ProducesInMemoryPage<ModelProviderMappingDto>().Produces(StatusCodes.Status404NotFound);
-            group.MapPost("/{id:int}/provider-mappings", ([FromServices] ModelEndpoints endpoints, int id, ModelProviderMappingDto dto) => endpoints.CreateModelProviderMapping(id, dto))
-                .WithName("Model_CreateProviderMapping")
-                .WithSummary("Creates a new provider mapping for a specific model")
-                .WithParameterDescription("id", "The model ID").Produces<ModelProviderMappingDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
-            group.MapPatch("/{id:int}/provider-mappings/{mappingId:int}", ([FromServices] ModelEndpoints endpoints, int id, int mappingId, JsonMergePatch<UpdateModelProviderMappingDto> patch) => endpoints.UpdateModelProviderMapping(id, mappingId, patch.Changes))
-                .AcceptsJsonMergePatch<UpdateModelProviderMappingDto>()
-                .WithName("Model_UpdateProviderMapping")
-                .WithParameterDescription("mappingId", "Filter analytics by model-provider mapping identifier.")
-                .WithSummary("Updates a provider mapping for a specific model")
-                .WithParameterDescription("id", "The model ID")
-                .WithParameterDescription("mappingId", "The mapping ID").Produces<ModelProviderMappingDto>()
-                .Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
-            group.MapDelete("/{id:int}/provider-mappings/{mappingId:int}", ([FromServices] ModelEndpoints endpoints, int id, int mappingId) => endpoints.DeleteModelProviderMapping(id, mappingId))
-                .WithName("Model_DeleteProviderMapping")
-                .WithParameterDescription("mappingId", "Filter analytics by model-provider mapping identifier.")
-                .WithSummary("Deletes a provider mapping for a specific model")
-                .WithParameterDescription("id", "The model ID")
-                .WithParameterDescription("mappingId", "The mapping ID to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
+            group.MapScopedModelMappings();
             return app;
         }
 

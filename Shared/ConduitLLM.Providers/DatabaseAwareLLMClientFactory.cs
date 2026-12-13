@@ -2,6 +2,7 @@ using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Security;
+using ConduitLLM.Configuration.Utilities;
 using ConduitLLM.Core.Decorators;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Interfaces;
@@ -30,7 +31,7 @@ namespace ConduitLLM.Providers
     public class DatabaseAwareLLMClientFactory : ILLMClientFactory
     {
         private readonly IProviderService _credentialService;
-        private readonly IModelProviderMappingService _mappingService;
+        private readonly IModelProviderMappingReader _mappingService;
         private readonly ILoggerFactory _loggerFactory;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly ILogger<DatabaseAwareLLMClientFactory> _logger;
@@ -45,7 +46,7 @@ namespace ConduitLLM.Providers
         /// </summary>
         public DatabaseAwareLLMClientFactory(
             IProviderService credentialService,
-            IModelProviderMappingService mappingService,
+            IModelProviderMappingReader mappingService,
             ILoggerFactory loggerFactory,
             IHttpClientFactory httpClientFactory,
             ILogger<DatabaseAwareLLMClientFactory> logger,
@@ -88,8 +89,18 @@ namespace ConduitLLM.Providers
             if (routingEnabled && policy.CacheAffinityEnabled && _distributedCache is not null &&
                 !string.IsNullOrWhiteSpace(request.RoutingAffinityKey))
             {
-                var cachedId = await _distributedCache.GetStringAsync(
-                    RoutedChatClient.AffinityCacheKey(request.Model, request.RoutingAffinityKey), cancellationToken);
+                string? cachedId = null;
+                try
+                {
+                    cachedId = await _distributedCache.GetStringAsync(
+                        RoutedChatClient.AffinityCacheKey(request.Model, request.RoutingAffinityKey), cancellationToken);
+                }
+                catch (Exception ex) when (RedisCacheServiceBase.IsCacheFailure(ex))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    _logger.LogWarning("Chat affinity lookup failed ({ErrorType}). Using ranked routes.", ex.GetType().Name);
+                }
+
                 if (int.TryParse(cachedId, out var affinityId))
                 {
                     var affinity = ordered.FirstOrDefault(route => route.Mapping.Id == affinityId);
@@ -134,14 +145,14 @@ namespace ConduitLLM.Providers
         /// <inheritdoc />
         public async Task<ILLMClient> GetClientAsync(string modelName, CancellationToken cancellationToken = default)
         {
-            _logger.LogDebug("DatabaseAwareLLMClientFactory.GetClientAsync called for model: {ModelName}", modelName);
+            _logger.LogDebug("DatabaseAwareLLMClientFactory.GetClientAsync called for model: {ModelName}", LoggingSanitizer.S(modelName));
 
             // Get model mapping from database
             var mapping = await _mappingService.GetMappingByModelAliasAsync(modelName);
 
-            if (mapping == null)
+            if (mapping is null || !mapping.IsEnabled)
             {
-                _logger.LogWarning("No model mapping found in database for alias: {ModelAlias}", modelName);
+                _logger.LogWarning("No enabled model mapping found for alias: {ModelAlias}", LoggingSanitizer.S(modelName));
                 throw new ModelNotFoundException(modelName, ModelUnavailableMessage(modelName));
             }
 

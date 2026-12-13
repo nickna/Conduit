@@ -26,8 +26,6 @@
   <ItemGroup>
     <Compile Remove="Extensions\ApplicationCacheExtensions.cs" />
     <Compile Remove="Services\S3MediaStorageService.*.cs" />
-    <Compile Remove="Messaging\ConduitMessagingTopology.cs" />
-    <Compile Remove="Extensions\SharedCacheInvalidationMessagingExtensions.cs" />
     <!-- PostgreSQL implementations and EF composition belong to the persistence adapter. -->
     <Compile Remove="Data\ConnectionStringManager.cs" />
     <Compile Remove="Data\DatabaseConnectionFactory.cs" />

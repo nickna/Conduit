@@ -19,7 +19,7 @@ public static class GatewayApiEndpoints
         AudioEndpoints.MapRoutes(app);
         MediaEndpoints.MapRoutes(app);
         DownloadsEndpoints.MapRoutes(app);
-        ImagesEndpoints.MapRoutes(app);
+        app.MapImageEndpoints();
         VideosEndpoints.MapRoutes(app);
         ChatEndpoints.MapRoutes(app);
         ResponsesEndpoints.MapRoutes(app);

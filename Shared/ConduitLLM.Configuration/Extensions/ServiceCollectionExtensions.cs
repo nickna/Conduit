@@ -23,6 +23,28 @@ namespace ConduitLLM.Configuration.Extensions
         /// <returns>The service collection for chaining</returns>
         public static IServiceCollection AddRepositories(this IServiceCollection services)
         {
+            services.AddScoped<IModelProviderMappingRepository, ModelProviderMappingRepository>();
+            services.AddScoped<IModelProviderMappingReadRepository>(provider =>
+                provider.GetRequiredService<IModelProviderMappingRepository>());
+            services.AddScoped<IModelCostRepository, ModelCostRepository>();
+            services.AddScoped<IFunctionConfigurationRepository, FunctionConfigurationRepository>();
+            services.AddScoped<IFunctionCredentialRepository, FunctionCredentialRepository>();
+            services.AddScoped<IFunctionExecutionRepository, FunctionExecutionRepository>();
+            return services.AddCommonRepositories();
+        }
+
+        /// <summary>Gateway does not register mapping or price management repositories.</summary>
+        public static IServiceCollection AddGatewayRepositories(this IServiceCollection services)
+        {
+#if !CONDUIT_NATIVE_AOT
+            services.AddScoped<IModelProviderMappingReadRepository, ModelProviderMappingRepository>();
+            services.AddScoped<IReadOnlyRepository<Entities.ModelCost, int>, ModelCostRepository>();
+#endif
+            return services.AddCommonRepositories();
+        }
+
+        private static IServiceCollection AddCommonRepositories(this IServiceCollection services)
+        {
             // Register DbContext interface
             services.AddScoped<IConfigurationDbContext>(provider =>
                 provider.GetRequiredService<ConduitDbContext>());
@@ -39,8 +61,6 @@ namespace ConduitLLM.Configuration.Extensions
             services.AddScoped<IProviderRepository, ProviderRepository>();
             services.AddScoped<IProviderKeyCredentialRepository, ProviderKeyCredentialRepository>();
             services.AddScoped<IGlobalSettingRepository, GlobalSettingRepository>();
-            services.AddScoped<IModelProviderMappingRepository, ModelProviderMappingRepository>();
-            services.AddScoped<IModelCostRepository, ModelCostRepository>();
             services.AddScoped<IModelRepository, ModelRepository>();
             services.AddScoped<IModelSeriesRepository, ModelSeriesRepository>();
             services.AddScoped<IModelAuthorRepository, ModelAuthorRepository>();
@@ -63,11 +83,8 @@ namespace ConduitLLM.Configuration.Extensions
             services.AddScoped<IMediaRuntimeStore, EfMediaRuntimeStore>();
 
             // Register Function repositories
-            services.AddScoped<IFunctionConfigurationRepository, FunctionConfigurationRepository>();
             services.AddScoped<IFunctionCostRepository, FunctionCostRepository>();
             services.AddScoped<IFunctionCostMappingRepository, FunctionCostMappingRepository>();
-            services.AddScoped<IFunctionCredentialRepository, FunctionCredentialRepository>();
-            services.AddScoped<IFunctionExecutionRepository, FunctionExecutionRepository>();
 
             return services;
         }

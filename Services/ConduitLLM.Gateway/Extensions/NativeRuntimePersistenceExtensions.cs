@@ -38,7 +38,7 @@ public static class NativeRuntimePersistenceExtensions
         services.Replace(ServiceDescriptor.Singleton<IBatchRuntimeStore, NpgsqlBatchRuntimeStore>());
         services.Replace(ServiceDescriptor.Singleton<IMediaRuntimeStore, NpgsqlMediaRuntimeStore>());
         services.Replace(ServiceDescriptor.Singleton<IModelProviderMappingRuntimeStore, NpgsqlModelProviderMappingRuntimeStore>());
-        services.Replace(ServiceDescriptor.Singleton<IModelProviderMappingRepository, StoreBackedModelProviderMappingRepository>());
+        services.Replace(ServiceDescriptor.Singleton<IModelProviderMappingReadRepository, StoreBackedModelProviderMappingRepository>());
         services.Replace(ServiceDescriptor.Singleton<IRequestLogRuntimeStore, NpgsqlBatchingRequestLogRuntimeStore>());
         services.Replace(ServiceDescriptor.Singleton<IRequestLogRuntimeWriter, StoreBackedRequestLogRuntimeWriter>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, NativeRequestLogDrainHostedService>());

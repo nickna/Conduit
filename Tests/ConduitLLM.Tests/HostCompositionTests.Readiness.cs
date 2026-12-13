@@ -57,7 +57,7 @@ public sealed partial class HostCompositionTests
     public async Task Readiness_UsesRegisteredMigrationModeAndDeadLetterThreshold(
         MigrationMode mode, string threshold, HealthStatus schemaStatus, HealthStatus busStatus)
     {
-        var configuration = new ConfigurationManager();
+        using var configuration = new ConfigurationManager();
         configuration[WolverineBusHealthCheck.DeadLetterThresholdKey] = threshold;
         var probe = new Mock<ISchemaVersionProbe>();
         probe.Setup(p => p.GetStatusAsync(It.IsAny<CancellationToken>()))
@@ -91,10 +91,11 @@ public sealed partial class HostCompositionTests
 
     [Theory]
     [InlineData(MessagingBackendResolver.ConfigurationKey, "MassTransit")]
+    [InlineData(MessagingBackendResolver.ConfigurationKey, "1")]
     [InlineData(WolverineMessagingExtensions.TransportKey, "unsupported")]
     public void Readiness_RejectsInvalidMessagingSettings(string key, string value)
     {
-        var configuration = new ConfigurationManager { [key] = value };
+        using var configuration = new ConfigurationManager { [key] = value };
         var checks = new ServiceCollection().AddHealthChecks();
         Assert.Throws<InvalidOperationException>(() => checks.AddWolverineBusReadinessCheck(configuration));
     }

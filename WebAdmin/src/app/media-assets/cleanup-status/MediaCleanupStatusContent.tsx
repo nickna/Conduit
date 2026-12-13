@@ -66,9 +66,8 @@ export default function MediaCleanupStatusContent() {
   const [retentionLoading, setRetentionLoading] = useState(false);
   const [approvalLoading, setApprovalLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Local state for simple retention override
-  const [simpleRetentionDays, setSimpleRetentionDays] = useState<number | null>(null);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  // A blank draft clears the override. Keep unsaved input separate from the effective policy.
+  const [retentionDraft, setRetentionDraft] = useState<number | string>();
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -77,9 +76,6 @@ export default function MediaCleanupStatusContent() {
         client.media.getCleanupServiceStatus()
       );
       setStatus(result);
-      // Sync local retention state
-      setSimpleRetentionDays(result.simpleRetentionOverrideDays);
-      setHasUnsavedChanges(false);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to fetch status';
       setError(message);
@@ -113,41 +109,20 @@ export default function MediaCleanupStatusContent() {
     }
   };
 
-  const handleSaveSimpleRetention = async () => {
+  const handleSaveSimpleRetention = async (days: number | null) => {
     setRetentionLoading(true);
     try {
       const response = await withAdminClient(client =>
-        client.media.setSimpleRetentionOverride(simpleRetentionDays)
+        client.media.setSimpleRetentionOverride(days)
       );
       notify.success(response.message ?? 'Simple retention override updated');
-      setHasUnsavedChanges(false);
+      setRetentionDraft(undefined);
       void fetchStatus();
     } catch (err) {
       notify.error(err, 'Failed to update retention');
     } finally {
       setRetentionLoading(false);
     }
-  };
-
-  const handleRetentionChange = (value: number | string) => {
-    // Handle empty string or null - set to null (clear override)
-    if (value === '' || value === null || value === undefined) {
-      if (simpleRetentionDays !== null) {
-        setSimpleRetentionDays(null);
-        setHasUnsavedChanges(true);
-      }
-      return;
-    }
-    const numValue = typeof value === 'string' ? parseInt(value, 10) : value;
-    if (!isNaN(numValue) && numValue >= 1 && numValue <= 365) {
-      setSimpleRetentionDays(numValue);
-      setHasUnsavedChanges(numValue !== status?.simpleRetentionOverrideDays);
-    }
-  };
-
-  const handleClearOverride = () => {
-    setSimpleRetentionDays(null);
-    setHasUnsavedChanges(status?.simpleRetentionOverrideDays !== null);
   };
 
   const handleApproval = async (id: string, approve: boolean) => {
@@ -190,6 +165,13 @@ export default function MediaCleanupStatusContent() {
     );
   }
 
+  const activeDays = status.simpleRetentionOverrideDays ?? null;
+  const { simpleRetentionMinimumDays: minimum, simpleRetentionMaximumDays: maximum } = status;
+  const hasLimits = Number.isInteger(minimum) && Number.isInteger(maximum);
+  const input = retentionDraft ?? activeDays ?? '';
+  const days = input === '' ? null : Number(input);
+  const hasUnsavedChanges = days !== activeDays;
+  const validDays = days === null || (Number.isInteger(days) && (!hasLimits || (days >= minimum && days <= maximum)));
   const budgetPercent = Math.min(status.monthlyBudgetUsedPercent, 100);
   // good === warning so the shared helper's intermediate "orange" band is skipped:
   // >=90 red, >=75 yellow, else green (matches the previous local thresholds).
@@ -252,11 +234,11 @@ export default function MediaCleanupStatusContent() {
             </Text>
           </div>
           <Badge
-            color={simpleRetentionDays !== null ? 'orange' : 'gray'}
+            color={activeDays !== null ? 'orange' : 'gray'}
             variant="filled"
             size="lg"
           >
-            {simpleRetentionDays !== null ? 'Override Active' : 'Using Policies'}
+            {activeDays !== null ? 'Override Active' : 'Using Policies'}
           </Badge>
         </Group>
 
@@ -266,12 +248,17 @@ export default function MediaCleanupStatusContent() {
           <Group align="flex-end" gap="md">
             <NumberInput
               label="Retention Days"
-              description="All media will be deleted after this many days (1-365)"
+              description={hasLimits
+                ? `Override group policies for all media (${minimum}–${maximum} days)`
+                : 'Override group policies for all media'}
               placeholder="Enter days or leave empty to use policies"
-              value={simpleRetentionDays ?? ''}
-              onChange={handleRetentionChange}
-              min={1}
-              max={365}
+              value={input}
+              onChange={setRetentionDraft}
+              min={minimum}
+              max={maximum}
+              clampBehavior="none"
+              error={!validDays && (hasLimits ? `Enter a whole number from ${minimum} to ${maximum}.` : 'Enter a whole number.')}
+              disabled={retentionLoading}
               step={1}
               style={{ flex: 1 }}
               leftSection={<IconCalendarTime size={16} />}
@@ -279,25 +266,25 @@ export default function MediaCleanupStatusContent() {
             <Button
               variant="light"
               color="gray"
-              onClick={handleClearOverride}
-              disabled={simpleRetentionDays === null || retentionLoading}
+              onClick={() => setRetentionDraft('')}
+              disabled={days === null || retentionLoading}
             >
               Clear Override
             </Button>
             <Button
               color="blue"
-              onClick={() => void handleSaveSimpleRetention()}
+              onClick={() => void handleSaveSimpleRetention(days)}
               loading={retentionLoading}
-              disabled={!hasUnsavedChanges}
+              disabled={!hasUnsavedChanges || !validDays}
             >
               Save
             </Button>
           </Group>
 
-          {simpleRetentionDays !== null && (
+          {activeDays !== null && (
             <Alert color="orange" icon={<IconAlertCircle size={16} />}>
               <Text size="sm" fw={500}>
-                Override is active: All media will be deleted after {simpleRetentionDays} day{simpleRetentionDays !== 1 ? 's' : ''}
+                The current override makes all media eligible for cleanup after {activeDays} day{activeDays !== 1 ? 's' : ''}.
               </Text>
               <Text size="xs" c="dimmed">
                 This overrides all balance-based retention policies. Recently accessed media will also be deleted.

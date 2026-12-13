@@ -73,7 +73,7 @@ public sealed class MediaCancellationFaultTests(BillingFaultFixture fixture)
                 1, "provider-model", It.IsAny<CancellationToken>()))
             .ReturnsAsync(llmClient.Object);
 
-        var mappingService = new Mock<IModelProviderMappingService>();
+        var mappingService = new Mock<IModelProviderMappingReader>();
         mappingService.Setup(service => service.GetMappingByModelAliasAsync("fault-image-model"))
             .ReturnsAsync(new ModelProviderMapping
             {

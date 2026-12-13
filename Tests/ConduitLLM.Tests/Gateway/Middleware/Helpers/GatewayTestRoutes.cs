@@ -1,9 +1,11 @@
 using ConduitLLM.Gateway.Endpoints;
+using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.UsageTracking;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ConduitLLM.Tests;
 
@@ -24,6 +26,7 @@ internal static class GatewayTestRoutes
             EnvironmentName = "Testing"
         });
         configureHost?.Invoke(builder.WebHost);
+        builder.Services.ConfigureHttpJsonOptions(options => GatewayJsonOptions.Configure(options.SerializerOptions));
         var app = builder.Build();
         app.UseRouting();
         app.MapGatewayApiEndpoints();

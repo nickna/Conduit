@@ -749,7 +749,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
                         ? SpendReservationSettlementStatus.Missing
                         : SpendReservationSettlementStatus.Settled,
                     amount));
-            return new FunctionsEndpoints(service,
+            return FunctionsEndpoints.CreateWithRuntimePersistence(service,
                 services.GetRequiredService<IFunctionExecutionConfigurationStore>(), validation, events,
                 accessor, _diagnostics.CreateLogger<FunctionsEndpoints>(), errors, reservations.Object);
         }

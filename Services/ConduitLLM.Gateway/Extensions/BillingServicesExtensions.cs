@@ -27,12 +27,16 @@ public static class BillingServicesExtensions
         // separate payload namespace preserves JIT/Admin's complete EF graphs.
 #if CONDUIT_NATIVE_AOT
         services.AddScoped<StoreBackedModelCostService>();
-        services.AddScoped<IModelCostService>(provider =>
-            ActivatorUtilities.CreateInstance<FusionModelCostService>(provider,
+        services.AddScoped(provider =>
+            ActivatorUtilities.CreateInstance<FusionModelCostReader>(provider,
                 provider.GetRequiredService<StoreBackedModelCostService>(), ModelCostCacheProfile.NativeRuntime));
 #else
-        services.AddModelCostCache();
+        services.AddScoped<ModelCostReader>();
+        services.AddScoped(provider =>
+            ActivatorUtilities.CreateInstance<FusionModelCostReader>(provider, provider.GetRequiredService<ModelCostReader>()));
 #endif
+        services.AddScoped<IModelCostReader>(provider => provider.GetRequiredService<FusionModelCostReader>());
+        services.AddScoped<IModelCostCacheInvalidator>(provider => provider.GetRequiredService<FusionModelCostReader>());
 
         // Cost calculation service
         services.AddScoped<ICostCalculationService, CostCalculationService>();

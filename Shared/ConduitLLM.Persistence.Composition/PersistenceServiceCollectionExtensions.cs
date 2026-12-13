@@ -7,6 +7,7 @@ using ConduitLLM.Core.Services;
 using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Core.Extensions;
 
@@ -24,10 +25,10 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IProviderService, ProviderService>();
         services.TryAddScoped<IModelRoutePolicyReader, EfModelRoutePolicyReader>();
         services.AddSingleton<IModelMappingCacheInvalidator, ConduitLLM.Core.Caching.ModelMappingCacheInvalidator>();
-        services.AddScoped<ModelProviderMappingService>();
-        services.AddScoped<IModelProviderMappingService>(provider =>
+        services.AddScoped<ModelProviderMappingReader>();
+        services.AddScoped<IModelProviderMappingReader>(provider =>
         {
-            var inner = provider.GetRequiredService<ModelProviderMappingService>();
+            var inner = provider.GetRequiredService<ModelProviderMappingReader>();
             return ActivatorUtilities.CreateInstance<FusionModelProviderMappingService>(provider, inner);
         });
         return services;
@@ -36,12 +37,17 @@ public static class PersistenceServiceCollectionExtensions
     /// <summary>Registers the EF pricing service with the shared pricing cache decorator.</summary>
     public static IServiceCollection AddModelCostCache(this IServiceCollection services)
     {
-        services.AddScoped<ModelCostService>();
+        // Bypass the compatibility constructor that also takes a mapping repository.
+        services.AddScoped(provider => new ModelCostService(
+            provider.GetRequiredService<IModelCostRepository>(),
+            provider.GetRequiredService<ILogger<ModelCostService>>()));
         services.AddScoped<IModelCostService>(provider =>
         {
             var inner = provider.GetRequiredService<ModelCostService>();
             return ActivatorUtilities.CreateInstance<FusionModelCostService>(provider, inner);
         });
+        services.AddScoped<IModelCostReader>(provider => provider.GetRequiredService<IModelCostService>());
+        services.AddScoped<IModelCostCacheInvalidator>(provider => provider.GetRequiredService<IModelCostService>());
         return services;
     }
 }

@@ -93,8 +93,8 @@ registrations, options and leadership/scheduling behavior:
 | `PricingConfigurationAuditHostedService` | The same extension omits the startup hosted audit. |
 | `PricingAuditService` | The same extension omits the optional audit service and leader-elected wrapper. Retaining an unstarted queue would still permit an EF flush at its 100-event threshold. Pricing evaluators and validators remain registered with the optional audit dependency absent. |
 | `AdminOperationsMetricsService` | `Program.Monitoring.cs` omits the database-count collector. HTTP metrics and telemetry remain. |
-| `OpenRouterMetadataSyncService` | `Extensions/OpenRouterSyncExtensions.cs` omits the scheduled sync worker. Manual drift/apply services remain registered but unsupported natively. |
-| `MediaStorageConfigurationGuard` | `Extensions/MediaLifecycleExtensions.cs` omits hosted startup validation; the singleton and manual guard interface remain registered. |
+| `OpenRouterMetadataSyncService` | `Features/Providers/OpenRouterSyncExtensions.cs` omits the scheduled sync worker. Manual drift/apply services remain registered but unsupported natively. |
+| `MediaStorageConfigurationGuard` | `Features/MediaLifecycle/MediaLifecycleExtensions.cs` omits hosted startup validation; the singleton and manual guard interface remain registered. |
 | `MediaCleanupService` | The same extension omits hosted cleanup scheduling; its singleton remains registered for manual-service dependencies. |
 
 Paths in this table are under `Services/ConduitLLM.Admin`. Native handler

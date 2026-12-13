@@ -1,11 +1,9 @@
 using System.Collections.Concurrent;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
-using ConduitLLM.Configuration.Services;
 using ConduitLLM.Core.Caching;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Services;
-using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
@@ -77,9 +75,9 @@ public sealed class NativeModelCostCacheTests
     }
 
     /// <summary>Uses the same explicit profile activation as the Gateway factory.</summary>
-    private static FusionModelCostService Service(ServiceProvider host, IModelCostService inner,
+    private static FusionModelCostReader Service(ServiceProvider host, IModelCostReader inner,
         ModelCostCacheProfile profile = ModelCostCacheProfile.NativeRuntime) =>
-        ActivatorUtilities.CreateInstance<FusionModelCostService>(host, inner, profile);
+        ActivatorUtilities.CreateInstance<FusionModelCostReader>(host, inner, profile);
 
     /// <summary>Creates an active scalar-only runtime billing cost.</summary>
     private static ModelCost Cost(decimal price = 0.25m) => new()
@@ -90,9 +88,9 @@ public sealed class NativeModelCostCacheTests
     };
 
     /// <summary>Provides an observable loader without persistence or background workers.</summary>
-    private static Mock<IModelCostService> Inner(ModelCost? cost)
+    private static Mock<IModelCostReader> Inner(ModelCost? cost)
     {
-        var inner = new Mock<IModelCostService>();
+        var inner = new Mock<IModelCostReader>();
         inner.Setup(value => value.GetCostByIdAsync(42, It.IsAny<CancellationToken>())).ReturnsAsync(cost);
         inner.Setup(value => value.GetCostForModelAsync("model", It.IsAny<CancellationToken>())).ReturnsAsync(cost);
         return inner;
@@ -299,15 +297,19 @@ public sealed class NativeModelCostCacheTests
         inner.Verify(value => value.GetCostByIdAsync(42, It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
-    /// <summary>The decorator cannot expose native management operations through a cached list.</summary>
-    [Fact]
-    public async Task ManagementOperations_NativeRuntimeProfile_RemainUnsupportedAsync()
+    [Theory]
+    [InlineData(ModelCostCacheProfile.NativeRuntime)]
+    [InlineData(ModelCostCacheProfile.Complete)]
+    public async Task GatewayReaderExposesInvalidationWithoutCatalogManagement(ModelCostCacheProfile profile)
     {
-        using var host = Host(); var service = Service(host,
-            new StoreBackedModelCostService(Mock.Of<IModelProviderMappingRuntimeStore>()));
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.ListModelCostsAsync());
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.AddModelCostAsync(Cost()));
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.UpdateModelCostAsync(Cost()));
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.DeleteModelCostAsync(42));
+        using var host = Host();
+        var inner = Inner(Cost());
+        IModelCostReader reader = Service(host, inner.Object, profile);
+        Assert.False(reader is IModelCostService);
+        var invalidator = Assert.IsAssignableFrom<IModelCostCacheInvalidator>(reader);
+        Assert.Equal(0.25m, (await reader.GetCostByIdAsync(42))!.InputCostPerMillionTokens);
+        inner.Setup(value => value.GetCostByIdAsync(42, It.IsAny<CancellationToken>())).ReturnsAsync(Cost(0.75m));
+        await invalidator.ClearCacheAsync();
+        Assert.Equal(0.75m, (await reader.GetCostByIdAsync(42))!.InputCostPerMillionTokens);
     }
 }

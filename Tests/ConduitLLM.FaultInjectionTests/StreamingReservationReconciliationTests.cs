@@ -109,10 +109,10 @@ public sealed class StreamingReservationReconciliationTests(BillingFaultFixture 
         else
             estimate.ThrowsAsync(new InvalidOperationException("estimation unavailable"));
 
-        var endpoint = new ChatEndpoints(
+        var endpoint = ChatEndpoints.CreateWithRuntimePersistence(
             new Conduit(factory.Object, NullLogger<Conduit>.Instance,
                 functionDiscoveryService: discovery.Object, agenticOrchestrationService: orchestration.Object),
-            NullLogger<ChatEndpoints>.Instance, Mock.Of<IModelProviderMappingService>(),
+            NullLogger<ChatEndpoints>.Instance, Mock.Of<IModelProviderMappingReader>(),
             GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(), settings.Object, estimator.Object,
             configs.Object, Options.Create(new UsageTrackingOptions { AccountingFinalizationTimeoutSeconds = 1 }),
             maximumSpend.Object, reservation,

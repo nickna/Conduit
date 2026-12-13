@@ -23,21 +23,8 @@ namespace ConduitLLM.Tests.Admin.Services
                 ModelProviderTypeAssociationIds = new List<int>() // Empty list
             };
 
-            var createdEntity = new ModelCost
-            {
-                CostName = createDto.CostName,
-                ModelProviderTypeAssociations = new List<ModelProviderTypeAssociation>()
-            };
-
-            _mockModelCostRepository.Setup(x => x.GetByCostNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync((ModelCost?)null);
-            _mockModelCostRepository.Setup(x => x.CreateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(1);
-            _mockModelCostRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(createdEntity);
-
             // Act
-            var result = await _service.CreateModelCostAsync(createDto);
+            var result = await CreateDatabaseService().CreateModelCostAsync(createDto);
 
             // Assert
             result.Should().NotBeNull();
@@ -61,12 +48,6 @@ namespace ConduitLLM.Tests.Admin.Services
                 ModelProviderTypeAssociationIds = new List<int>() // Empty list to clear all mappings
             };
 
-            var existingCost = new ModelCost
-            {
-                Id = 1,
-                CostName = "Original Cost"
-            };
-
             // Add existing associations
             using (var setupContext = CreateDbContext())
             {
@@ -80,13 +61,8 @@ namespace ConduitLLM.Tests.Admin.Services
                 await setupContext.SaveChangesAsync();
             }
 
-            _mockModelCostRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(existingCost);
-            _mockModelCostRepository.Setup(x => x.UpdateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(true);
-
             // Act
-            var result = await _service.UpdateModelCostAsync(1, updateDto);
+            var result = await CreateDatabaseService().UpdateModelCostAsync(1, updateDto);
 
             // Assert
             result.Should().NotBeNull();

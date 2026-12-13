@@ -57,8 +57,9 @@ public class ChatAgenticDefaultsTests
         settings.Setup(s => s.GetDefaultAgenticModeEnabledAsync()).ReturnsAsync(false);
         settings.Setup(s => s.GetMaxAgenticIterationsAsync()).ReturnsAsync(3);
         settings.Setup(s => s.GetMinAgenticIterationsAsync()).ReturnsAsync(1);
-        var functions = new Mock<IFunctionExecutionConfigurationStore>();
-        functions.Setup(s => s.GetConfigurationsAsync(It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()))
+        var functions = new Mock<IFunctionExecutionConfigurationStore>(MockBehavior.Strict);
+        functions.Setup(s => s.GetConfigurationsAsync(
+                It.Is<IReadOnlyList<int>>(ids => ids.Count == 1 && ids[0] == 7), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new FunctionConfiguration { Id = 7, ConfigurationName = "search", IsEnabled = true }]);
         var keys = new Mock<IVirtualKeyRuntimeService>();
         keys.Setup(s => s.ValidateVirtualKeyAsync(It.IsAny<string>(), It.IsAny<string>()))
@@ -80,15 +81,16 @@ public class ChatAgenticDefaultsTests
             services.AddSingleton(GatewayEndpointTestHost.FunctionEntitlements(1, "7"));
             services.AddSingleton(discovery.Object);
             services.AddSingleton(Mock.Of<IAgenticOrchestrationService>());
-            services.AddSingleton(Mock.Of<IModelProviderMappingService>());
+            services.AddSingleton(Mock.Of<IModelProviderMappingReader>());
             services.AddSingleton(Mock.Of<IUsageEstimationService>());
             services.AddSingleton(Mock.Of<IEventBus>());
             services.AddScoped<Conduit>();
         });
-        using var response = await host.Client.PostAsync(path, new StringContent(
+        using var content = new StringContent(
             "{\"model\":\"test\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}],\"function_configuration_ids\":[7],\"stream\":" +
             (streaming ? "true" : "false") + options + "}",
-            Encoding.UTF8, "application/json"));
+            Encoding.UTF8, "application/json");
+        using var response = await host.Client.PostAsync(path, content);
         var body = await response.Content.ReadAsStringAsync();
         functions.Verify(store => store.GetConfigurationsAsync(
             It.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 7 })), It.IsAny<CancellationToken>()), Times.Once);

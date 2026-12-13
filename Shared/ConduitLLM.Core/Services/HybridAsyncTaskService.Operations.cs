@@ -171,61 +171,44 @@ namespace ConduitLLM.Core.Services
         /// <inheritdoc/>
         public async Task<AsyncTaskStatus?> GetTaskStatusAsync(string taskId, CancellationToken cancellationToken = default)
         {
-            _logger.LogInformation("GetTaskStatusAsync called for task {TaskId}", taskId);
-            
-            // Try cache first
-            var key = GetTaskKey(taskId);
-            _logger.LogDebug("Looking for task in cache with key: {CacheKey}", key);
-            
+            // Only the log value is normalized. Cache and store lookups require the exact ID.
+            var loggedTaskId = LoggingSanitizer.S(taskId);
             string? json = null;
-            bool cacheHit = false;
-            
             try
             {
-                json = await _cache.GetStringAsync(key, cancellationToken);
-                cacheHit = !string.IsNullOrEmpty(json);
-                _logger.LogDebug("Cache lookup result - Hit: {CacheHit}, HasValue: {HasValue}", cacheHit, !string.IsNullOrEmpty(json));
+                json = await _cache.GetStringAsync(GetTaskKey(taskId), cancellationToken);
             }
             catch (Exception ex)
             {
-                // Cache failure - log and continue with database fallback
-                _logger.LogWarning(ex, "Cache read failed for task {TaskId} with key {CacheKey}, falling back to database", taskId, key);
+                _logger.LogWarning(ex, "Cache read failed for task {TaskId}, falling back to database", loggedTaskId);
             }
-            
-            if (cacheHit && !string.IsNullOrEmpty(json))
+
+            if (!string.IsNullOrEmpty(json))
             {
-                _logger.LogInformation("Task {TaskId} found in cache with key {CacheKey}", taskId, key);
                 try
                 {
-                    var cachedStatus = JsonSerializer.Deserialize(
-                        json,
-                        AsyncTaskJsonContext.Default.AsyncTaskStatus);
-                    _logger.LogDebug("Successfully deserialized cached task {TaskId}, State: {State}", taskId, cachedStatus?.State);
-                    return cachedStatus;
+                    var cachedStatus = JsonSerializer.Deserialize(json, AsyncTaskJsonContext.Default.AsyncTaskStatus);
+                    if (cachedStatus is not null)
+                    {
+                        _logger.LogDebug("Found task {TaskId} in cache, State: {State}", loggedTaskId, cachedStatus.State);
+                        return cachedStatus;
+                    }
                 }
-                catch (JsonException ex)
+                catch (JsonException)
                 {
-                    _logger.LogError(ex, "Failed to deserialize cached task {TaskId} from key {CacheKey}, JSON: {Json}", taskId, key, json?.Substring(0, Math.Min(json.Length, 200)));
-                    // Continue to database fallback
+                    // Task payloads can contain customer data. Keep them out of diagnostics.
+                    _logger.LogWarning("Invalid cached status for task {TaskId}, falling back to database", loggedTaskId);
                 }
             }
 
-            // Fallback to database
-            _logger.LogInformation("Cache miss for task {TaskId} with key {CacheKey}, reading from database", taskId, key);
             var dbTask = await _store.GetByIdAsync(taskId, cancellationToken);
             if (dbTask == null)
             {
-                _logger.LogWarning("Task {TaskId} not found in database either", taskId);
+                _logger.LogDebug("Task {TaskId} not found in database", loggedTaskId);
                 return null;
             }
-            
-            _logger.LogInformation("Task {TaskId} found in database, State: {State}", taskId, dbTask.State);
 
-            // Log consistency monitoring
-            if (cacheHit)
-            {
-                _logger.LogInformation("Task {TaskId} cache-database consistency issue detected - cache had invalid data", taskId);
-            }
+            _logger.LogDebug("Found task {TaskId} in database, State: {State}", loggedTaskId, dbTask.State);
 
             // Convert database entity to task status
             var taskStatus = ConvertToTaskStatus(dbTask);
@@ -234,12 +217,11 @@ namespace ConduitLLM.Core.Services
             try
             {
                 await CacheTaskStatusAsync(taskId, taskStatus, cancellationToken, IsTaskCompleted(taskStatus.State));
-                _logger.LogDebug("Re-cached task {TaskId} after database read", taskId);
             }
             catch (Exception ex)
             {
                 // Log but don't fail the read operation
-                _logger.LogWarning(ex, "Failed to re-cache task {TaskId} after database read", taskId);
+                _logger.LogWarning(ex, "Failed to re-cache task {TaskId} after database read", loggedTaskId);
             }
 
             return taskStatus;

@@ -53,7 +53,9 @@ function Publish([string]$Source,[string]$Project,[string]$Destination,[string]$
  try{
   $selected=(& $Dotnet --version)-join "`n";if($LASTEXITCODE -ne 0 -or $selected.Trim() -cne $Sdk){throw "Require compilerSDK $Sdk, got $selected"}
   Checked $Dotnet @('--info') "$Log.toolchain.txt"
+  # Bind measured processes to the selected SDK's runtime patch even on runners with newer patches.
   $arguments=@('publish',$projectPath,'-c','Release','-o',$Destination,'-m:1','-nr:false','-p:UseSharedCompilation=false')
+  $arguments+=@('-p:TargetLatestRuntimePatch=true','-p:RollForward=Disable')
   if($Revision){$arguments+="-p:ConduitCommitSha=$Revision"}
   if(!$BuildReferences){$arguments+='-p:BuildProjectReferences=false'}
   if($Metric -eq 'allocation' -and $Project -eq 'Conduit.ServerObserver.csproj'){$arguments+='-p:ProfileAllocations=true'}

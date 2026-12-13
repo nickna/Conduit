@@ -15,7 +15,10 @@ namespace ConduitLLM.Gateway.Middleware
 {
     public partial class UsageTrackingMiddleware
     {
-        private async Task<(decimal Cost, bool Failed)> CalculateTrackedCostAsync(
+        private static string GetProviderLabel(HttpContext context) =>
+            context.Items["ProviderType"]?.ToString() ?? "unknown";
+
+        private async Task<ProviderPricingEvidence> CalculateTrackedCostAsync(
             HttpContext context,
             string model,
             Usage usage,
@@ -39,13 +42,13 @@ namespace ConduitLLM.Gateway.Middleware
                     "pricing_calculation_error", UsageExtractor.DetermineRequestType(context)).Inc();
                 LogPricingAuditEvent(context, model, usage, null, pricing.FailureReason ?? "Provider pricing is unresolved",
                     Configuration.Entities.BillingAuditEventType.PricingCalculationFailed, billingAuditService);
-                return (pricing.KnownCost, true);
+                return pricing;
             }
 
             if (!string.IsNullOrEmpty(pricing.FallbackReason))
                 LogPricingAuditEvent(context, model, usage, cost, pricing.FallbackReason,
                     Configuration.Entities.BillingAuditEventType.UsageEstimated, billingAuditService);
-            return (cost, false);
+            return pricing;
         }
 
         private static void RecordToolPricingFailure(HttpContext context, string model, Usage usage,
@@ -66,9 +69,7 @@ namespace ConduitLLM.Gateway.Middleware
             Configuration.Entities.BillingAuditEventType eventType,
             IBillingAuditService billingAuditService)
         {
-            var providerType = context.Items.TryGetValue("ProviderType", out var providerTypeObj)
-                ? providerTypeObj?.ToString() ?? "unknown"
-                : "unknown";
+            var providerType = GetProviderLabel(context);
 
             billingAuditService.LogBillingEvent(new Configuration.Entities.BillingAuditEvent
             {
@@ -285,7 +286,7 @@ namespace ConduitLLM.Gateway.Middleware
                     // With a selected route, an absent rate cannot be looked up by alias.
                     if (snapshot.ProviderRoute is not null && route?.ModelCostId is null) return;
                     var costId = route?.ModelCostId ?? context.Items[HttpContextKeys.ModelCostId] as int?;
-                    var provider = route?.ProviderType?.ToString() ?? context.Items["ProviderType"]?.ToString() ?? "unknown";
+                    var provider = route is null ? GetProviderLabel(context) : route.ProviderType?.ToString() ?? "unknown";
                     if (part.CachedInputTokens is > 0)
                     {
                         var amount = costId is int id

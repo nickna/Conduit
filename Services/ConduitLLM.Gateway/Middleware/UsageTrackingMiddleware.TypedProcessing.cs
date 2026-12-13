@@ -1,10 +1,7 @@
 using System.Text.Json;
 using ConduitLLM.Configuration.Interfaces;
-using ConduitLLM.Configuration;
-using ConduitLLM.Core;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
-using ConduitLLM.Gateway.Metrics;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
 using ConduitLLM.Gateway.Serialization;
@@ -92,41 +89,8 @@ public partial class UsageTrackingMiddleware
             return;
         }
 
-        await FinalizeModelUsageAsync(
-            context, snapshot, virtualKeyId, costCalculationService, batchSpendService,
-            requestLogService, virtualKeyService, billingAuditService, toolCostCalculationService);
-    }
-
-    private static Usage AggregateProviderCallTokens(IReadOnlyList<ProviderCallUsage> calls)
-    {
-        // These totals describe known completed calls in logs and metrics. Pricing
-        // continues to use each original ProviderCallUsage, including its own policy.
-        int? Sum(Func<Usage, int?> select)
-        {
-            long total = 0;
-            var hasValue = false;
-            foreach (var call in calls)
-            {
-                if (select(call.Usage) is not int value) continue;
-                hasValue = true;
-                total += value;
-            }
-
-            // The nullable Int32 reporting schema cannot represent every sum of
-            // valid per-call counts. Leave that field unknown instead of allowing
-            // informational aggregation to abort pricing or reservation settlement.
-            return hasValue && total is >= int.MinValue and <= int.MaxValue ? (int)total : null;
-        }
-
-        return new Usage
-        {
-            PromptTokens = Sum(usage => usage.PromptTokens),
-            CompletionTokens = Sum(usage => usage.CompletionTokens),
-            TotalTokens = Sum(usage => usage.TotalTokens),
-            CachedInputTokens = Sum(usage => usage.CachedInputTokens),
-            CachedWriteTokens = Sum(usage => usage.CachedWriteTokens),
-            ReasoningTokens = Sum(usage => usage.ReasoningTokens)
-        };
+        await FinalizeModelUsageAsync(context, snapshot, virtualKeyId, costCalculationService,
+            batchSpendService, requestLogService, virtualKeyService, billingAuditService, toolCostCalculationService);
     }
 
     private async Task ProcessTypedMediaResponseAsync(
@@ -149,9 +113,7 @@ public partial class UsageTrackingMiddleware
             return;
         }
 
-        var providerType = context.Items.TryGetValue("ProviderType", out var providerTypeValue)
-            ? providerTypeValue?.ToString() ?? "unknown"
-            : "unknown";
+        var providerType = GetProviderLabel(context);
         var usageContext = context.GetUsageContext();
         var mediaType = UsageExtractor.DetermineRequestType(context);
         var metadata = snapshot.MetadataJson ?? JsonSerializer.Serialize(
@@ -213,9 +175,7 @@ public partial class UsageTrackingMiddleware
             return;
         }
 
-        var providerType = context.Items.TryGetValue("ProviderType", out var providerTypeValue)
-            ? providerTypeValue?.ToString() ?? "unknown"
-            : "unknown";
+        var providerType = GetProviderLabel(context);
         var usage = new Usage { PromptTokens = 0, CompletionTokens = 0, TotalTokens = 0 };
         UsageMetrics.UsageTrackingRequests.WithLabels("function", "success").Inc();
         UsageMetrics.UsageTrackingCosts.WithLabels(directCost.OperationName, providerType, "function")

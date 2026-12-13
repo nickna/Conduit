@@ -183,7 +183,7 @@ public sealed class ModernRequestUnionBindingTests
                 .ReturnsAsync(fixture.Provider.Object);
             fixture.Factory.Setup(factory => factory.GetClientAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(fixture.Provider.Object);
-            var mappings = new Mock<IModelProviderMappingService>();
+            var mappings = new Mock<IModelProviderMappingReader>();
             mappings.Setup(service => service.GetMappingByModelAliasAsync(It.IsAny<string>()))
                 .ReturnsAsync((string alias) => new ModelProviderMapping
                 {
@@ -215,7 +215,6 @@ public sealed class ModernRequestUnionBindingTests
                 services.AddSingleton(keys.Object);
                 services.AddSingleton(Mock.Of<IUsageEstimationService>());
                 services.AddSingleton(Mock.Of<IEventBus>());
-                services.AddSingleton(new Mock<ConduitLLM.Persistence.Interfaces.IFunctionExecutionConfigurationStore>(MockBehavior.Strict).Object);
                 services.AddScoped<Conduit>();
             });
             return fixture;

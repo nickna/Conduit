@@ -41,12 +41,10 @@ public class IpFilterEndpoints : AdminEndpointHandlerBase
         var group = app.MapGroup("/v1/admin/ip-filters")
             .RequireAuthorization("MasterKeyPolicy");
 #if CONDUIT_NATIVE_AOT
-        group.AddEndpointFilterFactory((_, next) => async invocation =>
-            await VersionedResourceEndpointFilter.CreateWithRuntimePersistence(
-                invocation.HttpContext.RequestServices.GetRequiredService<IIpFilterRepository>())
-                .InvokeAsync(invocation, next));
+        group.WithVersionedResources(context => VersionedResourceEndpointFilter.CreateWithRuntimePersistence(
+            context.RequestServices.GetRequiredService<IIpFilterRepository>()));
 #else
-        group.AddEndpointFilter<VersionedResourceEndpointFilter>();
+        group.WithVersionedResources();
 #endif
         group.AddEndpointFilter<OperationLoggingEndpointFilter>().WithTags("IP Filters");
 

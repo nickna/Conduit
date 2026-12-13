@@ -1,9 +1,7 @@
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
-
-using ConfigurationModelCostService = ConduitLLM.Configuration.Interfaces.IModelCostService;
-
 
 namespace ConduitLLM.Gateway.Consumers
 {
@@ -14,7 +12,7 @@ namespace ConduitLLM.Gateway.Consumers
     /// </summary>
     public class ModelCostCacheInvalidationHandler : IEventHandler<ModelCostChanged>
     {
-        private readonly ConfigurationModelCostService _modelCostService;
+        private readonly IModelCostCacheInvalidator _modelCosts;
         private readonly ICachedPricingRulesService? _pricingRulesCache;
         private readonly IDiscoveryCacheService _discoveryCacheService;
         private readonly ILogger<ModelCostCacheInvalidationHandler> _logger;
@@ -24,21 +22,21 @@ namespace ConduitLLM.Gateway.Consumers
         /// <summary>
         /// Initializes a new instance of the ModelCostCacheInvalidationHandler
         /// </summary>
-        /// <param name="modelCostService">The model cost service used by the billing path</param>
+        /// <param name="modelCostService">Invalidates prices used for billing.</param>
         /// <param name="pricingRulesCache">Optional pricing rules cache</param>
         /// <param name="discoveryCacheService">Discovery cache holding pricing-bearing model payloads</param>
         /// <param name="logger">Logger for diagnostics</param>
         /// <param name="mappings">Routing cache holding attached cost snapshots</param>
         /// <param name="legacyCosts">Optional Redis cleanup for older Gateways sharing this deployment</param>
         public ModelCostCacheInvalidationHandler(
-            ConfigurationModelCostService modelCostService,
+            IModelCostCacheInvalidator modelCostService,
             ICachedPricingRulesService? pricingRulesCache,
             IDiscoveryCacheService discoveryCacheService,
             ILogger<ModelCostCacheInvalidationHandler> logger,
             IModelMappingCacheInvalidator? mappings = null,
             ILegacyModelCostInvalidationQueue? legacyCosts = null)
         {
-            _modelCostService = modelCostService ?? throw new ArgumentNullException(nameof(modelCostService));
+            _modelCosts = modelCostService ?? throw new ArgumentNullException(nameof(modelCostService));
             _pricingRulesCache = pricingRulesCache;
             _discoveryCacheService = discoveryCacheService ?? throw new ArgumentNullException(nameof(discoveryCacheService));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -82,7 +80,7 @@ namespace ConduitLLM.Gateway.Consumers
             // Clear the cache used by CostCalculationService. ModelCostChanged only contains
             // the database cost ID, while lookups are also cached by provider model identifier,
             // so the whole region must be invalidated to cover every affected mapping.
-            await _modelCostService.ClearCacheAsync(context.CancellationToken);
+            await _modelCosts.ClearCacheAsync(context.CancellationToken);
             if (_mappings is not null) await _mappings.InvalidateAsync(context.CancellationToken);
             _logger.LogInformation("Billing model cost cache invalidated for ModelCostId: {ModelCostId}", @event.ModelCostId);
 

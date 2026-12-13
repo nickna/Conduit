@@ -5,6 +5,7 @@ namespace ConduitLLM.Admin.Endpoints;
 internal enum AdminCollectionResponse
 {
     FixedArray,
+    NamedPage,
     InlinePage
 }
 

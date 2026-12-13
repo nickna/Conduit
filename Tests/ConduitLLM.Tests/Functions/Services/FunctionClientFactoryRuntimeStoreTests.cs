@@ -39,11 +39,7 @@ public sealed class FunctionClientFactoryRuntimeStoreTests
         var client = await factory.GetClientAsync(FunctionProviderType.Exa, Fixture.ConfigurationId);
 
         Assert.Equal(FunctionProviderType.Exa, client.ProviderType);
-#if CONDUIT_NATIVE_AOT
         fixture.AssertReads(runtime: true, count: 1);
-#else
-        fixture.AssertReads(runtime: false, count: 1);
-#endif
     }
 
     [Theory]
@@ -243,14 +239,17 @@ public sealed class FunctionClientFactoryRuntimeStoreTests
 
     private sealed class RecordingHandler(Action<HttpRequestMessage> record, List<ObservedContent> responses) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(Send(request, cancellationToken));
+
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             record(request);
             var content = new ObservedContent();
             responses.Add(content);
             // SendAsync transfers response ownership to the provider caller.
             // The authentication matrix above verifies that caller disposes it.
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
         }
     }
 

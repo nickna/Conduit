@@ -19,9 +19,7 @@ namespace ConduitLLM.Functions.Services;
 /// </remarks>
 public class FunctionClientFactory : IFunctionClientFactory
 {
-    private readonly IFunctionConfigurationRepository? _configurationRepository;
-    private readonly IFunctionCredentialRepository? _credentialRepository;
-    private readonly IFunctionExecutionConfigurationStore? _runtimeStore;
+    private readonly IFunctionExecutionConfigurationStore _configurationStore;
     private readonly IFunctionCredentialProtector _credentialProtector;
     private readonly IHttpClientFactory? _httpClientFactory;
     private readonly ILoggerFactory _loggerFactory;
@@ -32,12 +30,11 @@ public class FunctionClientFactory : IFunctionClientFactory
         IFunctionCredentialProtector credentialProtector,
         ILoggerFactory loggerFactory,
         IHttpClientFactory? httpClientFactory = null)
+        : this(new RepositoryFunctionExecutionConfigurationStore(
+            configurationRepository ?? throw new ArgumentNullException(nameof(configurationRepository)),
+            credentialRepository ?? throw new ArgumentNullException(nameof(credentialRepository))),
+            credentialProtector, loggerFactory, httpClientFactory)
     {
-        _configurationRepository = configurationRepository ?? throw new ArgumentNullException(nameof(configurationRepository));
-        _credentialRepository = credentialRepository ?? throw new ArgumentNullException(nameof(credentialRepository));
-        _credentialProtector = credentialProtector ?? throw new ArgumentNullException(nameof(credentialProtector));
-        _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
-        _httpClientFactory = httpClientFactory;
     }
 
     /// <summary>Creates provider clients using detached scalar runtime persistence.</summary>
@@ -47,7 +44,7 @@ public class FunctionClientFactory : IFunctionClientFactory
         ILoggerFactory loggerFactory,
         IHttpClientFactory? httpClientFactory = null)
     {
-        _runtimeStore = runtimeStore ?? throw new ArgumentNullException(nameof(runtimeStore));
+        _configurationStore = runtimeStore ?? throw new ArgumentNullException(nameof(runtimeStore));
         _credentialProtector = credentialProtector ?? throw new ArgumentNullException(nameof(credentialProtector));
         _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
         _httpClientFactory = httpClientFactory;
@@ -63,18 +60,14 @@ public class FunctionClientFactory : IFunctionClientFactory
     /// <exception cref="NotSupportedException">Thrown when the provider type is not supported.</exception>
     public async Task<IFunctionClient> GetClientAsync(FunctionProviderType providerType, int functionConfigurationId)
     {
-        var configuration = _runtimeStore is not null
-            ? await _runtimeStore.GetConfigurationAsync(functionConfigurationId)
-            : await _configurationRepository!.GetByIdAsync(functionConfigurationId);
+        var configuration = await _configurationStore.GetConfigurationAsync(functionConfigurationId);
         if (configuration == null)
         {
             throw new InvalidOperationException($"Function configuration {functionConfigurationId} not found");
         }
 
         // Get credentials for this provider type
-        IReadOnlyList<FunctionCredential> credentials = _runtimeStore is not null
-            ? await _runtimeStore.ListCredentialsForProviderAsync(configuration.ProviderType)
-            : await _credentialRepository!.GetByProviderTypeAsync(configuration.ProviderType);
+        var credentials = await _configurationStore.ListCredentialsForProviderAsync(configuration.ProviderType);
 
         var credential = CredentialSelector.SelectForConfiguration(credentials, functionConfigurationId);
         if (credential == null)

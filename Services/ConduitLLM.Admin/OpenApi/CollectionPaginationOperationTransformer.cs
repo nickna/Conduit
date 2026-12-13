@@ -31,7 +31,13 @@ public sealed class CollectionPaginationOperationTransformer : IOpenApiOperation
         if (mediaType.Schema?.Type == JsonSchemaType.Array)
             throw new InvalidOperationException($"Declare a page or a fixed array for {operation.OperationId}.");
 
-        if (!metadata.Contains(AdminCollectionResponse.InlinePage))
+        var inline = metadata.Contains(AdminCollectionResponse.InlinePage);
+        if (!inline && !metadata.Contains(AdminCollectionResponse.NamedPage))
+            return Task.CompletedTask;
+
+        AddQueryParameter(operation, "page", "1-based page number.", 1);
+        AddQueryParameter(operation, "pageSize", $"Items per page (maximum {Pagination.DefaultMaxPageSize}).", Pagination.DefaultPageSize);
+        if (!inline)
             return Task.CompletedTask;
 
         // Keep the original required properties without changing named PagedResult schemas
@@ -60,8 +66,6 @@ public sealed class CollectionPaginationOperationTransformer : IOpenApiOperation
             Required = new HashSet<string> { "data", "pagination" }
         };
 
-        AddQueryParameter(operation, "page", "1-based page number.", 1);
-        AddQueryParameter(operation, "pageSize", $"Items per page (maximum {Pagination.DefaultMaxPageSize}).", Pagination.DefaultPageSize);
         return Task.CompletedTask;
     }
 

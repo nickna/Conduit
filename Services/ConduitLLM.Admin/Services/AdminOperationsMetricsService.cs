@@ -214,7 +214,7 @@ namespace ConduitLLM.Admin.Services
         {
             try
             {
-                var modelMappingService = scope.ServiceProvider.GetRequiredService<ConduitLLM.Configuration.Interfaces.IModelProviderMappingService>();
+                var modelMappingService = scope.ServiceProvider.GetRequiredService<ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader>();
                 var mappings = await modelMappingService.GetAllMappingsAsync();
 
                 // Count total active mappings (no grouping by provider type)

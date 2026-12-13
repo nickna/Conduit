@@ -16,7 +16,7 @@ public class ModelCostCacheInvalidationHandlerTests
     [Fact]
     public async Task HandleAsync_ClearsBillingCacheAndPricingRulesCache()
     {
-        var modelCostService = new Mock<IModelCostService>();
+        var modelCostService = new Mock<IModelCostCacheInvalidator>();
         var pricingRulesCache = new Mock<ICachedPricingRulesService>();
         var discoveryCache = new Mock<IDiscoveryCacheService>();
         var handler = new ModelCostCacheInvalidationHandler(
@@ -41,7 +41,7 @@ public class ModelCostCacheInvalidationHandlerTests
     {
         var discoveryCache = new Mock<IDiscoveryCacheService>();
         var handler = new ModelCostCacheInvalidationHandler(
-            Mock.Of<IModelCostService>(),
+            Mock.Of<IModelCostCacheInvalidator>(),
             null,
             discoveryCache.Object,
             Mock.Of<ILogger<ModelCostCacheInvalidationHandler>>());
@@ -57,7 +57,7 @@ public class ModelCostCacheInvalidationHandlerTests
     [Fact]
     public async Task HandleAsync_BillingCacheFailure_PropagatesForTransportRetry()
     {
-        var modelCostService = new Mock<IModelCostService>();
+        var modelCostService = new Mock<IModelCostCacheInvalidator>();
         var legacy = new Mock<ILegacyModelCostInvalidationQueue>();
         modelCostService
             .Setup(service => service.ClearCacheAsync(It.IsAny<CancellationToken>()))
@@ -82,7 +82,7 @@ public class ModelCostCacheInvalidationHandlerTests
         var legacy = new Mock<ILegacyModelCostInvalidationQueue>();
         var change = CreateEvent() with { ModelCostId = id };
         var handler = new ModelCostCacheInvalidationHandler(
-            Mock.Of<IModelCostService>(), rules.Object, Mock.Of<IDiscoveryCacheService>(),
+            Mock.Of<IModelCostCacheInvalidator>(), rules.Object, Mock.Of<IDiscoveryCacheService>(),
             Mock.Of<ILogger<ModelCostCacheInvalidationHandler>>(), legacyCosts: legacy.Object);
         var context = new TestEventContext();
         var expiration = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

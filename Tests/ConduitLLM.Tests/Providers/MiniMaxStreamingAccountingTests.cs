@@ -184,7 +184,7 @@ public sealed class MiniMaxStreamingAccountingTests
         context.Response.Body = new MemoryStream();
         var endpoints = new ChatEndpoints(
             new Conduit(clients.Object, NullLogger<Conduit>.Instance),
-            NullLogger<ChatEndpoints>.Instance, Mock.Of<IModelProviderMappingService>(),
+            NullLogger<ChatEndpoints>.Instance, Mock.Of<IModelProviderMappingReader>(),
             GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
             Mock.Of<IGlobalSettingsCacheService>(), estimator.Object,
             httpContextAccessor: new HttpContextAccessor { HttpContext = context });

@@ -28,7 +28,7 @@ public sealed class ChatSpendAdmissionTests
     private readonly Mock<ISpendReservationService> _reservations = new();
     private readonly Mock<ILLMClientFactory> _factory = new();
     private readonly Mock<ILLMClient> _client = new();
-    private readonly Mock<IModelProviderMappingService> _mappings = new();
+    private readonly Mock<IModelProviderMappingReader> _mappings = new();
     private readonly Mock<ILogger<ChatEndpoints>> _logger = new();
     private readonly string _requestId;
 

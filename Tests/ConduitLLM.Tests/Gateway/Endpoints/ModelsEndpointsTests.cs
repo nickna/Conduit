@@ -5,7 +5,6 @@ using System.Text.Json;
 
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
-using ConduitLLM.Gateway.DTOs;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Services;
 
@@ -28,7 +27,7 @@ namespace ConduitLLM.Tests.Gateway.Endpoints;
 [Trait("Component", "Models")]
 public sealed class ModelsEndpointsTests : IDisposable
 {
-    private readonly Mock<IModelProviderMappingRepository> _repository = new();
+    private readonly Mock<IModelProviderMappingReadRepository> _repository = new();
     private readonly Mock<IModelMetadataService> _metadata = new();
     private readonly TestServer _server;
     private readonly HttpClient _client;
@@ -102,13 +101,19 @@ public sealed class ModelsEndpointsTests : IDisposable
             .ReturnsAsync((new List<ModelProviderMapping>
             {
                 new() { ModelAlias = "enabled", IsEnabled = true, CreatedAt = DateTime.UtcNow }
-            }, 2));
+            }, 4));
         _repository.Setup(repository => repository.GetPaginatedAsync(
                 2, 100, It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<ModelProviderMapping>
             {
-                new() { ModelAlias = "disabled", IsEnabled = false, CreatedAt = DateTime.UtcNow }
-            }, 2));
+                new() { ModelAlias = "disabled", IsEnabled = false },
+                new() { ModelAlias = "provider-disabled", Provider = new Provider { IsEnabled = false } },
+                new()
+                {
+                    ModelAlias = "association-disabled",
+                    ModelProviderTypeAssociation = new ModelProviderTypeAssociation { IsEnabled = false }
+                }
+            }, 4));
 
         var response = await _client.GetAsync("/v1/models");
 
@@ -124,7 +129,7 @@ public sealed class ModelsEndpointsTests : IDisposable
     [Fact]
     public async Task RetrieveModel_WhenEnabled_ReturnsOpenAIModelObject()
     {
-        _repository.Setup(repository => repository.GetByModelNameAsync(
+        _repository.Setup(repository => repository.GetEnabledByAliasAsync(
                 "gpt-4o", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ModelProviderMapping
             {
@@ -148,7 +153,7 @@ public sealed class ModelsEndpointsTests : IDisposable
     [InlineData(true)]
     public async Task RetrieveModel_WhenMissingOrDisabled_ReturnsOpenAI404(bool disabled)
     {
-        _repository.Setup(repository => repository.GetByModelNameAsync(
+        _repository.Setup(repository => repository.GetEnabledByAliasAsync(
                 "missing", It.IsAny<CancellationToken>()))
             .ReturnsAsync(disabled
                 ? new ModelProviderMapping { ModelAlias = "missing", IsEnabled = false }
@@ -167,7 +172,7 @@ public sealed class ModelsEndpointsTests : IDisposable
     public async Task GetMetadata_WhenMissing_ReturnsOpenAI404()
     {
         _metadata.Setup(service => service.GetModelMetadataAsync("missing"))
-            .ReturnsAsync((ModelMetadataDto?)null);
+            .ReturnsAsync(() => null);
 
         var response = await _client.GetAsync("/v1/conduit/models/missing/metadata");
 

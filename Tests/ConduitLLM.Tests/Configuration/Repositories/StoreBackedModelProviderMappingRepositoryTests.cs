@@ -1,6 +1,7 @@
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Models;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
@@ -43,6 +44,30 @@ public sealed class StoreBackedModelProviderMappingRepositoryTests
     }
 
     [Fact]
+    public async Task EnabledAliasSkipsDisabledRoutesWhileCandidateLookupKeepsThem()
+    {
+        const string alias = "route-model";
+        var candidates = new List<ModelProviderMappingRuntimeRecord>
+        {
+            NewRecord(1, mappingEnabled: false),
+            NewRecord(2, providerEnabled: false),
+            NewRecord(3, associationEnabled: false),
+            NewRecord(4)
+        };
+        using var cancellation = new CancellationTokenSource();
+        _store.Setup(store => store.GetByAliasAsync(alias, cancellation.Token)).ReturnsAsync(candidates);
+
+        var selected = await _repository.GetEnabledByAliasAsync(alias, cancellation.Token);
+        Assert.Equal(4, selected!.Id);
+        Assert.Equal(new[] { 1, 2, 3, 4 },
+            (await _repository.GetAllByModelNameAsync(alias, cancellation.Token)).Select(m => m.Id));
+
+        candidates.RemoveAt(3);
+        Assert.Null(await _repository.GetEnabledByAliasAsync(alias, cancellation.Token));
+        Assert.Equal(3, (await _repository.GetAllByModelNameAsync(alias, cancellation.Token)).Count);
+    }
+
+    [Fact]
     public async Task PagesAndCanonicalLookupDelegateToFixedShapeStore()
     {
         var record = NewRecord();
@@ -62,25 +87,24 @@ public sealed class StoreBackedModelProviderMappingRepositoryTests
     }
 
     [Fact]
-    public async Task ManagementWritesRemainOutsideNativeGateway()
+    public void ManagementWritesRemainOutsideNativeGateway()
     {
-        var mapping = new ModelProviderMapping();
-
-        await Assert.ThrowsAsync<NotSupportedException>(() => _repository.CreateAsync(mapping));
-        await Assert.ThrowsAsync<NotSupportedException>(() => _repository.UpdateAsync(mapping));
-        await Assert.ThrowsAsync<NotSupportedException>(() => _repository.DeleteAsync(1));
+        Assert.IsAssignableFrom<IModelProviderMappingReadRepository>(_repository);
+        Assert.False(typeof(IModelProviderMappingRepository).IsAssignableFrom(_repository.GetType()));
+        Assert.False(typeof(IRepositoryBase<ModelProviderMapping, int>).IsAssignableFrom(_repository.GetType()));
     }
 
-    private static ModelProviderMappingRuntimeRecord NewRecord()
+    private static ModelProviderMappingRuntimeRecord NewRecord(int id = 1, bool mappingEnabled = true,
+        bool providerEnabled = true, bool associationEnabled = true)
     {
         var now = DateTime.UtcNow;
         return new ModelProviderMappingRuntimeRecord
         {
-            Id = 1,
+            Id = id,
             ModelAlias = "route-model",
             ProviderModelId = "provider/model",
             ProviderId = 7,
-            IsEnabled = true,
+            IsEnabled = mappingEnabled,
             RoutingPriority = 10,
             RoutingWeight = 1.25m,
             ProviderOptions = "{\"route\":\"fallback\"}",
@@ -92,7 +116,7 @@ public sealed class StoreBackedModelProviderMappingRepositoryTests
                 ProviderType = ProviderType.OpenRouter,
                 ProviderName = "runtime provider",
                 Settings = new Dictionary<string, string> { ["region"] = "west" },
-                IsEnabled = true,
+                IsEnabled = providerEnabled,
                 TrustProviderReportedCosts = true,
                 ProviderCostMarkupMultiplier = 1.125m,
                 CreatedAt = now,
@@ -102,7 +126,7 @@ public sealed class StoreBackedModelProviderMappingRepositoryTests
             {
                 Id = 8,
                 ModelId = 9,
-                IsEnabled = true,
+                IsEnabled = associationEnabled,
                 Identifier = "provider/model",
                 ProviderType = (int)ProviderType.OpenRouter,
                 CapabilitySource = (int)ModelCapabilitySource.ProviderApi,

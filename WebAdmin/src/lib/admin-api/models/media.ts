@@ -156,6 +156,8 @@ export interface MediaCleanupStatus {
   activeRetentionPoliciesCount: number;
   /** Simple retention override in days. When set, all media is deleted after this many days regardless of account balance. */
   simpleRetentionOverrideDays: number | null;
+  simpleRetentionMinimumDays: number;
+  simpleRetentionMaximumDays: number;
   /** Whether simple retention override is active (convenience boolean, true when simpleRetentionOverrideDays is set) */
   isSimpleRetentionOverrideActive: boolean;
   nextScheduledRunUtc: string | null;
@@ -220,7 +222,7 @@ export interface SimpleRetentionResponse {
 }
 
 export interface UpdateSimpleRetentionRequest {
-  /** Retention days (1-365), or null to clear the override and use policy-based retention */
+  /** Retention days within the cleanup status limits, or null to return to group policies. */
   retentionDays: number | null;
 }
 

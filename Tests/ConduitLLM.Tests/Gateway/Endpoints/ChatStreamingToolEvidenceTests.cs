@@ -137,11 +137,11 @@ public class ChatStreamingToolEvidenceTests
         context.Items["VirtualKeyId"] = 1;
         context.Request.Path = "/v1/chat/completions";
         context.Response.Body = new MemoryStream();
-        var endpoints = new ChatEndpoints(
+        var endpoints = ChatEndpoints.CreateWithRuntimePersistence(
             new Conduit(factory.Object, NullLogger<Conduit>.Instance,
                 functionDiscoveryService: discovery.Object, agenticOrchestrationService: orchestration.Object),
             NullLogger<ChatEndpoints>.Instance,
-            Mock.Of<IModelProviderMappingService>(), GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
+            Mock.Of<IModelProviderMappingReader>(), GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
             settings.Object, Mock.Of<IUsageEstimationService>(), configurationStore.Object,
             Options.Create(new UsageTrackingOptions { MaximumStreamingToolCalls = maximumToolCalls }),
             httpContextAccessor: new HttpContextAccessor { HttpContext = context });

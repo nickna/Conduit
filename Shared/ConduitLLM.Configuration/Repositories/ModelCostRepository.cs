@@ -1,7 +1,11 @@
+using System.Data.Common;
+
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Utilities;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Configuration.Repositories
@@ -78,8 +82,8 @@ namespace ConduitLLM.Configuration.Repositories
         /// <c>new ModelSeries()</c> (Id = 0, with a phantom <c>ModelAuthor</c>) because the
         /// query does not include it. A graph-wide Update() attached those phantoms as Added,
         /// inserting empty ModelSeries/ModelAuthor rows and failing with unique-constraint
-        /// violations on subsequent saves (issue #977). Association changes are managed
-        /// explicitly by the Admin service, not through this method.
+        /// violations on subsequent saves (issue #977). For association changes use
+        /// <see cref="SaveWithAssociationsAsync"/>.
         /// </remarks>
         public override async Task<bool> UpdateAsync(ModelCost entity, CancellationToken cancellationToken = default)
         {
@@ -94,7 +98,102 @@ namespace ConduitLLM.Configuration.Repositories
             int rowsAffected = await context.SaveChangesAsync(cancellationToken);
 
             return rowsAffected > 0;
+        }
 
+        /// <inheritdoc/>
+        public async Task<(int Id, bool AssociationsChanged)> SaveWithAssociationsAsync(
+            ModelCost? original, ModelCost? replacement, IReadOnlyCollection<int>? associationIds,
+            Func<DbTransaction, int, bool, Task>? beforeCommit,
+            CancellationToken cancellationToken = default)
+        {
+            if (original is null) ArgumentNullException.ThrowIfNull(replacement);
+            if (replacement is not null && replacement.Id != (original?.Id ?? 0))
+                throw new ArgumentException("The replacement must have the same price ID as the original.");
+            await using var context = await DbContextFactory.CreateDbContextAsync(cancellationToken);
+            var requested = associationIds?.ToHashSet();
+            return await ResourceMutationGuard.ExecuteOnceAsync(context, async () =>
+            {
+                await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+                ModelCost row;
+                if (original is null)
+                {
+                    // Only the price row belongs to this insert, never the caller's graph.
+                    row = replacement!.CopyScalarValues();
+                    OnBeforeCreate(row);
+                    context.ModelCosts.Add(row);
+                    await context.SaveChangesAsync(cancellationToken); // Obtain the price ID before assigning links.
+                }
+                else
+                {
+                    row = await LockOriginalAsync(context, original, cancellationToken);
+                }
+
+                var changed = replacement is not null && requested is not null &&
+                    await ReplaceAssociationsAsync(context, row.Id, requested, cancellationToken);
+                if (original is not null)
+                {
+                    if (replacement is null)
+                        context.ModelCosts.Remove(row);
+                    else
+                    {
+                        context.Entry(row).CurrentValues.SetValues(context.Entry(replacement).CurrentValues);
+                        // Link updates bypass EF tracking. Advance the price snapshot for those edits
+                        // too, even when both writes occur in the same PostgreSQL microsecond.
+                        if (changed || context.ChangeTracker.HasChanges())
+                        {
+                            OnBeforeUpdate(row);
+                            if (row.UpdatedAt - original.UpdatedAt < TimeSpan.FromMicroseconds(1))
+                                row.UpdatedAt = original.UpdatedAt.AddMicroseconds(1);
+                        }
+                    }
+                    await context.SaveChangesAsync(cancellationToken);
+                }
+
+                if (beforeCommit is not null)
+                    await beforeCommit(transaction.GetDbTransaction(), row.Id, changed);
+
+                await transaction.CommitAsync(cancellationToken);
+                return (row.Id, changed);
+            });
+        }
+
+        private static async Task<ModelCost> LockOriginalAsync(
+            ConduitDbContext context, ModelCost original, CancellationToken cancellationToken)
+        {
+            // Acquire the write lock before reading, as in ResourceMutationGuard. Check every
+            // persisted field because a concurrent writer may preserve the timestamp.
+            var query = context.ModelCosts.Where(c => c.Id == original.Id);
+            var matched = await query.ExecuteUpdateAsync(
+                setters => setters.SetProperty(c => c.UpdatedAt, c => c.UpdatedAt), cancellationToken);
+            if (matched == 0)
+                throw new KeyNotFoundException($"Model cost with ID '{original.Id}' not found");
+
+            var row = await query.SingleAsync(cancellationToken);
+            var current = context.Entry(row).CurrentValues;
+            var expected = context.Entry(original).CurrentValues;
+            if (current.Properties.Any(p => !Equals(current[p], expected[p])))
+                throw new DbUpdateConcurrencyException("The model cost changed during the operation.");
+            return row;
+        }
+
+        private static async Task<bool> ReplaceAssociationsAsync(
+            ConduitDbContext context, int priceId, HashSet<int> requested, CancellationToken cancellationToken)
+        {
+            var associations = context.ModelProviderTypeAssociations;
+            // Test ownership in the UPDATE itself. A concurrent claim by another price
+            // must not be cleared by writing a stale list of previously owned IDs.
+            var removed = await associations.Where(a => a.ModelCostId == priceId && !requested.Contains(a.Id))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.ModelCostId, (int?)null), cancellationToken);
+            if (requested.Count == 0) return removed > 0;
+
+            var selected = associations.Where(a => requested.Contains(a.Id));
+            var assigned = await selected.Where(a => a.ModelCostId != priceId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.ModelCostId, priceId), cancellationToken);
+            if (await selected.CountAsync(a => a.ModelCostId == priceId, cancellationToken) != requested.Count)
+                throw new ArgumentException("One or more model provider associations do not exist.");
+
+            return removed > 0 || assigned > 0;
         }
 
         /// <inheritdoc/>

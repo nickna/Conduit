@@ -2,6 +2,26 @@ using ConduitLLM.Configuration.Entities;
 
 namespace ConduitLLM.Configuration.Interfaces;
 
+/// <summary>A value to upsert by key. A null description preserves the current description.</summary>
+public sealed record GlobalSettingWrite(string Key, string Value, string? Description = null)
+{
+    public static void ValidateBatch(IReadOnlyList<GlobalSettingWrite> settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var setting in settings)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(setting.Key);
+            ArgumentNullException.ThrowIfNull(setting.Value);
+            if (!keys.Add(setting.Key))
+                throw new ArgumentException("Each setting key must appear only once.", nameof(settings));
+        }
+    }
+}
+
+/// <summary>Identity and change type for post-commit notifications.</summary>
+public sealed record GlobalSettingChange(int Id, string Key, bool Created);
+
 /// <summary>
 /// Backend-neutral persistence operations for global settings.
 /// </summary>
@@ -80,6 +100,13 @@ public interface IGlobalSettingRepository
         string value,
         string? description = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Commit all settings atomically or throw. Keys must be distinct.
+    /// Results follow input order and are returned only after commit.
+    /// </summary>
+    Task<IReadOnlyList<GlobalSettingChange>> UpsertManyAsync(
+        IReadOnlyList<GlobalSettingWrite> settings, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Deletes a setting by its primary key.

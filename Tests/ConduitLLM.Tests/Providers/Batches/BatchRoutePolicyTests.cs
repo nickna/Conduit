@@ -1,3 +1,4 @@
+using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Persistence;
@@ -13,7 +14,7 @@ namespace ConduitLLM.Tests.Providers.Batches;
 public sealed class BatchRoutePolicyTests
 {
     private const string Alias = "shared";
-    private readonly Mock<IModelProviderMappingService> _mappings = new(MockBehavior.Strict);
+    private readonly Mock<IModelProviderMappingReader> _mappings = new(MockBehavior.Strict);
     private readonly Mock<IGlobalSettingsCacheService> _settings = new();
 
     private BatchRoutePolicy Policy(IModelProviderMappingRuntimeStore? runtime = null) =>
@@ -59,29 +60,46 @@ public sealed class BatchRoutePolicyTests
     [Theory]
     [InlineData(true, 21)]
     [InlineData(false, 22)]
-    public async Task EnabledRuntimePolicyOverridesGlobalWeightsAndDisabledPolicyUsesDefaults(bool enabled, int expected)
+    [InlineData(null, 22)]
+    public async Task EnabledRuntimePolicyOverridesGlobalWeightsAndDisabledPolicyUsesDefaults(bool? enabled, int expected)
     {
         using var cancellation = new CancellationTokenSource();
         var runtime = new Mock<IModelProviderMappingRuntimeStore>(MockBehavior.Strict);
         runtime.Setup(x => x.GetRoutePolicyAsync(Alias, cancellation.Token))
-            .ReturnsAsync(new ModelRoutePolicyRuntimeRecord { ModelAlias = Alias, IsEnabled = enabled, SpeedWeight = 1 });
-        _settings.Setup(x => x.GetSettingValueAsync("Routing.Defaults"))
-            .ReturnsAsync("""{"costWeight":1,"speedWeight":0,"qualityWeight":0}""");
-        var fast = Mapping(21);
-        fast.ModelProviderTypeAssociation.SpeedScore = 1;
-        var cheap = Mapping(22);
-        cheap.ModelProviderTypeAssociation.SpeedScore = 0;
-        var ordered = await Policy(runtime.Object).OrderAsync(Alias, [cheap, fast],
-            new Dictionary<int, decimal> { [21] = 9, [22] = 1 }, cancellation.Token);
+            .ReturnsAsync(enabled.HasValue
+                ? new ModelRoutePolicyRuntimeRecord
+                {
+                    ModelAlias = Alias, IsEnabled = enabled.Value, SpeedWeight = 1, AffinityTtlSeconds = 600
+                }
+                : null);
+        _settings.Setup(x => x.GetRoutingDefaults())
+            .Returns(new RoutingDefaultsDto { CostWeight = 1, SpeedWeight = 0, QualityWeight = 0 });
+        var ordered = await RankFastAndCheapAsync(Policy(runtime.Object), cancellation.Token);
 
         Assert.Equal(expected, ordered[0].Id);
-        _settings.Verify(x => x.GetSettingValueAsync("Routing.Defaults"), enabled ? Times.Never() : Times.Once());
+        _settings.Verify(x => x.GetRoutingDefaults(), Times.Once());
+    }
+
+    [Theory]
+    [InlineData("true", """{"chatRoutingEnabled":false,"speedWeight":1,"costWeight":0,"qualityWeight":0}""", 21, 2)]
+    [InlineData("false", """{"chatRoutingEnabled":true,"costWeight":1,"speedWeight":0,"qualityWeight":0}""", 21, 1)]
+    [InlineData(null, """{"chatRoutingEnabled":false}""", 22, 2)]
+    [InlineData(null, """{"speedWeight":1,"costWeight":0,"qualityWeight":0,"affinityTtlSeconds":"bad"}""", 22, 2)]
+    public async Task BatchRankingUsesTheEmergencySwitchAndFallsBackOnMalformedDefaults(
+        string? switchValue, string defaults, int expectedFirst, int expectedCount)
+    {
+        _settings.Setup(x => x.GetRoutingDefaults()).Returns(RoutingDefaultsDto.Read(defaults, switchValue, out _));
+        var policy = new BatchRoutePolicy(_mappings.Object, NullLogger<BatchRoutePolicy>.Instance, _settings.Object);
+        var ordered = await RankFastAndCheapAsync(policy);
+
+        Assert.Equal(expectedCount, ordered.Count);
+        Assert.Equal(expectedFirst, ordered[0].Id);
     }
 
     [Fact]
     public async Task DisabledSwitchUsesOnlyLowestEligibleIdAndCannotBypassItsOpenCircuit()
     {
-        _settings.Setup(x => x.GetSettingValueAsync("Routing.Chat.Enabled")).ReturnsAsync("false");
+        _settings.Setup(x => x.GetRoutingDefaults()).Returns(new RoutingDefaultsDto { ChatRoutingEnabled = false });
         var policy = new BatchRoutePolicy(_mappings.Object, NullLogger<BatchRoutePolicy>.Instance, _settings.Object);
         var first = Mapping(Random.Shared.Next(40_000_000, 50_000_000));
         var preferred = Mapping(first.Id + 1);
@@ -92,7 +110,7 @@ public sealed class BatchRoutePolicyTests
         {
             for (int i = 0; i < 5; i++) RouteCircuitRegistry.Failure(first.Id);
             Assert.Empty(await policy.OrderAsync(Alias, [preferred, first], costs));
-            _settings.Setup(x => x.GetSettingValueAsync("Routing.Chat.Enabled")).ReturnsAsync("true");
+            _settings.Setup(x => x.GetRoutingDefaults()).Returns(new RoutingDefaultsDto { ChatRoutingEnabled = true });
             Assert.Same(preferred, Assert.Single(await policy.OrderAsync(Alias, [preferred, first], costs)));
         }
         finally { RouteCircuitRegistry.Success(first.Id); }
@@ -116,6 +134,17 @@ public sealed class BatchRoutePolicyTests
             Assert.Same(other, Assert.Single(await policy.OrderAsync(Alias, [other, recovering], costs)));
         }
         finally { RouteCircuitRegistry.Success(recovering.Id); }
+    }
+
+    private static Task<IReadOnlyList<ModelProviderMapping>> RankFastAndCheapAsync(
+        BatchRoutePolicy policy, CancellationToken cancellationToken = default)
+    {
+        var fast = Mapping(21);
+        fast.ModelProviderTypeAssociation.SpeedScore = 1;
+        var cheap = Mapping(22);
+        cheap.ModelProviderTypeAssociation.SpeedScore = 0;
+        return policy.OrderAsync(Alias, [cheap, fast],
+            new Dictionary<int, decimal> { [fast.Id] = 9, [cheap.Id] = 1 }, cancellationToken);
     }
 
     private static ModelProviderMapping Mapping(int id, decimal price = 1) => new()

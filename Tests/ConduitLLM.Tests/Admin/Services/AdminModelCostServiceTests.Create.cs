@@ -19,7 +19,7 @@ namespace ConduitLLM.Tests.Admin.Services
         {
             var dto = new CreateModelCostDto { CostName = "chat", BatchProcessingMultiplier = (decimal)multiplier };
             await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateModelCostAsync(dto));
-            _mockModelCostRepository.Verify(x => x.CreateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()), Times.Never);
+            VerifyPriceWrites(Times.Never());
         }
 
         [Theory]
@@ -72,8 +72,7 @@ namespace ConduitLLM.Tests.Admin.Services
 
             _mockModelCostRepository.Setup(x => x.GetByCostNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((ModelCost?)null);
-            _mockModelCostRepository.Setup(x => x.CreateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(1);
+            SetupPriceWrite(1);
             _mockModelCostRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(createdEntity);
 
@@ -88,10 +87,11 @@ namespace ConduitLLM.Tests.Admin.Services
             result.ReasoningCostPerMillionTokens.Should().Be(30.00m);
             result.IsActive.Should().BeFalse();
             _mockModelCostRepository.Verify(
-                x => x.CreateAsync(
-                    It.Is<ModelCost>(cost =>
+                x => x.SaveWithAssociationsAsync(
+                    null, It.Is<ModelCost>(cost =>
                         cost.ReasoningCostPerMillionTokens == 30.00m &&
                         !cost.IsActive),
+                    It.IsAny<IReadOnlyCollection<int>?>(), null,
                     It.IsAny<CancellationToken>()),
                 Times.Once);
         }
@@ -146,8 +146,7 @@ namespace ConduitLLM.Tests.Admin.Services
 
             _mockModelCostRepository.Setup(x => x.GetByCostNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((ModelCost?)null);
-            _mockModelCostRepository.Setup(x => x.CreateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(1);
+            SetupPriceWrite(1);
             _mockModelCostRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(createdEntity);
 
@@ -160,7 +159,8 @@ namespace ConduitLLM.Tests.Admin.Services
             result.AssociatedModelAliases.Should().Contain(new[] { "gpt-4", "gpt-3.5-turbo", "claude-3-opus" });
             
             // Verify the service was called with the correct DTO
-            _mockModelCostRepository.Verify(x => x.CreateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()), Times.Once);
+            _mockModelCostRepository.Verify(x => x.SaveWithAssociationsAsync(
+                null, It.IsAny<ModelCost>(), associationIds, null, It.IsAny<CancellationToken>()), Times.Once);
             _mockModelCostRepository.Verify(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>()), Times.Once);
         }
 
@@ -201,8 +201,7 @@ namespace ConduitLLM.Tests.Admin.Services
                 new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
             act.Should().Throw<JsonException>();
-            _mockModelCostRepository.Verify(
-                x => x.CreateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()), Times.Never);
+            VerifyPriceWrites(Times.Never());
         }
 
         #endregion

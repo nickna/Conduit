@@ -51,9 +51,21 @@ public sealed class HostApplicationCacheCompositionTests
             if (gateway) Assert.IsType<FusionDiscoveryCacheService>(provider.GetRequiredService<IDiscoveryCacheService>());
             else Assert.Null(provider.GetService<IDiscoveryCacheService>());
             Assert.IsType<FusionFunctionDiscoveryCacheService>(scope.ServiceProvider.GetRequiredService<IFunctionDiscoveryCacheService>());
-            Assert.IsType<FusionModelProviderMappingService>(scope.ServiceProvider.GetRequiredService<ConduitLLM.Configuration.Interfaces.IModelProviderMappingService>());
+            Assert.IsType<FusionModelProviderMappingService>(scope.ServiceProvider.GetRequiredService<ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader>());
             Assert.IsType<ModelMappingCacheInvalidator>(provider.GetRequiredService<IModelMappingCacheInvalidator>());
-            Assert.IsType<FusionModelCostService>(scope.ServiceProvider.GetRequiredService<ConduitLLM.Configuration.Interfaces.IModelCostService>());
+            var prices = scope.ServiceProvider.GetRequiredService<ConduitLLM.Configuration.Interfaces.IModelCostReader>();
+            Assert.Same(prices, scope.ServiceProvider.GetRequiredService<ConduitLLM.Configuration.Interfaces.IModelCostCacheInvalidator>());
+            var catalog = scope.ServiceProvider.GetService<ConduitLLM.Configuration.Interfaces.IModelCostService>();
+            if (gateway)
+            {
+                Assert.IsType<FusionModelCostReader>(prices);
+                Assert.Null(catalog);
+            }
+            else
+            {
+                Assert.IsType<FusionModelCostService>(prices);
+                Assert.Same(prices, catalog);
+            }
             Assert.IsType<FusionPricingRulesService>(provider.GetRequiredService<ICachedPricingRulesService>());
             Assert.IsType<CostCalculationService>(scope.ServiceProvider.GetRequiredService<ICostCalculationService>());
             if (redis is null) Assert.IsType<MemoryDistributedCache>(provider.GetRequiredService<IDistributedCache>());

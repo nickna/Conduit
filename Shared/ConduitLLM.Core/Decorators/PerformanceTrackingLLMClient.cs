@@ -71,7 +71,7 @@ namespace ConduitLLM.Core.Decorators
 
                 _logger.LogDebug(
                     "Chat completion for model {Model} completed in {ElapsedMs}ms with {TokensPerSecond:F2} tokens/sec",
-                    request.Model,
+                    LoggingSanitizer.S(request.Model),
                     stopwatch.ElapsedMilliseconds,
                     response.PerformanceMetrics.TokensPerSecond ?? 0);
 
@@ -82,7 +82,7 @@ namespace ConduitLLM.Core.Decorators
                 stopwatch.Stop();
                 _logger.LogError(ex, 
                     "Chat completion for model {Model} failed after {ElapsedMs}ms",
-                    request.Model,
+                    LoggingSanitizer.S(request.Model),
                     stopwatch.ElapsedMilliseconds);
                 throw;
             }
@@ -138,7 +138,7 @@ namespace ConduitLLM.Core.Decorators
             var metrics = tracker.GetMetrics(finalUsage);
             _logger.LogDebug(
                 "Streaming completion for model {Model} - TTFT: {TimeToFirstToken}ms, Avg tokens/sec: {TokensPerSecond:F2}",
-                request.Model,
+                LoggingSanitizer.S(request.Model),
                 metrics.TimeToFirstTokenMs ?? 0,
                 metrics.TokensPerSecond ?? 0);
         }
@@ -165,7 +165,7 @@ namespace ConduitLLM.Core.Decorators
 
                 _logger.LogDebug(
                     "Embedding creation for model {Model} completed in {ElapsedMs}ms",
-                    request.Model,
+                    LoggingSanitizer.S(request.Model),
                     stopwatch.ElapsedMilliseconds);
 
                 return response;
@@ -175,7 +175,7 @@ namespace ConduitLLM.Core.Decorators
                 stopwatch.Stop();
                 _logger.LogError(ex,
                     "Embedding creation for model {Model} failed after {ElapsedMs}ms",
-                    request.Model,
+                    LoggingSanitizer.S(request.Model),
                     stopwatch.ElapsedMilliseconds);
                 throw;
             }
@@ -203,7 +203,7 @@ namespace ConduitLLM.Core.Decorators
 
                 _logger.LogDebug(
                     "Image generation for model {Model} completed in {ElapsedMs}ms",
-                    request.Model,
+                    LoggingSanitizer.S(request.Model),
                     stopwatch.ElapsedMilliseconds);
 
                 return response;
@@ -213,7 +213,7 @@ namespace ConduitLLM.Core.Decorators
                 stopwatch.Stop();
                 _logger.LogError(ex,
                     "Image generation for model {Model} failed after {ElapsedMs}ms",
-                    request.Model,
+                    LoggingSanitizer.S(request.Model),
                     stopwatch.ElapsedMilliseconds);
                 throw;
             }

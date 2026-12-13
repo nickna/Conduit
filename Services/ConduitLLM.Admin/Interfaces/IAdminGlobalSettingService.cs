@@ -7,6 +7,12 @@ namespace ConduitLLM.Admin.Interfaces
     /// </summary>
     public interface IAdminGlobalSettingService
     {
+        /// <summary>Read the routing policy and its emergency switch from one snapshot.</summary>
+        Task<RoutingDefaultsDto> GetRoutingDefaultsAsync(CancellationToken cancellationToken);
+
+        /// <summary>Replace the routing policy and emergency switch together.</summary>
+        Task UpdateRoutingDefaultsAsync(RoutingDefaultsDto defaults, CancellationToken cancellationToken);
+
         /// <summary>
         /// Gets all global settings
         /// </summary>

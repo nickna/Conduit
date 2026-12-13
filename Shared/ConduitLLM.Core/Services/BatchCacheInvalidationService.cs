@@ -140,7 +140,7 @@ namespace ConduitLLM.Core.Services
         {
             using var scope = _serviceProvider.CreateScope();
             var provider = scope.ServiceProvider;
-            if (provider.GetService<ConduitLLM.Configuration.Interfaces.IModelCostService>() is { } billing)
+            if (provider.GetService<ConduitLLM.Configuration.Interfaces.IModelCostCacheInvalidator>() is { } billing)
                 await billing.ClearCacheAsync();
             if (provider.GetService<IModelMappingCacheInvalidator>() is { } mappings) await mappings.InvalidateAsync();
             if (provider.GetService<ICachedPricingRulesService>() is { } rules) await rules.InvalidateAllAsync();

@@ -26,19 +26,20 @@ namespace ConduitLLM.Admin.Auditing
         {
             var clientIp = httpContext.Connection?.RemoteIpAddress?.ToString() ?? "unknown";
             var traceId = httpContext.TraceIdentifier ?? "unknown";
-            var adminUser = GetAdminUserIdentity(httpContext);
+            var adminUser = LoggingSanitizer.S(GetAdminUserIdentity(httpContext));
+            var loggedEntityId = entityId is string id ? LoggingSanitizer.S(id) : entityId;
 
             if (detail != null)
             {
                 logger.LogInformation(
                     "Admin Audit: {Operation} {EntityType} {EntityId} by {AdminUser} from {ClientIp} [TraceId: {TraceId}] - {Detail}",
-                    operation, entityType, entityId ?? "N/A", adminUser, clientIp, traceId, LoggingSanitizer.S(detail));
+                    operation, entityType, loggedEntityId ?? "N/A", adminUser, clientIp, traceId, LoggingSanitizer.S(detail));
             }
             else
             {
                 logger.LogInformation(
                     "Admin Audit: {Operation} {EntityType} {EntityId} by {AdminUser} from {ClientIp} [TraceId: {TraceId}]",
-                    operation, entityType, entityId ?? "N/A", adminUser, clientIp, traceId);
+                    operation, entityType, loggedEntityId ?? "N/A", adminUser, clientIp, traceId);
             }
         }
 
@@ -90,7 +91,7 @@ namespace ConduitLLM.Admin.Auditing
 
             if (!string.IsNullOrEmpty(forwardedUserId))
             {
-                return $"{identityName} (user:{LoggingSanitizer.S(forwardedUserId)})";
+                return $"{identityName} (user:{forwardedUserId})";
             }
 
             return identityName;

@@ -200,6 +200,43 @@ public sealed class NpgsqlGlobalSettingRepository : IGlobalSettingRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<GlobalSettingChange>> UpsertManyAsync(
+        IReadOnlyList<GlobalSettingWrite> settings, CancellationToken cancellationToken = default)
+    {
+        GlobalSettingWrite.ValidateBatch(settings);
+        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var changes = new List<GlobalSettingChange>(settings.Count);
+        var now = DateTime.UtcNow;
+        foreach (var setting in settings)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                UPDATE "GlobalSettings"
+                SET "Value" = @value, "Description" = COALESCE(@description, "Description"), "UpdatedAt" = @updatedAt
+                WHERE "Key" = @key
+                RETURNING "Id"
+                """;
+            command.Parameters.AddWithValue("key", NpgsqlDbType.Varchar, setting.Key);
+            command.Parameters.AddWithValue("value", NpgsqlDbType.Varchar, setting.Value);
+            AddNullableText(command, "description", setting.Description);
+            command.Parameters.AddWithValue("updatedAt", NpgsqlDbType.TimestampTz, now);
+            var existingId = (int?)await command.ExecuteScalarAsync(cancellationToken);
+            var id = existingId ?? await InsertSettingAsync(connection, new GlobalSetting
+            {
+                Key = setting.Key,
+                Value = setting.Value,
+                Description = setting.Description,
+                CreatedAt = now,
+                UpdatedAt = now
+            }, cancellationToken);
+            changes.Add(new GlobalSettingChange(id, setting.Key, existingId is null));
+        }
+        await transaction.CommitAsync(cancellationToken);
+        return changes;
+    }
+
+    /// <inheritdoc />
     public async Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default)
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);

@@ -50,5 +50,12 @@ with `Content-Type: application/merge-patch+json` and return the updated resourc
 PATCH bodies follow RFC 7386: omitted members remain unchanged, object members merge
 recursively, arrays and scalar values replace their targets, and `null` clears a
 nullable member. Unknown members and attempts to clear required members are rejected.
-Versioned resources publish an `ETag` and require `If-Match` for update and delete
-operations.
+Read a versioned resource to obtain its `ETag`, then send it in `If-Match` when
+updating or deleting that resource. Related lists such as group keys and
+transactions have no resource validator.
+
+Both `GET /v1/admin/models` and `GET /v1/admin/models/paged` return `data` and
+`pagination`. Both accept `search`, `capability`, and `hasProviders`. Page numbers
+start at 1 and the default page size is 50, capped at 100. The original list
+uses defaults for malformed page values. The `/paged` route rejects non-integer
+page values with HTTP 400.

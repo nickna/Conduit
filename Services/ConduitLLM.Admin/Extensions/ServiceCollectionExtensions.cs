@@ -1,8 +1,8 @@
+using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Security;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration.Interfaces;
-using ConduitLLM.Configuration.Options;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Functions.Interfaces;
@@ -79,10 +79,11 @@ public static class ServiceCollectionExtensions
 
         services.AddModelCapabilityServices(configuration);
 
-        // Register AdminVirtualKeyService (optional deps use default parameter values)
         services.AddScoped<IAdminVirtualKeyService, AdminVirtualKeyService>();
-        // Register AdminModelProviderMappingService (optional deps use default parameter values)
-        services.AddScoped<IAdminModelProviderMappingService, AdminModelProviderMappingService>();
+        services.AddScoped<IRefundService, RefundService>();
+        services.AddModelMappingServices();
+        services.AddAdminModelCosts();
+        services.AddScoped<IAdminMediaService, AdminMediaService>();
 
         // Register Analytics services
         services.AddSingleton<IAnalyticsMetrics, AnalyticsMetricsService>();
@@ -95,56 +96,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAdminNotificationService, AdminNotificationService>();
         // Register AdminGlobalSettingService (optional deps use default parameter values)
         services.AddScoped<IAdminGlobalSettingService, AdminGlobalSettingService>();
-        // Register AdminModelCostService (optional deps use default parameter values)
-        services.AddScoped<IAdminModelCostService, AdminModelCostService>();
-
-        // Register cost calculation dependencies with caching decorator pattern
-        services.AddModelCostCache();
-        services.AddScoped<ConduitLLM.Core.Interfaces.ICostCalculationService, ConduitLLM.Core.Services.CostCalculationService>();
-
-        services.AddOptions<BillingCostCanaryOptions>()
-            .BindConfiguration(BillingCostCanaryOptions.SectionName)
-            .ValidateOnStart();
-        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<BillingCostCanaryOptions>,
-            BillingCostCanaryOptionsValidator>();
-#if !CONDUIT_NATIVE_AOT
-        services.AddLeaderElectedHostedService<ModelCostCanaryHostedService>("ModelCostCanaryHostedService");
-#endif
-
-        // Register refund service
-        services.AddScoped<ConduitLLM.Admin.Interfaces.IRefundService, ConduitLLM.Admin.Services.RefundService>();
-
-        // Register media management service (requires IMediaLifecycleService and IMediaStorageService to be registered)
-        services.AddScoped<IAdminMediaService>(serviceProvider =>
-        {
-            var mediaRepository = serviceProvider.GetRequiredService<IMediaRecordRepository>();
-            var mediaLifecycleService = serviceProvider.GetService<IMediaLifecycleService>();
-            var configurationContext = serviceProvider.GetRequiredService<IConfigurationDbContext>();
-            var cleanupLockService = serviceProvider.GetRequiredService<IDistributedLockProvider>();
-            var deletionEngine = serviceProvider.GetRequiredService<IMediaDeletionEngine>();
-            var options = serviceProvider.GetRequiredService<
-                Microsoft.Extensions.Options.IOptions<MediaLifecycleOptions>>();
-            var logger = serviceProvider.GetRequiredService<ILogger<AdminMediaService>>();
-
-            // Only register if media lifecycle service is available
-            if (mediaLifecycleService == null)
-            {
-                throw new InvalidOperationException("IMediaLifecycleService must be registered to use AdminMediaService");
-            }
-
-            return new AdminMediaService(
-                mediaRepository,
-                mediaLifecycleService,
-                configurationContext,
-                cleanupLockService,
-                deletionEngine,
-                options,
-                logger,
-                applicationLifetime: serviceProvider.GetService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>());
-        });
-
-        // ILLMClientFactory is registered via AddProviderServices() in the shared Providers extension
-        // Do not duplicate here — the shared registration is the single source of truth
 
         // Register shared HTTP clients (DiscoveryProviders, ImageDownload, Exa, Tavily)
         services.AddSharedHttpClients();

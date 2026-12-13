@@ -9,7 +9,7 @@ using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Metrics;
 using ConduitLLM.Core.Models;
 using IVirtualKeyRuntimeService = ConduitLLM.Core.Interfaces.IVirtualKeyRuntimeService;
-using IModelProviderMappingService = ConduitLLM.Configuration.Interfaces.IModelProviderMappingService;
+using IModelProviderMappingReader = ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Services.Abstractions;
 using ConduitLLM.Core.Services.Strategies;
@@ -47,7 +47,7 @@ namespace ConduitLLM.Core.Services
             IAsyncTaskService taskService,
             IMediaStorageService storageService,
             IEventBus eventBus,
-            IModelProviderMappingService modelMappingService,
+            IModelProviderMappingReader modelMappingService,
             IVirtualKeyRuntimeService virtualKeyService,
             ICostCalculationService costService,
             ICancellableTaskRegistry taskRegistry,

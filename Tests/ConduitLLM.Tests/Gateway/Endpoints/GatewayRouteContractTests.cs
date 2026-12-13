@@ -132,7 +132,7 @@ public sealed class GatewayRouteContractTests
         services.AddSingleton(_keys.Object);
         services.AddSingleton(_tokens.Object);
         services.AddSingleton(_clients.Object);
-        services.AddSingleton(Mock.Of<IModelProviderMappingService>());
+        services.AddSingleton(Mock.Of<IModelProviderMappingReader>());
         services.AddSingleton(Mock.Of<IGlobalSettingsCacheService>());
         services.AddSingleton(Mock.Of<IUsageEstimationService>());
         services.AddScoped<Conduit>();

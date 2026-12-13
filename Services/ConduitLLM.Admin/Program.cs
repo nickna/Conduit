@@ -182,7 +182,7 @@ public partial class Program
         ProviderToolsEndpoints.MapProviderToolsEndpoints(app);
         if (includePricing)
             PricingEndpoints.MapPricingEndpoints(app);
-        ModelProviderMappingEndpoints.MapModelProviderMappingEndpoints(app);
+        app.MapModelMappings();
         ModelCostsEndpoints.MapModelCostsEndpoints(app);
         app.MapAdminBatchEndpoints();
     }

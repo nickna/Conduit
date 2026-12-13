@@ -322,7 +322,7 @@ public sealed class ChatEndpointErrorStatusTests
             .Setup(factory => factory.GetClientAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(routingFailure);
 
-        var mappingService = new Mock<IModelProviderMappingService>();
+        var mappingService = new Mock<IModelProviderMappingReader>();
         mappingService
             .Setup(service => service.GetMappingByModelAliasAsync(It.IsAny<string>()))
             .ReturnsAsync((ModelProviderMapping?)null);
@@ -351,7 +351,6 @@ public sealed class ChatEndpointErrorStatusTests
             services.AddSingleton(Mock.Of<IEventBus>());
             services.AddSingleton(Mock.Of<IGlobalSettingsCacheService>());
             services.AddSingleton(Mock.Of<IUsageEstimationService>());
-            services.AddSingleton(new Mock<ConduitLLM.Persistence.Interfaces.IFunctionExecutionConfigurationStore>(MockBehavior.Strict).Object);
             services.AddSingleton<IVirtualKeyRuntimeService>(virtualKeyService.Object);
             services.AddScoped<Conduit>();
         });

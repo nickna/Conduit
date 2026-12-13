@@ -1,7 +1,8 @@
+using System.Data.Common;
 using System.Globalization;
+using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Services;
-using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Functions.Utilities;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
@@ -113,7 +114,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
     [Fact]
     public async Task DeleteBeforeSaveReturnsMissingWithoutPublishingAsync()
     {
-        await using var database = new SqliteTestDatabase(new DeleteBeforeUpdateInterceptor());
+        await using var database = new SqliteTestDatabase(new BeforeMappingUpdateInterceptor(delete: true));
         var mappingId = 0;
         database.Seed(context =>
         {
@@ -126,7 +127,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
         var bus = new Mock<IEventBus>();
         var service = CreateService(database.CreateDbContextFactory(), bus.Object);
 
-        var result = await service.UpdateMappingAsync(mappingId, new UpdateModelProviderMappingDto { IsEnabled = false });
+        var result = await service.UpdateMappingAsync(mappingId, new ModelProviderMappingPatch { IsEnabled = false });
 
         Assert.Equal(ModelMappingWriteStatus.Missing, result.Status);
         bus.VerifyNoOtherCalls();
@@ -169,7 +170,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
             priority: 7,
             weight: 1.75m,
             enabled: false,
-            providerOptions: """{"route":"fallback"}"""));
+            providerOptions: """{"old":null,"route":"fallback"}"""));
 
         Assert.Equal(ModelMappingWriteStatus.Success, result.Status);
         await using var verification = CreateContext();
@@ -293,23 +294,22 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
             seed.OpenAiProviderId,
             ModelMappingSeed.OpenAiModelId,
             seed.OpenAiAssociationId);
-        switch (invalidChange)
+        attempted = invalidChange switch
         {
-            case "disabled":
-                attempted.ProviderModelId = ModelMappingSeed.DisabledModelId;
-                attempted.ModelProviderTypeAssociationId = seed.DisabledAssociationId;
-                break;
-            case "incompatible":
-                attempted.ProviderModelId = ModelMappingSeed.IncompatibleModelId;
-                attempted.ModelProviderTypeAssociationId = seed.IncompatibleAssociationId;
-                break;
-            case "weight-low":
-                attempted.Weight = 0.09m;
-                break;
-            case "weight-high":
-                attempted.Weight = 2.01m;
-                break;
-        }
+            "disabled" => attempted with
+            {
+                ProviderModelId = ModelMappingSeed.DisabledModelId,
+                ModelProviderTypeAssociationId = seed.DisabledAssociationId
+            },
+            "incompatible" => attempted with
+            {
+                ProviderModelId = ModelMappingSeed.IncompatibleModelId,
+                ModelProviderTypeAssociationId = seed.IncompatibleAssociationId
+            },
+            "weight-low" => attempted with { Weight = 0.09m },
+            "weight-high" => attempted with { Weight = 2.01m },
+            _ => throw new ArgumentOutOfRangeException(nameof(invalidChange))
+        };
 
         var result = await CreateService(CreateDbContextFactory()).UpdateMappingAsync(mappingId, attempted);
 
@@ -382,8 +382,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
     [Fact]
     public async Task UpdateMappingAsync_WhenSaveFails_LeavesDurableStateUnchanged()
     {
-        var interceptor = new FailNextSaveChangesInterceptor();
-        await using var database = new SqliteTestDatabase(interceptor);
+        await using var database = new SqliteTestDatabase(new BeforeMappingUpdateInterceptor(delete: false));
         ModelMappingSeed seed = null!;
         var mappingId = 0;
         database.Seed(context =>
@@ -398,8 +397,6 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
             context.SaveChanges();
             mappingId = mapping.Id;
         });
-        interceptor.FailNextSave();
-
         var result = await CreateService(database.CreateDbContextFactory()).UpdateMappingAsync(mappingId, Patch(
             "not-persisted",
             seed.GroqProviderId,
@@ -437,7 +434,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
             new ModelRepository(factory, NullLogger<ModelRepository>.Instance),
             NullLogger<AdminModelProviderMappingService>.Instance, bus);
 
-    private static UpdateModelProviderMappingDto Patch(
+    private static ModelProviderMappingPatch Patch(
         string alias,
         int providerId,
         string providerModelId,
@@ -455,7 +452,7 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
             Priority = priority,
             Weight = weight,
             IsEnabled = enabled,
-            ProviderOptions = StructuredJson.ParseObject(providerOptions)
+            ProviderOptions = providerOptions is null ? default : new(StructuredJson.ParseObject(providerOptions))
         };
 
     internal static ModelProviderMapping Mapping(
@@ -481,14 +478,18 @@ public sealed class AdminModelProviderMappingServicePersistenceTests : Repositor
             ProviderOptions = providerOptions
         };
 
-    private sealed class DeleteBeforeUpdateInterceptor : SaveChangesInterceptor
+    private sealed class BeforeMappingUpdateInterceptor(bool delete) : DbCommandInterceptor
     {
-        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
         {
-            var context = eventData.Context!;
-            var target = context.ChangeTracker.Entries<ModelProviderMapping>().Single().Entity;
-            await context.Set<ModelProviderMapping>().Where(mapping => mapping.Id == target.Id)
+            if (!command.CommandText.TrimStart().StartsWith("UPDATE \"ModelProviderMappings\"", StringComparison.Ordinal))
+                return result;
+            if (!delete)
+                throw new DbUpdateException("Injected conditional update failure.");
+
+            await eventData.Context!.Set<ModelProviderMapping>().Where(mapping => mapping.ModelAlias == "original")
                 .ExecuteDeleteAsync(cancellationToken);
             return result;
         }

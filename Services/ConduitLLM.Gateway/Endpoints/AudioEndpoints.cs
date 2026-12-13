@@ -63,14 +63,14 @@ namespace ConduitLLM.Gateway.Endpoints
         }
 
         private readonly ILLMClientFactory _clientFactory;
-        private readonly IModelProviderMappingService _modelMappingService;
+        private readonly IModelProviderMappingReader _modelMappingService;
         private readonly ILogger<AudioEndpoints> _logger;
         private readonly JsonSerializerOptions _jsonOptions;
         private readonly IProviderErrorTranslator _providerErrorTranslator;
 
         public AudioEndpoints(
             ILLMClientFactory clientFactory,
-            IModelProviderMappingService modelMappingService,
+            IModelProviderMappingReader modelMappingService,
             ILogger<AudioEndpoints> logger,
             IEventPublisher eventPublisher,
             IHttpContextAccessor httpContextAccessor,

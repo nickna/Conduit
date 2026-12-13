@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using IVirtualKeyService = ConduitLLM.Core.Interfaces.IVirtualKeyService;
-using IModelProviderMappingService = ConduitLLM.Configuration.Interfaces.IModelProviderMappingService;
+using IModelProviderMappingReader = ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Configuration;
@@ -38,7 +38,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         protected readonly Mock<IAsyncTaskService> TaskServiceMock;
         protected readonly Mock<IMediaStorageService> StorageServiceMock;
         protected readonly Mock<IEventBus> EventBusMock;
-        protected readonly Mock<IModelProviderMappingService> ModelMappingServiceMock;
+        protected readonly Mock<IModelProviderMappingReader> ModelMappingServiceMock;
         protected readonly Mock<IVirtualKeyService> VirtualKeyServiceMock;
         protected readonly Mock<ICostCalculationService> CostServiceMock;
         protected readonly Mock<ICancellableTaskRegistry> TaskRegistryMock;
@@ -74,7 +74,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             TaskServiceMock = new Mock<IAsyncTaskService>();
             StorageServiceMock = new Mock<IMediaStorageService>();
             EventBusMock = new Mock<IEventBus>();
-            ModelMappingServiceMock = new Mock<IModelProviderMappingService>();
+            ModelMappingServiceMock = new Mock<IModelProviderMappingReader>();
             VirtualKeyServiceMock = new Mock<IVirtualKeyService>();
             CostServiceMock = new Mock<ICostCalculationService>();
             TaskRegistryMock = new Mock<ICancellableTaskRegistry>();
@@ -118,7 +118,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         /// <summary>
         /// Sets up default mock behaviors.
         /// </summary>
-        protected virtual void SetupDefaultMocks()
+        private void SetupDefaultMocks()
         {
             // Setup task service
             var taskMetadata = new TaskMetadata(1);

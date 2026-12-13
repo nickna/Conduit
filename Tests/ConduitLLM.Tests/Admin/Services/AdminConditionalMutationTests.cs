@@ -121,6 +121,25 @@ public sealed class AdminConditionalMutationTests
         }
     }
 
+    [Theory]
+    [InlineData("/v1/admin/ip-filters/1", true)]
+    [InlineData("/v1/admin/virtual-key-groups/1", true)]
+    [InlineData("/v1/admin/virtual-keys/1", true)]
+    [InlineData("/v1/admin/virtual-keys/1/group", true)]
+    [InlineData("/v1/admin/virtual-key-groups/1/keys", false)]
+    [InlineData("/v1/admin/virtual-key-groups/1/transactions", false)]
+    [InlineData("/v1/admin/virtual-keys/1/validation-info", false)]
+    [InlineData("/v1/admin/virtual-keys/1/discovery-preview", false)]
+    [InlineData("/v1/admin/virtual-keys/1/rate-limit-usage", false)]
+    public async Task MappedHttpReads_OnlyTagVersionedRepresentations(string path, bool versioned)
+    {
+        await using var fixture = await Fixture.CreateAsync("key-patch");
+        using var host = fixture.CreateHost();
+        using var response = await host.Client.GetAsync(path);
+        Assert.Equal(200, (int)response.StatusCode);
+        Assert.Equal(versioned, response.Headers.ETag is not null);
+    }
+
     public static IEnumerable<object[]> HttpMutations()
     {
         foreach (var operation in new[] { "key-patch", "key-delete", "group-patch", "group-delete",

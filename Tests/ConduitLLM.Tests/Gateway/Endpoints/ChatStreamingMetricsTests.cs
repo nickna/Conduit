@@ -210,7 +210,7 @@ public class ChatStreamingMetricsTests
             .ReturnsAsync(client.Object);
         return new ChatEndpoints(
             new Conduit(factory.Object, NullLogger<Conduit>.Instance),
-            NullLogger<ChatEndpoints>.Instance, Mock.Of<IModelProviderMappingService>(),
+            NullLogger<ChatEndpoints>.Instance, Mock.Of<IModelProviderMappingReader>(),
             GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(), Mock.Of<IGlobalSettingsCacheService>(),
             Mock.Of<IUsageEstimationService>(),
             httpContextAccessor: new HttpContextAccessor { HttpContext = context });

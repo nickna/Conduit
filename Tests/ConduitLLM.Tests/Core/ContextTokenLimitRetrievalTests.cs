@@ -29,7 +29,7 @@ namespace ConduitLLM.Tests.Core
             const string modelAlias = "test-model";
             
             var clientFactoryMock = new Mock<ILLMClientFactory>();
-            var mappingServiceMock = new Mock<IModelProviderMappingService>();
+            var mappingServiceMock = new Mock<IModelProviderMappingReader>();
             var contextManagerMock = new Mock<IContextManager>();
             var contextOptionsMock = new Mock<IOptions<ContextManagementOptions>>();
             var loggerMock = new Mock<ILogger<Conduit>>();
@@ -135,7 +135,7 @@ namespace ConduitLLM.Tests.Core
             const string modelAlias = "test-model";
             
             var clientFactoryMock = new Mock<ILLMClientFactory>();
-            var mappingServiceMock = new Mock<IModelProviderMappingService>();
+            var mappingServiceMock = new Mock<IModelProviderMappingReader>();
             var contextManagerMock = new Mock<IContextManager>();
             var contextOptionsMock = new Mock<IOptions<ContextManagementOptions>>();
             var loggerMock = new Mock<ILogger<Conduit>>();
@@ -239,7 +239,7 @@ namespace ConduitLLM.Tests.Core
             const string modelAlias = "test-model";
             
             var clientFactoryMock = new Mock<ILLMClientFactory>();
-            var mappingServiceMock = new Mock<IModelProviderMappingService>();
+            var mappingServiceMock = new Mock<IModelProviderMappingReader>();
             var contextManagerMock = new Mock<IContextManager>();
             var contextOptionsMock = new Mock<IOptions<ContextManagementOptions>>();
             var loggerMock = new Mock<ILogger<Conduit>>();

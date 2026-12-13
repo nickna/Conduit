@@ -1,37 +1,26 @@
 namespace ConduitLLM.Configuration.Interfaces
 {
-    /// <summary>
-    /// Repository interface for managing model provider mappings in the database.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Model provider mappings are a key part of the Conduit routing system. They define
-    /// how model aliases (user-friendly names) map to specific provider models, allowing
-    /// for model abstraction and seamless provider switching.
-    /// </para>
-    /// <para>
-    /// Key features of this repository include:
-    /// </para>
-    /// <list type="bullet">
-    ///   <item><description>CRUD operations for model provider mapping entities (inherited from IRepositoryBase)</description></item>
-    ///   <item><description>Lookup by model alias to find the appropriate provider and model</description></item>
-    ///   <item><description>Filtering by provider to get all mappings for a specific provider</description></item>
-    /// </list>
-    /// <para>
-    /// This interface follows the repository pattern, abstracting the data access layer
-    /// and providing a clean, domain-focused API for model mapping management.
-    /// </para>
-    /// </remarks>
-    public interface IModelProviderMappingRepository : IRepositoryBase<Entities.ModelProviderMapping, int>
+    /// <summary>Uncached mapping lookups for metadata, pagination and the routing cache loader.</summary>
+    public interface IModelProviderMappingReadRepository : IReadOnlyRepository<Entities.ModelProviderMapping, int>
     {
-        /// <summary>
-        /// Gets a model provider mapping by model alias
-        /// </summary>
-        /// <param name="modelName">The model alias</param>
-        /// <param name="cancellationToken">Cancellation token</param>
-        /// <returns>The model provider mapping entity or null if not found</returns>
-        Task<Entities.ModelProviderMapping?> GetByModelNameAsync(string modelName, CancellationToken cancellationToken = default);
+        /// <summary>First route by priority and ID with an enabled mapping, provider and association.</summary>
+        Task<Entities.ModelProviderMapping?> GetEnabledByAliasAsync(string modelName, CancellationToken cancellationToken = default);
+
+        /// <summary>All candidates in priority and ID order, including disabled routes.</summary>
         Task<List<Entities.ModelProviderMapping>> GetAllByModelNameAsync(string modelName, CancellationToken cancellationToken = default);
+    }
+
+    /// <summary>Admin persistence for model-provider mapping management.</summary>
+    public interface IModelProviderMappingRepository :
+        IModelProviderMappingReadRepository, IRepositoryBase<Entities.ModelProviderMapping, int>
+    {
+        /// <summary>Exact alias lookup for Admin validation, including disabled mappings.</summary>
+        Task<Entities.ModelProviderMapping?> GetByModelNameAsync(string modelName, CancellationToken cancellationToken = default);
+
+        /// <summary>Returns null for a missing row and rejects a stale patch with a concurrency exception.</summary>
+        Task<Entities.ModelProviderMapping?> SaveIfUnchangedAsync(
+            Entities.ModelProviderMapping mapping, ModelProviderMappingSnapshot expected,
+            CancellationToken cancellationToken = default);
 
         /// <summary>Find alias owners for write validation using ordinal case-insensitive equality.</summary>
         Task<List<(int Id, int ProviderId, int ModelId)>> GetAliasAssignmentsForWriteAsync(

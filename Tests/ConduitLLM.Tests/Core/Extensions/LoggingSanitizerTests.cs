@@ -320,6 +320,7 @@ namespace ConduitLLM.Tests.Core.Extensions
         [InlineData("Hello\u200Bworld", "Hello\u200Bworld")] // Zero-width space
         [InlineData("Test\u200C\u200D", "Test\u200C\u200D")] // Zero-width non-joiner and joiner
         [InlineData("\uFEFFBOM at start", "\uFEFFBOM at start")] // Byte order mark
+        [InlineData("Text\u0085Separator", "Text Separator")] // Next line
         [InlineData("Text\u2028Separator", "Text Separator")] // Line separator (now removed for security)
         [InlineData("Text\u2029Separator", "Text Separator")] // Paragraph separator (now removed for security)
         public void S_String_WithZeroWidthAndSpecialChars_HandlesAppropriately(string input, string expected)

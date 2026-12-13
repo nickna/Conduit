@@ -1,6 +1,5 @@
 using ConduitLLM.Core.OpenApi;
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Json;
 
 using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Interfaces;
@@ -134,40 +133,16 @@ public static class ConfigurationEndpoints
     }
 
     private static async Task<IResult> GetRoutingDefaults(
-        [FromServices] IDbContextFactory<ConduitDbContext> dbContextFactory,
-        CancellationToken cancellationToken)
-    {
-        await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var setting = await context.GlobalSettings.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Key == "Routing.Defaults", cancellationToken);
-        return Results.Ok(setting is null
-            ? new RoutingDefaultsDto()
-            : AdminJson.Deserialize<RoutingDefaultsDto>(setting.Value) ?? new RoutingDefaultsDto());
-    }
+        [FromServices] IAdminGlobalSettingService globalSettingService,
+        CancellationToken cancellationToken) =>
+        Results.Ok(await globalSettingService.GetRoutingDefaultsAsync(cancellationToken));
 
     private static async Task<IResult> PutRoutingDefaults(
         [FromBody] RoutingDefaultsDto dto,
         [FromServices] IAdminGlobalSettingService globalSettingService,
         CancellationToken cancellationToken)
     {
-        if (dto.CostWeight + dto.SpeedWeight + dto.QualityWeight <= 0)
-        {
-            return AdminResults.BadRequest("At least one route score weight must be positive.");
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        await globalSettingService.UpdateSettingByKeyAsync(new UpdateGlobalSettingByKeyDto
-        {
-            Key = "Routing.Defaults",
-            Value = AdminJson.Serialize(dto),
-            Description = "Default provider-aware chat routing policy"
-        });
-        await globalSettingService.UpdateSettingByKeyAsync(new UpdateGlobalSettingByKeyDto
-        {
-            Key = "Routing.Chat.Enabled",
-            Value = dto.ChatRoutingEnabled.ToString(),
-            Description = "Emergency provider-aware chat routing switch"
-        });
+        await globalSettingService.UpdateRoutingDefaultsAsync(dto, cancellationToken);
         return Results.Ok(dto);
     }
 
@@ -188,11 +163,8 @@ public static class ConfigurationEndpoints
         [FromServices] IDbContextFactory<ConduitDbContext> dbContextFactory,
         CancellationToken cancellationToken)
     {
-        if (!dto.Strategy.Equals("Balanced", StringComparison.OrdinalIgnoreCase)
-            || dto.CostWeight + dto.SpeedWeight + dto.QualityWeight <= 0)
-        {
-            return AdminResults.BadRequest("A valid Balanced policy is required.");
-        }
+        if (dto.ValidationError() is { } error)
+            return AdminResults.BadRequest(error);
 
         await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         if (!await context.ModelProviderMappings.AnyAsync(mapping => mapping.ModelAlias == alias, cancellationToken))
@@ -208,13 +180,7 @@ public static class ConfigurationEndpoints
             context.ModelRoutePolicies.Add(policy);
         }
 
-        policy.Strategy = "Balanced";
-        policy.CostWeight = dto.CostWeight;
-        policy.SpeedWeight = dto.SpeedWeight;
-        policy.QualityWeight = dto.QualityWeight;
-        policy.CacheAffinityEnabled = dto.CacheAffinityEnabled;
-        policy.AffinityTtlSeconds = dto.AffinityTtlSeconds;
-        policy.MaxAffinityScorePenalty = dto.MaxAffinityScorePenalty;
+        dto.ApplyTo(policy);
         policy.IsEnabled = dto.IsEnabled;
         policy.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync(cancellationToken);

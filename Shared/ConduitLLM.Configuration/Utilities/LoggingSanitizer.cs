@@ -9,9 +9,8 @@ namespace ConduitLLM.Configuration.Utilities
     /// </summary>
     public static class LoggingSanitizer
     {
-        private static readonly Regex CrlfPattern = new(@"[\r\n]", RegexOptions.Compiled);
         private static readonly Regex ControlCharPattern = new(@"[\x00-\x1F\x7F]", RegexOptions.Compiled);
-        private static readonly Regex UnicodeSeparatorPattern = new(@"[\u2028\u2029]", RegexOptions.Compiled);
+        private static readonly Regex UnicodeSeparatorPattern = new(@"[\u0085\u2028\u2029]", RegexOptions.Compiled);
         private const int MaxLength = 1000;
 
         /// <summary>
@@ -20,30 +19,7 @@ namespace ConduitLLM.Configuration.Utilities
         /// <param name="value">The value to sanitize.</param>
         /// <returns>The sanitized value.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static object? S(object? value)
-        {
-            if (value == null) return null;
-
-            var str = value.ToString();
-            if (str == null) return value;
-
-            // Remove CRLF to prevent log injection
-            str = CrlfPattern.Replace(str, " ");
-
-            // Remove control characters
-            str = ControlCharPattern.Replace(str, string.Empty);
-
-            // Remove Unicode line/paragraph separators
-            str = UnicodeSeparatorPattern.Replace(str, " ");
-
-            // Truncate if too long (no ellipsis - exact length for security logging)
-            if (str.Length > MaxLength)
-            {
-                str = new string(str.AsSpan(0, MaxLength));
-            }
-
-            return str;
-        }
+        public static object? S(object? value) => S(value?.ToString());
 
         /// <summary>
         /// Sanitizes a string value for safe logging.
@@ -53,15 +29,15 @@ namespace ConduitLLM.Configuration.Utilities
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static string? S(string? value)
         {
-            if (string.IsNullOrEmpty(value)) return value;
+            if (value is null) return null;
 
-            // Remove CRLF to prevent log injection
-            value = CrlfPattern.Replace(value, " ");
+            // Preserve one space per line break before removing other control characters.
+            value = value.Replace("\r", " ").Replace("\n", " ");
 
             // Remove control characters
             value = ControlCharPattern.Replace(value, string.Empty);
 
-            // Remove Unicode line/paragraph separators
+            // Remove Unicode line breaks
             value = UnicodeSeparatorPattern.Replace(value, " ");
 
             // Truncate if too long (no ellipsis - exact length for security logging)
