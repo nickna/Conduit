@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 
 using ConduitLLM.Configuration.Entities.Interfaces;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Utilities;
 using ConduitLLM.Functions.Entities.Interfaces;
 
 using Microsoft.EntityFrameworkCore;
@@ -144,7 +145,7 @@ public abstract class RepositoryBase<TEntity, TKey> : IRepositoryBase<TEntity, T
         if (sw.ElapsedMilliseconds > SlowQueryThresholdMs && operationName != null)
         {
             Logger.LogWarning("Slow repository operation: {OperationName} {EntityType} took {ElapsedMs}ms",
-                operationName, EntityTypeName, sw.ElapsedMilliseconds);
+                LoggingSanitizer.S(operationName), EntityTypeName, sw.ElapsedMilliseconds);
         }
 
         return result;
@@ -168,7 +169,7 @@ public abstract class RepositoryBase<TEntity, TKey> : IRepositoryBase<TEntity, T
         if (sw.ElapsedMilliseconds > SlowQueryThresholdMs && operationName != null)
         {
             Logger.LogWarning("Slow repository operation: {OperationName} {EntityType} took {ElapsedMs}ms",
-                operationName, EntityTypeName, sw.ElapsedMilliseconds);
+                LoggingSanitizer.S(operationName), EntityTypeName, sw.ElapsedMilliseconds);
         }
     }
 

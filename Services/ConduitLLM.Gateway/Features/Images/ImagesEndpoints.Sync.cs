@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using ConduitLLM.Core.Exceptions;
+using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Configuration.Entities;
 using GatewayOpsMetrics = ConduitLLM.Gateway.Services.GatewayOperationsMetricsService;
@@ -39,8 +40,8 @@ namespace ConduitLLM.Gateway.Endpoints
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogError(ex, "Image generation failed for model {Model}: {ErrorType} - {Message}",
-                    request.Model, ex.GetType().Name, ex.Message);
+                _logger.LogError(ex, "Image generation failed for model {Model}: {ErrorType}",
+                    LoggingSanitizer.S(request.Model), ex.GetType().Name);
                 GatewayOpsMetrics.RecordMediaOperation("generate", "image", "error", sw.Elapsed.TotalSeconds, request.Model);
 
                 // Track error in the provider error system for dashboard visibility and auto-disable
@@ -94,12 +95,12 @@ namespace ConduitLLM.Gateway.Endpoints
                 await _errorTrackingService.TrackErrorAsync(errorInfo);
 
                 _logger.LogInformation("Tracked provider error: Type={ErrorType}, Provider={ProviderId}, Key={KeyCredentialId}, Model={Model}",
-                    errorType, providerId, keyCredentialId, modelName);
+                    errorType, providerId, keyCredentialId, LoggingSanitizer.S(modelName));
             }
             catch (Exception trackEx)
             {
                 // Never let error tracking prevent the original error from propagating
-                _logger.LogWarning(trackEx, "Failed to track provider error for model {Model}", modelName);
+                _logger.LogWarning(trackEx, "Failed to track provider error for model {Model}", LoggingSanitizer.S(modelName));
             }
         }
 

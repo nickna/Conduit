@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Serialization;
@@ -43,7 +44,7 @@ namespace ConduitLLM.Core.Services
                 catch (Exception ex) when (i < retryCount - 1)
                 {
                     _logger.LogWarning(ex, "Cache operation failed for task {TaskId}, attempt {Attempt} of {MaxAttempts}", 
-                        taskId, i + 1, retryCount);
+                        LoggingSanitizer.S(taskId), i + 1, retryCount);
                     await Task.Delay(delay, cancellationToken);
                     delay = TimeSpan.FromMilliseconds(delay.TotalMilliseconds * 2); // Exponential backoff
                 }

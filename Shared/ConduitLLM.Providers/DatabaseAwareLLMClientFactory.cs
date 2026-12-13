@@ -4,6 +4,7 @@ using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Security;
 using ConduitLLM.Core.Decorators;
 using ConduitLLM.Core.Exceptions;
+using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Providers.Configuration;
@@ -144,14 +145,14 @@ namespace ConduitLLM.Providers
         /// <inheritdoc />
         public async Task<ILLMClient> GetClientAsync(string modelName, CancellationToken cancellationToken = default)
         {
-            _logger.LogDebug("DatabaseAwareLLMClientFactory.GetClientAsync called for model: {ModelName}", modelName);
+            _logger.LogDebug("DatabaseAwareLLMClientFactory.GetClientAsync called for model: {ModelName}", LoggingSanitizer.S(modelName));
 
             // Get model mapping from database
             var mapping = await _mappingService.GetMappingByModelAliasAsync(modelName);
 
             if (mapping is null || !mapping.IsEnabled)
             {
-                _logger.LogWarning("No enabled model mapping found for alias: {ModelAlias}", modelName);
+                _logger.LogWarning("No enabled model mapping found for alias: {ModelAlias}", LoggingSanitizer.S(modelName));
                 throw new ModelNotFoundException(modelName, ModelUnavailableMessage(modelName));
             }
 

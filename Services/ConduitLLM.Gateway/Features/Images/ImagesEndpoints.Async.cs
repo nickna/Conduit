@@ -53,7 +53,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 var taskId = await _generation.SubmitAsync(request, virtualKeyId, virtualKey.KeyHash,
                     HttpContext.User.FindFirst("sub")?.Value ?? "anonymous", HttpContext.RequestAborted);
                 _logger.LogInformation("Created async image generation task {TaskId} for model {Model} and published event",
-                    taskId, LoggingSanitizer.S(modelName));
+                    LoggingSanitizer.S(taskId), LoggingSanitizer.S(modelName));
 
                 // Return accepted response with task information
                 var response = new AsyncTaskResponse
@@ -68,7 +68,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 GatewayOpsMetrics.RecordMediaOperation("generate", "image_async", "queued");
                 return Accepted(response);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !HttpContext.RequestAborted.IsCancellationRequested)
             {
                 _logger.LogError(ex, "Error creating async image generation task");
                 GatewayOpsMetrics.RecordMediaOperation("generate", "image_async", "error");
@@ -91,9 +91,9 @@ namespace ConduitLLM.Gateway.Endpoints
                 var task = await GetOwnedTaskAsync(taskId, virtualKeyId);
                 return task is null ? TaskNotFound() : Ok(ImageMappings.ToStatus(task));
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !HttpContext.RequestAborted.IsCancellationRequested)
             {
-                _logger.LogError(ex, "Error getting task status for {TaskId}", taskId);
+                _logger.LogError(ex, "Error getting task status for {TaskId}", LoggingSanitizer.S(taskId));
                 return OpenAIError(500, "An error occurred while getting task status", "internal_error", "server_error");
             }
         }
@@ -130,25 +130,25 @@ namespace ConduitLLM.Gateway.Endpoints
                     CorrelationId = Guid.NewGuid().ToString()
                 }, "cancel image generation", new { TaskId = taskId });
 
-                _logger.LogInformation("Published cancellation event for image generation task {TaskId}", taskId);
+                _logger.LogInformation("Published cancellation event for image generation task {TaskId}", LoggingSanitizer.S(taskId));
 
                 return Ok(new TaskCancellationResponse("Task cancellation requested", taskId));
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !HttpContext.RequestAborted.IsCancellationRequested)
             {
-                _logger.LogError(ex, "Error cancelling task {TaskId}", taskId);
+                _logger.LogError(ex, "Error cancelling task {TaskId}", LoggingSanitizer.S(taskId));
                 return OpenAIError(500, "An error occurred while cancelling the task", "internal_error", "server_error");
             }
         }
 
         private async Task<AsyncTaskStatus?> GetOwnedTaskAsync(string taskId, int virtualKeyId)
         {
-            var task = await _taskService.GetTaskStatusAsync(taskId);
+            var task = await _taskService.GetTaskStatusAsync(taskId, HttpContext.RequestAborted);
             if (AsyncTaskOwnership.IsOwnedBy(task, virtualKeyId))
                 return task;
 
             // Absent, unverifiable and foreign tasks have the same customer-facing response.
-            _logger.LogWarning("Image task {TaskId} unavailable for virtual key {VirtualKeyId}", taskId, virtualKeyId);
+            _logger.LogWarning("Image task {TaskId} unavailable for virtual key {VirtualKeyId}", LoggingSanitizer.S(taskId), virtualKeyId);
             return null;
         }
 

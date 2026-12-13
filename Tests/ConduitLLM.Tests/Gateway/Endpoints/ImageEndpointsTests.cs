@@ -107,6 +107,9 @@ public sealed class ImageEndpointsTests
         }
         if (scenario == "no-caller")
             _tasks.VerifyNoOtherCalls();
+        else
+            _tasks.Verify(service => service.GetTaskStatusAsync(TaskId,
+                It.Is<CancellationToken>(token => token.CanBeCanceled)), Times.Exactly(2));
         _events.VerifyNoOtherCalls();
     }
 

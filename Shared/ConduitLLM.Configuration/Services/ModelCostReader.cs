@@ -1,6 +1,7 @@
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Utilities;
 
 using Microsoft.Extensions.Logging;
 
@@ -45,7 +46,7 @@ public class ModelCostReader : IModelCostReader
 
         if (modelCost == null)
         {
-            _logger.LogDebug("No model cost found for identifier: {ModelId}", modelId);
+            _logger.LogDebug("No model cost found for identifier: {ModelId}", LoggingSanitizer.S(modelId));
         }
 
         return modelCost;
