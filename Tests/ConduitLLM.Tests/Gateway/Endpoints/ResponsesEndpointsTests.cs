@@ -209,10 +209,10 @@ public sealed class ResponsesEndpointsTests
     }
 
     [Theory]
-    [InlineData(RateLimitContextKeys.Tpm, "TPM")]
-    [InlineData(RateLimitContextKeys.GroupTpm, "group:TPM")]
-    [InlineData(RateLimitContextKeys.ModelRateLimits, "model:model-a:tpm")]
-    public async Task TokenWindow_ReservesTheSameMessagesSentToTheStream(string window, string scope)
+    [InlineData("TPM")]
+    [InlineData("group:TPM")]
+    [InlineData("model:model-a:tpm")]
+    public async Task TokenWindow_ReservesTheSameMessagesSentToTheStream(string scope)
     {
         var request = Deserialize("""
             {"model":"model-a","store":false,"stream":true,"max_output_tokens":64,
@@ -223,11 +223,13 @@ public sealed class ResponsesEndpointsTests
                 It.IsAny<ChatCompletionRequest>(), 7, It.IsAny<CancellationToken>()))
             .Returns(StreamChunks());
         var (endpoint, context) = CreateEndpoint(executor.Object);
-        context.Items[RateLimitContextKeys.KeyHash] = "test-key-hash";
-        context.Items[RateLimitContextKeys.GroupId] = 1;
-        context.Items[window] = window == RateLimitContextKeys.ModelRateLimits
-            ? """{"model-a":{"tpm":1000}}"""
-            : 1_000;
+        context.Features.Set(new HttpRateLimitContext("test-key-hash")
+        {
+            GroupId = 1,
+            Tpm = scope == "TPM" ? 1_000 : null,
+            GroupTpm = scope == "group:TPM" ? 1_000 : null,
+            ModelRateLimits = scope == "model:model-a:tpm" ? """{"model-a":{"tpm":1000}}""" : null
+        });
 
         var counter = new Mock<ITokenCounter>();
         counter.Setup(c => c.EstimateTokenCountAsync("model-a", It.IsAny<List<Message>>()))

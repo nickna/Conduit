@@ -21,6 +21,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints
 {
+    /// <summary>The Conduit chat route accepts provider content and emits named SSE events.</summary>
+    internal sealed class EnhancedChatMetadata
+    {
+        internal static bool IsEnabled(HttpContext context) =>
+            context.GetEndpoint()?.Metadata.GetMetadata<EnhancedChatMetadata>() is not null;
+    }
+
     /// <summary>
     /// Handles chat completion requests following OpenAI's API format.
     /// </summary>
@@ -51,6 +58,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 .Produces<OpenAIErrorResponse>(402);
 
             MapCompletion("/v1/conduit/chat/completions", "Chat_CreateEnhancedCompletion")
+                .WithMetadata(new EnhancedChatMetadata())
                 .WithSummary("Creates a chat completion with Conduit streaming events.")
                 .WithDescription("Uses the same chat execution and accounting as /v1/chat/completions. Supports video_url, additional input_audio formats, and provider-specific content parts with a nonempty type discriminator; the configured provider determines support. Known content parts retain their required fields and documented value restrictions. Set stream=true for chat chunks plus named Conduit metrics, reasoning, and tool progress events, followed by [DONE].")
                 .Produces<ChatCompletionResponse>(200, "application/json")
@@ -384,8 +392,8 @@ namespace ConduitLLM.Gateway.Endpoints
             if (request.SessionId?.Length > 256)
                 throw new ArgumentException("session_id must not exceed 256 characters.", nameof(request.SessionId));
 
-            if (HttpContext.Items["VirtualKey.KeyHash"] is not string virtualKeyHash ||
-                string.IsNullOrWhiteSpace(virtualKeyHash)) return;
+            var virtualKeyHash = HttpContext.Features.Get<HttpRateLimitContext>()?.KeyHash;
+            if (string.IsNullOrWhiteSpace(virtualKeyHash)) return;
 
             var affinitySource = request.SessionId;
             if (string.IsNullOrWhiteSpace(affinitySource))

@@ -192,7 +192,9 @@ public class ChatStreamingMetricsTests
     private static DefaultHttpContext CreateContext(bool enhanced)
     {
         var context = new DefaultHttpContext();
-        context.Request.Path = enhanced ? "/v1/conduit/chat/completions" : "/v1/chat/completions";
+        GatewayTestRoutes.SetRequest(context, enhanced ? "/v1/conduit/chat/completions" : "/v1/chat/completions");
+        // Simulate a rewritten path after routing. The selected endpoint defines the dialect.
+        context.Request.Path = enhanced ? "/v1/chat/completions" : "/v1/conduit/chat/completions";
         context.Response.Body = new MemoryStream();
         return context;
     }
