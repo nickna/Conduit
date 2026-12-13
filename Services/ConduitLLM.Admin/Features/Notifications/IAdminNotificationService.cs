@@ -8,16 +8,10 @@ namespace ConduitLLM.Admin.Interfaces
     public interface IAdminNotificationService
     {
         /// <summary>
-        /// Gets all notifications
+        /// Gets one page of notifications with key names and the matching total.
         /// </summary>
-        /// <returns>A list of all notifications</returns>
-        Task<IEnumerable<NotificationDto>> GetAllNotificationsAsync();
-
-        /// <summary>
-        /// Gets only unread notifications
-        /// </summary>
-        /// <returns>A list of unread notifications</returns>
-        Task<IEnumerable<NotificationDto>> GetUnreadNotificationsAsync();
+        Task<(List<NotificationDto> Items, int TotalCount)> GetNotificationsPageAsync(
+            bool unreadOnly, int page, int pageSize, CancellationToken cancellationToken);
 
         /// <summary>
         /// Gets a notification by ID

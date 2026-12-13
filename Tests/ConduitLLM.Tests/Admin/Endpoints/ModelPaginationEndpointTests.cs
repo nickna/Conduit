@@ -1,9 +1,12 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 
 using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Serialization;
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Messaging;
@@ -20,6 +23,60 @@ public sealed class ModelPaginationEndpointTests
 {
     private readonly Mock<IModelRepository> _models = new(MockBehavior.Strict);
     private readonly Mock<IModelAuthorRepository> _authors = new(MockBehavior.Strict);
+
+    [Fact]
+    public async Task IdentifierWritesAndReadsReturnTheSameResourceWhileProviderViewsSelectOnlyTheIdentifier()
+    {
+        var model = new Model { Id = 41, Name = "Example", SupportsStreaming = true };
+        _models.Setup(r => r.GetByIdWithDetailsAsync(41, It.IsAny<CancellationToken>())).ReturnsAsync(model);
+        _models.Setup(r => r.UpdateModelAsync(model, It.IsAny<CancellationToken>()))
+            .Callback<Model, CancellationToken>((value, _) => Assert.Single(value.Identifiers).Id = 7)
+            .ReturnsAsync(model);
+        _models.Setup(r => r.GetByProviderAsync(ProviderType.OpenAI, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([model]);
+
+        using var host = CreateHost();
+        const string root = "/v1/admin/models/41";
+        const string identifiers = root + "/identifiers";
+        using var created = await host.Client.PostAsJsonAsync(identifiers, new
+        {
+            identifier = "provider-model",
+            provider = (int)ProviderType.OpenAI,
+            metadata = new { version = 3 },
+            inputModalities = new[] { "image" },
+            operationalCapabilities = new { supportsStreaming = false }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var initial = await created.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(3, initial.GetProperty("metadata").GetProperty("version").GetInt32());
+        Assert.False(initial.GetProperty("operationalCapabilities").GetProperty("supportsStreaming").GetBoolean());
+        await AssertViewsAsync(initial);
+
+        using var patch = new StringContent("""{"metadata":null,"maxInputTokens":256}""",
+            Encoding.UTF8, "application/merge-patch+json");
+        using var updated = await host.Client.PatchAsync(identifiers + "/7", patch);
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var current = await updated.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, current.GetProperty("metadata").ValueKind);
+        Assert.Equal(256, current.GetProperty("maxInputTokens").GetInt32());
+        Assert.Equal("image", current.GetProperty("inputModalities")[0].GetString());
+        await AssertViewsAsync(current);
+
+        var byProvider = await AdminPaginationAssertions.ReadPageAsync(host.Client,
+            "/v1/admin/models/provider/models/openai", 1, 50, 1, 1);
+        var selected = Assert.Single(byProvider.EnumerateArray());
+        Assert.Equal("provider-model", selected.GetProperty("providerModelId").GetString());
+        Assert.True(selected.GetProperty("supportsStreaming").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, selected.GetProperty("identifiers").ValueKind);
+
+        async Task AssertViewsAsync(JsonElement expected)
+        {
+            var list = await AdminPaginationAssertions.ReadPageAsync(host.Client, identifiers, 1, 50, 1, 1);
+            var modelDto = await host.Client.GetFromJsonAsync<JsonElement>(root);
+            Assert.True(JsonElement.DeepEquals(expected, Assert.Single(list.EnumerateArray())));
+            Assert.True(JsonElement.DeepEquals(expected, Assert.Single(modelDto.GetProperty("identifiers").EnumerateArray())));
+        }
+    }
 
     [Theory]
     [InlineData("models")]

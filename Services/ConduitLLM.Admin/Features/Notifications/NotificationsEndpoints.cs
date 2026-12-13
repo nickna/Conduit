@@ -18,10 +18,10 @@ public static class NotificationsEndpoints
             .WithTags("Notifications");
         group.MapGet("/", GetAll).WithName("Notifications_GetAll")
             .WithSummary("List administrative notifications")
-            .ProducesInMemoryPage<NotificationDto>();
+            .ProducesAdminPage<NotificationDto>();
         group.MapGet("/unread", GetUnread).WithName("Notifications_GetUnread")
             .WithSummary("List unread administrative notifications")
-            .ProducesInMemoryPage<NotificationDto>();
+            .ProducesAdminPage<NotificationDto>();
         group.MapGet("/{id}", GetById).WithName("Notifications_GetById")
             .WithSummary("Get an administrative notification")
             .WithParameterDescription("id", "Identifier of the Notifications resource.")
@@ -53,10 +53,21 @@ public static class NotificationsEndpoints
         return app;
     }
 
-    private static async Task<IResult> GetAll([FromServices] IAdminNotificationService service) =>
-        Results.Ok(await service.GetAllNotificationsAsync());
-    private static async Task<IResult> GetUnread([FromServices] IAdminNotificationService service) =>
-        Results.Ok(await service.GetUnreadNotificationsAsync());
+    private static Task<IResult> GetAll(HttpContext context, [FromServices] IAdminNotificationService service) =>
+        GetPage(context, service, unreadOnly: false);
+
+    private static Task<IResult> GetUnread(HttpContext context, [FromServices] IAdminNotificationService service) =>
+        GetPage(context, service, unreadOnly: true);
+
+    private static async Task<IResult> GetPage(
+        HttpContext context, IAdminNotificationService service, bool unreadOnly)
+    {
+        var page = AdminPageRequest.From(context.Request);
+        var (items, total) = await service.GetNotificationsPageAsync(
+            unreadOnly, page.Page, page.PageSize, context.RequestAborted);
+        return Results.Ok(page.Result(items, total));
+    }
+
     private static async Task<IResult> GetById(int id, [FromServices] IAdminNotificationService service)
     {
         var value = await service.GetNotificationByIdAsync(id);

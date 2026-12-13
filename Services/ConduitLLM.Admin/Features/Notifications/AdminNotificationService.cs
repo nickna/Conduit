@@ -31,75 +31,22 @@ namespace ConduitLLM.Admin.Services
         }
 
         /// <inheritdoc />
-        public async Task<IEnumerable<NotificationDto>> GetAllNotificationsAsync()
+        public async Task<(List<NotificationDto> Items, int TotalCount)> GetNotificationsPageAsync(
+            bool unreadOnly, int page, int pageSize, CancellationToken cancellationToken)
         {
-            _logger.LogDebug("Getting all notifications");
+            var (notifications, total) = unreadOnly
+                ? await _notificationRepository.GetUnreadPaginatedAsync(page, pageSize, cancellationToken)
+                : await _notificationRepository.GetPaginatedAsync(page, pageSize, cancellationToken);
 
-            var notifications = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                _notificationRepository.GetPaginatedAsync);
-            var virtualKeyIds = notifications
-                .Where(n => n.VirtualKeyId.HasValue)
-                .Select(n => n.VirtualKeyId!.Value)
-                .Distinct()
-                .ToList();
+            var keyIds = notifications.Where(n => n.VirtualKeyId.HasValue)
+                .Select(n => n.VirtualKeyId!.Value).Distinct().ToList();
+            var names = keyIds.Count == 0
+                ? new Dictionary<int, string>()
+                : await _virtualKeyRepository.GetKeyNamesByIdsAsync(keyIds, cancellationToken);
 
-            // Get virtual key names for the notifications using efficient lookup
-            var virtualKeys = virtualKeyIds.Count != 0
-                ? await _virtualKeyRepository.GetKeyNamesByIdsAsync(virtualKeyIds)
-                : new Dictionary<int, string>();
-
-            // Map to DTOs with virtual key names
-            var result = notifications
-                .OrderByDescending(n => n.CreatedAt)
-                .Select(n =>
-                {
-                    string? keyName = null;
-                    if (n.VirtualKeyId.HasValue && virtualKeys.TryGetValue(n.VirtualKeyId.Value, out var name))
-                    {
-                        keyName = name;
-                    }
-
-                    return n.ToDto(keyName);
-                })
-                .ToList();
-
-            return result;
-        }
-
-        /// <inheritdoc />
-        public async Task<IEnumerable<NotificationDto>> GetUnreadNotificationsAsync()
-        {
-            _logger.LogDebug("Getting unread notifications");
-
-            var notifications = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                _notificationRepository.GetUnreadPaginatedAsync);
-            var virtualKeyIds = notifications
-                .Where(n => n.VirtualKeyId.HasValue)
-                .Select(n => n.VirtualKeyId!.Value)
-                .Distinct()
-                .ToList();
-
-            // Get virtual key names for the notifications using efficient lookup
-            var virtualKeys = virtualKeyIds.Count != 0
-                ? await _virtualKeyRepository.GetKeyNamesByIdsAsync(virtualKeyIds)
-                : new Dictionary<int, string>();
-
-            // Map to DTOs with virtual key names
-            var result = notifications
-                .OrderByDescending(n => n.CreatedAt)
-                .Select(n =>
-                {
-                    string? keyName = null;
-                    if (n.VirtualKeyId.HasValue && virtualKeys.TryGetValue(n.VirtualKeyId.Value, out var name))
-                    {
-                        keyName = name;
-                    }
-
-                    return n.ToDto(keyName);
-                })
-                .ToList();
-
-            return result;
+            var items = notifications.ConvertAll(n =>
+                n.ToDto(n.VirtualKeyId is int id ? names.GetValueOrDefault(id) : null));
+            return (items, total);
         }
 
         /// <inheritdoc />

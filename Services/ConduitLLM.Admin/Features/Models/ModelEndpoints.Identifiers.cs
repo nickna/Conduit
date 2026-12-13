@@ -27,27 +27,7 @@ namespace ConduitLLM.Admin.Endpoints
                 return AdminResults.NotFoundEntity("Model", id);
             }
 
-            var identifiers = model.Identifiers.Select(i => new ModelIdentifierDto
-            {
-                Id = i.Id,
-                Identifier = i.Identifier,
-                Provider = (int?)i.Provider,
-                IsPrimary = i.IsPrimary,
-                Metadata = StructuredJson.ParseObject(i.Metadata),
-                MaxInputTokens = i.MaxInputTokens,
-                MaxOutputTokens = i.MaxOutputTokens,
-                SpeedScore = i.SpeedScore,
-                QualityScore = i.QualityScore,
-                ProviderVariation = i.ProviderVariation,
-                ModelCostId = i.ModelCostId,
-                InputModalities = ModelModalities.Parse(i.InputModalitiesJson),
-                OutputModalities = ModelModalities.Parse(i.OutputModalitiesJson),
-                OperationalCapabilities = ModelCapabilityResolver.DeserializeOverrides(i.OperationalCapabilitiesJson),
-                CapabilitySource = i.CapabilitySource,
-                CapabilitiesLastVerifiedAt = i.CapabilitiesLastVerifiedAt
-            }).ToList();
-
-            return Ok(identifiers);
+            return Ok(model.Identifiers.Select(identifier => identifier.ToDto()).ToList());
         }
 
         /// <summary>
@@ -175,25 +155,7 @@ namespace ConduitLLM.Admin.Endpoints
             LogAdminAudit("Created", "ModelIdentifier", identifier.Id,
                 $"ModelId: {id}, Identifier: {LoggingSanitizer.S(dto.Identifier)}");
 
-            return Results.Created($"/v1/admin/models/{id}/identifiers", new ModelIdentifierDto
-            {
-                Id = identifier.Id,
-                Identifier = identifier.Identifier,
-                Provider = (int?)identifier.Provider,
-                IsPrimary = identifier.IsPrimary,
-                Metadata = StructuredJson.ParseObject(identifier.Metadata),
-                MaxInputTokens = identifier.MaxInputTokens,
-                MaxOutputTokens = identifier.MaxOutputTokens,
-                SpeedScore = identifier.SpeedScore,
-                QualityScore = identifier.QualityScore,
-                ProviderVariation = identifier.ProviderVariation,
-                ModelCostId = identifier.ModelCostId,
-                InputModalities = ModelModalities.Parse(identifier.InputModalitiesJson),
-                OutputModalities = ModelModalities.Parse(identifier.OutputModalitiesJson),
-                OperationalCapabilities = ModelCapabilityResolver.DeserializeOverrides(identifier.OperationalCapabilitiesJson),
-                CapabilitySource = identifier.CapabilitySource,
-                CapabilitiesLastVerifiedAt = identifier.CapabilitiesLastVerifiedAt
-            });
+            return Results.Created($"/v1/admin/models/{id}/identifiers", identifier.ToDto());
         }
 
         /// <summary>
@@ -346,25 +308,7 @@ namespace ConduitLLM.Admin.Endpoints
             LogAdminAudit("Updated", "ModelIdentifier", identifierId,
                 $"ModelId: {id}, Identifier: {LoggingSanitizer.S(identifier.Identifier)}");
 
-            return Ok(new ModelIdentifierDto
-            {
-                Id = identifier.Id,
-                Identifier = identifier.Identifier,
-                Provider = (int?)identifier.Provider,
-                IsPrimary = identifier.IsPrimary,
-                Metadata = StructuredJson.ParseObject(identifier.Metadata),
-                MaxInputTokens = identifier.MaxInputTokens,
-                MaxOutputTokens = identifier.MaxOutputTokens,
-                SpeedScore = identifier.SpeedScore,
-                QualityScore = identifier.QualityScore,
-                ProviderVariation = identifier.ProviderVariation,
-                ModelCostId = identifier.ModelCostId,
-                InputModalities = ModelModalities.Parse(identifier.InputModalitiesJson),
-                OutputModalities = ModelModalities.Parse(identifier.OutputModalitiesJson),
-                OperationalCapabilities = ModelCapabilityResolver.DeserializeOverrides(identifier.OperationalCapabilitiesJson),
-                CapabilitySource = identifier.CapabilitySource,
-                CapabilitiesLastVerifiedAt = identifier.CapabilitiesLastVerifiedAt
-            });
+            return Ok(identifier.ToDto());
         }
 
         /// <summary>

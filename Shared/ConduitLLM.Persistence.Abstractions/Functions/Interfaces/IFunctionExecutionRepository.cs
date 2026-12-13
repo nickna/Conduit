@@ -1,5 +1,6 @@
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
+using ConduitLLM.Persistence;
 
 namespace ConduitLLM.Functions.Interfaces;
 
@@ -57,6 +58,13 @@ public interface IFunctionExecutionRepository
     #endregion
 
     #region Query Methods
+
+    /// <summary>Fetches one page of execution history and the matching count without loading configuration details.</summary>
+    Task<(List<FunctionExecution> Items, int TotalCount)> GetHistoryPageAsync(
+        FunctionExecutionFilter filter,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets all executions for a specific virtual key

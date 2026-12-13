@@ -114,9 +114,12 @@ envelope. The existing `limit` selects the window of records to page through
 
 ## Development
 
-Minimal API route definitions live in `Endpoints/`, business logic in `Services/`,
-and authentication in `Security/`. Build and run the Admin tests from the
-repository root:
+Start in [Features/](Features/) for the routes, use cases and response mapping
+owned by a feature. For example, [AdminFunctionsFeature](Features/Functions/AdminFunctionsFeature.cs)
+groups function routes and keeps HTTP registration separate from runtime dependencies.
+[Endpoints/](Endpoints/) contains shared HTTP helpers and routes outside the feature
+folders. [Services/](Services/) contains host services, and [Security/](Security/)
+owns authentication. Build and run the Admin tests from the repository root.
 
 ```bash
 dotnet build Services/ConduitLLM.Admin/ConduitLLM.Admin.csproj

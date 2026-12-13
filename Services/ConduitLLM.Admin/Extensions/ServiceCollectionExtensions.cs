@@ -5,8 +5,6 @@ using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
-using ConduitLLM.Functions.Interfaces;
-using ConduitLLM.Functions.Services;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 using ConduitLLM.Security.Authorization;
@@ -100,13 +98,7 @@ public static class ServiceCollectionExtensions
         // Register shared HTTP clients (DiscoveryProviders, ImageDownload, Exa, Tavily)
         services.AddSharedHttpClients();
 
-        // Register Function services
-        services.AddScoped<IFunctionCostService, FunctionCostService>();
-        services.AddScoped<IFunctionCostReader>(sp => sp.GetRequiredService<IFunctionCostService>());
-        services.AddScoped<IFunctionCostCalculationService, FunctionCostCalculationService>();
-        services.AddSingleton<ConduitLLM.Functions.Security.IFunctionCredentialProtector, ConduitLLM.Functions.Security.FunctionCredentialProtector>();
-        services.AddScoped<ConduitLLM.Functions.Interfaces.IFunctionClientFactory, ConduitLLM.Functions.Services.FunctionClientFactory>();
-        services.AddScoped<ConduitLLM.Functions.Interfaces.IFunctionExecutionService, ConduitLLM.Functions.Services.FunctionExecutionService>();
+        services.AddAdminFunctionServices();
 
 #if CONDUIT_NATIVE_AOT
         services.AddSingleton<IBillingAuditRuntimeWriter, NpgsqlBillingAuditRuntimeWriter>();

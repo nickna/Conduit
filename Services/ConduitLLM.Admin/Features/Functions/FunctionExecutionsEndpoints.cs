@@ -6,6 +6,7 @@ using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Functions.DTOs;
 using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Interfaces;
+using ConduitLLM.Persistence;
 using ConduitLLM.Core.Extensions;
 
 using Microsoft.AspNetCore.Mvc;
@@ -28,21 +29,21 @@ public static class FunctionExecutionsEndpoints
         group.MapGet("/virtual-keys/{virtualKeyId:int}", GetByVirtualKey)
             .WithName("FunctionExecutions_GetByVirtualKey")
             .WithSummary("List function executions for a virtual key")
-            .WithParameterDescription("virtualKeyId", "Identifier of the virtual key.").ProducesInMemoryPage<AdminFunctionExecutionDto>();
+            .WithParameterDescription("virtualKeyId", "Identifier of the virtual key.").ProducesAdminPage<AdminFunctionExecutionDto>();
         group.MapGet("/configuration/{functionConfigurationId:int}", GetByConfiguration)
             .WithName("FunctionExecutions_GetByConfiguration")
             .WithSummary("List function executions for a configuration")
-            .WithParameterDescription("functionConfigurationId", "Identifier of the function configuration.").ProducesInMemoryPage<AdminFunctionExecutionDto>();
+            .WithParameterDescription("functionConfigurationId", "Identifier of the function configuration.").ProducesAdminPage<AdminFunctionExecutionDto>();
         group.MapGet("/state/{state}", GetByState).WithName("FunctionExecutions_GetByState")
             .WithSummary("List function executions in a given state")
             .WithParameterDescription("state", "Execution or task state to filter by.")
-            .ProducesInMemoryPage<AdminFunctionExecutionDto>().Produces<AdminProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json");
+            .ProducesAdminPage<AdminFunctionExecutionDto>().Produces<AdminProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json");
         group.MapGet("/expired-leases", GetExpiredLeases).WithName("FunctionExecutions_GetExpiredLeases")
             .WithSummary("List function executions with expired leases")
-            .ProducesInMemoryPage<AdminFunctionExecutionDto>();
+            .ProducesAdminPage<AdminFunctionExecutionDto>();
         group.MapGet("/ready-for-retry", GetReadyForRetry).WithName("FunctionExecutions_GetReadyForRetry")
             .WithSummary("List function executions ready for retry")
-            .ProducesInMemoryPage<AdminFunctionExecutionDto>();
+            .ProducesAdminPage<AdminFunctionExecutionDto>();
         group.MapDelete("/cleanup", Cleanup).WithName("FunctionExecutions_Cleanup")
             .WithSummary("Delete old function execution records")
             .WithParameterDescription("olderThanDays", "Minimum record age in days for cleanup.")
@@ -58,41 +59,33 @@ public static class FunctionExecutionsEndpoints
             : Results.Ok(execution.ToDto());
     }
 
-    private static async Task<IResult> GetByVirtualKey(int virtualKeyId, [FromServices] IFunctionExecutionRepository repository)
-    {
-        var executions = await repository.GetByVirtualKeyIdAsync(virtualKeyId);
-        return Results.Ok(executions.Select(execution => execution.ToDto()).ToList());
-    }
+    private static Task<IResult> GetByVirtualKey(
+        int virtualKeyId, HttpContext context, [FromServices] IFunctionExecutionRepository repository) =>
+        GetPage(context, repository, new FunctionExecutionFilter.ByVirtualKey(virtualKeyId));
 
-    private static async Task<IResult> GetByConfiguration(
-        int functionConfigurationId,
-        [FromServices] IFunctionExecutionRepository repository)
-    {
-        var executions = await repository.GetByFunctionConfigurationIdAsync(functionConfigurationId);
-        return Results.Ok(executions.Select(execution => execution.ToDto()).ToList());
-    }
+    private static Task<IResult> GetByConfiguration(
+        int functionConfigurationId, HttpContext context, [FromServices] IFunctionExecutionRepository repository) =>
+        GetPage(context, repository, new FunctionExecutionFilter.ByConfiguration(functionConfigurationId));
 
-    private static async Task<IResult> GetByState(string state, [FromServices] IFunctionExecutionRepository repository)
-    {
-        if (!Enum.TryParse<ExecutionState>(state, true, out var parsedState))
-        {
-            return AdminResults.BadRequest($"Invalid execution state: {state}");
-        }
+    private static Task<IResult> GetByState(
+        string state, HttpContext context, [FromServices] IFunctionExecutionRepository repository) =>
+        Enum.TryParse<ExecutionState>(state, true, out var parsedState)
+            ? GetPage(context, repository, new FunctionExecutionFilter.ByState(parsedState))
+            : Task.FromResult(AdminResults.BadRequest($"Invalid execution state: {state}"));
 
-        var executions = await repository.GetByStateAsync(parsedState);
-        return Results.Ok(executions.Select(execution => execution.ToDto()).ToList());
-    }
+    private static Task<IResult> GetExpiredLeases(HttpContext context, [FromServices] IFunctionExecutionRepository repository) =>
+        GetPage(context, repository, new FunctionExecutionFilter.ExpiredLeases());
 
-    private static async Task<IResult> GetExpiredLeases([FromServices] IFunctionExecutionRepository repository)
-    {
-        var executions = await repository.GetExpiredLeasesAsync();
-        return Results.Ok(executions.Select(execution => execution.ToDto()).ToList());
-    }
+    private static Task<IResult> GetReadyForRetry(HttpContext context, [FromServices] IFunctionExecutionRepository repository) =>
+        GetPage(context, repository, new FunctionExecutionFilter.ReadyForRetry());
 
-    private static async Task<IResult> GetReadyForRetry([FromServices] IFunctionExecutionRepository repository)
+    private static async Task<IResult> GetPage(
+        HttpContext context, IFunctionExecutionRepository repository, FunctionExecutionFilter filter)
     {
-        var executions = await repository.GetReadyForRetryAsync();
-        return Results.Ok(executions.Select(execution => execution.ToDto()).ToList());
+        var page = AdminPageRequest.From(context.Request);
+        var (items, total) = await repository.GetHistoryPageAsync(
+            filter, page.Page, page.PageSize, context.RequestAborted);
+        return Results.Ok(page.Result(items.ConvertAll(execution => execution.ToDto()), total));
     }
 
     private static async Task<IResult> Cleanup(

@@ -199,51 +199,7 @@ namespace ConduitLLM.Admin.Endpoints
             }
 
             var models = await _modelRepository.GetByProviderAsync(providerType);
-            return Ok(models.Select(m =>
-            {
-                // Repository already handles the provider string to enum conversion
-                // Just get the first identifier for this model (they're already filtered by provider)
-                var providerIdentifier = m.Identifiers?.FirstOrDefault()?.Identifier
-                    ?? m.Name; // Fallback to model name if no specific identifier
-
-                // Use MapToDto to get base DTO, then create extended DTO
-                var baseDto = m.ToDto();
-                return new ModelWithProviderIdDto
-                {
-                    Id = baseDto.Id,
-                    Name = baseDto.Name,
-                    ProviderModelId = providerIdentifier,
-                    ModelSeriesId = baseDto.ModelSeriesId,
-                    IsActive = baseDto.IsActive,
-                    CreatedAt = baseDto.CreatedAt,
-                    UpdatedAt = baseDto.UpdatedAt,
-                    Series = baseDto.Series,
-                    ModelParameters = baseDto.ModelParameters,
-                    // Copy capability fields
-                    InputModalities = baseDto.InputModalities,
-                    OutputModalities = baseDto.OutputModalities,
-                    CapabilitySource = baseDto.CapabilitySource,
-                    CapabilitiesLastVerifiedAt = baseDto.CapabilitiesLastVerifiedAt,
-                    SupportsImageInput = baseDto.SupportsImageInput,
-                    SupportsVideoInput = baseDto.SupportsVideoInput,
-                    SupportsAudioInput = baseDto.SupportsAudioInput,
-                    SupportsFileInput = baseDto.SupportsFileInput,
-                    SupportsVideoUnderstanding = baseDto.SupportsVideoUnderstanding,
-                    SupportsChat = baseDto.SupportsChat,
-                    SupportsVision = baseDto.SupportsVision,
-                    SupportsFunctionCalling = baseDto.SupportsFunctionCalling,
-                    SupportsStreaming = baseDto.SupportsStreaming,
-                    SupportsImageGeneration = baseDto.SupportsImageGeneration,
-                    SupportsVideoGeneration = baseDto.SupportsVideoGeneration,
-                    SupportsSpeechToText = baseDto.SupportsSpeechToText,
-                    SupportsTextToSpeech = baseDto.SupportsTextToSpeech,
-                    SupportsRerank = baseDto.SupportsRerank,
-                    SupportsEmbeddings = baseDto.SupportsEmbeddings,
-                    MaxInputTokens = baseDto.MaxInputTokens,
-                    MaxOutputTokens = baseDto.MaxOutputTokens,
-                    TokenizerType = baseDto.TokenizerType
-                };
-            }));
+            return Ok(models.Select(model => model.ToProviderDto()));
         }
 
         /// <summary>
