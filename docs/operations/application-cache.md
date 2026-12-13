@@ -128,6 +128,11 @@ credentials and tracked/cyclic EF graphs are excluded from payloads. JSON uses g
 payload and FusionCache-envelope metadata with no reflection fallback. Add generated metadata
 and real Redis/native coverage when introducing a new payload type.
 
+Discovery uses a `v2:` payload prefix within each generation. Aliases share
+one filter key and unknown filters share an empty result. Older hosts could
+interpret a filter as part of the pricing suffix. During a rolling upgrade,
+the two versions share invalidation events and load separate payloads.
+
 Managed price lookups cache usable prices in L2 for up to 12 hours and missing
 prices for up to one minute. A price becomes usable at its effective instant and
 stops being usable at its expiry instant. The reader returns the next transition
