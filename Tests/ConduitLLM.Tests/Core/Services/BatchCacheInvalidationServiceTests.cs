@@ -89,6 +89,74 @@ namespace ConduitLLM.Tests.Core.Services
         }
 
         [Fact]
+        public async Task DeliveredCostChangesCoalesceWithoutExpiringBillingAgainAsync()
+        {
+            var billing = new Mock<ConduitLLM.Configuration.Interfaces.IModelCostService>();
+            _mockServiceProvider.Setup(value => value.GetService(typeof(ConduitLLM.Configuration.Interfaces.IModelCostService)))
+                .Returns(billing.Object);
+            var change = new ModelCostChanged { ModelCostId = 42 };
+
+            await _service.QueueLegacyModelCostAsync(change);
+            await _service.QueueLegacyModelCostAsync(change);
+            await _service.QueueLegacyModelCostAsync(change with { ModelCostId = 43 });
+            _mockModelCostCache.VerifyNoOtherCalls();
+            await _service.FlushAsync();
+
+            billing.VerifyNoOtherCalls();
+            var expected = new[] { 42, 43 };
+            _mockModelCostCache.Verify(cache => cache.InvalidateModelCostsAsync(
+                It.Is<IReadOnlySet<int>>(ids => ids.SetEquals(expected))), Times.Once);
+            _mockModelCostCache.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task DeliveredCostChangeCleansUpDirectlyWhenBatchingIsDisabledAsync()
+        {
+            _options.Enabled = false;
+            await _service.QueueLegacyModelCostAsync(new ModelCostChanged { ModelCostId = 42 });
+
+            _mockModelCostCache.Verify(cache => cache.InvalidateModelCostAsync(42), Times.Once);
+            _mockModelCostCache.VerifyNoOtherCalls();
+            Assert.Equal(0, (await _service.GetQueueStatsAsync()).TotalQueueDepth);
+        }
+
+        [Fact]
+        public async Task LegacySubscriptionFailureWithBatchingDisabledDoesNotReplayBillingAsync()
+        {
+            _options.Enabled = false;
+            _mockServiceProvider.Setup(provider => provider.GetService(typeof(IModelCostCache)))
+                .Throws(new TimeoutException("Redis subscription failed"));
+
+            await _service.QueueLegacyModelCostAsync(new ModelCostChanged { ModelCostId = 42 });
+
+            _mockServiceProvider.Verify(provider => provider.GetService(typeof(IModelCostCache)), Times.Once);
+            Assert.Equal(0, (await _service.GetQueueStatsAsync()).TotalQueueDepth);
+        }
+
+        [Fact]
+        public async Task SlowLegacyScanDoesNotDelayCriticalVirtualKeyRevocationAsync()
+        {
+            var scan = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _mockModelCostCache.Setup(cache => cache.InvalidateModelCostsAsync(It.IsAny<IReadOnlySet<int>>()))
+                .Returns(scan.Task);
+            await _service.QueueLegacyModelCostAsync(new ModelCostChanged { ModelCostId = 42 });
+            var processing = _service.FlushAsync();
+            try
+            {
+                Assert.False(processing.IsCompleted);
+                var deletion = new VirtualKeyDeleted { KeyHash = "revoked" };
+                await _service.QueueInvalidationAsync(deletion.KeyHash, deletion, CacheType.VirtualKey)
+                    .WaitAsync(TimeSpan.FromSeconds(5));
+                _mockVirtualKeyCache.Verify(cache => cache.InvalidateVirtualKeyAsync("revoked"), Times.Once);
+            }
+            finally
+            {
+                scan.SetResult();
+                await processing;
+            }
+        }
+
+        [Fact]
         public async Task FailedModelCostBatchRetriesBothIdsWithoutRepeatingBillingExpirationAsync()
         {
             var billing = new Mock<ConduitLLM.Configuration.Interfaces.IModelCostService>();

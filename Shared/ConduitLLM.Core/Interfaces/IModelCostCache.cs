@@ -1,7 +1,14 @@
+using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Models;
 
 namespace ConduitLLM.Core.Interfaces
 {
+    /// <summary>Queues only legacy Redis cleanup after the required billing caches have expired.</summary>
+    public interface ILegacyModelCostInvalidationQueue
+    {
+        Task QueueLegacyModelCostAsync(ModelCostChanged change);
+    }
+
     /// <summary>
     /// Invalidates legacy Redis model costs and reports their statistics.
     /// Current pricing lookups go through IModelCostService.
