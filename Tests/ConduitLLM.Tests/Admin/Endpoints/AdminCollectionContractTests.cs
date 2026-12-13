@@ -1,7 +1,9 @@
 using System.Net.Http.Json;
 
 using ConduitLLM.Admin.Endpoints;
+using ConduitLLM.Admin.Serialization;
 using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Serialization;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -16,9 +18,9 @@ public sealed class AdminCollectionContractTests
     [Fact]
     public async Task PaginationIsIndependentOfLoggingAndRouteDescription()
     {
-        using var host = AdminEndpointTestHost.Create(_ => { }, endpoints =>
+        using var host = AdminEndpointTestHost.Create(ConfigureJson, endpoints =>
         {
-            static IResult Items() => Results.Ok(new[] { "a", "b", "c" });
+            static IResult Items() => Results.Ok(new List<string> { "a", "b", "c" });
             endpoints.MapGet("/paged", Items).ProducesInMemoryPage<string>();
             endpoints.MapGet("/logged", Items)
                 .AddEndpointFilter<OperationLoggingEndpointFilter>().ProducesInMemoryPage<string>();
@@ -32,7 +34,8 @@ public sealed class AdminCollectionContractTests
             var data = await AdminPaginationAssertions.ReadPageAsync(host.Client, route + query, 2, 2, 3, 2);
             Assert.Equal("c", Assert.Single(data.EnumerateArray()).GetString());
         }
-        Assert.Equal(new[] { "a", "b", "c" }, await host.Client.GetFromJsonAsync<string[]>("/plain" + query));
+        var plain = await host.Client.GetFromJsonAsync("/plain" + query, CoreHttpJsonContext.Default.ListString);
+        Assert.Equal(new[] { "a", "b", "c" }, plain);
     }
 
     [Theory]
@@ -52,8 +55,11 @@ public sealed class AdminCollectionContractTests
         recovery.Setup(service => service.DeadLettersAsync(limit, It.IsAny<CancellationToken>()))
             .ReturnsAsync(receipts.Select(id => new WebhookDeadLetterInspection(Guid.NewGuid(), id, time)).ToList());
 
-        using var host = AdminEndpointTestHost.Create(
-            services => services.AddSingleton(recovery.Object), endpoints => endpoints.MapWebhookRecoveryEndpoints());
+        using var host = AdminEndpointTestHost.Create(services =>
+        {
+            ConfigureJson(services);
+            services.AddSingleton(recovery.Object);
+        }, endpoints => endpoints.MapWebhookRecoveryEndpoints());
         const string path = "/v1/admin/webhook-deliveries";
         foreach (var (route, idProperty) in new[] { (path, "id"), (path + "/dead-letters", "deliveryId") })
         {
@@ -66,4 +72,7 @@ public sealed class AdminCollectionContractTests
         }
         recovery.VerifyAll();
     }
+
+    private static void ConfigureJson(IServiceCollection services) =>
+        services.ConfigureHttpJsonOptions(options => AdminJsonOptions.Configure(options.SerializerOptions));
 }

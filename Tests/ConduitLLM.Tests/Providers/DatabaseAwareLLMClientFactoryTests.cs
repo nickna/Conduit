@@ -9,6 +9,7 @@ using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Security;
 using ConduitLLM.Core.Decorators;
 using ConduitLLM.Core.Exceptions;
+using ConduitLLM.Core.Serialization;
 using ConduitLLM.Providers;
 using ConduitLLM.Providers.OpenAI;
 using ConduitLLM.Providers.Vertex;
@@ -680,7 +681,7 @@ namespace ConduitLLM.Tests.Providers
                             ["type"] = "service_account",
                             ["client_email"] = "vertex-test@example.iam.gserviceaccount.com",
                             ["private_key"] = rsa.ExportPkcs8PrivateKeyPem()
-                        })
+                        }, CoreHttpJsonContext.Default.DictionaryStringString)
                 },
                 IsEnabled = true
             };
