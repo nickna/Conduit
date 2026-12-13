@@ -1,5 +1,7 @@
-using ConduitLLM.Tests.Gateway.Endpoints;
+using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.UsageTracking;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -11,18 +13,33 @@ namespace ConduitLLM.Tests;
 /// </summary>
 internal static class GatewayTestRoutes
 {
-    private static readonly Dictionary<(string Method, string Path), Endpoint> Routes = LoadRoutes();
+    private static readonly Lazy<Dictionary<(string Method, string Path), Endpoint>> Routes = new(LoadRoutes);
+
+    // The billing suites link this file without the main suite's TestServer dependency.
+    public static WebApplication CreateRouteInventory(Action<IWebHostBuilder>? configureHost = null)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ApplicationName = typeof(GatewayApiEndpoints).Assembly.GetName().Name,
+            EnvironmentName = "Testing"
+        });
+        configureHost?.Invoke(builder.WebHost);
+        var app = builder.Build();
+        app.UseRouting();
+        app.MapGatewayApiEndpoints();
+        return app;
+    }
 
     public static void SetRequest(HttpContext context, string path, string method = "POST")
     {
         context.Request.Path = path;
         context.Request.Method = method;
-        context.SetEndpoint(Routes.GetValueOrDefault((method, path)));
+        context.SetEndpoint(Routes.Value.GetValueOrDefault((method, path)));
     }
 
     private static Dictionary<(string Method, string Path), Endpoint> LoadRoutes()
     {
-        using var app = GatewayEndpointTestHost.CreateRouteInventory();
+        using var app = CreateRouteInventory();
         var routes = new Dictionary<(string Method, string Path), Endpoint>();
         var trackedRoutes = ((IEndpointRouteBuilder)app).DataSources
             .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()
