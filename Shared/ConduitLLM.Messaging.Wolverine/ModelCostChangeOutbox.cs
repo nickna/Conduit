@@ -18,8 +18,10 @@ public sealed class ModelCostChangeOutbox(IWolverineRuntime runtime) : IModelCos
         if (!outbox.TryFindMessageDatabase(out var database) || database is null)
             throw new InvalidOperationException("Price invalidation requires durable PostgreSQL messaging.");
 
-        outbox.EnlistInOutbox(new DatabaseEnvelopeTransaction(database, transaction));
+        // The repository owns the transaction. This wrapper only stages the envelope.
+        using var envelopes = new DatabaseEnvelopeTransaction(database, transaction);
+        outbox.EnlistInOutbox(envelopes);
         await outbox.PublishAsync(change);
-        return async () => await outbox.FlushOutgoingMessagesAsync();
+        return outbox.FlushOutgoingMessagesAsync;
     }
 }

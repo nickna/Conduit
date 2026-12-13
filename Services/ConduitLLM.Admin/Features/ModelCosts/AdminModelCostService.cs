@@ -339,6 +339,8 @@ namespace ConduitLLM.Admin.Services
                 original, replacement, associationIds, _outbox is null ? null : EnlistAsync);
             if (dispatch is not null)
             {
+                // The price and its envelope have committed. A failed immediate send must
+                // not prompt callers to repeat the write while Wolverine retries delivery.
                 try { await dispatch(); }
                 catch (Exception ex)
                 {
