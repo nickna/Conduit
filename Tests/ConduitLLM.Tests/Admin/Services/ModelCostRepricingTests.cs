@@ -33,6 +33,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Moq;
+using Npgsql;
 using ZiggyCreatures.Caching.Fusion;
 
 namespace ConduitLLM.Tests.Admin.Services;
@@ -46,23 +47,25 @@ public sealed class ModelCostRepricingTests : RepositoryTestBase
     public ModelCostRepricingTests()
     {
         _repository = new ModelCostRepository(CreateDbContextFactory(), NullLogger<ModelCostRepository>.Instance);
-        SeedData(context =>
+        SeedData(SeedOriginalPrice);
+    }
+
+    private static void SeedOriginalPrice(ConduitDbContext context)
+    {
+        var price = new ModelCost
         {
-            var price = new ModelCost
-            {
-                Id = 1, CostName = "original", InputCostPerMillionTokens = 2m,
-                EffectiveDate = DateTime.UtcNow.AddDays(-1), IsActive = true
-            };
-            var model = new Model
-            {
-                Name = "test-model",
-                Series = new ModelSeries { Name = "series", Author = new ModelAuthor { Name = "author" } }
-            };
-            context.ModelProviderTypeAssociations.AddRange(
-                new ModelProviderTypeAssociation { Id = 10, Model = model, Identifier = "old", ModelCost = price },
-                new ModelProviderTypeAssociation { Id = 20, Model = model, Identifier = "new" });
-            context.SaveChanges();
-        });
+            Id = 1, CostName = "original", InputCostPerMillionTokens = 2m,
+            EffectiveDate = DateTime.UtcNow.AddDays(-1), IsActive = true
+        };
+        var model = new Model
+        {
+            Name = "test-model",
+            Series = new ModelSeries { Name = "series", Author = new ModelAuthor { Name = "author" } }
+        };
+        context.ModelProviderTypeAssociations.AddRange(
+            new ModelProviderTypeAssociation { Id = 10, Model = model, Identifier = "old", ModelCost = price },
+            new ModelProviderTypeAssociation { Id = 20, Model = model, Identifier = "new" });
+        context.SaveChanges();
     }
 
     private AdminModelCostService Service(IModelCostChangeOutbox? outbox = null, IModelCostRepository? repository = null) =>
@@ -312,6 +315,97 @@ public sealed class ModelCostRepricingTests : RepositoryTestBase
         Assert.Equal(new int?[] { 1, null }, await check.ModelProviderTypeAssociations
             .OrderBy(a => a.Id).Select(a => a.ModelCostId).ToArrayAsync());
         _bus.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public Task ManagedLookupsRefreshAtScheduledActivationAndExpiryWithoutWrites(int scheduledPriority) =>
+        AssertScheduleAsync(CreateDbContextFactory(), scheduledPriority, "");
+
+    [SkippableFact]
+    public async Task PostgreSqlAndRedisObserveScheduledPricesWithoutInvalidation()
+    {
+        var redis = Environment.GetEnvironmentVariable("CONDUIT_CACHE_TEST_REDIS");
+        var postgres = Environment.GetEnvironmentVariable("CONDUIT_CACHE_TEST_POSTGRES");
+        Skip.If(string.IsNullOrWhiteSpace(redis) || string.IsNullOrWhiteSpace(postgres),
+            "Set CONDUIT_CACHE_TEST_REDIS and CONDUIT_CACHE_TEST_POSTGRES for distributed price scheduling.");
+        var database = $"conduit_price_schedule_{Guid.NewGuid():N}";
+        var target = new NpgsqlConnectionStringBuilder(postgres) { Database = database, Pooling = false };
+        var options = new DbContextOptionsBuilder<ConduitDbContext>().UseNpgsql(target.ConnectionString).Options;
+        var factory = new TestDbContextFactory(() => new ConduitDbContext(options));
+        await using var context = factory.CreateDbContext();
+        await using var connection = new NpgsqlConnection(postgres);
+        await connection.OpenAsync();
+        await using var create = new NpgsqlCommand($"CREATE DATABASE \"{database}\"", connection);
+        await create.ExecuteNonQueryAsync();
+        try
+        {
+            await context.Database.EnsureCreatedAsync();
+            SeedOriginalPrice(context);
+            await AssertScheduleAsync(factory, 2, redis);
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand($"DROP DATABASE \"{database}\"", connection);
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task AssertScheduleAsync(
+        IDbContextFactory<ConduitDbContext> factory, int scheduledPriority, string redis)
+    {
+        var clock = new FusionPricingCacheTests.Clock { Now = new DateTimeOffset(2038, 1, 1, 0, 0, 0, TimeSpan.Zero) };
+        var start = clock.Now.AddSeconds(10);
+        var end = start.AddSeconds(10);
+        await using (var context = await factory.CreateDbContextAsync())
+        {
+            var existing = await context.ModelCosts.SingleAsync();
+            existing.Priority = 1;
+            existing.EffectiveDate = clock.Now.AddDays(-1).UtcDateTime;
+            var scheduled = new ModelCost
+            {
+                Id = 2, CostName = "scheduled", Priority = scheduledPriority,
+                EffectiveDate = start.UtcDateTime, ExpiryDate = end.UtcDateTime
+            };
+            var model = await context.Models.SingleAsync();
+            context.ModelProviderTypeAssociations.AddRange(
+                new() { Provider = ProviderType.OpenAI, Model = model, Identifier = "old", ModelCost = scheduled },
+                new() { Provider = ProviderType.Groq, Model = model, Identifier = "next", ModelCost = scheduled });
+            await context.SaveChangesAsync();
+        }
+
+        var repository = new ModelCostRepository(factory, NullLogger<ModelCostRepository>.Instance);
+        using var host = new ServiceCollection().AddLogging().AddDistributedMemoryCache()
+            .AddSingleton<TimeProvider>(clock)
+            .AddConduitApplicationCache(new ConfigurationBuilder().Build(), $"price-{Guid.NewGuid():N}", redis)
+            .BuildServiceProvider();
+        if (redis.Length == 0)
+            host.GetRequiredKeyedService<IFusionCache>(ApplicationCacheOptions.ServiceKey)
+                .SetupDistributedCache(host.GetRequiredService<IDistributedCache>());
+        else
+            await RedisCacheTestReadiness.WarmAsync(host, ApplicationCacheDomain.Costs);
+        var gateway = ActivatorUtilities.CreateInstance<FusionModelCostReader>(host,
+            new ModelCostReader(repository, NullLogger<ModelCostReader>.Instance));
+        var admin = ActivatorUtilities.CreateInstance<FusionModelCostService>(host,
+            new ModelCostService(repository, NullLogger<ModelCostService>.Instance));
+
+        Assert.Null(await gateway.GetCostByIdAsync(2));
+        Assert.Null(await gateway.GetCostForModelAsync("next"));
+        Assert.Equal(1, (await gateway.GetCostForModelAsync("old"))!.Id);
+        Assert.Equal(2, (await admin.ListModelCostsAsync()).Count);
+        clock.Now = start;
+        Assert.Equal(2, (await admin.GetCostByIdAsync(2))!.Id);
+        Assert.Equal(2, (await gateway.GetCostForModelAsync("next"))!.Id);
+        var winner = await gateway.GetCostForModelAsync("old");
+        Assert.Equal(2, winner!.Id);
+        Assert.Equal(2, winner.ModelProviderTypeAssociations.Count);
+        Assert.Null(await gateway.GetCostForModelAsync("OLD"));
+        clock.Now = end;
+        Assert.Null(await gateway.GetCostByIdAsync(2));
+        Assert.Null(await admin.GetCostForModelAsync("next"));
+        Assert.Equal(1, (await gateway.GetCostForModelAsync("old"))!.Id);
+        Assert.Equal(2, (await admin.ListModelCostsAsync()).Count);
     }
 
     [Theory]

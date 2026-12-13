@@ -128,10 +128,18 @@ credentials and tracked/cyclic EF graphs are excluded from payloads. JSON uses g
 payload and FusionCache-envelope metadata with no reflection fallback. Add generated metadata
 and real Redis/native coverage when introducing a new payload type.
 
-Usable costs default to 12-hour L2 storage, shortened by expiry. Missing/unusable costs have
-a one-minute negative contract, shortened by a known future effective date. Reads validate
-active/effective/expiry even on a hit; missing costs preserve billing reconciliation errors
-and configured zero rates remain valid. Administrative cost lists retain all rows. Rules
+Managed price lookups cache usable prices in L2 for up to 12 hours and missing
+prices for up to one minute. A price becomes usable at its effective instant and
+stops being usable at its expiry instant. The reader returns the next transition
+alongside the selected price, even when no price is active yet. For an exact model
+identifier the cache also refreshes when a scheduled price of equal or higher
+priority becomes effective. No edit or invalidation event is needed at that instant.
+Managed lookups use the `schedule-v1:` key prefix to isolate older entries during
+rollout. Readers without scheduling information look up identifiers directly
+and only cache positive ID results. Those complete graphs and Native Gateway's
+scalar ID results each use their own keys.
+Missing prices preserve billing reconciliation errors and configured zero rates
+remain valid. Administrative cost lists retain all rows. Rules
 default to 15 minutes and use cost ID plus SHA-256 of configuration content; invalid JSON
 returns null and is not written. Priced discovery has an internal transition deadline that
 refreshes at effective/expiry boundaries without exposing metadata in HTTP responses.

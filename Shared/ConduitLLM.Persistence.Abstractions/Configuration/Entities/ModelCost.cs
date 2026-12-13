@@ -153,6 +153,18 @@ public class ModelCost : IEntity<int>, IAuditableEntity
     /// </remarks>
     public DateTime? ExpiryDate { get; set; }
 
+    /// <summary>A price is usable from its effective instant up to, but excluding, its expiry.</summary>
+    public bool IsEffectiveAt(DateTime utcNow) =>
+        IsActive && EffectiveDate <= utcNow && (ExpiryDate is null || utcNow < ExpiryDate);
+
+    /// <summary>The next instant at which this price can enter or leave the active set.</summary>
+    public DateTime? NextTransitionAfter(DateTime utcNow)
+    {
+        if (!IsActive || ExpiryDate <= EffectiveDate) return null;
+        if (EffectiveDate > utcNow) return EffectiveDate;
+        return ExpiryDate > utcNow ? ExpiryDate : null;
+    }
+
     /// <summary>
     /// Optional description for this model cost entry
     /// </summary>

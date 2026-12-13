@@ -4,6 +4,7 @@ using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Services;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 
 using Moq;
 
@@ -11,6 +12,40 @@ namespace ConduitLLM.Tests.Configuration.Services;
 
 public class ModelCostServiceTests
 {
+    [Fact]
+    public async Task EarlierExpiryCreatesAGapUntilTheNextEligiblePrice()
+    {
+        var clock = new FakeTimeProvider();
+        var now = clock.GetUtcNow().UtcDateTime;
+        ModelCost Price(int id, int priority, int start, int? end = null) => new()
+        {
+            Id = id, Priority = priority, EffectiveDate = now.AddSeconds(start),
+            ExpiryDate = end.HasValue ? now.AddSeconds(end.Value) : null,
+            ModelProviderTypeAssociations = [new() { Identifier = "model", IsEnabled = true }]
+        };
+        var active = Price(1, 1, -1, 5);
+        var next = Price(2, 2, 10);
+        var disabled = Price(3, 3, 1);
+        disabled.IsActive = false;
+        var invalid = Price(4, 4, 2, 2);
+        var repository = new Mock<IReadOnlyRepository<ModelCost, int>>(MockBehavior.Strict);
+        repository.Setup(store => store.GetPaginatedAsync(1, It.IsAny<int>(), CancellationToken.None))
+            .ReturnsAsync((new List<ModelCost> { active, next, disabled, invalid }, 4));
+        var reader = new ModelCostReader(repository.Object, Mock.Of<ILogger<ModelCostReader>>());
+
+        var selected = await reader.SelectForModelAsync("model", clock, CancellationToken.None);
+        Assert.Same(active, selected.Price);
+        Assert.Equal(active.ExpiryDate, selected.RefreshAt);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        selected = await reader.SelectForModelAsync("model", clock, CancellationToken.None);
+        Assert.Null(selected.Price);
+        Assert.Equal(next.EffectiveDate, selected.RefreshAt);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        selected = await reader.SelectForModelAsync("model", clock, CancellationToken.None);
+        Assert.Same(next, selected.Price);
+        Assert.Null(selected.RefreshAt);
+    }
+
     [Fact]
     public async Task ManagedReaderUsesOnlyRepositoryQueriesForIdentifierAndIdPrices()
     {
