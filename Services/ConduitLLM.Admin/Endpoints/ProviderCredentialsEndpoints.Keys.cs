@@ -144,7 +144,10 @@ namespace ConduitLLM.Admin.Endpoints
         /// <param name="keyId">The ID of the key</param>
         /// <param name="request">The update request containing new key credential values</param>
         /// <returns>No content if successful</returns>
-        public async Task<IResult> UpdateProviderKeyCredential(int providerId, int keyId, UpdateKeyRequest request)
+        public Task<IResult> UpdateProviderKeyCredential(int providerId, int keyId, UpdateKeyRequest request) =>
+            PatchProviderKeyCredential(providerId, keyId, MergePatch<UpdateKeyRequest>.FromValue(request));
+
+        private async Task<IResult> PatchProviderKeyCredential(int providerId, int keyId, MergePatch<UpdateKeyRequest> patch)
         {
             var key = await _keyRepository.GetByIdAsync(keyId);
             if (key == null || key.ProviderId != providerId)
@@ -160,9 +163,8 @@ namespace ConduitLLM.Admin.Endpoints
             // Protect is idempotent, so already-encrypted values are left untouched.
             key.ApiKey = _secretProtector.Protect(key.ApiKey);
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.KeyName),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateKeyRequest.KeyName),
                     key.KeyName,
                     out string? keyName)
                 && key.KeyName != keyName)
@@ -170,18 +172,16 @@ namespace ConduitLLM.Admin.Endpoints
                 changes.Add(("KeyName", key.KeyName, keyName));
                 key.KeyName = keyName;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.ApiKey),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateKeyRequest.ApiKey),
                     _secretProtector.Reveal(key.ApiKey),
                     out string? apiKey))
             {
                 changes.Add(("ApiKey", "***", "***")); // Never log API key values
                 key.ApiKey = _secretProtector.Protect(apiKey);
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.BaseUrl),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateKeyRequest.BaseUrl),
                     key.BaseUrl,
                     out string? baseUrl)
                 && key.BaseUrl != baseUrl)
@@ -189,18 +189,16 @@ namespace ConduitLLM.Admin.Endpoints
                 changes.Add(("BaseUrl", key.BaseUrl, baseUrl));
                 key.BaseUrl = baseUrl;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.SecretSettings),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateKeyRequest.SecretSettings),
                     key.SecretSettings,
                     out Dictionary<string, string>? secretSettings))
             {
                 changes.Add(("SecretSettings", "***", "***"));
                 key.SecretSettings = _secretProtector.ProtectAll(secretSettings);
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.IsPrimary),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateKeyRequest.IsPrimary),
                     key.IsPrimary,
                     out var isPrimary)
                 && key.IsPrimary != isPrimary)
@@ -208,9 +206,8 @@ namespace ConduitLLM.Admin.Endpoints
                 changes.Add(("IsPrimary", key.IsPrimary.ToString(), isPrimary.ToString()));
                 key.IsPrimary = isPrimary;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.IsEnabled),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateKeyRequest.IsEnabled),
                     key.IsEnabled,
                     out var isEnabled)
                 && key.IsEnabled != isEnabled)
@@ -218,9 +215,8 @@ namespace ConduitLLM.Admin.Endpoints
                 changes.Add(("IsEnabled", key.IsEnabled.ToString(), isEnabled.ToString()));
                 key.IsEnabled = isEnabled;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
-                    nameof(request.ProviderAccountGroup),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateKeyRequest.ProviderAccountGroup),
                     (int)key.ProviderAccountGroup,
                     out var providerAccountGroup)
                 && key.ProviderAccountGroup != (short)providerAccountGroup)

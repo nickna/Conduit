@@ -242,19 +242,13 @@ namespace ConduitLLM.Configuration.Repositories
         {
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
-            return ExecuteAsync(async context =>
-            {
-                var query = context.AsyncTasks.AsNoTracking()
-                    .Where(task => !task.IsArchived && task.State == state);
-                var totalCount = await query.CountAsync(cancellationToken);
-                var tasks = await query
+            return ExecuteAsync(
+                context => context.AsyncTasks.AsNoTracking()
+                    .Where(task => !task.IsArchived && task.State == state)
                     .OrderByDescending(task => task.UpdatedAt)
                     .ThenBy(task => task.Id)
-                    .Skip((page - 1) * pageSize)
-                    .Take(pageSize)
-                    .ToListAsync(cancellationToken);
-                return (tasks, totalCount);
-            }, cancellationToken, nameof(GetByStateAsync));
+                    .ReadPageAsync(page, pageSize, cancellationToken),
+                cancellationToken, nameof(GetByStateAsync));
         }
 
         /// <inheritdoc/>

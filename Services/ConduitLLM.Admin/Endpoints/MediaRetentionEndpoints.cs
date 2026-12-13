@@ -47,13 +47,13 @@ namespace ConduitLLM.Admin.Endpoints
                 .AddEndpointFilter<OperationLoggingEndpointFilter>()
                 .WithTags("Media Retention");
             group.MapGet("", ([FromServices] MediaRetentionEndpoints e) => e.GetPolicies()).WithName("MediaRetention_GetPolicies")
-                .WithSummary("Get all media retention policies.").Produces<List<MediaRetentionPolicyDto>>();
+                .WithSummary("Get all media retention policies.").ProducesInMemoryPage<MediaRetentionPolicyDto>();
             group.MapGet("/{id}", ([FromServices] MediaRetentionEndpoints e, int id) => e.GetPolicy(id)).WithName("MediaRetention_GetPolicy")
                 .WithSummary("Get a specific media retention policy by ID.")
                 .WithParameterDescription("id", "Policy ID").Produces<MediaRetentionPolicyDetailDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("", ([FromServices] MediaRetentionEndpoints e, CreateMediaRetentionPolicyRequest request) => e.CreatePolicy(request)).WithName("MediaRetention_CreatePolicy")
                 .WithSummary("Create a new media retention policy.").Produces<MediaRetentionPolicyDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest);
-            group.MapPatch("/{id}", ([FromServices] MediaRetentionEndpoints e, int id, JsonMergePatch<UpdateMediaRetentionPolicyRequest> patch) => e.UpdatePolicy(id, patch.Value)).AcceptsJsonMergePatch<UpdateMediaRetentionPolicyRequest>().WithName("MediaRetention_UpdatePolicy")
+            group.MapPatch("/{id}", ([FromServices] MediaRetentionEndpoints e, int id, JsonMergePatch<UpdateMediaRetentionPolicyRequest> patch) => e.UpdatePolicy(id, patch.Changes)).AcceptsJsonMergePatch<UpdateMediaRetentionPolicyRequest>().WithName("MediaRetention_UpdatePolicy")
                 .WithSummary("Update an existing media retention policy.")
                 .WithParameterDescription("id", "Policy ID").Produces<MediaRetentionPolicyDto>().Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status400BadRequest);
             group.MapDelete("/{id}", ([FromServices] MediaRetentionEndpoints e, int id) => e.DeletePolicy(id)).WithName("MediaRetention_DeletePolicy")
@@ -231,10 +231,11 @@ namespace ConduitLLM.Admin.Endpoints
         /// Update an existing media retention policy.
         /// </summary>
         /// <param name="id">Policy ID</param>
-        /// <param name="request">Policy update request</param>
+        /// <param name="patch">Policy update request</param>
         /// <returns>The updated retention policy</returns>
-        public async Task<IResult> UpdatePolicy(int id, UpdateMediaRetentionPolicyRequest request)
+        public async Task<IResult> UpdatePolicy(int id, MergePatch<UpdateMediaRetentionPolicyRequest> patch)
         {
+            var request = patch.Value;
             var policy = await _context.MediaRetentionPolicies
                 .Include(p => p.VirtualKeyGroups)
                 .FirstOrDefaultAsync(p => p.Id == id);
@@ -244,7 +245,7 @@ namespace ConduitLLM.Admin.Endpoints
                 return AdminResults.NotFoundEntity("Retention policy", id);
             }
 
-            var isDefaultDefined = request.TryGetPatchedProperty(
+            var isDefaultDefined = patch.TryGetPatchedProperty(
                 nameof(request.IsDefault), policy.IsDefault, out bool isDefault);
             if (isDefaultDefined && isDefault && !policy.IsDefault)
             {
@@ -258,41 +259,41 @@ namespace ConduitLLM.Admin.Endpoints
             }
 
             // Update fields
-            if (request.TryGetPatchedProperty(nameof(request.Name), policy.Name, out string? name))
+            if (patch.TryGetPatchedProperty(nameof(request.Name), policy.Name, out string? name))
                 policy.Name = name ?? throw new InvalidOperationException("name cannot be null.");
-            if (request.TryGetPatchedProperty(nameof(request.Description), policy.Description, out string? description))
+            if (patch.TryGetPatchedProperty(nameof(request.Description), policy.Description, out string? description))
                 policy.Description = description;
-            if (request.TryGetPatchedProperty(nameof(request.PositiveBalanceRetentionDays), policy.PositiveBalanceRetentionDays, out int positiveDays))
+            if (patch.TryGetPatchedProperty(nameof(request.PositiveBalanceRetentionDays), policy.PositiveBalanceRetentionDays, out int positiveDays))
                 policy.PositiveBalanceRetentionDays = positiveDays;
-            if (request.TryGetPatchedProperty(nameof(request.ZeroBalanceRetentionDays), policy.ZeroBalanceRetentionDays, out int zeroDays))
+            if (patch.TryGetPatchedProperty(nameof(request.ZeroBalanceRetentionDays), policy.ZeroBalanceRetentionDays, out int zeroDays))
                 policy.ZeroBalanceRetentionDays = zeroDays;
-            if (request.TryGetPatchedProperty(nameof(request.NegativeBalanceRetentionDays), policy.NegativeBalanceRetentionDays, out int negativeDays))
+            if (patch.TryGetPatchedProperty(nameof(request.NegativeBalanceRetentionDays), policy.NegativeBalanceRetentionDays, out int negativeDays))
                 policy.NegativeBalanceRetentionDays = negativeDays;
-            if (request.TryGetPatchedProperty(nameof(request.SoftDeleteGracePeriodDays), policy.SoftDeleteGracePeriodDays, out int graceDays))
+            if (patch.TryGetPatchedProperty(nameof(request.SoftDeleteGracePeriodDays), policy.SoftDeleteGracePeriodDays, out int graceDays))
                 policy.SoftDeleteGracePeriodDays = graceDays;
-            if (request.TryGetPatchedProperty(nameof(request.RespectRecentAccess), policy.RespectRecentAccess, out bool respectRecentAccess))
+            if (patch.TryGetPatchedProperty(nameof(request.RespectRecentAccess), policy.RespectRecentAccess, out bool respectRecentAccess))
                 policy.RespectRecentAccess = respectRecentAccess;
-            if (request.TryGetPatchedProperty(nameof(request.RecentAccessWindowDays), policy.RecentAccessWindowDays, out int recentAccessDays))
+            if (patch.TryGetPatchedProperty(nameof(request.RecentAccessWindowDays), policy.RecentAccessWindowDays, out int recentAccessDays))
                 policy.RecentAccessWindowDays = recentAccessDays;
             if (isDefaultDefined)
                 policy.IsDefault = isDefault;
-            if (request.TryGetPatchedProperty(
+            if (patch.TryGetPatchedProperty(
                     nameof(request.MaxStorageSizeBytes),
                     policy.MaxStorageSizeBytes,
                     out long? maxStorageSizeBytes))
                 policy.MaxStorageSizeBytes = maxStorageSizeBytes;
             else if (request.HasMaxStorageSizeBytes)
                 policy.MaxStorageSizeBytes = request.MaxStorageSizeBytes;
-            if (request.TryGetPatchedProperty(
+            if (patch.TryGetPatchedProperty(
                     nameof(request.MaxFileCount),
                     policy.MaxFileCount,
                     out int? maxFileCount))
                 policy.MaxFileCount = maxFileCount;
             else if (request.HasMaxFileCount)
                 policy.MaxFileCount = request.MaxFileCount;
-            if (request.TryGetPatchedProperty(nameof(request.QuotaExceededBehavior), policy.QuotaExceededBehavior, out MediaQuotaExceededBehavior quotaBehavior))
+            if (patch.TryGetPatchedProperty(nameof(request.QuotaExceededBehavior), policy.QuotaExceededBehavior, out MediaQuotaExceededBehavior quotaBehavior))
                 policy.QuotaExceededBehavior = quotaBehavior;
-            if (request.TryGetPatchedProperty(nameof(request.IsActive), policy.IsActive, out bool isActive))
+            if (patch.TryGetPatchedProperty(nameof(request.IsActive), policy.IsActive, out bool isActive))
                 policy.IsActive = isActive;
             policy.UpdatedAt = DateTime.UtcNow;
 

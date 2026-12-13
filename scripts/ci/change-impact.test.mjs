@@ -28,7 +28,7 @@ test('frontend PRs retain complete frontend coverage, JS security and production
 
 for (const path of [
   'Services/ConduitLLM.Admin/Endpoints/PricingEndpoints.cs',
-  'Services/ConduitLLM.Gateway/Program.cs', 'Shared/ConduitLLM.Core/OpenApi/Contract.cs',
+  'Services/ConduitLLM.Gateway/Program.cs', 'Shared/ConduitLLM.OpenApi/OperationMetadataTransformer.cs',
   'Shared/ConduitLLM.Configuration/Migrations/NewMigration.cs', 'Tests/ConduitLLM.Tests/TestBase.cs',
   'Tests/ConduitLLM.IntegrationTests/Tests/FunctionProviderRetryTransportTests.cs',
   'Shared/ConduitLLM.Core/Extensions/SharedHttpClientExtensions.cs',

@@ -4,7 +4,6 @@ using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs.VirtualKey;
 using ConduitLLM.Configuration.Entities;
-using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Services;
@@ -200,24 +199,15 @@ namespace ConduitLLM.Admin.Services
         #endregion
 
         /// <inheritdoc />
-        public async Task<List<VirtualKeyDto>> ListVirtualKeysAsync(int? virtualKeyGroupId = null)
+        public async Task<(List<VirtualKeyDto> Items, int TotalCount)> GetVirtualKeysPageAsync(
+            int page, int pageSize, int? virtualKeyGroupId, CancellationToken cancellationToken)
         {
-            if (virtualKeyGroupId.HasValue)
-            {
-                _logger.LogDebug("Listing virtual keys for group {GroupId}", virtualKeyGroupId.Value);
-                var keysByGroup = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                    VirtualKeyRepository.GetByVirtualKeyGroupIdPaginatedAsync, virtualKeyGroupId.Value);
-                return keysByGroup.ConvertAll(VirtualKeyUtilities.MapToDto);
-            }
-            else
-            {
-                _logger.LogDebug("Listing all virtual keys");
-                var keys = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                    VirtualKeyRepository.GetPaginatedAsync);
-                return keys.ConvertAll(VirtualKeyUtilities.MapToDto);
-            }
+            _logger.LogDebug("Listing virtual keys for group {GroupId}, page {Page}, size {PageSize}",
+                virtualKeyGroupId, page, pageSize);
+            var (keys, totalCount) = virtualKeyGroupId is int groupId
+                ? await VirtualKeyRepository.GetByVirtualKeyGroupIdPaginatedAsync(groupId, page, pageSize, cancellationToken)
+                : await VirtualKeyRepository.GetPaginatedAsync(page, pageSize, cancellationToken);
+            return (keys.ConvertAll(VirtualKeyUtilities.MapToDto), totalCount);
         }
-
-
     }
 }

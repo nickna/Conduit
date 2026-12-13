@@ -35,6 +35,10 @@ internal sealed class GatewayEndpointTestHost : IAsyncDisposable
         Client = host.GetTestClient();
     }
 
+    /// <summary>Builds the production route table without activating dependencies of individual handlers.</summary>
+    public static WebApplication CreateRouteInventory() =>
+        GatewayTestRoutes.CreateRouteInventory(host => host.UseTestServer());
+
     public static async Task<GatewayEndpointTestHost> StartAsync(
         Action<IServiceCollection>? configure = null,
         bool exposeOpenApi = false)

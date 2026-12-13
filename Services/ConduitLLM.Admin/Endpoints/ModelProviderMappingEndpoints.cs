@@ -41,20 +41,20 @@ public class ModelProviderMappingEndpoints
     {
         var g = app.MapGroup("/v1/admin/model-provider-mappings").RequireAuthorization("MasterKeyPolicy").AddEndpointFilter<OperationLoggingEndpointFilter>().WithTags("Model Provider Mappings");
         g.MapGet("/", ([FromServices] ModelProviderMappingEndpoints e) => e.GetAllMappings()).WithName("ModelProviderMapping_GetAll")
-            .WithSummary("Gets all model provider mappings").Produces<IEnumerable<ModelProviderMappingDto>>();
+            .WithSummary("Gets all model provider mappings").ProducesInMemoryPage<ModelProviderMappingDto>();
         g.MapGet("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id) => e.GetMappingById(id)).WithName("ModelProviderMapping_GetById")
             .WithSummary("Gets a specific model provider mapping by ID")
             .WithParameterDescription("id", "The ID of the mapping to retrieve").Produces<ModelProviderMappingDto>().Produces(StatusCodes.Status404NotFound);
         g.MapPost("/", ([FromServices] ModelProviderMappingEndpoints e, CreateModelProviderMappingDto dto) => e.CreateMapping(dto)).WithName("ModelProviderMapping_Create")
             .WithSummary("Creates a new model provider mapping").Produces<ModelProviderMappingDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
-        g.MapPatch("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id, JsonMergePatch<UpdateModelProviderMappingDto> patch) => e.UpdateMapping(id, patch.Value)).AcceptsJsonMergePatch<UpdateModelProviderMappingDto>().WithName("ModelProviderMapping_Update")
+        g.MapPatch("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id, JsonMergePatch<UpdateModelProviderMappingDto> patch) => e.UpdateMapping(id, patch.Changes)).AcceptsJsonMergePatch<UpdateModelProviderMappingDto>().WithName("ModelProviderMapping_Update")
             .WithSummary("Updates an existing model provider mapping")
             .WithParameterDescription("id", "The ID of the mapping to update").Produces<ModelProviderMappingDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
         g.MapDelete("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id) => e.DeleteMapping(id)).WithName("ModelProviderMapping_Delete")
             .WithSummary("Deletes a model provider mapping")
             .WithParameterDescription("id", "The ID of the mapping to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
         g.MapGet("/providers", ([FromServices] ModelProviderMappingEndpoints e) => e.GetProviders()).WithName("ModelProviderMapping_GetProviders")
-            .WithSummary("Gets all available providers").Produces<IEnumerable<ProviderDto>>();
+            .WithSummary("Gets all available providers").ProducesInMemoryPage<ProviderDto>();
         g.MapPost("/bulk/preview", ([FromServices] ModelProviderMappingEndpoints e, BulkModelMappingPreviewRequest d) => e.PreviewBulkMappings(d)).WithName("ModelProviderMapping_PreviewBulk")
             .WithSummary("Resolves model associations and conflicts before bulk creation.").Produces<BulkModelMappingPreviewResponse>().Produces(StatusCodes.Status400BadRequest);
         g.MapPost("/bulk", ([FromServices] ModelProviderMappingEndpoints e, BulkModelMappingCreateRequest d) => e.CreateBulkMappings(d)).WithName("ModelProviderMapping_CreateBulk")
@@ -116,11 +116,11 @@ public class ModelProviderMappingEndpoints
     /// Updates an existing model provider mapping
     /// </summary>
     /// <param name="id">The ID of the mapping to update</param>
-    /// <param name="mappingDto">The updated mapping data</param>
+    /// <param name="patch">Changes to the mapping</param>
     /// <returns>The updated mapping.</returns>
-    public async Task<IResult> UpdateMapping(int id, UpdateModelProviderMappingDto mappingDto)
+    public async Task<IResult> UpdateMapping(int id, MergePatch<UpdateModelProviderMappingDto> patch)
     {
-        var result = await _mappingService.UpdateMappingAsync(id, mappingDto);
+        var result = await _mappingService.PatchMappingAsync(id, patch);
         if (result.Mapping is not { } updated)
             return result.ToErrorResult();
 

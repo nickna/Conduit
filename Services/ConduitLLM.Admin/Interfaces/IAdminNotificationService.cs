@@ -41,6 +41,9 @@ namespace ConduitLLM.Admin.Interfaces
         /// <returns>True if the update was successful, false otherwise</returns>
         Task<bool> UpdateNotificationAsync(int id, UpdateNotificationDto notification);
 
+        /// <summary>Applies only the supplied notification fields.</summary>
+        Task<bool> PatchNotificationAsync(int id, MergePatch<UpdateNotificationDto> patch);
+
         /// <summary>
         /// Marks a notification as read
         /// </summary>

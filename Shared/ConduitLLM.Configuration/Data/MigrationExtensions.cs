@@ -1,4 +1,7 @@
+using ConduitLLM.Configuration.HealthChecks;
+
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Configuration.Data
@@ -9,6 +12,13 @@ namespace ConduitLLM.Configuration.Data
     /// </summary>
     public static class MigrationExtensions
     {
+        /// <summary>Gate readiness on the live schema in Wait mode. The check itself handles Skip mode.</summary>
+        public static IHealthChecksBuilder AddMigrationReadinessCheck(this IHealthChecksBuilder checks) =>
+            checks.AddCheck<PendingMigrationsReadinessCheck>(
+                "pending_migrations",
+                failureStatus: HealthStatus.Unhealthy,
+                tags: ["ready", "database", "migrations"]);
+
         /// <summary>
         /// Add migration services to DI container.
         /// </summary>

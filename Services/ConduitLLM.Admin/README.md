@@ -97,6 +97,17 @@ Production consumers can use the committed contract. Follow the
 [API contract guide](../../docs/api-guides/openapi-maintenance.md) for usage,
 client generation, and contract maintenance.
 
+### Reading collections
+
+Most list operations return `data` and `pagination`. Pages start at 1. An
+out-of-range page has empty `data` and keeps the matching total. Check the
+operation in OpenAPI for its page size and any additional limits.
+
+Clients of `GET /v1/admin/webhook-deliveries` and its `/dead-letters` route
+should read the array from `data`. Both routes now return the published page
+envelope. The existing `limit` selects the window of records to page through
+(default 50, maximum 100). The totals describe that window.
+
 ## Development
 
 Minimal API route definitions live in `Endpoints/`, business logic in `Services/`,
@@ -107,3 +118,20 @@ repository root:
 dotnet build Services/ConduitLLM.Admin/ConduitLLM.Admin.csproj
 dotnet test Tests/ConduitLLM.Tests/ConduitLLM.Tests.csproj --filter 'FullyQualifiedName~ConduitLLM.Tests.Admin'
 ```
+
+### Adding or migrating a collection endpoint
+
+Use [AdminPageRequest](Endpoints/AdminPageRequest.cs) to normalize the page and
+build the result. Filter and order the query with a unique tie-breaker, then fetch
+the requested rows and the matching count. Register `PagedResult<T>` in
+[AdminHttpResponseJsonContext](Serialization/AdminHttpResponseJsonContext.cs).
+
+- Use `.Produces<PagedResult<T>>()` for a named schema with typed query parameters.
+  Use `.ProducesAdminPage<T>()` to preserve an existing inline page schema.
+- For a handler that still returns a full collection, `.ProducesInMemoryPage<T>()`
+  installs the compatibility filter. When the query starts fetching one page,
+  return a `PagedResult<T>` and switch to `.ProducesAdminPage<T>()`. Passing a
+  single page of rows through the filter as a list would apply the offset twice.
+- Mark a bounded bare array with `.WithMetadata(AdminCollectionResponse.FixedArray)`
+  and declare its response type. Recent provider errors and the provider settings
+  catalog use this form.

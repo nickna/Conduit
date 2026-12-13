@@ -10,6 +10,20 @@ See the root [architecture and repository layout](../../README.md) and
 [core concepts](../../docs/concepts.md) for the service boundaries and request
 lifecycle.
 
+## API routes
+
+The running Gateway and the offline OpenAPI exporter both use
+[MapGatewayApiEndpoints](Endpoints/GatewayApiEndpoints.cs). Start there to find
+a feature. Each feature maps its routes, filters and response metadata beside
+its handlers. For example, [ChatEndpoints](Endpoints/ChatEndpoints.cs) shares
+one filter sequence across both chat paths.
+
+Register scoped handlers in
+[AddGatewayEndpointHandlers](Endpoints/GatewayEndpointServiceCollectionExtensions.cs).
+Only the runtime activates these services. Keep mappings explicit so the request
+delegate generator can inspect them and the exporter can describe the routes
+without connecting to external services.
+
 ## Spend reads
 
 Managed Gateway reuses up to eight idle database contexts for detached spend

@@ -26,7 +26,6 @@ if (Environment.GetEnvironmentVariable("CONDUIT_OPENAPI_GENERATION") == "true")
     Program.ConfigureOpenApiServices(builder);
     builder.Services.AddAuthorization();
     await using var openApiApp = builder.Build();
-    openApiApp.MapModelsEndpoints();
     openApiApp.MapGatewayApiEndpoints();
 
     await openApiApp.RunPublishedOpenApiAsync();

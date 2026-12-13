@@ -17,13 +17,13 @@ using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Entities;
-using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Middleware;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
+using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 
 using Microsoft.AspNetCore.Http;
@@ -153,8 +153,8 @@ public sealed class StreamingInvocationReservationTests(BillingFaultFixture fixt
                 It.IsAny<string>(), It.IsAny<List<Message>>(), It.IsAny<string>(),
                 It.IsAny<IReadOnlyList<Tool>?>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("No authoritative estimate is available for this interrupted invocation"));
-        var configs = new Mock<IFunctionConfigurationRepository>();
-        configs.Setup(service => service.GetByIdsAsync(It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
+        var configs = new Mock<IFunctionExecutionConfigurationStore>();
+        configs.Setup(service => service.GetConfigurationsAsync(It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new FunctionConfiguration { Id = 1, ConfigurationName = "lookup", IsEnabled = true }]);
         var settings = new Mock<IGlobalSettingsCacheService>();
         settings.Setup(service => service.GetMaxAgenticIterationsAsync()).ReturnsAsync(5);

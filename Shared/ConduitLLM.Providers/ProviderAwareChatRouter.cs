@@ -252,7 +252,12 @@ internal sealed class RoutedChatClient : ILLMClient
         return false;
     }
 
-    private void Bind(ModelProviderMapping mapping) => _request.SelectedMappingId = mapping.Id;
+    private void Bind(ModelProviderMapping mapping)
+    {
+        _request.SelectedMappingId = mapping.Id;
+        _request.ProviderRouteSelected?.Invoke(ProviderBillingRoute.From(mapping));
+    }
+
     private async Task SuccessAsync(ModelProviderMapping mapping, CancellationToken cancellationToken)
     {
         RouteCircuitRegistry.Success(mapping.Id);

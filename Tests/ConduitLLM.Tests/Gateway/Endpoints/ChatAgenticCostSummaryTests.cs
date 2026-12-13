@@ -10,7 +10,6 @@ using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Entities;
-using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Middleware;
@@ -19,6 +18,7 @@ using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
 using ConduitLLM.Gateway.Utilities;
 using ConduitLLM.Persistence.Interfaces;
+using ConduitLLM.Providers;
 using ConduitLLM.Tests.TestInfrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,25 +50,31 @@ public class ChatAgenticCostSummaryTests
     [Theory]
     [MemberData(nameof(Scenarios))]
     public Task Serialized_summary_matches_settlement_without_repricing(string path, string scenario, bool streaming) =>
-        VerifySummaryAsync(path, scenario, streaming, runtime: false);
+        VerifySummaryAsync(path, scenario, streaming);
+
+    private const int PrimaryMappingId = 31_001;
+    private const int BackupMappingId = 31_002;
 
     [Theory]
-    [InlineData("/v1/chat/completions", "success")]
-    [InlineData("/v1/conduit/chat/completions", "success")]
-    [InlineData("/v1/chat/completions", "hosted-tools")]
-    [InlineData("/v1/conduit/chat/completions", "hosted-tools")]
-    [InlineData("/v1/chat/completions", "tool-pricing-failure")]
-    [InlineData("/v1/conduit/chat/completions", "tool-pricing-failure")]
-    [InlineData("/v1/chat/completions", "pricing-failure")]
-    [InlineData("/v1/conduit/chat/completions", "pricing-failure")]
-    [InlineData("/v1/chat/completions", "partial-provider")]
-    [InlineData("/v1/conduit/chat/completions", "partial-provider")]
-    [InlineData("/v1/chat/completions", "partial-hosted-tools")]
-    [InlineData("/v1/conduit/chat/completions", "partial-hosted-tools")]
-    public Task Runtime_factory_summary_matches_settlement_without_repricing(string path, string scenario) =>
-        VerifySummaryAsync(path, scenario, streaming: false, runtime: true);
+    [InlineData("/v1/chat/completions", false)]
+    [InlineData("/v1/chat/completions", true)]
+    [InlineData("/v1/conduit/chat/completions", false)]
+    [InlineData("/v1/conduit/chat/completions", true)]
+    public async Task Second_call_fails_over_without_repricing_the_first_call(string path, bool streaming)
+    {
+        try
+        {
+            // The first provider bills $0.01 × 2. The second charges $0.000150 by token count.
+            await VerifySummaryAsync(path, "markup", streaming, failover: true);
+        }
+        finally
+        {
+            RouteCircuitRegistry.Success(PrimaryMappingId);
+            RouteCircuitRegistry.Success(BackupMappingId);
+        }
+    }
 
-    private static async Task VerifySummaryAsync(string path, string scenario, bool streaming, bool runtime)
+    private static async Task VerifySummaryAsync(string path, string scenario, bool streaming, bool failover = false)
     {
         var missingCases = scenario is "missing-second" or "missing-first" or "all-missing" or "failed-provider" or
             "throw-provider" or "fallback-missing" or "forced-final-missing" or "fallback-limit-gap" or "failed-provider-route-unavailable" or
@@ -102,8 +108,9 @@ public class ChatAgenticCostSummaryTests
         var functionCost = fallback || singleCall ? 0m : 0.05m;
         var firstUsage = new Usage { PromptTokens = 10, CompletionTokens = 5, TotalTokens = 15,
             ProviderReportedCostUsd = scenario is "markup" or "partial-provider" ? 0.01m : scenario == "zero" ? 0m : null };
+        decimal? secondReport = failover ? 0.09m : scenario == "zero" ? 0m : null;
         var secondUsage = new Usage { PromptTokens = 20, CompletionTokens = 10, TotalTokens = 30,
-            ProviderReportedCostUsd = scenario == "zero" ? 0m : null };
+            ProviderReportedCostUsd = secondReport };
         if (observerCase)
         {
             firstUsage.ProviderReportedCostUsd = 0.01m;
@@ -165,9 +172,12 @@ public class ChatAgenticCostSummaryTests
                 });
         }
         var factory = new Mock<ILLMClientFactory>();
-        factory.Setup(service => service.GetClientForChatAsync(It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<ChatCompletionRequest, CancellationToken>((request, _) => request.SelectedMappingId = 23)
-            .ReturnsAsync(client.Object);
+        if (failover)
+            ConfigureSecondCallFailover(factory, client, firstUsage, secondUsage);
+        else
+            factory.Setup(service => service.GetClientForChatAsync(It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>()))
+                .Callback<ChatCompletionRequest, CancellationToken>((request, _) => request.SelectedMappingId = 23)
+                .ReturnsAsync(client.Object);
         var discovery = new Mock<IFunctionDiscoveryService>();
         discovery.Setup(service => service.GetToolsForFunctionConfigurationsAsync(
             It.IsAny<List<int>>(), It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
@@ -205,7 +215,8 @@ public class ChatAgenticCostSummaryTests
                     };
                 });
         var provider = new Provider { ProviderType = ProviderType.OpenAI,
-            TrustProviderReportedCosts = observerCase || scenario is "markup" or "zero" or "partial-provider", ProviderCostMarkupMultiplier = 2m };
+            TrustProviderReportedCosts = !failover && (observerCase || scenario is "markup" or "zero" or "partial-provider"),
+            ProviderCostMarkupMultiplier = 2m };
         var mappings = new Mock<IModelProviderMappingService>();
         mappings.Setup(service => service.GetMappingByModelAliasAsync("test-model"))
             .ReturnsAsync(new ModelProviderMapping { ProviderId = 1, Provider = provider,
@@ -257,9 +268,6 @@ public class ChatAgenticCostSummaryTests
             .ReturnsAsync(new ChatSpendEstimate(true, 0.25m, 10, 128, null));
         IReadOnlyList<FunctionConfiguration> configurations =
             [new FunctionConfiguration { Id = 1, ConfigurationName = "lookup", IsEnabled = true }];
-        var configs = new Mock<IFunctionConfigurationRepository>(MockBehavior.Strict);
-        configs.Setup(service => service.GetByIdsAsync(It.IsAny<List<int>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(configurations.ToList());
         var configurationStore = new Mock<IFunctionExecutionConfigurationStore>(MockBehavior.Strict);
         configurationStore.Setup(service => service.GetConfigurationsAsync(It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(configurations);
@@ -274,19 +282,12 @@ public class ChatAgenticCostSummaryTests
             functionDiscoveryService: discovery.Object, agenticOrchestrationService: orchestration.Object);
         var billingOptions = Options.Create(new BillingAdmissionOptions { Mode = BillingAdmissionMode.Enforce });
         var accessor = new HttpContextAccessor { HttpContext = context };
-        var endpoints = runtime
-            ? ChatEndpoints.CreateWithRuntimePersistence(conduit,
-                NullLogger<ChatEndpoints>.Instance, mappings.Object, GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
-                settings.Object, estimation.Object, configurationStore.Object,
-                chatSpendEstimator: maximumSpend.Object, spendReservationService: reservations.Object,
-                billingAdmissionOptions: billingOptions, httpContextAccessor: accessor,
-                costCalculationService: pricing, toolCostCalculationService: toolPricing)
-            : new ChatEndpoints(conduit,
-                NullLogger<ChatEndpoints>.Instance, mappings.Object, GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
-                settings.Object, estimation.Object, configs.Object,
-                chatSpendEstimator: maximumSpend.Object, spendReservationService: reservations.Object,
-                billingAdmissionOptions: billingOptions, httpContextAccessor: accessor,
-                costCalculationService: pricing, toolCostCalculationService: toolPricing);
+        var endpoints = new ChatEndpoints(conduit,
+            NullLogger<ChatEndpoints>.Instance, mappings.Object, GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
+            settings.Object, estimation.Object, configurationStore.Object,
+            chatSpendEstimator: maximumSpend.Object, spendReservationService: reservations.Object,
+            billingAdmissionOptions: billingOptions, httpContextAccessor: accessor,
+            costCalculationService: pricing, toolCostCalculationService: toolPricing);
         var logs = new List<LogRequestDto>();
         var writer = new Mock<IRequestLogRuntimeWriter>();
         writer.Setup(service => service.LogRequestAsync(It.IsAny<LogRequestDto>()))
@@ -325,18 +326,9 @@ public class ChatAgenticCostSummaryTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(Invoke);
         else await Invoke();
 
-        if (runtime)
-        {
-            configurationStore.Verify(service => service.GetConfigurationsAsync(
-                It.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 1 })), cancellation.Token), Times.Once());
-            Assert.Empty(configs.Invocations);
-        }
-        else
-        {
-            configs.Verify(service => service.GetByIdsAsync(
-                It.Is<List<int>>(ids => ids.SequenceEqual(new[] { 1 })), cancellation.Token), Times.Once());
-            Assert.Empty(configurationStore.Invocations);
-        }
+        configurationStore.Verify(service => service.GetConfigurationsAsync(
+            It.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 1 })), cancellation.Token), Times.Once());
+        configurationStore.VerifyNoOtherCalls();
 
         if (observerCase)
         {
@@ -421,7 +413,21 @@ public class ChatAgenticCostSummaryTests
         Assert.Equal(2, context.GetRequestAccountingSnapshot()!.ProviderCalls.Count);
         Assert.Null(firstUsage.ProviderCostPolicy);
         Assert.Null(secondUsage.ProviderCostPolicy);
-        Assert.Equal(scenario == "zero" ? 0m : (decimal?)null, secondUsage.ProviderReportedCostUsd);
+        Assert.Equal(secondReport, secondUsage.ProviderReportedCostUsd);
+        if (failover)
+        {
+            mappings.Verify(service => service.GetMappingByIdAsync(It.IsAny<int>()), Times.Never());
+            modelCosts.Verify(service => service.GetCostByIdAsync(29, It.IsAny<CancellationToken>()), Times.Never());
+            var log = Assert.Single(logs);
+            Assert.Equal(BackupMappingId, log.ModelProviderMappingId);
+            Assert.Equal(3, log.ProviderId);
+            Assert.Equal(1, log.RoutingFailoverCount);
+            Assert.Null(log.ProviderReportedCostUsd);
+            var snapshot = context.GetRequestAccountingSnapshot()!;
+            Assert.Equal(PrimaryMappingId, snapshot.RouteFor(1)!.MappingId);
+            Assert.Equal(BackupMappingId, snapshot.RouteFor(2)!.MappingId);
+            Assert.Equal(0.020150m, snapshot.ProviderPricing!.Cost);
+        }
         client.Verify(service => service.CreateChatCompletionAsync(
             It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()), streaming ? Times.Never() : Times.Exactly(2));
         client.Verify(service => service.StreamChatCompletionAsync(
@@ -480,6 +486,37 @@ public class ChatAgenticCostSummaryTests
             Assert.Equal(executionId, function.GetProperty("function_execution_id").GetGuid());
             Assert.Equal(scenario != "failed-function", function.GetProperty("success").GetBoolean());
         }
+    }
+
+    private static void ConfigureSecondCallFailover(Mock<ILLMClientFactory> factory, Mock<ILLMClient> primary,
+        Usage firstUsage, Usage secondUsage)
+    {
+        var first = new ModelProviderMapping
+        {
+            Id = PrimaryMappingId, ProviderId = 2,
+            Provider = new Provider { Id = 2, ProviderType = ProviderType.OpenRouter,
+                TrustProviderReportedCosts = true, ProviderCostMarkupMultiplier = 2m },
+            ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = 29 }
+        };
+        var second = new ModelProviderMapping
+        {
+            Id = BackupMappingId, ProviderId = 3,
+            Provider = new Provider { Id = 3, ProviderType = ProviderType.Groq, TrustProviderReportedCosts = false },
+            ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = 23 }
+        };
+        var failure = new HttpRequestException("Primary unavailable on second invocation");
+        primary.SetupSequence(c => c.CreateChatCompletionAsync(It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response(firstUsage, toolCall: true)).ThrowsAsync(failure);
+        primary.SetupSequence(c => c.StreamChatCompletionAsync(It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()))
+            .Returns(StreamingResponse(firstUsage, toolCall: true)).Returns(InterruptedStreamingResponse(failure));
+        var backup = new Mock<ILLMClient>();
+        backup.Setup(c => c.CreateChatCompletionAsync(It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response(secondUsage, toolCall: false));
+        backup.Setup(c => c.StreamChatCompletionAsync(It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()))
+            .Returns(StreamingResponse(secondUsage, toolCall: false));
+        factory.Setup(service => service.GetClientForChatAsync(It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ChatCompletionRequest request, CancellationToken _) => new RoutedChatClient(
+                [(first, primary.Object), (second, backup.Object)], request, null, new ModelRoutePolicy()));
     }
 
     private static ChatCompletionResponse Response(Usage? usage, bool toolCall, bool hostedTool = false, bool partialHostedTool = false) => new()

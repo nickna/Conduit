@@ -112,15 +112,23 @@ public sealed record RequestAccountingSnapshot(
     IReadOnlyList<int>? ProviderInvocations = null,
     IReadOnlyList<int>? StreamingProviderInvocations = null,
     IReadOnlyList<int>? CompletedStreamingProviderInvocations = null,
-    IReadOnlyList<int>? ProviderToolInvocations = null)
+    ProviderBillingRoute? ProviderRoute = null,
+    IReadOnlyDictionary<int, ProviderBillingRoute>? InvocationRoutes = null,
+    IReadOnlyDictionary<int, ProviderToolUsage>? InvocationTools = null)
 {
+    public ProviderBillingRoute? RouteFor(int invocation) =>
+        InvocationRoutes is null ? ProviderRoute : InvocationRoutes.GetValueOrDefault(invocation);
+
+    public bool HasMultipleRoutes =>
+        InvocationRoutes?.Values.Any(route => route.MappingId != ProviderRoute?.MappingId) == true;
+
     public bool HasIncompleteProviderUsage =>
         !(ProviderInvocations?.Count == 1 && ProviderUsage?.Source == UsageEvidenceSource.Estimated) &&
         (ProviderInvocations?.Any(id => !ProviderCalls.Any(call => call.Iteration == id)) == true ||
          StreamingProviderInvocations?.Any(id => CompletedStreamingProviderInvocations?.Contains(id) != true) == true);
 
     public bool HasIncompleteProviderToolUsage => HasIncompleteProviderUsage &&
-        ProviderToolInvocations?.Any(id => StreamingProviderInvocations?.Contains(id) == true &&
+        InvocationTools?.Keys.Any(id => StreamingProviderInvocations?.Contains(id) == true &&
             CompletedStreamingProviderInvocations?.Contains(id) != true) == true;
 }
 
@@ -136,13 +144,13 @@ public interface IRequestAccountingContext
 
     void RecordProviderInvocation(int invocation, bool streaming = false);
 
+    void RecordProviderRoute(ProviderBillingRoute route);
+
     void RecordProviderStreamCompleted(int invocation);
 
     void RecordProviderToolCallUsage(int invocation, ProviderToolUsage toolUsage);
 
     void RecordProviderCall(ProviderCallUsage providerCall);
-
-    void AddProviderToolUsage(ProviderToolUsage toolUsage);
 
     void RecordProviderPricing(ProviderPricingEvidence pricing);
 
@@ -185,6 +193,9 @@ public sealed class RequestAccountingContext : IRequestAccountingContext
     private readonly HashSet<int> _streamingProviderInvocations = [];
     private readonly HashSet<int> _completedStreamingProviderInvocations = [];
     private readonly Dictionary<int, ProviderToolUsage> _providerToolCalls = [];
+    private int _currentInvocation;
+    private ProviderBillingRoute? _providerRoute;
+    private readonly Dictionary<int, ProviderBillingRoute> _invocationRoutes = [];
     private ProviderPricingEvidence? _providerPricing;
     private ProviderToolPricingEvidence? _providerToolPricing;
     private List<ToolExecutionEvent> _functionExecutions = [];
@@ -241,10 +252,25 @@ public sealed class RequestAccountingContext : IRequestAccountingContext
     {
         lock (_sync)
         {
+            _currentInvocation = invocation;
             _providerInvocations.Add(invocation);
             if (streaming)
                 _streamingProviderInvocations.Add(invocation);
             _providerPricing = null;
+        }
+    }
+
+    public void RecordProviderRoute(ProviderBillingRoute route)
+    {
+        lock (_sync)
+        {
+            // Retries replace the route for this invocation only. Earlier agentic calls
+            // keep the rates and provider policy in effect when they were dispatched.
+            _providerRoute = route;
+            if (_currentInvocation != 0)
+                _invocationRoutes[_currentInvocation] = route;
+            _providerPricing = null;
+            _providerToolPricing = null;
         }
     }
 
@@ -288,19 +314,6 @@ public sealed class RequestAccountingContext : IRequestAccountingContext
             _providerCalls.RemoveAll(call => call.Iteration == providerCall.Iteration);
             _providerCalls.Add(providerCall);
             _providerPricing = null;
-        }
-    }
-
-    public void AddProviderToolUsage(ProviderToolUsage toolUsage)
-    {
-        ArgumentNullException.ThrowIfNull(toolUsage);
-        lock (_sync)
-        {
-            _providerToolUsage = new ProviderToolUsage
-            {
-                Tools = (_providerToolUsage?.Tools ?? []).Concat(toolUsage.Tools).ToList()
-            };
-            _providerToolPricing = null;
         }
     }
 
@@ -455,7 +468,9 @@ public sealed class RequestAccountingContext : IRequestAccountingContext
                 _providerInvocations.Order().ToArray(),
                 _streamingProviderInvocations.Order().ToArray(),
                 _completedStreamingProviderInvocations.Order().ToArray(),
-                _providerToolCalls.Keys.Order().ToArray());
+                _providerRoute,
+                _invocationRoutes.Count > 1 ? new Dictionary<int, ProviderBillingRoute>(_invocationRoutes) : null,
+                _providerToolCalls.Count > 0 ? new Dictionary<int, ProviderToolUsage>(_providerToolCalls) : null);
         }
     }
 }

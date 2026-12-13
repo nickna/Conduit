@@ -1,5 +1,4 @@
 using ConduitLLM.Core.Extensions;
-using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Configuration;
@@ -237,13 +236,15 @@ namespace ConduitLLM.Admin.Services
         }
 
         /// <inheritdoc />
-        public async Task<ModelCostDto?> UpdateModelCostAsync(int id, UpdateModelCostDto modelCost)
+        public Task<ModelCostDto?> UpdateModelCostAsync(int id, UpdateModelCostDto modelCost)
         {
-            if (modelCost == null)
-            {
-                throw new ArgumentNullException(nameof(modelCost));
-            }
+            ArgumentNullException.ThrowIfNull(modelCost);
+            return PatchModelCostAsync(id, MergePatch<UpdateModelCostDto>.FromValue(modelCost));
+        }
 
+        public async Task<ModelCostDto?> PatchModelCostAsync(int id, MergePatch<UpdateModelCostDto> patch)
+        {
+            var modelCost = patch.Value;
             // Get existing model cost
             var existingModelCost = await _modelCostRepository.GetByIdAsync(id);
             if (existingModelCost == null)
@@ -253,13 +254,11 @@ namespace ConduitLLM.Admin.Services
                 return null;
             }
 
-            JsonMergePatchState.TryGetPatchedProperty(
-                modelCost,
+            patch.TryGetPatchedProperty(
                 nameof(modelCost.PricingModel),
                 existingModelCost.PricingModel,
                 out var effectivePricingModel);
-            JsonMergePatchState.TryGetPatchedProperty(
-                modelCost,
+            patch.TryGetPatchedProperty(
                 nameof(modelCost.PricingConfiguration),
                 StructuredJson.ParseObject(existingModelCost.PricingConfiguration),
                 out Dictionary<string, System.Text.Json.JsonElement>? effectivePricingConfigurationObject);
@@ -270,8 +269,7 @@ namespace ConduitLLM.Admin.Services
                 effectivePricingConfiguration);
 
             // Check if the cost name is being changed and a model cost with the new name already exists
-            JsonMergePatchState.TryGetPatchedProperty(
-                modelCost,
+            patch.TryGetPatchedProperty(
                 nameof(modelCost.CostName),
                 existingModelCost.CostName,
                 out var effectiveCostName);
@@ -279,8 +277,7 @@ namespace ConduitLLM.Admin.Services
             {
                 throw new InvalidOperationException("costName cannot be null or empty.");
             }
-            JsonMergePatchState.TryGetPatchedProperty(
-                modelCost,
+            patch.TryGetPatchedProperty(
                 nameof(modelCost.ModelType),
                 existingModelCost.ModelType,
                 out var effectiveModelType);
@@ -299,14 +296,14 @@ namespace ConduitLLM.Admin.Services
 
             T Effective<T>(string property, T current)
             {
-                JsonMergePatchState.TryGetPatchedProperty(modelCost, property, current, out var value);
+                patch.TryGetPatchedProperty(property, current, out var value);
                 return value;
             }
             var batchEnabled = Effective(nameof(modelCost.SupportsBatchProcessing), existingModelCost.SupportsBatchProcessing);
             var multiplier = Effective(nameof(modelCost.BatchProcessingMultiplier), existingModelCost.BatchProcessingMultiplier);
             // Older Admin versions accepted unused overrides outside the native range.
             // Allow unrelated edits to a record that remains ineligible without changing that stored value.
-            var validateOverride = JsonMergePatchState.IsDefined(modelCost, nameof(modelCost.BatchProcessingMultiplier)) ||
+            var validateOverride = patch.IsDefined(nameof(modelCost.BatchProcessingMultiplier)) ||
                 UsesNativeBatchPrices(existingModelCost.SupportsBatchProcessing, existingModelCost.PricingModel, existingModelCost.ModelType) ||
                 UsesNativeBatchPrices(batchEnabled, effectivePricingModel, effectiveModelType);
             ValidateBatchPrice(batchEnabled, validateOverride ? multiplier : null,
@@ -318,11 +315,11 @@ namespace ConduitLLM.Admin.Services
                 Effective(nameof(modelCost.ReasoningCostPerMillionTokens), existingModelCost.ReasoningCostPerMillionTokens));
 
             var changedProperties = new List<string>();
-            ApplyPatch(modelCost, nameof(modelCost.CostName), existingModelCost.CostName,
+            ApplyPatch(patch, nameof(modelCost.CostName), existingModelCost.CostName,
                 value => existingModelCost.CostName = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.PricingModel), existingModelCost.PricingModel,
+            ApplyPatch(patch, nameof(modelCost.PricingModel), existingModelCost.PricingModel,
                 value => existingModelCost.PricingModel = value, changedProperties);
-            if (JsonMergePatchState.IsDefined(modelCost, nameof(modelCost.PricingConfiguration)))
+            if (patch.IsDefined(nameof(modelCost.PricingConfiguration)))
             {
                 SetPatchedValue(
                     nameof(modelCost.PricingConfiguration),
@@ -331,44 +328,42 @@ namespace ConduitLLM.Admin.Services
                     value => existingModelCost.PricingConfiguration = value,
                     changedProperties);
             }
-            ApplyPatch(modelCost, nameof(modelCost.ModelType), existingModelCost.ModelType,
+            ApplyPatch(patch, nameof(modelCost.ModelType), existingModelCost.ModelType,
                 value => existingModelCost.ModelType = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.IsActive), existingModelCost.IsActive,
+            ApplyPatch(patch, nameof(modelCost.IsActive), existingModelCost.IsActive,
                 value => existingModelCost.IsActive = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.Priority), existingModelCost.Priority,
+            ApplyPatch(patch, nameof(modelCost.Priority), existingModelCost.Priority,
                 value => existingModelCost.Priority = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.Description), existingModelCost.Description,
+            ApplyPatch(patch, nameof(modelCost.Description), existingModelCost.Description,
                 value => existingModelCost.Description = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.InputCostPerMillionTokens), existingModelCost.InputCostPerMillionTokens,
+            ApplyPatch(patch, nameof(modelCost.InputCostPerMillionTokens), existingModelCost.InputCostPerMillionTokens,
                 value => existingModelCost.InputCostPerMillionTokens = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.OutputCostPerMillionTokens), existingModelCost.OutputCostPerMillionTokens,
+            ApplyPatch(patch, nameof(modelCost.OutputCostPerMillionTokens), existingModelCost.OutputCostPerMillionTokens,
                 value => existingModelCost.OutputCostPerMillionTokens = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.ReasoningCostPerMillionTokens), existingModelCost.ReasoningCostPerMillionTokens,
+            ApplyPatch(patch, nameof(modelCost.ReasoningCostPerMillionTokens), existingModelCost.ReasoningCostPerMillionTokens,
                 value => existingModelCost.ReasoningCostPerMillionTokens = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.EmbeddingCostPerMillionTokens), existingModelCost.EmbeddingCostPerMillionTokens,
+            ApplyPatch(patch, nameof(modelCost.EmbeddingCostPerMillionTokens), existingModelCost.EmbeddingCostPerMillionTokens,
                 value => existingModelCost.EmbeddingCostPerMillionTokens = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.BatchProcessingMultiplier), existingModelCost.BatchProcessingMultiplier,
+            ApplyPatch(patch, nameof(modelCost.BatchProcessingMultiplier), existingModelCost.BatchProcessingMultiplier,
                 value => existingModelCost.BatchProcessingMultiplier = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.SupportsBatchProcessing), existingModelCost.SupportsBatchProcessing,
+            ApplyPatch(patch, nameof(modelCost.SupportsBatchProcessing), existingModelCost.SupportsBatchProcessing,
                 value => existingModelCost.SupportsBatchProcessing = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.CachedInputCostPerMillionTokens), existingModelCost.CachedInputCostPerMillionTokens,
+            ApplyPatch(patch, nameof(modelCost.CachedInputCostPerMillionTokens), existingModelCost.CachedInputCostPerMillionTokens,
                 value => existingModelCost.CachedInputCostPerMillionTokens = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.CachedInputWriteCostPerMillionTokens), existingModelCost.CachedInputWriteCostPerMillionTokens,
+            ApplyPatch(patch, nameof(modelCost.CachedInputWriteCostPerMillionTokens), existingModelCost.CachedInputWriteCostPerMillionTokens,
                 value => existingModelCost.CachedInputWriteCostPerMillionTokens = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.CostPerSearchUnit), existingModelCost.CostPerSearchUnit,
+            ApplyPatch(patch, nameof(modelCost.CostPerSearchUnit), existingModelCost.CostPerSearchUnit,
                 value => existingModelCost.CostPerSearchUnit = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.AudioCostPerMinute), existingModelCost.AudioCostPerMinute,
+            ApplyPatch(patch, nameof(modelCost.AudioCostPerMinute), existingModelCost.AudioCostPerMinute,
                 value => existingModelCost.AudioCostPerMinute = value, changedProperties);
-            ApplyPatch(modelCost, nameof(modelCost.AudioCostPerThousandCharacters), existingModelCost.AudioCostPerThousandCharacters,
+            ApplyPatch(patch, nameof(modelCost.AudioCostPerThousandCharacters), existingModelCost.AudioCostPerThousandCharacters,
                 value => existingModelCost.AudioCostPerThousandCharacters = value, changedProperties);
             existingModelCost.UpdatedAt = DateTime.UtcNow;
 
             // Save changes
             var result = await _modelCostRepository.UpdateAsync(existingModelCost);
 
-            if (JsonMergePatchState.IsDefined(
-                    modelCost,
-                    nameof(modelCost.ModelProviderTypeAssociationIds)))
+            if (patch.IsDefined(nameof(modelCost.ModelProviderTypeAssociationIds)))
             {
                 var associationIds = modelCost.ModelProviderTypeAssociationIds ?? [];
                 using var dbContext = await _dbContextFactory.CreateDbContextAsync();
@@ -434,14 +429,13 @@ namespace ConduitLLM.Admin.Services
         }
 
         private static void ApplyPatch<T>(
-            UpdateModelCostDto request,
+            MergePatch<UpdateModelCostDto> patch,
             string propertyName,
             T currentValue,
             Action<T> setter,
             List<string> changedProperties)
         {
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    request,
+            if (patch.TryGetPatchedProperty(
                     propertyName,
                     currentValue,
                     out T patchedValue))

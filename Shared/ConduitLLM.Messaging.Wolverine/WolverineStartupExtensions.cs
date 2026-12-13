@@ -3,6 +3,7 @@ using ConduitLLM.Configuration.Data;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -15,6 +16,22 @@ namespace ConduitLLM.Configuration.Messaging.Wolverine;
 
 public static class WolverineStartupExtensions
 {
+    /// <summary>Probe the PostgreSQL message store only when the transport uses one.</summary>
+    public static IHealthChecksBuilder AddWolverineBusReadinessCheck(
+        this IHealthChecksBuilder checks, IConfiguration configuration)
+    {
+        if (MessagingBackendResolver.Resolve(configuration) != MessagingBackend.Wolverine ||
+            WolverineMessagingExtensions.UsesInMemoryTransport(configuration))
+            return checks;
+
+        var threshold = configuration.GetValue(WolverineBusHealthCheck.DeadLetterThresholdKey, 1);
+        return checks.AddTypeActivatedCheck<WolverineBusHealthCheck>(
+            "wolverine_bus",
+            failureStatus: HealthStatus.Unhealthy,
+            tags: ["messaging", "wolverine", "ready"],
+            args: new object[] { threshold });
+    }
+
     /// <summary>
     /// Opts web hosts into read-only startup gating. Call after AddConduitWolverine;
     /// release/tooling hosts deliberately retain the immediate runtime lifecycle.

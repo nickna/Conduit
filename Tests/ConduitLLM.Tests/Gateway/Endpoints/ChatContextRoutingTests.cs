@@ -117,6 +117,7 @@ public class ChatContextRoutingTests
         Assert.Equal(new[] { 1 }, context.GetRequestAccountingSnapshot()!.ProviderInvocations);
         Assert.Same(usage, Assert.Single(context.GetRequestAccountingSnapshot()!.ProviderCalls).Usage);
         Assert.Null(request.ProviderInvocationStarting);
+        Assert.Null(request.ProviderRouteSelected);
         Assert.Null(request.ProviderInvocationCompleted);
         Assert.Null(request.FunctionExecutionCompleted);
         Assert.Null(request.ProviderStreamUsageObserved);
@@ -132,6 +133,7 @@ public class ChatContextRoutingTests
     {
         var request = Request(false);
         request.ProviderInvocationStarting = (_, _) => Task.CompletedTask;
+        request.ProviderRouteSelected = _ => { };
         request.ProviderInvocationCompleted = (_, _, _) => { };
         request.FunctionExecutionCompleted = _ => { };
         request.ProviderStreamUsageObserved = (_, _, _) => { };
@@ -231,6 +233,7 @@ public class ChatContextRoutingTests
         Assert.Equal(original.RoutingDecisionReason, active.RoutingDecisionReason);
         Assert.Equal(original.RoutingFailoverCount, active.RoutingFailoverCount);
         Assert.Same(original.ProviderInvocationStarting, active.ProviderInvocationStarting);
+        Assert.Same(original.ProviderRouteSelected, active.ProviderRouteSelected);
         Assert.Same(original.ProviderInvocationCompleted, active.ProviderInvocationCompleted);
         Assert.Same(original.FunctionExecutionCompleted, active.FunctionExecutionCompleted);
         Assert.Same(original.ProviderStreamUsageObserved, active.ProviderStreamUsageObserved);

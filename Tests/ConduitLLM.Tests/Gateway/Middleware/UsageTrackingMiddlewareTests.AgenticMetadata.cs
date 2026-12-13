@@ -117,6 +117,43 @@ public partial class UsageTrackingMiddlewareTests
         Assert.Equal(0.02m, log.Cost);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessResponseAsync_ChatToolCalls_LogRedactedMetadata(bool streaming)
+    {
+        var context = new HttpContextBuilder().ForChatCompletions().WithVirtualKey(123).Build();
+        Fixture.SetupDefaultCost(0.10m);
+
+        await Invoker.WithNextDelegate(ctx =>
+        {
+            ctx.Response.ContentType = streaming ? "text/event-stream" : "application/json";
+            var accounting = ctx.GetOrCreateRequestAccountingContext();
+            accounting.SetOperation(RequestOperation.ChatCompletion, 123, "test-model");
+            accounting.RecordProviderUsage(new Usage { PromptTokens = 100 }, "test-model", UsageEvidenceSource.Provider);
+            accounting.RecordStreamingToolCalls(
+            [
+                new ToolCall
+                {
+                    Id = "call-1",
+                    Function = new FunctionCall { Name = "lookup", Arguments = """{"query":"private-value"}""" }
+                }
+            ]);
+            return Task.CompletedTask;
+        }).InvokeAsync(context);
+
+        var log = Assert.Single(Fixture.CapturedRequestLogs);
+        Assert.Equal(0.10m, log.Cost);
+        Assert.NotNull(log.Metadata);
+        Assert.Equal("chat_with_tools", log.Metadata["type"].GetString());
+        Assert.Equal(1, log.Metadata["toolCallCount"].GetInt32());
+        var tool = Assert.Single(log.Metadata["toolCalls"].EnumerateArray());
+        Assert.Equal("call-1", tool.GetProperty("id").GetString());
+        Assert.Equal("lookup", tool.GetProperty("functionName").GetString());
+        Assert.True(tool.GetProperty("hasArguments").GetBoolean());
+        Assert.DoesNotContain("private-value", System.Text.Json.JsonSerializer.Serialize(log.Metadata));
+    }
+
     [Fact]
     public async Task ProcessResponseAsync_PlainChat_PreservesNullMetadata()
     {

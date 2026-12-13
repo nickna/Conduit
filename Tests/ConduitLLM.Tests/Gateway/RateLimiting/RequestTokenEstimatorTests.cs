@@ -1,6 +1,10 @@
+using System.Text.Json;
+
 using ConduitLLM.Configuration.Options;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Models.Responses;
+using ConduitLLM.Core.Serialization;
 using ConduitLLM.Gateway.RateLimiting;
 
 using AwesomeAssertions;
@@ -90,6 +94,35 @@ public class RequestTokenEstimatorTests
 
         estimate!.Value.PromptTokens.Should().Be(250);
         estimate.Value.CompletionBudget.Should().Be(0, "embeddings return vectors, not tokens");
+    }
+
+    [Theory]
+    [InlineData(null, 1_024)]
+    [InlineData(128, 128)]
+    [InlineData(1_000_000, 32_768)]
+    public async Task EstimateAsync_Responses_CountsInstructionsAndInputWithTheChatBudget(
+        int? maxOutputTokens, int expectedBudget)
+    {
+        var request = new CreateResponseRequest
+        {
+            Model = "model-a",
+            Store = false,
+            Instructions = JsonSerializer.SerializeToElement("Be brief", CoreHttpJsonContext.Default.String),
+            Input = JsonSerializer.SerializeToElement("Hello", CoreHttpJsonContext.Default.String),
+            MaxOutputTokens = maxOutputTokens
+        };
+        _counter.Setup(counter => counter.EstimateTokenCountAsync("model-a", It.Is<List<Message>>(messages =>
+                messages.Count == 2 &&
+                messages[0].Role == "developer" && (string?)messages[0].Content == "Be brief" &&
+                messages[1].Role == "user" && (string?)messages[1].Content == "Hello")))
+            .ReturnsAsync(new TokenCount(42, TokenCountFidelity.Exact));
+
+        Assert.True(RequestTokenEstimator.IsTokenBearing(request));
+        Assert.Equal("model-a", RequestTokenEstimator.TryGetModel(request));
+        var estimate = await Estimator().EstimateAsync(request);
+
+        Assert.Equal(new TokenEstimate("model-a", 42, expectedBudget), estimate);
+        Assert.Single(_counter.Invocations);
     }
 
     [Fact]

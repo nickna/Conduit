@@ -1,7 +1,6 @@
 using ConduitLLM.Configuration;
 using Microsoft.EntityFrameworkCore;
 using ConduitLLM.Admin.Extensions;
-using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Utilities;
 using ConduitLLM.Admin.Interfaces;
@@ -190,7 +189,10 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     }
 
     /// <inheritdoc/>
-    public async Task<(bool Success, string? ErrorMessage)> UpdateFilterAsync(int id, UpdateIpFilterDto updateFilter)
+    public Task<(bool Success, string? ErrorMessage)> UpdateFilterAsync(int id, UpdateIpFilterDto updateFilter) =>
+        PatchFilterAsync(id, MergePatch<UpdateIpFilterDto>.FromValue(updateFilter));
+
+    public async Task<(bool Success, string? ErrorMessage)> PatchFilterAsync(int id, MergePatch<UpdateIpFilterDto> patch)
     {
         try
         {
@@ -203,7 +205,7 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
                 return (false, $"IP filter with ID {id} not found");
             }
 
-            var (changedProperties, patchError) = ApplyFilterPatch(existingFilter, updateFilter);
+            var (changedProperties, patchError) = ApplyFilterPatch(existingFilter, patch);
             if (patchError is not null) return (false, patchError);
 
             // Only proceed if there are actual changes
@@ -254,35 +256,36 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
         }
     }
 
-    private static (List<string> Changed, string? Error) ApplyFilterPatch(IpFilterEntity existingFilter, UpdateIpFilterDto updateFilter)
+    private static (List<string> Changed, string? Error) ApplyFilterPatch(
+        IpFilterEntity existingFilter, MergePatch<UpdateIpFilterDto> patch)
     {
-        updateFilter.TryGetPatchedProperty(
-            nameof(updateFilter.FilterType),
+        patch.TryGetPatchedProperty(
+            nameof(UpdateIpFilterDto.FilterType),
             existingFilter.FilterType,
             out string? filterType);
-        updateFilter.TryGetPatchedProperty(
-            nameof(updateFilter.IpAddressOrCidr),
+        patch.TryGetPatchedProperty(
+            nameof(UpdateIpFilterDto.IpAddressOrCidr),
             existingFilter.IpAddressOrCidr,
             out string? ipAddressOrCidr);
-        updateFilter.TryGetPatchedProperty(
-            nameof(updateFilter.Name),
+        patch.TryGetPatchedProperty(
+            nameof(UpdateIpFilterDto.Name),
             existingFilter.Name,
             out string? name);
-        updateFilter.TryGetPatchedProperty(
-            nameof(updateFilter.Description),
+        patch.TryGetPatchedProperty(
+            nameof(UpdateIpFilterDto.Description),
             existingFilter.Description,
             out string? description);
-        updateFilter.TryGetPatchedProperty(
-            nameof(updateFilter.IsEnabled),
+        patch.TryGetPatchedProperty(
+            nameof(UpdateIpFilterDto.IsEnabled),
             existingFilter.IsEnabled,
             out bool isEnabled);
 
-        if (updateFilter.IsDefined(nameof(updateFilter.FilterType)) &&
+        if (patch.IsDefined(nameof(UpdateIpFilterDto.FilterType)) &&
             string.IsNullOrWhiteSpace(filterType))
         {
             return ([], "Filter type cannot be null or empty");
         }
-        if (updateFilter.IsDefined(nameof(updateFilter.IpAddressOrCidr)) &&
+        if (patch.IsDefined(nameof(UpdateIpFilterDto.IpAddressOrCidr)) &&
             (string.IsNullOrWhiteSpace(ipAddressOrCidr) ||
              !IsValidIpAddressOrCidr(ipAddressOrCidr)))
         {
@@ -292,14 +295,14 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
         // Track changes for event publishing
         var changedProperties = new List<string>();
 
-        if (updateFilter.IsDefined(nameof(updateFilter.FilterType)) &&
+        if (patch.IsDefined(nameof(UpdateIpFilterDto.FilterType)) &&
             existingFilter.FilterType != filterType)
         {
             existingFilter.FilterType = filterType!;
             changedProperties.Add(nameof(existingFilter.FilterType));
         }
 
-        if (updateFilter.IsDefined(nameof(updateFilter.IpAddressOrCidr)) &&
+        if (patch.IsDefined(nameof(UpdateIpFilterDto.IpAddressOrCidr)) &&
             existingFilter.IpAddressOrCidr != ipAddressOrCidr)
         {
             existingFilter.IpAddressOrCidr = ipAddressOrCidr!;
@@ -308,21 +311,21 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
 
         // Normalize null vs empty so a null-named legacy row and an unset ("") DTO field are not
         // treated as a change (which would break the no-op-skip path).
-        if (updateFilter.IsDefined(nameof(updateFilter.Name)) &&
+        if (patch.IsDefined(nameof(UpdateIpFilterDto.Name)) &&
             existingFilter.Name != name)
         {
             existingFilter.Name = name;
             changedProperties.Add(nameof(existingFilter.Name));
         }
 
-        if (updateFilter.IsDefined(nameof(updateFilter.Description)) &&
+        if (patch.IsDefined(nameof(UpdateIpFilterDto.Description)) &&
             existingFilter.Description != description)
         {
             existingFilter.Description = description;
             changedProperties.Add(nameof(existingFilter.Description));
         }
 
-        if (updateFilter.IsDefined(nameof(updateFilter.IsEnabled)) &&
+        if (patch.IsDefined(nameof(UpdateIpFilterDto.IsEnabled)) &&
             existingFilter.IsEnabled != isEnabled)
         {
             existingFilter.IsEnabled = isEnabled;

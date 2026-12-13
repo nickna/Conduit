@@ -73,11 +73,12 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("keyId", "Optional key ID filter")
                 .WithParameterDescription("limit", "Maximum number of errors to return (default: 100)")
                 .WithDescription("Returns a bounded tail window of the most recent provider errors; this is intentionally not a paged collection.")
+                .WithMetadata(AdminCollectionResponse.FixedArray)
                 .Produces<List<ProviderErrorDto>>()
                 .Produces<AdminProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json");
             group.MapGet("/summary", ([FromServices] ProviderErrorsEndpoints e) => e.GetErrorSummary())
                 .WithName("ProviderErrors_GetSummary")
-                .WithSummary("Get error summary for all providers").Produces<List<ProviderErrorSummaryDto>>()
+                .WithSummary("Get error summary for all providers").ProducesInMemoryPage<ProviderErrorSummaryDto>()
                 .Produces<AdminProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json");
             group.MapGet("/keys/{keyId}", ([FromServices] ProviderErrorsEndpoints e, int keyId) => e.GetKeyErrors(keyId))
                 .WithName("ProviderErrors_GetKeyErrors")

@@ -59,29 +59,26 @@ public static class TasksEndpoints
             return AdminResults.BadRequest("Only state=indeterminate is currently supported");
         }
 
-        (page, pageSize) = Pagination.Normalize(page, pageSize);
+        var request = AdminPageRequest.From(page, pageSize);
         var result = await taskService.GetTasksByStateAsync(
-            TaskState.Indeterminate, page, pageSize, cancellationToken);
-        return Results.Ok(new PagedResult<IndeterminateTaskDto>
-        {
-            Data = result.Tasks.Select(task => new IndeterminateTaskDto(
-                task.TaskId,
-                task.TaskType,
-                TaskStateConstants.FromTaskState(task.State),
-                task.VirtualKeyId,
-                task.Model,
-                task.CreatedAt,
-                task.UpdatedAt,
-                task.CompletedAt,
-                task.Error,
-                task.RetryCount,
-                task.MaxRetries,
-                task.ProviderInvocationStartedAt,
-                task.ProviderInvocationCompletedAt,
-                task.ProviderOperationId, task.ProviderId, task.ProviderModelId,
-                task.ReconciliationDispatchId, task.ReconciliationOutcome, task.BillingDisposition, task.ProviderCost)).ToList(),
-            Pagination = PaginationMetadata.Create(page, pageSize, result.TotalCount)
-        });
+            TaskState.Indeterminate, request.Page, request.PageSize, cancellationToken);
+        var items = result.Tasks.Select(task => new IndeterminateTaskDto(
+            task.TaskId,
+            task.TaskType,
+            TaskStateConstants.FromTaskState(task.State),
+            task.VirtualKeyId,
+            task.Model,
+            task.CreatedAt,
+            task.UpdatedAt,
+            task.CompletedAt,
+            task.Error,
+            task.RetryCount,
+            task.MaxRetries,
+            task.ProviderInvocationStartedAt,
+            task.ProviderInvocationCompletedAt,
+            task.ProviderOperationId, task.ProviderId, task.ProviderModelId,
+            task.ReconciliationDispatchId, task.ReconciliationOutcome, task.BillingDisposition, task.ProviderCost)).ToList();
+        return Results.Ok(request.Result(items, result.TotalCount));
     }
 
     private static async Task<IResult> Cleanup(

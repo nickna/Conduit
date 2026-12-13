@@ -1,15 +1,63 @@
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Models;
+using ConduitLLM.Core.OpenApi;
 using ConduitLLM.Gateway.DTOs;
 using ConduitLLM.Persistence.Interfaces;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints
 {
     /// <summary>
-    /// Controller for handling file downloads with enhanced features.
+    /// Endpoints for handling file downloads with enhanced features.
     /// </summary>
     public class DownloadsEndpoints : GatewayEndpointHandlerBase
     {
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            var downloads = app.MapGroup("/v1/conduit/downloads")
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithTags("Downloads");
+
+            downloads.MapGet("/metadata/{**fileId}",
+                ([FromServices] DownloadsEndpoints endpoints, string fileId) =>
+                    endpoints.GetFileMetadata(fileId))
+                .WithName("Downloads_GetMetadata")
+                .WithSummary("Gets metadata information about a file.")
+                .WithParameterDescription("fileId", "The file identifier.")
+                .Produces<FileMetadataResponse>()
+                .Produces<OpenAIErrorResponse>(404);
+
+            downloads.MapPost("/generate-url",
+                ([FromServices] DownloadsEndpoints endpoints, GenerateUrlRequest request) =>
+                    endpoints.GenerateDownloadUrl(request))
+                .WithName("Downloads_GenerateUrl")
+                .WithSummary("Generates a temporary download URL for a file.")
+                .Produces<DownloadUrlResponse>()
+                .Produces<OpenAIErrorResponse>(404);
+
+            downloads.MapGet("/{**fileId}",
+                ([FromServices] DownloadsEndpoints endpoints, string fileId, bool inline = false) =>
+                    endpoints.DownloadFile(fileId, inline))
+                .WithName("Downloads_Get")
+                .WithSummary("Downloads a file by its identifier with support for range requests.")
+                .WithDescription("Downloads a file accessible to the authenticated virtual key. Set inline=true for inline Content-Disposition.")
+                .WithParameterDescription("fileId", "The file identifier (storage key or URL).")
+                .WithParameterDescription("inline", "Whether to display inline (true) or force download (false).")
+                .Produces<byte[]>(200, "application/octet-stream")
+                .Produces<OpenAIErrorResponse>(404);
+
+            downloads.MapMethods("/{**fileId}", [HttpMethods.Head],
+                ([FromServices] DownloadsEndpoints endpoints, string fileId) =>
+                    endpoints.CheckFileExists(fileId))
+                .WithName("Downloads_Head")
+                .WithSummary("Checks if a file exists.")
+                .WithParameterDescription("fileId", "The file identifier.")
+                .Produces(200)
+                .Produces<OpenAIErrorResponse>(404);
+        }
+
         private readonly IFileRetrievalService _fileRetrievalService;
         private readonly IMediaRuntimeStore _mediaStore;
 

@@ -51,7 +51,7 @@ public class FunctionConfigurationsEndpoints
             .WithTags("Function Configurations");
         group.MapGet("/", ([FromServices] FunctionConfigurationsEndpoints e) => e.GetAllConfigurations())
             .WithName("FunctionConfigurations_GetAll")
-            .WithSummary("Gets all function configurations.").Produces<List<FunctionConfigurationDto>>();
+            .WithSummary("Gets all function configurations.").ProducesInMemoryPage<FunctionConfigurationDto>();
         group.MapGet("/{id}", ([FromServices] FunctionConfigurationsEndpoints e, int id) => e.GetConfigurationById(id))
             .WithName("FunctionConfigurations_GetById")
             .WithSummary("Gets a function configuration by ID.")
@@ -59,15 +59,15 @@ public class FunctionConfigurationsEndpoints
         group.MapGet("/provider/{providerType}", ([FromServices] FunctionConfigurationsEndpoints e, string providerType) => e.GetConfigurationsByProvider(providerType))
             .WithName("FunctionConfigurations_GetByProvider")
             .WithSummary("Gets function configurations by provider type.")
-            .WithParameterDescription("providerType", "The provider type (e.g., \"Exa\")").Produces<List<FunctionConfigurationDto>>();
+            .WithParameterDescription("providerType", "The provider type (e.g., \"Exa\")").ProducesInMemoryPage<FunctionConfigurationDto>();
         group.MapGet("/purpose/{purpose}", ([FromServices] FunctionConfigurationsEndpoints e, string purpose) => e.GetConfigurationsByPurpose(purpose))
             .WithName("FunctionConfigurations_GetByPurpose")
             .WithSummary("Gets function configurations by purpose.")
-            .WithParameterDescription("purpose", "The purpose (e.g., \"Search\", \"Answer\", \"ContentRetrieval\", \"RAG\")").Produces<List<FunctionConfigurationDto>>();
+            .WithParameterDescription("purpose", "The purpose (e.g., \"Search\", \"Answer\", \"ContentRetrieval\", \"RAG\")").ProducesInMemoryPage<FunctionConfigurationDto>();
         group.MapPost("/", ([FromServices] FunctionConfigurationsEndpoints e, CreateFunctionConfigurationRequest request) => e.CreateConfiguration(request))
             .WithName("FunctionConfigurations_Create")
             .WithSummary("Creates a new function configuration.").Produces<FunctionConfigurationDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest);
-        group.MapPatch("/{id}", ([FromServices] FunctionConfigurationsEndpoints e, int id, JsonMergePatch<UpdateFunctionConfigurationRequest> patch) => e.UpdateConfiguration(id, patch.Value))
+        group.MapPatch("/{id}", ([FromServices] FunctionConfigurationsEndpoints e, int id, JsonMergePatch<UpdateFunctionConfigurationRequest> patch) => e.UpdateConfiguration(id, patch.Changes))
             .AcceptsJsonMergePatch<UpdateFunctionConfigurationRequest>()
             .WithName("FunctionConfigurations_Update")
             .WithSummary("Updates an existing function configuration.")
@@ -200,12 +200,13 @@ public class FunctionConfigurationsEndpoints
     /// Updates an existing function configuration.
     /// </summary>
     /// <param name="id">The ID of the function configuration to update</param>
-    /// <param name="request">The updated function configuration data</param>
+    /// <param name="patch">The updated function configuration data</param>
     /// <returns>The updated function configuration</returns>
     public async Task<IResult> UpdateConfiguration(
         int id,
-        UpdateFunctionConfigurationRequest request)
+        MergePatch<UpdateFunctionConfigurationRequest> patch)
     {
+        var request = patch.Value;
         if (request == null)
         {
             return AdminResults.BadRequest("Function configuration data is required");
@@ -221,32 +222,32 @@ public class FunctionConfigurationsEndpoints
         var isEnabledChanged = false;
         var cacheTtlChanged = false;
 
-        if (request.TryGetPatchedProperty(nameof(request.ConfigurationName), existing.ConfigurationName, out string? configurationName))
+        if (patch.TryGetPatchedProperty(nameof(request.ConfigurationName), existing.ConfigurationName, out string? configurationName))
         {
             configurationName = configurationName ?? throw new InvalidOperationException("configurationName cannot be null.");
             SetIfChanged(configurationName, existing.ConfigurationName, value => existing.ConfigurationName = value, nameof(existing.ConfigurationName), changedProperties);
         }
-        if (request.TryGetPatchedProperty(nameof(request.Purpose), existing.Purpose, out FunctionPurpose purpose))
+        if (patch.TryGetPatchedProperty(nameof(request.Purpose), existing.Purpose, out FunctionPurpose purpose))
             SetIfChanged(purpose, existing.Purpose, value => existing.Purpose = value, nameof(existing.Purpose), changedProperties);
-        if (request.TryGetPatchedProperty(nameof(request.DefaultExecutionMode), existing.DefaultExecutionMode, out ExecutionMode executionMode))
+        if (patch.TryGetPatchedProperty(nameof(request.DefaultExecutionMode), existing.DefaultExecutionMode, out ExecutionMode executionMode))
             SetIfChanged(executionMode, existing.DefaultExecutionMode, value => existing.DefaultExecutionMode = value, nameof(existing.DefaultExecutionMode), changedProperties);
-        if (request.TryGetPatchedProperty(nameof(request.BaseUrl), existing.BaseUrl, out string? baseUrl))
+        if (patch.TryGetPatchedProperty(nameof(request.BaseUrl), existing.BaseUrl, out string? baseUrl))
             SetIfChanged(baseUrl, existing.BaseUrl, value => existing.BaseUrl = value, nameof(existing.BaseUrl), changedProperties);
-        if (request.TryGetPatchedProperty(nameof(request.IsEnabled), existing.IsEnabled, out bool isEnabled))
+        if (patch.TryGetPatchedProperty(nameof(request.IsEnabled), existing.IsEnabled, out bool isEnabled))
         {
             isEnabledChanged = existing.IsEnabled != isEnabled;
             SetIfChanged(isEnabled, existing.IsEnabled, value => existing.IsEnabled = value, nameof(existing.IsEnabled), changedProperties);
         }
-        if (request.TryGetPatchedProperty(nameof(request.CacheTtlMinutes), existing.CacheTtlMinutes, out int? cacheTtl))
+        if (patch.TryGetPatchedProperty(nameof(request.CacheTtlMinutes), existing.CacheTtlMinutes, out int? cacheTtl))
         {
             cacheTtlChanged = existing.CacheTtlMinutes != cacheTtl;
             SetIfChanged(cacheTtl, existing.CacheTtlMinutes, value => existing.CacheTtlMinutes = value, nameof(existing.CacheTtlMinutes), changedProperties);
         }
-        if (request.TryGetPatchedProperty(nameof(request.TimeoutSeconds), existing.TimeoutSeconds, out int? timeout))
+        if (patch.TryGetPatchedProperty(nameof(request.TimeoutSeconds), existing.TimeoutSeconds, out int? timeout))
             SetIfChanged(timeout, existing.TimeoutSeconds, value => existing.TimeoutSeconds = value, nameof(existing.TimeoutSeconds), changedProperties);
-        if (request.TryGetPatchedProperty(nameof(request.MaxRetries), existing.MaxRetries, out int? maxRetries))
+        if (patch.TryGetPatchedProperty(nameof(request.MaxRetries), existing.MaxRetries, out int? maxRetries))
             SetIfChanged(maxRetries, existing.MaxRetries, value => existing.MaxRetries = value, nameof(existing.MaxRetries), changedProperties);
-        if (request.TryGetPatchedProperty(
+        if (patch.TryGetPatchedProperty(
                 nameof(request.ProviderSettings),
                 StructuredJson.ParseObject(existing.ProviderSettings),
                 out Dictionary<string, JsonElement>? providerSettings))
@@ -258,7 +259,7 @@ public class FunctionConfigurationsEndpoints
                 nameof(existing.ProviderSettings),
                 changedProperties);
         }
-        if (request.TryGetPatchedProperty(
+        if (patch.TryGetPatchedProperty(
                 nameof(request.ParameterSchema),
                 StructuredJson.ParseObject(existing.ParameterSchema),
                 out Dictionary<string, JsonElement>? parameterSchema))
@@ -270,7 +271,7 @@ public class FunctionConfigurationsEndpoints
                 nameof(existing.ParameterSchema),
                 changedProperties);
         }
-        if (request.TryGetPatchedProperty(nameof(request.Description), existing.Description, out string? description))
+        if (patch.TryGetPatchedProperty(nameof(request.Description), existing.Description, out string? description))
             SetIfChanged(description, existing.Description, value => existing.Description = value, nameof(existing.Description), changedProperties);
         existing.UpdatedAt = DateTime.UtcNow;
 

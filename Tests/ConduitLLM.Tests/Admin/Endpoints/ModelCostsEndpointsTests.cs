@@ -21,6 +21,22 @@ public sealed class ModelCostsEndpointsTests
 {
     private const int ModelCostId = 42;
 
+    [Theory]
+    [InlineData("", "&modelType=chat&isActive=true")]
+    [InlineData("/provider/7", "")]
+    [InlineData("/provider/costs/7", "")]
+    public async Task ModelCostCollections_ExtremePagePreservesTheFilteredCount(string path, string filters)
+    {
+        using var host = CreateHost();
+        var result = await host.Client.GetFromJsonAsync<PagedResult<ModelCostDto>>(
+            $"/v1/admin/model-costs{path}?page={int.MaxValue}&pageSize=100{filters}");
+
+        Assert.NotNull(result);
+        Assert.Empty(result.Data);
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal(int.MaxValue, result.CurrentPage);
+    }
+
     [Fact]
     public async Task ValidatePricingRules_UsesModelOverrideAndIgnoresCallerSchema()
     {
@@ -199,6 +215,11 @@ public sealed class ModelCostsEndpointsTests
         }
 
         var modelCostService = new Mock<IAdminModelCostService>();
+        var chat = new ModelCostDto { Id = ModelCostId, ModelType = "Chat", IsActive = true };
+        modelCostService.Setup(service => service.GetAllModelCostsAsync())
+            .ReturnsAsync(new[] { chat, new ModelCostDto { Id = 43, ModelType = "Image", IsActive = true } });
+        modelCostService.Setup(service => service.GetModelCostsByProviderAsync(7))
+            .ReturnsAsync(new[] { chat });
         modelCostService.Setup(service => service.GetModelCostByIdAsync(ModelCostId))
             .ReturnsAsync(new ModelCostDto { Id = ModelCostId, CostName = "Shared pricing" });
 

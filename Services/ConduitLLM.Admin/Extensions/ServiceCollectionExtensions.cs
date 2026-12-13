@@ -28,6 +28,11 @@ public static class ServiceCollectionExtensions
     /// <param name="configuration">The application configuration</param>
     /// <returns>The service collection for chaining</returns>
     public static IServiceCollection AddAdminServices(this IServiceCollection services, IConfiguration configuration)
+        => services.AddAdminServices(configuration,
+            ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString() is not null);
+
+    internal static IServiceCollection AddAdminServices(
+        this IServiceCollection services, IConfiguration configuration, bool redisConfigured)
     {
         // Configure security options from environment variables
         services.ConfigureAdminSecurityOptions(configuration);
@@ -162,8 +167,7 @@ public static class ServiceCollectionExtensions
 
         services.AddPricingRulesAndAudit();
 
-        services.AddAdminRedisServices(!string.IsNullOrEmpty(
-            ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString()));
+        services.AddAdminRedisServices(redisConfigured);
 
         // Configure CORS for the Admin API
         services.AddCors(options =>

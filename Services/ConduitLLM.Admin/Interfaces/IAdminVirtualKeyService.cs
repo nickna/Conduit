@@ -23,12 +23,9 @@ public interface IAdminVirtualKeyService
     /// <returns>The virtual key information, or null if not found</returns>
     Task<VirtualKeyDto?> GetVirtualKeyInfoAsync(int id);
 
-    /// <summary>
-    /// Gets a list of all virtual keys
-    /// </summary>
-    /// <param name="virtualKeyGroupId">Optional filter by virtual key group ID</param>
-    /// <returns>List of virtual key information</returns>
-    Task<List<VirtualKeyDto>> ListVirtualKeysAsync(int? virtualKeyGroupId = null);
+    /// <summary>Gets one page of virtual keys and the total matching the optional group filter.</summary>
+    Task<(List<VirtualKeyDto> Items, int TotalCount)> GetVirtualKeysPageAsync(
+        int page, int pageSize, int? virtualKeyGroupId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Updates an existing virtual key
@@ -37,8 +34,10 @@ public interface IAdminVirtualKeyService
     /// <param name="request">The update request with new properties</param>
     /// <returns>True if the update was successful, false otherwise</returns>
     Task<bool> UpdateVirtualKeyAsync(int id, UpdateVirtualKeyRequestDto request);
-    Task<VirtualKeyUpdateResult?> UpdateVirtualKeyConditionalAsync(int id,
-        UpdateVirtualKeyRequestDto request, ResourcePrecondition precondition, CancellationToken cancellationToken);
+
+    /// <summary>Applies a merge patch and returns the snapshots and property names used for auditing.</summary>
+    Task<VirtualKeyUpdateResult?> PatchVirtualKeyAsync(int id,
+        MergePatch<UpdateVirtualKeyRequestDto> patch, ResourcePrecondition? precondition, CancellationToken cancellationToken);
 
     /// <summary>
     /// Deletes a virtual key
@@ -107,4 +106,5 @@ public interface IAdminVirtualKeyService
     Task<VirtualKeyUsageDto?> GetUsageByKeyAsync(string keyValue);
 }
 
-public sealed record VirtualKeyUpdateResult(VirtualKeyDto Before, VirtualKeyDto Current);
+public sealed record VirtualKeyUpdateResult(
+    VirtualKeyDto Before, VirtualKeyDto Current, IReadOnlyList<string> ChangedProperties);

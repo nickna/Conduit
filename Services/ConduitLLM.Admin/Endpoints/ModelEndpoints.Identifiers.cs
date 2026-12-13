@@ -201,10 +201,11 @@ namespace ConduitLLM.Admin.Endpoints
         /// </summary>
         /// <param name="id">The model ID</param>
         /// <param name="identifierId">The identifier ID</param>
-        /// <param name="dto">The updated identifier data</param>
+        /// <param name="patch">The updated identifier data</param>
         /// <returns>No content on success</returns>
-        public async Task<IResult> UpdateModelIdentifier(int id, int identifierId, ModelIdentifierRequestDto dto)
+        public async Task<IResult> UpdateModelIdentifier(int id, int identifierId, MergePatch<ModelIdentifierRequestDto> patch)
         {
+            var dto = patch.Value;
             var model = await _modelRepository.GetByIdWithDetailsAsync(id);
             if (model == null)
             {
@@ -221,8 +222,7 @@ namespace ConduitLLM.Admin.Endpoints
                 return NotFound($"Identifier with ID {identifierId} not found for model {id}");
             }
 
-            JsonMergePatchState.TryGetPatchedProperty(
-                dto,
+            patch.TryGetPatchedProperty(
                 nameof(dto.Identifier),
                 identifier.Identifier,
                 out var effectiveIdentifier);
@@ -230,8 +230,7 @@ namespace ConduitLLM.Admin.Endpoints
             {
                 throw new InvalidOperationException("identifier cannot be null or empty.");
             }
-            JsonMergePatchState.TryGetPatchedProperty(
-                dto,
+            patch.TryGetPatchedProperty(
                 nameof(dto.Provider),
                 (int?)identifier.Provider,
                 out int? effectiveProvider);
@@ -255,80 +254,70 @@ namespace ConduitLLM.Admin.Endpoints
 
             identifier.Identifier = effectiveIdentifier;
             identifier.Provider = providerType;
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.IsPrimary),
                     identifier.IsPrimary,
                     out var isPrimary))
             {
                 identifier.IsPrimary = isPrimary;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.Metadata),
                     StructuredJson.ParseObject(identifier.Metadata),
                     out Dictionary<string, JsonElement>? metadata))
             {
                 identifier.Metadata = StructuredJson.SerializeObject(metadata);
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.MaxInputTokens),
                     identifier.MaxInputTokens,
                     out int? maxInputTokens))
             {
                 identifier.MaxInputTokens = maxInputTokens;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.MaxOutputTokens),
                     identifier.MaxOutputTokens,
                     out int? maxOutputTokens))
             {
                 identifier.MaxOutputTokens = maxOutputTokens;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.SpeedScore),
                     identifier.SpeedScore,
                     out decimal? speedScore))
             {
                 identifier.SpeedScore = speedScore;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.QualityScore),
                     identifier.QualityScore,
                     out decimal? qualityScore))
             {
                 identifier.QualityScore = qualityScore;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.ProviderVariation),
                     identifier.ProviderVariation,
                     out string? providerVariation))
             {
                 identifier.ProviderVariation = providerVariation;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.InputModalities),
                     ModelModalities.Parse(identifier.InputModalitiesJson),
                     out IReadOnlyList<string>? inputModalities))
             {
                 identifier.InputModalitiesJson = ModelModalities.Serialize(inputModalities);
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.OutputModalities),
                     ModelModalities.Parse(identifier.OutputModalitiesJson),
                     out IReadOnlyList<string>? outputModalities))
             {
                 identifier.OutputModalitiesJson = ModelModalities.Serialize(outputModalities);
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.OperationalCapabilities),
                     ModelCapabilityResolver.DeserializeOverrides(identifier.OperationalCapabilitiesJson),
                     out ProviderOperationalCapabilities? operationalCapabilities))
@@ -336,16 +325,14 @@ namespace ConduitLLM.Admin.Endpoints
                 identifier.OperationalCapabilitiesJson =
                     ModelCapabilityResolver.SerializeOverrides(operationalCapabilities);
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.CapabilitySource),
                     identifier.CapabilitySource,
                     out ModelCapabilitySource? capabilitySource))
             {
                 identifier.CapabilitySource = capabilitySource;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.CapabilitiesLastVerifiedAt),
                     identifier.CapabilitiesLastVerifiedAt,
                     out DateTime? capabilitiesLastVerifiedAt))

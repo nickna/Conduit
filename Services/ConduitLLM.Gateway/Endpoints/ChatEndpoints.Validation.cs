@@ -16,9 +16,9 @@ namespace ConduitLLM.Gateway.Endpoints
             ChatCompletionRequest request,
             CancellationToken cancellationToken)
         {
-            if (_runtimeConfigurationStore is null && _functionConfigRepository is null)
+            if (_configurationStore is null)
             {
-                _logger.LogError("Function calling requested but IFunctionConfigurationRepository is not available");
+                _logger.LogError("Function calling requested but IFunctionExecutionConfigurationStore is not available");
                 return OpenAIError(500, "Function calling is not configured on this server", "function_calling_unavailable", "server_error");
             }
 
@@ -35,9 +35,7 @@ namespace ConduitLLM.Gateway.Endpoints
                         "function_not_allowed", "invalid_request_error");
                 }
 
-                var functionConfigs = _runtimeConfigurationStore is not null
-                    ? await _runtimeConfigurationStore.GetConfigurationsAsync(functionIds, cancellationToken)
-                    : await _functionConfigRepository!.GetByIdsAsync(functionIds, cancellationToken);
+                var functionConfigs = await _configurationStore.GetConfigurationsAsync(functionIds, cancellationToken);
 
                 var missingIds = functionIds
                     .Except(functionConfigs.Select(fc => fc.Id))

@@ -1,10 +1,14 @@
 using System.Net.Http;
 using System.Text.Json;
 
+using ConduitLLM.Tests.Gateway.Endpoints;
 using AdminOperationIdValidator = ConduitLLM.Core.OpenApi.OperationIdValidationDocumentTransformer;
 
 using AwesomeAssertions;
 
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.OpenApi;
 
 namespace ConduitLLM.Tests.OpenApi;
@@ -44,6 +48,34 @@ public sealed class AuthoritativeContractTests : IDisposable
             .Should().Be("ModelAuthors_List");
         Operation(_admin, "/v1/admin/model-authors/{id}", "get").GetProperty("operationId").GetString()
             .Should().Be("ModelAuthors_GetById", "explicit operation IDs must follow Tag_Action");
+    }
+
+    [Fact]
+    public async Task GatewayRoutes_MatchPublishedMethodsPathsAndOperationIds()
+    {
+        await using var app = GatewayEndpointTestHost.CreateRouteInventory();
+        var published = Operations(_gateway).ToDictionary(
+            item => (item.Method, item.Path), item => item.Operation.GetProperty("operationId").GetString());
+
+        var routes = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
+        Assert.Equal(published.Count + 1, routes.Length); // Legacy completions stays unpublished.
+        foreach (var route in routes)
+        {
+            var name = route.Metadata.GetRequiredMetadata<IEndpointNameMetadata>().EndpointName;
+            var method = Assert.Single(route.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods);
+            // OpenAPI omits catch-all markers and the trailing slash of an empty group-relative route.
+            var path = route.RoutePattern.RawText!.TrimEnd('/').Replace("{**", "{");
+            if (route.Metadata.GetMetadata<IExcludeFromDescriptionMetadata>()?.ExcludeFromDescription == true)
+            {
+                Assert.Equal(("POST", "/v1/completions", "Completions_Create"), (method, path, name));
+                continue;
+            }
+
+            Assert.True(published.Remove((method, path), out var operationId), $"{method} {path} ({name})");
+            Assert.Equal(operationId, name);
+        }
+        Assert.Empty(published);
     }
 
     [Fact]
@@ -835,8 +867,21 @@ public sealed class AuthoritativeContractTests : IDisposable
                 continue;
 
             var schema = ResolveSchema(_admin, json.GetProperty("schema"));
+            var queryNames = operation.TryGetProperty("parameters", out var parameters)
+                ? parameters.EnumerateArray().Where(p => p.GetProperty("in").GetString() == "query")
+                    .Select(p => p.GetProperty("name").GetString()).ToArray()
+                : [];
             if (schema.TryGetProperty("type", out var type) && type.GetString() == "array")
+            {
                 onlyArrayException.Add(path);
+                queryNames.Should().NotIntersectWith(["page", "pageSize"], path);
+            }
+            else if (schema.TryGetProperty("properties", out var properties) &&
+                     properties.TryGetProperty("pagination", out _))
+            {
+                queryNames.Should().Contain(["page", "pageSize"], path);
+                properties.GetProperty("data").GetProperty("type").GetString().Should().Be("array", path);
+            }
         }
 
         // Both exceptions return a bounded set that pagination cannot meaningfully divide: a tail

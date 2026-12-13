@@ -9,23 +9,64 @@ using ConduitLLM.Functions.Exceptions;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Models;
+using ConduitLLM.Core.OpenApi;
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.UsageTracking;
 using ConduitLLM.Gateway.Serialization;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints;
 
 /// <summary>
-/// Controller for executing functions (e.g., Exa search) through the Gateway API.
+/// Endpoints for executing functions (e.g., Exa search) through the Gateway API.
 /// </summary>
 public class FunctionsEndpoints : GatewayEndpointHandlerBase
 {
+    internal static void MapRoutes(IEndpointRouteBuilder app)
+    {
+        var functions = app.MapGroup("/v1/conduit/functions")
+            .RequireAuthorization("VirtualKeyAuthentication")
+            .AddEndpointFilter<OperationLoggingEndpointFilter>()
+            .WithTags("Functions");
+
+        functions.MapPost("/execute",
+            ([FromServices] FunctionsEndpoints endpoints,
+                FunctionExecutionRequest request,
+                [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+                CancellationToken cancellationToken) =>
+                endpoints.ExecuteFunction(request, idempotencyKey, cancellationToken))
+            .AddEndpointFilter<RequireBalanceEndpointFilter>()
+            .WithName("Functions_Execute")
+            .WithMetadata(new UsageTrackingMetadata(RequestOperation.Function, "function"))
+            .WithParameterDescription("Idempotency-Key", "Optional opaque key of 1 to 200 nonblank characters, scoped to the authenticated virtual key. Identical retries replay the stored execution and charge once. Reuse with a different function, parameters or metadata returns 409. Claims have no automatic expiry; running or uncertain outcomes return 409 and are never automatically dispatched again.")
+            .WithDescription("Completed retries include Idempotency-Replayed: true. Function-Execution-Id identifies successful and conflicting operations; 409 responses include their execution Location. In-progress retries include Retry-After: 3. Durable result and billing settlement survive Gateway restarts. See the function resources guide for recovery limits.")
+            .WithSummary("Executes a function with the provided parameters.")
+            .Produces<FunctionExecutionDto>()
+            .Produces<OpenAIErrorResponse>(400)
+            .Produces<OpenAIErrorResponse>(402)
+            .Produces<OpenAIErrorResponse>(404)
+            .Produces<OpenAIErrorResponse>(409)
+            .Produces<OpenAIErrorResponse>(503)
+            .Produces(500);
+
+        functions.MapGet("/executions/{executionId}",
+            ([FromServices] FunctionsEndpoints endpoints, Guid executionId, CancellationToken cancellationToken) =>
+                endpoints.GetExecution(executionId, cancellationToken))
+            .WithName("Functions_GetExecution")
+            .WithSummary("Gets the status and result of a function execution.")
+            .WithParameterDescription("executionId", "The execution ID")
+            .Produces<FunctionExecutionDto>()
+            .Produces<OpenAIErrorResponse>(402)
+            .Produces<OpenAIErrorResponse>(404)
+            .Produces(500);
+    }
+
     private readonly IFunctionExecutionService _executionService;
-    private readonly IFunctionConfigurationRepository? _configurationRepository;
-    private readonly IFunctionExecutionConfigurationStore? _runtimeConfigurationStore;
+    private readonly IFunctionExecutionConfigurationStore _configurationStore;
     private readonly ConduitLLM.Functions.Services.FunctionParameterValidationService _validationService;
     private readonly ILogger<FunctionsEndpoints> _logger;
     private readonly IProviderErrorTranslator _errorTranslator;
@@ -36,41 +77,6 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
     /// </summary>
     public FunctionsEndpoints(
         IFunctionExecutionService executionService,
-        IFunctionConfigurationRepository configurationRepository,
-        ConduitLLM.Functions.Services.FunctionParameterValidationService validationService,
-        IEventPublisher eventPublisher,
-        IHttpContextAccessor httpContextAccessor,
-        ILogger<FunctionsEndpoints> logger,
-        IProviderErrorTranslator errorTranslator,
-        ISpendReservationService spendReservationService)
-        : base(eventPublisher, httpContextAccessor, logger)
-    {
-        _executionService = executionService ?? throw new ArgumentNullException(nameof(executionService));
-        _configurationRepository = configurationRepository ?? throw new ArgumentNullException(nameof(configurationRepository));
-        _validationService = validationService ?? throw new ArgumentNullException(nameof(validationService));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _errorTranslator = errorTranslator ?? throw new ArgumentNullException(nameof(errorTranslator));
-        _spendReservationService = spendReservationService ?? throw new ArgumentNullException(nameof(spendReservationService));
-    }
-
-    /// <summary>
-    /// Creates a handler over the extracted configuration read while preserving
-    /// the public repository constructor and its existing DI behavior.
-    /// </summary>
-    public static FunctionsEndpoints CreateWithRuntimePersistence(
-        IFunctionExecutionService executionService,
-        IFunctionExecutionConfigurationStore configurationStore,
-        ConduitLLM.Functions.Services.FunctionParameterValidationService validationService,
-        IEventPublisher eventPublisher,
-        IHttpContextAccessor httpContextAccessor,
-        ILogger<FunctionsEndpoints> logger,
-        IProviderErrorTranslator errorTranslator,
-        ISpendReservationService spendReservationService) =>
-        new(executionService, configurationStore, validationService, eventPublisher, httpContextAccessor, logger,
-            errorTranslator, spendReservationService);
-
-    private FunctionsEndpoints(
-        IFunctionExecutionService executionService,
         IFunctionExecutionConfigurationStore configurationStore,
         ConduitLLM.Functions.Services.FunctionParameterValidationService validationService,
         IEventPublisher eventPublisher,
@@ -81,7 +87,7 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
         : base(eventPublisher, httpContextAccessor, logger)
     {
         _executionService = executionService ?? throw new ArgumentNullException(nameof(executionService));
-        _runtimeConfigurationStore = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
+        _configurationStore = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
         _validationService = validationService ?? throw new ArgumentNullException(nameof(validationService));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _errorTranslator = errorTranslator ?? throw new ArgumentNullException(nameof(errorTranslator));
@@ -166,9 +172,7 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
             }
 
             // Validate function configuration exists and is enabled
-            var configuration = _runtimeConfigurationStore is not null
-                ? await _runtimeConfigurationStore.GetConfigurationAsync(request.FunctionConfigurationId, cancellationToken)
-                : await _configurationRepository!.GetByIdAsync(request.FunctionConfigurationId, cancellationToken);
+            var configuration = await _configurationStore.GetConfigurationAsync(request.FunctionConfigurationId, cancellationToken);
             if (configuration == null)
             {
                 return OpenAIError(404, $"Function configuration {request.FunctionConfigurationId} not found", "not_found", "not_found_error");

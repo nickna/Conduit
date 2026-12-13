@@ -21,4 +21,12 @@ public sealed class ProviderCostBillingPolicy
     /// Only consulted when <see cref="TrustProviderReportedCost"/> is true.
     /// </summary>
     public decimal MarkupMultiplier { get; init; } = 1.0m;
+
+    public decimal GetEffectiveMarkup() => MarkupMultiplier > 0m ? MarkupMultiplier : 1m;
+
+    /// <summary>Returns null when the actual provider charge cannot be used. A trusted zero is valid.</summary>
+    public decimal? PriceReportedCost(decimal? reportedCost) =>
+        TrustProviderReportedCost && reportedCost is >= 0m
+            ? reportedCost.Value * GetEffectiveMarkup()
+            : null;
 }

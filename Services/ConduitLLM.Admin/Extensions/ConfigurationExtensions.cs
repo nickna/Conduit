@@ -34,8 +34,8 @@ namespace ConduitLLM.Admin.Extensions
             services.AddSingleton<IIpFilterRepository, NpgsqlIpFilterRepository>();
 #endif
 
-            // Add caching services
-            services.AddCachingServices(configuration);
+            services.AddConfiguredMemoryCache(configuration);
+            services.AddSingleton<ConduitLLM.Configuration.Services.RedisConnectionFactory>();
 
             // Add read-only database migration readiness handling.
             services.AddDatabaseMigration();
