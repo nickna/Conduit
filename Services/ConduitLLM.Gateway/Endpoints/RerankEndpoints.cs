@@ -62,11 +62,8 @@ namespace ConduitLLM.Gateway.Endpoints
                 return OpenAIError(400, "At least one document is required.", "invalid_request");
 
             var alias = request.Model;
-            var virtualKeyId = HttpContext.Items.TryGetValue("VirtualKeyId", out var keyValue) && keyValue is int keyId
-                ? keyId
-                : (int?)null;
             var accounting = HttpContext.GetOrCreateRequestAccountingContext();
-            accounting.SetOperation(RequestOperation.Rerank, virtualKeyId, alias);
+            accounting.SetOperation(RequestOperation.Rerank, CurrentVirtualKeyId, alias);
             var mapping = await _modelMappingService.GetMappingByModelAliasAsync(alias);
             var supported = mapping?.ModelProviderTypeAssociation?.Model?.SupportsRerank ?? false;
             if (mapping == null || !supported)

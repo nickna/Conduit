@@ -96,15 +96,17 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
     public async Task<TokenRateLimitDecision?> ReserveAsync(
         HttpContext context, string? modelAlias, Func<Task<long>> estimateTokens)
     {
-        if (context.Items[RateLimitContextKeys.KeyHash] is not string keyHash || string.IsNullOrEmpty(keyHash))
+        var limits = context.Features.Get<HttpRateLimitContext>();
+        if (limits is null || string.IsNullOrEmpty(limits.KeyHash))
         {
             return null;
         }
 
-        var keyTpm = Positive(context.Items[RateLimitContextKeys.Tpm] as int?);
-        var groupId = context.Items[RateLimitContextKeys.GroupId] as int?;
-        var groupTpm = groupId is null ? null : Positive(context.Items[RateLimitContextKeys.GroupTpm] as int?);
-        var modelRule = ResolveModelRule(context, modelAlias);
+        var keyHash = limits.KeyHash;
+        var keyTpm = Positive(limits.Tpm);
+        var groupId = limits.GroupId;
+        var groupTpm = groupId is null ? null : Positive(limits.GroupTpm);
+        var modelRule = ResolveModelRule(limits.ModelRateLimits, modelAlias);
         var modelTpm = Positive(modelRule?.Tpm);
         var modelRpm = Positive(modelRule?.Rpm);
 
@@ -113,7 +115,7 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
         var groupScope = GroupScopeName;
         if (groupTpm is int groupLimit &&
             RateLimitSaturationPolicy.SaturationFractionFor(
-                context.Items[RateLimitContextKeys.Priority] as int?,
+                limits.Priority,
                 _options.PrioritySaturationThreshold) is double fraction)
         {
             groupTpm = (int)RateLimitSaturationPolicy.Cap(groupLimit, fraction);
@@ -189,8 +191,7 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
         // corrects them all.
         if (result.EntryId is not null && weightedKeys.Count > 0)
         {
-            context.Items[RateLimitContextKeys.TokenReservation] =
-                new TokenReservation(result.EntryId, weight, weightedKeys);
+            context.Features.Set(new TokenReservation(result.EntryId, weight, weightedKeys));
         }
 
         var tightest = result.TightestWindow;
@@ -209,7 +210,7 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
 
     public async Task ReconcileAsync(HttpContext context, long actualTokens)
     {
-        if (context.Items[RateLimitContextKeys.TokenReservation] is not TokenReservation reservation)
+        if (context.Features.Get<TokenReservation>() is not { } reservation)
         {
             return;
         }
@@ -220,7 +221,7 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
         }
 
         // Mark settled before awaiting so a second caller on the same context cannot double-adjust.
-        context.Items[RateLimitContextKeys.TokenReservation] = reservation with { SettledTokens = actualTokens };
+        context.Features.Set(reservation with { SettledTokens = actualTokens });
 
         if (actualTokens == reservation.ReservedTokens)
         {
@@ -245,14 +246,14 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
     /// <summary>
     /// Resolves the per-model override for the alias this request names, if the key has one.
     /// </summary>
-    private static ModelRateLimitRule? ResolveModelRule(HttpContext context, string? modelAlias)
+    private static ModelRateLimitRule? ResolveModelRule(string? modelRateLimits, string? modelAlias)
     {
         if (string.IsNullOrEmpty(modelAlias))
         {
             return null;
         }
 
-        var rules = ModelRateLimitPolicy.Parse(context.Items[RateLimitContextKeys.ModelRateLimits] as string);
+        var rules = ModelRateLimitPolicy.Parse(modelRateLimits);
         return ModelRateLimitPolicy.Resolve(rules, modelAlias);
     }
 

@@ -109,9 +109,8 @@ public class ModelRateLimitTests
     public async Task ReserveAsync_KeyGroupAndModelWindows_ShareOneTokenEstimate()
     {
         SetupWindows(allowed: true);
-        var context = NewContext(keyTpm: 100_000, modelLimits: """{"sora-2": {"rpm": 10, "tpm": 5000}}""");
-        context.Items[RateLimitContextKeys.GroupId] = 5;
-        context.Items[RateLimitContextKeys.GroupTpm] = 10_000;
+        var context = NewContext(keyTpm: 100_000, modelLimits: """{"sora-2": {"rpm": 10, "tpm": 5000}}""",
+            groupId: 5, groupTpm: 10_000);
         _estimate.Setup(estimate => estimate()).ReturnsAsync(900L);
 
         await _service.ReserveAsync(context, "sora-2", _estimate.Object);
@@ -159,7 +158,7 @@ public class ModelRateLimitTests
         _estimate.Verify(estimate => estimate(), Times.Never);
         var window = _submitted.Should().ContainSingle().Subject;
         window.Scope.Should().Be("model:sora-2:rpm");
-        context.Items.Should().NotContainKey(RateLimitContextKeys.TokenReservation,
+        context.Features.Get<TokenReservation>().Should().BeNull(
             "there is no weighted entry to reconcile");
     }
 
@@ -202,16 +201,13 @@ public class ModelRateLimitTests
             RedisKeys.RateLimit.VirtualKeyModelTpm(KeyHash, "sora-2"), "entry-9", 4_000, 1_200), Times.Once);
     }
 
-    private static DefaultHttpContext NewContext(int? keyTpm, string? modelLimits)
+    private static DefaultHttpContext NewContext(int? keyTpm, string? modelLimits, int? groupId = null, int? groupTpm = null)
     {
         var context = new DefaultHttpContext();
-        context.Items[RateLimitContextKeys.KeyHash] = KeyHash;
-        if (keyTpm.HasValue)
+        context.Features.Set(new HttpRateLimitContext(KeyHash)
         {
-            context.Items[RateLimitContextKeys.Tpm] = keyTpm.Value;
-        }
-
-        context.Items[RateLimitContextKeys.ModelRateLimits] = modelLimits;
+            Tpm = keyTpm, ModelRateLimits = modelLimits, GroupId = groupId, GroupTpm = groupTpm
+        });
         return context;
     }
 

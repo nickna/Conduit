@@ -10,6 +10,7 @@ using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Gateway.Authentication;
+using ConduitLLM.Gateway.RateLimiting;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Security.Options;
 
@@ -59,6 +60,16 @@ namespace ConduitLLM.Tests.Http.Authentication
             // Arrange
             var virtualKey = CreateValidVirtualKey();
             var keyValue = "condt_test123";
+            virtualKey.RateLimitRpm = 10;
+            virtualKey.RateLimitRpd = 100;
+            virtualKey.RateLimitTpm = 1_000;
+            virtualKey.MaxParallelRequests = 2;
+            virtualKey.RateLimitPriority = 0;
+            virtualKey.ModelRateLimits = """{"alias":{"rpm":3}}""";
+            virtualKey.VirtualKeyGroup = new VirtualKeyGroup
+            {
+                Id = 1, RateLimitRpm = 50, RateLimitRpd = 500, RateLimitTpm = 5_000, MaxParallelRequests = 5
+            };
             
             _httpContext.Request.Headers["Authorization"] = $"Bearer {keyValue}";
             _httpContext.Request.Path = "/v1/chat/completions";
@@ -86,6 +97,19 @@ namespace ConduitLLM.Tests.Http.Authentication
             Assert.Equal(keyValue, _httpContext.Items["VirtualKey"]);
             Assert.Same(virtualKey, _httpContext.Items["VirtualKeyEntity"]);
             Assert.NotNull(_httpContext.Items["RequestStartTime"]);
+            var limits = Assert.IsType<HttpRateLimitContext>(_httpContext.Features.Get<HttpRateLimitContext>());
+            Assert.Equal(virtualKey.KeyHash, limits.KeyHash);
+            Assert.Equal(10, limits.Rpm);
+            Assert.Equal(100, limits.Rpd);
+            Assert.Equal(1_000, limits.Tpm);
+            Assert.Equal(2, limits.MaxParallelRequests);
+            Assert.Equal(0, limits.Priority);
+            Assert.Equal(virtualKey.ModelRateLimits, limits.ModelRateLimits);
+            Assert.Equal(1, limits.GroupId);
+            Assert.Equal(50, limits.GroupRpm);
+            Assert.Equal(500, limits.GroupRpd);
+            Assert.Equal(5_000, limits.GroupTpm);
+            Assert.Equal(5, limits.GroupMaxParallelRequests);
             
             _virtualKeyServiceMock.Verify(s => s.ValidateVirtualKeyForAuthenticationAsync(keyValue, null), Times.Once);
         }

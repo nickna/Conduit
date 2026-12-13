@@ -30,19 +30,8 @@ public abstract class GatewayEndpointHandlerBase
     protected HttpResponse Response => HttpContext.Response;
     protected ClaimsPrincipal User => HttpContext.User;
 
-    protected int? CurrentVirtualKeyId
-    {
-        get
-        {
-            if (HttpContext.Items.TryGetValue("VirtualKeyId", out var value) && value is int id) return id;
-            return int.TryParse(User.FindFirst("VirtualKeyId")?.Value, out var parsed) ? parsed : null;
-        }
-    }
-
-    protected string? CurrentVirtualKey =>
-        HttpContext.Items.TryGetValue("VirtualKey", out var value) && value is string key && key.Length > 0
-            ? key
-            : User.FindFirst("VirtualKey")?.Value;
+    protected int? CurrentVirtualKeyId => HttpContext.GetVirtualKeyId();
+    protected string? CurrentVirtualKey => HttpContext.GetVirtualKey();
 
     protected static IResult Ok<T>(T value) => Results.Ok(value);
     protected static IResult Ok() => Results.Ok();

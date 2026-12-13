@@ -69,9 +69,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Skips_excluded_paths_without_calling_service(string path)
         {
             var ctx = NewContext(path);
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.RateLimitRpm"] = 10;
-            ctx.Items["VirtualKey.MaxParallelRequests"] = 4;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpm = 10, MaxParallelRequests = 4 });
             await CreateMiddleware().InvokeAsync(ctx);
 
             _nextCalled.Should().BeTrue();
@@ -81,10 +79,10 @@ namespace ConduitLLM.Tests.Http.Middleware
         }
 
         [Fact]
-        public async Task Passes_through_when_no_virtual_key_hash_in_items()
+        public async Task Passes_through_when_no_virtual_key_limit_context()
         {
             // Backend-scheme requests (CONDUIT_API_TO_API_BACKEND_AUTH_KEY) authenticate but
-            // don't stash VirtualKey.KeyHash, so they bypass rate limiting.
+            // don't have virtual key limits.
             var ctx = NewContext();
             await CreateMiddleware().InvokeAsync(ctx);
 
@@ -98,9 +96,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         {
             // null/null = unlimited per business rule. No Redis round-trip.
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.RateLimitRpm"] = null;
-            ctx.Items["VirtualKey.RateLimitRpd"] = null;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpm = null, Rpd = null });
 
             await CreateMiddleware().InvokeAsync(ctx);
 
@@ -113,9 +109,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Passes_through_when_both_limits_zero_or_negative()
         {
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.RateLimitRpm"] = 0;
-            ctx.Items["VirtualKey.RateLimitRpd"] = 0;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpm = 0, Rpd = 0 });
 
             await CreateMiddleware().InvokeAsync(ctx);
 
@@ -128,9 +122,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Allows_request_and_sets_headers_when_service_returns_allowed()
         {
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.RateLimitRpm"] = 60;
-            ctx.Items["VirtualKey.RateLimitRpd"] = null;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpm = 60, Rpd = null });
 
             _mockService.Setup(s => s.CheckRateLimitAsync("hash-abc", new RequestRateLimits(60, null)))
                 .ReturnsAsync(new RateLimitCheckResult
@@ -169,9 +161,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Returns_429_with_Retry_After_when_service_rejects(string path)
         {
             var ctx = NewContext(path);
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.RateLimitRpm"] = 10;
-            ctx.Items["VirtualKey.RateLimitRpd"] = null;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpm = 10, Rpd = null });
 
             _mockService.Setup(s => s.CheckRateLimitAsync("hash-abc", new RequestRateLimits(10, null)))
                 .ReturnsAsync(new RateLimitCheckResult
@@ -200,8 +190,7 @@ namespace ConduitLLM.Tests.Http.Middleware
             // The window frees 4.2s from now. Truncating to 4 would send the client back
             // before capacity exists; the hint must be 5.
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.RateLimitRpm"] = 10;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpm = 10 });
 
             var resetsAt = DateTime.UtcNow.AddMilliseconds(4200);
             _mockService.Setup(s => s.CheckRateLimitAsync("hash-abc", new RequestRateLimits(10, null)))
@@ -230,8 +219,7 @@ namespace ConduitLLM.Tests.Http.Middleware
             // #1206: RPD enforcement is a rolling 24h window, so a key exhausted at 23:50
             // must not be told it recovers at midnight.
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.RateLimitRpd"] = 1000;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpd = 1000 });
 
             var resetsAt = DateTime.UtcNow.AddHours(23);
             _mockService.Setup(s => s.CheckRateLimitAsync("hash-abc", new RequestRateLimits(null, 1000)))
@@ -256,8 +244,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         {
             // If Redis is down, we'd rather let the request through than tank the gateway.
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.RateLimitRpm"] = 60;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpm = 60 });
 
             _mockService.Setup(s => s.CheckRateLimitAsync(It.IsAny<string>(), It.IsAny<RequestRateLimits>(), It.IsAny<int?>(), It.IsAny<RequestRateLimits>()))
                 .ThrowsAsync(new InvalidOperationException("Redis is required for secure distributed rate limiting"));
@@ -272,8 +259,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Acquires_and_releases_a_concurrency_slot_around_the_request()
         {
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.MaxParallelRequests"] = 4;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { MaxParallelRequests = 4 });
 
             var slot = new ConcurrencySlot("rate:vk:hash-abc:concurrency", "slot-1");
             _mockConcurrency.Setup(s => s.TryAcquireAsync(It.IsAny<HttpContext>()))
@@ -292,8 +278,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         {
             // A provider error or a client abort must not leak the slot for the whole TTL.
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.MaxParallelRequests"] = 4;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { MaxParallelRequests = 4 });
 
             var slot = new ConcurrencySlot("rate:vk:hash-abc:concurrency", "slot-1");
             _mockConcurrency.Setup(s => s.TryAcquireAsync(It.IsAny<HttpContext>()))
@@ -310,8 +295,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Releases_the_concurrency_slot_when_the_client_aborts()
         {
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.MaxParallelRequests"] = 4;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { MaxParallelRequests = 4 });
 
             var slot = new ConcurrencySlot("rate:vk:hash-abc:concurrency", "slot-1");
             _mockConcurrency.Setup(s => s.TryAcquireAsync(It.IsAny<HttpContext>()))
@@ -333,8 +317,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Returns_429_with_concurrency_scope_when_the_cap_is_reached(string path)
         {
             var ctx = NewContext(path);
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.MaxParallelRequests"] = 4;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { MaxParallelRequests = 4 });
 
             _mockConcurrency.Setup(s => s.TryAcquireAsync(It.IsAny<HttpContext>()))
                 .ReturnsAsync(new ConcurrencyDecision(false, 4, 4, null));
@@ -358,8 +341,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Fails_open_when_the_concurrency_store_is_unavailable()
         {
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.MaxParallelRequests"] = 1;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { MaxParallelRequests = 1 });
 
             _mockConcurrency.Setup(s => s.TryAcquireAsync(It.IsAny<HttpContext>()))
                 .ThrowsAsync(new InvalidOperationException("redis is down"));
@@ -375,9 +357,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         {
             // A request already rejected for RPM must not take — and then have to release — a slot.
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.RateLimitRpm"] = 10;
-            ctx.Items["VirtualKey.MaxParallelRequests"] = 4;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpm = 10, MaxParallelRequests = 4 });
 
             _mockService.Setup(s => s.CheckRateLimitAsync("hash-abc", new RequestRateLimits(10, null)))
                 .ReturnsAsync(new RateLimitCheckResult
@@ -398,10 +378,10 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Forwards_the_saturation_fraction_for_a_low_priority_key_in_a_group()
         {
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.GroupId"] = 7;
-            ctx.Items["VirtualKeyGroup.RateLimitRpm"] = 1000;
-            ctx.Items["VirtualKey.RateLimitPriority"] = RateLimitSaturationPolicy.LowPriority;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc")
+            {
+                GroupId = 7, GroupRpm = 1000, Priority = RateLimitSaturationPolicy.LowPriority
+            });
 
             _mockService.Setup(s => s.CheckRateLimitAsync(It.IsAny<string>(), It.IsAny<RequestRateLimits>(), It.IsAny<int?>(), It.IsAny<RequestRateLimits>(), It.IsAny<double?>()))
                 .ReturnsAsync(new RateLimitCheckResult { IsAllowed = true, Limit = 800, RequestsRemaining = 100, LimitType = "group:RPM:saturation" });
@@ -418,9 +398,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Forwards_no_saturation_fraction_for_a_normal_priority_key()
         {
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.GroupId"] = 7;
-            ctx.Items["VirtualKeyGroup.RateLimitRpm"] = 1000;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { GroupId = 7, GroupRpm = 1000 });
 
             _mockService.Setup(s => s.CheckRateLimitAsync(It.IsAny<string>(), It.IsAny<RequestRateLimits>(), It.IsAny<int?>(), It.IsAny<RequestRateLimits>(), It.IsAny<double?>()))
                 .ReturnsAsync(new RateLimitCheckResult { IsAllowed = true, Limit = 1000, RequestsRemaining = 900, LimitType = "group:RPM" });
@@ -436,10 +414,10 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Returns_429_with_the_saturation_scope_when_the_group_sheds_the_key()
         {
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.GroupId"] = 7;
-            ctx.Items["VirtualKeyGroup.RateLimitRpm"] = 1000;
-            ctx.Items["VirtualKey.RateLimitPriority"] = RateLimitSaturationPolicy.LowPriority;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc")
+            {
+                GroupId = 7, GroupRpm = 1000, Priority = RateLimitSaturationPolicy.LowPriority
+            });
 
             _mockService.Setup(s => s.CheckRateLimitAsync(It.IsAny<string>(), It.IsAny<RequestRateLimits>(), It.IsAny<int?>(), It.IsAny<RequestRateLimits>(), It.IsAny<double?>()))
                 .ReturnsAsync(new RateLimitCheckResult
@@ -469,9 +447,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         public async Task Forwards_both_RPM_and_RPD_when_both_configured()
         {
             var ctx = NewContext();
-            ctx.Items["VirtualKey.KeyHash"] = "hash-abc";
-            ctx.Items["VirtualKey.RateLimitRpm"] = 60;
-            ctx.Items["VirtualKey.RateLimitRpd"] = 10000;
+            ctx.Features.Set(new HttpRateLimitContext("hash-abc") { Rpm = 60, Rpd = 10000 });
 
             _mockService.Setup(s => s.CheckRateLimitAsync("hash-abc", new RequestRateLimits(60, 10000)))
                 .ReturnsAsync(new RateLimitCheckResult { IsAllowed = true, Limit = 60, RequestsRemaining = 50, LimitType = "RPM" });

@@ -49,11 +49,11 @@ internal static class GatewayTestRoutes
             .Where(endpoint => endpoint.RoutePattern.Parameters.Count == 0)
             .Select(endpoint => (Endpoint: endpoint, Metadata: endpoint.Metadata.GetMetadata<UsageTrackingMetadata>()))
             .Where(route => route.Metadata is not null);
-        foreach (var (endpoint, metadata) in trackedRoutes)
+        foreach (var (endpoint, _) in trackedRoutes)
         {
             foreach (var method in endpoint.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods)
                 routes.Add((method, endpoint.RoutePattern.RawText!),
-                    new Endpoint(null, new EndpointMetadataCollection(metadata!), endpoint.DisplayName));
+                    new Endpoint(null, endpoint.Metadata, endpoint.DisplayName));
         }
         return routes;
     }

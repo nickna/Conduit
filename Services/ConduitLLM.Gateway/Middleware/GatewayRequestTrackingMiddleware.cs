@@ -1,4 +1,5 @@
 using ConduitLLM.Core.Middleware;
+using ConduitLLM.Gateway.Endpoints;
 
 namespace ConduitLLM.Gateway.Middleware
 {
@@ -23,15 +24,8 @@ namespace ConduitLLM.Gateway.Middleware
             return context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase);
         }
 
-        protected override string? GetRequestIdentifier(HttpContext context)
-        {
-            if (context.Items.TryGetValue("VirtualKeyId", out var keyId) && keyId is int id)
-            {
-                return id.ToString();
-            }
-
-            return context.User?.FindFirst("VirtualKeyId")?.Value ?? "anonymous";
-        }
+        protected override string GetRequestIdentifier(HttpContext context) =>
+            context.GetVirtualKeyId()?.ToString() ?? "anonymous";
     }
 
     public static class GatewayRequestTrackingMiddlewareExtensions

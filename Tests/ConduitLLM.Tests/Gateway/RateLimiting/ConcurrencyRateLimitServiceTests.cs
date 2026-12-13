@@ -81,10 +81,7 @@ public class ConcurrencyRateLimitServiceTests
     public async Task TryAcquireAsync_LowPriorityKey_CapsTheGroupCeilingUnderTheSaturationScope()
     {
         SetupAcquire(allowed: true, current: 0);
-        var context = NewContext(maxParallel: null);
-        context.Items[RateLimitContextKeys.GroupId] = 9;
-        context.Items[RateLimitContextKeys.GroupMaxParallelRequests] = 10;
-        context.Items[RateLimitContextKeys.Priority] = RateLimitSaturationPolicy.LowPriority;
+        var context = NewContext(null, 9, 10, RateLimitSaturationPolicy.LowPriority);
 
         await _service.TryAcquireAsync(context);
 
@@ -99,9 +96,7 @@ public class ConcurrencyRateLimitServiceTests
     public async Task TryAcquireAsync_NormalPriorityKey_SeesTheFullGroupCeiling()
     {
         SetupAcquire(allowed: true, current: 0);
-        var context = NewContext(maxParallel: null);
-        context.Items[RateLimitContextKeys.GroupId] = 9;
-        context.Items[RateLimitContextKeys.GroupMaxParallelRequests] = 10;
+        var context = NewContext(null, 9, 10);
 
         await _service.TryAcquireAsync(context);
 
@@ -114,7 +109,7 @@ public class ConcurrencyRateLimitServiceTests
     public async Task TryAcquireAsync_WithoutAnAuthenticatedKey_DoesNothing()
     {
         var context = new DefaultHttpContext();
-        context.Items[RateLimitContextKeys.MaxParallelRequests] = 4;
+        context.Features.Set(new HttpRateLimitContext("") { MaxParallelRequests = 4 });
 
         (await _service.TryAcquireAsync(context)).Should().BeNull();
     }
@@ -128,14 +123,13 @@ public class ConcurrencyRateLimitServiceTests
         _limiter.Verify(x => x.ReleaseAsync(SlotKey, "slot-7", 1), Times.Once);
     }
 
-    private static DefaultHttpContext NewContext(int? maxParallel)
+    private static DefaultHttpContext NewContext(int? maxParallel, int? groupId = null, int? groupMax = null, int? priority = null)
     {
         var context = new DefaultHttpContext();
-        context.Items[RateLimitContextKeys.KeyHash] = KeyHash;
-        if (maxParallel.HasValue)
+        context.Features.Set(new HttpRateLimitContext(KeyHash)
         {
-            context.Items[RateLimitContextKeys.MaxParallelRequests] = maxParallel.Value;
-        }
+            MaxParallelRequests = maxParallel, GroupId = groupId, GroupMaxParallelRequests = groupMax, Priority = priority
+        });
 
         return context;
     }

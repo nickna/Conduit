@@ -69,11 +69,8 @@ namespace ConduitLLM.Gateway.Endpoints
 
             using var activity = GatewayRequestMetrics.StartEmbeddingsActivity(request.Model);
             var sw = Stopwatch.StartNew();
-            var virtualKeyId = HttpContext.Items.TryGetValue("VirtualKeyId", out var keyValue) && keyValue is int keyId
-                ? keyId
-                : (int?)null;
             var accounting = HttpContext.GetOrCreateRequestAccountingContext();
-            accounting.SetOperation(RequestOperation.Embedding, virtualKeyId, request.Model);
+            accounting.SetOperation(RequestOperation.Embedding, CurrentVirtualKeyId, request.Model);
 
             Logger.LogInformation("Processing embeddings request for model: {Model}", LoggingSanitizer.S(request.Model));
 
