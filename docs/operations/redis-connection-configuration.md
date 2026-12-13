@@ -9,8 +9,8 @@ fails startup, even when a valid fallback exists. Neither value configured means
 Redis is unavailable; Gateway requires it, while Admin supports its documented
 local-cache fallback.
 
-Admin also supports legacy settings for its unkeyed distributed cache, which
-stores ephemeral master keys. Host Redis settings take precedence and use the
+Admin also supports legacy settings for its unkeyed distributed cache, used
+by ephemeral master keys and async tasks. Host Redis settings take precedence and use the
 `conduit:` prefix. When both host variables are absent or blank, Admin uses
 legacy Redis only if `Cache:CacheType` explicitly selects `Redis` and
 `Cache:RedisConnectionString` is set. `Cache:RedisInstanceName` defaults to

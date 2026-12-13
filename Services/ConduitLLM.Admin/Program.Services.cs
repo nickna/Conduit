@@ -35,7 +35,7 @@ public partial class Program
         builder.Services.AddLLMProviderHttpClients();
 
         // Only host Redis enables the shared application cache, Data Protection and
-        // optional Admin features. Legacy Cache settings apply to ephemeral keys alone.
+        // optional Admin features. Legacy Cache settings select the unkeyed IDistributedCache.
         var hostRedis = RedisUrlParser.ResolveConnectionString();
         builder.Services.AddAdminServices(builder.Configuration, redisConfigured: hostRedis is not null);
         builder.Services.AddConduitApplicationCache(builder.Configuration, builder.Environment.EnvironmentName, hostRedis ?? string.Empty);
