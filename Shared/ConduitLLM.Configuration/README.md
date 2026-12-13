@@ -49,11 +49,11 @@ using ConduitLLM.Configuration.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Register caching services
-builder.Services.AddCachingServices(builder.Configuration);
+// Bind Cache settings and configure local memory limits.
+builder.Services.AddConfiguredMemoryCache(builder.Configuration);
 
-// Register other shared services
-builder.Services.AddConduitLLMConfiguration(builder.Configuration);
+// Choose the distributed cache once in the host.
+builder.Services.AddDistributedMemoryCache();
 ```
 
 ### Configuration Sources

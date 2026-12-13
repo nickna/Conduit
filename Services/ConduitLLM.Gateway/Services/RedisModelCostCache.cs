@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using ConduitLLM.Configuration.Constants;
 using ConduitLLM.Core.Interfaces;
@@ -141,8 +142,8 @@ public sealed class RedisModelCostCache : BufferedStatsRedisCacheBase, IModelCos
         var keys = new HashSet<RedisKey>();
         if (ids.Count == 0) return keys;
 
-        // One scan for the whole batch. Both legacy payload formats carry a top-level Id.
-        foreach (var key in ScanKeys(CacheKeys.ModelCost.Prefix + "*"))
+        // Both legacy payload formats carry a top-level Id.
+        await foreach (var key in EnumerateCandidatesAsync(ids, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -163,6 +164,28 @@ public sealed class RedisModelCostCache : BufferedStatsRedisCacheBase, IModelCos
             }
         }
         return keys;
+    }
+
+    private async IAsyncEnumerable<RedisKey> EnumerateCandidatesAsync(
+        IReadOnlySet<int> ids, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        // A cost can have many aliases, including names no longer present in Admin.
+        // SCAN is server-local, so scan each primary once per batch, never its replicas.
+        var primaries = Database.Multiplexer.GetServers()
+            .Where(server => !server.IsReplica && server.ServerType != ServerType.Sentinel)
+            .ToArray();
+        if (primaries.Length == 0)
+            throw new RedisException("No Redis primary available for legacy model cost invalidation.");
+
+        foreach (var server in primaries)
+        {
+            await foreach (var key in server.KeysAsync(Database.Database, CacheKeys.ModelCost.PatternPrefix + "*")
+                .WithCancellation(cancellationToken))
+                yield return key;
+        }
+
+        foreach (var id in ids)
+            yield return CacheKeys.ModelCost.ById(id);
     }
 
     private void OnCostInvalidated(RedisChannel channel, RedisValue message)

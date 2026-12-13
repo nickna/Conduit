@@ -46,8 +46,8 @@ public interface ITokenRateLimitService
     /// </summary>
     /// <param name="context">The request, carrying the key's and group's configured ceilings.</param>
     /// <param name="modelAlias">Alias the caller asked for, used to resolve per-model overrides.</param>
-    /// <param name="estimatedTokens">Estimated prompt plus completion cost.</param>
-    Task<TokenRateLimitDecision?> ReserveAsync(HttpContext context, string? modelAlias, long estimatedTokens);
+    /// <param name="estimateTokens">Estimates prompt and completion tokens once, only if a token window applies.</param>
+    Task<TokenRateLimitDecision?> ReserveAsync(HttpContext context, string? modelAlias, Func<Task<long>> estimateTokens);
 
     /// <summary>
     /// Corrects the request's reservation to the tokens it actually consumed. Safe to call more
@@ -93,88 +93,78 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
         _logger = logger;
     }
 
-    public async Task<TokenRateLimitDecision?> ReserveAsync(HttpContext context, string? modelAlias, long estimatedTokens)
+    public async Task<TokenRateLimitDecision?> ReserveAsync(
+        HttpContext context, string? modelAlias, Func<Task<long>> estimateTokens)
     {
         if (context.Items[RateLimitContextKeys.KeyHash] is not string keyHash || string.IsNullOrEmpty(keyHash))
         {
             return null;
         }
 
-        var keyTpm = context.Items[RateLimitContextKeys.Tpm] as int?;
+        var keyTpm = Positive(context.Items[RateLimitContextKeys.Tpm] as int?);
         var groupId = context.Items[RateLimitContextKeys.GroupId] as int?;
-        var groupTpm = context.Items[RateLimitContextKeys.GroupTpm] as int?;
+        var groupTpm = groupId is null ? null : Positive(context.Items[RateLimitContextKeys.GroupTpm] as int?);
         var modelRule = ResolveModelRule(context, modelAlias);
+        var modelTpm = Positive(modelRule?.Tpm);
+        var modelRpm = Positive(modelRule?.Rpm);
 
-        var hasKeyTpm = keyTpm is > 0;
-        var hasGroupTpm = groupId is not null && groupTpm is > 0;
-        var hasModelTpm = modelRule?.Tpm is > 0;
-        var hasModelRpm = modelRule?.Rpm is > 0;
+        // A low-priority key sees a capped group ceiling, so it sheds first once the group's
+        // shared token window passes the saturation threshold.
+        var groupScope = GroupScopeName;
+        if (groupTpm is int groupLimit &&
+            RateLimitSaturationPolicy.SaturationFractionFor(
+                context.Items[RateLimitContextKeys.Priority] as int?,
+                _options.PrioritySaturationThreshold) is double fraction)
+        {
+            groupTpm = (int)RateLimitSaturationPolicy.Cap(groupLimit, fraction);
+            groupScope += RateLimitSaturationPolicy.ScopeSuffix;
+        }
 
-        if (!hasKeyTpm && !hasGroupTpm && !hasModelTpm && !hasModelRpm)
+        var tightestTokenLimit = Min(keyTpm, groupTpm, modelTpm);
+        if (tightestTokenLimit is null && modelRpm is null)
         {
             return null;
         }
 
-        // A low-priority key sees a capped group ceiling, so it sheds first once the group's
-        // shared token window passes the saturation threshold.
-        var saturationFraction = hasGroupTpm
-            ? RateLimitSaturationPolicy.SaturationFractionFor(
-                context.Items[RateLimitContextKeys.Priority] as int?,
-                _options.PrioritySaturationThreshold)
-            : null;
-        var effectiveGroupTpm = !hasGroupTpm
-            ? (int?)null
-            : saturationFraction is double fraction
-                ? (int)RateLimitSaturationPolicy.Cap(groupTpm!.Value, fraction)
-                : groupTpm!.Value;
-        var groupScope = saturationFraction is null
-            ? GroupScopeName
-            : GroupScopeName + RateLimitSaturationPolicy.ScopeSuffix;
-
-        // A single request must never be structurally impossible to admit: clamp the
-        // reservation to the tightest token ceiling so an oversized estimate produces one 429
-        // rather than a permanent rejection that no amount of waiting resolves.
-        var tightestTokenLimit = Min(
-            hasKeyTpm ? keyTpm!.Value : (int?)null,
-            effectiveGroupTpm,
-            hasModelTpm ? modelRule!.Tpm!.Value : null);
-        var weight = tightestTokenLimit is null
-            ? 1
-            : Math.Max(1, Math.Min(estimatedTokens, tightestTokenLimit.Value));
+        // All token windows share one estimate. Keep a minimum weight of one even
+        // when the low-priority cap rounds down to zero and must deny the request.
+        var weight = tightestTokenLimit is int ceiling
+            ? Math.Max(1, Math.Min(await estimateTokens(), ceiling))
+            : 1;
 
         var windows = new List<RateLimitWindow>(4);
         var weightedKeys = new List<string>(3);
 
-        if (hasKeyTpm)
+        void AddTokenWindow(string key, string scope, int limit)
         {
-            var key = RedisKeys.RateLimit.VirtualKeyTpm(keyHash);
-            windows.Add(new RateLimitWindow(key, ScopeName, MinuteWindowMs, keyTpm!.Value, weight, UnitWeight: false));
+            windows.Add(new RateLimitWindow(key, scope, MinuteWindowMs, limit, weight, UnitWeight: false));
             weightedKeys.Add(key);
         }
 
-        if (hasGroupTpm)
+        if (keyTpm is int keyLimit)
         {
-            var key = RedisKeys.RateLimit.GroupTpm(groupId!.Value);
-            windows.Add(new RateLimitWindow(key, groupScope, MinuteWindowMs, effectiveGroupTpm!.Value, weight, UnitWeight: false));
-            weightedKeys.Add(key);
+            AddTokenWindow(RedisKeys.RateLimit.VirtualKeyTpm(keyHash), ScopeName, keyLimit);
         }
 
-        if (hasModelRpm)
+        if (groupTpm is int effectiveGroupLimit)
+        {
+            AddTokenWindow(RedisKeys.RateLimit.GroupTpm(groupId!.Value), groupScope, effectiveGroupLimit);
+        }
+
+        if (modelRpm is int requestLimit)
         {
             // Request counting for this alias: weight 1, and never reconciled.
             windows.Add(new RateLimitWindow(
                 RedisKeys.RateLimit.VirtualKeyModelRpm(keyHash, modelAlias!),
                 $"model:{modelAlias}:rpm",
                 MinuteWindowMs,
-                modelRule!.Rpm!.Value));
+                requestLimit));
         }
 
-        if (hasModelTpm)
+        if (modelTpm is int modelLimit)
         {
-            var key = RedisKeys.RateLimit.VirtualKeyModelTpm(keyHash, modelAlias!);
-            windows.Add(new RateLimitWindow(
-                key, $"model:{modelAlias}:tpm", MinuteWindowMs, modelRule!.Tpm!.Value, weight, UnitWeight: false));
-            weightedKeys.Add(key);
+            AddTokenWindow(RedisKeys.RateLimit.VirtualKeyModelTpm(keyHash, modelAlias!),
+                $"model:{modelAlias}:tpm", modelLimit);
         }
 
         var result = await _limiter.CheckAsync(windows, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
@@ -266,7 +256,9 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
         return ModelRateLimitPolicy.Resolve(rules, modelAlias);
     }
 
-    private static int? Min(params int?[] values)
+    private static int? Positive(int? limit) => limit is > 0 ? limit : null;
+
+    private static int? Min(params ReadOnlySpan<int?> values)
     {
         int? smallest = null;
         foreach (var value in values)
@@ -290,7 +282,7 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
 /// </summary>
 public sealed class UnlimitedTokenRateLimitService : ITokenRateLimitService
 {
-    public Task<TokenRateLimitDecision?> ReserveAsync(HttpContext context, string? modelAlias, long estimatedTokens) =>
+    public Task<TokenRateLimitDecision?> ReserveAsync(HttpContext context, string? modelAlias, Func<Task<long>> estimateTokens) =>
         Task.FromResult<TokenRateLimitDecision?>(null);
 
     public Task ReconcileAsync(HttpContext context, long actualTokens) => Task.CompletedTask;

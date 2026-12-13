@@ -1,5 +1,4 @@
 using System.Net.Http.Json;
-using System.Text.Json;
 
 using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Core.Interfaces;
@@ -20,11 +19,11 @@ public sealed class AdminCollectionContractTests
         using var host = AdminEndpointTestHost.Create(_ => { }, endpoints =>
         {
             static IResult Items() => Results.Ok(new[] { "a", "b", "c" });
-            endpoints.MapGet("/paged", Items).WithCollectionPagination();
+            endpoints.MapGet("/paged", Items).ProducesInMemoryPage<string>();
             endpoints.MapGet("/logged", Items)
-                .AddEndpointFilter<OperationLoggingEndpointFilter>().WithCollectionPagination();
+                .AddEndpointFilter<OperationLoggingEndpointFilter>().ProducesInMemoryPage<string>();
             endpoints.MapGet("/plain", Items)
-                .AddEndpointFilter<OperationLoggingEndpointFilter>().AsBoundedCollection();
+                .AddEndpointFilter<OperationLoggingEndpointFilter>().WithMetadata(AdminCollectionResponse.FixedArray);
         });
 
         const string query = "?page=2&pageSize=2";
@@ -37,26 +36,33 @@ public sealed class AdminCollectionContractTests
     }
 
     [Theory]
-    [InlineData("", 50, false)]
-    [InlineData("?limit=1&page=2&pageSize=1", 1, true)]
-    public async Task WebhookRecovery_ReturnsBoundedArrays(string query, int limit, bool nonempty)
+    [InlineData("", 50, 0, 1, 50, 0, null)]
+    [InlineData("?limit=1", 1, 1, 1, 50, 1, "receipt-1")]
+    [InlineData("?limit=1&page=2&pageSize=1", 1, 1, 2, 1, 1, null)]
+    [InlineData("?limit=3&page=2&pageSize=2", 3, 3, 2, 2, 2, "receipt-3")]
+    public async Task WebhookRecovery_PagesTheLimitedResult(
+        string query, int limit, int count, int page, int pageSize, int totalPages, string? expectedReceipt)
     {
         var recovery = new Mock<IWebhookRecovery>(MockBehavior.Strict);
         var time = DateTime.UnixEpoch;
+        var receipts = Enumerable.Range(1, count).Select(i => $"receipt-{i}").ToArray();
         recovery.Setup(service => service.InspectAsync(null, null, null, limit, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(nonempty ? [new WebhookDeliveryInspection("receipt", "evt", "task", 1,
-                "Pending", 1, 1, time, time, time, time, time, null, null)] : []);
+            .ReturnsAsync(receipts.Select(id => new WebhookDeliveryInspection(id, "evt", "task", 1,
+                "Pending", 1, 1, time, time, time, time, time, null, null)).ToList());
         recovery.Setup(service => service.DeadLettersAsync(limit, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(nonempty ? [new WebhookDeadLetterInspection(Guid.NewGuid(), "receipt", time)] : []);
+            .ReturnsAsync(receipts.Select(id => new WebhookDeadLetterInspection(Guid.NewGuid(), id, time)).ToList());
 
         using var host = AdminEndpointTestHost.Create(
             services => services.AddSingleton(recovery.Object), endpoints => endpoints.MapWebhookRecoveryEndpoints());
         const string path = "/v1/admin/webhook-deliveries";
-        foreach (var route in new[] { path, path + "/dead-letters" })
+        foreach (var (route, idProperty) in new[] { (path, "id"), (path + "/dead-letters", "deliveryId") })
         {
-            var body = await host.Client.GetFromJsonAsync<JsonElement>(route + query);
-            Assert.Equal(JsonValueKind.Array, body.ValueKind);
-            Assert.Equal(nonempty ? 1 : 0, body.GetArrayLength());
+            var data = await AdminPaginationAssertions.ReadPageAsync(host.Client, route + query,
+                page, pageSize, count, totalPages);
+            if (expectedReceipt is null)
+                Assert.Empty(data.EnumerateArray());
+            else
+                Assert.Equal(expectedReceipt, Assert.Single(data.EnumerateArray()).GetProperty(idProperty).GetString());
         }
         recovery.VerifyAll();
     }

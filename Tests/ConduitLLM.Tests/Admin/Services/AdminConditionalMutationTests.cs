@@ -49,7 +49,7 @@ public sealed class AdminConditionalMutationTests
             var groups = new Mock<IVirtualKeyGroupRepository>();
             groups.Setup(x => x.GetByIdAsync(1, default)).ReturnsAsync(new VirtualKeyGroup { Id = 1, GroupName = "group" });
             groups.Setup(x => x.DeleteAsync(1, default)).ThrowsAsync(failure);
-            var endpoints = new VirtualKeyGroupsEndpoints(groups.Object, Mock.Of<IVirtualKeyRepository>(),
+            var endpoints = new VirtualKeyGroupsEndpoints(groups.Object, Mock.Of<IAdminVirtualKeyService>(),
                 Mock.Of<IConfigurationDbContext>(), Mock.Of<IRefundService>(), accessor, NullLogger<VirtualKeyGroupsEndpoints>.Instance);
             result = await endpoints.DeleteGroup(1);
         }
@@ -291,6 +291,40 @@ public sealed class AdminConditionalMutationTests
     }
 
     [Fact]
+    public async Task KeyPatch_OmissionAndExplicitNullPersistAcrossConditionalRequests()
+    {
+        await using var fixture = await Fixture.CreateAsync("key-patch");
+        using var host = fixture.CreateHost();
+        fixture.KeyPatch = """{"rateLimitRpm":9,"metadata":{"node":{"keep":1,"drop":2}}}""";
+        using var first = fixture.CreateHttpRequest("*");
+        using var saved = await host.Client.SendAsync(first);
+        Assert.Equal(200, (int)saved.StatusCode);
+
+        fixture.KeyPatch = """{"metadata":{"node":{"drop":null}}}""";
+        using var second = fixture.CreateHttpRequest(saved.Headers.ETag!.Tag);
+        using var merged = await host.Client.SendAsync(second);
+        Assert.Equal(200, (int)merged.StatusCode);
+        using var body = JsonDocument.Parse(await merged.Content.ReadAsStringAsync());
+        var node = body.RootElement.GetProperty("metadata").GetProperty("node");
+        Assert.Equal(1, node.GetProperty("keep").GetInt32());
+        Assert.False(node.TryGetProperty("drop", out _));
+        Assert.Equal(9, body.RootElement.GetProperty("rateLimitRpm").GetInt32());
+
+        fixture.KeyPatch = """{"metadata":null,"rateLimitRpm":null}""";
+        using var stale = fixture.CreateHttpRequest(saved.Headers.ETag.Tag);
+        using var rejected = await host.Client.SendAsync(stale);
+        Assert.Equal(412, (int)rejected.StatusCode);
+        using var last = fixture.CreateHttpRequest(merged.Headers.ETag!.Tag);
+        using var cleared = await host.Client.SendAsync(last);
+        Assert.Equal(200, (int)cleared.StatusCode);
+        await using var db = fixture.Database.CreateContext();
+        var key = await db.VirtualKeys.SingleAsync();
+        Assert.Null(key.Metadata);
+        Assert.Null(key.RateLimitRpm);
+        Assert.Equal("before", key.KeyName);
+    }
+
+    [Fact]
     public async Task FailedMediaCleanup_RollsBackDatabaseAndKeepsKey()
     {
         await using var fixture = await Fixture.CreateAsync("key-delete");
@@ -466,7 +500,7 @@ public sealed class AdminConditionalMutationTests
             _keys = new VirtualKeysEndpoints(keyService, accessor, NullLogger<VirtualKeysEndpoints>.Instance);
             _ips = new IpFilterEndpoints(ipService, accessor, NullLogger<IpFilterEndpoints>.Instance);
             _refundService = new RefundService(Cost.Object, groups, _scoped, NullLogger<RefundService>.Instance);
-            _groups = new VirtualKeyGroupsEndpoints(groups, keys, _scoped, _refundService,
+            _groups = new VirtualKeyGroupsEndpoints(groups, keyService, _scoped, _refundService,
                 accessor, NullLogger<VirtualKeyGroupsEndpoints>.Instance);
         }
 
@@ -618,10 +652,10 @@ public sealed class AdminConditionalMutationTests
         }
     }
 
-    private static T Parse<T>(string json) where T : class
+    private static MergePatch<T> Parse<T>(string json) where T : class
     {
         using var document = JsonDocument.Parse(json);
-        return JsonMergePatchState.Parse<T>(document.RootElement, AdminJsonOptions.Create());
+        return MergePatch<T>.Parse(document.RootElement, AdminJsonOptions.Create());
     }
 
     private sealed class Invocation(HttpContext context) : EndpointFilterInvocationContext

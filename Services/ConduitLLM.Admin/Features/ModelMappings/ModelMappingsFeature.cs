@@ -24,22 +24,20 @@ internal static class ModelMappingsFeature
             .WithTags("Model Provider Mappings");
 
         group.MapGet("/", ([FromServices] ModelProviderMappingEndpoints e) => e.GetAllMappings()).WithName("ModelProviderMapping_GetAll")
-            .WithCollectionPagination()
-            .WithSummary("Gets all model provider mappings").Produces<IEnumerable<ModelProviderMappingDto>>();
+            .WithSummary("Gets all model provider mappings").ProducesInMemoryPage<ModelProviderMappingDto>();
         group.MapGet("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id) => e.GetMappingById(id)).WithName("ModelProviderMapping_GetById")
             .WithSummary("Gets a specific model provider mapping by ID")
             .WithParameterDescription("id", "The ID of the mapping to retrieve").Produces<ModelProviderMappingDto>().Produces(StatusCodes.Status404NotFound);
         group.MapPost("/", ([FromServices] ModelProviderMappingEndpoints e, CreateModelProviderMappingDto dto) => e.CreateMapping(dto)).WithName("ModelProviderMapping_Create")
             .WithSummary("Creates a new model provider mapping").Produces<ModelProviderMappingDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
-        group.MapPatch("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id, ModelProviderMappingMergePatch patch) => e.UpdateMapping(id, patch.Value)).AcceptsJsonMergePatch<UpdateModelProviderMappingDto>().WithName("ModelProviderMapping_Update")
+        group.MapPatch("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id, JsonMergePatch<UpdateModelProviderMappingDto> patch) => e.UpdateMapping(id, patch.Changes.ToMappingPatch())).AcceptsJsonMergePatch<UpdateModelProviderMappingDto>().WithName("ModelProviderMapping_Update")
             .WithSummary("Updates an existing model provider mapping")
             .WithParameterDescription("id", "The ID of the mapping to update").Produces<ModelProviderMappingDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
         group.MapDelete("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id) => e.DeleteMapping(id)).WithName("ModelProviderMapping_Delete")
             .WithSummary("Deletes a model provider mapping")
             .WithParameterDescription("id", "The ID of the mapping to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
         group.MapGet("/providers", ([FromServices] ModelProviderMappingEndpoints e) => e.GetProviders()).WithName("ModelProviderMapping_GetProviders")
-            .WithCollectionPagination()
-            .WithSummary("Gets all available providers").Produces<IEnumerable<ProviderDto>>();
+            .WithSummary("Gets all available providers").ProducesInMemoryPage<ProviderDto>();
         group.MapPost("/bulk/preview", ([FromServices] ModelProviderMappingEndpoints e, BulkModelMappingPreviewRequest d) => e.PreviewBulkMappings(d)).WithName("ModelProviderMapping_PreviewBulk")
             .WithSummary("Resolves model associations and conflicts before bulk creation.").Produces<BulkModelMappingPreviewResponse>().Produces(StatusCodes.Status400BadRequest);
         group.MapPost("/bulk", ([FromServices] ModelProviderMappingEndpoints e, BulkModelMappingCreateRequest d) => e.CreateBulkMappings(d)).WithName("ModelProviderMapping_CreateBulk")
@@ -60,14 +58,13 @@ internal static class ModelMappingsFeature
     {
         group.MapGet("/{id:int}/provider-mappings", ([FromServices] ModelEndpoints endpoints, int id) => endpoints.GetModelProviderMappings(id))
             .WithName("Model_GetProviderMappings")
-            .WithCollectionPagination()
             .WithSummary("Gets all provider mappings for a specific model")
-            .WithParameterDescription("id", "The model ID").Produces<IEnumerable<ModelProviderMappingDto>>().Produces(StatusCodes.Status404NotFound);
+            .WithParameterDescription("id", "The model ID").ProducesInMemoryPage<ModelProviderMappingDto>().Produces(StatusCodes.Status404NotFound);
         group.MapPost("/{id:int}/provider-mappings", ([FromServices] ModelEndpoints endpoints, int id, ModelProviderMappingDto dto) => endpoints.CreateModelProviderMapping(id, dto))
             .WithName("Model_CreateProviderMapping")
             .WithSummary("Creates a new provider mapping for a specific model")
             .WithParameterDescription("id", "The model ID").Produces<ModelProviderMappingDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
-        group.MapPatch("/{id:int}/provider-mappings/{mappingId:int}", ([FromServices] ModelEndpoints endpoints, int id, int mappingId, ModelProviderMappingMergePatch patch) => endpoints.UpdateModelProviderMapping(id, mappingId, patch.Value))
+        group.MapPatch("/{id:int}/provider-mappings/{mappingId:int}", ([FromServices] ModelEndpoints endpoints, int id, int mappingId, JsonMergePatch<UpdateModelProviderMappingDto> patch) => endpoints.UpdateModelProviderMapping(id, mappingId, patch.Changes.ToMappingPatch()))
             .AcceptsJsonMergePatch<UpdateModelProviderMappingDto>()
             .WithName("Model_UpdateProviderMapping")
             .WithParameterDescription("mappingId", "Filter analytics by model-provider mapping identifier.")

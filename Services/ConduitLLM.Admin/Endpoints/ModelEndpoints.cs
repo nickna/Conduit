@@ -62,19 +62,18 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithTags("Models");
 
             // The original list accepts malformed page values, while /paged uses strict integer binding.
-            group.MapGet("/", ([FromServices] ModelEndpoints endpoints, HttpRequest request, string? search = null, string? capability = null, bool? hasProviders = null) =>
-                {
-                    var (page, pageSize) = AdminPagination.ReadPage(request);
-                    return endpoints.GetPagedModels(page, pageSize, search, capability, hasProviders);
-                })
+            group.MapGet("/", ([FromServices] ModelEndpoints endpoints, HttpContext context,
+                    string? search = null, string? capability = null, bool? hasProviders = null) =>
+                    endpoints.GetModels(AdminPageRequest.From(context.Request), search, capability, hasProviders, context.RequestAborted))
                 .WithName("Model_GetAll")
                 .WithSummary("Gets a page of models with their capabilities and optional filters.")
                 .WithParameterDescription("search", "Optional search term for model name (case-insensitive partial match)")
                 .WithParameterDescription("capability", "Optional operation or directional modality filter.")
                 .WithParameterDescription("hasProviders", "Optional filter: true = only models with identifiers, false = without")
-                .Produces<PagedResult<ModelDto>>().WithPageParameters();
-            group.MapGet("/paged", ([FromServices] ModelEndpoints endpoints, int page = 1, int pageSize = 50, string? search = null, string? capability = null, bool? hasProviders = null) =>
-                    endpoints.GetPagedModels(page, pageSize, search, capability, hasProviders))
+                .Produces<PagedResult<ModelDto>>().WithMetadata(AdminCollectionResponse.NamedPage);
+            group.MapGet("/paged", ([FromServices] ModelEndpoints endpoints, HttpContext context,
+                    int page = 1, int pageSize = 50, string? search = null, string? capability = null, bool? hasProviders = null) =>
+                    endpoints.GetModels(AdminPageRequest.From(page, pageSize), search, capability, hasProviders, context.RequestAborted))
                 .WithName("Model_GetPaged")
                 .WithSummary("Gets a paginated page of models with optional search and filtering.")
                 .WithParameterDescription("page", "Page number (1-based).")
@@ -88,20 +87,18 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("id", "The model ID").Produces<ModelDto>().Produces(StatusCodes.Status404NotFound);
             group.MapGet("/search", ([FromServices] ModelEndpoints endpoints, string? query = null) => endpoints.SearchModels(query))
                 .WithName("Model_Search")
-                .WithCollectionPagination()
                 .WithSummary("Searches for models by name")
-                .WithParameterDescription("query", "The search query").Produces<IEnumerable<ModelDto>>();
+                .WithParameterDescription("query", "The search query").ProducesInMemoryPage<ModelDto>();
             group.MapGet("/provider/models/{provider}", ([FromServices] ModelEndpoints endpoints, string provider) => endpoints.GetModelsByProvider(provider))
                 .WithName("Model_GetByProvider")
-                .WithCollectionPagination()
                 .WithSummary("Gets models available from a specific provider")
-                .WithParameterDescription("provider", "The provider name (e.g., \"groq\", \"openai\", \"anthropic\")").Produces<IEnumerable<ModelWithProviderIdDto>>().Produces(StatusCodes.Status400BadRequest);
+                .WithParameterDescription("provider", "The provider name (e.g., \"groq\", \"openai\", \"anthropic\")").ProducesInMemoryPage<ModelWithProviderIdDto>().Produces(StatusCodes.Status400BadRequest);
             group.MapGet("/provider/{provider}", ([FromServices] ModelEndpoints endpoints, string provider) => endpoints.GetModelsByProvider(provider))
-                .WithCollectionPagination().ExcludeFromDescription();
+                .ProducesInMemoryPage<ModelWithProviderIdDto>().ExcludeFromDescription();
             group.MapPost("/", ([FromServices] ModelEndpoints endpoints, CreateModelDto dto) => endpoints.CreateModel(dto))
                 .WithName("Model_Create")
                 .WithSummary("Creates a new model").Produces<ModelDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
-            group.MapPatch("/{id:int}", ([FromServices] ModelEndpoints endpoints, int id, JsonMergePatch<UpdateModelDto> patch) => endpoints.UpdateModel(id, patch.Value))
+            group.MapPatch("/{id:int}", ([FromServices] ModelEndpoints endpoints, int id, JsonMergePatch<UpdateModelDto> patch) => endpoints.UpdateModel(id, patch.Changes))
                 .AcceptsJsonMergePatch<UpdateModelDto>()
                 .WithName("Model_Update")
                 .WithSummary("Updates an existing model")
@@ -113,19 +110,17 @@ namespace ConduitLLM.Admin.Endpoints
 
             group.MapGet("/{id:int}/identifiers", ([FromServices] ModelEndpoints endpoints, int id) => endpoints.GetModelIdentifiers(id))
                 .WithName("Model_GetIdentifiers")
-                .WithCollectionPagination()
                 .WithSummary("Gets model identifiers for a specific model")
-                .WithParameterDescription("id", "The model ID").Produces<IEnumerable<ModelIdentifierDto>>().Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("id", "The model ID").ProducesInMemoryPage<ModelIdentifierDto>().Produces(StatusCodes.Status404NotFound);
             group.MapGet("/{id:int}/available-providers", ([FromServices] ModelEndpoints endpoints, int id) => endpoints.GetAvailableProviders(id))
                 .WithName("Model_GetAvailableProviders")
-                .WithCollectionPagination()
                 .WithSummary("Get model associations with configured providers")
-                .WithParameterDescription("id", "The model ID").Produces<IEnumerable<ModelProviderAvailabilityDto>>().Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("id", "The model ID").ProducesInMemoryPage<ModelProviderAvailabilityDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/{id:int}/identifiers", ([FromServices] ModelEndpoints endpoints, int id, ModelIdentifierRequestDto dto) => endpoints.CreateModelIdentifier(id, dto))
                 .WithName("Model_CreateIdentifier")
                 .WithSummary("Creates a new model identifier for a specific model")
                 .WithParameterDescription("id", "The model ID").Produces<ModelIdentifierDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
-            group.MapPatch("/{id:int}/identifiers/{identifierId:int}", ([FromServices] ModelEndpoints endpoints, int id, int identifierId, JsonMergePatch<ModelIdentifierRequestDto> patch) => endpoints.UpdateModelIdentifier(id, identifierId, patch.Value))
+            group.MapPatch("/{id:int}/identifiers/{identifierId:int}", ([FromServices] ModelEndpoints endpoints, int id, int identifierId, JsonMergePatch<ModelIdentifierRequestDto> patch) => endpoints.UpdateModelIdentifier(id, identifierId, patch.Changes))
                 .AcceptsJsonMergePatch<ModelIdentifierRequestDto>()
                 .WithName("Model_UpdateIdentifier")
                 .WithSummary("Updates a model identifier")
@@ -141,32 +136,12 @@ namespace ConduitLLM.Admin.Endpoints
             return app;
         }
 
-        /// <summary>
-        /// Gets a paginated page of models with optional search and filtering.
-        /// </summary>
-        /// <param name="page">Page number (1-based).</param>
-        /// <param name="pageSize">Items per page (max 100).</param>
-        /// <param name="search">Optional search term for model name (case-insensitive partial match)</param>
-        /// <param name="capability">Optional operation or directional modality filter.</param>
-        /// <param name="hasProviders">Optional filter: true = only models with identifiers, false = without</param>
-        /// <returns>A paginated result of matching models</returns>
-        public async Task<IResult> GetPagedModels(
-            [FromQuery] int page = 1,
-            [FromQuery] int pageSize = 50,
-            [FromQuery] string? search = null,
-            [FromQuery] string? capability = null,
-            [FromQuery] bool? hasProviders = null)
+        private async Task<IResult> GetModels(
+            AdminPageRequest page, string? search, string? capability, bool? hasProviders, CancellationToken cancellationToken)
         {
-            (page, pageSize) = Pagination.Normalize(page, pageSize);
-
             var (models, totalCount) = await _modelRepository.GetPaginatedWithFilterAsync(
-                page, pageSize, search, capability, hasProviders, HttpContext.RequestAborted);
-
-            return Ok(new PagedResult<ModelDto>
-            {
-                Data = models.Select(m => m.ToDto()).ToList(),
-                Pagination = PaginationMetadata.Create(page, pageSize, totalCount)
-            });
+                page.Page, page.PageSize, search, capability, hasProviders, cancellationToken);
+            return Ok(page.Result(models.Select(model => model.ToDto()).ToList(), totalCount));
         }
 
         /// <summary>
@@ -356,10 +331,11 @@ namespace ConduitLLM.Admin.Endpoints
         /// Updates an existing model
         /// </summary>
         /// <param name="id">The model ID</param>
-        /// <param name="dto">The updated model data</param>
+        /// <param name="patch">The updated model data</param>
         /// <returns>No content on success</returns>
-        public async Task<IResult> UpdateModel(int id, UpdateModelDto dto)
+        public async Task<IResult> UpdateModel(int id, MergePatch<UpdateModelDto> patch)
         {
+            var dto = patch.Value;
             if (dto == null)
             {
                 return BadRequest("Update data is required");
@@ -381,8 +357,7 @@ namespace ConduitLLM.Admin.Endpoints
             var changes = new List<(string Property, string? OldValue, string? NewValue)>();
 
             // Check for name conflicts if name is being changed.
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.Name),
                     model.Name,
                     out var name)
@@ -401,8 +376,7 @@ namespace ConduitLLM.Admin.Endpoints
                 model.Name = name;
             }
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.ModelSeriesId),
                     model.ModelSeriesId,
                     out var modelSeriesId))
@@ -420,8 +394,7 @@ namespace ConduitLLM.Admin.Endpoints
                 model.ModelSeriesId = modelSeriesId;
             }
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.IsActive),
                     model.IsActive,
                     out var isActive))
@@ -429,8 +402,7 @@ namespace ConduitLLM.Admin.Endpoints
                 SetWithChangeTracking(nameof(model.IsActive), model.IsActive, isActive, value => model.IsActive = value, changes);
             }
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.ModelParameters),
                     StructuredJson.ParseObject(model.ModelParameters),
                     out Dictionary<string, JsonElement>? modelParameters))
@@ -443,13 +415,12 @@ namespace ConduitLLM.Admin.Endpoints
                 model.ModelParameters = newParams;
             }
 
-            var clearDirectionalCapabilities = JsonMergePatchState.TryGetPatchedProperty(
-                dto,
+            var clearDirectionalCapabilities = patch.TryGetPatchedProperty(
                 nameof(dto.ClearDirectionalCapabilities),
                 false,
                 out var clearDirectional) && clearDirectional;
-            var inputModalitiesPatched = JsonMergePatchState.IsDefined(dto, nameof(dto.InputModalities));
-            var outputModalitiesPatched = JsonMergePatchState.IsDefined(dto, nameof(dto.OutputModalities));
+            var inputModalitiesPatched = patch.IsDefined(nameof(dto.InputModalities));
+            var outputModalitiesPatched = patch.IsDefined(nameof(dto.OutputModalities));
 
             if (clearDirectionalCapabilities)
             {
@@ -459,8 +430,7 @@ namespace ConduitLLM.Admin.Endpoints
                 model.CapabilitySource = ModelCapabilitySource.Unknown;
                 model.CapabilitiesLastVerifiedAt = null;
             }
-            else if (JsonMergePatchState.TryGetPatchedProperty(
-                         dto,
+            else if (patch.TryGetPatchedProperty(
                          nameof(dto.InputModalities),
                          ModelModalities.Parse(model.InputModalitiesJson),
                          out IReadOnlyList<string>? inputModalities))
@@ -471,8 +441,7 @@ namespace ConduitLLM.Admin.Endpoints
                 model.InputModalitiesJson = serialized;
             }
             if (!clearDirectionalCapabilities
-                && JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+                && patch.TryGetPatchedProperty(
                     nameof(dto.OutputModalities),
                     ModelModalities.Parse(model.OutputModalitiesJson),
                     out IReadOnlyList<string>? outputModalities))
@@ -483,8 +452,7 @@ namespace ConduitLLM.Admin.Endpoints
                 model.OutputModalitiesJson = serialized;
             }
             if (!clearDirectionalCapabilities
-                && JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+                && patch.TryGetPatchedProperty(
                     nameof(dto.CapabilitySource),
                     model.CapabilitySource,
                     out var capabilitySource))
@@ -501,8 +469,7 @@ namespace ConduitLLM.Admin.Endpoints
                 model.CapabilitySource = ModelCapabilitySource.Manual;
             }
             if (!clearDirectionalCapabilities
-                && JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+                && patch.TryGetPatchedProperty(
                     nameof(dto.CapabilitiesLastVerifiedAt),
                     model.CapabilitiesLastVerifiedAt,
                     out DateTime? capabilitiesLastVerifiedAt))
@@ -511,27 +478,25 @@ namespace ConduitLLM.Admin.Endpoints
             }
 
             // Update capability fields with change tracking
-            ApplyBooleanPatch(dto, nameof(dto.SupportsChat), model.SupportsChat, value => model.SupportsChat = value, changes);
-            ApplyBooleanPatch(dto, nameof(dto.SupportsVision), model.SupportsVision, value => model.SupportsVision = value, changes);
-            ApplyBooleanPatch(dto, nameof(dto.SupportsFunctionCalling), model.SupportsFunctionCalling, value => model.SupportsFunctionCalling = value, changes);
-            ApplyBooleanPatch(dto, nameof(dto.SupportsStreaming), model.SupportsStreaming, value => model.SupportsStreaming = value, changes);
-            ApplyBooleanPatch(dto, nameof(dto.SupportsImageGeneration), model.SupportsImageGeneration, value => model.SupportsImageGeneration = value, changes);
-            ApplyBooleanPatch(dto, nameof(dto.SupportsVideoGeneration), model.SupportsVideoGeneration, value => model.SupportsVideoGeneration = value, changes);
-            ApplyBooleanPatch(dto, nameof(dto.SupportsSpeechToText), model.SupportsSpeechToText, value => model.SupportsSpeechToText = value, changes);
-            ApplyBooleanPatch(dto, nameof(dto.SupportsTextToSpeech), model.SupportsTextToSpeech, value => model.SupportsTextToSpeech = value, changes);
-            ApplyBooleanPatch(dto, nameof(dto.SupportsRerank), model.SupportsRerank, value => model.SupportsRerank = value, changes);
-            ApplyBooleanPatch(dto, nameof(dto.SupportsEmbeddings), model.SupportsEmbeddings, value => model.SupportsEmbeddings = value, changes);
+            ApplyBooleanPatch(patch, nameof(dto.SupportsChat), model.SupportsChat, value => model.SupportsChat = value, changes);
+            ApplyBooleanPatch(patch, nameof(dto.SupportsVision), model.SupportsVision, value => model.SupportsVision = value, changes);
+            ApplyBooleanPatch(patch, nameof(dto.SupportsFunctionCalling), model.SupportsFunctionCalling, value => model.SupportsFunctionCalling = value, changes);
+            ApplyBooleanPatch(patch, nameof(dto.SupportsStreaming), model.SupportsStreaming, value => model.SupportsStreaming = value, changes);
+            ApplyBooleanPatch(patch, nameof(dto.SupportsImageGeneration), model.SupportsImageGeneration, value => model.SupportsImageGeneration = value, changes);
+            ApplyBooleanPatch(patch, nameof(dto.SupportsVideoGeneration), model.SupportsVideoGeneration, value => model.SupportsVideoGeneration = value, changes);
+            ApplyBooleanPatch(patch, nameof(dto.SupportsSpeechToText), model.SupportsSpeechToText, value => model.SupportsSpeechToText = value, changes);
+            ApplyBooleanPatch(patch, nameof(dto.SupportsTextToSpeech), model.SupportsTextToSpeech, value => model.SupportsTextToSpeech = value, changes);
+            ApplyBooleanPatch(patch, nameof(dto.SupportsRerank), model.SupportsRerank, value => model.SupportsRerank = value, changes);
+            ApplyBooleanPatch(patch, nameof(dto.SupportsEmbeddings), model.SupportsEmbeddings, value => model.SupportsEmbeddings = value, changes);
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.MaxInputTokens),
                     model.MaxInputTokens,
                     out int? maxInputTokens))
             {
                 SetWithChangeTracking(nameof(model.MaxInputTokens), model.MaxInputTokens, maxInputTokens, value => model.MaxInputTokens = value, changes);
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
+            if (patch.TryGetPatchedProperty(
                     nameof(dto.MaxOutputTokens),
                     model.MaxOutputTokens,
                     out int? maxOutputTokens))
@@ -542,14 +507,14 @@ namespace ConduitLLM.Admin.Endpoints
             model.UpdatedAt = DateTime.UtcNow;
 
             // Track if parameters were changed
-            bool parametersChanged = JsonMergePatchState.IsDefined(dto, nameof(dto.ModelParameters));
+            bool parametersChanged = patch.IsDefined(nameof(dto.ModelParameters));
 
             var updatedModel = await _modelRepository.UpdateModelAsync(model);
 
             // Publish ModelUpdated event for cache invalidation
             var changedPropertyNames = changes.Count > 0
                 ? changes.Select(c => c.Property).ToArray()
-                : GetChangedProperties(dto);
+                : GetChangedProperties(patch);
 
             await _eventBus.PublishAsync(new ModelUpdated
             {
@@ -607,32 +572,32 @@ namespace ConduitLLM.Admin.Endpoints
         /// <summary>
         /// Helper method to get list of changed properties from DTO
         /// </summary>
-        private static string[] GetChangedProperties(UpdateModelDto dto)
+        private static string[] GetChangedProperties(MergePatch<UpdateModelDto> patch)
         {
             string[] properties =
             [
-                nameof(dto.Name), nameof(dto.ModelSeriesId), nameof(dto.InputModalities),
-                nameof(dto.OutputModalities), nameof(dto.CapabilitySource),
-                nameof(dto.CapabilitiesLastVerifiedAt), nameof(dto.ClearDirectionalCapabilities),
-                nameof(dto.SupportsChat), nameof(dto.SupportsVision),
-                nameof(dto.SupportsFunctionCalling), nameof(dto.SupportsStreaming),
-                nameof(dto.SupportsImageGeneration), nameof(dto.SupportsVideoGeneration),
-                nameof(dto.SupportsSpeechToText), nameof(dto.SupportsTextToSpeech),
-                nameof(dto.SupportsRerank), nameof(dto.SupportsEmbeddings),
-                nameof(dto.MaxInputTokens), nameof(dto.MaxOutputTokens),
-                nameof(dto.IsActive), nameof(dto.ModelParameters)
+                nameof(UpdateModelDto.Name), nameof(UpdateModelDto.ModelSeriesId), nameof(UpdateModelDto.InputModalities),
+                nameof(UpdateModelDto.OutputModalities), nameof(UpdateModelDto.CapabilitySource),
+                nameof(UpdateModelDto.CapabilitiesLastVerifiedAt), nameof(UpdateModelDto.ClearDirectionalCapabilities),
+                nameof(UpdateModelDto.SupportsChat), nameof(UpdateModelDto.SupportsVision),
+                nameof(UpdateModelDto.SupportsFunctionCalling), nameof(UpdateModelDto.SupportsStreaming),
+                nameof(UpdateModelDto.SupportsImageGeneration), nameof(UpdateModelDto.SupportsVideoGeneration),
+                nameof(UpdateModelDto.SupportsSpeechToText), nameof(UpdateModelDto.SupportsTextToSpeech),
+                nameof(UpdateModelDto.SupportsRerank), nameof(UpdateModelDto.SupportsEmbeddings),
+                nameof(UpdateModelDto.MaxInputTokens), nameof(UpdateModelDto.MaxOutputTokens),
+                nameof(UpdateModelDto.IsActive), nameof(UpdateModelDto.ModelParameters)
             ];
-            return properties.Where(property => JsonMergePatchState.IsDefined(dto, property)).ToArray();
+            return properties.Where(patch.IsDefined).ToArray();
         }
 
         private static void ApplyBooleanPatch(
-            UpdateModelDto dto,
+            MergePatch<UpdateModelDto> patch,
             string propertyName,
             bool currentValue,
             Action<bool> setter,
             List<(string Property, string? OldValue, string? NewValue)> changes)
         {
-            if (JsonMergePatchState.TryGetPatchedProperty(dto, propertyName, currentValue, out var patchedValue))
+            if (patch.TryGetPatchedProperty(propertyName, currentValue, out var patchedValue))
             {
                 SetWithChangeTracking(propertyName, currentValue, patchedValue, setter, changes);
             }

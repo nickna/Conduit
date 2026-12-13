@@ -9,7 +9,7 @@ namespace ConduitLLM.Admin.OpenApi;
 /// <summary>Publishes one envelope and query-parameter convention for collection reads.</summary>
 public sealed class CollectionPaginationOperationTransformer : IOpenApiOperationTransformer
 {
-    public async Task TransformAsync(
+    public Task TransformAsync(
         OpenApiOperation operation,
         OpenApiOperationTransformerContext context,
         CancellationToken cancellationToken)
@@ -21,40 +21,52 @@ public sealed class CollectionPaginationOperationTransformer : IOpenApiOperation
             response.Content is null ||
             !response.Content.TryGetValue("application/json", out var mediaType))
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        var collection = context.Description.ActionDescriptor.EndpointMetadata
-            .OfType<AdminCollectionMetadata>().LastOrDefault();
-        if (mediaType.Schema is OpenApiSchema { Type: JsonSchemaType.Array } array)
+        var metadata = context.Description.ActionDescriptor.EndpointMetadata;
+        if (metadata.Contains(AdminCollectionResponse.FixedArray))
+            return Task.CompletedTask;
+
+        if (mediaType.Schema?.Type == JsonSchemaType.Array)
+            throw new InvalidOperationException($"Declare a page or a fixed array for {operation.OperationId}.");
+
+        var inline = metadata.Contains(AdminCollectionResponse.InlinePage);
+        if (!inline && !metadata.Contains(AdminCollectionResponse.NamedPage))
+            return Task.CompletedTask;
+
+        AddQueryParameter(operation, "page", "1-based page number.", 1);
+        AddQueryParameter(operation, "pageSize", $"Items per page (maximum {Pagination.DefaultMaxPageSize}).", Pagination.DefaultPageSize);
+        if (!inline)
+            return Task.CompletedTask;
+
+        // Keep the original required properties without changing named PagedResult schemas
+        // shared by endpoints with typed query parameters (including /models/paged).
+        if (mediaType.Schema?.Properties is not { } properties ||
+            !properties.TryGetValue("data", out var array) ||
+            !properties.TryGetValue("pagination", out var pagination) ||
+            pagination.Properties is null)
+            throw new InvalidOperationException($"Missing page properties for {operation.OperationId}.");
+
+        var responseMedia = ConduitLLM.Core.OpenApi.OpenApiMediaTypeNormalizer.CopyForMutation(mediaType);
+        response.Content["application/json"] = responseMedia;
+        responseMedia.Schema = new OpenApiSchema
         {
-            if (collection is null)
-                throw new InvalidOperationException(
-                    $"Declare pagination or a bounded collection for GET {context.Description.RelativePath}.");
-            if (collection.IsPaged)
+            Type = JsonSchemaType.Object,
+            Properties = new Dictionary<string, IOpenApiSchema>
             {
-                var pagination = await context.GetOrCreateSchemaAsync(typeof(PaginationMetadata), null, cancellationToken);
-                var responseMedia = ConduitLLM.Core.OpenApi.OpenApiMediaTypeNormalizer.CopyForMutation(mediaType);
-                response.Content["application/json"] = responseMedia;
-                responseMedia.Schema = new OpenApiSchema
+                ["data"] = array,
+                ["pagination"] = new OpenApiSchema
                 {
                     Type = JsonSchemaType.Object,
-                    Properties = new Dictionary<string, IOpenApiSchema>
-                    {
-                        ["data"] = array,
-                        ["pagination"] = pagination
-                    },
-                    Required = new HashSet<string> { "data", "pagination" }
-                };
-            }
-        }
+                    Properties = pagination.Properties,
+                    Required = new HashSet<string> { "page", "pageSize", "totalItems", "totalPages" }
+                }
+            },
+            Required = new HashSet<string> { "data", "pagination" }
+        };
 
-        if (collection?.IsPaged == true)
-        {
-            AddQueryParameter(operation, "page", "1-based page number.", 1);
-            AddQueryParameter(operation, "pageSize",
-                $"Items per page (maximum {Pagination.DefaultMaxPageSize}).", Pagination.DefaultPageSize);
-        }
+        return Task.CompletedTask;
     }
 
     private static void AddQueryParameter(OpenApiOperation operation, string name, string description, int defaultValue)

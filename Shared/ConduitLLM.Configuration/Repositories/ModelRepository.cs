@@ -37,7 +37,7 @@ public class ModelRepository : RepositoryBase<Model, int>, IModelRepository
     /// <inheritdoc/>
     protected override IQueryable<Model> ApplyDefaultOrdering(IQueryable<Model> query)
     {
-        return query.OrderBy(m => m.Name);
+        return query.OrderBy(m => m.Name).ThenBy(m => m.Id);
     }
 
     /// <summary>
@@ -130,23 +130,14 @@ public class ModelRepository : RepositoryBase<Model, int>, IModelRepository
                     : query.Where(m => !m.Identifiers.Any());
             }
 
-            var totalCount = await query.CountAsync(cancellationToken);
-
-            query = query.OrderBy(m => m.Name).ThenBy(m => m.Id);
-
-            // Apply pagination if requested
+            query = ApplyDefaultOrdering(query);
             if (page.HasValue && pageSize.HasValue)
             {
-                // Only narrow the offset once we know it lies within the counted rows.
-                var offset = ((long)page.Value - 1) * pageSize.Value;
-                if (offset >= totalCount)
-                    return (new List<Model>(), totalCount);
-
-                query = query.Skip((int)offset).Take(pageSize.Value);
+                return await query.ReadPageAsync(page.Value, pageSize.Value, cancellationToken);
             }
 
             var items = await query.ToListAsync(cancellationToken);
-            return (items, totalCount);
+            return (items, items.Count);
         }, cancellationToken, "getting paginated models with filter");
     }
 

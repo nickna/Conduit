@@ -1,7 +1,7 @@
 using System.Text.Json;
 using ConduitLLM.Admin.Extensions;
-using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Interfaces;
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs.VirtualKey;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Utilities;
@@ -11,9 +11,19 @@ namespace ConduitLLM.Admin.Services;
 
 public partial class AdminVirtualKeyService
 {
-    public async Task<VirtualKeyUpdateResult?> UpdateVirtualKeyConditionalAsync(int id,
-        UpdateVirtualKeyRequestDto request, ResourcePrecondition precondition, CancellationToken cancellationToken)
+    public async Task<VirtualKeyUpdateResult?> PatchVirtualKeyAsync(int id,
+        MergePatch<UpdateVirtualKeyRequestDto> patch, ResourcePrecondition? precondition, CancellationToken cancellationToken)
     {
+        if (precondition is null)
+        {
+            var key = await VirtualKeyRepository.GetByIdAsync(id, cancellationToken);
+            if (key is null) return null;
+            var original = VirtualKeyUtilities.MapToDto(key);
+            var request = await PrepareUpdateAsync(patch, original, null, cancellationToken);
+            var changes = await UpdateVirtualKeyCoreAsync(key, request, cancellationToken);
+            return changes is null ? null : new VirtualKeyUpdateResult(original, VirtualKeyUtilities.MapToDto(key), changes);
+        }
+
         await using var db = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         VirtualKeyDto? before = null;
         string[] changed = [];
@@ -22,14 +32,8 @@ public partial class AdminVirtualKeyService
             async (context, key, ct) =>
             {
                 before = VirtualKeyUtilities.MapToDto(key);
-                // Object-member merges must use the locked current snapshot, including wildcard requests.
-                if (request.TryGetPatchedProperty(nameof(request.Metadata), before.Metadata,
-                        out Dictionary<string, JsonElement>? metadata))
-                    request.Metadata = metadata;
-                if (request.TryGetPatchedProperty(nameof(request.ModelRateLimits), before.ModelRateLimits,
-                        out Dictionary<string, ModelRateLimitDto>? limits))
-                    request.ModelRateLimits = limits;
-                await ValidateModelRateLimitsAsync(request.ModelRateLimits, context, ct);
+                // A wildcard can match a new version after preflight. Merge only after taking the lock.
+                var request = await PrepareUpdateAsync(patch, before, context, ct);
                 changed = await ApplyVirtualKeyUpdateAsync(key, request,
                     groupId => context.VirtualKeyGroups.SingleOrDefaultAsync(group => group.Id == groupId, ct));
                 if (changed.Length > 0) key.UpdatedAt = DateTime.UtcNow;
@@ -37,7 +41,22 @@ public partial class AdminVirtualKeyService
             }, VirtualKeyUtilities.MapToDto, cancellationToken);
         if (current is null) return null;
         if (changed.Length > 0) await NotifyVirtualKeyUpdatedAsync(updated!, changed);
-        return new VirtualKeyUpdateResult(before!, current);
+        return new VirtualKeyUpdateResult(before!, current, changed);
+    }
+
+    private async Task<UpdateVirtualKeyRequestDto> PrepareUpdateAsync(
+        MergePatch<UpdateVirtualKeyRequestDto> patch, VirtualKeyDto before,
+        ConduitDbContext? context, CancellationToken cancellationToken)
+    {
+        var request = patch.Value;
+        if (patch.TryGetPatchedProperty(nameof(request.Metadata), before.Metadata,
+                out Dictionary<string, JsonElement>? metadata))
+            request.Metadata = metadata;
+        if (patch.TryGetPatchedProperty(nameof(request.ModelRateLimits), before.ModelRateLimits,
+                out Dictionary<string, ModelRateLimitDto>? limits))
+            request.ModelRateLimits = limits;
+        await ValidateModelRateLimitsAsync(request.ModelRateLimits, context, cancellationToken);
+        return request;
     }
 
     public async Task<bool> DeleteVirtualKeyConditionalAsync(int id, ResourcePrecondition precondition,

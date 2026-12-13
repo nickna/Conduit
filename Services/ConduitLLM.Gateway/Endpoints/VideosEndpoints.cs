@@ -8,15 +8,81 @@ using ConduitLLM.Core.Constants;
 using ConduitLLM.Core.Utilities;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Serialization;
+using ConduitLLM.Core.OpenApi;
 using ConduitLLM.Gateway.Serialization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints
 {
     /// <summary>
-    /// Controller for video generation operations following OpenAI-compatible patterns.
+    /// Endpoints for video generation operations following OpenAI-compatible patterns.
     /// </summary>
     public class VideosEndpoints : GatewayEndpointHandlerBase
     {
+        private const string StatusRouteName = "Videos_GetTaskStatus";
+
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            var videos = app.MapGroup("/v1/conduit/videos")
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<RequireBalanceEndpointFilter>()
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithTags("Videos");
+
+            videos.MapPost("/generations/async",
+                ([FromServices] VideosEndpoints endpoints, VideoGenerationRequest request, CancellationToken cancellationToken) =>
+                    endpoints.GenerateVideoAsync(request, cancellationToken))
+                .WithName("Videos_GenerateAsync")
+                .WithMetadata(new UsageTrackingMetadata(RequestOperation.Video, "video"))
+                .WithSummary("Starts an asynchronous video generation task.")
+                .WithDescription("Accepts a video generation job and returns a task ID. Status, retry, and cancellation are scoped to the authenticated virtual key.")
+                .Produces<AsyncTaskResponse>(202)
+                .Produces<OpenAIErrorResponse>(400)
+                .Produces<OpenAIErrorResponse>(401)
+                .Produces<OpenAIErrorResponse>(403)
+                .Produces<OpenAIErrorResponse>(429)
+                .Produces<OpenAIErrorResponse>(500)
+                .Produces<OpenAIErrorResponse>(402);
+
+            videos.MapGet("/generations/tasks/{taskId}",
+                ([FromServices] VideosEndpoints endpoints, string taskId, CancellationToken cancellationToken) =>
+                    endpoints.GetTaskStatus(taskId, cancellationToken))
+                .WithName(StatusRouteName)
+                .WithSummary("Gets the status of a video generation task.")
+                .WithParameterDescription("taskId", "Identifier returned when the asynchronous task was accepted.")
+                .Produces<VideoGenerationTaskStatus>()
+                .Produces<OpenAIErrorResponse>(401)
+                .Produces<OpenAIErrorResponse>(402)
+                .Produces<OpenAIErrorResponse>(404)
+                .Produces<OpenAIErrorResponse>(500);
+
+            videos.MapPost("/generations/tasks/{taskId}/retry",
+                ([FromServices] VideosEndpoints endpoints, string taskId, CancellationToken cancellationToken) =>
+                    endpoints.RetryTask(taskId, cancellationToken))
+                .WithName("Videos_RetryTask")
+                .WithSummary("Manually retries a failed video generation task.")
+                .WithParameterDescription("taskId", "Identifier returned when the asynchronous task was accepted.")
+                .Produces<VideoGenerationTaskStatus>()
+                .Produces<OpenAIErrorResponse>(400)
+                .Produces<OpenAIErrorResponse>(401)
+                .Produces<OpenAIErrorResponse>(402)
+                .Produces<OpenAIErrorResponse>(404)
+                .Produces<OpenAIErrorResponse>(500);
+
+            videos.MapDelete("/generations/{taskId}",
+                ([FromServices] VideosEndpoints endpoints, string taskId, CancellationToken cancellationToken) =>
+                    endpoints.CancelTask(taskId, cancellationToken))
+                .WithName("Videos_CancelTask")
+                .WithSummary("Cancels a video generation task.")
+                .WithParameterDescription("taskId", "Identifier returned when the asynchronous task was accepted.")
+                .Produces(204)
+                .Produces<OpenAIErrorResponse>(401)
+                .Produces<OpenAIErrorResponse>(402)
+                .Produces<OpenAIErrorResponse>(404)
+                .Produces<OpenAIErrorResponse>(409)
+                .Produces<OpenAIErrorResponse>(500);
+        }
+
         private readonly IAsyncTaskService _taskService;
         private readonly IMediaTaskSubmission _mediaTaskSubmission;
         private readonly LinkGenerator _links;
@@ -145,7 +211,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 Status = TaskStateConstants.Pending,
                 CreatedAt = DateTime.UtcNow,
                 EstimatedCompletionTime = DateTime.UtcNow.AddSeconds(60),
-                CheckStatusUrl = _links.GetPathByName(HttpContext, GatewayApiEndpoints.VideoStatusRouteName,
+                CheckStatusUrl = _links.GetPathByName(HttpContext, StatusRouteName,
                     new RouteValueDictionary { ["taskId"] = taskId })
             };
             accounting.RecordMetadata(JsonSerializer.Serialize(

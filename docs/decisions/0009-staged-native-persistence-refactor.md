@@ -180,17 +180,15 @@ the only connection slot is occupied. The published persistence probe includes t
 boundary before runtime service wiring or native selection. Pricing and execution
 record writes remain separate slices.
 
-`FunctionClientFactory` now uses this proven store in native Gateway, selected by an
-explicit scoped factory registration. Its original public repository constructor is
-preserved for JIT Gateway and Admin. Tests compare both paths through actual Exa and
+Gateway registers a scoped `FunctionClientFactory` against the selected store.
+The original public repository constructor remains available for Admin and
+existing callers. Tests compare both paths through actual Exa and
 Tavily clients with fake HTTP handlers: credential scope, selected-secret decryption,
 URLs, headers, timeouts and fresh reads are unchanged. Credential lookup still uses
 the stored provider, while client selection uses the caller's provider; disabled
 configurations retain their existing factory behavior. MCP allowlist rejection occurs
 before transport creation. Host composition tests run in both JIT and native build
-profiles and assert the native factory holds the exact singleton typed store. This
-selects only client construction; inline execution, execution reads and broader
-function workflows retain separate persistence boundaries.
+profiles and check the selected adapter, lifetime and behavior.
 
 `IFunctionPricingRuntimeStore` adds uncached scalar pricing selection at a supplied
 UTC instant. Active mappings use the canonical `FunctionCostId`; cost eligibility
@@ -266,15 +264,14 @@ runtime selection; no broader lease, audit, worker or Admin support is implied.
 
 `FunctionExecutionService.CreateWithRuntimePersistence` prepares the inline service
 to consume the configuration/credential store, scalar writer and included-snapshot
-reader together. Native Gateway now selects the named scoped factory and singleton
-Npgsql writer/reader after their published persistence proofs. Its original public
-repository constructor and JIT/Admin registrations remain unchanged. The path
-preserves provider invocation, credential selection,
+reader together. Gateway selects singleton EF adapters for managed execution
+and Npgsql adapters for the proven native operations. The public repository
+constructor remains available. Both paths preserve provider invocation, credential selection,
 generated request/cost JSON, optional MCP pricing/tool arguments, cancellation and
 post-provider billable failure behavior. Paired tests exercise both constructions;
 read and list results retain the existing public return types. Complete host
-composition verifies exact port/calculator/client identities and empty legacy
-repository fields on native, while JIT/Admin retain their scoped repositories.
+composition verifies the registered stores and authorization order. Admin
+retains its scoped management repositories.
 The subsequent [#1572](https://github.com/nickna/Conduit/issues/1572) policy treats an
 inline result-write concurrency miss as an explicit failed, billable service result.
 It retains the actual provider response, usage and incurred cost, adds the execution
@@ -295,12 +292,17 @@ audit/retention remain separate workload proofs.
 The ignored concurrency-update result from extraction is corrected by the #1572
 policy above.
 
-`FunctionsEndpoints.CreateWithRuntimePersistence` follows with the HTTP handler's
-single configuration preflight read. Native Gateway constructs it explicitly over
-the already-proven configuration singleton; the original public constructor and JIT
-registration remain unchanged. Missing/disabled configuration, authentication,
-parameter validation, execution forwarding, direct-cost evidence and response/error
-contracts retain their existing behavior. Paired handler tests use production JSON
+Gateway registers scoped `ChatEndpoints` and `FunctionsEndpoints` using
+`CreateWithRuntimePersistence`. Both take their preflight reads from the same
+singleton `IFunctionExecutionConfigurationStore` as client creation, discovery
+and execution. Startup selects `EfFunctionExecutionConfigurationStore` for
+managed builds or `NpgsqlFunctionExecutionConfigurationStore` for native
+builds. The public repository constructors adapt existing callers to the
+same read interface.
+
+`FunctionsEndpoints` reads one configuration. Missing or disabled configurations,
+authentication, parameter validation, execution forwarding, direct-cost evidence
+and response contracts retain their existing behavior. Handler tests use production JSON
 metadata, and the native two-host probe exercises requests rejected before provider
 invocation. The preflight cases alone do not establish native execution or chat
 workflow support; the complete selected Exa workload below supplies that proof.
@@ -312,36 +314,30 @@ and underflow. Typed null/undefined inputs are rejected. Missing schemas
 still skip validation, while malformed schemas or field definitions produce explicit
 warnings and retain their existing provider-validation fallback; independent required
 parameter errors are preserved when a field definition is malformed. Generated-wire
-endpoint tests cover both preflight constructions. These local corrections do not
+endpoint tests cover the shared preflight path. These local corrections do not
 constitute a new published-native workload proof.
 
 `FunctionDiscoveryService.CreateWithRuntimePersistence` reuses the proven scalar
-configuration store for Core's tool and routing-map reads. Native Gateway selects
-the named factory explicitly; the sole public repository constructor and JIT
-registration remain unchanged. Tools retain sorted distinct IDs, optional caching,
+configuration store for Core's tool and routing-map reads. Gateway selects
+the authorized factory explicitly. Tools retain sorted distinct IDs, optional caching,
 the cache loader's cancellation token, minimum configured TTL, missing/disabled
 validation, generated schemas and MCP expansion. Routing maps retain their original
 ID input and existing validation/error behavior. Paired tests cover both service
 constructions, while complete host composition verifies the exact scoped service
 and shared store identity. This removes Core discovery's configuration-query
-boundary. ChatEndpoints' separate preflight is selected below, and the published
-configured Exa workflow proves these Core tool and routing-map reads.
+boundary. The published Exa workflow verifies these tool and routing-map reads.
 
-`ChatEndpoints.CreateWithRuntimePersistence` prepares the separate chat preflight
-over that same scalar configuration store. The sole public 14-parameter repository
-constructor, its guards and optional defaults remain unchanged. The prepared path
-forwards the original configuration-ID list and cancellation token without sorting
-or deduplication. Validation retains missing IDs before disabled configurations,
+`ChatEndpoints` forwards the original configuration IDs and cancellation token,
+preserving order and duplicates. Validation checks missing IDs before disabled configurations,
 then explicit iteration limits, and preserves the existing error/cancellation
 contract and accounting order. Empty IDs retain the caller's fast path.
-Native Gateway selects the named scoped factory over the proven configuration
-singleton; JIT retains the repository constructor. Host composition verifies both
-scope identities and all optional billing, usage and error-translation dependencies.
+Host composition verifies handler lifetimes, the store implementation
+and access checks before configuration reads.
 The native HTTP gate checks both chat aliases on both Gateways using an owned key,
 including authentication, missing/disabled IDs before iteration limits, unchanged
 provider counters and pristine accounting through several spend flush windows.
 Guarded preflight does not establish a successful agentic workload.
-Paired HTTP tests preserve explicit-null global defaults and the inherited omitted
+HTTP tests preserve explicit-null global defaults and the inherited omitted
 flag initializers; the latter bypass the documented global defaults and are tracked
 in [#1576](https://github.com/nickna/Conduit/issues/1576).
 

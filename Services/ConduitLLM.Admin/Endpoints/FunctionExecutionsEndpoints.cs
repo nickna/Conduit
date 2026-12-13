@@ -27,27 +27,22 @@ public static class FunctionExecutionsEndpoints
             .Produces<AdminFunctionExecutionDto>().Produces<AdminProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json");
         group.MapGet("/virtual-keys/{virtualKeyId:int}", GetByVirtualKey)
             .WithName("FunctionExecutions_GetByVirtualKey")
-            .WithCollectionPagination()
             .WithSummary("List function executions for a virtual key")
-            .WithParameterDescription("virtualKeyId", "Identifier of the virtual key.").Produces<List<AdminFunctionExecutionDto>>();
+            .WithParameterDescription("virtualKeyId", "Identifier of the virtual key.").ProducesInMemoryPage<AdminFunctionExecutionDto>();
         group.MapGet("/configuration/{functionConfigurationId:int}", GetByConfiguration)
             .WithName("FunctionExecutions_GetByConfiguration")
-            .WithCollectionPagination()
             .WithSummary("List function executions for a configuration")
-            .WithParameterDescription("functionConfigurationId", "Identifier of the function configuration.").Produces<List<AdminFunctionExecutionDto>>();
+            .WithParameterDescription("functionConfigurationId", "Identifier of the function configuration.").ProducesInMemoryPage<AdminFunctionExecutionDto>();
         group.MapGet("/state/{state}", GetByState).WithName("FunctionExecutions_GetByState")
-            .WithCollectionPagination()
             .WithSummary("List function executions in a given state")
             .WithParameterDescription("state", "Execution or task state to filter by.")
-            .Produces<List<AdminFunctionExecutionDto>>().Produces<AdminProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json");
+            .ProducesInMemoryPage<AdminFunctionExecutionDto>().Produces<AdminProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json");
         group.MapGet("/expired-leases", GetExpiredLeases).WithName("FunctionExecutions_GetExpiredLeases")
-            .WithCollectionPagination()
             .WithSummary("List function executions with expired leases")
-            .Produces<List<AdminFunctionExecutionDto>>();
+            .ProducesInMemoryPage<AdminFunctionExecutionDto>();
         group.MapGet("/ready-for-retry", GetReadyForRetry).WithName("FunctionExecutions_GetReadyForRetry")
-            .WithCollectionPagination()
             .WithSummary("List function executions ready for retry")
-            .Produces<List<AdminFunctionExecutionDto>>();
+            .ProducesInMemoryPage<AdminFunctionExecutionDto>();
         group.MapDelete("/cleanup", Cleanup).WithName("FunctionExecutions_Cleanup")
             .WithSummary("Delete old function execution records")
             .WithParameterDescription("olderThanDays", "Minimum record age in days for cleanup.")

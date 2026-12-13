@@ -79,6 +79,11 @@ public partial class Program
             // Keep invalidating legacy entries while older Gateways share Redis.
             builder.Services.AddSingleton<ConduitLLM.Core.Interfaces.IProviderCache, RedisProviderCache>();
             builder.Services.AddSingleton<ConduitLLM.Core.Interfaces.IModelCostCache, RedisModelCostCache>();
+            if (builder.Configuration.GetValue("CacheInvalidation:InvalidateLegacyModelCosts", true))
+            {
+                builder.Services.AddSingleton<ConduitLLM.Core.Interfaces.ILegacyModelCostInvalidationQueue>(sp =>
+                    sp.GetRequiredService<BatchCacheInvalidationService>());
+            }
 
             builder.Services.AddSingleton<ConduitLLM.Core.Interfaces.IProviderToolCache, RedisProviderToolCache>();
 

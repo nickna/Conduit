@@ -90,6 +90,9 @@ namespace ConduitLLM.Configuration.Repositories
                 .OrderBy(mapping => mapping.RoutingPriority).ThenBy(mapping => mapping.Id);
         }
 
+        // A named constructor avoids the trim-unsafe property metadata used by anonymous EF projections.
+        private sealed record AliasCandidate(int Id, string ModelAlias, int ProviderId, int ModelId);
+
         public Task<List<(int Id, int ProviderId, int ModelId)>> GetAliasAssignmentsForWriteAsync(
             string alias, CancellationToken cancellationToken = default)
         {
@@ -101,7 +104,7 @@ namespace ConduitLLM.Configuration.Repositories
             {
                 var candidates = await GetDbSet(context).AsNoTracking()
                     .Where(m => m.ModelAlias.Length == length || m.ModelAlias.Length == alias.Length)
-                    .Select(m => new { m.Id, m.ModelAlias, m.ProviderId, m.ModelProviderTypeAssociation.ModelId })
+                    .Select(m => new AliasCandidate(m.Id, m.ModelAlias, m.ProviderId, m.ModelProviderTypeAssociation.ModelId))
                     .ToListAsync(cancellationToken);
                 return candidates
                     .Where(m => string.Equals(m.ModelAlias, alias, StringComparison.OrdinalIgnoreCase))

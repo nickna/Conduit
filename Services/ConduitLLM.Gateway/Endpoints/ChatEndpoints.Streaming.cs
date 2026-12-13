@@ -6,7 +6,6 @@ using ConduitLLM.Gateway.Serialization;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Extensions;
-using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.Metrics;
 using ConduitLLM.Gateway.Models;
@@ -78,6 +77,9 @@ namespace ConduitLLM.Gateway.Endpoints
                     HttpContext.GetOrCreateRequestAccountingContext()
                         .RecordProviderToolUsage(response.ProviderToolUsage);
                 }
+                HttpContext.Items[HttpContextKeys.PromptCachingEligible] =
+                    request.PromptCachingIntent is not null ||
+                    (HttpContext.Items.TryGetValue(HttpContextKeys.PromptCachingEligible, out var eligible) && eligible is true);
 
                 if (response.AgenticMetrics?.FunctionCalls != null && response.AgenticMetrics.FunctionCalls.Count > 0)
                 {
@@ -90,7 +92,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 }
                 if (accounting.Snapshot().HasIncompleteProviderUsage)
                     accounting.MarkIndeterminate("One or more provider invocations ended without usage evidence");
-                await ChatBillingRoute.CaptureSelectedAsync(HttpContext, request, _modelMappingService, _logger);
+                await ChatProviderRouting.CaptureSelectedAsync(HttpContext, request, _modelMappingService, _logger);
                 routeCaptured = true;
 
                 // Stash the provider-reported cost via the side channel so the middleware can bill from it.
@@ -134,7 +136,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 request.ProviderInvocationCompleted = previousCompleted;
                 request.FunctionExecutionCompleted = previousFunctions;
                 if (!routeCaptured)
-                    await ChatBillingRoute.CaptureSelectedAsync(HttpContext, request, _modelMappingService, _logger);
+                    await ChatProviderRouting.CaptureSelectedAsync(HttpContext, request, _modelMappingService, _logger);
                 if (accounting.Snapshot().HasIncompleteProviderUsage)
                     accounting.MarkIndeterminate("One or more provider invocations ended without usage evidence");
             }
@@ -204,7 +206,7 @@ namespace ConduitLLM.Gateway.Endpoints
             var requestId = accountingContext.BillingRequestId;
             response.Headers["x-request-id"] = requestId;
 
-            var providerId = HttpContext.Features.Get<ChatBillingRoute>()?.ProviderId?.ToString() ?? "unknown";
+            var providerId = HttpContext.Items["ProviderId"]?.ToString() ?? "unknown";
 
             _logger.LogInformation("Creating StreamingMetricsCollector for model {Model}, provider {Provider}", LoggingSanitizer.S(request.Model), providerId);
             var metricsCollector = new StreamingMetricsCollector(requestId, request.Model, providerId);
@@ -339,8 +341,8 @@ namespace ConduitLLM.Gateway.Endpoints
                 }
                 finally
                 {
-                    await ChatBillingRoute.CaptureSelectedAsync(HttpContext, request, _modelMappingService, _logger);
-                    var providerLabel = HttpContext.Features.Get<ChatBillingRoute>()?.ProviderType?.ToString().ToLowerInvariant() ?? "unknown";
+                    await ChatProviderRouting.CaptureSelectedAsync(HttpContext, request, _modelMappingService, _logger);
+                    var providerLabel = HttpContext.Items["ProviderType"]?.ToString()?.ToLowerInvariant() ?? "unknown";
                     SseTransportMetrics.Streams.Add(
                         1,
                         new KeyValuePair<string, object?>(
@@ -540,6 +542,9 @@ namespace ConduitLLM.Gateway.Endpoints
             StreamingAccumulatorState state,
             CancellationToken cancellationToken)
         {
+            HttpContext.Items[HttpContextKeys.PromptCachingEligible] =
+                request.PromptCachingIntent is not null ||
+                (HttpContext.Items.TryGetValue(HttpContextKeys.PromptCachingEligible, out var eligible) && eligible is true);
 
             // Store usage data for middleware
             if (state.StreamingUsage != null)

@@ -9,6 +9,7 @@ using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Enums;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Models;
+using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Utilities;
 
@@ -37,9 +38,11 @@ namespace ConduitLLM.Admin.Services
         }
 
         /// <inheritdoc />
-        public async Task<PagedResult<DriftItemDto>> GetDriftItemsAsync(string? status, string? driftType, int? providerId, int page, int pageSize)
+        public async Task<(List<DriftItemDto> Items, int TotalCount)> GetDriftItemsAsync(
+            string? status, string? driftType, int? providerId, int page, int pageSize,
+            CancellationToken cancellationToken = default)
         {
-            await using var db = await _dbFactory.CreateDbContextAsync();
+            await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
             var query = db.ProviderMetadataDriftItems
                 .Include(x => x.Mapping)
                 .AsNoTracking();
@@ -54,14 +57,15 @@ namespace ConduitLLM.Admin.Services
             if (providerId.HasValue)
                 query = query.Where(x => x.ProviderId == providerId.Value);
 
-            var (items, pagination) = await ReadPageAsync(
-                query.OrderByDescending(x => x.LastDetectedAt).ThenByDescending(x => x.Id), page, pageSize);
-            var providerNames = await LoadProviderNamesAsync(db, items.Select(i => i.ProviderId));
-            return new PagedResult<DriftItemDto>
-            {
-                Data = items.Select(i => MapItem(i, providerNames)).ToList(),
-                Pagination = pagination
-            };
+            var (items, totalCount) = await query
+                .OrderByDescending(x => x.LastDetectedAt)
+                .ThenBy(x => x.Id)
+                .ReadPageAsync(page, pageSize, cancellationToken);
+            if (items.Count == 0)
+                return ([], totalCount);
+
+            var providerNames = await LoadProviderNamesAsync(db, items.Select(i => i.ProviderId), cancellationToken);
+            return (items.Select(i => MapItem(i, providerNames)).ToList(), totalCount);
         }
 
         /// <inheritdoc />
@@ -160,39 +164,30 @@ namespace ConduitLLM.Admin.Services
         }
 
         /// <inheritdoc />
-        public async Task<PagedResult<ProviderSyncRunDto>> GetSyncRunsAsync(int page, int pageSize)
+        public async Task<(List<ProviderSyncRunDto> Items, int TotalCount)> GetSyncRunsAsync(
+            int page, int pageSize, CancellationToken cancellationToken = default)
         {
-            await using var db = await _dbFactory.CreateDbContextAsync();
-            var (runs, pagination) = await ReadPageAsync(
-                db.ProviderMetadataSyncRuns.AsNoTracking().OrderByDescending(r => r.Id), page, pageSize);
-            return new PagedResult<ProviderSyncRunDto>
-            {
-                Pagination = pagination,
-                Data = runs.Select(r => new ProviderSyncRunDto
-                {
-                    Id = r.Id,
-                    ProviderType = r.ProviderType.ToString(),
-                    StartedAt = r.StartedAt,
-                    CompletedAt = r.CompletedAt,
-                    Status = r.Status,
-                    TriggeredBy = r.TriggeredBy,
-                    ModelsFetched = r.ModelsFetched,
-                    MappingsChecked = r.MappingsChecked,
-                    ItemsCreated = r.ItemsCreated,
-                    ItemsUpdated = r.ItemsUpdated,
-                    ItemsAutoResolved = r.ItemsAutoResolved,
-                    ErrorMessage = r.ErrorMessage
-                }).ToList()
-            };
-        }
+            await using var db = await _dbFactory.CreateDbContextAsync(cancellationToken);
+            var (runs, totalCount) = await db.ProviderMetadataSyncRuns.AsNoTracking()
+                .OrderByDescending(r => r.Id)
+                .ReadPageAsync(page, pageSize, cancellationToken);
 
-        private static async Task<(List<T>, PaginationMetadata)> ReadPageAsync<T>(
-            IOrderedQueryable<T> query, int page, int pageSize)
-        {
-            var total = await query.CountAsync();
-            var offset = ((long)page - 1) * pageSize;
-            List<T> rows = offset >= total ? [] : await query.Skip((int)offset).Take(pageSize).ToListAsync();
-            return (rows, PaginationMetadata.Create(page, pageSize, total));
+            var items = runs.Select(r => new ProviderSyncRunDto
+            {
+                Id = r.Id,
+                ProviderType = r.ProviderType.ToString(),
+                StartedAt = r.StartedAt,
+                CompletedAt = r.CompletedAt,
+                Status = r.Status,
+                TriggeredBy = r.TriggeredBy,
+                ModelsFetched = r.ModelsFetched,
+                MappingsChecked = r.MappingsChecked,
+                ItemsCreated = r.ItemsCreated,
+                ItemsUpdated = r.ItemsUpdated,
+                ItemsAutoResolved = r.ItemsAutoResolved,
+                ErrorMessage = r.ErrorMessage
+            }).ToList();
+            return (items, totalCount);
         }
 
         private async Task ApplyDriftAsync(ConduitDbContext db, ProviderMetadataDriftItem item, ModelProviderMapping mapping)
@@ -338,12 +333,13 @@ namespace ConduitLLM.Admin.Services
             ModelProviderTypeAssociationIds = new List<int> { mptaId }
         };
 
-        private static async Task<Dictionary<int, string>> LoadProviderNamesAsync(ConduitDbContext db, IEnumerable<int> providerIds)
+        private static async Task<Dictionary<int, string>> LoadProviderNamesAsync(
+            ConduitDbContext db, IEnumerable<int> providerIds, CancellationToken cancellationToken = default)
         {
             var ids = providerIds.Distinct().ToList();
             return await db.Providers.AsNoTracking()
                 .Where(p => ids.Contains(p.Id))
-                .ToDictionaryAsync(p => p.Id, p => p.ProviderName);
+                .ToDictionaryAsync(p => p.Id, p => p.ProviderName, cancellationToken);
         }
 
         private static DriftItemDto MapItem(ProviderMetadataDriftItem item, IReadOnlyDictionary<int, string> providerNames) => new()

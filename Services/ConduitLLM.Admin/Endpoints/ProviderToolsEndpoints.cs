@@ -44,32 +44,28 @@ namespace ConduitLLM.Admin.Endpoints
                 .AddEndpointFilter<OperationLoggingEndpointFilter>()
                 .WithTags("Provider Tools");
             group.MapGet("/", ([FromServices] ProviderToolsEndpoints e, ProviderType? provider = null, bool? isActive = null) => e.GetProviderTools(provider, isActive)).WithName("ProviderTools_GetAll")
-                .WithCollectionPagination()
                 .WithSummary("Gets all provider tools.")
                 .WithParameterDescription("provider", "Optional provider type filter")
-                .WithParameterDescription("isActive", "Optional active status filter").Produces<IEnumerable<ProviderToolDto>>();
+                .WithParameterDescription("isActive", "Optional active status filter").ProducesInMemoryPage<ProviderToolDto>();
             group.MapGet("/{id}", ([FromServices] ProviderToolsEndpoints e, int id) => e.GetProviderTool(id)).WithName("ProviderTools_GetById")
                 .WithSummary("Gets a specific provider tool by ID.")
                 .WithParameterDescription("id", "Tool ID").Produces<ProviderToolDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/", ([FromServices] ProviderToolsEndpoints e, CreateProviderToolDto dto) => e.CreateProviderTool(dto)).WithName("ProviderTools_Create")
                 .WithSummary("Creates a new provider tool.").Produces<ProviderToolDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest);
-            group.MapPatch("/{id}", ([FromServices] ProviderToolsEndpoints e, int id, JsonMergePatch<UpdateProviderToolDto> patch) => e.UpdateProviderTool(id, patch.Value)).AcceptsJsonMergePatch<UpdateProviderToolDto>().WithName("ProviderTools_Update")
+            group.MapPatch("/{id}", ([FromServices] ProviderToolsEndpoints e, int id, JsonMergePatch<UpdateProviderToolDto> patch) => e.UpdateProviderTool(id, patch.Changes)).AcceptsJsonMergePatch<UpdateProviderToolDto>().WithName("ProviderTools_Update")
                 .WithSummary("Updates an existing provider tool.")
                 .WithParameterDescription("id", "Tool ID").Produces<ProviderToolDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
             group.MapDelete("/{id}", ([FromServices] ProviderToolsEndpoints e, int id) => e.DeleteProviderTool(id)).WithName("ProviderTools_Delete")
                 .WithSummary("Deletes a provider tool.")
                 .WithParameterDescription("id", "Tool ID").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
             group.MapGet("/providers", ([FromServices] ProviderToolsEndpoints e) => e.GetToolProviders()).WithName("ProviderTools_GetProviders")
-                .WithCollectionPagination()
-                .WithSummary("Gets available provider types that support tools.").Produces<IEnumerable<ToolProviderDto>>();
+                .WithSummary("Gets available provider types that support tools.").ProducesInMemoryPage<ToolProviderDto>();
             group.MapGet("/billing-units", ([FromServices] ProviderToolsEndpoints e) => e.GetBillingUnits()).WithName("ProviderTools_GetBillingUnits")
-                .WithCollectionPagination()
-                .WithSummary("Gets available billing units.").Produces<IEnumerable<string>>();
+                .WithSummary("Gets available billing units.").ProducesInMemoryPage<string>();
             group.MapPost("/import", ([FromServices] ProviderToolsEndpoints e, List<CreateProviderToolDto> tools) => e.ImportProviderTools(tools)).WithName("ProviderTools_Import")
                 .WithSummary("Bulk import provider tools from a JSON array.").Produces<ProviderToolImportResultDto>();
             group.MapGet("/export", ([FromServices] ProviderToolsEndpoints e) => e.ExportProviderTools()).WithName("ProviderTools_Export")
-                .WithCollectionPagination()
-                .WithSummary("Exports all provider tools as JSON.").Produces<IEnumerable<ProviderToolDto>>();
+                .WithSummary("Exports all provider tools as JSON.").ProducesInMemoryPage<ProviderToolDto>();
             return app;
         }
 
@@ -166,9 +162,9 @@ namespace ConduitLLM.Admin.Endpoints
         /// Updates an existing provider tool.
         /// </summary>
         /// <param name="id">Tool ID</param>
-        /// <param name="dto">Updated tool data</param>
+        /// <param name="patch">Updated tool data</param>
         /// <returns>Updated provider tool</returns>
-        public async Task<IResult> UpdateProviderTool(int id, UpdateProviderToolDto dto)
+        public async Task<IResult> UpdateProviderTool(int id, MergePatch<UpdateProviderToolDto> patch)
         {
             var tool = await _context.ProviderTools.FindAsync(id);
             if (tool == null)
@@ -176,33 +172,29 @@ namespace ConduitLLM.Admin.Endpoints
                 throw new KeyNotFoundException($"Provider tool with ID '{id}' not found");
             }
 
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
-                    nameof(dto.IsActive),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderToolDto.IsActive),
                     tool.IsActive,
                     out var isActive))
             {
                 tool.IsActive = isActive;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
-                    nameof(dto.ToolParameters),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderToolDto.ToolParameters),
                     tool.ToolParameters,
                     out string? toolParameters))
             {
                 tool.ToolParameters = toolParameters;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
-                    nameof(dto.CostPerUnit),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderToolDto.CostPerUnit),
                     tool.CostPerUnit,
                     out decimal? costPerUnit))
             {
                 tool.CostPerUnit = costPerUnit;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
-                    nameof(dto.BillingUnit),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderToolDto.BillingUnit),
                     tool.BillingUnit,
                     out string? billingUnit))
             {
@@ -212,9 +204,8 @@ namespace ConduitLLM.Admin.Endpoints
                 }
                 tool.BillingUnit = billingUnit;
             }
-            if (JsonMergePatchState.TryGetPatchedProperty(
-                    dto,
-                    nameof(dto.CostDescription),
+            if (patch.TryGetPatchedProperty(
+                    nameof(UpdateProviderToolDto.CostDescription),
                     tool.CostDescription,
                     out string? costDescription))
             {

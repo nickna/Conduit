@@ -1,4 +1,3 @@
-using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Configuration.DTOs;
@@ -139,7 +138,10 @@ namespace ConduitLLM.Admin.Services
         }
 
         /// <inheritdoc />
-        public async Task<bool> UpdateSettingAsync(int id, UpdateGlobalSettingDto setting)
+        public Task<bool> UpdateSettingAsync(int id, UpdateGlobalSettingDto setting) =>
+            PatchSettingAsync(id, MergePatch<UpdateGlobalSettingDto>.FromValue(setting));
+
+        public async Task<bool> PatchSettingAsync(int id, MergePatch<UpdateGlobalSettingDto> patch)
         {
             _logger.LogDebug("Updating global setting with ID: {Id}", id);
 
@@ -159,8 +161,9 @@ namespace ConduitLLM.Admin.Services
                     "WebAdmin_VirtualKey can only be managed through the explicit by-key bootstrap API.");
             }
 
-            var valueDefined = setting.IsDefined(nameof(setting.Value));
-            var descriptionDefined = setting.IsDefined(nameof(setting.Description));
+            var setting = patch.Value;
+            var valueDefined = patch.IsDefined(nameof(setting.Value));
+            var descriptionDefined = patch.IsDefined(nameof(setting.Description));
             if (valueDefined && setting.Value is null)
             {
                 throw new InvalidOperationException("Global setting value cannot be null.");

@@ -1,23 +1,21 @@
 using ConduitLLM.Configuration.Data;
+using ConduitLLM.Configuration.Messaging.Wolverine;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Gateway.Extensions;
-using ConduitLLM.Gateway.Endpoints;
-using ConduitLLM.Hosting;
 
 public partial class Program
 {
     public static void ConfigureMonitoringServices(WebApplicationBuilder builder)
         => ConfigureMonitoringServices(builder, ConduitLLM.Configuration.Utilities.RedisUrlParser.ResolveConnectionString());
 
-    internal static void ConfigureMonitoringServices(WebApplicationBuilder builder, string? redisConnectionString)
+    private static void ConfigureMonitoringServices(WebApplicationBuilder builder, string? redisConnectionString)
     {
-        ConfigureOpenApiServices(builder);
-
         // Add standardized health checks (skip in test environment to avoid conflicts)
         if (builder.Environment.EnvironmentName != "Test")
         {
             var healthChecksBuilder = builder.Services.AddHealthChecks()
-                .AddConduitReadinessChecks(builder.Configuration);
+                .AddMigrationReadinessCheck()
+                .AddWolverineBusReadinessCheck(builder.Configuration);
 
             // Add Redis health check if Redis is configured
             if (!string.IsNullOrEmpty(redisConnectionString))
@@ -79,26 +77,5 @@ public partial class Program
                 return new ConduitLLM.Gateway.Services.GatewayOperationsMetricsService(serviceProvider, logger);
             },
             "GatewayOperationsMetricsService");
-    }
-
-    /// <summary>Registers only the services required to describe HTTP endpoints.</summary>
-    public static void ConfigureOpenApiServices(WebApplicationBuilder builder)
-    {
-        builder.Services.AddGatewayEndpointHandlers();
-        builder.Services.AddEndpointsApiExplorer();
-        builder.Services.AddOpenApi("v1", options =>
-        {
-            // Keep runtime and offline documents on the published OpenAPI 3.1 contract.
-            options.OpenApiVersion = Microsoft.OpenApi.OpenApiSpecVersion.OpenApi3_1;
-            options.AddDocumentTransformer<ConduitLLM.Gateway.OpenApi.CoreApiDocumentTransformer>();
-            options.AddOperationTransformer<ConduitLLM.Core.OpenApi.OperationMetadataTransformer>();
-            options.AddOperationTransformer<ConduitLLM.Gateway.OpenApi.VirtualKeySecurityOperationTransformer>();
-            options.AddOperationTransformer<ConduitLLM.Gateway.OpenApi.ResponseContractOperationTransformer>();
-            options.AddSchemaTransformer<ConduitLLM.Gateway.OpenApi.StructuredJsonSchemaTransformer>();
-            options.AddDocumentTransformer<ConduitLLM.Gateway.OpenApi.ProviderChatDocumentTransformer>();
-            options.AddDocumentTransformer<ConduitLLM.Core.OpenApi.UnusedSchemaPruningDocumentTransformer>();
-            options.AddDocumentTransformer<ConduitLLM.Core.OpenApi.OperationIdValidationDocumentTransformer>();
-            options.AddDocumentTransformer<ConduitLLM.Core.OpenApi.DocumentationLineEndingDocumentTransformer>();
-        });
     }
 }

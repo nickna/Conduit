@@ -8,6 +8,8 @@ using GatewayOpsMetrics = ConduitLLM.Gateway.Services.GatewayOperationsMetricsSe
 
 using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.UsageTracking;
+using ConduitLLM.Gateway.RateLimiting;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints
 {
@@ -16,6 +18,26 @@ namespace ConduitLLM.Gateway.Endpoints
     /// </summary>
     public class EmbeddingsEndpoints : GatewayEndpointHandlerBase
     {
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            app.MapPost("/v1/embeddings",
+                ([FromServices] EmbeddingsEndpoints endpoints, EmbeddingRequest request, CancellationToken cancellationToken) =>
+                    endpoints.CreateEmbedding(request, cancellationToken))
+                .WithMetadata(new UsageTrackingMetadata(RequestOperation.Embedding, "embedding"))
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<RequireBalanceEndpointFilter>()
+                .AddEndpointFilter<TokenRateLimitFilter>()
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithTags("Embeddings")
+                .WithName("Embeddings_Create")
+                .WithSummary("Creates embeddings for the given input.")
+                .Produces<EmbeddingResponse>()
+                .Produces<OpenAIErrorResponse>(400)
+                .Produces<OpenAIErrorResponse>(404)
+                .Produces<OpenAIErrorResponse>(500)
+                .Produces<OpenAIErrorResponse>(402);
+        }
+
         private readonly Conduit _conduit;
         private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader _modelMappingService;
 

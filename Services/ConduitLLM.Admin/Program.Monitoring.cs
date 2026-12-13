@@ -1,6 +1,9 @@
 using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Middleware;
 using ConduitLLM.Admin.Serialization;
+using ConduitLLM.Configuration.Data;
+using ConduitLLM.Configuration.Messaging.Wolverine;
+using ConduitLLM.Core.Diagnostics;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Hosting;
 
@@ -17,7 +20,11 @@ public partial class Program
     /// </summary>
     internal static void ConfigureMonitoringServices(WebApplicationBuilder builder, ILogger startupLogger)
     {
-        builder.Services.AddHealthChecks().AddConduitReadinessChecks(builder.Configuration);
+        builder.Services.AddHealthChecks()
+            .AddMigrationReadinessCheck()
+            .AddWolverineBusReadinessCheck(builder.Configuration);
+
+        // Add connection pool warmer with coordinated warming to prevent thundering herd during deployments
         builder.Services.AddCoordinatedConnectionPoolWarming(builder.Configuration, "AdminAPI");
 
         builder.Services.AddConduitTracing(builder.Configuration, "ConduitLLM.Admin",
@@ -42,7 +49,7 @@ public partial class Program
         });
         app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
         {
-            Predicate = check => check.Tags.Contains("ready") || check.Tags.Count == 0
+            Predicate = ReadinessChecks.Includes
         });
 
 #if CONDUIT_NATIVE_AOT

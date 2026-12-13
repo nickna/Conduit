@@ -112,15 +112,23 @@ public sealed record RequestAccountingSnapshot(
     IReadOnlyList<int>? ProviderInvocations = null,
     IReadOnlyList<int>? StreamingProviderInvocations = null,
     IReadOnlyList<int>? CompletedStreamingProviderInvocations = null,
-    IReadOnlyDictionary<int, ProviderToolUsage>? ProviderToolCalls = null)
+    ProviderBillingRoute? ProviderRoute = null,
+    IReadOnlyDictionary<int, ProviderBillingRoute>? InvocationRoutes = null,
+    IReadOnlyDictionary<int, ProviderToolUsage>? InvocationTools = null)
 {
+    public ProviderBillingRoute? RouteFor(int invocation) =>
+        InvocationRoutes is null ? ProviderRoute : InvocationRoutes.GetValueOrDefault(invocation);
+
+    public bool HasMultipleRoutes =>
+        InvocationRoutes?.Values.Any(route => route.MappingId != ProviderRoute?.MappingId) == true;
+
     public bool HasIncompleteProviderUsage =>
         !(ProviderInvocations?.Count == 1 && ProviderUsage?.Source == UsageEvidenceSource.Estimated) &&
         (ProviderInvocations?.Any(id => !ProviderCalls.Any(call => call.Iteration == id)) == true ||
          StreamingProviderInvocations?.Any(id => CompletedStreamingProviderInvocations?.Contains(id) != true) == true);
 
     public bool HasIncompleteProviderToolUsage => HasIncompleteProviderUsage &&
-        ProviderToolCalls?.Keys.Any(id => StreamingProviderInvocations?.Contains(id) == true &&
+        InvocationTools?.Keys.Any(id => StreamingProviderInvocations?.Contains(id) == true &&
             CompletedStreamingProviderInvocations?.Contains(id) != true) == true;
 }
 
@@ -135,6 +143,10 @@ public interface IRequestAccountingContext
     void RecordProviderCalls(IEnumerable<ProviderCallUsage> providerCalls);
 
     void RecordProviderInvocation(int invocation, bool streaming = false);
+
+    void RecordProviderRoute(ProviderBillingRoute route);
+
+    void RecordProviderRoute(ProviderBillingRoute route, int? invocation);
 
     void RecordProviderStreamCompleted(int invocation);
 
@@ -183,6 +195,9 @@ public sealed class RequestAccountingContext : IRequestAccountingContext
     private readonly HashSet<int> _streamingProviderInvocations = [];
     private readonly HashSet<int> _completedStreamingProviderInvocations = [];
     private readonly Dictionary<int, ProviderToolUsage> _providerToolCalls = [];
+    private int _currentInvocation;
+    private ProviderBillingRoute? _providerRoute;
+    private readonly Dictionary<int, ProviderBillingRoute> _invocationRoutes = [];
     private ProviderPricingEvidence? _providerPricing;
     private ProviderToolPricingEvidence? _providerToolPricing;
     private List<ToolExecutionEvent> _functionExecutions = [];
@@ -239,10 +254,29 @@ public sealed class RequestAccountingContext : IRequestAccountingContext
     {
         lock (_sync)
         {
+            _currentInvocation = invocation;
             _providerInvocations.Add(invocation);
             if (streaming)
                 _streamingProviderInvocations.Add(invocation);
             _providerPricing = null;
+        }
+    }
+
+    public void RecordProviderRoute(ProviderBillingRoute route) => RecordProviderRoute(route, null);
+
+    public void RecordProviderRoute(ProviderBillingRoute route, int? invocation)
+    {
+        lock (_sync)
+        {
+            // Retries replace the route for this invocation only. Earlier agentic calls
+            // keep the rates and provider policy in effect when they were dispatched.
+            var ordinal = invocation ?? _currentInvocation;
+            if (ordinal == _currentInvocation)
+                _providerRoute = route;
+            if (ordinal != 0)
+                _invocationRoutes[ordinal] = route;
+            _providerPricing = null;
+            _providerToolPricing = null;
         }
     }
 
@@ -440,7 +474,9 @@ public sealed class RequestAccountingContext : IRequestAccountingContext
                 _providerInvocations.Order().ToArray(),
                 _streamingProviderInvocations.Order().ToArray(),
                 _completedStreamingProviderInvocations.Order().ToArray(),
-                _providerToolCalls.Count == 0 ? null : new Dictionary<int, ProviderToolUsage>(_providerToolCalls));
+                _providerRoute,
+                _invocationRoutes.Count > 1 ? new Dictionary<int, ProviderBillingRoute>(_invocationRoutes) : null,
+                _providerToolCalls.Count > 0 ? new Dictionary<int, ProviderToolUsage>(_providerToolCalls) : null);
         }
     }
 }

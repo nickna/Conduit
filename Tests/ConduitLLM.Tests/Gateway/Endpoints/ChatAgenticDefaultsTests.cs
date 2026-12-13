@@ -8,7 +8,6 @@ using ConduitLLM.Core;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Functions.Entities;
-using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,6 +91,8 @@ public class ChatAgenticDefaultsTests
             (streaming ? "true" : "false") + options + "}",
             Encoding.UTF8, "application/json"));
         var body = await response.Content.ReadAsStringAsync();
+        functions.Verify(store => store.GetConfigurationsAsync(
+            It.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 7 })), It.IsAny<CancellationToken>()), Times.Once);
         if (expectedEnabled is null)
         {
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest, body);

@@ -1,7 +1,9 @@
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.OpenApi;
 using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Net.Http.Headers;
+using Microsoft.AspNetCore.Mvc;
 using ConduitLLM.Gateway.DTOs;
 
 namespace ConduitLLM.Gateway.Endpoints
@@ -11,6 +13,59 @@ namespace ConduitLLM.Gateway.Endpoints
     /// </summary>
     public class MediaEndpoints : GatewayEndpointHandlerBase
     {
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            var media = app.MapGroup("/v1/conduit/media")
+                .WithTags("Media");
+
+            media.MapPost("/upload",
+                ([FromServices] MediaEndpoints endpoints,
+                    [FromForm] IFormFile file,
+                    [FromForm(Name = "media_type")] string? mediaType) =>
+                    endpoints.UploadMedia(file, mediaType))
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithName("Media_Upload")
+                .WithSummary("Uploads a media file and returns the storage URL.")
+                .WithDescription("Uploads a required file and returns its storage key and URL. The optional media_type overrides extension-based detection. Limits are 100 MiB for images, 200 MiB for audio, and 500 MiB for video.")
+                .DisableAntiforgery()
+                .WithMetadata(new RequestSizeLimitMetadata(524_288_000))
+                .Produces<MediaUploadResponse>();
+
+            media.MapGet("/info/{**storageKey}",
+                ([FromServices] MediaEndpoints endpoints, string storageKey) =>
+                    endpoints.GetMediaInfo(storageKey))
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .WithName("Media_GetInfo")
+                .WithSummary("Gets metadata information about a media file.")
+                .WithParameterDescription("storageKey", "The unique storage key.")
+                .Produces<MediaInfo>()
+                .Produces<OpenAIErrorResponse>(404);
+
+            media.MapGet("/{**storageKey}",
+                ([FromServices] MediaEndpoints endpoints, string storageKey) =>
+                    endpoints.GetMedia(storageKey))
+                .AllowAnonymous()
+                .WithName("Media_Get")
+                .WithSummary("Retrieves a media file by its storage key.")
+                .WithDescription("Retrieves media by storage key. No virtual key is required; IP security policies still apply. Video retrieval supports byte ranges.")
+                .WithParameterDescription("storageKey", "The unique storage key.")
+                .Produces<byte[]>(200, "application/octet-stream")
+                .Produces<OpenAIErrorResponse>(404)
+                .Produces<OpenAIErrorResponse>(416);
+
+            media.MapMethods("/{**storageKey}", [HttpMethods.Head],
+                ([FromServices] MediaEndpoints endpoints, string storageKey) =>
+                    endpoints.CheckMediaExists(storageKey))
+                .AllowAnonymous()
+                .WithName("Media_Head")
+                .WithSummary("Checks if a media file exists.")
+                .WithDescription("Checks whether a media object exists without returning its body. No virtual key is required; IP security policies still apply.")
+                .WithParameterDescription("storageKey", "The unique storage key.")
+                .Produces(200)
+                .Produces<OpenAIErrorResponse>(404);
+        }
+
         private readonly IMediaStorageService _storageService;
         private readonly IMediaRuntimeStore _mediaStore;
 

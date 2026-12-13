@@ -322,21 +322,6 @@ public class Usage : IJsonOnDeserialized
     [JsonIgnore]
     public ProviderCostBillingPolicy? ProviderCostPolicy { get; set; }
 
-    /// <summary>Returns the provider quote and effective markup only when the provider is trusted.</summary>
-    public bool TryGetTrustedProviderCost(out decimal cost, out decimal markup)
-    {
-        if (ProviderCostPolicy is { TrustProviderReportedCost: true } policy &&
-            ProviderReportedCostUsd is decimal reported && reported >= 0m)
-        {
-            cost = reported;
-            markup = policy.MarkupMultiplier > 0m ? policy.MarkupMultiplier : 1m;
-            return true;
-        }
-
-        cost = markup = 0m;
-        return false;
-    }
-
     /// <summary>
     /// Describes a conservative pricing fallback used when the provider's reported usage did not
     /// exactly match a configured rate. Server-only; used to emit a billing audit event.

@@ -23,6 +23,7 @@ public class ModelRateLimitTests
     private const string KeyHash = "model-key-hash";
 
     private readonly Mock<ISlidingWindowRateLimiter> _limiter = new();
+    private readonly Mock<Func<Task<long>>> _estimate = new();
     private readonly TokenRateLimitService _service;
 
     private IReadOnlyList<RateLimitWindow>? _submitted;
@@ -89,16 +90,36 @@ public class ModelRateLimitTests
 
     // ---- enforcement ----------------------------------------------------
 
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("""{"other-model":{"tpm":1000}}""")]
+    [InlineData("""{"sora-2":{"tpm":0,"rpm":0}}""")]
+    public async Task ReserveAsync_WithoutAnApplicableModelRule_SkipsEstimationAndStorage(string modelLimits)
+    {
+        var context = NewContext(keyTpm: null, modelLimits);
+
+        var decision = await _service.ReserveAsync(context, "sora-2", _estimate.Object);
+
+        decision.Should().BeNull();
+        _estimate.Verify(estimate => estimate(), Times.Never);
+        _limiter.VerifyNoOtherCalls();
+    }
+
     [Fact]
-    public async Task ReserveAsync_ModelOverride_AddsPerModelWindowsAlongsideTheKeyCeiling()
+    public async Task ReserveAsync_KeyGroupAndModelWindows_ShareOneTokenEstimate()
     {
         SetupWindows(allowed: true);
         var context = NewContext(keyTpm: 100_000, modelLimits: """{"sora-2": {"rpm": 10, "tpm": 5000}}""");
+        context.Items[RateLimitContextKeys.GroupId] = 5;
+        context.Items[RateLimitContextKeys.GroupTpm] = 10_000;
+        _estimate.Setup(estimate => estimate()).ReturnsAsync(900L);
 
-        await _service.ReserveAsync(context, "sora-2", 900);
+        await _service.ReserveAsync(context, "sora-2", _estimate.Object);
 
+        _estimate.Verify(estimate => estimate(), Times.Once);
         _submitted!.Select(w => w.Key).Should().Equal(
             RedisKeys.RateLimit.VirtualKeyTpm(KeyHash),
+            RedisKeys.RateLimit.GroupTpm(5),
             RedisKeys.RateLimit.VirtualKeyModelRpm(KeyHash, "sora-2"),
             RedisKeys.RateLimit.VirtualKeyModelTpm(KeyHash, "sora-2"));
 
@@ -109,8 +130,8 @@ public class ModelRateLimitTests
 
         var modelTpm = _submitted!.Single(w => w.Scope == "model:sora-2:tpm");
         modelTpm.Limit.Should().Be(5_000);
-        modelTpm.Weight.Should().Be(900);
         modelTpm.UnitWeight.Should().BeFalse();
+        _submitted!.Where(w => !w.UnitWeight).Select(w => w.Weight).Should().Equal(900L, 900L, 900L);
     }
 
     [Fact]
@@ -119,7 +140,7 @@ public class ModelRateLimitTests
         SetupWindows(allowed: false, deniedScope: "model:sora-2:rpm");
         var context = NewContext(keyTpm: 100_000, modelLimits: """{"sora-2": {"rpm": 10}}""");
 
-        var decision = await _service.ReserveAsync(context, "sora-2", 900);
+        var decision = await _service.ReserveAsync(context, "sora-2", () => Task.FromResult(900L));
 
         decision!.IsAllowed.Should().BeFalse();
         decision.Scope.Should().Be("model:sora-2:rpm");
@@ -133,8 +154,9 @@ public class ModelRateLimitTests
         SetupWindows(allowed: true);
         var context = NewContext(keyTpm: null, modelLimits: """{"sora-2": {"rpm": 10}}""");
 
-        await _service.ReserveAsync(context, "sora-2", 0);
+        await _service.ReserveAsync(context, "sora-2", _estimate.Object);
 
+        _estimate.Verify(estimate => estimate(), Times.Never);
         var window = _submitted.Should().ContainSingle().Subject;
         window.Scope.Should().Be("model:sora-2:rpm");
         context.Items.Should().NotContainKey(RateLimitContextKeys.TokenReservation,
@@ -147,7 +169,7 @@ public class ModelRateLimitTests
         SetupWindows(allowed: true);
         var context = NewContext(keyTpm: 100_000, modelLimits: """{"sora-2": {"rpm": 10}}""");
 
-        await _service.ReserveAsync(context, "gpt-5", 900);
+        await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(900L));
 
         Assert.Single(_submitted!);
         _submitted!.Single().Scope.Should().Be("TPM");
@@ -160,7 +182,7 @@ public class ModelRateLimitTests
         SetupWindows(allowed: true);
         var context = NewContext(keyTpm: 100_000, modelLimits: """{"sora-2": {"tpm": 2000}}""");
 
-        await _service.ReserveAsync(context, "sora-2", 999_999);
+        await _service.ReserveAsync(context, "sora-2", () => Task.FromResult(999_999L));
 
         _submitted!.Should().AllSatisfy(w => w.Weight.Should().Be(2_000));
     }
@@ -170,7 +192,7 @@ public class ModelRateLimitTests
     {
         SetupWindows(allowed: true, entryId: "entry-9");
         var context = NewContext(keyTpm: 100_000, modelLimits: """{"sora-2": {"tpm": 50000}}""");
-        await _service.ReserveAsync(context, "sora-2", 4_000);
+        await _service.ReserveAsync(context, "sora-2", () => Task.FromResult(4_000L));
 
         await _service.ReconcileAsync(context, 1_200);
 

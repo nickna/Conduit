@@ -1,5 +1,4 @@
 using ConduitLLM.Admin.Models.ProviderSync;
-using ConduitLLM.Configuration.DTOs;
 
 namespace ConduitLLM.Admin.Interfaces
 {
@@ -9,7 +8,9 @@ namespace ConduitLLM.Admin.Interfaces
     public interface IAdminProviderSyncService
     {
         /// <summary>Lists drift items, optionally filtered by status/type/provider.</summary>
-        Task<PagedResult<DriftItemDto>> GetDriftItemsAsync(string? status, string? driftType, int? providerId, int page, int pageSize);
+        Task<(List<DriftItemDto> Items, int TotalCount)> GetDriftItemsAsync(
+            string? status, string? driftType, int? providerId, int page, int pageSize,
+            CancellationToken cancellationToken = default);
 
         /// <summary>Gets a single drift item.</summary>
         Task<DriftItemDto?> GetDriftItemAsync(int id);
@@ -27,6 +28,7 @@ namespace ConduitLLM.Admin.Interfaces
         Task<BulkDriftActionResponse> DismissBulkAsync(IReadOnlyList<int> ids, string actor);
 
         /// <summary>Lists recent sync runs.</summary>
-        Task<PagedResult<ProviderSyncRunDto>> GetSyncRunsAsync(int page, int pageSize);
+        Task<(List<ProviderSyncRunDto> Items, int TotalCount)> GetSyncRunsAsync(
+            int page, int pageSize, CancellationToken cancellationToken = default);
     }
 }

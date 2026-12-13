@@ -195,7 +195,7 @@ namespace ConduitLLM.Gateway.Middleware
         }
 
         private static bool IsTrustedConfiguredZero(Usage usage) =>
-            usage.TryGetTrustedProviderCost(out var cost, out _) && cost == 0m;
+            usage.ProviderCostPolicy?.PriceReportedCost(usage.ProviderReportedCostUsd) == 0m;
 
         private static bool HasPositiveConsumption(Usage usage) =>
             usage.PromptTokens is > 0 || usage.CompletionTokens is > 0 ||

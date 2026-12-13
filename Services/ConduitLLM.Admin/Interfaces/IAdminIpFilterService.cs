@@ -51,6 +51,13 @@ public interface IAdminIpFilterService
     Task<(bool Success, string? ErrorMessage, IpFilterDto? Filter)> UpdateFilterConditionalAsync(
         int id, UpdateIpFilterDto filter, ResourcePrecondition precondition, CancellationToken cancellationToken);
 
+    /// <summary>Applies only the supplied filter fields.</summary>
+    Task<(bool Success, string? ErrorMessage)> PatchFilterAsync(int id, MergePatch<UpdateIpFilterDto> patch);
+
+    /// <summary>Applies a filter patch against the version checked inside the write lock.</summary>
+    Task<(bool Success, string? ErrorMessage, IpFilterDto? Filter)> PatchFilterConditionalAsync(
+        int id, MergePatch<UpdateIpFilterDto> patch, ResourcePrecondition precondition, CancellationToken cancellationToken);
+
     /// <summary>
     /// Deletes an IP filter
     /// </summary>

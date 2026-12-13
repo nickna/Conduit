@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 
+using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Serialization;
 using ConduitLLM.Configuration;
@@ -314,13 +315,13 @@ public sealed class ModelProviderMappingEndpointsTests
     [Fact]
     public void TypedPatch_PreservesPresenceAfterCopyAndDocumentDisposal()
     {
-        static ModelProviderMappingMergePatch Parse(string body)
+        static ModelProviderMappingPatch Parse(string body)
         {
             using var document = JsonDocument.Parse(body);
-            return ModelProviderMappingMergePatch.Parse(document.RootElement, AdminJsonOptions.Create());
+            return MergePatch<UpdateModelProviderMappingDto>.Parse(document.RootElement, AdminJsonOptions.Create()).ToMappingPatch();
         }
 
-        var copied = Parse("""{"ISENABLED":false,"priority":0,"providerOptions":null}""").Value with { };
+        var copied = Parse("""{"ISENABLED":false,"priority":0,"providerOptions":null}""") with { };
         Assert.False(copied.ModelAlias.IsDefined);
         Assert.True(copied.IsEnabled.IsDefined);
         Assert.False(copied.IsEnabled.Value);
@@ -329,7 +330,7 @@ public sealed class ModelProviderMappingEndpointsTests
         Assert.True(copied.ProviderOptions.IsDefined);
         Assert.Null(copied.ProviderOptions.Value);
 
-        var nested = Parse("""{"providerOptions":{"provider":{"only":null}}}""").Value with { };
+        var nested = Parse("""{"providerOptions":{"provider":{"only":null}}}""") with { };
         Assert.Equal(JsonValueKind.Null, nested.ProviderOptions.Value!["provider"].GetProperty("only").ValueKind);
         Assert.Throws<JsonException>(() => Parse("""{"id":2}"""));
     }

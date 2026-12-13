@@ -1,0 +1,199 @@
+using System.Data.Common;
+
+using ConduitLLM.Configuration;
+using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Repositories;
+using ConduitLLM.Tests.TestInfrastructure;
+
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace ConduitLLM.Tests.Configuration.Repositories;
+
+public sealed class AdminPaginationRepositoryTests
+{
+    [Fact]
+    public async Task Models_PageFilteredRootsBeforeLoadingTheirDetails()
+    {
+        var reads = new ReadTrace();
+        await using var database = new SqliteTestDatabase(reads);
+        var models = new ModelRepository(database.CreateDbContextFactory(), NullLogger<ModelRepository>.Instance);
+        database.Seed(db =>
+        {
+            db.ModelAuthors.Add(new ModelAuthor { Id = 1, Name = "Author" });
+            db.ModelSeries.Add(new ModelSeries { Id = 1, Name = "Series", AuthorId = 1 });
+            db.Models.AddRange(
+                CreateModel(9, "Test A"), CreateModel(8, "Test B"), CreateModel(4, "Test B"),
+                CreateModel(6, "Test B"), CreateModel(2, "Test C"),
+                CreateModel(3, "Other"), CreateModel(5, "Test B", chat: false),
+                CreateModel(7, "Test B", hasProvider: false));
+            db.ModelProviderTypeAssociations.Add(new ModelProviderTypeAssociation { ModelId = 6, Identifier = "extra" });
+            db.SaveChanges();
+        });
+
+        var items = await reads.CheckSecondPageAsync(
+            page => models.GetPaginatedWithFilterAsync(page, 2, "test", "chat", true), 5, nameof(Model.Name));
+
+        Assert.Equal(new[] { 6, 8 }, items.Select(m => m.Id));
+        Assert.All(items, model => Assert.Equal("Author", model.Series.Author.Name));
+        Assert.Equal(2, items[0].Identifiers.Count);
+        Assert.Single(items[1].Identifiers);
+
+        var all = await models.GetPaginatedWithFilterAsync(search: "test", capability: "chat", hasProviders: true);
+        Assert.Equal(5, all.TotalCount);
+        Assert.Equal(new[] { 9, 4, 6, 8, 2 }, all.Items.Select(m => m.Id));
+    }
+
+    [Fact]
+    public async Task Authors_PageInNameOrder()
+    {
+        var reads = new ReadTrace();
+        await using var database = new SqliteTestDatabase(reads);
+        var authors = new ModelAuthorRepository(database.CreateDbContextFactory(), NullLogger<ModelAuthorRepository>.Instance);
+        database.Seed(db =>
+        {
+            db.ModelAuthors.AddRange(
+                new ModelAuthor { Id = 1, Name = "D" }, new ModelAuthor { Id = 2, Name = "A" },
+                new ModelAuthor { Id = 3, Name = "C" }, new ModelAuthor { Id = 4, Name = "B" });
+            db.SaveChanges();
+        });
+
+        var items = await reads.CheckSecondPageAsync(
+            page => authors.GetPaginatedAsync(page, 2), 4, nameof(ModelAuthor.Name));
+
+        Assert.Equal(new[] { 3, 1 }, items.Select(a => a.Id));
+    }
+
+    [Theory]
+    [InlineData(false, 5, 4, 6)]
+    [InlineData(true, 4, 6, 8)]
+    public async Task VirtualKeys_PageByNameThenIdWithinFilter(bool filterGroup, int total, int firstId, int secondId)
+    {
+        var reads = new ReadTrace();
+        await using var database = new SqliteTestDatabase(reads);
+        var keys = new VirtualKeyRepository(database.CreateDbContextFactory(), NullLogger<VirtualKeyRepository>.Instance);
+        database.Seed(db =>
+        {
+            db.VirtualKeyGroups.AddRange(
+                new VirtualKeyGroup { Id = 1, GroupName = "One" },
+                new VirtualKeyGroup { Id = 2, GroupName = "Two" });
+            db.VirtualKeys.AddRange(
+                CreateKey(9, "A"), CreateKey(8, "B"), CreateKey(4, "B"), CreateKey(6, "B"),
+                CreateKey(2, "Another", groupId: 2));
+            db.SaveChanges();
+        });
+
+        var items = await reads.CheckSecondPageAsync(
+            page => filterGroup ? keys.GetByVirtualKeyGroupIdPaginatedAsync(1, page, 2) : keys.GetPaginatedAsync(page, 2),
+            total, nameof(VirtualKey.KeyName));
+
+        Assert.Equal(new[] { firstId, secondId }, items.Select(key => key.Id));
+        Assert.All(items, key => Assert.Equal("One", key.VirtualKeyGroup.GroupName));
+    }
+
+    [Fact]
+    public async Task Providers_PageByTypeThenIdAndIncludeCredentials()
+    {
+        var reads = new ReadTrace();
+        await using var database = new SqliteTestDatabase(reads);
+        var providers = new ProviderRepository(database.CreateDbContextFactory(), NullLogger<ProviderRepository>.Instance);
+        database.Seed(db =>
+        {
+            for (var id = 1; id <= 4; id++)
+            {
+                db.Providers.Add(new Provider
+                {
+                    Id = id, ProviderName = $"provider-{id}",
+                    ProviderType = id == 4 ? ProviderType.OpenAI : ProviderType.OpenRouter
+                });
+            }
+            db.ProviderKeyCredentials.Add(new ProviderKeyCredential { ProviderId = 2, KeyName = "included" });
+            db.SaveChanges();
+        });
+
+        var items = await reads.CheckSecondPageAsync(
+            page => providers.GetPaginatedAsync(page, 2), 4, nameof(Provider.ProviderType));
+
+        Assert.Equal(new[] { 2, 3 }, items.Select(p => p.Id));
+        Assert.Equal("included", Assert.Single(items[0].ProviderKeyCredentials).KeyName);
+    }
+
+    [Fact]
+    public async Task Tasks_PageActiveRowsInStateByUpdatedAtThenId()
+    {
+        var reads = new ReadTrace();
+        await using var database = new SqliteTestDatabase(reads);
+        var tasks = new AsyncTaskRepository(database.CreateDbContextFactory(), NullLogger<AsyncTaskRepository>.Instance);
+        await database.SeedAsync(DurableLifecycleTestData.SeedRequiredGraphAsync);
+        database.Seed(db =>
+        {
+            var now = DateTime.UtcNow;
+            var archived = DurableLifecycleTestData.NewAsyncTask("archived", now);
+            archived.IsArchived = true;
+            db.AsyncTasks.AddRange(archived, DurableLifecycleTestData.NewAsyncTask("other", now, state: 1),
+                DurableLifecycleTestData.NewAsyncTask("a", now),
+                DurableLifecycleTestData.NewAsyncTask("b", now),
+                DurableLifecycleTestData.NewAsyncTask("c", now),
+                DurableLifecycleTestData.NewAsyncTask("newest", now.AddMinutes(1)));
+            db.SaveChanges();
+        });
+
+        var items = await reads.CheckSecondPageAsync(
+            page => tasks.GetByStateAsync(0, page, 2), 4, nameof(AsyncTask.UpdatedAt), descending: true);
+
+        Assert.Equal(new[] { "b", "c" }, items.Select(task => task.Id));
+    }
+
+    private static Model CreateModel(int id, string name, bool chat = true, bool hasProvider = true)
+    {
+        var model = new Model { Id = id, Name = name, ModelSeriesId = 1, SupportsChat = chat };
+        if (hasProvider)
+            model.Identifiers.Add(new ModelProviderTypeAssociation { Identifier = $"model-{id}" });
+        return model;
+    }
+
+    private static VirtualKey CreateKey(int id, string name, int groupId = 1) =>
+        new() { Id = id, KeyName = name, VirtualKeyGroupId = groupId, KeyHash = $"hash-{id}" };
+
+    private sealed class ReadTrace : DbCommandInterceptor
+    {
+        private readonly List<string> _commands = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            _commands.Add(command.CommandText);
+            return ValueTask.FromResult(result);
+        }
+
+        public async Task<List<T>> CheckSecondPageAsync<T>(
+            Func<int, Task<(List<T> Items, int TotalCount)>> fetchPage, int total, string sortField, bool descending = false)
+        {
+            _commands.Clear();
+            var result = await fetchPage(2);
+            Assert.Equal(total, result.TotalCount);
+            Assert.Collection(_commands,
+                count => Assert.Contains("COUNT(", count),
+                page =>
+                {
+                    var direction = descending ? " DESC" : "";
+                    Assert.Matches($"ORDER BY \\S+\\.\"{sortField}\"{direction}, \\S+\\.\"Id\"", page);
+                    Assert.Contains("LIMIT ", page);
+                    Assert.Contains(" OFFSET ", page);
+                });
+
+            // With two rows per page, cover both the first missing page and a 32-bit offset overflow.
+            foreach (var page in new[] { (total + 1) / 2 + 1, int.MaxValue })
+            {
+                _commands.Clear();
+                var empty = await fetchPage(page);
+                Assert.Empty(empty.Items);
+                Assert.Equal(total, empty.TotalCount);
+                Assert.Contains("COUNT(", Assert.Single(_commands));
+            }
+
+            return result.Items;
+        }
+    }
+}

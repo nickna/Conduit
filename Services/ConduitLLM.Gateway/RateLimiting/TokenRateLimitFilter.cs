@@ -1,4 +1,5 @@
-using ConduitLLM.Core.Services;
+using ConduitLLM.Core.Models.Responses;
+using ConduitLLM.Gateway.Services;
 
 namespace ConduitLLM.Gateway.RateLimiting;
 
@@ -7,10 +8,9 @@ namespace ConduitLLM.Gateway.RateLimiting;
 /// </summary>
 /// <remarks>
 /// <para>
-/// This runs as an endpoint filter rather than middleware because both need something only the
-/// bound request has — a token estimate needs the prompt, and a per-model limit needs the model
-/// alias. Doing it here costs no body buffering and no second parse. Request-counting windows
-/// stay in <c>VirtualKeyRateLimitMiddleware</c>, which can decide without reading the body.
+/// The bound request supplies the alias and prompt without buffering or parsing the body again.
+/// The service requests a token count only when it has a weighted window to enforce.
+/// Key and group request counts stay in <c>VirtualKeyRateLimitMiddleware</c>.
 /// </para>
 /// <para>
 /// The 429 it produces is byte-identical to the middleware's, so a client cannot tell which
@@ -37,24 +37,16 @@ public sealed class TokenRateLimitFilter : IEndpointFilter
     {
         var http = context.HttpContext;
 
-        var request = FindTokenBearingRequest(context);
+        var request = PrepareTokenRequest(context);
         if (request is null)
         {
             return await next(context);
         }
 
-        var modelAlias = RequestTokenEstimator.TryGetModel(request);
-
-        // Only tokenise when some token window actually applies. A key limited purely by
-        // requests per minute should not pay for an estimate nobody reads.
-        var estimatedTokens = 0L;
-        if (NeedsTokenEstimate(http, modelAlias))
-        {
-            var estimate = await _estimator.EstimateAsync(request);
-            estimatedTokens = estimate?.Total ?? 0;
-        }
-
-        var decision = await _tokenRateLimitService.ReserveAsync(http, modelAlias, estimatedTokens);
+        var decision = await _tokenRateLimitService.ReserveAsync(
+            http,
+            RequestTokenEstimator.TryGetModel(request),
+            async () => (await _estimator.EstimateAsync(request))?.Total ?? 0);
         if (decision is null)
         {
             return await next(context);
@@ -81,33 +73,22 @@ public sealed class TokenRateLimitFilter : IEndpointFilter
     }
 
     /// <summary>
-    /// Whether any configured window charges this request in tokens rather than requests.
-    /// </summary>
-    private static bool NeedsTokenEstimate(HttpContext http, string? modelAlias)
-    {
-        if (http.Items[RateLimitContextKeys.Tpm] is int keyTpm && keyTpm > 0)
-        {
-            return true;
-        }
-
-        if (http.Items[RateLimitContextKeys.GroupId] is int &&
-            http.Items[RateLimitContextKeys.GroupTpm] is int groupTpm && groupTpm > 0)
-        {
-            return true;
-        }
-
-        var rules = ModelRateLimitPolicy.Parse(http.Items[RateLimitContextKeys.ModelRateLimits] as string);
-        return ModelRateLimitPolicy.Resolve(rules, modelAlias)?.Tpm is > 0;
-    }
-
-    /// <summary>
     /// Picks the bound request DTO out of the route's arguments; which position it occupies
     /// varies by route.
     /// </summary>
-    private static object? FindTokenBearingRequest(EndpointFilterInvocationContext context)
+    private static object? PrepareTokenRequest(EndpointFilterInvocationContext context)
     {
         foreach (var argument in context.Arguments)
         {
+            if (argument is CreateResponseRequest response)
+            {
+                // Share the exact prompt with the handler. A failed translation returns null
+                // so the handler can report its validation error without reserving capacity.
+                var translation = ResponseTranslation.FromRequest(response);
+                context.HttpContext.Features.Set(translation);
+                return translation.Request;
+            }
+
             if (argument is not null && RequestTokenEstimator.IsTokenBearing(argument))
             {
                 return argument;

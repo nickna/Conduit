@@ -17,6 +17,7 @@ namespace ConduitLLM.Gateway.Consumers
         private readonly IDiscoveryCacheService _discoveryCacheService;
         private readonly ILogger<ModelCostCacheInvalidationHandler> _logger;
         private readonly IModelMappingCacheInvalidator? _mappings;
+        private readonly ILegacyModelCostInvalidationQueue? _legacyCosts;
 
         /// <summary>
         /// Initializes a new instance of the ModelCostCacheInvalidationHandler
@@ -26,17 +27,21 @@ namespace ConduitLLM.Gateway.Consumers
         /// <param name="discoveryCacheService">Discovery cache holding pricing-bearing model payloads</param>
         /// <param name="logger">Logger for diagnostics</param>
         /// <param name="mappings">Routing cache holding attached cost snapshots</param>
+        /// <param name="legacyCosts">Optional Redis cleanup for older Gateways sharing this deployment</param>
         public ModelCostCacheInvalidationHandler(
             IModelCostCacheInvalidator modelCostService,
             ICachedPricingRulesService? pricingRulesCache,
             IDiscoveryCacheService discoveryCacheService,
-            ILogger<ModelCostCacheInvalidationHandler> logger, IModelMappingCacheInvalidator? mappings = null)
+            ILogger<ModelCostCacheInvalidationHandler> logger,
+            IModelMappingCacheInvalidator? mappings = null,
+            ILegacyModelCostInvalidationQueue? legacyCosts = null)
         {
             _modelCosts = modelCostService ?? throw new ArgumentNullException(nameof(modelCostService));
             _pricingRulesCache = pricingRulesCache;
             _discoveryCacheService = discoveryCacheService ?? throw new ArgumentNullException(nameof(discoveryCacheService));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _mappings = mappings;
+            _legacyCosts = legacyCosts;
         }
 
         /// <summary>
@@ -92,6 +97,10 @@ namespace ConduitLLM.Gateway.Consumers
                     "Pricing rules cache invalidated for ModelCostId: {ModelCostId}",
                     @event.ModelCostId);
             }
+
+            // Keep Redis scans out of required billing expiration and coalesce repricing bursts.
+            if (_legacyCosts is not null && @event.ModelCostId > 0)
+                await _legacyCosts.QueueLegacyModelCostAsync(@event);
         }
     }
 }

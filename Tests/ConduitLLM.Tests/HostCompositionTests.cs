@@ -54,6 +54,21 @@ namespace ConduitLLM.Tests;
 public sealed partial class HostCompositionTests
 {
     [Fact]
+    public async Task GatewayOpenApi_MapsRoutesWithoutRuntimeHandlers()
+    {
+        var builder = CreateBuilder(true, "Development");
+        global::Program.ConfigureBasicSettings(builder);
+        global::Program.ConfigureOpenApiServices(builder);
+        builder.Services.AddAuthorization();
+
+        await using var app = builder.Build();
+        app.MapGatewayApiEndpoints();
+
+        Assert.DoesNotContain(builder.Services, descriptor =>
+            typeof(GatewayEndpointHandlerBase).IsAssignableFrom(descriptor.ServiceType));
+    }
+
+    [Fact]
     public void GatewaySignalRDoesNotOwnSpendProcessing()
     {
         using var variables = new CompositionEnvironment("127.0.0.1:6379,abortConnect=false");
@@ -355,6 +370,8 @@ public sealed partial class HostCompositionTests
         AssertGatewayRedisCaches(builder.Services, gateway);
         if (gateway)
         {
+            Assert.Same(app.Services.GetRequiredService<IBatchCacheInvalidationService>(),
+                app.Services.GetRequiredService<ILegacyModelCostInvalidationQueue>());
             Assert.Single(builder.Services, descriptor => descriptor.ServiceType == typeof(SignalRMetrics));
             Assert.Single(builder.Services, descriptor => descriptor.ServiceType == typeof(ISignalRMetrics));
             Assert.Same(app.Services.GetRequiredService<SignalRMetrics>(), app.Services.GetRequiredService<ISignalRMetrics>());
@@ -367,12 +384,24 @@ public sealed partial class HostCompositionTests
     }
 
     [Fact]
+    public void GatewayCanRetireAutomaticLegacyCostScansWithoutDisablingRedis()
+    {
+        using var variables = new CompositionEnvironment("127.0.0.1:6379,abortConnect=false");
+        var builder = CreateBuilder(true, "Production");
+        builder.Configuration["CacheInvalidation:InvalidateLegacyModelCosts"] = "false";
+        global::Program.ConfigureCachingServices(builder);
+        Assert.DoesNotContain(builder.Services, service => service.ServiceType == typeof(ILegacyModelCostInvalidationQueue));
+        Assert.Contains(builder.Services, service => service.ServiceType == typeof(IModelCostCache));
+    }
+
+    [Fact]
     public void IsolatedGatewayWithoutRedisOmitsRedisCaches()
     {
         using var variables = new CompositionEnvironment(null);
         var builder = CreateBuilder(true, "Production");
         global::Program.ConfigureCachingServices(builder);
         AssertGatewayRedisCaches(builder.Services, false);
+        Assert.DoesNotContain(builder.Services, service => service.ServiceType == typeof(ILegacyModelCostInvalidationQueue));
     }
 
     private static void AssertGatewayRedisCaches(IServiceCollection services, bool enabled)
@@ -556,6 +585,29 @@ public sealed partial class HostCompositionTests
         AssertScoped<FunctionsEndpoints, FunctionsEndpoints>();
         AssertScoped<ChatEndpoints, ChatEndpoints>();
         AssertScoped<ResponsesEndpoints, ResponsesEndpoints>();
+
+        void AssertScoped<T, TImplementation>() where T : class where TImplementation : class, T
+        {
+            var registration = Assert.Single(descriptors, d => d.ServiceType == typeof(T));
+            Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
+            var service = Assert.IsType<TImplementation>(first.ServiceProvider.GetRequiredService<T>());
+            Assert.Same(service, first.ServiceProvider.GetRequiredService<T>());
+            Assert.NotSame(service, second.ServiceProvider.GetRequiredService<T>());
+        }
+    }
+
+    // Store selection must also run in suites without a live Redis instance.
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public async Task GatewayFunctionPreflightSharesTheSelectedRuntimeStores(string environment)
+    {
+        using var variables = new CompositionEnvironment("127.0.0.1:6379,abortConnect=false");
+        var builder = ConfigureHost(true, environment);
+        await using var app = builder.Build();
+        using var first = app.Services.CreateScope();
+        using var second = app.Services.CreateScope();
+
         Assert.Null(first.ServiceProvider.GetService<IFunctionConfigurationRepository>());
         Assert.Null(first.ServiceProvider.GetService<IFunctionCredentialRepository>());
         Assert.Null(first.ServiceProvider.GetService<IFunctionExecutionRepository>());
@@ -570,18 +622,9 @@ public sealed partial class HostCompositionTests
         AssertSingleton<IFunctionExecutionRuntimeReader, EfFunctionExecutionRuntimeReader>();
 #endif
 
-        void AssertScoped<T, TImplementation>() where T : class where TImplementation : class, T
-        {
-            var registration = Assert.Single(descriptors, d => d.ServiceType == typeof(T));
-            Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
-            var service = Assert.IsType<TImplementation>(first.ServiceProvider.GetRequiredService<T>());
-            Assert.Same(service, first.ServiceProvider.GetRequiredService<T>());
-            Assert.NotSame(service, second.ServiceProvider.GetRequiredService<T>());
-        }
-
         void AssertSingleton<T, TImplementation>() where T : class where TImplementation : class, T
         {
-            var registration = Assert.Single(descriptors, d => d.ServiceType == typeof(T));
+            var registration = Assert.Single(builder.Services, d => d.ServiceType == typeof(T));
             Assert.Equal(ServiceLifetime.Singleton, registration.Lifetime);
             var service = Assert.IsType<TImplementation>(first.ServiceProvider.GetRequiredService<T>());
             Assert.Same(service, second.ServiceProvider.GetRequiredService<T>());
@@ -1000,14 +1043,15 @@ public sealed partial class HostCompositionTests
     {
         private readonly Dictionary<string, string?> _originals;
 
-        public CompositionEnvironment(string? redis)
+        public CompositionEnvironment(string? redis, string transport = "InMemory")
         {
             var values = new Dictionary<string, string?>
             {
                 ["DATABASE_URL"] = Environment.GetEnvironmentVariable("DATABASE_URL") ?? "postgresql://conduit:conduit@localhost:5432/conduit_tests",
                 ["REDIS_URL"] = null,
                 ["CONDUIT_REDIS_CONNECTION_STRING"] = redis,
-                ["ConduitLLM__Messaging__Wolverine__Transport"] = "InMemory",
+                // Gateway rebuilds configuration from environment variables during startup.
+                ["ConduitLLM__Messaging__Wolverine__Transport"] = transport,
                 ["CONDUIT_MIGRATION_MODE"] = "Skip",
                 ["ApplicationCache__Environment"] = $"composition-{Guid.NewGuid():N}",
                 ["Logging__EventLog__LogLevel__Default"] = "None"

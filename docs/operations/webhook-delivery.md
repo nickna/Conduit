@@ -178,8 +178,10 @@ recommendations are checked against the WR-7 workload measurements below.
 
 All routes below require Admin's `MasterKeyPolicy`. They expose safe receipt
 metadata and omit request JSON, callback URLs, custom headers, and payloads.
-The receipt and dead-letter lists return JSON arrays. Both use `limit` (default
-50) and return an empty array when no records match.
+The receipt and dead-letter lists return `data` and `pagination`. The `limit`
+parameter (default 50) bounds the records retrieved before `page` and
+`pageSize` select a page. The total count describes that bounded set.
+An empty page returns `data: []`.
 
 * `GET /v1/admin/webhook-deliveries/?owner=1&taskId=...&eventId=...&limit=50`
   filters by owner/task/event (maximum 100 rows).

@@ -639,7 +639,11 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
                 .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false });
             builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(_database.ConnectionString));
             builder.Services.AddSingleton<IVirtualKeyRuntimeStore, NpgsqlVirtualKeyRuntimeStore>();
-            builder.Services.AddSingleton<IFunctionExecutionConfigurationStore, NpgsqlFunctionExecutionConfigurationStore>();
+            if (_runtime)
+                builder.Services.AddSingleton<IFunctionExecutionConfigurationStore, NpgsqlFunctionExecutionConfigurationStore>();
+            else
+                builder.Services.AddSingleton<IFunctionExecutionConfigurationStore>(
+                    new EfFunctionExecutionConfigurationStore(new ContextFactory(_database.ConnectionString)));
             builder.Services.AddSingleton<IFunctionExecutionRuntimeWriter, NpgsqlFunctionExecutionRuntimeWriter>();
             builder.Services.AddSingleton<IFunctionExecutionRuntimeReader, NpgsqlFunctionExecutionRuntimeReader>();
             builder.Services.AddSingleton<IFunctionExecutionIdempotencyStore>(services => new FaultStore(this,
@@ -745,13 +749,9 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
                         ? SpendReservationSettlementStatus.Missing
                         : SpendReservationSettlementStatus.Settled,
                     amount));
-            return _runtime ? FunctionsEndpoints.CreateWithRuntimePersistence(service,
+            return FunctionsEndpoints.CreateWithRuntimePersistence(service,
                 services.GetRequiredService<IFunctionExecutionConfigurationStore>(), validation, events,
-                accessor, _diagnostics.CreateLogger<FunctionsEndpoints>(), errors, reservations.Object)
-                : new FunctionsEndpoints(service,
-                    new FunctionConfigurationRepository(new ContextFactory(_database.ConnectionString),
-                        NullLogger<FunctionConfigurationRepository>.Instance), validation, events,
-                    accessor, _diagnostics.CreateLogger<FunctionsEndpoints>(), errors, reservations.Object);
+                accessor, _diagnostics.CreateLogger<FunctionsEndpoints>(), errors, reservations.Object);
         }
 
         internal async Task AllowBothConfigurationsAsync()

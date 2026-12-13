@@ -1,6 +1,8 @@
 using ConduitLLM.Core.Models;
+using ConduitLLM.Gateway.UsageTracking;
 
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints
 {
@@ -9,6 +11,20 @@ namespace ConduitLLM.Gateway.Endpoints
     /// </summary>
     public class CompletionsEndpoints : GatewayEndpointHandlerBase
     {
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            app.MapPost("/v1/completions",
+                ([FromServices] CompletionsEndpoints endpoints) =>
+                    endpoints.CreateCompletion())
+                .WithMetadata(new UsageTrackingMetadata(RequestOperation.LegacyCompletion, "completion"))
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithTags("Completions")
+                .WithName("Completions_Create")
+                .Produces<OpenAIErrorResponse>(StatusCodes.Status501NotImplemented)
+                .ExcludeFromDescription();
+        }
+
         public CompletionsEndpoints(IHttpContextAccessor httpContextAccessor, ILogger<CompletionsEndpoints> logger)
             : base(null, httpContextAccessor, logger)
         {

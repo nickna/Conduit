@@ -1,5 +1,7 @@
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.OpenApi;
+using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints
 {
@@ -8,6 +10,45 @@ namespace ConduitLLM.Gateway.Endpoints
     /// </summary>
     public class TasksEndpoints : GatewayEndpointHandlerBase
     {
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            var tasks = app.MapGroup("/v1/conduit/tasks")
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithTags("Tasks");
+
+            tasks.MapGet("/{taskId}",
+                ([FromServices] TasksEndpoints endpoints, string taskId) =>
+                    endpoints.GetTaskStatus(taskId))
+                .WithName("Tasks_GetStatus")
+                .WithSummary("Gets the status of a specific task.")
+                .WithParameterDescription("taskId", "The ID of the task to retrieve.")
+                .Produces<AsyncTaskStatus>()
+                .Produces<OpenAIErrorResponse>(404);
+
+            tasks.MapPost("/{taskId}/cancel",
+                ([FromServices] TasksEndpoints endpoints, string taskId) =>
+                    endpoints.CancelTask(taskId))
+                .WithName("Tasks_Cancel")
+                .WithSummary("Cancels a running task.")
+                .WithParameterDescription("taskId", "The ID of the task to cancel.")
+                .Produces(StatusCodes.Status204NoContent)
+                .Produces<OpenAIErrorResponse>(404);
+
+            tasks.MapGet("/{taskId}/poll",
+                ([FromServices] TasksEndpoints endpoints, string taskId, int timeout = 300, int interval = 2) =>
+                    endpoints.PollTask(taskId, timeout, interval))
+                .WithName("Tasks_Poll")
+                .WithSummary("Polls a task until it completes or times out.")
+                .WithDescription("Waits for task status changes up to the requested timeout. Access is restricted to tasks owned by the authenticated virtual key.")
+                .WithParameterDescription("taskId", "The ID of the task to poll.")
+                .WithParameterDescription("timeout", "Maximum time to wait in seconds (default: 300, max: 600).")
+                .WithParameterDescription("interval", "Polling interval in seconds (default: 2, min: 1).")
+                .Produces<AsyncTaskStatus>()
+                .Produces<OpenAIErrorResponse>(404)
+                .Produces<OpenAIErrorResponse>(408);
+        }
+
         private readonly IAsyncTaskService _taskService;
 
         /// <summary>

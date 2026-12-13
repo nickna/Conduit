@@ -23,13 +23,11 @@ public static class GlobalSettingsEndpoints
             .AddEndpointFilter<OperationLoggingEndpointFilter>()
             .WithTags("GlobalSettings");
         group.MapGet("/", List).WithName("GlobalSettings_List")
-            .WithCollectionPagination()
-            .WithSummary("List global setting values").Produces<IEnumerable<GlobalSettingDto>>();
+            .WithSummary("List global setting values").ProducesInMemoryPage<GlobalSettingDto>();
         group.MapGet("/definitions", GetDefinitions)
             .WithName("GlobalSettings_GetDefinitions")
-            .WithCollectionPagination()
             .WithSummary("List typed global setting definitions")
-            .Produces<IReadOnlyList<GlobalSettingDefinitionDto>>()
+            .ProducesInMemoryPage<GlobalSettingDefinitionDto>()
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status429TooManyRequests);
@@ -114,16 +112,16 @@ public static class GlobalSettingsEndpoints
         HttpContext context,
         ILoggerFactory loggerFactory)
     {
-        var setting = patch.Value;
+        var setting = patch.Changes.Value;
         var preState = await service.GetSettingByIdAsync(id) ?? throw new KeyNotFoundException();
-        if (!await service.UpdateSettingAsync(id, setting))
+        if (!await service.PatchSettingAsync(id, patch.Changes))
         {
             throw new KeyNotFoundException();
         }
         var changes = new List<(string Property, string? OldValue, string? NewValue)>();
-        if (setting.IsDefined(nameof(setting.Value)) && preState.Value != setting.Value)
+        if (patch.Changes.IsDefined(nameof(setting.Value)) && preState.Value != setting.Value)
             changes.Add(("Value", preState.Value, setting.Value));
-        if (setting.IsDefined(nameof(setting.Description)) && preState.Description != setting.Description)
+        if (patch.Changes.IsDefined(nameof(setting.Description)) && preState.Description != setting.Description)
             changes.Add(("Description", preState.Description, setting.Description));
         if (changes.Count > 0)
         {

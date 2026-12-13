@@ -27,10 +27,17 @@ public partial class UsageTrackingMiddleware
     {
         var streaming = streamingRoute is not null;
         var endpointType = streamingRoute?.RequestType ?? UsageExtractor.DetermineRequestType(context);
-        var providerType = GetProviderLabel(context);
+        var providerType = snapshot.ProviderRoute is { } route
+            ? route.ProviderType?.ToString() ?? "unknown" : GetProviderLabel(context);
         var model = snapshot.ProviderUsage?.Model ?? snapshot.RequestedModel ?? "unknown";
         var usage = snapshot.ProviderUsage?.Usage.CopyForBilling() ?? AggregateProviderCallTokens(snapshot.ProviderCalls);
-        ProviderUsagePricing.ApplyProviderBillingPolicy(context, usage, providerCalls: snapshot.ProviderCalls);
+        ProviderUsagePricing.ApplyProviderBillingPolicy(context, usage,
+            includeAggregateReportedCost: snapshot.ProviderCalls.Count == 0, route: snapshot.ProviderRoute);
+        // A partial sum cannot represent a bill that also includes token-priced calls.
+        // Retain explicit trusted zeros, including those from different providers.
+        if (snapshot.ProviderCalls.Any(call => call.Usage.ProviderReportedCostUsd is not >= 0m ||
+            snapshot.ProviderRoute is not null && snapshot.RouteFor(call.Iteration)?.Policy?.TrustProviderReportedCost != true))
+            usage.ProviderCostPolicy = null;
 
         // The first pricing failure becomes the durable reconciliation reason. Preserve the
         // existing order when both provider and hosted-tool pricing fail on one request.
@@ -38,7 +45,7 @@ public partial class UsageTrackingMiddleware
         if (streaming && snapshot.ProviderToolUsage is not null)
         {
             tools = await PriceModelToolsAsync(context, model, usage, toolCostCalculationService, billingAuditService);
-            AuditUnconfiguredStreamingTools(context, model, providerType, virtualKeyId, tools, billingAuditService);
+            LogStreamingToolPricing(context, virtualKeyId, model, providerType, tools, billingAuditService);
         }
 
         ProviderPricingEvidence provider;
@@ -69,8 +76,17 @@ public partial class UsageTrackingMiddleware
             ? SerializeModelToolMetadata(snapshot, context.TraceIdentifier, provider, tools, totalCost)
             : tools?.UsageJson;
 
+        if (streamingRoute?.Operation == RequestOperation.ChatCompletion)
+        {
+            if (snapshot.FunctionExecutions.Count > 0)
+                _logger.LogDebug("Streaming function executions detected: {Count} functions, total cost: {Cost:C}",
+                    snapshot.FunctionExecutions.Count, functionCost);
+            else if (snapshot.StreamingToolCalls.Count > 0)
+                _logger.LogDebug("Streaming chat tool calls detected (basic): {ChatToolCallsJson}", metadata);
+        }
+
         RecordModelMetrics(context, usage, model, providerType, endpointType, streaming, totalCost);
-        await RecordPromptCachingSavingsAsync(context, costCalculationService, model, usage);
+        await RecordPromptCachingSavingsAsync(context, costCalculationService, model, usage, snapshot);
 
         // Pricing may have added an indeterminate reason after the original snapshot.
         if (context.GetRequestAccountingSnapshot()!.IsIndeterminate)
@@ -99,7 +115,7 @@ public partial class UsageTrackingMiddleware
             LogZeroCostBilling(context, model, usage, totalCost, providerType, billingAuditService, tools?.UsageJson, tools?.Cost);
         }
 
-        await LogRequestAsync(context, virtualKeyId, model, usage, totalCost, requestLogService, metadata);
+        await LogRequestAsync(context, virtualKeyId, model, usage, totalCost, requestLogService, metadata, snapshot);
     }
 
     private static async Task<ProviderToolPricingEvidence> PriceModelToolsAsync(

@@ -366,6 +366,7 @@ public class ChatCompletionRequest
     [JsonIgnore] public IReadOnlyDictionary<int, int>? ProviderCallMappings => InvocationMappings;
 
     /// <summary>Server-only accounting observers, retained when context management replaces this request.</summary>
+    [JsonIgnore] public Action<ProviderBillingRoute>? ProviderRouteSelected { get; set; }
     [JsonIgnore] public Func<int, CancellationToken, Task>? ProviderInvocationStarting { get; set; }
     [JsonIgnore] public Action<int, ChatCompletionResponse, Usage?>? ProviderInvocationCompleted { get; set; }
     [JsonIgnore] public Action<AgenticExecutionMetrics>? FunctionExecutionCompleted { get; set; }
@@ -382,6 +383,7 @@ public class ChatCompletionRequest
         target.RoutingAffinityUsed = RoutingAffinityUsed;
         target.RoutingDecisionReason = RoutingDecisionReason;
         target.RoutingFailoverCount = RoutingFailoverCount;
+        target.ProviderRouteSelected = ProviderRouteSelected;
         target.ProviderInvocationStarting = ProviderInvocationStarting;
         target.ProviderInvocationCompleted = ProviderInvocationCompleted;
         target.FunctionExecutionCompleted = FunctionExecutionCompleted;

@@ -48,6 +48,9 @@ namespace ConduitLLM.Admin.Interfaces
         /// <returns>True if the update was successful, false otherwise</returns>
         Task<bool> UpdateSettingAsync(int id, UpdateGlobalSettingDto setting);
 
+        /// <summary>Applies a setting patch, preserving omitted fields and explicit description clears.</summary>
+        Task<bool> PatchSettingAsync(int id, MergePatch<UpdateGlobalSettingDto> patch);
+
         /// <summary>
         /// Updates a global setting by key
         /// </summary>

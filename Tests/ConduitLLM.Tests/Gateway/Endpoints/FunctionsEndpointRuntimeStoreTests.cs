@@ -28,6 +28,23 @@ namespace ConduitLLM.Tests.Gateway.Endpoints;
 
 public sealed class FunctionsEndpointRuntimeStoreTests
 {
+    [Fact]
+    public async Task ExistingClaimSkipsConfigurationLookupEvenIfTheConfigurationWasDeleted()
+    {
+        using var fixture = new Fixture(true);
+        fixture.Configuration = null;
+        fixture.Execution.IsIdempotencyBillingSettled = true;
+        fixture.Execution.IsIdempotencyReplay = true;
+        fixture.Claims.Setup(store => store.FindAsync(Fixture.VirtualKeyId, It.IsAny<string>(), fixture.Token))
+            .ReturnsAsync(new FunctionExecutionClaim(Fixture.VirtualKeyId, "hash", "fingerprint", fixture.Execution.Id,
+                1, DateTime.UtcNow, FunctionExecutionClaimState.Completed, "{}", DateTime.UtcNow));
+
+        using var response = await fixture.RenderAsync(await fixture.ExecuteAsync(), 200);
+
+        Assert.Equal("true", fixture.Context.Response.Headers["Idempotency-Replayed"]);
+        fixture.AssertBoundary(0, 1, 0);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -535,6 +552,7 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         public DefaultHttpContext Context { get; }
         public FunctionsEndpoints Handler { get; }
         public Mock<IFunctionConfigurationRepository> Repository { get; } = new(MockBehavior.Strict);
+        public Mock<IFunctionExecutionIdempotencyStore> Claims { get; } = new();
         public Mock<IFunctionExecutionConfigurationStore> Store { get; } = new(MockBehavior.Strict);
         public Mock<IFunctionExecutionService> Service { get; } = new(MockBehavior.Strict);
         public Mock<IVirtualKeyRuntimeStore> VirtualKeys { get; } = new(MockBehavior.Strict);
@@ -567,7 +585,7 @@ public sealed class FunctionsEndpointRuntimeStoreTests
         {
             _runtime = runtime;
             _services = new ServiceCollection().AddLogging()
-                .AddSingleton(Mock.Of<IFunctionExecutionIdempotencyStore>())
+                .AddSingleton(Claims.Object)
                 .AddSingleton(VirtualKeys.Object)
                 .Configure<Microsoft.AspNetCore.Http.Json.JsonOptions>(options =>
                 {

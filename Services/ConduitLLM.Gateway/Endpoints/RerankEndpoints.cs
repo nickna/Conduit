@@ -2,9 +2,10 @@ using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models.Rerank;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Core.Models;
 using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.UsageTracking;
-
+using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Gateway.Endpoints
 {
@@ -13,6 +14,22 @@ namespace ConduitLLM.Gateway.Endpoints
     /// </summary>
     public class RerankEndpoints : GatewayEndpointHandlerBase
     {
+        internal static void MapRoutes(IEndpointRouteBuilder app)
+        {
+            app.MapPost("/v1/conduit/rerank",
+                ([FromServices] RerankEndpoints endpoints, RerankRequest request, CancellationToken cancellationToken) =>
+                    endpoints.CreateRerank(request, cancellationToken))
+                .WithMetadata(new UsageTrackingMetadata(RequestOperation.Rerank, "rerank"))
+                .RequireAuthorization("VirtualKeyAuthentication")
+                .AddEndpointFilter<RequireBalanceEndpointFilter>()
+                .AddEndpointFilter<OperationLoggingEndpointFilter>()
+                .WithTags("Rerank")
+                .WithName("Rerank_Create")
+                .WithSummary("Scores and orders documents by relevance to a query.")
+                .Produces<RerankResponse>()
+                .Produces<OpenAIErrorResponse>(402);
+        }
+
         private readonly ILLMClientFactory _clientFactory;
         private readonly IModelProviderMappingReader _modelMappingService;
         private readonly ILogger<RerankEndpoints> _logger;

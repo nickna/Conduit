@@ -63,12 +63,14 @@ public static class ProviderSyncEndpoints
         [FromQuery] string? status,
         [FromQuery] string? driftType,
         [FromQuery] int? providerId,
+        CancellationToken cancellationToken,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50)
     {
-        (page, pageSize) = Pagination.Normalize(page, pageSize, maxPageSize: 200);
-        return Results.Ok(await service.GetDriftItemsAsync(
-            status, driftType, providerId, page, pageSize));
+        var request = AdminPageRequest.From(page, pageSize, maxPageSize: 200);
+        var (items, totalCount) = await service.GetDriftItemsAsync(
+            status, driftType, providerId, request.Page, request.PageSize, cancellationToken);
+        return Results.Ok(request.Result(items, totalCount));
     }
 
     private static async Task<IResult> GetDrift(int id, [FromServices] IAdminProviderSyncService service)
@@ -156,11 +158,13 @@ public static class ProviderSyncEndpoints
 
     private static async Task<IResult> ListRuns(
         [FromServices] IAdminProviderSyncService service,
+        CancellationToken cancellationToken,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25)
     {
-        (page, pageSize) = Pagination.Normalize(page, pageSize, defaultPageSize: 25);
-        return Results.Ok(await service.GetSyncRunsAsync(page, pageSize));
+        var request = AdminPageRequest.From(page, pageSize, defaultPageSize: 25);
+        var (items, totalCount) = await service.GetSyncRunsAsync(request.Page, request.PageSize, cancellationToken);
+        return Results.Ok(request.Result(items, totalCount));
     }
 
     private static string CurrentActor(HttpContext context) => context.User.Identity?.Name ?? "admin";

@@ -1,24 +1,18 @@
-using System.Reflection;
-using System.Text.Json;
 using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Configuration.DTOs;
 
 namespace ConduitLLM.Admin.Endpoints;
 
-/// <summary>Bind the published DTO and capture presence before discarding the HTTP document.</summary>
-internal sealed record ModelProviderMappingMergePatch(ModelProviderMappingPatch Value)
+/// <summary>Pass only typed field values and their presence to the mapping write service.</summary>
+internal static class ModelProviderMappingMergePatch
 {
-    public static ValueTask<ModelProviderMappingMergePatch> BindAsync(HttpContext context, ParameterInfo parameter) =>
-        JsonMergePatchBody.ReadAsync(context, Parse);
-
-    internal static ModelProviderMappingMergePatch Parse(JsonElement document, JsonSerializerOptions options)
+    internal static ModelProviderMappingPatch ToMappingPatch(this MergePatch<UpdateModelProviderMappingDto> patch)
     {
-        var fields = new JsonMergePatchBody(document, options);
-        var request = fields.Deserialize<UpdateModelProviderMappingDto>();
+        var request = patch.Value;
         PatchField<T> Field<T>(string name, T value) =>
-            fields.TryGetProperty(name, out _) ? new PatchField<T>(value) : default;
+            patch.IsDefined(name) ? new PatchField<T>(value) : default;
 
-        return new(new ModelProviderMappingPatch
+        return new ModelProviderMappingPatch
         {
             ModelAlias = Field(nameof(request.ModelAlias), request.ModelAlias),
             ProviderModelId = Field(nameof(request.ProviderModelId), request.ProviderModelId),
@@ -28,6 +22,6 @@ internal sealed record ModelProviderMappingMergePatch(ModelProviderMappingPatch 
             Priority = Field(nameof(request.Priority), request.Priority),
             Weight = Field(nameof(request.Weight), request.Weight),
             ProviderOptions = Field(nameof(request.ProviderOptions), request.ProviderOptions)
-        });
+        };
     }
 }

@@ -17,13 +17,6 @@
     <ProjectReference Include="..\ConduitLLM.Configuration\ConduitLLM.Configuration.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Compile Include="..\ConduitLLM.Core\Extensions\SignalRConfigurationExtensions.cs"
-             Link="Extensions\SignalRConfigurationExtensions.cs" />
-    <Compile Include="..\ConduitLLM.Core\Services\SignalRNotificationServiceBase.cs"
-             Link="Services\SignalRNotificationServiceBase.cs" />
-  </ItemGroup>
-
   <Target Name="VerifyNativeSignalRDependencyBoundary" AfterTargets="ResolvePackageAssets"
     Condition="'$(PublishAot)' == 'true' or '$(ConduitAotAudit)' == 'true'">
     <ItemGroup>

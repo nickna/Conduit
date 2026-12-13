@@ -28,7 +28,7 @@ public sealed class ProviderSyncPaginationTests
             page: 2, pageSize: 2, totalItems: 3, totalPages: 2);
 
         var item = Assert.Single(data.EnumerateArray());
-        Assert.Equal(1, item.GetProperty("id").GetInt32());
+        Assert.Equal(3, item.GetProperty("id").GetInt32());
         Assert.Equal("Dismissed", item.GetProperty("status").GetString());
         Assert.Equal("Pricing", item.GetProperty("driftType").GetString());
         Assert.Equal(providerId, item.GetProperty("providerId").GetInt32());
@@ -89,7 +89,7 @@ public sealed class ProviderSyncPaginationTests
         {
             Id = id, Mapping = mapping, ProviderId = mapping.ProviderId, OpenRouterModelId = mapping.ProviderModelId,
             DriftType = type, Status = status,
-            // Tied detection times exercise the ID tie-breaker across the page boundary.
+            // Tied detection times exercise the ascending ID tie-breaker across the page boundary.
             FirstDetectedAt = DateTime.UnixEpoch, LastDetectedAt = DateTime.UnixEpoch
         };
         db.ProviderMetadataDriftItems.AddRange(

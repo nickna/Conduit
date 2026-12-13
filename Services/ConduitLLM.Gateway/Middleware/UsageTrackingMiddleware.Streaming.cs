@@ -1,3 +1,4 @@
+using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Configuration.Interfaces;
@@ -112,17 +113,21 @@ namespace ConduitLLM.Gateway.Middleware
                 return;
             }
 
-            await FinalizeModelUsageAsync(context, accountingSnapshot, (int)context.Items[HttpContextKeys.VirtualKeyId]!,
+            await FinalizeModelUsageAsync(
+                context, accountingSnapshot, (int)context.Items[HttpContextKeys.VirtualKeyId]!,
                 costCalculationService, batchSpendService, requestLogService, virtualKeyService,
-                billingAuditService, toolCostCalculationService, route);
+                billingAuditService, toolCostCalculationService, streamingRoute: route);
         }
 
-        private static void AuditUnconfiguredStreamingTools(
-            HttpContext context, string model, string providerType, int virtualKeyId,
-            ProviderToolPricingEvidence pricing, IBillingAuditService billingAuditService)
+        private void LogStreamingToolPricing(
+            HttpContext context, int virtualKeyId, string model, string providerType,
+            ProviderToolPricingEvidence tools, IBillingAuditService billingAuditService)
         {
-            // BillingPolicyHandler already handles the zero-cost case.
-            if (string.IsNullOrEmpty(pricing.UnconfiguredToolNames) || pricing.KnownCost <= 0m)
+            _logger.LogDebug("Streaming tool usage detected: {ToolUsageJson}, Cost: ${ToolCost}",
+                tools.UsageJson, tools.Cost);
+
+            // BillingPolicyHandler handles the zero-cost case.
+            if (string.IsNullOrEmpty(tools.UnconfiguredToolNames) || tools.KnownCost <= 0m)
                 return;
 
             billingAuditService.LogBillingEvent(new Configuration.Entities.BillingAuditEvent
@@ -134,9 +139,9 @@ namespace ConduitLLM.Gateway.Middleware
                 RequestPath = context.Request.Path.ToString(),
                 HttpStatusCode = context.Response.StatusCode,
                 ProviderType = providerType,
-                ToolUsageJson = pricing.UsageJson,
-                ToolUsageCost = pricing.KnownCost,
-                FailureReason = $"Unconfigured tools: {pricing.UnconfiguredToolNames}"
+                ToolUsageJson = tools.UsageJson,
+                ToolUsageCost = tools.KnownCost,
+                FailureReason = $"Unconfigured tools: {tools.UnconfiguredToolNames}"
             });
             UsageMetrics.BillingAuditEvents.WithLabels("ToolUsageMissingCostConfig", providerType).Inc();
         }

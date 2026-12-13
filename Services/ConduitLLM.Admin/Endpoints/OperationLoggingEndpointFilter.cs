@@ -4,8 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace ConduitLLM.Admin.Endpoints
 {
     /// <summary>
-    /// Logs successful endpoint
-    /// completion (Information for mutations, Debug for reads). Exceptions are not caught here —
+    /// Logs successful endpoint completion (Information for mutations, Debug for reads). Exceptions are not caught here —
     /// they propagate to the global <c>AdminExceptionMiddleware</c>.
     /// </summary>
     /// <remarks>Introduced for the Tier 3 Minimal-API pilot (#906).</remarks>

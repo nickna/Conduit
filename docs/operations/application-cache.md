@@ -172,21 +172,30 @@ Current Gateway and Admin builds have no request-time readers or writers for the
 old model-cost and provider-credential payloads. Gateway retains two distinct
 cleanup paths for older processes sharing Redis.
 
-**Pause price edits while legacy model-cost readers are serving traffic.**
-The normal `ModelCostChanged` handler expires current billing and discovery data.
-It does not enqueue legacy cleanup or activate the Redis subscriber ([#1839](https://github.com/nickna/Conduit/issues/1839)).
-Drain older readers before repricing and verify the affected keys have expired
-or been explicitly evicted before routing traffic back to them.
+With Redis configured, Gateway queues the changed cost ID after `ModelCostChanged`
+successfully expires current billing, mapping, discovery and pricing-rule caches.
+The worker groups IDs, scans `modelcost:pattern:*` once per Redis primary per batch
+and checks the requested `modelcost:id:<id>` keys directly. It deletes only payloads
+with a matching top-level cost ID. It retries failed batches in memory without
+repeating billing expiration. With `CacheInvalidation:Enabled=false`, cleanup runs
+immediately on a best-effort basis.
+
+Keep legacy readers drained during a price edit until you verify eviction. An older
+Gateway can consume the event during a mixed rollout, and a worker restart can lose
+pending cleanup. SCAN traverses the logical database even when few aliases match.
+After the last reader and rollback window have retired, set
+`CacheInvalidation__InvalidateLegacyModelCosts=false` on every Gateway to stop
+automatic scans without changing current billing invalidation.
 
 | Family | What Gateway retains | What to check during rollout |
 | --- | --- | --- |
-| Model costs | The explicit model-cost batch path resolves the invalidator lazily. Once active it reads only the top-level ID for eviction and handles `mcost_invalidated` and `mcost_batch_invalidated` without republishing received batches. | Verify a warm, upgraded Gateway uses the new rate. Check legacy aliases separately on each Redis primary. Watch for repeated batches from older subscribers ([#1834](https://github.com/nickna/Conduit/issues/1834)). |
+| Model costs | Repricing resolves the legacy invalidator on first cleanup. It also handles `mcost_invalidated` and `mcost_batch_invalidated` without republishing received batches. | Verify a warm, upgraded Gateway uses the new rate. Check legacy aliases separately on each Redis primary. Watch for repeated batches from older subscribers ([#1834](https://github.com/nickna/Conduit/issues/1834)). |
 | Provider credentials | Deletes the exact `provider:<numeric-id>` key after provider and key changes. Logs Redis failures so settings refresh and key-status notifications can continue. | Test an update and key disable/re-enable. Check the affected key, refresh and notifications independently. Never clear `provider:*` wholesale because it also contains provider error and health state. |
 
 1. Inventory serving and rollback binaries, background jobs, external Redis clients
    and any separately compiled .NET consumers of the retired cache APIs. Check the
-   actual logical database and every primary. The compatibility scanner uses a single
-   endpoint. Do not infer cluster-wide coverage from its counts.
+   actual logical database and every primary. The legacy statistics endpoint counts
+   keys on a single server, so its totals do not establish cluster-wide coverage.
 2. Watch key creation and expiration, channel traffic, invalidation warnings and
    `conduit:cache:{modelcost|provider}:stats:*` on each deployment. Older readers
    can still increment hits and misses. Current invalidation counts measure attempts

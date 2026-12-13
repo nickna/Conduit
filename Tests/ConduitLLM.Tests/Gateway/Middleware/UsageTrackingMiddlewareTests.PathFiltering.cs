@@ -1,11 +1,10 @@
 using ConduitLLM.Configuration.Entities;
-using ConduitLLM.Gateway.Endpoints;
+using ConduitLLM.Tests.Gateway.Endpoints;
 using ConduitLLM.Gateway.Middleware;
 using ConduitLLM.Gateway.UsageTracking;
 using ConduitLLM.Tests.Http.Middleware.Builders;
 using ConduitLLM.Tests.Http.Middleware.Assertions;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
@@ -18,7 +17,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         [Fact]
         public async Task GatewayUsageTrackingInventory_PreservesMethodsOperationsAndLabels()
         {
-            await using var app = CreateRouteInventory();
+            await using var app = GatewayEndpointTestHost.CreateRouteInventory();
             var expected = new Dictionary<string, UsageTrackingMetadata>
             {
                 ["/v1/chat/completions"] = new(RequestOperation.ChatCompletion, "chat"),
@@ -52,7 +51,7 @@ namespace ConduitLLM.Tests.Http.Middleware
         [Fact]
         public async Task RoutedControlsAndUnmatchedMethods_NeverEnterRequestAccounting()
         {
-            await using var app = CreateRouteInventory();
+            await using var app = GatewayEndpointTestHost.CreateRouteInventory();
             // Exercise the real router and middleware, stopping before controller execution.
             app.Run(async context =>
             {
@@ -90,21 +89,6 @@ namespace ConduitLLM.Tests.Http.Middleware
             UsageTrackingAssertions.VerifyNoCostCalculation(Fixture.CostService);
             UsageTrackingAssertions.VerifyNoSpendUpdate(Fixture.BatchSpendService, Fixture.VirtualKeyService);
             UsageTrackingAssertions.VerifyNoRequestLogged(Fixture.RequestLogService);
-        }
-
-        private static WebApplication CreateRouteInventory()
-        {
-            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-            {
-                ApplicationName = typeof(GatewayApiEndpoints).Assembly.GetName().Name,
-                EnvironmentName = "Testing"
-            });
-            builder.WebHost.UseTestServer();
-            var app = builder.Build();
-            app.UseRouting();
-            app.MapModelsEndpoints();
-            app.MapGatewayApiEndpoints();
-            return app;
         }
 
         [Theory]

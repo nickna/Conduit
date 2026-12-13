@@ -350,6 +350,7 @@ public sealed class AotDependencyBoundaryTests
         Assert.Equal(ServiceLifetime.Scoped, chatEndpoint.Lifetime);
         Assert.NotNull(chatEndpoint.ImplementationFactory);
         Assert.Null(chatEndpoint.ImplementationType);
+        Assert.DoesNotContain(services, candidate => candidate.ServiceType == typeof(IFunctionConfigurationRepository));
         Assert.DoesNotContain(services, candidate => candidate.ServiceType == typeof(IModelCostService));
         var modelCost = Assert.Single(services, candidate => candidate.ServiceType == typeof(IModelCostReader));
         Assert.Equal(ServiceLifetime.Scoped, modelCost.Lifetime);

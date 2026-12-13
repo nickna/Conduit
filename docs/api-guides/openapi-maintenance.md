@@ -81,15 +81,16 @@ group.MapGet("/{id}", (int id, WidgetEndpoints endpoints) => endpoints.Get(id))
     .Produces<AdminProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json");
 ```
 
-Import `ConduitLLM.Core.OpenApi` for `WithParameterDescription`. The shared transformer transfers metadata without reflection or loading XML files at runtime. Shared transformers document middleware failures, request IDs, and bodyless responses; endpoint definitions own operation-specific statuses and successful response shapes.
+The shared transformers live in [Shared/ConduitLLM.OpenApi](../../Shared/ConduitLLM.OpenApi/). Import `ConduitLLM.Core.OpenApi` for `WithParameterDescription`. The shared transformer transfers metadata without reflection or loading XML files at runtime. Shared transformers document middleware failures, request IDs, and bodyless responses. Endpoint definitions own operation-specific statuses and successful response shapes.
 
 Declare Admin collection behavior on the GET route. The logging filter leaves the response unchanged.
 
 | Handler behavior | Route declaration |
 | --- | --- |
-| Pages in the database | Bind `page` and `pageSize` and use `.Produces<PagedResult<T>>()`. When reading them directly from `HttpRequest`, add `.WithPageParameters()` as in `Model_GetAll`. |
-| Returns a collection that still needs paging | Declare the collection type and add `.WithCollectionPagination()`. This slices the result once and documents the envelope. |
-| Returns a bounded array | Declare the array type and add `.AsBoundedCollection()`. Document any `limit` parameter separately. |
+| Returns a named database page | Bind `page` and `pageSize` and use `.Produces<PagedResult<T>>()`. For manual reads from `HttpRequest`, add `.WithMetadata(AdminCollectionResponse.NamedPage)` as in `Model_GetAll`. |
+| Returns an already paged result with an inline schema | Use `.ProducesAdminPage<T>()`. |
+| Returns a collection that still needs paging | Use `.ProducesInMemoryPage<T>()` to slice once and document the envelope. |
+| Returns a bounded array | Declare the array type and add `.WithMetadata(AdminCollectionResponse.FixedArray)`. Document any `limit` parameter separately. |
 
 Use `.WithVersionedResources()` on groups that enforce conditional mutations.
 For routes with an `id` parameter, declare the concrete success response type.

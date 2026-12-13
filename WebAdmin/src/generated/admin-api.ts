@@ -18653,6 +18653,10 @@ export interface operations {
         eventId?: string;
         /** @description Maximum number of matching records to return. */
         limit?: number;
+        /** @description 1-based page number. */
+        page?: number;
+        /** @description Items per page (maximum 100). */
+        pageSize?: number;
       };
       header?: never;
       path?: never;
@@ -18668,7 +18672,19 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["WebhookDeliveryInspection"][];
+          "application/json": {
+            data: components["schemas"]["WebhookDeliveryInspection"][];
+            pagination: {
+              /** Format: int32 */
+              page: number;
+              /** Format: int32 */
+              pageSize: number;
+              /** Format: int32 */
+              totalItems: number;
+              /** Format: int32 */
+              totalPages: number;
+            };
+          };
         };
       };
       /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
@@ -18825,6 +18841,10 @@ export interface operations {
       query?: {
         /** @description Maximum number of matching records to return. */
         limit?: number;
+        /** @description 1-based page number. */
+        page?: number;
+        /** @description Items per page (maximum 100). */
+        pageSize?: number;
       };
       header?: never;
       path?: never;
@@ -18840,7 +18860,19 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["WebhookDeadLetterInspection"][];
+          "application/json": {
+            data: components["schemas"]["WebhookDeadLetterInspection"][];
+            pagination: {
+              /** Format: int32 */
+              page: number;
+              /** Format: int32 */
+              pageSize: number;
+              /** Format: int32 */
+              totalItems: number;
+              /** Format: int32 */
+              totalPages: number;
+            };
+          };
         };
       };
       /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
