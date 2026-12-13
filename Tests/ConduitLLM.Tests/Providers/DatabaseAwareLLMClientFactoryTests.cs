@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 
 using ConduitLLM.Configuration;
+using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Security;
@@ -203,11 +204,10 @@ namespace ConduitLLM.Tests.Providers
         };
 
         [Theory]
-        [InlineData(null, true)]
-        [InlineData(false, true)]
-        [InlineData(true, false)]
-        public async Task GetClientForChatAsync_NamedPolicyEnabledDisabledOrMissing_UsesDefaultsOnlyWhenUnavailable(
-            bool? enabled, bool usesDefaults)
+        [InlineData(null)]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task GetClientForChatAsync_NamedPolicyEnabledDisabledOrMissing_ReadsOneRoutingSnapshot(bool? enabled)
         {
             var request = NewChatRequest();
             _mockMappingService.Setup(service => service.GetMappingsByModelAliasAsync(request.Model))
@@ -220,8 +220,8 @@ namespace ConduitLLM.Tests.Providers
                     ? new ModelRoutePolicy { ModelAlias = request.Model, IsEnabled = enabled.Value }
                     : null);
             var settings = new Mock<IGlobalSettingsCacheService>();
-            settings.Setup(service => service.GetSettingValueAsync("Routing.Defaults"))
-                .ReturnsAsync("{\"costWeight\":0.8,\"speedWeight\":0.1,\"qualityWeight\":0.1}");
+            settings.Setup(service => service.GetRoutingDefaults())
+                .Returns(new RoutingDefaultsDto { CostWeight = 0.8m, SpeedWeight = 0.1m, QualityWeight = 0.1m });
             var services = new Mock<IServiceProvider>();
             services.Setup(provider => provider.GetService(typeof(IGlobalSettingsCacheService)))
                 .Returns(settings.Object);
@@ -234,8 +234,7 @@ namespace ConduitLLM.Tests.Providers
                 () => factory.GetClientForChatAsync(request, cancellation.Token));
 
             reader.Verify(service => service.GetByAliasAsync(request.Model, cancellation.Token), Times.Once);
-            settings.Verify(service => service.GetSettingValueAsync("Routing.Defaults"),
-                usesDefaults ? Times.Once() : Times.Never());
+            settings.Verify(service => service.GetRoutingDefaults(), Times.Once());
         }
 
         [Fact]
@@ -262,9 +261,13 @@ namespace ConduitLLM.Tests.Providers
         }
 
         [Theory]
-        [InlineData(true, 2, "affinity_reuse")]
-        [InlineData(false, 1, "routing_disabled")]
-        public async Task ChatStillReusesAffinityOnlyWhenRoutingIsEnabled(bool enabled, int expectedId, string reason)
+        [InlineData("True", """{"chatRoutingEnabled":false}""", true)]
+        [InlineData("False", """{"chatRoutingEnabled":true}""", false)]
+        [InlineData(null, """{"chatRoutingEnabled":false}""", true)]
+        [InlineData("invalid", null, true)]
+        [InlineData("False", "[]", false)]
+        public async Task ChatStillReusesAffinityOnlyWhenRoutingIsEnabled(
+            string? switchValue, string? defaults, bool enabled)
         {
             var request = NewChatRequest();
             request.RoutingAffinityKey = "session";
@@ -277,7 +280,7 @@ namespace ConduitLLM.Tests.Providers
                     .ReturnsAsync([new ProviderKeyCredential { Id = 1, ProviderId = route.ProviderId, ApiKey = "test", IsEnabled = true }]);
             }
             var settings = new Mock<IGlobalSettingsCacheService>();
-            settings.Setup(x => x.GetSettingValueAsync("Routing.Chat.Enabled")).ReturnsAsync(enabled.ToString());
+            settings.Setup(x => x.GetRoutingDefaults()).Returns(RoutingDefaultsDto.Read(defaults, switchValue, out _));
             var services = new Mock<IServiceProvider>();
             services.Setup(x => x.GetService(typeof(IGlobalSettingsCacheService))).Returns(settings.Object);
             var cache = new Mock<IDistributedCache>();
@@ -289,9 +292,9 @@ namespace ConduitLLM.Tests.Providers
 
             await factory.GetClientForChatAsync(request);
 
-            Assert.Equal(expectedId, request.SelectedMappingId);
+            Assert.Equal(enabled ? 2 : 1, request.SelectedMappingId);
             Assert.Equal(enabled, request.RoutingAffinityUsed);
-            Assert.Equal(reason, request.RoutingDecisionReason);
+            Assert.Equal(enabled ? "affinity_reuse" : "routing_disabled", request.RoutingDecisionReason);
             if (!enabled) cache.VerifyNoOtherCalls();
         }
 

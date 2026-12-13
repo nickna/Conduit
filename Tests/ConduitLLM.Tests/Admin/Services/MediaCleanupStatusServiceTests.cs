@@ -1,13 +1,16 @@
 using System.Text.Json;
+using System.Globalization;
 
 using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Serialization;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration;
+using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Options;
+using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Options;
 using ConduitLLM.Core.Services;
@@ -45,16 +48,15 @@ public sealed class MediaCleanupStatusServiceTests : IDisposable
         budgetService.SetupGet(service => service.BackendName).Returns("InMemory");
         budgetService.SetupGet(service => service.IsPersistent).Returns(false);
 
-        var settingRepository = new Mock<IGlobalSettingRepository>();
-        settingRepository
-            .Setup(repository => repository.GetByKeyAsync(
-                It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((GlobalSetting?)null);
+        var settingRepository = new GlobalSettingRepository(
+            _database.CreateDbContextFactory(), Mock.Of<ILogger<GlobalSettingRepository>>());
 
         var services = new ServiceCollection();
         services.AddSingleton<IConfigurationDbContext>(_context);
         services.AddSingleton(budgetService.Object);
-        services.AddSingleton(settingRepository.Object);
+        services.AddSingleton<IGlobalSettingRepository>(settingRepository);
+        services.AddSingleton<IAdminGlobalSettingService>(new AdminGlobalSettingService(
+            settingRepository, Mock.Of<ILogger<AdminGlobalSettingService>>()));
         _approvalService = new Mock<IMediaCleanupApprovalService>();
         _approvalService
             .Setup(service => service.ListPendingAsync(It.IsAny<CancellationToken>()))
@@ -63,6 +65,73 @@ public sealed class MediaCleanupStatusServiceTests : IDisposable
         services.AddSingleton<IMediaStorageService>(
             new InMemoryMediaStorageService(Mock.Of<ILogger<InMemoryMediaStorageService>>()));
         _serviceProvider = services.BuildServiceProvider();
+    }
+
+    private static MediaCleanupStatusService CreateStatusService(IServiceProvider provider) =>
+        new(provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new MediaLifecycleOptions()), Mock.Of<ILogger<MediaCleanupStatusService>>());
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(365, true)]
+    [InlineData(366, false)]
+    [InlineData(400, false)]
+    [InlineData(3650, false)]
+    public async Task SimpleRetention_GlobalAndFeatureWritesAgreeWithEffectiveStatus(int days, bool supported)
+    {
+        const string key = "MediaCleanup.SimpleRetentionDays";
+        var definition = Assert.IsType<GlobalSettingDefinitionDto>(GlobalSettingDefinitionRegistry.Find(key));
+        Assert.Equal(1m, definition.Minimum);
+        Assert.Equal(365m, definition.Maximum);
+        Assert.Empty(definition.DefaultValue);
+        var service = CreateStatusService(_serviceProvider);
+        var settings = _serviceProvider.GetRequiredService<IAdminGlobalSettingService>();
+        var value = days.ToString(CultureInfo.InvariantCulture);
+        var update = new UpdateGlobalSettingByKeyDto { Key = key, Value = value };
+        if (supported)
+        {
+            Assert.True(await settings.UpdateSettingByKeyAsync(update));
+            Assert.Equal(days, await service.GetSimpleRetentionOverrideAsync());
+            await service.SetSimpleRetentionOverrideAsync(null);
+            Assert.Null(await settings.GetSettingByKeyAsync(key));
+            await service.SetSimpleRetentionOverrideAsync(days);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => settings.UpdateSettingByKeyAsync(update));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.SetSimpleRetentionOverrideAsync(days));
+            Assert.Null(await settings.GetSettingByKeyAsync(key));
+
+            // Simulate a pre-upgrade value. Reads must neither clamp it nor alter storage.
+            _context.GlobalSettings.Add(new GlobalSetting { Key = key, Value = value });
+            await _context.SaveChangesAsync();
+        }
+
+        var status = await service.GetStatusAsync();
+        Assert.Equal(1, status.SimpleRetentionMinimumDays);
+        Assert.Equal(365, status.SimpleRetentionMaximumDays);
+        Assert.Equal(supported, status.IsSimpleRetentionOverrideActive);
+        Assert.Equal(supported ? days : (int?)null, status.SimpleRetentionOverrideDays);
+        Assert.Equal(value, (await settings.GetSettingByKeyAsync(key))!.Value);
+    }
+
+    [Fact]
+    public async Task SimpleRetention_ReportsFailedWritesAndAllowsClearingAnAbsentSetting()
+    {
+        const string key = "MediaCleanup.SimpleRetentionDays";
+        var settings = new Mock<IAdminGlobalSettingService>();
+        settings.Setup(x => x.UpdateSettingByKeyAsync(It.IsAny<UpdateGlobalSettingByKeyDto>())).ReturnsAsync(false);
+        settings.Setup(x => x.DeleteSettingByKeyAsync(key)).ReturnsAsync(false);
+        settings.SetupSequence(x => x.GetSettingByKeyAsync(key))
+            .ReturnsAsync(new GlobalSettingDto { Key = key, Value = "30" })
+            .ReturnsAsync((GlobalSettingDto?)null);
+        using var provider = new ServiceCollection().AddSingleton(settings.Object).BuildServiceProvider();
+        var service = CreateStatusService(provider);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetSimpleRetentionOverrideAsync(365));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SetSimpleRetentionOverrideAsync(null));
+        await service.SetSimpleRetentionOverrideAsync(null);
     }
 
     [Fact]

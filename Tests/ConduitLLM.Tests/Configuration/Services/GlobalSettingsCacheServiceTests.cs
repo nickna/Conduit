@@ -50,6 +50,29 @@ namespace ConduitLLM.Tests.Configuration.Services
 
         public Task DisposeAsync() => _service.StopAsync(CancellationToken.None);
 
+        [Theory]
+        [InlineData("Routing.Defaults")]
+        [InlineData("Routing.Chat.Enabled")]
+        public async Task RefreshingEitherRoutingKeyReplacesTheWholePolicySnapshot(string key)
+        {
+            _mockRepository.SetupSequence(x => x.ListAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new GlobalSetting { Key = "Routing.Defaults", Value = """{"speedWeight":0.8}""" }])
+                .ReturnsAsync([
+                    new GlobalSetting { Key = "Routing.Defaults", Value = """{"speedWeight":0.2}""" },
+                    new GlobalSetting { Key = "Routing.Chat.Enabled", Value = "false" }
+                ]);
+            await _service.StartAsync(default);
+            var original = _service.GetRoutingDefaults();
+
+            await _service.InvalidateSettingAsync(key);
+
+            var current = _service.GetRoutingDefaults();
+            Assert.True(original.ChatRoutingEnabled);
+            Assert.Equal(0.8m, original.SpeedWeight);
+            Assert.False(current.ChatRoutingEnabled);
+            Assert.Equal(0.2m, current.SpeedWeight);
+        }
+
         #region StartAsync Tests
 
         [Fact]

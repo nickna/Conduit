@@ -43,6 +43,39 @@ type RoutingDefaultsDto = components['schemas']['RoutingDefaultsDto'];
 type AdvancedType = 'string' | 'json';
 
 const routingKeys = new Set(['Routing.Defaults', 'Routing.Chat.Enabled']);
+const routingFields = [
+  ['costWeight', 'Cost weight', 0, 1],
+  ['speedWeight', 'Speed weight', 0, 1],
+  ['qualityWeight', 'Quality weight', 0, 1],
+  ['maxAffinityScorePenalty', 'Max affinity penalty', 0, 1],
+  ['affinityTtlSeconds', 'Affinity TTL (seconds)', 1, 86400],
+  ['mappingPriority', 'Mapping priority', -2147483648, 2147483647],
+  ['mappingWeight', 'Mapping weight', 0.1, 2],
+] as const;
+
+type RoutingField = typeof routingFields[number][0];
+// Mantine emits strings for empty fields and decimals still being typed.
+type RoutingDraft = Omit<RoutingDefaultsDto, RoutingField> & Partial<Record<RoutingField, number | string>>;
+
+function validateRouting(draft: RoutingDraft): RoutingDefaultsDto | string {
+  if (draft.strategy?.toLowerCase() !== 'balanced') {
+    return 'Only the Balanced routing strategy is supported.';
+  }
+  const numbers = {} as Record<RoutingField, number>;
+  for (const [key, label, min, max] of routingFields) {
+    const value = Number(draft[key]);
+    if (draft[key] === '' || !Number.isFinite(value)) return `Enter a value for ${label}.`;
+    if ((key === 'affinityTtlSeconds' || key === 'mappingPriority') && !Number.isInteger(value)) {
+      return `${label} must be a whole number.`;
+    }
+    if (value < min || value > max) return `${label} must be between ${min} and ${max}.`;
+    numbers[key] = value;
+  }
+  if (numbers.costWeight + numbers.speedWeight + numbers.qualityWeight <= 0) {
+    return 'At least one routing score weight must be positive.';
+  }
+  return { ...draft, ...numbers };
+}
 
 function looksLikeJson(value: string): boolean {
   const trimmed = value.trim();
@@ -59,7 +92,7 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<GlobalSettingDto[]>([]);
   const [definitions, setDefinitions] = useState<GlobalSettingDefinitionDto[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [routing, setRouting] = useState<RoutingDefaultsDto | null>(null);
+  const [routing, setRouting] = useState<RoutingDraft | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -142,18 +175,12 @@ export default function SettingsPage() {
     }
   };
 
+  const routingPolicy = routing && validateRouting(routing);
   const saveRouting = async () => {
-    if (!routing) return;
-    const weightTotal = Number(routing.costWeight ?? 0)
-      + Number(routing.speedWeight ?? 0)
-      + Number(routing.qualityWeight ?? 0);
-    if (weightTotal <= 0) {
-      setError('At least one routing score weight must be positive.');
-      return;
-    }
+    if (!routingPolicy || typeof routingPolicy === 'string') return;
     setSavingKey('Routing.Defaults');
     try {
-      await withAdminClient(client => client.configuration.updateRoutingDefaults(routing));
+      await withAdminClient(client => client.configuration.updateRoutingDefaults(routingPolicy));
       notify.success('Structured routing defaults updated');
       await load();
     } catch (cause) {
@@ -350,29 +377,25 @@ export default function SettingsPage() {
                   cacheAffinityEnabled: event.currentTarget.checked,
                 })}
               />
-              {([
-                ['costWeight', 'Cost weight', 0, 1],
-                ['speedWeight', 'Speed weight', 0, 1],
-                ['qualityWeight', 'Quality weight', 0, 1],
-                ['maxAffinityScorePenalty', 'Max affinity penalty', 0, 1],
-                ['affinityTtlSeconds', 'Affinity TTL (seconds)', 1, 86400],
-                ['mappingPriority', 'Mapping priority', undefined, undefined],
-                ['mappingWeight', 'Mapping weight', 0.1, 2],
-              ] as const).map(([key, label, min, max]) => (
+              {routingFields.map(([key, label, min, max]) => (
                 <NumberInput
                   key={key}
                   label={label}
-                  value={Number(routing[key] ?? 0)}
+                  value={routing[key] ?? ''}
                   min={min}
                   max={max}
-                  decimalScale={key.includes('Weight') || key.includes('Penalty') ? 2 : 0}
-                  onChange={value => setRouting({ ...routing, [key]: Number(value) })}
+                  clampBehavior="none"
+                  onChange={value => setRouting({ ...routing, [key]: value })}
                 />
               ))}
             </SimpleGrid>
+            {typeof routingPolicy === 'string' && (
+              <Alert color="red" mt="md">{routingPolicy}</Alert>
+            )}
             <Group justify="flex-end" mt="md">
               <Button
                 onClick={() => void saveRouting()}
+                disabled={typeof routingPolicy === 'string'}
                 loading={savingKey === 'Routing.Defaults'}
               >
                 Save routing defaults
@@ -508,7 +531,7 @@ export default function SettingsPage() {
               { value: 'string', label: 'String' },
               { value: 'json', label: 'JSON' },
             ]}
-            onChange={value => setCustomType((value ?? 'string') as AdvancedType)}
+            onChange={value => setCustomType(value ?? 'string')}
           />
           <Textarea
             label="Value"

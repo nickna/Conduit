@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 
 using ConduitLLM.Admin.DTOs;
+using ConduitLLM.Configuration.DTOs;
 
 namespace ConduitLLM.Admin.Services;
 
@@ -21,10 +22,10 @@ public static class GlobalSettingDefinitionRegistry
         Boolean("Functions.DiscoveryCacheEnabled", "Function discovery cache",
             "Caches function tool definitions using each function configuration's TTL.", "Functions", "false",
             "/functions/configurations"),
-        Json("Routing.Defaults", "Structured routing defaults",
+        Json(RoutingDefaultsDto.DefaultsKey, "Structured routing defaults",
             "Default provider-aware routing policy. Edit through the structured controls below.",
             "Routing", "{}", "/settings"),
-        Boolean("Routing.Chat.Enabled", "Provider-aware chat routing",
+        Boolean(RoutingDefaultsDto.SwitchKey, "Provider-aware chat routing",
             "Emergency switch for provider-aware chat routing.", "Routing", "true", "/settings"),
         Json("PromptCaching.Config", "Prompt caching policy",
             "Provider-aware prompt caching policy.", "Feature-owned", "{}", "/prompt-caching", true),
@@ -38,8 +39,9 @@ public static class GlobalSettingDefinitionRegistry
             "Endpoint patterns excluded from IP filtering.", "Feature-owned", "[]", "/ip-filtering", true),
         Boolean("MediaCleanup.Enabled", "Media cleanup",
             "Enables scheduled media cleanup.", "Feature-owned", "false", "/media-assets/cleanup-status", true),
-        Integer("MediaCleanup.SimpleRetentionDays", "Media retention days",
-            "Default media retention period.", "Feature-owned", "30", 1, 3650,
+        Integer(SimpleRetentionOverridePolicy.Key, "Media retention override",
+            "Overrides balance-based retention. Leave unset to use group policies.", "Feature-owned", string.Empty,
+            SimpleRetentionOverridePolicy.MinimumDays, SimpleRetentionOverridePolicy.MaximumDays,
             "/media-assets/cleanup-status", true),
     ];
 
@@ -78,6 +80,11 @@ public static class GlobalSettingDefinitionRegistry
                     throw new ArgumentException($"{key} must be a number.", nameof(value));
                 }
                 ValidateRange(key, number, definition);
+                break;
+            case "json" when key == RoutingDefaultsDto.DefaultsKey:
+                RoutingDefaultsDto.Read(value, null, out var error);
+                if (error is not null)
+                    throw new ArgumentException(error, nameof(value));
                 break;
             case "json":
                 try

@@ -192,6 +192,44 @@ public sealed class GlobalSettingRepository : IGlobalSettingRepository
     }
 
     /// <inheritdoc />
+    public Task<IReadOnlyList<GlobalSettingChange>> UpsertManyAsync(
+        IReadOnlyList<GlobalSettingWrite> settings, CancellationToken cancellationToken = default)
+    {
+        GlobalSettingWrite.ValidateBatch(settings);
+        return ExecuteAsync<IReadOnlyList<GlobalSettingChange>>(async context =>
+        {
+            var keys = settings.Select(setting => setting.Key).ToArray();
+            var existing = await context.GlobalSettings
+                .Where(setting => keys.Contains(setting.Key))
+                .ToDictionaryAsync(setting => setting.Key, cancellationToken);
+            var now = DateTime.UtcNow;
+            var pending = new List<(GlobalSetting Row, bool Created)>(settings.Count);
+            foreach (var setting in settings)
+            {
+                var created = !existing.TryGetValue(setting.Key, out var row);
+                if (row is null)
+                {
+                    row = new GlobalSetting { Key = setting.Key, CreatedAt = now };
+                    context.GlobalSettings.Add(row);
+                }
+                else
+                {
+                    // A concurrent single-key edit must not leave half of this replacement in place.
+                    context.Entry(row).Property(item => item.Value).IsModified = true;
+                }
+                row.Value = setting.Value;
+                row.Description = setting.Description ?? row.Description;
+                row.UpdatedAt = now;
+                pending.Add((row, created));
+            }
+
+            // A single relational SaveChanges transaction covers every insert and update.
+            await context.SaveChangesAsync(cancellationToken);
+            return pending.Select(item => new GlobalSettingChange(item.Row.Id, item.Row.Key, item.Created)).ToArray();
+        }, "upserting coupled settings", cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default) =>
         await ExecuteAsync(async context =>
         {

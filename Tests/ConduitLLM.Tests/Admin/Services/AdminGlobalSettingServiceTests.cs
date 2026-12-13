@@ -2,6 +2,7 @@ using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Core.Events;
 using AwesomeAssertions;
 using ConduitLLM.Configuration.Messaging;
 using Microsoft.Extensions.Logging;
@@ -237,12 +238,33 @@ public class AdminGlobalSettingServiceTests
 
         await action.Should().ThrowAsync<ArgumentOutOfRangeException>();
         _mockGlobalSettingRepository.Verify(
-            repository => repository.UpsertAsync(
-                It.IsAny<string>(),
-                It.IsAny<string>(),
-                It.IsAny<string?>(),
+            repository => repository.UpsertManyAsync(
+                It.IsAny<IReadOnlyList<GlobalSettingWrite>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task ByKeyUsesCommittedIdentityAndReloadsEvenWhenTheEventBusFails()
+    {
+        const string key = "Routing.Chat.Enabled";
+        _mockGlobalSettingRepository.Setup(repository => repository.UpsertManyAsync(
+            It.IsAny<IReadOnlyList<GlobalSettingWrite>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new GlobalSettingChange(17, key, Created: true)]);
+        var cache = new Mock<IGlobalSettingsCacheService>();
+        var service = new AdminGlobalSettingService(_mockGlobalSettingRepository.Object,
+            _mockLogger.Object, _mockEventBus.Object, cache.Object);
+        _mockEventBus.Setup(bus => bus.PublishAsync(It.IsAny<GlobalSettingChanged>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Bus unavailable"));
+
+        Assert.True(await service.UpdateSettingByKeyAsync(new UpdateGlobalSettingByKeyDto { Key = key, Value = "False" }));
+
+        _mockGlobalSettingRepository.Verify(repository => repository.GetByKeyAsync(
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _mockEventBus.Verify(bus => bus.PublishAsync(It.Is<GlobalSettingChanged>(message =>
+            message.SettingKey == key && message.SettingId == 17 && message.ChangeType == "Created"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        cache.Verify(service => service.PublishReloadAsync(It.IsAny<string>()), Times.Once);
     }
 
     [Fact]

@@ -59112,6 +59112,16 @@
             "description": "Simple retention override in days.\nWhen set, all media is deleted after this many days regardless of account balance.\nNull means using policy-based retention.",
             "format": "int32"
           },
+          "simpleRetentionMinimumDays": {
+            "type": "integer",
+            "description": "Minimum days allowed for a simple retention override.",
+            "format": "int32"
+          },
+          "simpleRetentionMaximumDays": {
+            "type": "integer",
+            "description": "Maximum days allowed for a simple retention override.",
+            "format": "int32"
+          },
           "isSimpleRetentionOverrideActive": {
             "type": "boolean",
             "description": "Whether the simple retention override is active."
@@ -64730,11 +64740,13 @@
         "type": "object",
         "properties": {
           "retentionDays": {
+            "maximum": 365,
+            "minimum": 1,
             "type": [
               "null",
               "integer"
             ],
-            "description": "Retention days (1-365), or null to clear the override and use policy-based retention.",
+            "description": "Retention days, or null to clear the override and use policy-based retention.",
             "format": "int32"
           }
         },

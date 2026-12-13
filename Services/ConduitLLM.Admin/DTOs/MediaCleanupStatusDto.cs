@@ -1,3 +1,6 @@
+using System.ComponentModel.DataAnnotations;
+using ConduitLLM.Admin.Services;
+
 namespace ConduitLLM.Admin.DTOs
 {
     /// <summary>
@@ -189,6 +192,12 @@ namespace ConduitLLM.Admin.DTOs
         /// </summary>
         public int? SimpleRetentionOverrideDays { get; set; }
 
+        /// <summary>Minimum days allowed for a simple retention override.</summary>
+        public int SimpleRetentionMinimumDays => SimpleRetentionOverridePolicy.MinimumDays;
+
+        /// <summary>Maximum days allowed for a simple retention override.</summary>
+        public int SimpleRetentionMaximumDays => SimpleRetentionOverridePolicy.MaximumDays;
+
         /// <summary>
         /// Whether the simple retention override is active.
         /// </summary>
@@ -301,8 +310,9 @@ namespace ConduitLLM.Admin.DTOs
     public class UpdateSimpleRetentionRequest
     {
         /// <summary>
-        /// Retention days (1-365), or null to clear the override and use policy-based retention.
+        /// Retention days, or null to clear the override and use policy-based retention.
         /// </summary>
+        [Range(SimpleRetentionOverridePolicy.MinimumDays, SimpleRetentionOverridePolicy.MaximumDays)]
         public int? RetentionDays { get; set; }
     }
 

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json;
 
 using Microsoft.EntityFrameworkCore;
@@ -51,17 +52,17 @@ namespace ConduitLLM.Admin.Services
         /// GlobalSetting key for the simple retention override (days).
         /// When set, overrides policy-based retention for all media.
         /// </summary>
-        public const string SETTING_KEY_SIMPLE_RETENTION = "MediaCleanup.SimpleRetentionDays";
+        public const string SETTING_KEY_SIMPLE_RETENTION = SimpleRetentionOverridePolicy.Key;
 
         /// <summary>
         /// Minimum allowed retention days for simple override.
         /// </summary>
-        public const int MIN_RETENTION_DAYS = 1;
+        public const int MIN_RETENTION_DAYS = SimpleRetentionOverridePolicy.MinimumDays;
 
         /// <summary>
         /// Maximum allowed retention days for simple override.
         /// </summary>
-        public const int MAX_RETENTION_DAYS = 365;
+        public const int MAX_RETENTION_DAYS = SimpleRetentionOverridePolicy.MaximumDays;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MediaCleanupStatusService"/> class.
@@ -406,7 +407,7 @@ namespace ConduitLLM.Admin.Services
                     return null;
                 }
 
-                if (int.TryParse(setting.Value, out var days) && days >= MIN_RETENTION_DAYS && days <= MAX_RETENTION_DAYS)
+                if (SimpleRetentionOverridePolicy.TryParse(setting.Value, out var days))
                 {
                     return days;
                 }
@@ -426,42 +427,38 @@ namespace ConduitLLM.Admin.Services
         /// <inheritdoc />
         public async Task SetSimpleRetentionOverrideAsync(int? days, CancellationToken cancellationToken = default)
         {
+            if (days.HasValue && !SimpleRetentionOverridePolicy.IsValid(days.Value))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(days),
+                    $"Retention days must be between {MIN_RETENTION_DAYS} and {MAX_RETENTION_DAYS}");
+            }
+
             using var scope = _scopeFactory.CreateScope();
             var globalSettingService = scope.ServiceProvider.GetRequiredService<IAdminGlobalSettingService>();
 
-            try
+            if (!days.HasValue)
             {
-                if (days.HasValue)
+                // Clearing an already absent override is idempotent.
+                if (!await globalSettingService.DeleteSettingByKeyAsync(SETTING_KEY_SIMPLE_RETENTION) &&
+                    await globalSettingService.GetSettingByKeyAsync(SETTING_KEY_SIMPLE_RETENTION) is not null)
                 {
-                    // Validate the value
-                    if (days.Value < MIN_RETENTION_DAYS || days.Value > MAX_RETENTION_DAYS)
-                    {
-                        throw new ArgumentOutOfRangeException(
-                            nameof(days),
-                            $"Retention days must be between {MIN_RETENTION_DAYS} and {MAX_RETENTION_DAYS}");
-                    }
-
-                    // Use the service layer which publishes GlobalSettingChanged events
-                    await globalSettingService.UpdateSettingByKeyAsync(new UpdateGlobalSettingByKeyDto
-                    {
-                        Key = SETTING_KEY_SIMPLE_RETENTION,
-                        Value = days.Value.ToString(),
-                        Description = "Simple retention override - all media deleted after this many days regardless of balance"
-                    });
-
-                    _logger.LogInformation("Simple retention override set to {Days} days", days.Value);
+                    throw new InvalidOperationException("Failed to clear the media retention override.");
                 }
-                else
-                {
-                    // Clear the override by deleting the setting
-                    await globalSettingService.DeleteSettingByKeyAsync(SETTING_KEY_SIMPLE_RETENTION);
-                    _logger.LogInformation("Simple retention override cleared - using policy-based retention");
-                }
+                _logger.LogInformation("Simple retention override cleared - using policy-based retention");
+                return;
             }
-            catch (ArgumentOutOfRangeException)
+
+            var saved = await globalSettingService.UpdateSettingByKeyAsync(new UpdateGlobalSettingByKeyDto
             {
-                throw; // Re-throw validation errors
-            }
+                Key = SETTING_KEY_SIMPLE_RETENTION,
+                Value = days.Value.ToString(CultureInfo.InvariantCulture),
+                Description = "Simple retention override - all media deleted after this many days regardless of balance"
+            });
+            if (!saved)
+                throw new InvalidOperationException("Failed to save the media retention override.");
+
+            _logger.LogInformation("Simple retention override set to {Days} days", days.Value);
         }
 
         private bool IsOperationEnabled(string cleanupType) => cleanupType switch

@@ -64,7 +64,7 @@ namespace ConduitLLM.Admin.Interfaces
 
         /// <summary>
         /// Gets the simple retention override value (days).
-        /// Returns null if no override is set (using policy-based retention).
+        /// Returns null for absent or invalid overrides so cleanup uses the group policies.
         /// </summary>
         Task<int?> GetSimpleRetentionOverrideAsync(CancellationToken cancellationToken = default);
 
@@ -73,7 +73,7 @@ namespace ConduitLLM.Admin.Interfaces
         /// When set, all media is deleted after the specified number of days regardless of balance.
         /// Pass null to clear the override and use policy-based retention.
         /// </summary>
-        /// <param name="days">Retention days (1-365), or null to clear</param>
+        /// <param name="days">Retention days within the bounds reported by the cleanup status, or null to clear</param>
         /// <param name="cancellationToken">Cancellation token</param>
         Task SetSimpleRetentionOverrideAsync(int? days, CancellationToken cancellationToken = default);
     }

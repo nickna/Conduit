@@ -1,3 +1,4 @@
+using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,9 +38,9 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
 
     private readonly record struct CompletedReload(string RequestId, long CompletedTimestamp);
 
-    private sealed record CacheSnapshot(IReadOnlyDictionary<string, string> Values, DateTime LastLoadTime)
+    private sealed record CacheSnapshot(IReadOnlyDictionary<string, string> Values, DateTime LastLoadTime, RoutingDefaultsDto Routing)
     {
-        public static CacheSnapshot Empty { get; } = new(new Dictionary<string, string>(), DateTime.MinValue);
+        public static CacheSnapshot Empty { get; } = new(new Dictionary<string, string>(), DateTime.MinValue, new());
     }
 
     // Setting keys
@@ -284,6 +285,8 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
         return clamped;
     }
 
+    public RoutingDefaultsDto GetRoutingDefaults() => Volatile.Read(ref _snapshot).Routing;
+
     public async Task InvalidateSettingAsync(string settingKey)
     {
         if (string.IsNullOrWhiteSpace(settingKey) || Volatile.Read(ref _stopRequested))
@@ -294,6 +297,14 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
         var entered = false;
         try
         {
+            if (settingKey is RoutingDefaultsDto.DefaultsKey or RoutingDefaultsDto.SwitchKey)
+            {
+                // A targeted refresh must not combine routing settings from different commits.
+                Interlocked.Increment(ref _invalidations);
+                await ReloadAllSettingsAsync();
+                return;
+            }
+
             await _lock.WaitAsync(_stopping.Token);
             entered = true;
             var snapshot = Volatile.Read(ref _snapshot);
@@ -313,7 +324,7 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
                     updated[settingKey] = newSetting.Value;
                     _logger.LogInformation("Reloaded setting '{Key}' with new value: '{Value}'", settingKey, newSetting.Value);
                 }
-                Volatile.Write(ref _snapshot, new CacheSnapshot(updated, snapshot.LastLoadTime));
+                Volatile.Write(ref _snapshot, snapshot with { Values = updated });
                 if (wasCached)
                     _logger.LogInformation("Invalidated cached setting '{Key}' (old value: '{Value}')", settingKey, oldValue);
             }
@@ -514,7 +525,11 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
                 updated.TryAdd(setting.Key, setting.Value);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            Volatile.Write(ref _snapshot, new CacheSnapshot(updated, _timeProvider.GetUtcNow().UtcDateTime));
+            var routing = RoutingDefaultsDto.Read(updated.GetValueOrDefault(RoutingDefaultsDto.DefaultsKey),
+                updated.GetValueOrDefault(RoutingDefaultsDto.SwitchKey), out var error);
+            if (error is not null)
+                _logger.LogWarning("Invalid Routing.Defaults configuration, using built-in defaults. {Error}", error);
+            Volatile.Write(ref _snapshot, new CacheSnapshot(updated, _timeProvider.GetUtcNow().UtcDateTime, routing));
             _hasLoaded = true;
             _logger.LogDebug("Loaded {Count} settings into cache", updated.Count);
         }

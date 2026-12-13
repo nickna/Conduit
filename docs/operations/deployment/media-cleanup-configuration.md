@@ -59,6 +59,30 @@ ASP.NET configuration uses double underscores as section separators:
 `FailClosed` is the production-safe budget mode. `FailOpen` permits deletion when the budget
 backend fails and should be used only after explicitly accepting that accounting risk.
 
+## Check the retention override before rollout
+
+The scheduled retention phase reads `MediaCleanup.SimpleRetentionDays` once per run.
+A whole number from 1 through 365 replaces balance-based retention and recent-access
+protection for that phase. Without a valid override, cleanup uses group policies.
+Expiration and quota cleanup remain independent.
+
+Earlier Admin versions accepted values up to 3,650 through global settings. Cleanup
+ignored values above 365 and continues to ignore them. New writes reject those values.
+Run this read-only PostgreSQL query on each installation to review the exact stored
+value, including any malformed text. No row means no override.
+
+```sql
+SELECT "Id", "Value", "UpdatedAt"
+FROM "GlobalSettings"
+WHERE "Key" = 'MediaCleanup.SimpleRetentionDays';
+```
+
+Compare the result with `GET /v1/admin/media-cleanup-jobs/simple-retention`.
+An ignored value returns `isOverrideActive: false`. The upgrade leaves stored values
+untouched. Changing an ignored value to 365 activates a deletion policy, so review
+dry-run candidates before setting any replacement. To remove a stale setting, use
+`POST /v1/admin/media-cleanup-jobs/simple-retention` with `{"retentionDays":null}`.
+
 ## Safe rollout runbook
 
 1. Deploy with `MediaLifecycle__Enabled=true` and `MediaLifecycle__DryRunMode=true`.

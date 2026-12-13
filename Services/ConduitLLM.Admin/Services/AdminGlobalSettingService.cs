@@ -1,14 +1,13 @@
-using ConduitLLM.Core.Extensions;
-using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Endpoints;
+using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Configuration.DTOs;
+using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Events;
+using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Services;
 
-using ConduitLLM.Configuration.Messaging;
-
-using ConduitLLM.Configuration.Interfaces;
 namespace ConduitLLM.Admin.Services
 {
     /// <summary>
@@ -18,6 +17,7 @@ namespace ConduitLLM.Admin.Services
     {
         private readonly IGlobalSettingRepository _globalSettingRepository;
         private readonly ILogger<AdminGlobalSettingService> _logger;
+        private readonly IGlobalSettingsCacheService? _cache;
 
         /// <summary>
         /// Initializes a new instance of the AdminGlobalSettingService
@@ -25,17 +25,46 @@ namespace ConduitLLM.Admin.Services
         /// <param name="globalSettingRepository">The global setting repository</param>
         /// <param name="eventBus">Optional event bus (null if not configured)</param>
         /// <param name="logger">The logger</param>
+        /// <param name="cache">Reload fallback if the event bus is unavailable.</param>
         public AdminGlobalSettingService(
             IGlobalSettingRepository globalSettingRepository,
             ILogger<AdminGlobalSettingService> logger,
-            IEventBus? eventBus = null)
+            IEventBus? eventBus = null,
+            IGlobalSettingsCacheService? cache = null)
             : base(eventBus, logger)
         {
+            _cache = cache;
             _globalSettingRepository = globalSettingRepository ?? throw new ArgumentNullException(nameof(globalSettingRepository));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
             // Log event publishing configuration status
             LogEventPublishingConfiguration(nameof(AdminGlobalSettingService));
+        }
+
+        /// <inheritdoc />
+        public async Task<RoutingDefaultsDto> GetRoutingDefaultsAsync(CancellationToken cancellationToken)
+        {
+            // One query prevents reading the policy and switch on opposite sides of a commit.
+            var snapshot = await _globalSettingRepository.ListAsync(cancellationToken);
+            var json = snapshot.FirstOrDefault(item => item.Key == RoutingDefaultsDto.DefaultsKey)?.Value;
+            var enabled = snapshot.FirstOrDefault(item => item.Key == RoutingDefaultsDto.SwitchKey)?.Value;
+            var defaults = RoutingDefaultsDto.Read(json, enabled, out var error);
+            if (error is not null)
+                _logger.LogWarning("Invalid Routing.Defaults configuration, using built-in defaults. {Error}", error);
+            return defaults;
+        }
+
+        /// <inheritdoc />
+        public async Task UpdateRoutingDefaultsAsync(RoutingDefaultsDto defaults, CancellationToken cancellationToken)
+        {
+            if (defaults.ValidationError() is { } error)
+                throw new ArgumentException(error, nameof(defaults));
+
+            await UpsertSettingsAsync(
+            [
+                new(RoutingDefaultsDto.DefaultsKey, defaults.SerializePolicy(), "Default provider-aware chat routing policy"),
+                new(RoutingDefaultsDto.SwitchKey, defaults.ChatRoutingEnabled.ToString(), "Emergency provider-aware chat routing switch")
+            ], cancellationToken);
         }
 
         /// <inheritdoc />
@@ -104,18 +133,7 @@ namespace ConduitLLM.Admin.Services
                 "global setting",
                 id);
 
-            // Publish GlobalSettingChanged event for cache synchronization
-            await PublishEventAsync(
-                new GlobalSettingChanged
-                {
-                    SettingId = createdSetting.Id,
-                    SettingKey = createdSetting.Key,
-                    ChangeType = "Created",
-                    ChangedProperties = new[] { "Created" },
-                    CorrelationId = Guid.NewGuid().ToString()
-                },
-                $"create global setting {createdSetting.Id}",
-                new { SettingKey = createdSetting.Key });
+            await NotifyUpsertAsync(new GlobalSettingChange(createdSetting.Id, createdSetting.Key, true));
 
             return createdSetting.ToDto();
         }
@@ -186,18 +204,7 @@ namespace ConduitLLM.Admin.Services
 
             if (result)
             {
-                // Publish GlobalSettingChanged event for cache invalidation
-                await PublishEventAsync(
-                    new GlobalSettingChanged
-                    {
-                        SettingId = existingSetting.Id,
-                        SettingKey = originalKey,
-                        ChangeType = "Updated",
-                        ChangedProperties = changedProperties.ToArray(),
-                        CorrelationId = Guid.NewGuid().ToString()
-                    },
-                    $"update global setting {id}",
-                    new { SettingKey = originalKey, ChangedProperties = string.Join(", ", changedProperties) });
+                await NotifyChangeAsync(existingSetting.Id, originalKey, "Updated", changedProperties.ToArray());
             }
 
             return result;
@@ -211,37 +218,9 @@ namespace ConduitLLM.Admin.Services
         {
             _logger.LogDebug("Updating global setting with key: {Key}", LoggingSanitizer.S(setting.Key));
 
-            // Get existing setting to determine if this is an update or create
-            var existingSetting = await _globalSettingRepository.GetByKeyAsync(setting.Key);
-            var isCreate = existingSetting == null;
-
             await ValidateValueAsync(setting.Key, setting.Value);
-
-            // Upsert the setting
-            var result = await _globalSettingRepository.UpsertAsync(setting.Key, setting.Value, setting.Description);
-
-            if (result)
-            {
-                // Get the setting after upsert to get the ID
-                var updatedSetting = await _globalSettingRepository.GetByKeyAsync(setting.Key);
-                if (updatedSetting != null)
-                {
-                    // Publish GlobalSettingChanged event
-                    await PublishEventAsync(
-                        new GlobalSettingChanged
-                        {
-                            SettingId = updatedSetting.Id,
-                            SettingKey = setting.Key,
-                            ChangeType = isCreate ? "Created" : "Updated",
-                            ChangedProperties = isCreate ? new[] { "Created" } : new[] { "Value", "Description" },
-                            CorrelationId = Guid.NewGuid().ToString()
-                        },
-                        $"{(isCreate ? "create" : "update")} global setting by key {setting.Key}",
-                        new { SettingKey = setting.Key, ChangeType = isCreate ? "Created" : "Updated" });
-                }
-            }
-
-            return result;
+            await UpsertSettingsAsync([new(setting.Key, setting.Value, setting.Description)], CancellationToken.None);
+            return true;
         }
 
         /// <inheritdoc />
@@ -269,18 +248,7 @@ namespace ConduitLLM.Admin.Services
 
             if (result)
             {
-                // Publish GlobalSettingChanged event for cache invalidation
-                await PublishEventAsync(
-                    new GlobalSettingChanged
-                    {
-                        SettingId = setting.Id,
-                        SettingKey = setting.Key,
-                        ChangeType = "Deleted",
-                        ChangedProperties = new[] { "Deleted" },
-                        CorrelationId = Guid.NewGuid().ToString()
-                    },
-                    $"delete global setting {id}",
-                    new { SettingKey = setting.Key });
+                await NotifyChangeAsync(setting.Id, setting.Key, "Deleted", ["Deleted"]);
             }
 
             return result;
@@ -311,21 +279,41 @@ namespace ConduitLLM.Admin.Services
 
             if (result)
             {
-                // Publish GlobalSettingChanged event for cache invalidation
-                await PublishEventAsync(
-                    new GlobalSettingChanged
-                    {
-                        SettingId = setting.Id,
-                        SettingKey = setting.Key,
-                        ChangeType = "Deleted",
-                        ChangedProperties = new[] { "Deleted" },
-                        CorrelationId = Guid.NewGuid().ToString()
-                    },
-                    $"delete global setting by key {key}",
-                    new { SettingKey = key });
+                await NotifyChangeAsync(setting.Id, setting.Key, "Deleted", ["Deleted"]);
             }
 
             return result;
+        }
+
+        private async Task UpsertSettingsAsync(IReadOnlyList<GlobalSettingWrite> settings, CancellationToken cancellationToken)
+        {
+            // Use the committed IDs, independent of read-replica lag.
+            var changes = await _globalSettingRepository.UpsertManyAsync(settings, cancellationToken);
+            if (changes.Count != settings.Count)
+                throw new InvalidOperationException("The settings repository did not confirm every requested write.");
+
+            var correlationId = Guid.NewGuid().ToString();
+            foreach (var change in changes)
+                await NotifyUpsertAsync(change, correlationId);
+        }
+
+        private Task NotifyUpsertAsync(GlobalSettingChange change, string? correlationId = null) =>
+            NotifyChangeAsync(change.Id, change.Key, change.Created ? "Created" : "Updated",
+                change.Created ? ["Created"] : ["Value", "Description"], correlationId);
+
+        private async Task NotifyChangeAsync(int id, string key, string changeType, string[] properties, string? correlationId = null)
+        {
+            var message = new GlobalSettingChanged
+            {
+                SettingId = id,
+                SettingKey = key,
+                ChangeType = changeType,
+                ChangedProperties = properties,
+                CorrelationId = correlationId ?? Guid.NewGuid().ToString()
+            };
+
+            if (!await TryPublishEventAsync(message, "notify global setting change") && _cache is not null)
+                await _cache.PublishReloadAsync(message.EventId);
         }
 
         private async Task ValidateValueAsync(string key, string value)

@@ -193,8 +193,32 @@ public sealed class MediaRequestDelegateHostTests : IDisposable
     }
 
     [Fact]
+    public async Task SimpleRetention_RejectsOutOfRangeRequestsBeforeSaving()
+    {
+        const string path = "/v1/admin/media-cleanup-jobs/simple-retention";
+        foreach (var days in new[] { 0, 366, 400, 3650 })
+        {
+            using var body = JsonBody($$"""{"retentionDays":{{days}}}""");
+            using var response = await _client.PostAsync(path, body);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        _factory.Status.Verify(service => service.SetSimpleRetentionOverrideAsync(
+            It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        using var validBody = JsonBody("""{"retentionDays":365}""");
+        using var saved = await _client.PostAsync(path, validBody);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        _factory.Status.Verify(service => service.SetSimpleRetentionOverrideAsync(365, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task CleanupSettings_RoundTripThroughGeneratedBodyBindings()
     {
+        using var statusResponse = await _client.GetAsync("/v1/admin/media-cleanup-jobs/status");
+        using var status = await ReadJsonAsync(statusResponse, HttpStatusCode.OK);
+        Assert.Equal(1, status.RootElement.GetProperty("simpleRetentionMinimumDays").GetInt32());
+        Assert.Equal(365, status.RootElement.GetProperty("simpleRetentionMaximumDays").GetInt32());
+
         using var enabledBody = JsonBody("{\"enabled\":false}");
         using var enabledResponse = await _client.PostAsync("/v1/admin/media-cleanup-jobs/enabled", enabledBody);
         using var enabledJson = await ReadJsonAsync(enabledResponse, HttpStatusCode.OK);

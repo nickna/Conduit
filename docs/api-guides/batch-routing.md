@@ -30,6 +30,23 @@ Conduit checks file ownership and authorizes the file's alias against the submit
 
 The ordinary chat route policy, priority and circuit health apply. For cost scoring, Conduit sums the estimated uncached prompt cost and bounded output cost across all rows and choices, then applies each candidate's batch multiplier. This estimate only ranks routes. With `Routing.Chat.Enabled=false`, only the lowest eligible mapping ID can run and its circuit must be available. Batches do not use chat session affinity. If no route qualifies, admission fails without sending any row to synchronous inference.
 
+## Change chat and batch routing defaults
+
+`GET /v1/admin/routing-configurations/routing/defaults` returns the effective
+global policy. A `PUT` to the same path replaces the policy and emergency
+switch in one transaction. Gateway reloads both after the commit. Enabled
+alias policies override the global scoring and affinity settings.
+
+For a switch-only change, use `PUT /v1/admin/global-settings/by-key` with
+`{"key":"Routing.Chat.Enabled","value":"false"}`. A missing or unparseable
+switch retains the enabled default. Editing `Routing.Defaults` alone leaves
+the switch unchanged, even if a legacy document contains `chatRoutingEnabled`.
+
+Both editors validate the Balanced strategy, numeric ranges and positive
+weight total. Omitted fields use built-in defaults. An invalid stored policy
+falls back as a whole, so a malformed field cannot leave partially applied
+weights. Correct it with a valid policy or use `{}` for the built-in defaults.
+
 ## Operating an admitted job
 
 The job and its request IDs are stored together before dispatch. The job retains the alias, mapping, provider, upstream model, endpoint, window, token limits and pricing snapshot. That snapshot includes cache rates and provider cost settings. Groq uses the ordinary input rate as the base for cached batch input to avoid a second discount. Worker preparation passes the bounded requests and saved rates to accounting. Results restore the caller's alias in structured model fields and leave generated text intact.

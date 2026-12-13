@@ -113,6 +113,8 @@ namespace ConduitLLM.Tests.Admin.Services
             // Set up service provider for scope factory
             var services = new ServiceCollection();
             services.AddSingleton<IConfigurationDbContext>(_context);
+            services.AddSingleton<IGlobalSettingRepository>(new GlobalSettingRepository(
+                _database.CreateDbContextFactory(), Mock.Of<ILogger<GlobalSettingRepository>>()));
             services.AddSingleton(_mockStorageService.Object);
             services.AddSingleton(_mockBudgetService.Object);
             services.AddSingleton(_mockMediaRepository.Object);
@@ -499,6 +501,43 @@ namespace ConduitLLM.Tests.Admin.Services
                 service.GetSimpleRetentionOverrideAsync(
                     It.IsAny<CancellationToken>()),
                 Times.Once);
+        }
+
+        [Theory]
+        [InlineData("365", false)]
+        [InlineData("366", true)]
+        [InlineData("400", true)]
+        [InlineData("3650", true)]
+        [InlineData("invalid", true)]
+        public async Task RunScheduledCleanupAsync_OnlyValidOverridesReplaceGroupRetention(
+            string storedValue, bool usesGroupPolicy)
+        {
+            var options = CreateExecutionOptions();
+            options.EnableExpirationCleanup = false;
+            options.EnableReconciliation = false;
+            options.EnableQuotaCleanup = false;
+            ArrangeLockAcquired();
+            SeedTestGroup(1);
+            SeedDefaultRetentionPolicy(); // 60 days for this group's positive balance.
+            SeedVirtualKey(1, 1);
+            SeedMediaRecords(1, 1, 100);
+            var old = CreateMediaRecord("older-than-both", 1);
+            old.CreatedAt = DateTime.UtcNow.AddDays(-370);
+            _context.MediaRecords.Add(old);
+            _context.GlobalSettings.Add(new GlobalSetting { Key = "MediaCleanup.SimpleRetentionDays", Value = storedValue });
+            await _context.SaveChangesAsync();
+
+            var status = new MediaCleanupStatusService(
+                _serviceProvider.GetRequiredService<IServiceScopeFactory>(),
+                Options.Create(options), Mock.Of<ILogger<MediaCleanupStatusService>>());
+            _mockStatusService.Setup(service => service.GetSimpleRetentionOverrideAsync(It.IsAny<CancellationToken>()))
+                .Returns((CancellationToken token) => status.GetSimpleRetentionOverrideAsync(token));
+
+            using var cleanup = CreateService(options);
+            await cleanup.RunScheduledCleanupAsync(CancellationToken.None);
+
+            VerifyBulkDelete("older-than-both", Times.Once());
+            VerifyBulkDelete("storage-key-1-0", usesGroupPolicy ? Times.Once() : Times.Never());
         }
 
         [Fact]

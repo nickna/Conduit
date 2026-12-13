@@ -29,6 +29,22 @@ namespace ConduitLLM.SerializationTests;
 
 public sealed class SourceGeneratedJsonCompatibilityTests
 {
+    [Fact]
+    public void Routing_defaults_preserve_omitted_fields_and_keep_the_switch_out_of_storage()
+    {
+        const string json = """{"chatRoutingEnabled":false,"speedWeight":0.55}""";
+        var request = JsonSerializer.Deserialize(json, AdminHttpJsonContext.Default.RoutingDefaultsDto)!;
+        Assert.Equal(new RoutingDefaultsDto { ChatRoutingEnabled = false, SpeedWeight = 0.55m }, request);
+        var stored = request.SerializePolicy();
+        Assert.DoesNotContain("chatRoutingEnabled", stored);
+        var effective = RoutingDefaultsDto.Read(stored, "false", out var error);
+        Assert.Null(error);
+        Assert.Equal(request, effective);
+        var response = JsonSerializer.SerializeToElement(effective, AdminHttpResponseJsonContext.Default.RoutingDefaultsDto);
+        Assert.False(response.GetProperty("chatRoutingEnabled").GetBoolean());
+        Assert.Equal(0.55m, response.GetProperty("speedWeight").GetDecimal());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

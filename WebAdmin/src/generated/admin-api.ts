@@ -5407,6 +5407,16 @@ export interface components {
        *     Null means using policy-based retention.
        */
       simpleRetentionOverrideDays?: null | number;
+      /**
+       * Format: int32
+       * @description Minimum days allowed for a simple retention override.
+       */
+      simpleRetentionMinimumDays?: number;
+      /**
+       * Format: int32
+       * @description Maximum days allowed for a simple retention override.
+       */
+      simpleRetentionMaximumDays?: number;
       /** @description Whether the simple retention override is active. */
       isSimpleRetentionOverrideActive?: boolean;
     };
@@ -7686,7 +7696,7 @@ export interface components {
     UpdateSimpleRetentionRequest: {
       /**
        * Format: int32
-       * @description Retention days (1-365), or null to clear the override and use policy-based retention.
+       * @description Retention days, or null to clear the override and use policy-based retention.
        */
       retentionDays?: null | number;
     };
