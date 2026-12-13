@@ -82,6 +82,9 @@ namespace ConduitLLM.Configuration.Interfaces
         /// </summary>
         Task<bool> TryReserveSpendAsync(int virtualKeyId, decimal amount, string reservationId, string? attemptId = null);
 
+        /// <summary>Captures the workers currently sharing a media hold for scoped cleanup after a terminal commit.</summary>
+        Task<string[]> GetSpendReservationAttemptsAsync(int virtualKeyId, string reservationId);
+
         /// <summary>
         /// Moves a reservation into the invocation-started state. Started reservations
         /// are not eligible for automatic expiry or ordinary release.

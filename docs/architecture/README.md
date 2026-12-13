@@ -56,6 +56,11 @@ when a file moves into a feature folder. Shared accounting stays in Gateway's
   An unresolved provider call stays [indeterminate](../operations/indeterminate-media-tasks.md).
   [Retention settings](../../Shared/ConduitLLM.Core/Options/AsyncTaskRetentionOptions.cs) apply to
   scheduled cleanup in Gateway and manual cleanup in Admin.
+- **Media spending** — [Workers](../../Shared/ConduitLLM.Core/Services/Abstractions/MediaGenerationOrchestrator.cs)
+  share one [spending reservation](../../Shared/ConduitLLM.Configuration/Services/BatchSpendUpdateService.cs)
+  per task. Each worker releases only its own claim. If a task fails or stops before provider invocation,
+  the terminal writer captures the current claims under the task lock and releases them after commit.
+  A later retry keeps its own claim. A committed debit clears the reservation.
 - **Gateway images** — [ImageEndpointsRegistration](../../Services/ConduitLLM.Gateway/Features/Images/ImageEndpointsRegistration.cs)
   owns both route prefixes. [Generation](../../Services/ConduitLLM.Gateway/Features/Images/ImageGeneration.cs)
   invokes a provider or submits [ImageGenerationRequested](../../Shared/ConduitLLM.Core/Events/DomainEvents.ImageGeneration.cs)

@@ -11,6 +11,7 @@ using ConduitLLM.Core.Models.Pricing;
 using ConduitLLM.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using ConduitLLM.Configuration.Interfaces;
 using Moq;
 using Xunit;
@@ -36,7 +37,9 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         {
         }
 
-        protected override ImageGenerationOrchestrator CreateOrchestrator()
+        protected override ImageGenerationOrchestrator CreateOrchestrator() => CreateOrchestrator(null);
+
+        private ImageGenerationOrchestrator CreateOrchestrator(IBatchSpendUpdateService? spend, TimeProvider? clock = null)
         {
             return new ImageGenerationOrchestrator(
                 ClientFactoryMock.Object,
@@ -53,7 +56,11 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 Metrics,
                 ErrorTrackingServiceMock.Object,
                 LoggerMock.Object as ILogger<ImageGenerationOrchestrator> ?? new Mock<ILogger<ImageGenerationOrchestrator>>().Object,
-                reconciliationStore: _reconciliationStoreMock?.Object);
+                batchSpendService: spend,
+                reconciliationStore: _reconciliationStoreMock?.Object)
+            {
+                LeaseTimeProvider = clock ?? TimeProvider.System
+            };
         }
 
         [Theory]
@@ -472,6 +479,52 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         }
 
         [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        public async Task LeaseHeartbeat_AlwaysReleasesClaimAndUnregistersWorkerAsync(bool disposed, bool renewalFails)
+        {
+            var request = CreateTestEventRequest();
+            var clock = new FakeTimeProvider();
+            var renewal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reservations = new Mock<IBatchSpendUpdateService>();
+            reservations.Setup(r => r.TryReserveSpendAsync(1, 0.01m, request.TaskId, It.IsNotNull<string>()))
+                .ReturnsAsync(true);
+            CancellationTokenSource? source = null;
+            TaskRegistryMock.Setup(r => r.RegisterClaimedTask(request.TaskId, It.IsAny<CancellationTokenSource>()))
+                .Callback((string _, CancellationTokenSource owner) => source = owner);
+            TaskServiceMock.Setup(t => t.MarkProviderInvocationStartedAsync(
+                    request.TaskId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    // Keep the reservation live while the first heartbeat runs.
+                    clock.Advance(TimeSpan.FromMinutes(1));
+                    await renewal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    return false;
+                });
+            var failure = new IOException("Lease storage unavailable");
+            TaskServiceMock.Setup(t => t.ExtendTaskLeaseAsync(
+                    request.TaskId, It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+                .Returns(() =>
+                {
+                    if (disposed) source!.Dispose();
+                    renewal.TrySetResult();
+                    return renewalFails ? Task.FromException<bool>(failure) : Task.FromResult(false);
+                });
+
+            var execution = CreateOrchestrator(reservations.Object, clock).HandleAsync(request, CreateEventContext());
+            if (renewalFails)
+                Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => execution));
+            else
+                await execution;
+
+            Assert.NotNull(source);
+            Assert.Equal(!disposed && !renewalFails, source.IsCancellationRequested);
+            reservations.Verify(r => r.ReleaseSpendReservationAsync(1, request.TaskId, It.IsNotNull<string>()), Times.Once);
+            TaskRegistryMock.Verify(r => r.UnregisterTask(request.TaskId, source), Times.Once);
+        }
+
+        [Theory]
         [InlineData(0, true)]
         [InlineData(100, false)]
         public async Task HandleAsync_WhenGroupBalanceIsExhaustedOrReservationFails_ShouldNotCallProvider(
@@ -484,23 +537,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 .Setup(x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id", It.IsAny<string>()))
                 .ReturnsAsync(false);
 
-            var orchestrator = new ImageGenerationOrchestrator(
-                ClientFactoryMock.Object,
-                TaskServiceMock.Object,
-                StorageServiceMock.Object,
-                EventBusMock.Object,
-                ModelMappingServiceMock.Object,
-                VirtualKeyServiceMock.Object,
-                CostServiceMock.Object,
-                TaskRegistryMock.Object,
-                WebhookServiceMock.Object,
-                HttpClientFactoryMock.Object,
-                ParameterValidatorMock.Object,
-                Metrics,
-                ErrorTrackingServiceMock.Object,
-                LoggerMock.Object as ILogger<ImageGenerationOrchestrator>
-                    ?? new Mock<ILogger<ImageGenerationOrchestrator>>().Object,
-                batchSpendService.Object);
+            var orchestrator = CreateOrchestrator(batchSpendService.Object);
 
             // Act
             await orchestrator.HandleAsync(CreateTestEventRequest(), CreateEventContext());

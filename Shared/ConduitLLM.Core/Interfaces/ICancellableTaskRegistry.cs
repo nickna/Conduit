@@ -13,7 +13,10 @@ namespace ConduitLLM.Core.Interfaces
         /// <param name="cts">The cancellation token source for the task.</param>
         void RegisterTask(string taskId, CancellationTokenSource cts);
 
-        /// <summary>Installs the cancellation source for the authoritative durable claim, replacing a stale local registration.</summary>
+        /// <summary>
+        /// Installs the cancellation source for the authoritative durable claim, replacing a stale local registration.
+        /// The worker owns the source and disposes it after provider work and lease renewal have stopped.
+        /// </summary>
         void RegisterClaimedTask(string taskId, CancellationTokenSource cts);
 
         /// <summary>

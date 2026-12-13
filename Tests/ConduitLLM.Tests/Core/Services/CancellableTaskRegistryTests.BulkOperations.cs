@@ -182,8 +182,10 @@ namespace ConduitLLM.Tests.Core.Services
             }
         }
 
-        [Fact]
-        public async Task NonCancelledTasks_AreNotRemovedByCleanupTimer()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task CleanupTimer_RemovesOnlyCancelledEntriesAndRespectsSourceOwnershipAsync(bool workerOwned)
         {
             // Arrange
             var cancelledTaskRemoved = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -201,7 +203,10 @@ namespace ConduitLLM.Tests.Core.Services
             var cancelledCts = new CancellationTokenSource();
             
             registry.RegisterTask("active-task", activeCts);
-            registry.RegisterTask("cancelled-task", cancelledCts);
+            if (workerOwned)
+                registry.RegisterClaimedTask("cancelled-task", cancelledCts);
+            else
+                registry.RegisterTask("cancelled-task", cancelledCts);
             
             // Cancel only one task
             cancelledCts.Cancel();
@@ -212,6 +217,10 @@ namespace ConduitLLM.Tests.Core.Services
             // Assert
             registry.TryGetCancellationToken("active-task", out _).Should().BeTrue();
             registry.TryGetCancellationToken("cancelled-task", out _).Should().BeFalse();
+            if (workerOwned)
+                Assert.True(cancelledCts.Token.IsCancellationRequested);
+            else
+                Assert.Throws<ObjectDisposedException>(() => cancelledCts.Token);
             
             // Cleanup
             activeCts.Dispose();

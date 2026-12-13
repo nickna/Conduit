@@ -17,7 +17,7 @@ public sealed class SpendReservationOwnershipTests(BillingFaultFixture fixture)
     [Theory(Timeout = 90_000)]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task StaleMediaWorkerCleanupCannotReleaseOperatorRetry(bool oldAdmissionDelayed)
+    public async Task StaleMediaWorkerCleanupCannotReleaseOperatorRetryAsync(bool oldAdmissionDelayed)
     {
         var account = await fixture.SeedAccountAsync(10m);
         await using var old = fixture.CreateBatchService();
@@ -25,13 +25,16 @@ public sealed class SpendReservationOwnershipTests(BillingFaultFixture fixture)
         const string task = "media-retry";
         if (!oldAdmissionDelayed)
             Assert.True(await old.TryReserveSpendAsync(account.KeyId, 6m, task, "old"));
+        var snapshot = await old.GetSpendReservationAttemptsAsync(account.KeyId, task);
         Assert.True(await retry.TryReserveSpendAsync(account.KeyId, 6m, task, "retry"));
         if (oldAdmissionDelayed)
             Assert.True(await old.TryReserveSpendAsync(account.KeyId, 6m, task, "old"));
 
         Assert.Equal(6m, await retry.GetPendingSpendAsync(account.KeyId));
+        if (!oldAdmissionDelayed)
+            await old.ReleaseSpendReservationAsync(account.KeyId, task, Assert.Single(snapshot));
         await old.ReleaseSpendReservationAsync(account.KeyId, task, "old");
-        await old.ReleaseSpendReservationAsync(account.KeyId, task, "old");
+        Assert.Equal("retry", Assert.Single(await retry.GetSpendReservationAttemptsAsync(account.KeyId, task)));
         Assert.Equal(6m, await retry.GetPendingSpendAsync(account.KeyId));
         Assert.False(await retry.TryReserveSpendAsync(account.KeyId, 5m, "other"));
         await retry.ReleaseSpendReservationAsync(account.KeyId, task, "retry");
@@ -44,6 +47,7 @@ public sealed class SpendReservationOwnershipTests(BillingFaultFixture fixture)
         Assert.Equal(6m, await retry.GetPendingSpendAsync(account.KeyId));
         await retry.ReleaseSpendReservationAsync(account.KeyId, task);
         Assert.Equal(0m, await retry.GetPendingSpendAsync(account.KeyId));
+        Assert.Empty(await retry.GetSpendReservationAttemptsAsync(account.KeyId, task));
     }
 
     [Theory(Timeout = 90_000)]

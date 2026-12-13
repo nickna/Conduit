@@ -41,11 +41,7 @@ namespace ConduitLLM.Core.Services
             
             ArgumentNullException.ThrowIfNull(cts);
 
-            var registration = new TaskRegistration
-            {
-                CancellationTokenSource = cts,
-                RegisteredAt = DateTime.UtcNow
-            };
+            var registration = new TaskRegistration(cts, ownsSource: true);
 
             if (_registry.TryAdd(taskId, registration))
             {
@@ -65,7 +61,8 @@ namespace ConduitLLM.Core.Services
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(taskId);
             ArgumentNullException.ThrowIfNull(cts);
-            var registration = new TaskRegistration { CancellationTokenSource = cts, RegisteredAt = DateTime.UtcNow };
+            // A provider can still be unwinding after the registry's grace period expires.
+            var registration = new TaskRegistration(cts, ownsSource: false);
             _registry[taskId] = registration;
             cts.Token.Register(() => MarkTaskAsCancelled(taskId, registration));
         }
@@ -75,7 +72,7 @@ namespace ConduitLLM.Core.Services
         {
             if (_registry.TryGetValue(taskId, out var registration) && ReferenceEquals(registration.CancellationTokenSource, owner)
                 && _registry.TryRemove(new KeyValuePair<string, TaskRegistration>(taskId, registration)))
-                owner.Dispose();
+                registration.DisposeOwnedSource();
         }
 
         /// <inheritdoc/>
@@ -121,16 +118,7 @@ namespace ConduitLLM.Core.Services
             if (_registry.TryRemove(taskId, out var registration))
             {
                 _logger.LogDebug("Unregistered task {TaskId}", taskId);
-                
-                // Dispose the CancellationTokenSource if not already disposed
-                try
-                {
-                    registration.CancellationTokenSource.Dispose();
-                }
-                catch (ObjectDisposedException)
-                {
-                    // Already disposed, ignore
-                }
+                registration.DisposeOwnedSource();
             }
         }
 
@@ -237,12 +225,12 @@ namespace ConduitLLM.Core.Services
             // Stop the cleanup timer
             _cleanupTimer?.Dispose();
             
-            // Cancel and dispose all registered tasks
+            // Workers dispose their claimed sources after the execution has stopped.
             foreach (var kvp in _registry)
             {
                 try
                 {
-                    kvp.Value.CancellationTokenSource.Dispose();
+                    kvp.Value.DisposeOwnedSource();
                 }
                 catch (Exception ex)
                 {
@@ -257,11 +245,16 @@ namespace ConduitLLM.Core.Services
         /// <summary>
         /// Represents a task registration with metadata.
         /// </summary>
-        private class TaskRegistration
+        private sealed class TaskRegistration(CancellationTokenSource source, bool ownsSource)
         {
-            public CancellationTokenSource CancellationTokenSource { get; set; } = null!;
-            public DateTime RegisteredAt { get; set; }
+            public CancellationTokenSource CancellationTokenSource { get; } = source;
             public DateTime? CancelledAt { get; set; }
+
+            public void DisposeOwnedSource()
+            {
+                if (ownsSource)
+                    CancellationTokenSource.Dispose();
+            }
         }
     }
 }

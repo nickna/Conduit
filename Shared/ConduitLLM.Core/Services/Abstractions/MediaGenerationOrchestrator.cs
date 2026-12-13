@@ -63,6 +63,7 @@ namespace ConduitLLM.Core.Services.Abstractions
         private readonly IMediaTaskTerminalWriter? _terminalWriter;
         private readonly IMediaTaskReconciliationStore? _reconciliationStore;
         private string? _workerId;
+        internal TimeProvider LeaseTimeProvider { get; init; } = TimeProvider.System;
 
         protected MediaGenerationOrchestrator(
             ILLMClientFactory clientFactory,
@@ -355,19 +356,22 @@ namespace ConduitLLM.Core.Services.Abstractions
             }
             finally
             {
-                leaseHeartbeatCts.Cancel();
-                await leaseHeartbeat;
-
-                if (reservationCreated && !reservationHandedOff && _batchSpendService != null)
+                try
                 {
+                    leaseHeartbeatCts.Cancel();
+                    await leaseHeartbeat;
+                }
+                finally
+                {
+                    // Renewal failures must not strand this attempt's hold or registry entry.
                     try
                     {
-                        // An operator retry may already share the task's hold. Drop only
-                        // this worker's claim, atomically with the last-owner check.
-                        await _batchSpendService.ReleaseSpendReservationAsync(
-                            reservationVirtualKeyId,
-                            reservationId,
-                            workerId);
+                        if (reservationCreated && !reservationHandedOff && _batchSpendService != null)
+                        {
+                            // A retry may share the hold. Release only this worker's claim.
+                            await _batchSpendService.ReleaseSpendReservationAsync(
+                                reservationVirtualKeyId, reservationId, workerId);
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -376,10 +380,11 @@ namespace ConduitLLM.Core.Services.Abstractions
                             reservationId,
                             reservationVirtualKeyId);
                     }
+                    finally
+                    {
+                        _taskRegistry.UnregisterTask(reservationId, taskCts);
+                    }
                 }
-
-                // Always unregister the task from the cancellation registry
-                _taskRegistry.UnregisterTask(GetRequestId(request), taskCts);
             }
         }
 
@@ -393,7 +398,7 @@ namespace ConduitLLM.Core.Services.Abstractions
             {
                 while (!cancellationToken.IsCancellationRequested)
                 {
-                    await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken);
+                    await Task.Delay(TimeSpan.FromMinutes(1), LeaseTimeProvider, cancellationToken);
                     if (!await _taskService.ExtendTaskLeaseAsync(
                             taskId, workerId, TimeSpan.FromMinutes(15), cancellationToken))
                     {
@@ -401,6 +406,10 @@ namespace ConduitLLM.Core.Services.Abstractions
                         // A competing listener may have received the cancellation message.
                         // Interrupt only this worker, even when a retry already owns the ID.
                         try { await execution.CancelAsync(); }
+                        catch (ObjectDisposedException)
+                        {
+                            // A concurrent shutdown may already have retired this execution.
+                        }
                         catch (AggregateException ex)
                         {
                             _logger.LogWarning(ex, "A cancellation callback failed after losing a media task lease");

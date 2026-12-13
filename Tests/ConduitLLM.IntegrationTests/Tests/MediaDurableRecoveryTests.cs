@@ -239,6 +239,56 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
     }
 
     [Theory]
+    [InlineData(false, false, TaskState.Failed)]
+    [InlineData(true, false, TaskState.Indeterminate)]
+    [InlineData(true, true, TaskState.Failed)]
+    public async Task ReplacementFailureRetiresCrashedHoldsOnlyBeforeInvocationAsync(
+        bool started, bool completed, TaskState expected)
+    {
+        await fixture.ResetAsync();
+        var id = await AddStrandedAsync();
+        var repository = fixture.Repository();
+        var duration = TimeSpan.FromMinutes(15);
+        Assert.Equal(AsyncTaskClaimResult.Claimed, await repository.TryClaimTaskAsync(id, "crashed", duration));
+        await ExpireAsync(id);
+        Assert.Equal(AsyncTaskClaimResult.Claimed, await repository.TryClaimTaskAsync(id, "replacement", duration));
+        if (started) Assert.True(await repository.MarkProviderInvocationStartedAsync(id, "replacement"));
+        if (completed) Assert.True(await repository.MarkProviderInvocationCompletedAsync(id, "replacement"));
+
+        // The replacement can fail validation before it acquires a reservation of its own.
+        var reservations = new Mock<IBatchSpendUpdateService>(MockBehavior.Strict);
+        reservations.Setup(r => r.GetSpendReservationAttemptsAsync(1, id)).ReturnsAsync(new[] { "crashed" });
+        int? stateAtRelease = null;
+        reservations.Setup(r => r.ReleaseSpendReservationAsync(1, id, "crashed")).Returns(async () =>
+        {
+            await using var observer = fixture.Db();
+            stateAtRelease = (await observer.AsyncTasks.SingleAsync(t => t.Id == id)).State;
+        });
+        fixture.Reservations = reservations.Object;
+        using var host = fixture.Host(worker: true);
+        await host.StartAsync();
+        try
+        {
+            using var scope = host.Services.CreateScope();
+            var writer = scope.ServiceProvider.GetRequiredService<IMediaTaskTerminalWriter>();
+            Assert.False(await writer.CommitAsync(new(id, TaskState.Failed, "crashed")));
+            reservations.VerifyNoOtherCalls();
+
+            Assert.True(await writer.CommitAsync(new(id, TaskState.Failed, "replacement")));
+            await using var db = fixture.Db();
+            Assert.Equal((int)expected, (await db.AsyncTasks.SingleAsync(t => t.Id == id)).State);
+            if (!started)
+            {
+                Assert.Equal((int)TaskState.Failed, stateAtRelease);
+                reservations.Verify(r => r.GetSpendReservationAttemptsAsync(1, id), Times.Once);
+                reservations.Verify(r => r.ReleaseSpendReservationAsync(1, id, "crashed"), Times.Once);
+            }
+            reservations.VerifyNoOtherCalls();
+        }
+        finally { await host.StopAsync(); }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ApiCancellationOutbox_InterruptsRemoteWorkerAndPreservesProviderUncertaintyAsync(bool providerStarted)

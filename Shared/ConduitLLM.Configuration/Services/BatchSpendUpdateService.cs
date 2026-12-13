@@ -46,8 +46,10 @@ namespace ConduitLLM.Configuration.Services
         private readonly string _settledReservationPrefix = "spend_reservations_settled:group:";
         private readonly string _reservationOwnerPrefix = "spend_reservation_owners:group:";
         private readonly string _reservationBoundPrefix = "spend_reservation_bounds:group:";
-        private static string ReservationAttempts(int groupId, string reservationId) =>
-            $"spend_reservation_attempts:group:{groupId}:request:{reservationId}";
+        // Terminal writers can snapshot attempts by the task's persisted owner without
+        // opening another database connection while the task row is locked.
+        private static string ReservationAttempts(int virtualKeyId, string reservationId) =>
+            $"spend_reservation_attempts:key:{virtualKeyId}:request:{reservationId}";
         private readonly ConcurrentQueue<FallbackSpendUpdate> _fallbackQueue = new();
         private const decimal SpendUnitScale = 100_000_000m;
 
@@ -389,7 +391,7 @@ namespace ConduitLLM.Configuration.Services
                     $"{_reservationBoundPrefix}{account.GroupId}",
                     JobHoldTotal(account.GroupId),
                     GroupGeneration(account.GroupId),
-                    ReservationAttempts(account.GroupId, reservationId)
+                    ReservationAttempts(virtualKeyId, reservationId)
                 },
                 new RedisValue[]
                 {
@@ -567,6 +569,14 @@ namespace ConduitLLM.Configuration.Services
         }
 
         /// <inheritdoc />
+        public async Task<string[]> GetSpendReservationAttemptsAsync(int virtualKeyId, string reservationId)
+        {
+            var redis = await _redisConnectionFactory.GetConnectionAsync();
+            var attempts = await redis.GetDatabase().SetMembersAsync(ReservationAttempts(virtualKeyId, reservationId));
+            return Array.ConvertAll(attempts, attempt => attempt.ToString());
+        }
+
+        /// <inheritdoc />
         public async Task ReleaseSpendReservationAsync(
             int virtualKeyId, string reservationId, string? attemptId = null)
         {
@@ -620,7 +630,7 @@ namespace ConduitLLM.Configuration.Services
                 script,
                 new RedisKey[] { reservationsKey, reservationExpiryKey, reservedTotalKey,
                     $"{_reservationOwnerPrefix}{groupId.Value}", $"{_reservationBoundPrefix}{groupId.Value}",
-                    ReservationAttempts(groupId.Value, reservationId) },
+                    ReservationAttempts(virtualKeyId, reservationId) },
                 new RedisValue[] { reservationId, virtualKeyId, attemptId ?? string.Empty });
         }
 
