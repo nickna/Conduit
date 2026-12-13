@@ -78,13 +78,9 @@ namespace ConduitLLM.Gateway.Endpoints
             Logger.LogDebug("Getting status for task {TaskId}", taskId);
             try
             {
-                var status = await _taskService.GetTaskStatusAsync(taskId);
-                if (!AsyncTaskOwnership.IsOwnedBy(status, virtualKeyId))
-                {
-                    LogOwnershipFailure(taskId, virtualKeyId, status);
-                    return TaskNotFound();
-                }
-                return Ok(CustomerStatus(status!));
+                var status = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, Logger, HttpContext.RequestAborted);
+                if (status is null) return TaskNotFound();
+                return Ok(CustomerStatus(status));
             }
             catch (InvalidOperationException ex)
             {
@@ -106,12 +102,8 @@ namespace ConduitLLM.Gateway.Endpoints
 
             try
             {
-                var status = await _taskService.GetTaskStatusAsync(taskId);
-                if (!AsyncTaskOwnership.IsOwnedBy(status, virtualKeyId))
-                {
-                    LogOwnershipFailure(taskId, virtualKeyId, status);
-                    return TaskNotFound();
-                }
+                var status = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, Logger, HttpContext.RequestAborted);
+                if (status is null) return TaskNotFound();
 
                 await _taskService.CancelTaskAsync(taskId);
                 Logger.LogInformation("Task {TaskId} cancelled successfully", taskId);
@@ -146,12 +138,8 @@ namespace ConduitLLM.Gateway.Endpoints
 
             try
             {
-                var initialStatus = await _taskService.GetTaskStatusAsync(taskId);
-                if (!AsyncTaskOwnership.IsOwnedBy(initialStatus, virtualKeyId))
-                {
-                    LogOwnershipFailure(taskId, virtualKeyId, initialStatus);
-                    return TaskNotFound();
-                }
+                var initialStatus = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, Logger, HttpContext.RequestAborted);
+                if (initialStatus is null) return TaskNotFound();
 
                 var status = await _taskService.PollTaskUntilCompletedAsync(
                     taskId,
@@ -188,21 +176,5 @@ namespace ConduitLLM.Gateway.Endpoints
 
         private IResult TaskNotFound() =>
             OpenAIError(404, "The requested task was not found", "not_found", "not_found_error");
-
-        private void LogOwnershipFailure(
-            string taskId,
-            int virtualKeyId,
-            AsyncTaskStatus? taskStatus)
-        {
-            if (taskStatus is not null)
-            {
-                Logger.LogWarning(
-                    "Virtual key {VirtualKeyId} attempted to access task {TaskId} owned by {OwnerKeyId}",
-                    virtualKeyId,
-                    taskId,
-                    taskStatus.Metadata?.VirtualKeyId);
-            }
-        }
-
     }
 }

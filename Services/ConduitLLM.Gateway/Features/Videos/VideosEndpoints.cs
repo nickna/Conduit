@@ -120,11 +120,10 @@ namespace ConduitLLM.Gateway.Endpoints
             VideoGenerationRequest request,
             CancellationToken cancellationToken = default)
         {
-            if (CurrentVirtualKeyId == null)
+            if (CurrentVirtualKeyId is not int virtualKeyId)
             {
                 return OpenAIError(401, "Virtual key not found in request context", "unauthorized");
             }
-            var virtualKeyId = CurrentVirtualKeyId.Value;
 
             // Validate the request
             if (string.IsNullOrWhiteSpace(request.Prompt))
@@ -235,26 +234,14 @@ namespace ConduitLLM.Gateway.Endpoints
             string taskId,
             CancellationToken cancellationToken = default)
         {
-            if (CurrentVirtualKeyId == null)
+            if (CurrentVirtualKeyId is not int virtualKeyId)
             {
                 return OpenAIError(401, "Virtual key not found in request context", "unauthorized");
             }
-            var virtualKeyId = CurrentVirtualKeyId.Value;
 
-            var taskStatus = await _taskService.GetTaskStatusAsync(taskId, cancellationToken);
-            if (taskStatus == null)
-            {
+            var taskStatus = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, Logger, cancellationToken);
+            if (taskStatus is null)
                 return OpenAIError(404, "The requested task was not found", "not_found");
-            }
-
-            // Validate task ownership for security
-            if (!AsyncTaskOwnership.IsOwnedBy(taskStatus, virtualKeyId))
-            {
-                // Return 404 instead of 403 to prevent information disclosure
-                Logger.LogWarning("Virtual key {VirtualKeyId} attempted to access task {TaskId} owned by {OwnerKeyId}",
-                    virtualKeyId, taskId, taskStatus.Metadata?.VirtualKeyId);
-                return OpenAIError(404, "The requested task was not found", "not_found");
-            }
 
             // Map internal task status to API response
             var response = new VideoGenerationTaskStatus
@@ -285,25 +272,14 @@ namespace ConduitLLM.Gateway.Endpoints
             string taskId,
             CancellationToken cancellationToken = default)
         {
-            if (CurrentVirtualKeyId == null)
+            if (CurrentVirtualKeyId is not int virtualKeyId)
             {
                 return OpenAIError(401, "Virtual key not found in request context", "unauthorized");
             }
-            var virtualKeyId = CurrentVirtualKeyId.Value;
 
-            var taskStatus = await _taskService.GetTaskStatusAsync(taskId, cancellationToken);
-            if (taskStatus == null)
-            {
+            var taskStatus = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, Logger, cancellationToken);
+            if (taskStatus is null)
                 return OpenAIError(404, "The requested task was not found", "not_found");
-            }
-
-            // Validate task ownership for security
-            if (!AsyncTaskOwnership.IsOwnedBy(taskStatus, virtualKeyId))
-            {
-                Logger.LogWarning("Virtual key {VirtualKeyId} attempted to retry task {TaskId} owned by {OwnerKeyId}",
-                    virtualKeyId, taskId, taskStatus.Metadata?.VirtualKeyId);
-                return OpenAIError(404, "The requested task was not found", "not_found");
-            }
 
             // Validate task can be retried
             if (taskStatus.State != TaskState.Failed)
@@ -353,25 +329,14 @@ namespace ConduitLLM.Gateway.Endpoints
             string taskId,
             CancellationToken cancellationToken = default)
         {
-            if (CurrentVirtualKeyId == null)
+            if (CurrentVirtualKeyId is not int virtualKeyId)
             {
                 return OpenAIError(401, "Virtual key not found in request context", "unauthorized");
             }
-            var virtualKeyId = CurrentVirtualKeyId.Value;
 
-            var taskStatus = await _taskService.GetTaskStatusAsync(taskId, cancellationToken);
-            if (taskStatus == null)
-            {
+            var taskStatus = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, Logger, cancellationToken);
+            if (taskStatus is null)
                 return OpenAIError(404, "The requested task was not found", "not_found");
-            }
-
-            // Validate task ownership for security
-            if (!AsyncTaskOwnership.IsOwnedBy(taskStatus, virtualKeyId))
-            {
-                Logger.LogWarning("Virtual key {VirtualKeyId} attempted to cancel task {TaskId} owned by {OwnerKeyId}",
-                    virtualKeyId, taskId, taskStatus.Metadata?.VirtualKeyId);
-                return OpenAIError(404, "The requested task was not found", "not_found");
-            }
 
             // Check if task can be cancelled
             if (taskStatus.State == TaskState.Completed || taskStatus.State == TaskState.Failed)
