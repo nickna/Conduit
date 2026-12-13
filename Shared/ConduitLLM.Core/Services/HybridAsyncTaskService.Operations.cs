@@ -1,7 +1,6 @@
 using System.Text.Json;
 
 using ConduitLLM.Core.Events;
-using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Serialization;

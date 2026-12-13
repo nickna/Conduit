@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using ConduitLLM.Core.Exceptions;
-using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Configuration.Entities;
 using GatewayOpsMetrics = ConduitLLM.Gateway.Services.GatewayOperationsMetricsService;
