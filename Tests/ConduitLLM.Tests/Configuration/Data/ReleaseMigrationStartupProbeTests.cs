@@ -17,10 +17,18 @@ public sealed class ReleaseMigrationStartupProbeTests
         try
         {
             var options = new NpgsqlConnectionStringBuilder(fixture.ConnectionString)
-                { Pooling = true, MaxPoolSize = 1, Timeout = 2, CommandTimeout = 2 };
+                { Pooling = true, MaxPoolSize = 1, Timeout = 15, CommandTimeout = 2 };
             await using var source = NpgsqlDataSource.Create(options.ConnectionString);
             var probe = new ReleaseMigrationStartupProbe(source);
+            // Allow normal connection setup on the first probe. Subsequent probes must
+            // promptly reacquire the same pool slot, even after a failed history read.
             Assert.False(await probe.IsReadyAsync());
+            async Task<bool> ProbeWarmPoolAsync()
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                return await probe.IsReadyAsync(deadline.Token);
+            }
+
             await using var control = new NpgsqlConnection(fixture.ConnectionString);
             await control.OpenAsync();
             await using (var history = new NpgsqlCommand("""
@@ -28,17 +36,17 @@ public sealed class ReleaseMigrationStartupProbeTests
                 INSERT INTO "__EFMigrationsHistory" VALUES ('00000000000000_Previous', 'test')
                 """, control))
                 await history.ExecuteNonQueryAsync();
-            Assert.False(await probe.IsReadyAsync());
+            Assert.False(await ProbeWarmPoolAsync());
             await using (var current = new NpgsqlCommand("UPDATE \"__EFMigrationsHistory\" SET \"MigrationId\" = @current", control))
             {
                 current.Parameters.AddWithValue("current", ConduitSchemaVersion.Current);
                 await current.ExecuteNonQueryAsync();
             }
-            Assert.True(await probe.IsReadyAsync());
-            Assert.True(await probe.IsReadyAsync()); // Same single-slot pool remains usable.
+            Assert.True(await ProbeWarmPoolAsync());
+            Assert.True(await ProbeWarmPoolAsync()); // Same single-slot pool remains usable.
             await using (var future = new NpgsqlCommand("UPDATE \"__EFMigrationsHistory\" SET \"MigrationId\" = '99991231235959_Future'", control))
                 await future.ExecuteNonQueryAsync();
-            Assert.False(await probe.IsReadyAsync());
+            Assert.False(await ProbeWarmPoolAsync());
             await using (var restore = new NpgsqlCommand("UPDATE \"__EFMigrationsHistory\" SET \"MigrationId\" = @current", control))
             {
                 restore.Parameters.AddWithValue("current", ConduitSchemaVersion.Current);
@@ -47,13 +55,13 @@ public sealed class ReleaseMigrationStartupProbeTests
 
             await using (var acquire = new NpgsqlCommand($"SELECT pg_advisory_lock({ReleaseMigrationLock.Id})", control))
                 await acquire.ExecuteNonQueryAsync();
-            try { Assert.False(await probe.IsReadyAsync()); }
+            try { Assert.False(await ProbeWarmPoolAsync()); }
             finally
             {
                 await using var release = new NpgsqlCommand($"SELECT pg_advisory_unlock({ReleaseMigrationLock.Id})", control);
                 await release.ExecuteNonQueryAsync();
             }
-            Assert.True(await probe.IsReadyAsync());
+            Assert.True(await ProbeWarmPoolAsync());
             // A completed probe must have released its transaction-level lock;
             // it cannot leave the next release job blocked on a pooled session.
             await using var exclusive = new NpgsqlCommand($"SELECT pg_try_advisory_lock({ReleaseMigrationLock.Id})", control);
