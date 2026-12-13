@@ -32,7 +32,7 @@ public abstract class RedisCacheServiceBase
     }
 
     /// <summary>Failures where a cache consumer can use its fallback or skip optional cleanup.</summary>
-    protected static bool IsCacheFailure(Exception error) =>
+    protected internal static bool IsCacheFailure(Exception error) =>
         error is RedisException or RedisCommandException or TimeoutException or ObjectDisposedException or JsonException;
 
     /// <summary>

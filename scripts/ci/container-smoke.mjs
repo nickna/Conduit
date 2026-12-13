@@ -91,7 +91,7 @@ try {
     supportsChat: true, supportsStreaming: true, inputModalities: ['text'], outputModalities: ['text'] });
   const identifier = await adminApi(`/models/${model.id}/identifiers`, 'POST', { identifier: 'ci-chat', provider: 1, isPrimary: true });
   const association = identifier.id;
-  await adminApi('/model-costs', 'POST', { costName: 'CI deterministic pricing', pricingModel: 'standard', modelType: 'chat',
+  const cost = await adminApi('/model-costs', 'POST', { costName: 'CI deterministic pricing', pricingModel: 'standard', modelType: 'chat',
     inputCostPerMillionTokens: 2, outputCostPerMillionTokens: 4, modelProviderTypeAssociationIds: [association] });
   const mapping = await adminApi('/model-provider-mappings', 'POST', { modelAlias: 'ci-chat', providerModelId: 'ci-chat',
     providerId: provider.id, modelProviderTypeAssociationId: association, priority: 0, weight: 1, isEnabled: true });
@@ -173,6 +173,19 @@ try {
     const browser = await import(pathToFileURL(resolve(process.env.CI_BROWSER_MODULE)).href);
     await browser.smoke({ start, admin, gateway, env, master, group, key, output, report });
   }
+  // Wait for the initial create to finish so it cannot satisfy the update assertion.
+  const redis = (...args) => docker(['exec', `${run}-redis`, 'redis-cli', '--raw', ...args]);
+  await until('Gateway processed the initial model cost', () =>
+    Number(redis('GET', 'conduit:cache:modelcost:stats:invalidations')) > 0);
+  const byId = `modelcost:id:${cost.id}`;
+  const alias = 'modelcost:pattern:ci-chat';
+  const control = 'modelcost:pattern:ci-chat-other';
+  const unrelated = JSON.stringify({ Id: cost.id + 1 });
+  assert.equal(redis('MSET', byId, JSON.stringify({ id: cost.id, pricingModel: 1 }),
+    alias, JSON.stringify({ Id: cost.id, ParsedPricingConfiguration: { Rates: {} } }), control, unrelated), 'OK');
+  await adminApi(`/model-costs/${cost.id}`, 'PATCH', { inputCostPerMillionTokens: 3 });
+  await until('Admin repricing evicts matching legacy Gateway costs', () => redis('EXISTS', byId, alias) === '0');
+  assert.equal(redis('GET', control), unrelated, 'Unrelated legacy pricing must survive repricing');
   for (const service of ['admin', 'gateway', ...(images.webadmin ? ['webadmin'] : [])]) {
     await until(`${service} packaged Docker healthcheck`, () => JSON.parse(docker(['inspect', `${run}-${service}`]))[0].State.Health.Status === 'healthy');
   }

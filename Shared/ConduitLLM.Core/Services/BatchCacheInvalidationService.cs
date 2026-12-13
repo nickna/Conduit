@@ -11,7 +11,7 @@ namespace ConduitLLM.Core.Services
     /// <summary>
     /// Background service that batches cache invalidation requests for optimal performance
     /// </summary>
-    public class BatchCacheInvalidationService : BackgroundService, IBatchCacheInvalidationService
+    public class BatchCacheInvalidationService : BackgroundService, IBatchCacheInvalidationService, ILegacyModelCostInvalidationQueue
     {
         private readonly ConcurrentDictionary<CacheType, ConcurrentQueue<InvalidationRequest>> _queues;
         private readonly IServiceProvider _serviceProvider;
@@ -20,7 +20,7 @@ namespace ConduitLLM.Core.Services
         private ITimer? _batchTimer;
         private readonly TimeProvider _timeProvider;
         private BatchInvalidationOptions _options;
-        private readonly SemaphoreSlim _processingSemaphore;
+        private readonly ConcurrentDictionary<CacheType, byte> _processing = new();
         private long _totalQueued;
         private long _totalProcessed;
         private long _totalCoalesced;
@@ -41,7 +41,6 @@ namespace ConduitLLM.Core.Services
             
             _queues = new ConcurrentDictionary<CacheType, ConcurrentQueue<InvalidationRequest>>();
             _stats = new ConcurrentDictionary<CacheType, CacheTypeStats>();
-            _processingSemaphore = new SemaphoreSlim(1, 1);
             
             // Initialize queues and stats for each cache type
             foreach (CacheType cacheType in Enum.GetValues<CacheType>())
@@ -54,6 +53,15 @@ namespace ConduitLLM.Core.Services
         public async Task QueueInvalidationAsync<T>(string key, T eventData, CacheType cacheType) where T : DomainEvent
         {
             if (cacheType == CacheType.ModelCost) await InvalidateBillingAsync();
+            await QueueCleanupAsync(key, eventData, cacheType);
+        }
+
+        // ModelCostChanged already expired the required caches using the delivery's cancellation token.
+        public Task QueueLegacyModelCostAsync(ModelCostChanged change) =>
+            QueueCleanupAsync(change.PartitionKey, change, CacheType.ModelCost);
+
+        private async Task QueueCleanupAsync<T>(string key, T eventData, CacheType cacheType) where T : DomainEvent
+        {
             if (!_options.Enabled)
             {
                 await ProcessDirectInvalidation(key, eventData, cacheType);
@@ -80,7 +88,7 @@ namespace ConduitLLM.Core.Services
             if (request.Priority == InvalidationPriority.Critical || 
                 _queues[cacheType].Count >= _options.MaxBatchSize)
             {
-                await TriggerImmediateProcessing();
+                await TryProcessBatchAsync(cacheType);
             }
         }
 
@@ -122,7 +130,7 @@ namespace ConduitLLM.Core.Services
             if (priority == InvalidationPriority.Critical || 
                 _queues[cacheType].Count >= _options.MaxBatchSize)
             {
-                await TriggerImmediateProcessing();
+                await TryProcessBatchAsync(cacheType);
             }
         }
 
@@ -233,35 +241,22 @@ namespace ConduitLLM.Core.Services
             await base.StopAsync(cancellationToken);
         }
 
-        private async Task ProcessAllBatches()
+        private Task ProcessAllBatches() =>
+            Task.WhenAll(_queues.Where(pair => !pair.Value.IsEmpty).Select(pair => TryProcessBatchAsync(pair.Key)));
+
+        private async Task TryProcessBatchAsync(CacheType cacheType)
         {
-            if (!await _processingSemaphore.WaitAsync(0))
-            {
-                // Already processing, skip this cycle
-                return;
-            }
+            // Serialize each queue independently. An alias scan must never hold up a key revocation.
+            if (!_processing.TryAdd(cacheType, 0)) return;
 
             try
             {
-                var tasks = new List<Task>();
-
-                foreach (var cacheType in _queues.Keys)
-                {
-                    if (_queues[cacheType].Count > 0)
-                    {
-                        tasks.Add(ProcessBatch(cacheType));
-                    }
-                }
-
-                if (tasks.Any())
-                {
-                    await Task.WhenAll(tasks);
-                    _lastProcessedTime = DateTime.UtcNow;
-                }
+                await ProcessBatch(cacheType);
+                _lastProcessedTime = DateTime.UtcNow;
             }
             finally
             {
-                _processingSemaphore.Release();
+                _processing.TryRemove(cacheType, out _);
             }
         }
 
@@ -409,10 +404,16 @@ namespace ConduitLLM.Core.Services
                     break;
                     
                 case CacheType.ModelCost:
-                    var modelCostCache = scope.ServiceProvider.GetService<IModelCostCache>();
-                    if (modelCostCache != null && int.TryParse(key, out var costId))
+                    try
                     {
-                        await modelCostCache.InvalidateModelCostAsync(costId);
+                        var modelCostCache = scope.ServiceProvider.GetService<IModelCostCache>();
+                        if (modelCostCache != null && int.TryParse(key, out var costId))
+                            await modelCostCache.InvalidateModelCostAsync(costId);
+                    }
+                    catch (Exception ex) when (RedisCacheServiceBase.IsCacheFailure(ex))
+                    {
+                        // Lazy Redis subscription can fail before the adapter handles the request.
+                        _logger.LogError(ex, "Failed to initialize or invalidate the legacy model cost cache");
                     }
                     break;
             }
@@ -438,12 +439,6 @@ namespace ConduitLLM.Core.Services
                 // Default
                 _ => InvalidationPriority.Normal
             };
-        }
-
-        private async Task TriggerImmediateProcessing()
-        {
-            _logger.LogDebug("Triggering immediate batch processing");
-            await ProcessAllBatches();
         }
 
         private void UpdateAverageProcessTime(CacheType cacheType, TimeSpan duration)

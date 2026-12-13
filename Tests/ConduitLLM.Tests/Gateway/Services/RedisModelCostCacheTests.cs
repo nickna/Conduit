@@ -25,6 +25,7 @@ public sealed class RedisModelCostCacheTests
         redis.Entries[CacheKeys.ModelCost.ByModelId("direct")] =
             """{"id":7,"pricingModel":1,"pricingConfiguration":"{}"}""";
         redis.Entries[CacheKeys.ModelCost.ById(8)] = """{"Id":8}""";
+        redis.Entries["modelcost:unrelated"] = """{"Id":7}""";
         redis.Entries["costs:generation:modelcost:id:7"] = """{"Id":7}""";
         using var cache = redis.CreateCache();
 
@@ -34,7 +35,30 @@ public sealed class RedisModelCostCacheTests
         Assert.False(redis.Entries.ContainsKey(CacheKeys.ModelCost.ByModelId("direct")));
         Assert.True(redis.Entries.ContainsKey(CacheKeys.ModelCost.ByPattern("incomplete")));
         Assert.True(redis.Entries.ContainsKey(CacheKeys.ModelCost.ById(8)));
+        Assert.True(redis.Entries.ContainsKey("modelcost:unrelated"));
         Assert.True(redis.Entries.ContainsKey("costs:generation:modelcost:id:7"));
+        Assert.Empty(redis.Published);
+    }
+
+    [Fact]
+    public async Task IdInvalidationScansEveryPrimaryAndSkipsReplicasAsync()
+    {
+        var redis = new RedisFixture();
+        var replica = new Mock<IServer>(MockBehavior.Strict);
+        replica.SetupGet(server => server.IsReplica).Returns(true);
+        var second = new Mock<IServer>();
+        RedisKey alias = CacheKeys.ModelCost.ByPattern("second-primary");
+        redis.Entries[alias] = """{"Id":7}""";
+        second.Setup(server => server.KeysAsync(7, "modelcost:pattern:*", It.IsAny<int>(), It.IsAny<long>(),
+            It.IsAny<int>(), It.IsAny<CommandFlags>())).Returns(new[] { alias }.ToAsyncEnumerable());
+        using var cache = redis.CreateCache();
+        redis.Connection.Setup(c => c.GetServers()).Returns([redis.Server.Object, replica.Object, second.Object]);
+        redis.Server.Setup(server => server.KeysAsync(7, "modelcost:pattern:*", It.IsAny<int>(), It.IsAny<long>(),
+            It.IsAny<int>(), It.IsAny<CommandFlags>())).Returns(AsyncEnumerable.Empty<RedisKey>());
+
+        await cache.InvalidateModelCostsAsync(new HashSet<int> { 7 });
+
+        Assert.Empty(redis.Entries);
         Assert.Empty(redis.Published);
     }
 
@@ -58,7 +82,7 @@ public sealed class RedisModelCostCacheTests
     public async Task QueuedIdsPropagateTransientReadFailuresButSkipNonStringKeysAsync()
     {
         var redis = new RedisFixture();
-        RedisKey unrelated = "modelcost:unrelated";
+        RedisKey unrelated = CacheKeys.ModelCost.ByPattern("unrelated");
         RedisKey alias = CacheKeys.ModelCost.ByPattern("alias");
         redis.Entries[CacheKeys.ModelCost.ById(7)] = """{"Id":7}""";
         redis.Entries[unrelated] = RedisValue.EmptyString;
@@ -226,6 +250,8 @@ public sealed class RedisModelCostCacheTests
 
     private sealed class RedisFixture
     {
+        public readonly Mock<IConnectionMultiplexer> Connection = new();
+        public readonly Mock<IServer> Server = new();
         public readonly Mock<IDatabase> Database = new();
         public readonly Dictionary<RedisKey, RedisValue> Entries = new();
         public readonly Dictionary<RedisChannel, Action<RedisChannel, RedisValue>> Handlers = new();
@@ -235,17 +261,26 @@ public sealed class RedisModelCostCacheTests
         public RedisModelCostCache CreateCache(bool failBatchSubscription = false)
         {
             var endpoint = new DnsEndPoint("localhost", 6379);
-            var connection = new Mock<IConnectionMultiplexer>();
-            var server = new Mock<IServer>();
+            var connection = Connection;
+            var server = Server;
             var subscriber = new Mock<ISubscriber>();
             var batch = new Mock<IBatch>();
             connection.Setup(c => c.GetDatabase(It.IsAny<int>(), It.IsAny<object>())).Returns(Database.Object);
             connection.Setup(c => c.GetEndPoints(It.IsAny<bool>())).Returns([endpoint]);
+            connection.Setup(c => c.GetServers()).Returns([server.Object]);
             connection.Setup(c => c.GetServer(endpoint, It.IsAny<object>())).Returns(server.Object);
             connection.Setup(c => c.GetSubscriber(It.IsAny<object>())).Returns(subscriber.Object);
             Database.SetupGet(d => d.Multiplexer).Returns(connection.Object);
             Database.SetupGet(d => d.Database).Returns(7);
             server.SetupGet(s => s.IsConnected).Returns(true);
+            server.Setup(s => s.KeysAsync(7, "modelcost:pattern:*", It.IsAny<int>(), It.IsAny<long>(),
+                    It.IsAny<int>(), It.IsAny<CommandFlags>()))
+                .Returns(() =>
+                {
+                    Scans++;
+                    return Entries.Keys.Where(key => key.ToString().StartsWith(CacheKeys.ModelCost.PatternPrefix,
+                        StringComparison.Ordinal)).ToArray().ToAsyncEnumerable();
+                });
             server.Setup(s => s.Keys(7, It.IsAny<RedisValue>(), It.IsAny<int>(), It.IsAny<long>(),
                     It.IsAny<int>(), It.IsAny<CommandFlags>()))
                 .Returns((int _, RedisValue pattern, int _, long _, int _, CommandFlags _) =>

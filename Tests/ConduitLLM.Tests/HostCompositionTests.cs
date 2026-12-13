@@ -378,6 +378,8 @@ public sealed partial class HostCompositionTests
         AssertGatewayRedisCaches(builder.Services, gateway);
         if (gateway)
         {
+            Assert.Same(app.Services.GetRequiredService<IBatchCacheInvalidationService>(),
+                app.Services.GetRequiredService<ILegacyModelCostInvalidationQueue>());
             Assert.Single(builder.Services, descriptor => descriptor.ServiceType == typeof(SignalRMetrics));
             Assert.Single(builder.Services, descriptor => descriptor.ServiceType == typeof(ISignalRMetrics));
             Assert.Same(app.Services.GetRequiredService<SignalRMetrics>(), app.Services.GetRequiredService<ISignalRMetrics>());
@@ -390,12 +392,24 @@ public sealed partial class HostCompositionTests
     }
 
     [Fact]
+    public void GatewayCanRetireAutomaticLegacyCostScansWithoutDisablingRedis()
+    {
+        using var variables = new CompositionEnvironment("127.0.0.1:6379,abortConnect=false");
+        var builder = CreateBuilder(true, "Production");
+        builder.Configuration["CacheInvalidation:InvalidateLegacyModelCosts"] = "false";
+        global::Program.ConfigureCachingServices(builder);
+        Assert.DoesNotContain(builder.Services, service => service.ServiceType == typeof(ILegacyModelCostInvalidationQueue));
+        Assert.Contains(builder.Services, service => service.ServiceType == typeof(IModelCostCache));
+    }
+
+    [Fact]
     public void IsolatedGatewayWithoutRedisOmitsRedisCaches()
     {
         using var variables = new CompositionEnvironment(null);
         var builder = CreateBuilder(true, "Production");
         global::Program.ConfigureCachingServices(builder);
         AssertGatewayRedisCaches(builder.Services, false);
+        Assert.DoesNotContain(builder.Services, service => service.ServiceType == typeof(ILegacyModelCostInvalidationQueue));
     }
 
     private static void AssertGatewayRedisCaches(IServiceCollection services, bool enabled)
