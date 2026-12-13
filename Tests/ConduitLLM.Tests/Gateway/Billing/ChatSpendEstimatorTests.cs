@@ -16,7 +16,7 @@ public class ChatSpendEstimatorTests
     [Fact]
     public async Task EstimateUsesPromptTokensAndBoundedModelOutputMaximum()
     {
-        var mappingService = new Mock<IModelProviderMappingService>();
+        var mappingService = new Mock<IModelProviderMappingReader>();
         mappingService.Setup(x => x.GetMappingByModelAliasAsync("model"))
             .ReturnsAsync(new ModelProviderMapping
             {
@@ -63,7 +63,7 @@ public class ChatSpendEstimatorTests
     [Fact]
     public async Task EstimatePrefersResponsesCompatibleMaxCompletionTokens()
     {
-        var mappingService = new Mock<IModelProviderMappingService>();
+        var mappingService = new Mock<IModelProviderMappingReader>();
         mappingService.Setup(x => x.GetMappingByModelAliasAsync("model"))
             .ReturnsAsync(new ModelProviderMapping
             {
@@ -105,7 +105,7 @@ public class ChatSpendEstimatorTests
     public async Task EstimateBuffersPromptTokensByCountFidelity(
         TokenCountFidelity fidelity, int rawTokens, int expectedReservedPromptTokens)
     {
-        var mappingService = new Mock<IModelProviderMappingService>();
+        var mappingService = new Mock<IModelProviderMappingReader>();
         mappingService.Setup(x => x.GetMappingByModelAliasAsync("model"))
             .ReturnsAsync(new ModelProviderMapping
             {
@@ -146,7 +146,7 @@ public class ChatSpendEstimatorTests
     {
         // Tool schemas become prompt tokens at the provider; a reservation that ignores them
         // under-bounds every agentic request (#1229).
-        var mappingService = new Mock<IModelProviderMappingService>();
+        var mappingService = new Mock<IModelProviderMappingReader>();
         mappingService.Setup(x => x.GetMappingByModelAliasAsync("model"))
             .ReturnsAsync(new ModelProviderMapping
             {

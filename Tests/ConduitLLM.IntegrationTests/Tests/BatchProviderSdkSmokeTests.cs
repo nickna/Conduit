@@ -88,7 +88,7 @@ public sealed class BatchProviderSdkSmokeTests(PostgresLockTestContainerFixture 
                 providers.Setup(p => p.GetByIdAsync(provider.Id, It.IsAny<CancellationToken>())).ReturnsAsync(provider);
                 services.RemoveAll<IProviderRepository>();
                 services.AddSingleton(providers.Object);
-                var mappings = new Mock<IModelProviderMappingService>();
+                var mappings = new Mock<IModelProviderMappingReader>();
                 mappings.Setup(m => m.GetMappingsByModelAliasAsync(alias)).ReturnsAsync([mapping]);
                 services.AddScoped(_ => new BatchRoutePolicy(mappings.Object, NullLogger<BatchRoutePolicy>.Instance));
                 services.Configure<BatchRoutingOptions>(o => o.Providers[provider.Id] = new()

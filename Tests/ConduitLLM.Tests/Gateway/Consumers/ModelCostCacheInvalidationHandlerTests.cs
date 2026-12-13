@@ -16,7 +16,7 @@ public class ModelCostCacheInvalidationHandlerTests
     [Fact]
     public async Task HandleAsync_ClearsBillingCacheAndPricingRulesCache()
     {
-        var modelCostService = new Mock<IModelCostService>();
+        var modelCostService = new Mock<IModelCostCacheInvalidator>();
         var pricingRulesCache = new Mock<ICachedPricingRulesService>();
         var discoveryCache = new Mock<IDiscoveryCacheService>();
         var handler = new ModelCostCacheInvalidationHandler(
@@ -41,7 +41,7 @@ public class ModelCostCacheInvalidationHandlerTests
     {
         var discoveryCache = new Mock<IDiscoveryCacheService>();
         var handler = new ModelCostCacheInvalidationHandler(
-            Mock.Of<IModelCostService>(),
+            Mock.Of<IModelCostCacheInvalidator>(),
             null,
             discoveryCache.Object,
             Mock.Of<ILogger<ModelCostCacheInvalidationHandler>>());
@@ -57,7 +57,7 @@ public class ModelCostCacheInvalidationHandlerTests
     [Fact]
     public async Task HandleAsync_BillingCacheFailure_PropagatesForTransportRetry()
     {
-        var modelCostService = new Mock<IModelCostService>();
+        var modelCostService = new Mock<IModelCostCacheInvalidator>();
         modelCostService
             .Setup(service => service.ClearCacheAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("cache unavailable"));

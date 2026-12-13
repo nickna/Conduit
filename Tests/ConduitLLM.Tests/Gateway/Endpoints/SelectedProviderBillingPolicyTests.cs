@@ -66,7 +66,7 @@ public class SelectedProviderBillingPolicyTests
             });
         client.Setup(service => service.StreamChatCompletionAsync(
                 It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>())).Returns(Stream(rawUsage));
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(service => service.GetMappingByModelAliasAsync("routed-model"))
             .ReturnsAsync(new ModelProviderMapping { Id = 17, ProviderId = 1, Provider = aliasProvider,
                 ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = 17 } });

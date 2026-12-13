@@ -27,7 +27,7 @@ namespace ConduitLLM.Gateway.Endpoints
     {
         private readonly Conduit _conduit;
         private readonly ILogger<ChatEndpoints> _logger;
-        private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingService _modelMappingService;
+        private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader _modelMappingService;
         private readonly JsonSerializerOptions _jsonSerializerOptions;
         private readonly ConduitLLM.Core.Interfaces.IUsageEstimationService _usageEstimationService;
         private readonly ConduitLLM.Functions.Interfaces.IFunctionConfigurationRepository? _functionConfigRepository;
@@ -42,7 +42,7 @@ namespace ConduitLLM.Gateway.Endpoints
         public ChatEndpoints(
             Conduit conduit,
             ILogger<ChatEndpoints> logger,
-            ConduitLLM.Configuration.Interfaces.IModelProviderMappingService modelMappingService,
+            ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader modelMappingService,
             JsonSerializerOptions jsonSerializerOptions,
             IEventPublisher eventPublisher,
             ConduitLLM.Configuration.Interfaces.IGlobalSettingsCacheService globalSettingsCacheService,
@@ -81,7 +81,7 @@ namespace ConduitLLM.Gateway.Endpoints
         public static ChatEndpoints CreateWithRuntimePersistence(
             Conduit conduit,
             ILogger<ChatEndpoints> logger,
-            ConduitLLM.Configuration.Interfaces.IModelProviderMappingService modelMappingService,
+            ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader modelMappingService,
             JsonSerializerOptions jsonSerializerOptions,
             IEventPublisher eventPublisher,
             ConduitLLM.Configuration.Interfaces.IGlobalSettingsCacheService globalSettingsCacheService,
@@ -103,7 +103,7 @@ namespace ConduitLLM.Gateway.Endpoints
         private ChatEndpoints(
             Conduit conduit,
             ILogger<ChatEndpoints> logger,
-            ConduitLLM.Configuration.Interfaces.IModelProviderMappingService modelMappingService,
+            ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader modelMappingService,
             JsonSerializerOptions jsonSerializerOptions,
             IEventPublisher eventPublisher,
             ConduitLLM.Configuration.Interfaces.IGlobalSettingsCacheService globalSettingsCacheService,

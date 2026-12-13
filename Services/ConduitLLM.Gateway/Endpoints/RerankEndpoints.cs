@@ -14,12 +14,12 @@ namespace ConduitLLM.Gateway.Endpoints
     public class RerankEndpoints : GatewayEndpointHandlerBase
     {
         private readonly ILLMClientFactory _clientFactory;
-        private readonly IModelProviderMappingService _modelMappingService;
+        private readonly IModelProviderMappingReader _modelMappingService;
         private readonly ILogger<RerankEndpoints> _logger;
 
         public RerankEndpoints(
             ILLMClientFactory clientFactory,
-            IModelProviderMappingService modelMappingService,
+            IModelProviderMappingReader modelMappingService,
             ILogger<RerankEndpoints> logger,
             IEventPublisher eventPublisher,
             IHttpContextAccessor httpContextAccessor)

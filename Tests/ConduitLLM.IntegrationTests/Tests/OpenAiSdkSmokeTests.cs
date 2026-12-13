@@ -292,7 +292,7 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, st
         }
 
         var mappings = CreateMappings();
-        var mappingRepository = new Mock<IModelProviderMappingRepository>();
+        var mappingRepository = new Mock<IModelProviderMappingReadRepository>();
         mappingRepository
             .Setup(repository => repository.GetPaginatedAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((int page, int _, CancellationToken _) =>
@@ -301,23 +301,23 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, st
                 return page == 1 ? (mappings, mappings.Count) : ([], mappings.Count);
             });
         mappingRepository
-            .Setup(repository => repository.GetByModelNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Setup(repository => repository.GetEnabledByAliasAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string alias, CancellationToken _) =>
             {
                 counters.Increment("models.retrieve");
                 return mappings.FirstOrDefault(mapping => mapping.ModelAlias == alias);
             });
-        services.RemoveAll<IModelProviderMappingRepository>();
+        services.RemoveAll<IModelProviderMappingReadRepository>();
         services.AddSingleton(mappingRepository.Object);
 
-        var mappingService = new Mock<IModelProviderMappingService>();
+        var mappingService = new Mock<IModelProviderMappingReader>();
         mappingService.Setup(service => service.GetMappingByModelAliasAsync(It.IsAny<string>()))
             .ReturnsAsync((string alias) => mappings.FirstOrDefault(mapping => mapping.ModelAlias == alias));
         mappingService.Setup(service => service.GetMappingsByModelAliasAsync(It.IsAny<string>()))
             .ReturnsAsync((string alias) => mappings.Where(mapping => mapping.ModelAlias == alias).ToList());
         mappingService.Setup(service => service.GetMappingByIdAsync(It.IsAny<int>()))
             .ReturnsAsync((int id) => mappings.FirstOrDefault(mapping => mapping.Id == id));
-        services.RemoveAll<IModelProviderMappingService>();
+        services.RemoveAll<IModelProviderMappingReader>();
         services.AddSingleton(mappingService.Object);
 
         services.RemoveAll<ILLMClientFactory>();

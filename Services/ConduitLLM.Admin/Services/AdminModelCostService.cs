@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Extensions;
@@ -8,12 +10,11 @@ using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Events;
+using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Utilities;
 
 using ConduitLLM.Configuration.Messaging;
-
-using Microsoft.EntityFrameworkCore;
 
 namespace ConduitLLM.Admin.Services
 {
@@ -25,27 +26,27 @@ namespace ConduitLLM.Admin.Services
         private readonly IModelCostRepository _modelCostRepository;
         private readonly IRequestLogRepository _requestLogRepository;
         private readonly ILogger<AdminModelCostService> _logger;
-        private readonly IDbContextFactory<ConduitDbContext> _dbContextFactory;
+        private readonly IModelCostChangeOutbox? _outbox;
 
         /// <summary>
         /// Initializes a new instance of the AdminModelCostService
         /// </summary>
         /// <param name="modelCostRepository">The model cost repository</param>
         /// <param name="requestLogRepository">The request log repository</param>
-        /// <param name="dbContextFactory">The database context factory</param>
         /// <param name="eventBus">Optional event bus (null if not configured)</param>
         /// <param name="logger">The logger</param>
+        /// <param name="outbox">Durable price invalidation for PostgreSQL messaging.</param>
         public AdminModelCostService(
             IModelCostRepository modelCostRepository,
             IRequestLogRepository requestLogRepository,
-            IDbContextFactory<ConduitDbContext> dbContextFactory,
             ILogger<AdminModelCostService> logger,
-            IEventBus? eventBus = null)
+            IEventBus? eventBus = null,
+            IModelCostChangeOutbox? outbox = null)
             : base(eventBus, logger)
         {
             _modelCostRepository = modelCostRepository ?? throw new ArgumentNullException(nameof(modelCostRepository));
             _requestLogRepository = requestLogRepository ?? throw new ArgumentNullException(nameof(requestLogRepository));
-            _dbContextFactory = dbContextFactory ?? throw new ArgumentNullException(nameof(dbContextFactory));
+            _outbox = outbox;
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
@@ -90,47 +91,13 @@ namespace ConduitLLM.Admin.Services
                 throw new InvalidOperationException($"A model cost with name '{modelCost.CostName}' already exists");
             }
 
-            // Convert DTO to entity
-            var modelCostEntity = modelCost.ToEntity();
-
-            // Save to database
-            var id = await _modelCostRepository.CreateAsync(modelCostEntity);
-
-            // Update ModelProviderTypeAssociations to reference this cost if provided
-            if (modelCost.ModelProviderTypeAssociationIds != null && modelCost.ModelProviderTypeAssociationIds.Any())
-            {
-                using var dbContext = await _dbContextFactory.CreateDbContextAsync();
-
-                // Find the ModelProviderTypeAssociations by their IDs and update their ModelCostId
-                var associations = await dbContext.ModelProviderTypeAssociations
-                    .Where(mpta => modelCost.ModelProviderTypeAssociationIds.Contains(mpta.Id))
-                    .ToListAsync();
-
-                foreach (var association in associations)
-                {
-                    association.ModelCostId = id;
-                }
-
-                await dbContext.SaveChangesAsync();
-            }
+            var id = await SavePriceAsync(null, modelCost.ToEntity(), modelCost.ModelProviderTypeAssociationIds, ["Created"]);
 
             // Get the created model cost with mappings
             var createdModelCost = ConduitLLM.Core.Utilities.ReadBackGuard.RequireCreated(
                 await _modelCostRepository.GetByIdAsync(id),
                 "model cost",
                 id);
-
-            // Publish ModelCostChanged event for cache invalidation and cross-service coordination
-            await PublishEventAsync(
-                new ModelCostChanged
-                {
-                    ModelCostId = createdModelCost.Id,
-                    CostName = createdModelCost.CostName,
-                    ChangeType = "Created",
-                    ChangedProperties = new[] { "Created" },
-                    CorrelationId = Guid.NewGuid().ToString()
-                },
-                "CreateModelCost");
 
             _logger.LogInformation("Created model cost with name '{CostName}'", LoggingSanitizer.S(modelCost.CostName));
             return createdModelCost.ToDto();
@@ -139,38 +106,16 @@ namespace ConduitLLM.Admin.Services
         /// <inheritdoc />
         public async Task<bool> DeleteModelCostAsync(int id)
         {
-            // Get model cost info before deletion for event publishing
-            var modelCostToDelete = await _modelCostRepository.GetByIdAsync(id);
-
-            var result = await _modelCostRepository.DeleteAsync(id);
-
-            if (result)
+            var original = await _modelCostRepository.GetByIdAsync(id);
+            if (original is null)
             {
-                // Publish ModelCostChanged event for cache invalidation and cleanup
-                if (modelCostToDelete != null)
-                {
-                    await PublishEventAsync(
-                        new ModelCostChanged
-                        {
-                            ModelCostId = id,
-                            CostName = modelCostToDelete.CostName,
-                            ChangeType = "Deleted",
-                            ChangedProperties = new[] { "Deleted" },
-                            CorrelationId = Guid.NewGuid().ToString()
-                        },
-                        "DeleteModelCost");
-                }
-
-                _logger.LogInformation("Deleted model cost with ID {Id}",
-            id);
-            }
-            else
-            {
-                _logger.LogWarning("Model cost with ID {Id} not found for deletion",
-            id);
+                _logger.LogWarning("Model cost with ID {Id} not found for deletion", id);
+                return false;
             }
 
-            return result;
+            await SavePriceAsync(original, null, null, ["Deleted"]);
+            _logger.LogInformation("Deleted model cost with ID {Id}", id);
+            return true;
         }
 
         /// <inheritdoc />
@@ -317,6 +262,7 @@ namespace ConduitLLM.Admin.Services
                 Effective(nameof(modelCost.CachedInputWriteCostPerMillionTokens), existingModelCost.CachedInputWriteCostPerMillionTokens),
                 Effective(nameof(modelCost.ReasoningCostPerMillionTokens), existingModelCost.ReasoningCostPerMillionTokens));
 
+            var original = existingModelCost.CopyScalarValues();
             var changedProperties = new List<string>();
             ApplyPatch(modelCost, nameof(modelCost.CostName), existingModelCost.CostName,
                 value => existingModelCost.CostName = value, changedProperties);
@@ -361,76 +307,53 @@ namespace ConduitLLM.Admin.Services
                 value => existingModelCost.AudioCostPerMinute = value, changedProperties);
             ApplyPatch(modelCost, nameof(modelCost.AudioCostPerThousandCharacters), existingModelCost.AudioCostPerThousandCharacters,
                 value => existingModelCost.AudioCostPerThousandCharacters = value, changedProperties);
-            existingModelCost.UpdatedAt = DateTime.UtcNow;
+            var associationIds = JsonMergePatchState.IsDefined(modelCost, nameof(modelCost.ModelProviderTypeAssociationIds))
+                ? modelCost.ModelProviderTypeAssociationIds ?? []
+                : null;
+            await SavePriceAsync(original, existingModelCost, associationIds, changedProperties);
+            _logger.LogInformation("Updated model cost with ID {Id}", id);
+            return await GetModelCostByIdAsync(id);
+        }
 
-            // Save changes
-            var result = await _modelCostRepository.UpdateAsync(existingModelCost);
+        private async Task<int> SavePriceAsync(ModelCost? original, ModelCost? replacement,
+            IReadOnlyCollection<int>? associationIds, IReadOnlyCollection<string> properties)
+        {
+            var changeType = original is null ? "Created" : replacement is null ? "Deleted" : "Updated";
+            ModelCostChanged? Change(int id, bool linksChanged) =>
+                properties.Count == 0 && !linksChanged ? null : new ModelCostChanged
+                {
+                    ModelCostId = id,
+                    CostName = (replacement ?? original!).CostName,
+                    ChangeType = changeType,
+                    ChangedProperties = linksChanged && original is not null
+                        ? [.. properties, nameof(ModelCost.ModelProviderTypeAssociations)]
+                        : [.. properties],
+                    CorrelationId = Guid.NewGuid().ToString()
+                };
 
-            if (JsonMergePatchState.IsDefined(
-                    modelCost,
-                    nameof(modelCost.ModelProviderTypeAssociationIds)))
+            Func<Task>? dispatch = null;
+            async Task EnlistAsync(DbTransaction transaction, int id, bool linksChanged)
             {
-                var associationIds = modelCost.ModelProviderTypeAssociationIds ?? [];
-                using var dbContext = await _dbContextFactory.CreateDbContextAsync();
-
-                // Clear existing associations for this cost
-                var existingAssociations = await dbContext.ModelProviderTypeAssociations
-                    .Where(mpta => mpta.ModelCostId == id)
-                    .ToListAsync();
-
-                foreach (var association in existingAssociations)
-                {
-                    association.ModelCostId = null;
-                }
-
-                // Set new associations
-                var newAssociations = await dbContext.ModelProviderTypeAssociations
-                    .Where(mpta => associationIds.Contains(mpta.Id))
-                    .ToListAsync();
-
-                foreach (var association in newAssociations)
-                {
-                    association.ModelCostId = id;
-                }
-
-                await dbContext.SaveChangesAsync();
-
-                // Publish an event when the set of associated models changed so caches
-                // keyed by model identifier are invalidated too
-                if (!existingAssociations.Select(a => a.Id).OrderBy(id => id)
-                        .SequenceEqual(newAssociations.Select(a => a.Id).OrderBy(id => id)))
-                {
-                    changedProperties.Add("ModelProviderTypeAssociations");
-                }
+                if (Change(id, linksChanged) is { } change)
+                    dispatch = await _outbox!.EnlistAsync(transaction, change);
             }
 
-            if (result)
+            var saved = await _modelCostRepository.SaveWithAssociationsAsync(
+                original, replacement, associationIds, _outbox is null ? null : EnlistAsync);
+            if (dispatch is not null)
             {
-                // Publish ModelCostChanged event for cache invalidation and cross-service coordination
-                if (changedProperties.Any())
+                try { await dispatch(); }
+                catch (Exception ex)
                 {
-                    await PublishEventAsync(
-                        new ModelCostChanged
-                        {
-                            ModelCostId = id,
-                            CostName = existingModelCost.CostName,
-                            ChangeType = "Updated",
-                            ChangedProperties = changedProperties.ToArray(),
-                            CorrelationId = Guid.NewGuid().ToString()
-                        },
-                        "UpdateModelCost");
+                    _logger.LogWarning(ex, "Immediate invalidation failed for price {Id}. The durable outbox will retry.", saved.Id);
                 }
-
-                _logger.LogInformation("Updated model cost with ID {Id}",
-            id);
             }
-            else
+            else if (_outbox is null && Change(saved.Id, saved.AssociationsChanged) is { } change)
             {
-                _logger.LogWarning("Failed to update model cost with ID {Id}",
-            id);
+                // Local in-memory messaging (dev/CI) has no persistent transport.
+                await PublishEventAsync(change, "SaveModelCost");
             }
-
-            return result ? await GetModelCostByIdAsync(id) : null;
+            return saved.Id;
         }
 
         private static void ApplyPatch<T>(

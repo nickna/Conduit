@@ -141,7 +141,7 @@ public class ChatStreamingToolEvidenceTests
             new Conduit(factory.Object, NullLogger<Conduit>.Instance,
                 functionDiscoveryService: discovery.Object, agenticOrchestrationService: orchestration.Object),
             NullLogger<ChatEndpoints>.Instance,
-            Mock.Of<IModelProviderMappingService>(), GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
+            Mock.Of<IModelProviderMappingReader>(), GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
             settings.Object, Mock.Of<IUsageEstimationService>(), repository.Object,
             Options.Create(new UsageTrackingOptions { MaximumStreamingToolCalls = maximumToolCalls }),
             httpContextAccessor: new HttpContextAccessor { HttpContext = context });

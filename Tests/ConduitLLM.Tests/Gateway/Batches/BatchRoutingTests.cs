@@ -34,7 +34,7 @@ public sealed class BatchRoutingTests
         Id = "file-local", VirtualKeyId = 51, ObjectKey = "private", FileName = "test.jsonl", Purpose = BatchFilePurpose.Input
     };
     private readonly Mock<IVirtualKeyRuntimeService> _keys = new(MockBehavior.Strict);
-    private readonly Mock<IModelProviderMappingService> _mappings = new(MockBehavior.Strict);
+    private readonly Mock<IModelProviderMappingReader> _mappings = new(MockBehavior.Strict);
     private readonly Mock<IProviderRepository> _providers = new(MockBehavior.Strict);
     private readonly Mock<IBatchRuntimeStore> _store = new(MockBehavior.Strict);
     private readonly Mock<IBatchObjectStore> _objects = new(MockBehavior.Strict);

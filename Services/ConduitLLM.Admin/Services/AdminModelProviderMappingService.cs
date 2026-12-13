@@ -1,8 +1,10 @@
 using ConduitLLM.Core.Extensions;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
-using ConduitLLM.Admin.Endpoints;
+using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Interfaces;
+using ConduitLLM.Admin.Serialization;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Extensions;
@@ -11,6 +13,7 @@ using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Configuration.Utilities;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Functions.Utilities;
 using Microsoft.EntityFrameworkCore;
 
 using ConduitLLM.Configuration.Messaging;
@@ -86,28 +89,64 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         if (modelId.HasValue && !await _modelRepository.ExistsAsync(modelId.Value))
             return MissingModel(modelId.Value);
 
-        return await SaveMappingAsync(mapping, modelId, patch: null);
+        return await SaveMappingAsync(mapping, modelId, expected: null);
     }
 
     /// <inheritdoc />
     public async Task<ModelMappingWriteResult> UpdateMappingAsync(
-        int id, UpdateModelProviderMappingDto patch, int? modelId = null)
+        int id, ModelProviderMappingPatch patch, int? modelId = null)
     {
         var current = await FindForWriteAsync(id, modelId);
         if (current.Mapping is not { } mapping)
             return current;
 
-        // Apply the merge patch once to the detached row. Validate the resulting options,
-        // association and alias, including fields omitted from the request.
+        // The conditional save must compare against the exact row used for the merge.
+        var expected = ModelProviderMappingSnapshot.Capture(mapping);
         try
         {
-            ModelProviderMappingMergePatch.Apply(patch, mapping);
+            ApplyPatch(mapping, patch);
         }
         catch (InvalidOperationException exception)
         {
             return Invalid(exception.Message);
         }
-        return await SaveMappingAsync(mapping, modelId, patch);
+        return await SaveMappingAsync(mapping, modelId, expected, patch == DisableOnly);
+    }
+
+    private static readonly ModelProviderMappingPatch DisableOnly = new() { IsEnabled = false };
+
+    private static void ApplyPatch(ModelProviderMapping mapping, ModelProviderMappingPatch patch)
+    {
+        if (patch.ModelAlias.IsDefined)
+            mapping.ModelAlias = RequireText(patch.ModelAlias.Value, "modelAlias");
+        if (patch.ProviderModelId.IsDefined)
+            mapping.ProviderModelId = RequireText(patch.ProviderModelId.Value, "providerModelId");
+        mapping.ProviderId = Required(patch.ProviderId, mapping.ProviderId, "providerId");
+        mapping.ModelProviderTypeAssociationId = Required(patch.ModelProviderTypeAssociationId,
+            mapping.ModelProviderTypeAssociationId, "modelProviderTypeAssociationId");
+        mapping.IsEnabled = Required(patch.IsEnabled, mapping.IsEnabled, "isEnabled");
+        mapping.RoutingPriority = Required(patch.Priority, mapping.RoutingPriority, "priority");
+        mapping.RoutingWeight = Required(patch.Weight, mapping.RoutingWeight, "weight");
+        if (patch.ProviderOptions.IsDefined)
+            mapping.ProviderOptions = MergeProviderOptions(mapping.ProviderOptions, patch.ProviderOptions.Value);
+
+        static string RequireText(string? value, string name) => string.IsNullOrWhiteSpace(value)
+            ? throw new InvalidOperationException($"{name} cannot be null or empty.")
+            : value;
+
+        static T Required<T>(PatchField<T?> field, T current, string name) where T : struct =>
+            field.IsDefined ? field.Value ?? throw new InvalidOperationException($"{name} cannot be null.") : current;
+    }
+
+    private static string? MergeProviderOptions(string? current, Dictionary<string, JsonElement>? changes)
+    {
+        if (changes is null)
+            return null;
+
+        var target = JsonMerge.ObjectTarget(StructuredJson.ParseObject(current));
+        // Preserve the caller's exact option names, including nested keys that differ only by case.
+        var patch = JsonNode.Parse(StructuredJson.SerializeObject(changes)!);
+        return JsonMerge.Apply(target, patch)?.ToJsonString();
     }
 
     private async Task<ModelMappingWriteResult> FindForWriteAsync(int id, int? modelId)
@@ -126,26 +165,27 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
     }
 
     private async Task<ModelMappingWriteResult> SaveMappingAsync(
-        ModelProviderMapping mapping, int? modelId, UpdateModelProviderMappingDto? patch)
+        ModelProviderMapping mapping, int? modelId, ModelProviderMappingSnapshot? expected, bool disableOnly = false)
     {
-        var creating = patch is null;
-        var validation = await ValidateMappingAsync(mapping, modelId, patch);
+        var creating = expected is null;
+        var validation = await ValidateMappingAsync(mapping, modelId, creating, disableOnly);
         if (validation is not null)
             return validation;
 
         ModelProviderMapping? saved;
         try
         {
-            saved = await _mappingRepository.SaveWithDetailsAsync(mapping, creating);
+            saved = expected is { } original
+                ? await _mappingRepository.SaveIfUnchangedAsync(mapping, original)
+                : await _mappingRepository.SaveWithDetailsAsync(mapping, creating: true);
             if (saved is null)
                 return MissingMapping(mapping.Id);
         }
-        catch (DbUpdateConcurrencyException) when (!creating)
+        catch (DbUpdateConcurrencyException ex) when (!creating && ex.InnerException is null)
         {
-            // The row was deleted between loading the mapping and saving the update.
-            return MissingMapping(mapping.Id);
+            return Conflict("The mapping changed while it was being updated. Fetch the latest mapping and retry.");
         }
-        catch (DbUpdateException ex) when (
+        catch (Exception ex) when (
             DbUpdateExceptions.IsUniqueViolation(ex, "IX_ModelProviderMappings_ModelAlias_ProviderId"))
         {
             // Another writer may have claimed the alias/provider after validation.
@@ -163,14 +203,13 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
     }
 
     private async Task<ModelMappingWriteResult?> ValidateMappingAsync(
-        ModelProviderMapping mapping, int? modelId, UpdateModelProviderMappingDto? patch)
+        ModelProviderMapping mapping, int? modelId, bool creating, bool disableOnly)
     {
-        var creating = patch is null;
         if (string.IsNullOrWhiteSpace(mapping.ModelAlias))
             return Invalid("Model alias is required.");
         if (mapping.RoutingWeight is < 0.1m or > 2.0m)
             return Invalid("Weight must be between 0.1 and 2.");
-        if (ValidateProviderOptions(mapping, patch) is { } optionsError)
+        if (ValidateProviderOptions(mapping, disableOnly) is { } optionsError)
             return Invalid(optionsError);
 
         var provider = await _providerRepository.GetByIdAsync(mapping.ProviderId);
@@ -207,7 +246,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         "model", "messages", "stream", "stream_options"
     };
 
-    private static string? ValidateProviderOptions(ModelProviderMapping mapping, UpdateModelProviderMappingDto? patch)
+    private static string? ValidateProviderOptions(ModelProviderMapping mapping, bool disableOnly)
     {
         if (mapping.ProviderOptions is null)
             return null;
@@ -224,7 +263,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
                 {
                     // Older scoped creates allowed reserved keys. Operators must still be able
                     // to take these mappings out of rotation without editing their options.
-                    if (!mapping.IsEnabled && IsDisableOnly(patch))
+                    if (!mapping.IsEnabled && disableOnly)
                         return null;
                     return $"ProviderOptions may not contain the reserved key '{property.Name}'.";
                 }
@@ -236,16 +275,6 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             return "ProviderOptions must be a JSON object.";
         }
     }
-
-    private static bool IsDisableOnly(UpdateModelProviderMappingDto? patch) =>
-        patch is { IsEnabled: false } &&
-        !patch.IsDefined(nameof(patch.ProviderOptions)) &&
-        !patch.IsDefined(nameof(patch.ModelAlias)) &&
-        !patch.IsDefined(nameof(patch.ProviderModelId)) &&
-        !patch.IsDefined(nameof(patch.ProviderId)) &&
-        !patch.IsDefined(nameof(patch.ModelProviderTypeAssociationId)) &&
-        !patch.IsDefined(nameof(patch.Priority)) &&
-        !patch.IsDefined(nameof(patch.Weight));
 
     /// <inheritdoc />
     public async Task<ModelMappingWriteResult> DeleteMappingAsync(int id, int? modelId = null)

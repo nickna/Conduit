@@ -146,7 +146,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithName("Model_CreateProviderMapping")
                 .WithSummary("Creates a new provider mapping for a specific model")
                 .WithParameterDescription("id", "The model ID").Produces<ModelProviderMappingDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
-            group.MapPatch("/{id:int}/provider-mappings/{mappingId:int}", ([FromServices] ModelEndpoints endpoints, int id, int mappingId, JsonMergePatch<UpdateModelProviderMappingDto> patch) => endpoints.UpdateModelProviderMapping(id, mappingId, patch.Value))
+            group.MapPatch("/{id:int}/provider-mappings/{mappingId:int}", ([FromServices] ModelEndpoints endpoints, int id, int mappingId, ModelProviderMappingMergePatch patch) => endpoints.UpdateModelProviderMapping(id, mappingId, patch.Value))
                 .AcceptsJsonMergePatch<UpdateModelProviderMappingDto>()
                 .WithName("Model_UpdateProviderMapping")
                 .WithParameterDescription("mappingId", "Filter analytics by model-provider mapping identifier.")

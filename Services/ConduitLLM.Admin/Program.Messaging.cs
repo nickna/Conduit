@@ -36,9 +36,12 @@ public partial class Program
 
         var postgresTransport = !WolverineMessagingExtensions.UsesInMemoryTransport(builder.Configuration);
         if (postgresTransport)
+        {
+            builder.Services.AddScoped<ConduitLLM.Core.Interfaces.IModelCostChangeOutbox, ConduitLLM.Messaging.Wolverine.ModelCostChangeOutbox>();
             builder.Services.AddSingleton(sp => new ConduitLLM.Messaging.Wolverine.WebhookErrorStore(
                 sp.GetRequiredService<Wolverine.Runtime.IWolverineRuntime>(), wolverineConnectionString,
                 builder.Configuration["Webhooks:GatewayDurabilitySchema"] ?? "wolverine_conduit_gateway"));
+        }
 
         builder.Host.AddConduitWolverine(builder.Configuration, wolverineConnectionString, "conduit-admin", opts =>
         {

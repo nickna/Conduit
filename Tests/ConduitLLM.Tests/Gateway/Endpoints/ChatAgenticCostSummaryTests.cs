@@ -217,7 +217,7 @@ public class ChatAgenticCostSummaryTests
                 });
         var provider = new Provider { ProviderType = ProviderType.OpenAI,
             TrustProviderReportedCosts = observerCase || scenario is "markup" or "zero" or "partial-provider", ProviderCostMarkupMultiplier = 2m };
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(service => service.GetMappingByModelAliasAsync("test-model"))
             .ReturnsAsync(new ModelProviderMapping { ProviderId = 1, Provider = provider,
                 ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = 17 } });
@@ -514,7 +514,7 @@ public class ChatAgenticCostSummaryTests
         }
     }
 
-    private static void ConfigureProviderSwitch(Mock<ILLMClient> client, Mock<IModelProviderMappingService> mappings,
+    private static void ConfigureProviderSwitch(Mock<ILLMClient> client, Mock<IModelProviderMappingReader> mappings,
         Usage firstUsage, Usage secondUsage, bool secondUnavailable)
     {
         // The same routed client can bind a different upstream on the next agentic invocation.

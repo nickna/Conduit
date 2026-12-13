@@ -174,7 +174,7 @@ public sealed class ProviderRuntimeSelectionTests
     private static DatabaseAwareLLMClientFactory Factory(
         IProviderService service, IProviderRuntimeSelectionReader? reader, HttpMessageHandler? handler = null)
     {
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(value => value.GetMappingsByModelAliasAsync("model"))
             .ReturnsAsync([new ModelProviderMapping
             {

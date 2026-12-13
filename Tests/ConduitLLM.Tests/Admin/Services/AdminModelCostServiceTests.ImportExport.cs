@@ -43,10 +43,7 @@ public partial class AdminModelCostServiceTests
         _mockModelCostRepository
             .Setup(x => x.GetByCostNameAsync(source.CostName, It.IsAny<CancellationToken>()))
             .ReturnsAsync((ModelCost?)null);
-        _mockModelCostRepository
-            .Setup(x => x.CreateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()))
-            .Callback<ModelCost, CancellationToken>((modelCost, _) => imported = modelCost)
-            .ReturnsAsync(123);
+        SetupPriceWrite(123, price => imported = price);
 
         var originalCulture = CultureInfo.CurrentCulture;
         try
@@ -97,7 +94,7 @@ public partial class AdminModelCostServiceTests
         _mockModelCostRepository.Setup(x => x.GetPaginatedAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new List<ModelCost> { source }, 1));
         _mockModelCostRepository.Setup(x => x.GetByCostNameAsync(source.CostName, It.IsAny<CancellationToken>())).ReturnsAsync(target);
-        _mockModelCostRepository.Setup(x => x.UpdateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        SetupPriceWrite(7);
 
         var file = await _service.ExportModelCostsAsync(format);
         Assert.Equal(1, (await _service.ImportModelCostsAsync(file, format)).SuccessCount);
@@ -131,9 +128,7 @@ public partial class AdminModelCostServiceTests
         result.SuccessCount.Should().Be(0);
         result.FailureCount.Should().Be(1);
         result.Errors.Should().ContainSingle(error => error.Contains("input cost", StringComparison.OrdinalIgnoreCase));
-        _mockModelCostRepository.Verify(
-            x => x.CreateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        VerifyPriceWrites(Times.Never());
     }
 
     [Theory]
@@ -156,12 +151,7 @@ public partial class AdminModelCostServiceTests
         _mockModelCostRepository
             .Setup(x => x.GetByCostNameAsync(costName, It.IsAny<CancellationToken>()))
             .ReturnsAsync(updatesExisting ? existing : null);
-        _mockModelCostRepository
-            .Setup(x => x.UpdateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        _mockModelCostRepository
-            .Setup(x => x.CreateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(43);
+        SetupPriceWrite(updatesExisting ? 42 : 43);
 
         var importData = format == "json"
             ? JsonSerializer.Serialize(new[]

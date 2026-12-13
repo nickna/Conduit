@@ -47,7 +47,6 @@ namespace ConduitLLM.Tests.Admin.Services
             _service = new AdminModelCostService(
                 costRepository,
                 Mock.Of<IRequestLogRepository>(),
-                factory,
                 Mock.Of<ILogger<AdminModelCostService>>(),
                 _mockEventBus.Object);
         }

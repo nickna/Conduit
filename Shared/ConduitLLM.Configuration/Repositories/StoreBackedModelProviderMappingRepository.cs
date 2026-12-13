@@ -8,9 +8,9 @@ namespace ConduitLLM.Configuration.Repositories;
 
 /// <summary>
 /// Read-only Gateway adapter from the fixed-shape runtime store to the legacy domain
-/// repository contract. Admin and JIT hosts retain <see cref="ModelProviderMappingRepository"/>.
+/// read contract. Admin and JIT hosts retain <see cref="ModelProviderMappingRepository"/>.
 /// </summary>
-public sealed class StoreBackedModelProviderMappingRepository : IModelProviderMappingRepository
+public sealed class StoreBackedModelProviderMappingRepository : IModelProviderMappingReadRepository
 {
     private const int PageSize = 100;
 
@@ -28,12 +28,11 @@ public sealed class StoreBackedModelProviderMappingRepository : IModelProviderMa
         ConvertNullable(await _store.GetByIdAsync(id, cancellationToken));
 
     /// <inheritdoc />
-    public async Task<ModelProviderMapping?> GetByModelNameAsync(
+    public async Task<ModelProviderMapping?> GetEnabledByAliasAsync(
         string modelName,
         CancellationToken cancellationToken = default) =>
-        (await _store.GetByAliasAsync(modelName, cancellationToken))
-            .Select(Convert)
-            .FirstOrDefault();
+        ConvertNullable((await _store.GetByAliasAsync(modelName, cancellationToken))
+            .FirstOrDefault(m => m.IsEnabled && m.Provider.IsEnabled && m.Association.IsEnabled));
 
     /// <inheritdoc />
     public async Task<List<ModelProviderMapping>> GetAllByModelNameAsync(
@@ -42,11 +41,6 @@ public sealed class StoreBackedModelProviderMappingRepository : IModelProviderMa
         (await _store.GetByAliasAsync(modelName, cancellationToken))
             .Select(Convert)
             .ToList();
-
-    /// <inheritdoc />
-    public Task<List<(int Id, int ProviderId, int ModelId)>> GetAliasAssignmentsForWriteAsync(
-        string alias, CancellationToken cancellationToken = default) =>
-        throw ReadOnlyException();
 
     /// <inheritdoc />
     public Task<int?> GetCanonicalModelIdForAssociationAsync(
@@ -124,30 +118,6 @@ public sealed class StoreBackedModelProviderMappingRepository : IModelProviderMa
     [Obsolete("Use GetAllUnboundedAsync() for cache warming/exports, or GetPaginatedAsync() for bounded queries.")]
     public Task<List<ModelProviderMapping>> GetAllAsync(CancellationToken cancellationToken = default) =>
         GetAllUnboundedAsync(cancellationToken);
-
-    /// <inheritdoc />
-    public Task<int> CreateAsync(
-        ModelProviderMapping entity,
-        CancellationToken cancellationToken = default) =>
-        throw ReadOnlyException();
-
-    /// <inheritdoc />
-    public Task<bool> UpdateAsync(
-        ModelProviderMapping entity,
-        CancellationToken cancellationToken = default) =>
-        throw ReadOnlyException();
-
-    /// <inheritdoc />
-    public Task<ModelProviderMapping?> SaveWithDetailsAsync(
-        ModelProviderMapping mapping, bool creating, CancellationToken cancellationToken = default) =>
-        throw ReadOnlyException();
-
-    /// <inheritdoc />
-    public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default) =>
-        throw ReadOnlyException();
-
-    private static NotSupportedException ReadOnlyException() => new(
-        "Native Gateway model-routing persistence is read-only; use the JIT Admin service for management operations.");
 
     private static ModelProviderMapping? ConvertNullable(ModelProviderMappingRuntimeRecord? record) =>
         record is null ? null : Convert(record);

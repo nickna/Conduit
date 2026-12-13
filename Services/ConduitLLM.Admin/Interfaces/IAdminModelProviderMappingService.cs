@@ -1,3 +1,4 @@
+using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.DTOs;
 
@@ -40,7 +41,7 @@ public interface IAdminModelProviderMappingService
 
     /// <summary>Checks the original and patched association against the optional model scope.</summary>
     Task<ModelMappingWriteResult> UpdateMappingAsync(
-        int id, UpdateModelProviderMappingDto patch, int? modelId = null);
+        int id, ModelProviderMappingPatch patch, int? modelId = null);
 
     /// <summary>Deletes a mapping within the optional model scope.</summary>
     Task<ModelMappingWriteResult> DeleteMappingAsync(int id, int? modelId = null);

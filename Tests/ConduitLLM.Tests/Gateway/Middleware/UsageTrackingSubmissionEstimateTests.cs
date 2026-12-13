@@ -149,7 +149,7 @@ public sealed class UsageTrackingSubmissionEstimateTests
             Context.Items["VirtualKeyId"] = 42;
             Context.Items["VirtualKey"] = "condt_test";
             Context.Response.ContentType = "application/json";
-            var mappings = new Mock<IModelProviderMappingService>();
+            var mappings = new Mock<IModelProviderMappingReader>();
             mappings.Setup(service => service.GetMappingByModelAliasAsync("test-model"))
                 .ReturnsAsync(new ModelProviderMapping
                 {

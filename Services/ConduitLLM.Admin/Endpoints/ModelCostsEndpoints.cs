@@ -14,6 +14,7 @@ using ConduitLLM.Core.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using AdminProblemDetails = ConduitLLM.Admin.DTOs.AdminProblemDetails;
 
 namespace ConduitLLM.Admin.Endpoints
 {
@@ -77,10 +78,12 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithSummary("Creates a new model cost").Produces<ModelCostDto>(StatusCodes.Status201Created).Produces(StatusCodes.Status400BadRequest);
             g.MapPatch("/{id:int}", ([FromServices] ModelCostsEndpoints e, int id, JsonMergePatch<UpdateModelCostDto> patch) => e.UpdateModelCost(id, patch.Value)).AcceptsJsonMergePatch<UpdateModelCostDto>().WithName("ModelCosts_Update")
                 .WithSummary("Updates a model cost")
-                .WithParameterDescription("id", "The ID of the model cost to update").Produces<ModelCostDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("id", "The ID of the model cost to update").Produces<ModelCostDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound)
+                .Produces<AdminProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json");
             g.MapDelete("/{id:int}", ([FromServices] ModelCostsEndpoints e,int id)=>e.DeleteModelCost(id)).WithName("ModelCosts_Delete")
                 .WithSummary("Deletes a model cost")
-                .WithParameterDescription("id", "The ID of the model cost to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("id", "The ID of the model cost to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound)
+                .Produces<AdminProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json");
             g.MapGet("/overview", ([FromServices] ModelCostsEndpoints e,DateTime? startDate=null,DateTime? endDate=null)=>e.GetModelCostOverview(startDate ?? default,endDate ?? default)).WithName("ModelCosts_GetOverview")
                 .WithCollectionPagination()
                 .WithSummary("Gets model cost overview data for a specific time period")
@@ -207,7 +210,15 @@ namespace ConduitLLM.Admin.Endpoints
         /// <returns>No content if successful</returns>
         public async Task<IResult> UpdateModelCost(int id, UpdateModelCostDto modelCost)
         {
-            var updated = await _modelCostService.UpdateModelCostAsync(id, modelCost);
+            ModelCostDto? updated;
+            try
+            {
+                updated = await _modelCostService.UpdateModelCostAsync(id, modelCost);
+            }
+            catch (DbUpdateConcurrencyException ex) when (ex.InnerException is null)
+            {
+                return AdminResults.Conflict("The model cost changed. Reload it and retry.");
+            }
 
             if (updated == null)
             {
@@ -227,7 +238,15 @@ namespace ConduitLLM.Admin.Endpoints
         public async Task<IResult> DeleteModelCost(int id)
         {
             var existing = await _modelCostService.GetModelCostByIdAsync(id);
-            var success = await _modelCostService.DeleteModelCostAsync(id);
+            bool success;
+            try
+            {
+                success = await _modelCostService.DeleteModelCostAsync(id);
+            }
+            catch (DbUpdateConcurrencyException ex) when (ex.InnerException is null)
+            {
+                return AdminResults.Conflict("The model cost changed. Reload it and retry.");
+            }
 
             if (!success)
             {

@@ -1,5 +1,5 @@
 using ConduitLLM.Configuration;
-using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Services;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
@@ -57,15 +57,17 @@ public sealed class StoreBackedModelCostServiceTests
     }
 
     [Fact]
-    public async Task ManagementOperationsRemainOutsideTheNativeGateway()
+    public async Task RuntimeReaderReturnsOwnedPricesWithoutCatalogOrInvalidationOperations()
     {
-        var service = new StoreBackedModelCostService(_store.Object);
+        _store.Setup(store => store.GetModelCostByIdAsync(42, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NewCost());
+        IModelCostReader reader = new StoreBackedModelCostService(_store.Object);
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.ListModelCostsAsync());
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.AddModelCostAsync(new ModelCost()));
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.UpdateModelCostAsync(new ModelCost()));
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.DeleteModelCostAsync(42));
-        await service.ClearCacheAsync();
+        Assert.False(reader is IModelCostService);
+        Assert.False(reader is IModelCostCacheInvalidator);
+        var price = await reader.GetCostByIdAsync(42);
+        price!.InputCostPerMillionTokens = 999;
+        Assert.Equal(2.5m, (await reader.GetCostByIdAsync(42))!.InputCostPerMillionTokens);
     }
 
     private static ModelCostRuntimeRecord NewCost(DateTime? expiryDate = null) => new()

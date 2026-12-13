@@ -4,7 +4,6 @@ using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Extensions;
-using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Utilities;
 
@@ -69,43 +68,18 @@ namespace ConduitLLM.Admin.Services
                             CachedInputWriteCostPerMillionTokens = modelCost.CachedInputWriteCostPerMillionTokens
                         };
 
+                        var original = existingModelCost.CopyScalarValues();
                         existingModelCost.UpdateFrom(updateDto);
                         if (row.HasMultiplier) existingModelCost.BatchProcessingMultiplier = modelCost.BatchProcessingMultiplier;
                         if (row.HasCacheRead) existingModelCost.CachedInputCostPerMillionTokens = modelCost.CachedInputCostPerMillionTokens;
                         if (row.HasCacheWrite) existingModelCost.CachedInputWriteCostPerMillionTokens = modelCost.CachedInputWriteCostPerMillionTokens;
                         if (row.HasReasoning) existingModelCost.ReasoningCostPerMillionTokens = modelCost.ReasoningCostPerMillionTokens;
-                        await _modelCostRepository.UpdateAsync(existingModelCost);
-
-                        // Publish ModelCostChanged event for updated model cost
-                        await PublishEventAsync(
-                            new ModelCostChanged
-                            {
-                                ModelCostId = existingModelCost.Id,
-                                CostName = existingModelCost.CostName,
-                                ChangeType = "Updated",
-                                ChangedProperties = new[] { "ImportUpdated" },
-                                CorrelationId = Guid.NewGuid().ToString()
-                            },
-                            "ImportModelCosts");
+                        await SavePriceAsync(original, existingModelCost, null, ["ImportUpdated"]);
                     }
                     else
                     {
                         ValidateBatchPrice(modelCost);
-                        // Create new model cost
-                        var modelCostEntity = modelCost.ToEntity();
-                        var newId = await _modelCostRepository.CreateAsync(modelCostEntity);
-
-                        // Publish ModelCostChanged event for new model cost
-                        await PublishEventAsync(
-                            new ModelCostChanged
-                            {
-                                ModelCostId = newId,
-                                CostName = modelCost.CostName,
-                                ChangeType = "Created",
-                                ChangedProperties = new[] { "ImportCreated" },
-                                CorrelationId = Guid.NewGuid().ToString()
-                            },
-                            "ImportModelCosts");
+                        await SavePriceAsync(null, modelCost.ToEntity(), null, ["ImportCreated"]);
                     }
 
                     result.SuccessCount++;

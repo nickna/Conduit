@@ -55,9 +55,9 @@ public sealed class ResponsesRouteAccountingTests
         }
     }
 
-    private static Mock<IModelProviderMappingService> CreateMappings(SelectedPrice price)
+    private static Mock<IModelProviderMappingReader> CreateMappings(SelectedPrice price)
     {
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(service => service.GetMappingByModelAliasAsync("alias"))
             .ReturnsAsync(new ModelProviderMapping
             {

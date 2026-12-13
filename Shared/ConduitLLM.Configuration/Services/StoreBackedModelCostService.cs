@@ -7,10 +7,9 @@ namespace ConduitLLM.Configuration.Services;
 
 /// <summary>
 /// Read-only request-time model-cost service backed by the fixed-shape routing store.
-/// Native Gateway uses this adapter while Admin and JIT Gateway retain the full
-/// management service and caching decorator.
+/// Native Gateway receives a fresh scalar price for each lookup.
 /// </summary>
-public sealed class StoreBackedModelCostService : IModelCostService
+public sealed class StoreBackedModelCostService : IModelCostReader
 {
     private readonly IModelProviderMappingRuntimeStore _store;
 
@@ -33,32 +32,6 @@ public sealed class StoreBackedModelCostService : IModelCostService
         int modelCostId,
         CancellationToken cancellationToken = default) =>
         MapActive(await _store.GetModelCostByIdAsync(modelCostId, cancellationToken));
-
-    /// <inheritdoc />
-    public Task<List<ModelCost>> ListModelCostsAsync(CancellationToken cancellationToken = default) =>
-        throw ManagementNotSupported();
-
-    /// <inheritdoc />
-    public Task AddModelCostAsync(
-        ModelCost modelCost,
-        CancellationToken cancellationToken = default) =>
-        throw ManagementNotSupported();
-
-    /// <inheritdoc />
-    public Task<bool> UpdateModelCostAsync(
-        ModelCost modelCost,
-        CancellationToken cancellationToken = default) =>
-        throw ManagementNotSupported();
-
-    /// <inheritdoc />
-    public Task<bool> DeleteModelCostAsync(
-        int id,
-        CancellationToken cancellationToken = default) =>
-        throw ManagementNotSupported();
-
-    /// <inheritdoc />
-    public Task ClearCacheAsync(CancellationToken cancellationToken = default) =>
-        Task.CompletedTask;
 
     private static ModelCost? MapActive(ModelCostRuntimeRecord? record)
     {
@@ -100,7 +73,4 @@ public sealed class StoreBackedModelCostService : IModelCostService
             ReasoningCostPerMillionTokens = record.ReasoningCostPerMillionTokens
         };
     }
-
-    private static NotSupportedException ManagementNotSupported() => new(
-        "The native Gateway model-cost service is read-only; use the Admin service for management operations.");
 }

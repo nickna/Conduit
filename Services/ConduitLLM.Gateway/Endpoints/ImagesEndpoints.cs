@@ -13,7 +13,7 @@ namespace ConduitLLM.Gateway.Endpoints
         private readonly ILLMClientFactory _clientFactory;
         private readonly IMediaStorageService _storageService;
         private readonly ILogger<ImagesEndpoints> _logger;
-        private readonly IModelProviderMappingService _modelMappingService;
+        private readonly IModelProviderMappingReader _modelMappingService;
         private readonly IAsyncTaskService _taskService;
         private readonly IMediaTaskSubmission _mediaTaskSubmission;
         private readonly LinkGenerator _links;
@@ -27,7 +27,7 @@ namespace ConduitLLM.Gateway.Endpoints
             ILLMClientFactory clientFactory,
             IMediaStorageService storageService,
             ILogger<ImagesEndpoints> logger,
-            IModelProviderMappingService modelMappingService,
+            IModelProviderMappingReader modelMappingService,
             IAsyncTaskService taskService,
             IEventPublisher eventPublisher,
             ConduitLLM.Core.Interfaces.IVirtualKeyRuntimeService virtualKeyService,

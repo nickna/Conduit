@@ -183,7 +183,7 @@ public sealed class ModernRequestUnionBindingTests
                 .ReturnsAsync(fixture.Provider.Object);
             fixture.Factory.Setup(factory => factory.GetClientAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(fixture.Provider.Object);
-            var mappings = new Mock<IModelProviderMappingService>();
+            var mappings = new Mock<IModelProviderMappingReader>();
             mappings.Setup(service => service.GetMappingByModelAliasAsync(It.IsAny<string>()))
                 .ReturnsAsync((string alias) => new ModelProviderMapping
                 {

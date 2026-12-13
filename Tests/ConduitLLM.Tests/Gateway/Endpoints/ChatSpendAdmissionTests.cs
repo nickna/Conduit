@@ -191,7 +191,7 @@ public sealed class ChatSpendAdmissionTests
     private Task<IResult> InvokeAsync(bool responses, BillingAdmissionMode mode, bool stream = false)
     {
         var conduit = new Conduit(_factory.Object, NullLogger<Conduit>.Instance);
-        var mappings = Mock.Of<IModelProviderMappingService>();
+        var mappings = Mock.Of<IModelProviderMappingReader>();
         var usage = Mock.Of<IUsageEstimationService>();
         var accessor = new HttpContextAccessor { HttpContext = _context };
         var options = Options.Create(new BillingAdmissionOptions { Mode = mode });

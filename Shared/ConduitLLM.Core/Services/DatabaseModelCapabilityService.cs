@@ -21,12 +21,12 @@ namespace ConduitLLM.Core.Services
     public class DatabaseModelCapabilityService : IModelCapabilityService
     {
         private readonly ILogger<DatabaseModelCapabilityService> _logger;
-        private readonly IModelProviderMappingRepository _repository;
+        private readonly IModelProviderMappingReadRepository _repository;
         private readonly HybridCacheAccessor _cache;
 
         public DatabaseModelCapabilityService(
             ILogger<DatabaseModelCapabilityService> logger,
-            IModelProviderMappingRepository repository,
+            IModelProviderMappingReadRepository repository,
             IMemoryCache memoryCache,
             IDistributedCache? distributedCache = null)
         {
@@ -299,14 +299,16 @@ namespace ConduitLLM.Core.Services
         /// </summary>
         private async Task<ModelProviderMapping?> GetMappingByModelNameAsync(string model, CancellationToken cancellationToken = default)
         {
-            var mapping = await _repository.GetByModelNameAsync(model, cancellationToken);
+            var mapping = await _repository.GetEnabledByAliasAsync(model, cancellationToken);
             if (mapping == null)
             {
                 // Try to find by provider model name
                 var allMappings = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
                     _repository.GetPaginatedAsync, cancellationToken: cancellationToken);
-                mapping = allMappings.FirstOrDefault(m =>
-                    m.ProviderModelId.Equals(model, StringComparison.OrdinalIgnoreCase));
+                mapping = allMappings
+                    .Where(m => m.ProviderModelId.Equals(model, StringComparison.OrdinalIgnoreCase) &&
+                        m.IsEnabled && m.Provider?.IsEnabled == true && m.ModelProviderTypeAssociation?.IsEnabled == true)
+                    .MinBy(m => (m.RoutingPriority, m.Id));
             }
             return mapping;
         }

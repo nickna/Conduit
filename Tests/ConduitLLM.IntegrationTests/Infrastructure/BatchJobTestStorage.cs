@@ -87,7 +87,7 @@ internal sealed class BatchJobTestStorage
                     SupportsBatchProcessing = true, BatchProcessingMultiplier = 0.5m }
             }
         };
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(x => x.GetMappingsByModelAliasAsync("chat-model")).ReturnsAsync([mapping]);
         var providers = new Mock<IProviderRepository>();
         providers.Setup(x => x.GetByIdAsync(provider.Id, It.IsAny<CancellationToken>())).ReturnsAsync(provider);

@@ -210,7 +210,7 @@ public sealed class MediaDispatchFixture : IAsyncLifetime
         var factory = new Mock<ILLMClientFactory>();
         factory.Setup(f => f.GetClientByProviderIdAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Provider.Object);
-        var mapping = new Mock<IModelProviderMappingService>();
+        var mapping = new Mock<IModelProviderMappingReader>();
         mapping.Setup(m => m.GetMappingByModelAliasAsync(It.IsAny<string>())).ReturnsAsync(new ModelProviderMapping
         {
             Id = 1, ProviderId = 1, ModelAlias = "test-model", ProviderModelId = "provider-model", IsEnabled = true,

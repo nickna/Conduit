@@ -131,7 +131,7 @@ public class ChatContextRoutingTests
 
     private static async Task<(HttpContext Context, LogRequestDto Log, Mock<IModelCostService> Costs,
         Mock<ISpendReservationService> Reservations)> RunBilledChatAsync(string path, ChatCompletionRequest request,
-        Usage usage, Mock<IModelProviderMappingService> mappings, string replacement, bool failover = false)
+        Usage usage, Mock<IModelProviderMappingReader> mappings, string replacement, bool failover = false)
     {
         // The router can change the selected mapping after the invocation has already started.
         void OnInvocation(ChatCompletionRequest active, string? apiKey, CancellationToken token)
@@ -357,9 +357,9 @@ public class ChatContextRoutingTests
         return factory;
     }
 
-    private static Mock<IModelProviderMappingService> Mappings(bool trustAlias = false)
+    private static Mock<IModelProviderMappingReader> Mappings(bool trustAlias = false)
     {
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(service => service.GetMappingByModelAliasAsync("routed-model"))
             .ReturnsAsync(new ModelProviderMapping { Id = 17, ProviderId = 1,
                 Provider = new Provider { Id = 1, ProviderType = ProviderType.OpenAI,

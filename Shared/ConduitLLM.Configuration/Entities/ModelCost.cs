@@ -276,4 +276,12 @@ public class ModelCost : IEntity<int>, IAuditableEntity
     /// </remarks>
     [JsonIgnore]
     public virtual ICollection<ModelProviderTypeAssociation> ModelProviderTypeAssociations { get; set; } = new List<ModelProviderTypeAssociation>();
+
+    /// <summary>Snapshots the price fields without copying or attaching the identifier graph.</summary>
+    public ModelCost CopyScalarValues()
+    {
+        var copy = (ModelCost)MemberwiseClone();
+        copy.ModelProviderTypeAssociations = [];
+        return copy;
+    }
 }

@@ -66,7 +66,7 @@ public static class GatewayApiEndpoints
         services.AddScoped(provider => ChatEndpoints.CreateWithRuntimePersistence(
             provider.GetRequiredService<Conduit>(),
             provider.GetRequiredService<ILogger<ChatEndpoints>>(),
-            provider.GetRequiredService<IModelProviderMappingService>(),
+            provider.GetRequiredService<IModelProviderMappingReader>(),
             provider.GetRequiredService<JsonSerializerOptions>(),
             provider.GetRequiredService<IEventPublisher>(),
             provider.GetRequiredService<IGlobalSettingsCacheService>(),

@@ -28,7 +28,7 @@ namespace ConduitLLM.Tests.Providers
     public class DatabaseAwareLLMClientFactoryTests
     {
         private readonly Mock<IProviderService> _mockCredentialService;
-        private readonly Mock<IModelProviderMappingService> _mockMappingService;
+        private readonly Mock<IModelProviderMappingReader> _mockMappingService;
         private readonly Mock<ILoggerFactory> _mockLoggerFactory;
         private readonly Mock<IHttpClientFactory> _mockHttpClientFactory;
         private readonly Mock<ILogger<DatabaseAwareLLMClientFactory>> _mockLogger;
@@ -38,7 +38,7 @@ namespace ConduitLLM.Tests.Providers
         public DatabaseAwareLLMClientFactoryTests()
         {
             _mockCredentialService = new Mock<IProviderService>();
-            _mockMappingService = new Mock<IModelProviderMappingService>();
+            _mockMappingService = new Mock<IModelProviderMappingReader>();
             _mockLoggerFactory = new Mock<ILoggerFactory>();
             _mockHttpClientFactory = new Mock<IHttpClientFactory>();
             _mockLogger = new Mock<ILogger<DatabaseAwareLLMClientFactory>>();
@@ -80,6 +80,20 @@ namespace ConduitLLM.Tests.Providers
 
             Assert.Equal($"The model '{modelName}' does not exist or is not available.", exception.Message);
             Assert.Equal(modelName, exception.ModelName);
+        }
+
+        [Fact]
+        public async Task GetClientAsync_WithDisabledMapping_RejectsBeforeCredentialLookup()
+        {
+            var mapping = NewRoutableMapping(1, mappingEnabled: false);
+            _mockMappingService.Setup(service => service.GetMappingByModelAliasAsync(mapping.ModelAlias))
+                .ReturnsAsync(mapping);
+
+            var exception = await Assert.ThrowsAsync<ModelNotFoundException>(
+                () => _factory.GetClientAsync(mapping.ModelAlias));
+
+            Assert.Equal(mapping.ModelAlias, exception.ModelName);
+            _mockCredentialService.Verify(service => service.GetProviderByIdAsync(It.IsAny<int>()), Times.Never);
         }
 
         // ---------------------------------------------------------------------

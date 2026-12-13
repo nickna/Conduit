@@ -322,7 +322,7 @@ public sealed class ChatEndpointErrorStatusTests
             .Setup(factory => factory.GetClientAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(routingFailure);
 
-        var mappingService = new Mock<IModelProviderMappingService>();
+        var mappingService = new Mock<IModelProviderMappingReader>();
         mappingService
             .Setup(service => service.GetMappingByModelAliasAsync(It.IsAny<string>()))
             .ReturnsAsync((ModelProviderMapping?)null);

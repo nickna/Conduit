@@ -407,7 +407,7 @@ public sealed class ChatFunctionExecutionConfigurationRuntimeStoreTests
 
         public readonly Mock<IFunctionConfigurationRepository> Repository = new(MockBehavior.Strict);
         public readonly Mock<IFunctionExecutionConfigurationStore> Store = new(MockBehavior.Strict);
-        public readonly Mock<IModelProviderMappingService> Mappings = new(MockBehavior.Strict);
+        public readonly Mock<IModelProviderMappingReader> Mappings = new(MockBehavior.Strict);
         public readonly Mock<IGlobalSettingsCacheService> Settings = new(MockBehavior.Strict);
         public readonly Mock<IUsageEstimationService> UsageEstimator = new(MockBehavior.Strict);
         public readonly Mock<ILLMClientFactory> ClientFactory = new(MockBehavior.Strict);

@@ -54,34 +54,40 @@ namespace ConduitLLM.Configuration.Repositories
             CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrEmpty(modelName))
-            {
                 throw new ArgumentException("Model name cannot be null or empty", nameof(modelName));
-            }
 
-            return await ExecuteAsync(async context =>
-            {
-                var query = GetDbSet(context).AsNoTracking();
-                query = ApplyDefaultIncludes(query);
-                return await query.FirstOrDefaultAsync(m => m.ModelAlias == modelName, cancellationToken);
-            }, cancellationToken, $"getting by model name {LoggingSanitizer.S(modelName)}");
+            return await ExecuteAsync(context => ApplyDefaultIncludes(GetDbSet(context).AsNoTracking())
+                .FirstOrDefaultAsync(m => m.ModelAlias == modelName, cancellationToken),
+                cancellationToken, $"getting by model name {LoggingSanitizer.S(modelName)}");
+        }
+
+        /// <inheritdoc/>
+        public async Task<ModelProviderMapping?> GetEnabledByAliasAsync(
+            string modelName,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(modelName);
+            return await ExecuteAsync(context => Candidates(context, modelName).FirstOrDefaultAsync(
+                m => m.IsEnabled && m.Provider.IsEnabled && m.ModelProviderTypeAssociation.IsEnabled, cancellationToken),
+                cancellationToken, $"getting enabled mapping by alias {LoggingSanitizer.S(modelName)}");
         }
 
         public async Task<List<ModelProviderMapping>> GetAllByModelNameAsync(
             string modelName,
             CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(modelName))
-                throw new ArgumentException("Model name cannot be null or empty", nameof(modelName));
-            return await ExecuteAsync(async context =>
-            {
-                var query = ApplyDefaultIncludes(GetDbSet(context).AsNoTracking());
-                // Aliases are identifiers. The request's culture must not change the
-                // lookup (for example, Turkish casing of the ASCII letter I).
-                var normalizedModelName = modelName.ToLowerInvariant();
-                return await query.Where(mapping => mapping.ModelAlias.ToLower() == normalizedModelName)
-                    .OrderBy(mapping => mapping.RoutingPriority).ThenBy(mapping => mapping.Id)
-                    .ToListAsync(cancellationToken);
-            }, cancellationToken, $"getting all mappings by model name {LoggingSanitizer.S(modelName)}");
+            ArgumentException.ThrowIfNullOrWhiteSpace(modelName);
+            return await ExecuteAsync(context => Candidates(context, modelName).ToListAsync(cancellationToken),
+                cancellationToken, $"getting all mappings by model name {LoggingSanitizer.S(modelName)}");
+        }
+
+        private IQueryable<ModelProviderMapping> Candidates(ConduitDbContext context, string alias)
+        {
+            var normalized = alias.ToLowerInvariant();
+            return ApplyDefaultIncludes(GetDbSet(context).AsNoTracking())
+                // Database lower() may leave non-ASCII characters unchanged.
+                .Where(mapping => mapping.ModelAlias == alias || mapping.ModelAlias.ToLower() == normalized)
+                .OrderBy(mapping => mapping.RoutingPriority).ThenBy(mapping => mapping.Id);
         }
 
         public Task<List<(int Id, int ProviderId, int ModelId)>> GetAliasAssignmentsForWriteAsync(
@@ -180,8 +186,17 @@ namespace ConduitLLM.Configuration.Repositories
             ModelProviderMapping mapping, bool creating, CancellationToken cancellationToken = default) =>
             SaveAsync(mapping, creating, includeDetails: true, cancellationToken);
 
+        /// <inheritdoc/>
+        public Task<ModelProviderMapping?> SaveIfUnchangedAsync(
+            ModelProviderMapping mapping, ModelProviderMappingSnapshot expected, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(expected);
+            return SaveAsync(mapping, creating: false, includeDetails: true, cancellationToken, expected);
+        }
+
         private Task<ModelProviderMapping?> SaveAsync(
-            ModelProviderMapping modelProviderMapping, bool creating, bool includeDetails, CancellationToken cancellationToken)
+            ModelProviderMapping modelProviderMapping, bool creating, bool includeDetails,
+            CancellationToken cancellationToken, ModelProviderMappingSnapshot? expected = null)
         {
             ArgumentNullException.ThrowIfNull(modelProviderMapping);
 
@@ -237,12 +252,49 @@ namespace ConduitLLM.Configuration.Repositories
                         .LoadAsync(cancellationToken);
                 }
 
-                await context.SaveChangesAsync(cancellationToken);
+                if (expected is null)
+                {
+                    await context.SaveChangesAsync(cancellationToken);
+                }
+                else if (!await TryApplyPatchAsync(context, existingEntity, expected, cancellationToken))
+                {
+                    if (!await GetDbSet(context).AnyAsync(m => m.Id == modelProviderMapping.Id, cancellationToken))
+                        return null;
+
+                    throw new DbUpdateConcurrencyException("The mapping changed while the patch was being applied.");
+                }
+
                 // PostgreSQL stores decimal(4, 2), but EF retains the unrounded input.
                 if (includeDetails && context.Database.IsNpgsql())
                     existingEntity.RoutingWeight = decimal.Round(existingEntity.RoutingWeight, 2, MidpointRounding.AwayFromZero);
                 return existingEntity;
             }, cancellationToken, creating ? "creating mapping" : $"updating ID {modelProviderMapping.Id}");
+        }
+
+        // Match the original values in the UPDATE itself. A check before loading the
+        // response graph leaves a race, and some writers do not advance UpdatedAt.
+        private static async Task<bool> TryApplyPatchAsync(ConduitDbContext context, ModelProviderMapping updated,
+            ModelProviderMappingSnapshot original, CancellationToken cancellationToken)
+        {
+            var affected = await context.ModelProviderMappings
+                .Where(m => m.Id == updated.Id && m.Id == original.Id &&
+                    m.ModelAlias == original.ModelAlias && m.ProviderModelId == original.ProviderModelId &&
+                    m.ProviderId == original.ProviderId &&
+                    m.ModelProviderTypeAssociationId == original.ModelProviderTypeAssociationId &&
+                    m.ProviderOptions == original.ProviderOptions && m.IsEnabled == original.IsEnabled &&
+                    m.RoutingPriority == original.RoutingPriority && m.RoutingWeight == original.RoutingWeight &&
+                    m.CreatedAt == original.CreatedAt && m.UpdatedAt == original.UpdatedAt)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(m => m.ModelAlias, updated.ModelAlias)
+                    .SetProperty(m => m.ProviderModelId, updated.ProviderModelId)
+                    .SetProperty(m => m.ProviderId, updated.ProviderId)
+                    .SetProperty(m => m.ModelProviderTypeAssociationId, updated.ModelProviderTypeAssociationId)
+                    .SetProperty(m => m.ProviderOptions, updated.ProviderOptions)
+                    .SetProperty(m => m.IsEnabled, updated.IsEnabled)
+                    .SetProperty(m => m.RoutingPriority, updated.RoutingPriority)
+                    .SetProperty(m => m.RoutingWeight, updated.RoutingWeight)
+                    .SetProperty(m => m.UpdatedAt, updated.UpdatedAt), cancellationToken);
+            return affected == 1;
         }
     }
 }

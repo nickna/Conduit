@@ -22,7 +22,7 @@ namespace ConduitLLM.Gateway.Endpoints
         private readonly LinkGenerator _links;
         private readonly IOperationTimeoutProvider _timeoutProvider;
         private readonly ICancellableTaskRegistry _taskRegistry;
-        private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingService _modelMappingService;
+        private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader _modelMappingService;
 
         /// <summary>
         /// Initializes the Videos endpoint handler.
@@ -32,7 +32,7 @@ namespace ConduitLLM.Gateway.Endpoints
             IOperationTimeoutProvider timeoutProvider,
             ICancellableTaskRegistry taskRegistry,
             ILogger<VideosEndpoints> logger,
-            ConduitLLM.Configuration.Interfaces.IModelProviderMappingService modelMappingService,
+            ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader modelMappingService,
             IEventPublisher eventPublisher,
             IHttpContextAccessor httpContextAccessor,
             IMediaTaskSubmission mediaTaskSubmission,

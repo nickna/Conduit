@@ -80,7 +80,7 @@ public class ChatAgenticDefaultsTests
             services.AddSingleton(GatewayEndpointTestHost.FunctionEntitlements(1, "7"));
             services.AddSingleton(discovery.Object);
             services.AddSingleton(Mock.Of<IAgenticOrchestrationService>());
-            services.AddSingleton(Mock.Of<IModelProviderMappingService>());
+            services.AddSingleton(Mock.Of<IModelProviderMappingReader>());
             services.AddSingleton(Mock.Of<IUsageEstimationService>());
             services.AddSingleton(Mock.Of<IEventBus>());
             services.AddScoped<Conduit>();

@@ -17,7 +17,7 @@ namespace ConduitLLM.Tests.Admin.Services
             var original = new ModelCost { Id = 1, CostName = "legacy", ModelType = "Text",
                 InputCostPerMillionTokens = 1, OutputCostPerMillionTokens = 2, BatchProcessingMultiplier = 1m };
             _mockModelCostRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(original);
-            _mockModelCostRepository.Setup(x => x.UpdateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+            SetupPriceWrite(1);
             Assert.NotNull(await _service.UpdateModelCostAsync(1, new UpdateModelCostDto { Description = "ordinary edit" }));
             Assert.Equal(1m, original.BatchProcessingMultiplier);
             Assert.False(original.SupportsBatchProcessing);
@@ -50,8 +50,7 @@ namespace ConduitLLM.Tests.Admin.Services
 
             _mockModelCostRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(existingCost);
-            _mockModelCostRepository.Setup(x => x.UpdateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(true);
+            SetupPriceWrite(1);
 
             // Act
             var result = await _service.UpdateModelCostAsync(1, updateDto);
@@ -59,7 +58,7 @@ namespace ConduitLLM.Tests.Admin.Services
             // Assert
             result.Should().NotBeNull();
             existingCost.ReasoningCostPerMillionTokens.Should().Be(35.00m);
-            _mockModelCostRepository.Verify(x => x.UpdateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()), Times.Once);
+            VerifyPriceWrites(Times.Once());
         }
 
         [Fact]
@@ -73,14 +72,6 @@ namespace ConduitLLM.Tests.Admin.Services
                 InputCostPerMillionTokens = 15.00m,
                 OutputCostPerMillionTokens = 25.00m,
                 ModelProviderTypeAssociationIds = newAssociationIds
-            };
-
-            var existingCost = new ModelCost
-            {
-                Id = 1,
-                CostName = "Original Cost",
-                InputCostPerMillionTokens = 10.00m,
-                OutputCostPerMillionTokens = 20.00m
             };
 
             // Add existing associations to test context
@@ -99,13 +90,8 @@ namespace ConduitLLM.Tests.Admin.Services
                 await setupContext.SaveChangesAsync();
             }
 
-            _mockModelCostRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(existingCost);
-            _mockModelCostRepository.Setup(x => x.UpdateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(true);
-
             // Act
-            var result = await _service.UpdateModelCostAsync(1, updateDto);
+            var result = await CreateDatabaseService().UpdateModelCostAsync(1, updateDto);
 
             // Assert
             result.Should().NotBeNull();
@@ -143,7 +129,7 @@ namespace ConduitLLM.Tests.Admin.Services
 
             // Assert
             result.Should().BeNull();
-            _mockModelCostRepository.Verify(x => x.UpdateAsync(It.IsAny<ModelCost>(), It.IsAny<CancellationToken>()), Times.Never);
+            VerifyPriceWrites(Times.Never());
         }
 
         [Fact]

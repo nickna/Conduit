@@ -64,8 +64,7 @@ internal static class DatabaseBaseline
         await MeasureAsync("FusionCache discovery cold", FusionDiscoveryAsync, queries, expectedQueries: 1);
         await MeasureAsync("FusionCache discovery L1", FusionDiscoveryAsync, queries, expectedQueries: 0);
         var mappings = new ModelProviderMappingRepository(factory, NullLogger<ModelProviderMappingRepository>.Instance);
-        var providers = new ProviderRepository(factory, NullLogger<ProviderRepository>.Instance);
-        var inner = new ModelProviderMappingService(NullLogger<ModelProviderMappingService>.Instance, mappings, providers);
+        var inner = new ModelProviderMappingReader(mappings);
         var fusionMapping = MappingDomainProbe.Service(fusionHost, inner);
         async Task<ModelProviderMapping?> FusionMappingAsync()
         {

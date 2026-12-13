@@ -1,12 +1,13 @@
+using System.Data.Common;
+
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Tests.TestInfrastructure;
 
-
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 using Moq;
@@ -17,35 +18,44 @@ namespace ConduitLLM.Tests.Admin.Services
     {
         private readonly Mock<IModelCostRepository> _mockModelCostRepository;
         private readonly Mock<IRequestLogRepository> _mockRequestLogRepository;
-        private readonly Mock<IDbContextFactory<ConduitDbContext>> _mockDbContextFactory;
         private readonly Mock<IEventBus> _mockPublishEndpoint;
         private readonly Mock<ILogger<AdminModelCostService>> _mockLogger;
         private readonly AdminModelCostService _service;
-        private readonly DbContextOptions<ConduitDbContext> _dbContextOptions;
         private readonly SqliteTestDatabase _database;
 
         public AdminModelCostServiceTests()
         {
             _mockModelCostRepository = new Mock<IModelCostRepository>();
             _mockRequestLogRepository = new Mock<IRequestLogRepository>();
-            _mockDbContextFactory = new Mock<IDbContextFactory<ConduitDbContext>>();
             _mockPublishEndpoint = new Mock<IEventBus>();
             _mockLogger = new Mock<ILogger<AdminModelCostService>>();
 
             _database = new SqliteTestDatabase();
-            _dbContextOptions = _database.Options;
-
-            // Setup factory to create new contexts each time
-            _mockDbContextFactory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(() => _database.CreateContext());
 
             _service = new AdminModelCostService(
                 _mockModelCostRepository.Object,
                 _mockRequestLogRepository.Object,
-                _mockDbContextFactory.Object,
                 _mockLogger.Object,
                 _mockPublishEndpoint.Object);
         }
+
+        private AdminModelCostService CreateDatabaseService() => new(
+            new ModelCostRepository(_database.CreateDbContextFactory(), Mock.Of<ILogger<ModelCostRepository>>()),
+            _mockRequestLogRepository.Object, _mockLogger.Object, _mockPublishEndpoint.Object);
+
+        private void SetupPriceWrite(int id, Action<ModelCost>? observe = null)
+        {
+            _mockModelCostRepository.Setup(x => x.SaveWithAssociationsAsync(
+                    It.IsAny<ModelCost?>(), It.IsAny<ModelCost>(), It.IsAny<IReadOnlyCollection<int>?>(), null, It.IsAny<CancellationToken>()))
+                .Callback<ModelCost?, ModelCost, IReadOnlyCollection<int>?, Func<DbTransaction, int, bool, Task>?, CancellationToken>(
+                    (_, price, _, _, _) => observe?.Invoke(price))
+                .ReturnsAsync((id, false));
+        }
+
+        private void VerifyPriceWrites(Times times) =>
+            _mockModelCostRepository.Verify(x => x.SaveWithAssociationsAsync(
+                It.IsAny<ModelCost?>(), It.IsAny<ModelCost?>(), It.IsAny<IReadOnlyCollection<int>?>(),
+                It.IsAny<Func<DbTransaction, int, bool, Task>?>(), It.IsAny<CancellationToken>()), times);
 
         public void Dispose()
         {

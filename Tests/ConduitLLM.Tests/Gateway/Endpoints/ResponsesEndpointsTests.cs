@@ -347,7 +347,7 @@ public sealed class ResponsesEndpointsTests
     private static (ResponsesEndpoints Endpoint, DefaultHttpContext Context) CreateEndpoint(
         IResponsesChatExecutor executor, IProviderErrorTranslator? providerErrorTranslator = null)
     {
-        var mappingService = new Mock<IModelProviderMappingService>();
+        var mappingService = new Mock<IModelProviderMappingReader>();
         mappingService.Setup(service => service.GetMappingByModelAliasAsync(It.IsAny<string>()))
             .ReturnsAsync((ModelProviderMapping?)null);
         mappingService.Setup(service => service.GetMappingByIdAsync(It.IsAny<int>()))

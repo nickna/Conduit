@@ -30,7 +30,7 @@ namespace ConduitLLM.Core.Services;
 /// </remarks>
 public partial class CostCalculationService : ICostCalculationService
 {
-    private readonly IModelCostService _modelCostService;
+    private readonly IModelCostReader _modelCostService;
     private readonly ILogger<CostCalculationService> _logger;
     private readonly IPricingRulesEvaluator? _pricingRulesEvaluator;
     private readonly ICachedPricingRulesService? _cachedPricingRulesService;
@@ -44,7 +44,7 @@ public partial class CostCalculationService : ICostCalculationService
     /// <param name="cachedPricingRulesService">Optional service for caching parsed pricing rules configurations.</param>
     /// <exception cref="ArgumentNullException">Thrown when modelCostService or logger is null.</exception>
     public CostCalculationService(
-        IModelCostService modelCostService,
+        IModelCostReader modelCostService,
         ILogger<CostCalculationService> logger,
         IPricingRulesEvaluator? pricingRulesEvaluator = null,
         ICachedPricingRulesService? cachedPricingRulesService = null)

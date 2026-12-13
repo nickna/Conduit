@@ -81,13 +81,13 @@ public sealed class ChatSpendEstimator : IChatSpendEstimator
         }
     }
 
-    private readonly IModelProviderMappingService _mappingService;
+    private readonly IModelProviderMappingReader _mappingService;
     private readonly ITokenCounter _tokenCounter;
     private readonly ICostCalculationService _costCalculationService;
     private readonly BillingAdmissionOptions _options;
 
     public ChatSpendEstimator(
-        IModelProviderMappingService mappingService,
+        IModelProviderMappingReader mappingService,
         ITokenCounter tokenCounter,
         ICostCalculationService costCalculationService,
         IOptions<BillingAdmissionOptions> options)

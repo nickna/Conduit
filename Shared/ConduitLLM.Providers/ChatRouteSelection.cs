@@ -9,7 +9,7 @@ namespace ConduitLLM.Providers;
 
 /// <summary>Common route selection before chat affinity or batch account pinning.</summary>
 internal sealed class ChatRouteSelection(
-    IModelProviderMappingService mappings,
+    IModelProviderMappingReader mappings,
     Func<IGlobalSettingsCacheService?> resolveSettings,
     IModelRoutePolicyReader? routePolicyReader,
     IModelProviderMappingRuntimeStore? runtimeMappingStore,

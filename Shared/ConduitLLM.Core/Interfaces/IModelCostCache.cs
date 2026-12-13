@@ -4,7 +4,7 @@ namespace ConduitLLM.Core.Interfaces
 {
     /// <summary>
     /// Invalidates legacy Redis model costs and reports their statistics.
-    /// Current pricing lookups go through IModelCostService.
+    /// Current pricing lookups go through IModelCostReader.
     /// </summary>
     public interface IModelCostCache
     {

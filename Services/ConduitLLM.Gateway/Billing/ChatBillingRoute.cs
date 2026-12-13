@@ -34,7 +34,7 @@ internal sealed record ChatBillingRoute(
         EarlierRoutes?.GetValueOrDefault(invocation) ?? this;
 
     public static async Task CaptureAliasAsync(HttpContext context, ChatCompletionRequest request,
-        IModelProviderMappingService mappings, Activity? activity = null)
+        IModelProviderMappingReader mappings, Activity? activity = null)
     {
         var mapping = await mappings.GetMappingByModelAliasAsync(request.Model);
         if (mapping is null) return;
@@ -46,7 +46,7 @@ internal sealed record ChatBillingRoute(
     }
 
     public static async Task CaptureSelectedAsync(HttpContext context, ChatCompletionRequest request,
-        IModelProviderMappingService mappings, ILogger logger)
+        IModelProviderMappingReader mappings, ILogger logger)
     {
         if (request.SelectedMappingId is not int selected)
         {

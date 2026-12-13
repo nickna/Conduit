@@ -15,7 +15,7 @@ namespace ConduitLLM.Tests.Http.Services;
 
 public class ModelMetadataServiceTests
 {
-    private readonly Mock<IModelProviderMappingRepository> _repository = new();
+    private readonly Mock<IModelProviderMappingReadRepository> _repository = new();
     private readonly ModelMetadataService _service;
 
     public ModelMetadataServiceTests()
@@ -57,8 +57,8 @@ public class ModelMetadataServiceTests
             ModelProviderTypeAssociation = association
         };
         _repository
-            .Setup(repository => repository.GetAllByModelNameAsync("video-reader", default))
-            .ReturnsAsync([mapping]);
+            .Setup(repository => repository.GetEnabledByAliasAsync("video-reader", default))
+            .ReturnsAsync(mapping);
 
         var result = await _service.GetModelMetadataAsync("video-reader");
 
@@ -73,20 +73,18 @@ public class ModelMetadataServiceTests
     public async Task GetModelMetadataAsync_IgnoresDisabledMappings()
     {
         _repository
-            .Setup(repository => repository.GetAllByModelNameAsync("disabled", default))
-            .ReturnsAsync([
-                new ModelProviderMapping
+            .Setup(repository => repository.GetEnabledByAliasAsync("disabled", default))
+            .ReturnsAsync(new ModelProviderMapping
+            {
+                ModelAlias = "disabled",
+                IsEnabled = false,
+                Provider = new Provider { IsEnabled = true },
+                ModelProviderTypeAssociation = new ModelProviderTypeAssociation
                 {
-                    ModelAlias = "disabled",
-                    IsEnabled = false,
-                    Provider = new Provider { IsEnabled = true },
-                    ModelProviderTypeAssociation = new ModelProviderTypeAssociation
-                    {
-                        IsEnabled = true,
-                        Model = new Model()
-                    }
+                    IsEnabled = true,
+                    Model = new Model()
                 }
-            ]);
+            });
 
         Assert.Null(await _service.GetModelMetadataAsync("disabled"));
     }
@@ -95,8 +93,8 @@ public class ModelMetadataServiceTests
     public async Task GetModelMetadataAsync_WhenModelDoesNotExist_ReturnsNull()
     {
         _repository
-            .Setup(repository => repository.GetAllByModelNameAsync("missing", default))
-            .ReturnsAsync([]);
+            .Setup(repository => repository.GetEnabledByAliasAsync("missing", default))
+            .ReturnsAsync((ModelProviderMapping?)null);
 
         Assert.Null(await _service.GetModelMetadataAsync("missing"));
     }

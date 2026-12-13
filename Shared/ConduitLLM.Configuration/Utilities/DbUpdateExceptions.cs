@@ -21,9 +21,13 @@ namespace ConduitLLM.Configuration.Utilities
         /// whose constraint name contains <paramref name="constraintFragment"/>
         /// (ordinal, case-insensitive).
         /// </summary>
-        public static bool IsUniqueViolation(DbUpdateException exception, string constraintFragment)
+        public static bool IsUniqueViolation(DbUpdateException exception, string constraintFragment) =>
+            IsUniqueViolation((Exception)exception, constraintFragment);
+
+        /// <summary>Set-based updates can surface the PostgreSQL exception directly.</summary>
+        public static bool IsUniqueViolation(Exception exception, string constraintFragment)
         {
-            for (Exception? inner = exception.InnerException; inner != null; inner = inner.InnerException)
+            for (Exception? inner = exception; inner != null; inner = inner.InnerException)
             {
                 if (inner is PostgresException pg &&
                     pg.SqlState == PostgresErrorCodes.UniqueViolation &&

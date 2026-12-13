@@ -32,7 +32,7 @@ public sealed class MediaTaskStatusLinkTests
         keys.Setup(service => service.GetVirtualKeyInfoForValidationAsync(key.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(key);
 
-        var mappings = new Mock<IModelProviderMappingService>();
+        var mappings = new Mock<IModelProviderMappingReader>();
         mappings.Setup(service => service.GetMappingByModelAliasAsync("test-model"))
             .ReturnsAsync(new ModelProviderMapping
             {

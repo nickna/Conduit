@@ -180,6 +180,8 @@ public sealed class DistributedDiscoveryCacheTests
                 services.AddScoped<IModelProviderMappingRepository, ModelProviderMappingRepository>();
                 services.AddScoped<IRequestLogRepository, RequestLogRepository>();
                 services.AddScoped<AdminModelCostService>();
+                if (role == "admin")
+                    services.AddScoped<IModelCostChangeOutbox, ConduitLLM.Messaging.Wolverine.ModelCostChangeOutbox>();
                 services.AddWolverineEventBus();
                 services.AddConduitApplicationCache(configuration, role, redis);
                 services.AddDiscoveryCache(configuration);
@@ -189,7 +191,7 @@ public sealed class DistributedDiscoveryCacheTests
                 if (role == "gateway")
                 {
                     services.AddScoped<ModelCostCacheInvalidationHandler>(provider => new(
-                        provider.GetRequiredService<ConduitLLM.Configuration.Interfaces.IModelCostService>(), provider.GetRequiredService<ICachedPricingRulesService>(),
+                        provider.GetRequiredService<IModelCostCacheInvalidator>(), provider.GetRequiredService<ICachedPricingRulesService>(),
                         provider.GetRequiredService<IDiscoveryCacheService>(), provider.GetRequiredService<ILogger<ModelCostCacheInvalidationHandler>>(),
                         provider.GetRequiredService<IModelMappingCacheInvalidator>()));
                     services.AddScoped<IEventHandler<ModelCostChanged>, ObservingCostHandler>();
@@ -257,7 +259,7 @@ public sealed class DistributedDiscoveryCacheTests
         // Requests read this exact decorator; failure must propagate from it to Wolverine retry.
         {
             using var scope = provider.CreateScope();
-            var costs = scope.ServiceProvider.GetRequiredService<ConduitLLM.Configuration.Interfaces.IModelCostService>();
+            var costs = scope.ServiceProvider.GetRequiredService<IModelCostReader>();
             var cost = await costs.GetCostForModelAsync("cache-gate");
             if (cost?.InputCostPerMillionTokens != price) return false;
             var rules = await provider.GetRequiredService<ICachedPricingRulesService>().GetConfigAsync(cost.Id, cost.PricingConfiguration!);

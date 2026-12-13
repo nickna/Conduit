@@ -70,7 +70,7 @@ public sealed class ChatRouteSelectionTests
         reader.Setup(x => x.GetByAliasAsync(alias, default))
             .Callback(() => current = new RoutingDefaultsDto { ChatRoutingEnabled = false, SpeedWeight = 0.2m })
             .ReturnsAsync(enabled is null ? null : new ModelRoutePolicy { IsEnabled = enabled.Value, SpeedWeight = 0.8m });
-        var selection = new ChatRouteSelection(Mock.Of<IModelProviderMappingService>(),
+        var selection = new ChatRouteSelection(Mock.Of<IModelProviderMappingReader>(),
             () => settings.Object, reader.Object, null, NullLogger.Instance);
 
         var (routing, policy, _) = await selection.RankAsync(alias, [], default);
@@ -85,7 +85,7 @@ public sealed class ChatRouteSelectionTests
         const string alias = "chat-model";
         var settings = new Mock<IGlobalSettingsCacheService>();
         settings.Setup(x => x.GetRoutingDefaults()).Returns(RoutingDefaultsDto.Read(defaults, null, out _));
-        var selection = new ChatRouteSelection(Mock.Of<IModelProviderMappingService>(),
+        var selection = new ChatRouteSelection(Mock.Of<IModelProviderMappingReader>(),
             () => settings.Object, null, null, NullLogger.Instance);
         var mapping = new ModelProviderMapping
         {

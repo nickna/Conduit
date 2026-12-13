@@ -2,8 +2,10 @@ using AwesomeAssertions;
 
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Models;
 using ConduitLLM.Configuration.Repositories;
+using ConduitLLM.Configuration.Utilities;
 using ConduitLLM.IntegrationTests.Infrastructure;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
@@ -34,6 +36,68 @@ public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
     {
         _fixture = fixture;
         _output = output;
+    }
+
+    [Fact]
+    public async Task GuardedPatchRejectsAnInterveningOptionsEditEvenWithoutATimestampChange()
+    {
+        var schema = $"mapping_patch_{Guid.NewGuid():N}";
+        try
+        {
+            var ids = await CreateAndSeedSchemaAsync(schema);
+            await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
+            var factory = new TestDbContextFactory(source);
+            var repository = new ModelProviderMappingRepository(factory, NullLogger<ModelProviderMappingRepository>.Instance);
+            var original = Assert.IsType<ModelProviderMapping>(await repository.GetByIdAsync(ids.PrimaryMappingId));
+            var expected = ModelProviderMappingSnapshot.Capture(original);
+            original.IsEnabled = !original.IsEnabled;
+
+            const string options = """{"nested":{"live":true}}""";
+            await using var concurrent = factory.CreateDbContext();
+            await concurrent.ModelProviderMappings.Where(row => row.Id == original.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.ProviderOptions, options));
+
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => repository.SaveIfUnchangedAsync(original, expected));
+            var current = Assert.IsType<ModelProviderMapping>(await repository.GetByIdAsync(original.Id));
+            Assert.Equal(options, current.ProviderOptions);
+            Assert.Equal(expected.IsEnabled, current.IsEnabled);
+
+            var fresh = ModelProviderMappingSnapshot.Capture(current);
+            current.RoutingPriority = 0;
+            var saved = Assert.IsType<ModelProviderMapping>(await repository.SaveIfUnchangedAsync(current, fresh));
+            Assert.Equal(0, saved.RoutingPriority);
+            Assert.Equal(options, saved.ProviderOptions);
+            Assert.Equal(0, (await repository.GetByIdAsync(current.Id))!.RoutingPriority);
+        }
+        finally
+        {
+            await DropSchemaAsync(schema);
+        }
+    }
+
+    [Fact]
+    public async Task GuardedPatchRecognizesAConflictingAliasAndProvider()
+    {
+        var schema = $"mapping_conflict_{Guid.NewGuid():N}";
+        try
+        {
+            var ids = await CreateAndSeedSchemaAsync(schema);
+            await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
+            var repository = new ModelProviderMappingRepository(
+                new TestDbContextFactory(source), NullLogger<ModelProviderMappingRepository>.Instance);
+            var mapping = (await repository.GetByIdAsync(ids.PrimaryMappingId))!;
+            var expected = ModelProviderMappingSnapshot.Capture(mapping);
+            mapping.ProviderId = (await repository.GetByIdAsync(ids.SecondaryMappingId))!.ProviderId;
+
+            var error = await Record.ExceptionAsync(() => repository.SaveIfUnchangedAsync(mapping, expected));
+            Assert.NotNull(error);
+            Assert.True(DbUpdateExceptions.IsUniqueViolation(error, "IX_ModelProviderMappings_ModelAlias_ProviderId"));
+            Assert.Equal(expected.ProviderId, (await repository.GetByIdAsync(mapping.Id))!.ProviderId);
+        }
+        finally
+        {
+            await DropSchemaAsync(schema);
+        }
     }
 
     [Fact]

@@ -71,7 +71,7 @@ public sealed class ZeroCostSpendReservationTests(BillingFaultFixture fixture)
         settings.Setup(service => service.GetDefaultAgenticModeEnabledAsync()).ReturnsAsync(true);
         var endpoints = new ChatEndpoints(
             new Conduit(factory.Object, NullLogger<Conduit>.Instance),
-            NullLogger<ChatEndpoints>.Instance, Mock.Of<IModelProviderMappingService>(),
+            NullLogger<ChatEndpoints>.Instance, Mock.Of<IModelProviderMappingReader>(),
             GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(), settings.Object,
             Mock.Of<IUsageEstimationService>(), chatSpendEstimator: maximumSpend.Object,
             spendReservationService: reservations,

@@ -30,7 +30,7 @@ namespace ConduitLLM.Providers
     public class DatabaseAwareLLMClientFactory : ILLMClientFactory
     {
         private readonly IProviderService _credentialService;
-        private readonly IModelProviderMappingService _mappingService;
+        private readonly IModelProviderMappingReader _mappingService;
         private readonly ILoggerFactory _loggerFactory;
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly ILogger<DatabaseAwareLLMClientFactory> _logger;
@@ -45,7 +45,7 @@ namespace ConduitLLM.Providers
         /// </summary>
         public DatabaseAwareLLMClientFactory(
             IProviderService credentialService,
-            IModelProviderMappingService mappingService,
+            IModelProviderMappingReader mappingService,
             ILoggerFactory loggerFactory,
             IHttpClientFactory httpClientFactory,
             ILogger<DatabaseAwareLLMClientFactory> logger,
@@ -139,9 +139,9 @@ namespace ConduitLLM.Providers
             // Get model mapping from database
             var mapping = await _mappingService.GetMappingByModelAliasAsync(modelName);
 
-            if (mapping == null)
+            if (mapping is null || !mapping.IsEnabled)
             {
-                _logger.LogWarning("No model mapping found in database for alias: {ModelAlias}", modelName);
+                _logger.LogWarning("No enabled model mapping found for alias: {ModelAlias}", modelName);
                 throw new ModelNotFoundException(modelName, ModelUnavailableMessage(modelName));
             }
 

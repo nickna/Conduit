@@ -8,9 +8,10 @@ using Microsoft.Extensions.Logging;
 namespace ConduitLLM.Configuration
 {
     /// <summary>
-    /// Service for managing model-provider mappings
+    /// Compatibility for callers constructing the old service directly. Hosts use the reader and Admin writer.
     /// </summary>
-    public class ModelProviderMappingService : IModelProviderMappingService
+    [Obsolete("Use IModelProviderMappingReader for lookups and the Admin API for writes.")]
+    public class ModelProviderMappingService : ModelProviderMappingReader, IModelProviderMappingService
     {
         private readonly ILogger<ModelProviderMappingService> _logger;
         private readonly IModelProviderMappingRepository _repository;
@@ -19,46 +20,31 @@ namespace ConduitLLM.Configuration
         public ModelProviderMappingService(
             ILogger<ModelProviderMappingService> logger,
             IModelProviderMappingRepository repository,
-            IProviderRepository providerRepository)
+            IProviderRepository providerRepository) : base(repository)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _repository = repository ?? throw new ArgumentNullException(nameof(repository));
             _providerRepository = providerRepository ?? throw new ArgumentNullException(nameof(providerRepository));
         }
 
-        public async Task AddMappingAsync(Entities.ModelProviderMapping mapping)
+        public async Task AddMappingAsync(ModelProviderMapping mapping)
         {
-            if (mapping == null)
-            {
-                throw new ArgumentNullException(nameof(mapping));
-            }
+            ArgumentNullException.ThrowIfNull(mapping);
 
             _logger.LogInformation("Adding mapping: {ModelAlias}", LoggingSanitizer.S(mapping.ModelAlias));
 
-            // Get the provider credential
-            Provider? credential = null;
-
-            // Prefer ProviderId if available
-            if (mapping.ProviderId > 0)
-            {
-                credential = await _providerRepository.GetByIdAsync(mapping.ProviderId);
-                if (credential == null)
-                {
-                    _logger.LogWarning("Provider credentials not found for provider ID {ProviderId}", mapping.ProviderId);
-                    throw new InvalidOperationException($"Provider credentials not found for provider ID {mapping.ProviderId}");
-                }
-            }
-            else
-            {
-                // ProviderId is required
-                _logger.LogWarning("ProviderId is required for model provider mapping");
-                throw new InvalidOperationException("ProviderId is required for model provider mapping");
-            }
-
-            // Set the provider credential ID
-            mapping.ProviderId = credential.Id;
+            mapping.ProviderId = await RequireProviderIdAsync(mapping.ProviderId);
 
             await _repository.CreateAsync(mapping);
+        }
+
+        private async Task<int> RequireProviderIdAsync(int providerId)
+        {
+            if (providerId <= 0)
+                throw new InvalidOperationException("ProviderId is required for model provider mapping");
+
+            var provider = await _providerRepository.GetByIdAsync(providerId);
+            return provider?.Id ?? throw new InvalidOperationException($"Provider credentials not found for provider ID {providerId}");
         }
 
         public async Task DeleteMappingAsync(int id)
@@ -67,47 +53,12 @@ namespace ConduitLLM.Configuration
             await _repository.DeleteAsync(id);
         }
 
-        public async Task<List<Entities.ModelProviderMapping>> GetAllMappingsAsync()
+        public async Task UpdateMappingAsync(ModelProviderMapping mapping)
         {
-            _logger.LogDebug("Getting all model-provider mappings");
-            return await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                _repository.GetPaginatedAsync);
-        }
-
-        public async Task<Entities.ModelProviderMapping?> GetMappingByIdAsync(int id)
-        {
-            _logger.LogDebug("Getting mapping by ID: {Id}", id);
-            return await _repository.GetByIdAsync(id);
-        }
-
-        public async Task<Entities.ModelProviderMapping?> GetMappingByModelAliasAsync(string modelAlias)
-        {
-            if (string.IsNullOrEmpty(modelAlias))
-            {
-                throw new ArgumentException("Model alias cannot be null or empty", nameof(modelAlias));
-            }
-
-            _logger.LogDebug("Getting mapping by model alias: {ModelAlias}", LoggingSanitizer.S(modelAlias));
-            return await _repository.GetByModelNameAsync(modelAlias);
-        }
-
-        public async Task<List<Entities.ModelProviderMapping>> GetMappingsByModelAliasAsync(string modelAlias)
-        {
-            if (string.IsNullOrWhiteSpace(modelAlias))
-                throw new ArgumentException("Model alias cannot be null or empty", nameof(modelAlias));
-            return await _repository.GetAllByModelNameAsync(modelAlias);
-        }
-
-        public async Task UpdateMappingAsync(Entities.ModelProviderMapping mapping)
-        {
-            if (mapping == null)
-            {
-                throw new ArgumentNullException(nameof(mapping));
-            }
+            ArgumentNullException.ThrowIfNull(mapping);
 
             _logger.LogInformation("Updating mapping: {ModelAlias}", LoggingSanitizer.S(mapping.ModelAlias));
 
-            // Get the existing entity
             // An alias may have several provider candidates; update the exact row.
             var existingEntity = await _repository.GetByIdAsync(mapping.Id);
             if (existingEntity == null)
@@ -116,30 +67,10 @@ namespace ConduitLLM.Configuration
                 throw new InvalidOperationException("Mapping not found for the specified model alias");
             }
 
-            // Get the provider credential
-            Provider? credential = null;
-
-            // Prefer ProviderId if available
-            if (mapping.ProviderId > 0)
-            {
-                credential = await _providerRepository.GetByIdAsync(mapping.ProviderId);
-                if (credential == null)
-                {
-                    _logger.LogWarning("Provider credentials not found for provider ID {ProviderId}", mapping.ProviderId);
-                    throw new InvalidOperationException($"Provider credentials not found for provider ID {mapping.ProviderId}");
-                }
-            }
-            else
-            {
-                // ProviderId is required
-                _logger.LogWarning("ProviderId is required for model provider mapping");
-                throw new InvalidOperationException("ProviderId is required for model provider mapping");
-            }
-
-            // Update the entity
+            var providerId = await RequireProviderIdAsync(mapping.ProviderId);
             existingEntity.ModelAlias = mapping.ModelAlias;
             existingEntity.ProviderModelId = mapping.ProviderModelId;
-            existingEntity.ProviderId = credential.Id;
+            existingEntity.ProviderId = providerId;
             existingEntity.IsEnabled = mapping.IsEnabled;
             existingEntity.ModelProviderTypeAssociationId = mapping.ModelProviderTypeAssociationId;
             existingEntity.ProviderOptions = mapping.ProviderOptions;
@@ -149,109 +80,30 @@ namespace ConduitLLM.Configuration
             await _repository.UpdateAsync(existingEntity);
         }
 
-        public async Task<(bool success, string? errorMessage, Entities.ModelProviderMapping? createdMapping)> ValidateAndCreateMappingAsync(Entities.ModelProviderMapping mapping)
+        public async Task<(bool success, string? errorMessage, ModelProviderMapping? createdMapping)> ValidateAndCreateMappingAsync(ModelProviderMapping mapping)
         {
-            if (mapping == null)
-            {
-                return (false, "Mapping cannot be null", null);
-            }
-
             try
             {
-                // Validate that the provider exists
-                Provider? provider = null;
+                if (await ValidationErrorAsync(mapping, null) is { } error)
+                    return (false, error, null);
 
-                // Prefer ProviderId if available
-                if (mapping.ProviderId > 0)
-                {
-                    provider = await _providerRepository.GetByIdAsync(mapping.ProviderId);
-                    if (provider == null)
-                    {
-                        _logger.LogWarning("Provider does not exist with ID {ProviderId}", mapping.ProviderId);
-                        return (false, $"Provider does not exist with ID: {mapping.ProviderId}", null);
-                    }
-                }
-                else
-                {
-                    // ProviderId is required
-                    _logger.LogWarning("ProviderId is required for model provider mapping");
-                    return (false, "ProviderId is required for model provider mapping", null);
-                }
-
-                var aliasMappings = await GetMappingsByModelAliasAsync(mapping.ModelAlias);
-                if (aliasMappings.Any(existing => existing.ProviderId == mapping.ProviderId))
-                {
-                    return (false, $"A mapping for alias '{mapping.ModelAlias}' and provider {mapping.ProviderId} already exists.", null);
-                }
-                if (mapping.RoutingWeight is < 0.1m or > 2.0m)
-                    return (false, "RoutingWeight must be between 0.1 and 2.0.", null);
-                if (aliasMappings.Count > 0 && aliasMappings[0].ModelProviderTypeAssociation?.ModelId is int canonicalModelId)
-                {
-                    var candidateModelId = await _repository.GetCanonicalModelIdForAssociationAsync(
-                        mapping.ModelProviderTypeAssociationId);
-                    if (candidateModelId != canonicalModelId)
-                        return (false, "All mappings for an alias must reference the same canonical model.", null);
-                }
-
-                // Create the mapping
                 await AddMappingAsync(mapping);
-
-                // Return the created mapping
-                var createdMapping = await GetMappingByIdAsync(mapping.Id);
-                return (true, null, createdMapping);
+                return (true, null, await GetMappingByIdAsync(mapping.Id));
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error creating model provider mapping for alias {ModelAlias}", LoggingSanitizer.S(mapping.ModelAlias));
+                _logger.LogError(ex, "Error creating model provider mapping");
                 return (false, $"An error occurred while creating the model provider mapping: {ex.Message}", null);
             }
         }
 
-        public async Task<(bool success, string? errorMessage)> ValidateAndUpdateMappingAsync(int id, Entities.ModelProviderMapping mapping)
+        public async Task<(bool success, string? errorMessage)> ValidateAndUpdateMappingAsync(int id, ModelProviderMapping mapping)
         {
-            if (mapping == null)
-            {
-                return (false, "Mapping cannot be null");
-            }
-
             try
             {
-                // Check if the mapping exists
-                var existingMapping = await GetMappingByIdAsync(id);
-                if (existingMapping == null)
-                {
-                    _logger.LogWarning("Model provider mapping not found for update {MappingId}", id);
-                    return (false, $"Model provider mapping not found: {id}");
-                }
+                if (await ValidationErrorAsync(mapping, id) is { } error)
+                    return (false, error);
 
-                // Validate that the provider exists
-                if (mapping.ProviderId > 0)
-                {
-                    var provider = await _providerRepository.GetByIdAsync(mapping.ProviderId);
-                    if (provider == null)
-                    {
-                        _logger.LogWarning("Provider does not exist {ProviderId}", mapping.ProviderId);
-                        return (false, $"Provider does not exist: {mapping.ProviderId}");
-                    }
-                }
-                else
-                {
-                    _logger.LogWarning("ProviderId is required for model provider mapping");
-                    return (false, "ProviderId is required for model provider mapping");
-                }
-
-                if (mapping.RoutingWeight is < 0.1m or > 2.0m)
-                    return (false, "RoutingWeight must be between 0.1 and 2.0.");
-                var aliasMappings = await GetMappingsByModelAliasAsync(mapping.ModelAlias);
-                if (aliasMappings.Any(other => other.Id != id && other.ProviderId == mapping.ProviderId))
-                    return (false, $"A mapping for alias '{mapping.ModelAlias}' and provider {mapping.ProviderId} already exists.");
-                var canonicalIds = aliasMappings.Where(other => other.Id != id)
-                    .Select(other => other.ModelProviderTypeAssociation?.ModelId).Where(modelId => modelId.HasValue).Distinct().ToList();
-                if (canonicalIds.Count > 0 && await _repository.GetCanonicalModelIdForAssociationAsync(
-                    mapping.ModelProviderTypeAssociationId) != canonicalIds[0])
-                    return (false, "All mappings for an alias must reference the same canonical model.");
-
-                // Update the mapping
                 await UpdateMappingAsync(mapping);
                 return (true, null);
             }
@@ -262,6 +114,24 @@ namespace ConduitLLM.Configuration
             }
         }
 
+        private async Task<string?> ValidationErrorAsync(ModelProviderMapping? mapping, int? updateId)
+        {
+            if (mapping is null) return "Mapping cannot be null";
+            if (updateId.HasValue && updateId != mapping.Id) return "Mapping ID must match the update target.";
+            if (updateId.HasValue && await GetMappingByIdAsync(updateId.Value) is null)
+                return $"Model provider mapping not found: {updateId}";
+            if (string.IsNullOrWhiteSpace(mapping.ModelAlias)) return "Model alias is required.";
+            if (mapping.ProviderId <= 0) return "ProviderId is required for model provider mapping";
+            if (mapping.RoutingWeight is < 0.1m or > 2.0m) return "RoutingWeight must be between 0.1 and 2.0.";
+
+            var assignments = await _repository.GetAliasAssignmentsForWriteAsync(mapping.ModelAlias);
+            if (assignments.Any(other => other.Id != updateId && other.ProviderId == mapping.ProviderId))
+                return $"A mapping for alias '{mapping.ModelAlias}' and provider {mapping.ProviderId} already exists.";
+            var modelId = await _repository.GetCanonicalModelIdForAssociationAsync(mapping.ModelProviderTypeAssociationId);
+            if (modelId is null || assignments.Any(other => other.Id != updateId && other.ModelId != modelId))
+                return "All mappings for an alias must reference the same canonical model.";
+            return null;
+        }
 
         public async Task<bool> ProviderExistsByIdAsync(int providerId)
         {

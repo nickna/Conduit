@@ -69,8 +69,8 @@ namespace ConduitLLM.Tests.Core.Services
         [InlineData(true)] [InlineData(false)]
         public async Task ModelCostExpirationReachesActualBillingBeforeAcknowledgingQueue(bool bulk)
         {
-            var billing = new Mock<ConduitLLM.Configuration.Interfaces.IModelCostService>();
-            _mockServiceProvider.Setup(value => value.GetService(typeof(ConduitLLM.Configuration.Interfaces.IModelCostService))).Returns(billing.Object);
+            var billing = new Mock<ConduitLLM.Configuration.Interfaces.IModelCostCacheInvalidator>();
+            _mockServiceProvider.Setup(value => value.GetService(typeof(ConduitLLM.Configuration.Interfaces.IModelCostCacheInvalidator))).Returns(billing.Object);
             billing.Setup(value => value.ClearCacheAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("required expiration failed"));
             var message = new ModelCostChanged { ModelCostId = 42 };
             await Assert.ThrowsAsync<InvalidOperationException>(() => bulk
@@ -91,8 +91,8 @@ namespace ConduitLLM.Tests.Core.Services
         [Fact]
         public async Task FailedModelCostBatchRetriesBothIdsWithoutRepeatingBillingExpirationAsync()
         {
-            var billing = new Mock<ConduitLLM.Configuration.Interfaces.IModelCostService>();
-            _mockServiceProvider.Setup(value => value.GetService(typeof(ConduitLLM.Configuration.Interfaces.IModelCostService)))
+            var billing = new Mock<ConduitLLM.Configuration.Interfaces.IModelCostCacheInvalidator>();
+            _mockServiceProvider.Setup(value => value.GetService(typeof(ConduitLLM.Configuration.Interfaces.IModelCostCacheInvalidator)))
                 .Returns(billing.Object);
             _mockModelCostCache.SetupSequence(cache => cache.InvalidateModelCostsAsync(It.IsAny<IReadOnlySet<int>>()))
                 .ThrowsAsync(new TimeoutException("Redis read timed out"))

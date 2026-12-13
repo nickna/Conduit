@@ -29,7 +29,16 @@ internal sealed class JsonMergePatch<T>
 
     public static async ValueTask<JsonMergePatch<T>> BindAsync(
         HttpContext context,
-        ParameterInfo parameter)
+        ParameterInfo parameter) =>
+        new(await JsonMergePatchBody.ReadAsync(context, JsonMergePatchState.Parse<T>));
+}
+
+/// <summary>Shared HTTP checks and field lookup for typed and legacy JSON Merge Patch bindings.</summary>
+internal sealed record JsonMergePatchBody(JsonElement Document, JsonSerializerOptions SerializerOptions)
+{
+    public static async ValueTask<T> ReadAsync<T>(
+        HttpContext context,
+        Func<JsonElement, JsonSerializerOptions, T> parse)
     {
         var contentType = context.Request.GetTypedHeaders().ContentType?.MediaType.Value;
         if (!string.Equals(
@@ -51,10 +60,7 @@ internal sealed class JsonMergePatch<T>
             using var document = await JsonDocument.ParseAsync(
                 context.Request.Body,
                 cancellationToken: context.RequestAborted);
-            var value = JsonMergePatchState.Parse<T>(document.RootElement, applicationOptions);
-            return new JsonMergePatch<T>(
-                value ?? throw new BadHttpRequestException(
-                    "A JSON Merge Patch request body is required."));
+            return parse(document.RootElement, applicationOptions);
         }
         catch (JsonException exception)
         {
@@ -64,23 +70,15 @@ internal sealed class JsonMergePatch<T>
                 exception);
         }
     }
-}
 
-/// <summary>
-/// Accessors for the original JSON Merge Patch document associated with a deserialized update DTO.
-/// </summary>
-internal static class JsonMergePatchState
-{
-    private static readonly ConditionalWeakTable<object, PatchState> States = new();
-
-    public static T Parse<T>(JsonElement document, JsonSerializerOptions serializerOptions)
+    public T Deserialize<T>()
         where T : class
     {
-        if (document.ValueKind != JsonValueKind.Object)
+        if (Document.ValueKind != JsonValueKind.Object)
             throw new JsonException("A JSON Merge Patch request body must be a JSON object.");
 
-        var typeInfo = GetTypeInfo<T>(serializerOptions);
-        var comparer = serializerOptions.PropertyNameCaseInsensitive
+        var typeInfo = SerializerOptions.GetTypeInfo(typeof(T));
+        var comparer = SerializerOptions.PropertyNameCaseInsensitive
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         var writableNames = typeInfo.Properties
@@ -88,25 +86,57 @@ internal static class JsonMergePatchState
             .Select(property => property.Name)
             .ToHashSet(comparer);
 
-        foreach (var property in document.EnumerateObject())
+        foreach (var property in Document.EnumerateObject())
         {
             if (!writableNames.Contains(property.Name))
                 throw new JsonException($"The merge-patch property '{property.Name}' is not writable.");
         }
 
-        var request = (T?)JsonSerializer.Deserialize(document, typeInfo)
+        return (T?)JsonSerializer.Deserialize(Document, typeInfo)
             ?? throw new JsonException("The JSON Merge Patch request body cannot be null.");
-        Attach(request, document.Clone(), serializerOptions);
+    }
+
+    public string GetJsonName(string clrPropertyName) =>
+        SerializerOptions.PropertyNamingPolicy?.ConvertName(clrPropertyName) ?? clrPropertyName;
+
+    public bool TryGetProperty(string clrPropertyName, out JsonElement value)
+    {
+        var name = GetJsonName(clrPropertyName);
+        var comparison = SerializerOptions.PropertyNameCaseInsensitive
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        foreach (var property in Document.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, comparison))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+}
+
+/// <summary>Retains the original document for legacy handlers that only accept an update DTO.</summary>
+internal static class JsonMergePatchState
+{
+    private static readonly ConditionalWeakTable<object, JsonMergePatchBody> States = new();
+
+    public static T Parse<T>(JsonElement document, JsonSerializerOptions serializerOptions)
+        where T : class
+    {
+        var body = new JsonMergePatchBody(document.Clone(), serializerOptions);
+        var request = body.Deserialize<T>();
+        States.AddOrUpdate(request, body);
         return request;
     }
 
-    public static void Attach(
-        object request,
-        JsonElement document,
-        JsonSerializerOptions serializerOptions)
+    private static JsonMergePatchBody Serialize<TRequest>(TRequest request)
     {
-        States.Remove(request);
-        States.Add(request, new PatchState(document, serializerOptions));
+        var options = AdminJsonOptions.Create();
+        return new(JsonSerializer.SerializeToElement(request, GetTypeInfo<TRequest>(options)), options);
     }
 
     public static bool IsDefined<TRequest>(this TRequest request, string clrPropertyName)
@@ -117,9 +147,7 @@ internal static class JsonMergePatchState
             return state.TryGetProperty(clrPropertyName, out _);
         }
 
-        var options = AdminJsonOptions.Create();
-        var element = JsonSerializer.SerializeToElement(request, GetTypeInfo<TRequest>(options));
-        return TryGetJsonProperty(element, GetJsonName(clrPropertyName, options), false, out var value)
+        return Serialize(request).TryGetProperty(clrPropertyName, out var value)
             && value.ValueKind != JsonValueKind.Null;
     }
 
@@ -132,9 +160,8 @@ internal static class JsonMergePatchState
     {
         if (!States.TryGetValue(request, out var state))
         {
-            var fallbackOptions = AdminJsonOptions.Create();
-            var element = JsonSerializer.SerializeToElement(request, GetTypeInfo<TRequest>(fallbackOptions));
-            if (!TryGetJsonProperty(element, GetJsonName(clrPropertyName, fallbackOptions), false, out var value)
+            var fallback = Serialize(request);
+            if (!fallback.TryGetProperty(clrPropertyName, out var value)
                 || value.ValueKind == JsonValueKind.Null)
             {
                 patchedValue = currentValue;
@@ -143,7 +170,7 @@ internal static class JsonMergePatchState
 
             patchedValue = (TValue)JsonSerializer.Deserialize(
                 value,
-                GetTypeInfo<TValue>(fallbackOptions))!;
+                GetTypeInfo<TValue>(fallback.SerializerOptions))!;
             return true;
         }
 
@@ -164,35 +191,11 @@ internal static class JsonMergePatchState
         var valueTypeInfo = GetTypeInfo<TValue>(state.SerializerOptions);
         var targetNode = JsonSerializer.SerializeToNode(currentValue, valueTypeInfo);
         var patchNode = JsonNode.Parse(patch.GetRawText());
-        var merged = Apply(targetNode, patchNode);
+        var merged = JsonMerge.Apply(targetNode, patchNode);
         patchedValue = merged is null
             ? default!
             : (TValue)JsonSerializer.Deserialize(merged, valueTypeInfo)!;
         return true;
-    }
-
-    private static JsonNode? Apply(JsonNode? target, JsonNode? patch)
-    {
-        if (patch is not JsonObject patchObject)
-        {
-            return patch?.DeepClone();
-        }
-
-        var targetObject = target as JsonObject ?? [];
-        foreach (var property in patchObject)
-        {
-            if (property.Value is null)
-            {
-                targetObject.Remove(property.Key);
-                continue;
-            }
-
-            targetObject[property.Key] = Apply(
-                targetObject[property.Key]?.DeepClone(),
-                property.Value);
-        }
-
-        return targetObject;
     }
 
     private static JsonTypeInfo GetTypeInfo<T>(JsonSerializerOptions options)
@@ -201,55 +204,6 @@ internal static class JsonMergePatchState
         if (typeInfo is null)
             throw new JsonException($"No JSON contract is registered for {typeof(T).Name}.");
         return typeInfo;
-    }
-
-    private static string GetJsonName(string clrPropertyName, JsonSerializerOptions options) =>
-        options.PropertyNamingPolicy?.ConvertName(clrPropertyName) ?? clrPropertyName;
-
-    private static bool TryGetJsonProperty(
-        JsonElement document,
-        string jsonName,
-        bool caseInsensitive,
-        out JsonElement value)
-    {
-        foreach (var property in document.EnumerateObject())
-        {
-            if (string.Equals(property.Name, jsonName,
-                    caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            {
-                value = property.Value;
-                return true;
-            }
-        }
-
-        value = default;
-        return false;
-    }
-
-    private sealed class PatchState
-    {
-        private readonly JsonElement _document;
-        private readonly bool _propertyNameCaseInsensitive;
-
-        public PatchState(
-            JsonElement document,
-            JsonSerializerOptions serializerOptions)
-        {
-            _document = document;
-            _propertyNameCaseInsensitive = serializerOptions.PropertyNameCaseInsensitive;
-            SerializerOptions = serializerOptions;
-        }
-
-        public JsonSerializerOptions SerializerOptions { get; }
-
-        public bool TryGetProperty(string clrPropertyName, out JsonElement value)
-        {
-            var jsonName = GetJsonName(clrPropertyName);
-            return TryGetJsonProperty(_document, jsonName, _propertyNameCaseInsensitive, out value);
-        }
-
-        public string GetJsonName(string clrPropertyName) =>
-            JsonMergePatchState.GetJsonName(clrPropertyName, SerializerOptions);
     }
 }
 

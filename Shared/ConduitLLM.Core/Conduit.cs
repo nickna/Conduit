@@ -17,7 +17,7 @@ namespace ConduitLLM.Core
     {
         private readonly ILLMClientFactory _clientFactory;
         private readonly IContextManager? _contextManager;
-        private readonly IModelProviderMappingService? _modelProviderMappingService;
+        private readonly IModelProviderMappingReader? _modelProviderMappingService;
         private readonly IOptions<ContextManagementOptions>? _contextOptions;
         private readonly IFunctionDiscoveryService? _functionDiscoveryService;
         private readonly IAgenticOrchestrationService? _agenticOrchestrationService;
@@ -38,7 +38,7 @@ namespace ConduitLLM.Core
             ILLMClientFactory clientFactory,
             ILogger<Conduit> logger,
             IContextManager? contextManager = null,
-            IModelProviderMappingService? modelProviderMappingService = null,
+            IModelProviderMappingReader? modelProviderMappingService = null,
             IOptions<ContextManagementOptions>? contextOptions = null,
             IFunctionDiscoveryService? functionDiscoveryService = null,
             IAgenticOrchestrationService? agenticOrchestrationService = null)

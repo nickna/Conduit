@@ -66,6 +66,7 @@ internal static class FunctionDomainProbe
         public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<GlobalSetting>> ListAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> UpsertAsync(string key, string value, string? description = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<GlobalSettingChange>> UpsertManyAsync(IReadOnlyList<GlobalSettingWrite> writes, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> DeleteByKeyAsync(string key, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

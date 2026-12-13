@@ -291,17 +291,20 @@ public static class CacheKeys
         public const string Prefix = "model:mapping";
 
         /// <summary>Key for all mappings list cache</summary>
-        public const string AllMappings = "model:mapping:all";
+        public const string AllMappings = Prefix + ":all";
 
         /// <summary>Builds a cache key for mapping by model alias</summary>
         /// <param name="modelAlias">The model alias</param>
-        /// <returns>Full cache key like "model:mapping:gpt-4"</returns>
-        public static string ByAlias(string modelAlias) => $"model:mapping:{modelAlias}";
+        /// <returns>Full cache key like "model:mapping:single:gpt-4"</returns>
+        public static string ByAlias(string modelAlias) => $"{Prefix}:single:{modelAlias}";
+
+        /// <summary>All candidates for this alias, including disabled mappings.</summary>
+        public static string CandidatesByAlias(string modelAlias) => $"{Prefix}:candidates:{modelAlias}";
 
         /// <summary>Builds a cache key for mapping by ID</summary>
         /// <param name="id">The mapping ID</param>
         /// <returns>Full cache key like "model:mapping:id:123"</returns>
-        public static string ById(int id) => $"model:mapping:id:{id}";
+        public static string ById(int id) => $"{Prefix}:id:{id}";
     }
 
     #endregion

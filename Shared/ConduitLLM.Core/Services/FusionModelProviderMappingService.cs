@@ -12,24 +12,32 @@ using ZiggyCreatures.Caching.Fusion;
 
 namespace ConduitLLM.Core.Services;
 
-public sealed class FusionModelProviderMappingService : IModelProviderMappingService
+public sealed class FusionModelProviderMappingService : IModelProviderMappingReader
 {
-    private readonly IModelProviderMappingService _inner;
+    private readonly IModelProviderMappingReader _inner;
     private readonly IFusionCache _cache;
     private readonly ApplicationCacheGeneration _generation;
-    private readonly IModelMappingCacheInvalidator _invalidation;
     private readonly ILogger<FusionModelProviderMappingService> _logger;
     private readonly FusionCacheEntryOptions _entry;
     private readonly FusionCacheEntryOptions _localEntry;
     private readonly bool _enabled;
     private const ApplicationCacheDomain Domain = ApplicationCacheDomain.Mappings;
 
+    // The hash-checked AdminCache qualification harness still constructs this signature.
+    [Obsolete("Use the reader constructor and resolve IModelMappingCacheInvalidator separately.")]
     public FusionModelProviderMappingService(IModelProviderMappingService inner,
         [FromKeyedServices(ApplicationCacheOptions.ServiceKey)] IFusionCache cache,
         ApplicationCacheOptions options, ApplicationCacheGeneration generation, IModelMappingCacheInvalidator invalidation,
         ILogger<FusionModelProviderMappingService> logger)
+        : this(inner, cache, options, generation, logger) { }
+
+    [ActivatorUtilitiesConstructor]
+    public FusionModelProviderMappingService(IModelProviderMappingReader inner,
+        [FromKeyedServices(ApplicationCacheOptions.ServiceKey)] IFusionCache cache,
+        ApplicationCacheOptions options, ApplicationCacheGeneration generation,
+        ILogger<FusionModelProviderMappingService> logger)
     {
-        _inner = inner; _cache = cache; _generation = generation; _invalidation = invalidation; _logger = logger;
+        _inner = inner; _cache = cache; _generation = generation; _logger = logger;
         _enabled = options.Mappings.Enabled;
         var duration = options.Limit(Domain, options.Mappings.Duration ?? TimeSpan.FromMinutes(10));
         _entry = options.Entry(duration);
@@ -48,7 +56,8 @@ public sealed class FusionModelProviderMappingService : IModelProviderMappingSer
         try
         {
             var generation = await _generation.GetAsync(Domain);
-            var cacheKey = $"mappings:{generation}:{key}";
+            // Earlier entries allowed aliases to overlap IDs and list keys.
+            var cacheKey = $"mappings:v2:{generation}:{key}";
             var local = await _cache.TryGetAsync<List<MappingCacheSnapshot>>(cacheKey, _localEntry);
             var snapshots = local.HasValue ? local.Value : await _cache.GetOrSetAsync<List<MappingCacheSnapshot>>(cacheKey, async (context, _) =>
             {
@@ -78,24 +87,7 @@ public sealed class FusionModelProviderMappingService : IModelProviderMappingSer
     public Task<List<ModelProviderMapping>> GetMappingsByModelAliasAsync(string alias)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(alias);
-        return ReadAsync(CacheKeys.ModelMapping.ByAlias(alias) + ":all", () => _inner.GetMappingsByModelAliasAsync(alias));
+        return ReadAsync(CacheKeys.ModelMapping.CandidatesByAlias(alias), () => _inner.GetMappingsByModelAliasAsync(alias));
     }
     public Task<List<ModelProviderMapping>> GetAllMappingsAsync() => ReadAsync(CacheKeys.ModelMapping.AllMappings, _inner.GetAllMappingsAsync);
-    public async Task AddMappingAsync(ModelProviderMapping mapping) { await _inner.AddMappingAsync(mapping); await _invalidation.InvalidateAsync(); }
-    public async Task UpdateMappingAsync(ModelProviderMapping mapping) { await _inner.UpdateMappingAsync(mapping); await _invalidation.InvalidateAsync(); }
-    public async Task DeleteMappingAsync(int id) { await _inner.DeleteMappingAsync(id); await _invalidation.InvalidateAsync(); }
-    public async Task<(bool success, string? errorMessage, ModelProviderMapping? createdMapping)> ValidateAndCreateMappingAsync(ModelProviderMapping mapping)
-    {
-        var result = await _inner.ValidateAndCreateMappingAsync(mapping);
-        if (result.success) await _invalidation.InvalidateAsync();
-        return result;
-    }
-    public async Task<(bool success, string? errorMessage)> ValidateAndUpdateMappingAsync(int id, ModelProviderMapping mapping)
-    {
-        var result = await _inner.ValidateAndUpdateMappingAsync(id, mapping);
-        if (result.success) await _invalidation.InvalidateAsync();
-        return result;
-    }
-    public Task<bool> ProviderExistsByIdAsync(int id) => _inner.ProviderExistsByIdAsync(id);
-    public Task<List<(int Id, string ProviderName)>> GetAvailableProvidersAsync() => _inner.GetAvailableProvidersAsync();
 }

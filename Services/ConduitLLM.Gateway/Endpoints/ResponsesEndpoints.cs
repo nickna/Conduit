@@ -51,7 +51,7 @@ internal sealed class ResponsesChatExecutor(Conduit conduit) : IResponsesChatExe
 public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
 {
     private readonly IResponsesChatExecutor _executor;
-    private readonly IModelProviderMappingService _modelMappingService;
+    private readonly IModelProviderMappingReader _modelMappingService;
     private readonly IUsageEstimationService _usageEstimationService;
     private readonly ChatSpendAdmission _admission;
     private readonly JsonSerializerOptions _jsonOptions;
@@ -59,7 +59,7 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
 
     public ResponsesEndpoints(
         IResponsesChatExecutor executor,
-        IModelProviderMappingService modelMappingService,
+        IModelProviderMappingReader modelMappingService,
         IUsageEstimationService usageEstimationService,
         JsonSerializerOptions jsonOptions,
         IHttpContextAccessor httpContextAccessor,

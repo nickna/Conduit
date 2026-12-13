@@ -450,7 +450,7 @@ public sealed partial class HostCompositionTests
         Assert.All(hostedServices, service => Assert.NotNull(service));
 
         using var scope = provider.CreateScope();
-        AssertModelCostComposition(descriptors, scope.ServiceProvider);
+        AssertRoutingAndPricingComposition(descriptors, scope.ServiceProvider);
         AssertProviderSelectionComposition(descriptors, scope.ServiceProvider);
         var endpoints = descriptors.Where(descriptor =>
             descriptor.ServiceType.Namespace is "ConduitLLM.Gateway.Endpoints" or "ConduitLLM.Admin.Endpoints")
@@ -507,24 +507,38 @@ public sealed partial class HostCompositionTests
         }
     }
 
-    /// <summary>Resolves the billing factory and verifies the Native scalar profile and loader.</summary>
-    private static void AssertModelCostComposition(IServiceCollection descriptors, IServiceProvider provider)
+    private static void AssertRoutingAndPricingComposition(IServiceCollection descriptors, IServiceProvider scope)
     {
-        var service = Assert.IsType<FusionModelCostService>(
-            provider.GetRequiredService<ConduitLLM.Configuration.Interfaces.IModelCostService>());
-        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        var nativeProfile = typeof(FusionModelCostService).GetField("_runtimeReadOnly", flags);
-        Assert.NotNull(nativeProfile);
-#if CONDUIT_NATIVE_AOT
-        if (descriptors.Any(value => value.ServiceType == typeof(ChatEndpoints)))
+        bool gateway = descriptors.Any(value => value.ServiceType == typeof(ChatEndpoints));
+        var mappings = scope.GetRequiredService<IModelProviderMappingReader>();
+        Assert.IsType<FusionModelProviderMappingService>(mappings);
+        Assert.Same(mappings, scope.GetRequiredService<IModelProviderMappingReader>());
+        Assert.Null(scope.GetService<IModelProviderMappingService>());
+        Assert.NotNull(scope.GetRequiredService<IModelMappingCacheInvalidator>());
+        var repository = scope.GetRequiredService<IModelProviderMappingReadRepository>();
+        var prices = scope.GetRequiredService<IModelCostReader>();
+        Assert.Same(prices, scope.GetRequiredService<IModelCostCacheInvalidator>());
+        if (!gateway)
         {
-            Assert.True((bool)nativeProfile.GetValue(service)!);
-            Assert.Same(provider.GetRequiredService<StoreBackedModelCostService>(),
-                typeof(FusionModelCostService).GetField("_inner", flags)!.GetValue(service));
+            Assert.Same(repository, scope.GetRequiredService<IModelProviderMappingRepository>());
+            Assert.IsType<FusionModelCostService>(prices);
+            Assert.Same(prices, scope.GetRequiredService<IModelCostService>());
             return;
         }
+
+        Assert.Null(scope.GetService<IModelProviderMappingRepository>());
+        Assert.Null(scope.GetService<IModelCostRepository>());
+        Assert.Null(scope.GetService<IModelCostService>());
+        Assert.IsType<FusionModelCostReader>(prices);
+#if CONDUIT_NATIVE_AOT
+        Assert.IsType<StoreBackedModelProviderMappingRepository>(repository);
+        Assert.NotNull(scope.GetRequiredService<StoreBackedModelCostService>());
+        Assert.Null(scope.GetService<ModelCostReader>());
+#else
+        Assert.IsType<ModelProviderMappingRepository>(repository);
+        Assert.NotNull(scope.GetRequiredService<ModelCostReader>());
+        Assert.Null(scope.GetService<StoreBackedModelCostService>());
 #endif
-        Assert.False((bool)nativeProfile.GetValue(service)!);
     }
 
     private static void AssertFunctionClientComposition(IServiceCollection descriptors, IServiceProvider provider, bool gateway)
@@ -849,7 +863,7 @@ public sealed partial class HostCompositionTests
         {
             Assert.Same(scope.GetRequiredService<Conduit>(), Field(typeof(ChatEndpoints), "_conduit", endpoint));
             Assert.Same(scope.GetRequiredService<ILogger<ChatEndpoints>>(), Field(typeof(ChatEndpoints), "_logger", endpoint));
-            Assert.Same(scope.GetRequiredService<IModelProviderMappingService>(),
+            Assert.Same(scope.GetRequiredService<IModelProviderMappingReader>(),
                 Field(typeof(ChatEndpoints), "_modelMappingService", endpoint));
             Assert.Same(scope.GetRequiredService<JsonSerializerOptions>(),
                 Field(typeof(ChatEndpoints), "_jsonSerializerOptions", endpoint));

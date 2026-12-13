@@ -54,7 +54,7 @@ public class ChatFunctionAccountingTests
             .ReturnsAsync(client.Object);
         var endpoint = new ChatEndpoints(
             new Conduit(factory.Object, Mock.Of<ILogger<Conduit>>()),
-            Mock.Of<ILogger<ChatEndpoints>>(), Mock.Of<IModelProviderMappingService>(),
+            Mock.Of<ILogger<ChatEndpoints>>(), Mock.Of<IModelProviderMappingReader>(),
             GatewayJsonOptions.Create(), Mock.Of<IEventPublisher>(),
             Mock.Of<IGlobalSettingsCacheService>(), Mock.Of<IUsageEstimationService>(),
             httpContextAccessor: new HttpContextAccessor { HttpContext = context });

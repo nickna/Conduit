@@ -14,7 +14,7 @@ namespace ConduitLLM.Tests.Providers.Batches;
 public sealed class BatchRoutePolicyTests
 {
     private const string Alias = "shared";
-    private readonly Mock<IModelProviderMappingService> _mappings = new(MockBehavior.Strict);
+    private readonly Mock<IModelProviderMappingReader> _mappings = new(MockBehavior.Strict);
     private readonly Mock<IGlobalSettingsCacheService> _settings = new();
 
     private BatchRoutePolicy Policy(IModelProviderMappingRuntimeStore? runtime = null) =>
