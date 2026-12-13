@@ -38,7 +38,7 @@ public static class DiscoveryModelProjector
         logger.LogDebug(
             "Found {Count} enabled model mappings for discovery (capability filter: {Capability})",
             modelMappings.Count,
-            capability ?? "all");
+            DiscoveryCapabilities.CanonicalName(capability) ?? "all");
 
         var models = new List<DiscoveredModelDto>();
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;

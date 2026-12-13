@@ -56,8 +56,8 @@ internal sealed class FunctionPreflight(int keyId, string key, bool replayOnly, 
                 var existing = await store.FindAsync(id, hash, token);
                 return new(id, value, existing is not null);
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch (Exception ex)
+            // A store timeout may cancel its own operation while the request is still live.
+            catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
             {
                 logger.LogError(ex, "Could not read durable function claims for virtual key {VirtualKeyId}", id);
             }

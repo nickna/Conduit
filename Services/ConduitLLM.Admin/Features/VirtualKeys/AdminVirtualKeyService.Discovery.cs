@@ -13,7 +13,7 @@ namespace ConduitLLM.Admin.Services
         public async Task<DiscoveryModelsResponse?> PreviewDiscoveryAsync(int id, string? capability = null)
         {
             _logger.LogInformation("Previewing discovery for virtual key {KeyId} with capability filter: {Capability}", 
-                id, capability ?? "none");
+                id, DiscoveryCapabilities.CanonicalName(capability) ?? "none");
 
             // Get the virtual key
             var virtualKey = await _virtualKeyRepository.GetByIdAsync(id);

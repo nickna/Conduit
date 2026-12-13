@@ -28,6 +28,24 @@ namespace ConduitLLM.Tests.Gateway.Endpoints;
 
 public sealed class FunctionsEndpointRuntimeStoreTests
 {
+    [Fact]
+    public async Task PreflightPropagatesRequestCancellationAndReportsStoreTimeoutsAsUnavailable()
+    {
+        using var fixture = new Fixture(true);
+        using var request = new CancellationTokenSource();
+        fixture.Claims.Setup(store => store.FindAsync(Fixture.VirtualKeyId, It.IsAny<string>(), request.Token))
+            .ThrowsAsync(new OperationCanceledException());
+        Task<FunctionPreflight> ReadAsync() => FunctionPreflight.ReadAsync(
+            fixture.Context, Fixture.VirtualKeyId, Fixture.Key, fixture.EndpointLog, request.Token).AsTask();
+
+        var timeout = await ReadAsync();
+        using var response = await fixture.RenderAsync(timeout.Failure!, 503);
+        Assert.Equal("idempotency_unavailable", response.RootElement.GetProperty("error").GetProperty("code").GetString());
+
+        request.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(ReadAsync);
+    }
+
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, true)]

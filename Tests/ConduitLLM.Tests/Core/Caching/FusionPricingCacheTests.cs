@@ -78,9 +78,9 @@ public sealed class FusionPricingCacheTests
         var replacement = Cost();
         replacement.Id = 43;
         source.SetupSequence(reader => reader.GetCostForModelAsync("model", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((ModelCost?)null).ReturnsAsync(Cost()).ReturnsAsync(replacement);
+            .ReturnsAsync(() => null).ReturnsAsync(Cost()).ReturnsAsync(replacement);
         source.SetupSequence(reader => reader.GetCostByIdAsync(42, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((ModelCost?)null).ReturnsAsync(Cost());
+            .ReturnsAsync(() => null).ReturnsAsync(Cost());
         var reader = ActivatorUtilities.CreateInstance<FusionModelCostReader>(host, source.Object);
 
         Assert.Null(await reader.GetCostForModelAsync("model"));
