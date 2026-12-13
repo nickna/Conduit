@@ -9,6 +9,7 @@ using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Models.Responses;
+using ConduitLLM.Core.Services;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.RateLimiting;
@@ -208,10 +209,10 @@ public sealed class ResponsesEndpointsTests
     }
 
     [Theory]
-    [InlineData(RateLimitContextKeys.Tpm)]
-    [InlineData(RateLimitContextKeys.GroupTpm)]
-    [InlineData(RateLimitContextKeys.ModelRateLimits)]
-    public async Task TokenWindow_ReservesTheSameMessagesSentToTheStream(string window)
+    [InlineData(RateLimitContextKeys.Tpm, "TPM")]
+    [InlineData(RateLimitContextKeys.GroupTpm, "group:TPM")]
+    [InlineData(RateLimitContextKeys.ModelRateLimits, "model:model-a:tpm")]
+    public async Task TokenWindow_ReservesTheSameMessagesSentToTheStream(string window, string scope)
     {
         var request = Deserialize("""
             {"model":"model-a","store":false,"stream":true,"max_output_tokens":64,
@@ -222,6 +223,7 @@ public sealed class ResponsesEndpointsTests
                 It.IsAny<ChatCompletionRequest>(), 7, It.IsAny<CancellationToken>()))
             .Returns(StreamChunks());
         var (endpoint, context) = CreateEndpoint(executor.Object);
+        context.Items[RateLimitContextKeys.KeyHash] = "test-key-hash";
         context.Items[RateLimitContextKeys.GroupId] = 1;
         context.Items[window] = window == RateLimitContextKeys.ModelRateLimits
             ? """{"model-a":{"tpm":1000}}"""
@@ -230,17 +232,20 @@ public sealed class ResponsesEndpointsTests
         var counter = new Mock<ITokenCounter>();
         counter.Setup(c => c.EstimateTokenCountAsync("model-a", It.IsAny<List<Message>>()))
             .ReturnsAsync(new TokenCount(30, TokenCountFidelity.Exact));
-        var estimator = new RequestTokenEstimator(
-            counter.Object, new RateLimitOptions(), NullLogger<RequestTokenEstimator>.Instance);
-        var limits = new Mock<ITokenRateLimitService>(MockBehavior.Strict);
-        limits.Setup(service => service.ReserveAsync(context, "model-a", 94))
-            .ReturnsAsync((TokenRateLimitDecision?)null);
-        var filter = new TokenRateLimitFilter(limits.Object, estimator, Mock.Of<IRateLimitFailurePolicy>());
+        var options = new RateLimitOptions();
+        var estimator = new RequestTokenEstimator(counter.Object, options, NullLogger<RequestTokenEstimator>.Instance);
+        var windows = new Mock<ISlidingWindowRateLimiter>(MockBehavior.Strict);
+        windows.Setup(limiter => limiter.CheckAsync(It.IsAny<IReadOnlyList<RateLimitWindow>>(), It.IsAny<long>(), null))
+            .ReturnsAsync(new MultiWindowRateLimitResult { IsAllowed = true, EntryId = "test-entry" });
+        var limits = new TokenRateLimitService(windows.Object, options, NullLogger<TokenRateLimitService>.Instance);
+        var filter = new TokenRateLimitFilter(limits, estimator, Mock.Of<IRateLimitFailurePolicy>());
 
         await filter.InvokeAsync(EndpointFilterInvocationContext.Create(context, request),
             async _ => await endpoint.CreateResponse(request));
 
-        limits.Verify(service => service.ReserveAsync(context, "model-a", 94), Times.Once);
+        var submitted = Assert.Single((IReadOnlyList<RateLimitWindow>)Assert.Single(windows.Invocations).Arguments[0]);
+        Assert.Equal(scope, submitted.Scope);
+        Assert.Equal(94, submitted.Weight);
         var sent = Assert.IsType<ChatCompletionRequest>(Assert.Single(executor.Invocations).Arguments[0]);
         Assert.Same(sent.Messages, Assert.Single(counter.Invocations).Arguments[1]);
         Assert.Equal(["Prior answer", "Continue"], sent.Messages.Select(m => (string?)m.Content));

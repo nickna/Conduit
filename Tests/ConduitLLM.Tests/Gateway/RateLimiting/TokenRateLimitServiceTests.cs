@@ -20,6 +20,7 @@ public class TokenRateLimitServiceTests
     private static readonly string TpmKey = RedisKeys.RateLimit.VirtualKeyTpm(KeyHash);
 
     private readonly Mock<ISlidingWindowRateLimiter> _limiter = new();
+    private readonly Mock<Func<Task<long>>> _estimate = new();
     private readonly TokenRateLimitService _service;
 
     private IReadOnlyList<RateLimitWindow>? _submitted;
@@ -36,7 +37,7 @@ public class TokenRateLimitServiceTests
         SetupWindow(allowed: true, current: 4_200, limit: 100_000);
         var context = NewContext(tpm: 100_000);
 
-        var decision = await _service.ReserveAsync(context, "gpt-5", 4_200);
+        var decision = await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(4_200L));
 
         decision!.IsAllowed.Should().BeTrue();
         decision.Scope.Should().Be("TPM");
@@ -54,7 +55,7 @@ public class TokenRateLimitServiceTests
         SetupWindow(allowed: true, current: 500, limit: 10_000, entryId: "entry-42");
         var context = NewContext(tpm: 10_000);
 
-        await _service.ReserveAsync(context, "gpt-5", 500);
+        await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(500L));
 
         var reservation = context.Items[RateLimitContextKeys.TokenReservation].Should().BeOfType<TokenReservation>().Subject;
         reservation.EntryId.Should().Be("entry-42");
@@ -68,7 +69,7 @@ public class TokenRateLimitServiceTests
         SetupWindow(allowed: false, current: 99_000, limit: 100_000);
         var context = NewContext(tpm: 100_000);
 
-        var decision = await _service.ReserveAsync(context, "gpt-5", 8_000);
+        var decision = await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(8_000L));
 
         decision!.IsAllowed.Should().BeFalse();
         decision.Limit.Should().Be(100_000);
@@ -84,56 +85,49 @@ public class TokenRateLimitServiceTests
         SetupWindow(allowed: true, current: 0, limit: 1_000);
         var context = NewContext(tpm: 1_000);
 
-        await _service.ReserveAsync(context, "gpt-5", 50_000);
+        await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(50_000L));
 
         _submitted!.Single().Weight.Should().Be(1_000);
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(0)]
-    public async Task ReserveAsync_WithoutATokenCeiling_DoesNothing(int? tpm)
+    [InlineData(null, null)]
+    [InlineData(0, null)]
+    [InlineData(-1, null)]
+    [InlineData(null, 10_000)] // A group ceiling needs a group ID.
+    public async Task ReserveAsync_WithoutAnApplicableCeiling_SkipsEstimationAndStorage(int? tpm, int? groupTpm)
     {
         var context = NewContext(tpm);
+        context.Items[RateLimitContextKeys.GroupTpm] = groupTpm;
 
-        var decision = await _service.ReserveAsync(context, "gpt-5", 5_000);
+        var decision = await _service.ReserveAsync(context, "gpt-5", _estimate.Object);
 
         decision.Should().BeNull();
-        _limiter.Verify(
-            x => x.CheckAsync(It.IsAny<IReadOnlyList<RateLimitWindow>>(), It.IsAny<long>(), It.IsAny<string?>()),
-            Times.Never);
+        _estimate.Verify(estimate => estimate(), Times.Never);
+        _limiter.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task ReserveAsync_LowPriorityKey_CapsTheGroupCeilingUnderTheSaturationScope()
+    [Theory]
+    [InlineData(10_000, 100, 8_000, 100)]
+    [InlineData(10_000, 50_000, 8_000, 8_000)]
+    [InlineData(1, 100, 0, 1)] // A ceiling rounded down to zero must still enforce the shared window.
+    public async Task ReserveAsync_LowPriorityKey_CapsTheGroupCeilingUnderTheSaturationScope(
+        int groupTpm, long estimate, long expectedLimit, long expectedWeight)
     {
-        SetupWindow(allowed: true, current: 0, limit: 8_000);
+        SetupWindow(allowed: expectedLimit > 0, current: 0, limit: expectedLimit);
         var context = NewContext(tpm: null);
         context.Items[RateLimitContextKeys.GroupId] = 5;
-        context.Items[RateLimitContextKeys.GroupTpm] = 10_000;
+        context.Items[RateLimitContextKeys.GroupTpm] = groupTpm;
         context.Items[RateLimitContextKeys.Priority] = RateLimitSaturationPolicy.LowPriority;
 
-        await _service.ReserveAsync(context, "gpt-5", 100);
+        await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(estimate));
 
         var window = _submitted.Should().ContainSingle().Subject;
-        window.Limit.Should().Be(8_000, "the default saturation threshold admits low priority to 80% of the group ceiling");
+        window.Limit.Should().Be(expectedLimit);
+        window.Weight.Should().Be(expectedWeight);
+        window.UnitWeight.Should().BeFalse();
         window.Scope.Should().Be("group:TPM:saturation");
         window.Key.Should().Be(RedisKeys.RateLimit.GroupTpm(5), "the capped window must read the group's shared fill");
-    }
-
-    [Fact]
-    public async Task ReserveAsync_LowPriorityKey_ClampsOversizedEstimatesToTheCappedCeiling()
-    {
-        SetupWindow(allowed: true, current: 0, limit: 8_000);
-        var context = NewContext(tpm: null);
-        context.Items[RateLimitContextKeys.GroupId] = 5;
-        context.Items[RateLimitContextKeys.GroupTpm] = 10_000;
-        context.Items[RateLimitContextKeys.Priority] = RateLimitSaturationPolicy.LowPriority;
-
-        await _service.ReserveAsync(context, "gpt-5", 50_000);
-
-        _submitted!.Single().Weight.Should().Be(8_000,
-            "an estimate above the capped ceiling must clamp to it, or the request could never be admitted");
     }
 
     [Theory]
@@ -151,7 +145,7 @@ public class TokenRateLimitServiceTests
             context.Items[RateLimitContextKeys.Priority] = priority.Value;
         }
 
-        await _service.ReserveAsync(context, "gpt-5", 100);
+        await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(100L));
 
         var window = _submitted.Should().ContainSingle().Subject;
         window.Limit.Should().Be(10_000);
@@ -164,7 +158,9 @@ public class TokenRateLimitServiceTests
         var context = new DefaultHttpContext();
         context.Items[RateLimitContextKeys.Tpm] = 10_000;
 
-        (await _service.ReserveAsync(context, "gpt-5", 100)).Should().BeNull();
+        (await _service.ReserveAsync(context, "gpt-5", _estimate.Object)).Should().BeNull();
+        _estimate.Verify(estimate => estimate(), Times.Never);
+        _limiter.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -172,7 +168,7 @@ public class TokenRateLimitServiceTests
     {
         SetupWindow(allowed: true, current: 9_000, limit: 100_000, entryId: "entry-1");
         var context = NewContext(tpm: 100_000);
-        await _service.ReserveAsync(context, "gpt-5", 9_000);
+        await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(9_000L));
 
         // Reserved 8k prompt + 1k completion budget; the model answered in 120 tokens.
         await _service.ReconcileAsync(context, 8_120);
@@ -187,7 +183,7 @@ public class TokenRateLimitServiceTests
         // would silently corrupt the window total.
         SetupWindow(allowed: true, current: 5_000, limit: 100_000, entryId: "entry-1");
         var context = NewContext(tpm: 100_000);
-        await _service.ReserveAsync(context, "gpt-5", 5_000);
+        await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(5_000L));
 
         await _service.ReconcileAsync(context, 1_000);
         await _service.ReconcileAsync(context, 1_000);
@@ -202,7 +198,7 @@ public class TokenRateLimitServiceTests
     {
         SetupWindow(allowed: true, current: 2_000, limit: 100_000, entryId: "entry-1");
         var context = NewContext(tpm: 100_000);
-        await _service.ReserveAsync(context, "gpt-5", 2_000);
+        await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(2_000L));
 
         await _service.ReconcileAsync(context, 2_000);
 
@@ -226,7 +222,7 @@ public class TokenRateLimitServiceTests
     {
         SetupWindow(allowed: true, current: 3_000, limit: 100_000, entryId: "entry-1");
         var context = NewContext(tpm: 100_000);
-        await _service.ReserveAsync(context, "gpt-5", 3_000);
+        await _service.ReserveAsync(context, "gpt-5", () => Task.FromResult(3_000L));
 
         await _service.ReconcileAsync(context, -5);
 

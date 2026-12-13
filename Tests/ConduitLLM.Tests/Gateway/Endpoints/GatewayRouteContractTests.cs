@@ -95,7 +95,7 @@ public sealed class GatewayRouteContractTests
     {
         _keys.Setup(service => service.ValidateVirtualKeyAsync("test-key", null))
             .ReturnsAsync(VirtualKeyValidationOutcome.Success(new VirtualKey { Id = 1 }));
-        _tokens.Setup(service => service.ReserveAsync(It.IsAny<HttpContext>(), "probe", 0))
+        _tokens.Setup(service => service.ReserveAsync(It.IsAny<HttpContext>(), "probe", It.IsAny<Func<Task<long>>>()))
             .ReturnsAsync(new TokenRateLimitDecision(false, "TPM", 100, DateTime.UtcNow.AddMinutes(1), 0));
         await using var host = await StartHostAsync();
 

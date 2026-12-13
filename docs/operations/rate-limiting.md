@@ -115,9 +115,10 @@ legitimate request, since streaming responses run for minutes.
 ### Where each limit is enforced
 
 - **RPM, RPD, concurrency** — `VirtualKeyRateLimitMiddleware`, before the request body is read.
-- **TPM and per-model limits** — an endpoint filter on the token-consuming routes, because a token
-  estimate needs the prompt and a per-model limit needs the model alias, neither of which exists
-  until the request is bound.
+- **TPM and per-model limits** — `TokenRateLimitFilter` passes the bound request's model alias and
+  a token-counting callback to `TokenRateLimitService`. The service resolves the key, group and
+  model limits once. All applicable TPM windows share one estimate. A model RPM limit alone
+  counts each request without running the tokenizer.
 - **SignalR method invocations** — `VirtualKeySignalRRateLimitFilter`, per key, RPM and RPD.
 - **SignalR connections** — a separate ceiling, `MaxConnectionsPerVirtualKey`.
 - **Per-IP, discovery and model-capability limits** — the security layer, independent of virtual
