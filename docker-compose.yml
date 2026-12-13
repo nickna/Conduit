@@ -1,3 +1,9 @@
+# Both services clean up the same task rows. Only Gateway runs a schedule.
+x-task-retention: &task-retention
+  AsyncTaskRetention__DeleteArchivedAfter: "${AsyncTaskRetention__DeleteArchivedAfter:-30.00:00:00}"
+  AsyncTaskRetention__ArchiveStaleAfter: "${AsyncTaskRetention__ArchiveStaleAfter:-7.00:00:00}"
+  AsyncTaskRetention__BatchSize: "${AsyncTaskRetention__BatchSize:-500}"
+
 services:
   postgres:
     image: postgres:16
@@ -59,6 +65,10 @@ services:
       redis:
         condition: service_healthy
     environment:
+      <<: *task-retention
+      AsyncTaskRetention__Enabled: "${AsyncTaskRetention__Enabled:-true}"
+      AsyncTaskRetention__Interval: "${AsyncTaskRetention__Interval:-01:00:00}"
+      AsyncTaskRetention__ArchiveCompletedAfter: "${AsyncTaskRetention__ArchiveCompletedAfter:-1.00:00:00}"
       DATABASE_URL: postgresql://conduit:conduitpass@postgres:5432/conduitdb
       ASPNETCORE_ENVIRONMENT: Production
       CONDUIT_MIGRATION_MODE: "Wait"
@@ -149,6 +159,7 @@ services:
       redis:
         condition: service_healthy
     environment:
+      <<: *task-retention
       DATABASE_URL: postgresql://conduit:conduitpass@postgres:5432/conduitdb
       ASPNETCORE_ENVIRONMENT: Production
       CONDUIT_MIGRATION_MODE: "Wait"

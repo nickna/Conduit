@@ -81,6 +81,23 @@ of the areas, not a copy of that file:
 > **deprecated or ignored** and log a warning on boot if set. Trust `.env.example` and the startup
 > warnings over any list — including this one — for what is still live.
 
+### Async-task retention
+
+Gateway's scheduled worker and Admin's `POST /v1/admin/tasks/cleanup` act on the same task records.
+Root Compose passes the following settings to both services. For other deployments, give both hosts
+the same values so manual cleanup preserves the configured retention window.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `AsyncTaskRetention__DeleteArchivedAfter` | `30.00:00:00` | Delete records archived for more than 30 days. |
+| `AsyncTaskRetention__ArchiveStaleAfter` | `7.00:00:00` | Archive stale tasks after 7 days. |
+| `AsyncTaskRetention__BatchSize` | `500` | Number of records per delete batch. |
+
+Gateway runs hourly by default. Use `AsyncTaskRetention__Enabled` and `AsyncTaskRetention__Interval`
+to control the schedule. The worker uses `AsyncTaskRetention__ArchiveCompletedAfter` (default 24 hours).
+Manual cleanup takes its completed-task threshold from `olderThanHours`. Zero selects 24 hours
+and negative values select one hour. Disabling the worker leaves manual cleanup available.
+
 ### Scheduled media lifecycle cleanup
 
 The Admin service is the single owner of scheduled media cleanup. Each cycle acquires a PostgreSQL

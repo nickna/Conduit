@@ -7,7 +7,9 @@ using ConduitLLM.Core.Constants;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Options;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace ConduitLLM.Admin.Endpoints;
 
@@ -83,15 +85,14 @@ public static class TasksEndpoints
 
     private static async Task<IResult> Cleanup(
         int olderThanHours,
+        [FromServices] IOptionsMonitor<AsyncTaskRetentionOptions> retention,
         [FromServices] IAsyncTaskService taskService,
         HttpContext context,
         ILoggerFactory loggerFactory)
     {
         olderThanHours = olderThanHours == 0 ? 24 : Math.Max(olderThanHours, 1);
-        var result = await taskService.CleanupOldTasksAsync(new AsyncTaskRetentionPolicy(
-            TimeSpan.FromHours(olderThanHours),
-            TimeSpan.FromDays(30),
-            TimeSpan.FromDays(7)));
+        var policy = retention.CurrentValue.ToPolicy(TimeSpan.FromHours(olderThanHours));
+        var result = await taskService.CleanupOldTasksAsync(policy);
         AdminAudit.Log(context, Logger(loggerFactory), "CleanedUp", "Tasks", detail:
             $"Archived {result.Archived} and deleted {result.Deleted} tasks");
         return Results.Ok(new TaskCleanupResponseDto
