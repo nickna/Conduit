@@ -60,7 +60,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         [InlineData(TaskState.Cancelled, true, true)]
         [InlineData(TaskState.Indeterminate, true, false)]
         [InlineData(TaskState.Processing, false, false)]
-        public async Task CancellationSignalRespectsCommittedOutcomeAndLaterRetries(
+        public async Task CancellationSignalRespectsCommittedOutcomeAndLaterRetriesAsync(
             TaskState state, bool signal, bool reportCancelled)
         {
             TaskServiceMock.Setup(t => t.GetPersistedStateAsync("job", It.IsAny<CancellationToken>()))
@@ -165,12 +165,14 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         {
             { 50, 50m * 0.00015m },
             { 51, 51m * 0.00013m },
+            { 0, 0.00013m },
+            { -1, 0.00013m },
             { null, 0.00013m }
         };
 
         [Theory]
         [MemberData(nameof(StepCharges))]
-        public async Task HandleAsync_BillsReportedImageStepsOnly(int? steps, decimal expectedCost)
+        public async Task HandleAsync_BillsReportedImageStepsOnlyAsync(int? steps, decimal expectedCost)
         {
             var request = CreateTestEventRequest();
             request.Request.ExtensionData = new()
@@ -190,8 +192,9 @@ namespace ConduitLLM.Tests.Services.Orchestrators
 
             await Orchestrator.HandleAsync(request, CreateEventContext());
 
+            var billedSteps = steps > 0 ? steps : null;
             CostServiceMock.Verify(service => service.CalculateCostAsync("provider-model-id",
-                It.Is<Usage>(usage => usage.InferenceSteps == steps && usage.ImageCount == 2 &&
+                It.Is<Usage>(usage => usage.InferenceSteps == billedSteps && usage.ImageCount == 2 &&
                     usage.PromptTokens == null && usage.IsBatch == null),
                 It.IsAny<CancellationToken>()), Times.Once);
             EventBusMock.Verify(bus => bus.PublishAsync(
@@ -478,7 +481,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             var batchSpendService = new Mock<IBatchSpendUpdateService>();
             batchSpendService.Setup(x => x.GetPendingSpendForGroupAsync(7)).ReturnsAsync((decimal)pendingSpend);
             batchSpendService
-                .Setup(x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id"))
+                .Setup(x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id", It.IsAny<string>()))
                 .ReturnsAsync(false);
 
             var orchestrator = new ImageGenerationOrchestrator(
@@ -505,7 +508,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             // Assert
             batchSpendService.Verify(x => x.GetPendingSpendForGroupAsync(7), Times.Once);
             batchSpendService.Verify(
-                x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id"),
+                x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id", It.IsNotNull<string>()),
                 expectReservation ? Times.Once() : Times.Never());
             ClientFactoryMock.Verify(
                 x => x.GetClientByProviderIdAsync(

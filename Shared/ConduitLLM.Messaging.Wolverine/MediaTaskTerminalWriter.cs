@@ -137,6 +137,24 @@ public sealed class MediaTaskTerminalWriter(IWolverineRuntime runtime, IDistribu
                 (object?)recoveredMetadata?.Reconciliation?.ProviderOperationId ?? DBNull.Value });
             if (await update.ExecuteNonQueryAsync(cancellationToken) != 1) return false;
         }
+        // The API may be on a different replica from the worker. Enlist the signal
+        // with the winning transition, even if the provider outcome is indeterminate.
+        // A worker finalizing its own claim does not need to interrupt itself.
+        if (transition.State == TaskState.Cancelled && transition.ExpectedWorkerId is null)
+        {
+            if (type == "image_generation")
+                await outbox.PublishAsync(new ImageGenerationCancelled
+                {
+                    TaskId = transition.TaskId, VirtualKeyId = owner, CancelledAt = now,
+                    Reason = "Cancelled by user request", CorrelationId = Guid.NewGuid().ToString()
+                });
+            else if (type == "video_generation")
+                await outbox.PublishAsync(new VideoGenerationCancelled
+                {
+                    RequestId = transition.TaskId, CancelledAt = now,
+                    Reason = "User requested cancellation", CorrelationId = transition.TaskId
+                });
+        }
         if (webhook != null) await outbox.PublishAsync(webhook);
         if (recovery) foreach (var media in transition.RecoveredMedia!) await outbox.PublishAsync(media);
         if (recovery) await outbox.PublishAsync(new AsyncTaskUpdated { TaskId = transition.TaskId,
@@ -145,7 +163,7 @@ public sealed class MediaTaskTerminalWriter(IWolverineRuntime runtime, IDistribu
         if (state == TaskState.Indeterminate && transition.State == TaskState.Cancelled)
             ConduitLLM.Core.Metrics.MediaTaskIdempotencyMetrics.RecordIndeterminate("api_cancellation");
         try { await outbox.FlushOutgoingMessagesAsync(); }
-        catch (Exception) { logger.LogWarning("Terminal callback dispatch deferred; the committed envelope remains recoverable"); }
+        catch (Exception) { logger.LogWarning("Terminal message dispatch deferred; the committed envelope remains recoverable"); }
         try { await cache.RemoveAsync($"{RedisKeys.AsyncTask.Prefix}{transition.TaskId}", CancellationToken.None); }
         catch (Exception) { logger.LogWarning("Terminal task cache invalidation failed for {TaskId}", transition.TaskId); }
         if (recovery)

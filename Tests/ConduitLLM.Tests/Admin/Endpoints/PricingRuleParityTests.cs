@@ -33,7 +33,7 @@ public sealed class PricingRuleParityTests
     }, routes => PricingEndpoints.MapPricingEndpoints(routes));
 
     [Fact]
-    public async Task AdvertisedTypesHaveMatchingTemplatesAndOnlyEqualityIsAdvertised()
+    public async Task AdvertisedTypesHaveMatchingTemplatesAndOnlyEqualityIsAdvertisedAsync()
     {
         using var host = Start();
         var types = await AdminPaginationAssertions.ReadPageAsync(host.Client, Root + "/types?pageSize=10", 1, 10, 3, 1);
@@ -66,7 +66,7 @@ public sealed class PricingRuleParityTests
 
     [Theory]
     [MemberData(nameof(TemplateCases))]
-    public async Task AdminSimulationAndBillingAgreeOnRuleAndCharge(
+    public async Task AdminSimulationAndBillingAgreeOnRuleAndChargeAsync(
         string type, string inputs, decimal quantity, decimal rate, string rule)
     {
         using var host = Start();
@@ -122,6 +122,19 @@ public sealed class PricingRuleParityTests
         Assert.Equal(0.90m, evaluator.Evaluate(template, actual).Cost);
         Assert.DoesNotContain("unrelated", actual.PricingParameters.Keys);
         Assert.DoesNotContain("guidance_scale", actual.PricingParameters.Keys);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void NonPositiveProviderStepsAreAbsentFromImageBilling(int steps)
+    {
+        var reported = new Usage { InferenceSteps = steps };
+        var usage = PricingRuleInputs.ForImage(new ImageGenerationRequest { Prompt = "test" }, 1, reported);
+
+        Assert.Null(usage.InferenceSteps);
+        Assert.DoesNotContain("inference_steps", usage.PricingParameters.Keys);
+        Assert.Equal(steps, reported.InferenceSteps);
     }
 
     [Fact]

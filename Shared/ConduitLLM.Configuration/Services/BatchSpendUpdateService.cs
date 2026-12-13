@@ -46,6 +46,8 @@ namespace ConduitLLM.Configuration.Services
         private readonly string _settledReservationPrefix = "spend_reservations_settled:group:";
         private readonly string _reservationOwnerPrefix = "spend_reservation_owners:group:";
         private readonly string _reservationBoundPrefix = "spend_reservation_bounds:group:";
+        private static string ReservationAttempts(int groupId, string reservationId) =>
+            $"spend_reservation_attempts:group:{groupId}:request:{reservationId}";
         private readonly ConcurrentQueue<FallbackSpendUpdate> _fallbackQueue = new();
         private const decimal SpendUnitScale = 100_000_000m;
 
@@ -259,7 +261,8 @@ namespace ConduitLLM.Configuration.Services
             Utilities.BillingTimeUtilities.GetBillingWindowStartUtc(billedAtUtc);
 
         /// <inheritdoc />
-        public async Task<bool> TryReserveSpendAsync(int virtualKeyId, decimal amount, string reservationId)
+        public async Task<bool> TryReserveSpendAsync(
+            int virtualKeyId, decimal amount, string reservationId, string? attemptId = null)
         {
             if (amount < 0)
             {
@@ -270,6 +273,7 @@ namespace ConduitLLM.Configuration.Services
             {
                 throw new ArgumentException("A reservation ID is required", nameof(reservationId));
             }
+            if (attemptId is not null) ArgumentException.ThrowIfNullOrWhiteSpace(attemptId);
 
             // A debit can commit and retire its Redis hold between the balance read and
             // admission. In that case reread the balance before using the reduced total.
@@ -278,7 +282,7 @@ namespace ConduitLLM.Configuration.Services
             for (var attempt = 0; attempt < 8; attempt++)
             {
                 var generation = (long?)await db.StringGetAsync(SpendGeneration) ?? 0;
-                var result = await TryReserveAtGenerationAsync(db, virtualKeyId, amount, reservationId, generation);
+                var result = await TryReserveAtGenerationAsync(db, virtualKeyId, amount, reservationId, generation, attemptId);
                 if (result.HasValue) return result.Value;
             }
             throw new InvalidOperationException("The spend balance changed repeatedly during admission.");
@@ -301,7 +305,7 @@ namespace ConduitLLM.Configuration.Services
             """;
 
         private async Task<bool?> TryReserveAtGenerationAsync(
-            IDatabase db, int virtualKeyId, decimal amount, string reservationId, long generation)
+            IDatabase db, int virtualKeyId, decimal amount, string reservationId, long generation, string? attemptId)
         {
             var keyAndBalance = await GetKeyAndBalanceAsync(virtualKeyId);
 
@@ -321,13 +325,30 @@ namespace ConduitLLM.Configuration.Services
             var settledReservationsKey = $"{_settledReservationPrefix}{account.GroupId}";
 
             const string script = ExpireOrdinaryReservations + """
+                -- An operator retry can arrive before the old worker unwinds. Share
+                -- the amount but register each attempt atomically with admission.
+                local function admit(isNew)
+                    if ARGV[10] ~= '' then
+                        if isNew then
+                            redis.call('DEL', KEYS[13])
+                        elseif redis.call('HEXISTS', KEYS[3], ARGV[3]) == 0 then
+                            return 0
+                        end
+                        redis.call('SADD', KEYS[13], ARGV[10])
+                        redis.call('PEXPIRE', KEYS[13], ARGV[6])
+                    end
+                    if isNew or ARGV[10] ~= '' then
+                        redis.call('ZADD', KEYS[4], ARGV[5], ARGV[3])
+                    end
+                    return 1
+                end
                 if tonumber(redis.call('GET', KEYS[12]) or '0') > tonumber(ARGV[9]) then return -1 end
                 expire(KEYS[2], KEYS[3], KEYS[4], KEYS[9], KEYS[10], ARGV[4])
                 if redis.call('HEXISTS', KEYS[3], ARGV[3]) == 1
                     or redis.call('HEXISTS', KEYS[7], ARGV[3]) == 1
                     or redis.call('HEXISTS', KEYS[8], ARGV[3]) == 1 then
                     if redis.call('HGET', KEYS[9], ARGV[3]) == ARGV[8]
-                        and redis.call('HGET', KEYS[10], ARGV[3]) == ARGV[2] then return 1 end
+                        and redis.call('HGET', KEYS[10], ARGV[3]) == ARGV[2] then return admit(false) end
                     return 0
                 end
                 local pending = tonumber(redis.call('GET', KEYS[1]) or '0')
@@ -346,8 +367,7 @@ namespace ConduitLLM.Configuration.Services
                 redis.call('HSET', KEYS[3], ARGV[3], amount)
                 redis.call('HSET', KEYS[9], ARGV[3], ARGV[8])
                 redis.call('HSET', KEYS[10], ARGV[3], ARGV[2])
-                redis.call('ZADD', KEYS[4], ARGV[5], ARGV[3])
-                return 1
+                return admit(true)
                 """;
 
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -368,7 +388,8 @@ namespace ConduitLLM.Configuration.Services
                     $"{_reservationOwnerPrefix}{account.GroupId}",
                     $"{_reservationBoundPrefix}{account.GroupId}",
                     JobHoldTotal(account.GroupId),
-                    GroupGeneration(account.GroupId)
+                    GroupGeneration(account.GroupId),
+                    ReservationAttempts(account.GroupId, reservationId)
                 },
                 new RedisValue[]
                 {
@@ -382,7 +403,8 @@ namespace ConduitLLM.Configuration.Services
                     ttlMilliseconds,
                     SpendUnitScale.ToString(CultureInfo.InvariantCulture),
                     virtualKeyId,
-                    generation
+                    generation,
+                    attemptId ?? string.Empty
                 });
 
             return (long)result switch { -1 => null, 1 => true, _ => false };
@@ -545,8 +567,10 @@ namespace ConduitLLM.Configuration.Services
         }
 
         /// <inheritdoc />
-        public async Task ReleaseSpendReservationAsync(int virtualKeyId, string reservationId)
+        public async Task ReleaseSpendReservationAsync(
+            int virtualKeyId, string reservationId, string? attemptId = null)
         {
+            if (attemptId is not null) ArgumentException.ThrowIfNullOrWhiteSpace(attemptId);
             if (string.IsNullOrWhiteSpace(reservationId))
             {
                 return;
@@ -570,6 +594,14 @@ namespace ConduitLLM.Configuration.Services
                 if not rawAmount then
                     return 0
                 end
+                if ARGV[3] ~= '' then
+                    if redis.call('SREM', KEYS[6], ARGV[3]) == 0 or redis.call('SCARD', KEYS[6]) > 0 then
+                        return 0
+                    end
+                else
+                    -- A committed debit retires the whole reservation by task ID.
+                    redis.call('DEL', KEYS[6])
+                end
                 local amount = tonumber(rawAmount)
                 redis.call('HDEL', KEYS[1], ARGV[1])
                 redis.call('HDEL', KEYS[4], ARGV[1])
@@ -587,8 +619,9 @@ namespace ConduitLLM.Configuration.Services
             await db.ScriptEvaluateAsync(
                 script,
                 new RedisKey[] { reservationsKey, reservationExpiryKey, reservedTotalKey,
-                    $"{_reservationOwnerPrefix}{groupId.Value}", $"{_reservationBoundPrefix}{groupId.Value}" },
-                new RedisValue[] { reservationId, virtualKeyId });
+                    $"{_reservationOwnerPrefix}{groupId.Value}", $"{_reservationBoundPrefix}{groupId.Value}",
+                    ReservationAttempts(groupId.Value, reservationId) },
+                new RedisValue[] { reservationId, virtualKeyId, attemptId ?? string.Empty });
         }
 
         private async Task<int?> GetGroupIdAsync(int virtualKeyId, CancellationToken cancellationToken = default) =>

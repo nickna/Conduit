@@ -42,6 +42,8 @@ public static class PricingRuleInputs
     public static Usage ForImage(ImageGenerationRequest request, int count, Usage? providerUsage = null)
     {
         var usage = providerUsage?.CopyForBilling() ?? new Usage();
+        if (usage.InferenceSteps is <= 0)
+            usage.InferenceSteps = null;
         usage.ImageCount ??= count;
         usage.ImageResolution ??= request.Size;
         usage.ImageQuality ??= request.Quality;

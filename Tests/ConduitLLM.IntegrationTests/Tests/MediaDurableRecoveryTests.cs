@@ -5,6 +5,7 @@ using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Serialization;
+using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -240,12 +241,26 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PersistedCancellationBeforeWorkerUnwinds_PreservesProviderUncertainty(bool providerStarted)
+    public async Task ApiCancellationOutbox_InterruptsRemoteWorkerAndPreservesProviderUncertaintyAsync(bool providerStarted)
     {
         await fixture.ResetAsync();
         var id = await AddStrandedAsync();
         var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? attempt = null;
+        var reservations = new Mock<IBatchSpendUpdateService>();
+        reservations.Setup(r => r.TryReserveSpendAsync(1, It.IsAny<decimal>(), id, It.IsNotNull<string>()))
+            .Returns(async (int _, decimal _, string _, string workerId) =>
+            {
+                attempt = workerId;
+                if (!providerStarted)
+                {
+                    paused.TrySetResult();
+                    await resume.Task;
+                }
+                return true;
+            });
+        fixture.Reservations = reservations.Object;
         if (providerStarted)
             fixture.Provider.Setup(p => p.CreateImageAsync(It.IsAny<ImageGenerationRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .Returns(async (ImageGenerationRequest _, string _, CancellationToken cancellation) =>
@@ -254,35 +269,44 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
                     await Task.Delay(Timeout.Infinite, cancellation);
                     return new ImageGenerationResponse { Created = 1, Data = [] };
                 });
-        else
-        {
-            var reservations = new Mock<IBatchSpendUpdateService>();
-            reservations.Setup(r => r.TryReserveSpendAsync(1, It.IsAny<decimal>(), id))
-                .Returns(async () => { paused.TrySetResult(); await resume.Task; return true; });
-            reservations.Setup(r => r.ReleaseSpendReservationAsync(1, id)).Returns(Task.CompletedTask);
-            fixture.Reservations = reservations.Object;
-        }
 
         using var worker = fixture.Host(worker: true);
         await worker.StartAsync();
         try
         {
-            await RecoverAsync();
-            await paused.Task.WaitAsync(TimeSpan.FromSeconds(20));
-            await worker.Services.GetRequiredService<IAsyncTaskService>().CancelTaskAsync(id);
-            Assert.True(worker.Services.GetRequiredService<ICancellableTaskRegistry>().TryCancel(id));
+            using var api = fixture.Host(worker: false);
+            await api.StartAsync();
+            try
+            {
+                using var scope = api.Services.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<IMediaTaskRecovery>().RecoverAsync();
+                await paused.Task.WaitAsync(TimeSpan.FromSeconds(20));
+
+                // Only the worker owns this token. The API's local cancellation cannot interrupt it.
+                var registry = worker.Services.GetRequiredService<ICancellableTaskRegistry>();
+                Assert.NotSame(registry, api.Services.GetRequiredService<ICancellableTaskRegistry>());
+                Assert.True(registry.TryGetCancellationToken(id, out var token));
+                Assert.NotNull(token);
+                Assert.False(token.Value.IsCancellationRequested);
+                var cancellation = scope.ServiceProvider.GetRequiredService<AsyncTaskCancellation>();
+                Assert.Equal(CancellationOutcome.Requested,
+                    await cancellation.CancelAsync(id, 1, CancellationToken.None, AsyncTaskCancellation.Image));
+                await MediaDispatchFixture.EventuallyAsync(() => Task.FromResult(token.Value.IsCancellationRequested));
+            }
+            finally { await api.StopAsync(); }
+
             resume.TrySetResult();
             await MediaDispatchFixture.EventuallyAsync(() => Task.FromResult(fixture.HandledImages >= 1));
             await using var db = fixture.Db();
             var row = await db.AsyncTasks.SingleAsync(t => t.Id == id);
-            Assert.Equal(providerStarted ? 6 : 4, row.State);
+            Assert.Equal((int)(providerStarted ? TaskState.Indeterminate : TaskState.Cancelled), row.State);
             if (providerStarted) Assert.False(row.IsRetryable);
             Assert.Empty(await db.VirtualKeyGroupTransactions.ToListAsync());
             Assert.Equal(0, (await RecoverAsync()).Redispatched);
             fixture.Provider.Verify(p => p.CreateImageAsync(It.IsAny<ImageGenerationRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
                 providerStarted ? Times.Once() : Times.Never());
-            if (!providerStarted)
-                Mock.Get(fixture.Reservations!).Verify(r => r.ReleaseSpendReservationAsync(1, id), Times.Once);
+            Assert.False(string.IsNullOrWhiteSpace(attempt));
+            reservations.Verify(r => r.ReleaseSpendReservationAsync(1, id, attempt), Times.Once);
         }
         finally { resume.TrySetResult(); await worker.StopAsync(); }
     }

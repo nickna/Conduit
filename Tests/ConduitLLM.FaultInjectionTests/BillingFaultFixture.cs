@@ -95,6 +95,12 @@ public sealed class BillingFaultFixture : IAsyncLifetime
     internal static Mock<IVirtualKeyRuntimeStore> InterceptDebits(IVirtualKeyRuntimeStore inner)
     {
         var store = new Mock<IVirtualKeyRuntimeStore>(MockBehavior.Strict);
+        if (inner is IVirtualKeySpendSnapshotStore snapshots)
+        {
+            store.As<IVirtualKeySpendSnapshotStore>()
+                .Setup(service => service.GetSpendSnapshotAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .Returns((int id, CancellationToken token) => snapshots.GetSpendSnapshotAsync(id, token));
+        }
         store.Setup(service => service.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .Returns((int id, CancellationToken token) => inner.GetByIdAsync(id, token));
         store.Setup(service => service.GetKeyHashesByGroupIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))

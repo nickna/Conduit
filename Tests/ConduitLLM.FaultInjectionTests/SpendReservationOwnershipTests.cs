@@ -15,6 +15,38 @@ public sealed class SpendReservationOwnershipTests(BillingFaultFixture fixture)
     private static readonly DateTime BilledAt = new(2026, 10, 10, 12, 15, 0, DateTimeKind.Utc);
 
     [Theory(Timeout = 90_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StaleMediaWorkerCleanupCannotReleaseOperatorRetry(bool oldAdmissionDelayed)
+    {
+        var account = await fixture.SeedAccountAsync(10m);
+        await using var old = fixture.CreateBatchService();
+        await using var retry = fixture.CreateBatchService();
+        const string task = "media-retry";
+        if (!oldAdmissionDelayed)
+            Assert.True(await old.TryReserveSpendAsync(account.KeyId, 6m, task, "old"));
+        Assert.True(await retry.TryReserveSpendAsync(account.KeyId, 6m, task, "retry"));
+        if (oldAdmissionDelayed)
+            Assert.True(await old.TryReserveSpendAsync(account.KeyId, 6m, task, "old"));
+
+        Assert.Equal(6m, await retry.GetPendingSpendAsync(account.KeyId));
+        await old.ReleaseSpendReservationAsync(account.KeyId, task, "old");
+        await old.ReleaseSpendReservationAsync(account.KeyId, task, "old");
+        Assert.Equal(6m, await retry.GetPendingSpendAsync(account.KeyId));
+        Assert.False(await retry.TryReserveSpendAsync(account.KeyId, 5m, "other"));
+        await retry.ReleaseSpendReservationAsync(account.KeyId, task, "retry");
+        Assert.Equal(0m, await retry.GetPendingSpendAsync(account.KeyId));
+
+        // A retry that starts after cleanup gets a fresh hold. A delayed duplicate
+        // release must leave it intact until the post-debit processor retires it.
+        Assert.True(await retry.TryReserveSpendAsync(account.KeyId, 6m, task, "next"));
+        await old.ReleaseSpendReservationAsync(account.KeyId, task, "old");
+        Assert.Equal(6m, await retry.GetPendingSpendAsync(account.KeyId));
+        await retry.ReleaseSpendReservationAsync(account.KeyId, task);
+        Assert.Equal(0m, await retry.GetPendingSpendAsync(account.KeyId));
+    }
+
+    [Theory(Timeout = 90_000)]
     [InlineData(0)]
     [InlineData(0.25)]
     public async Task SiblingKey_CannotMutateAnyLifecycleState_OriginalKeyOwnsUsage(decimal held)

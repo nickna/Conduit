@@ -36,6 +36,7 @@ using Wolverine;
 using Wolverine.Postgresql;
 using Wolverine.Runtime;
 using ConduitLLM.Gateway.Extensions;
+using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.Consumers;
 
@@ -127,6 +128,11 @@ public sealed class MediaDispatchFixture : IAsyncLifetime
                 services.AddSingleton(Cache.Object);
                 services.AddScoped<IMediaTaskRecovery, MediaTaskRecovery>();
                 services.AddScoped<IMediaTaskTerminalWriter, MediaTaskTerminalWriter>();
+                services.AddScoped<IAsyncTaskService>(sp => new HybridAsyncTaskService(
+                    new EfAsyncTaskRuntimeStore(Repository()), Cache.Object, sp.GetRequiredService<IEventBus>(),
+                    NullLogger<HybridAsyncTaskService>.Instance, sp.GetRequiredService<IMediaTaskTerminalWriter>()));
+                services.AddSingleton<ICancellableTaskRegistry, CancellableTaskRegistry>();
+                services.AddScoped<AsyncTaskCancellation>();
                 services.AddScoped<IMediaTaskReconciliationStore, MediaTaskReconciliationStore>();
                 services.AddScoped<IWebhookRecovery, WebhookDeliveryStore>();
                 if (webhooks)
@@ -141,12 +147,11 @@ public sealed class MediaDispatchFixture : IAsyncLifetime
                 if (worker)
                 {
                     AddOrchestratorDependencies(services);
-                    services.AddScoped<IAsyncTaskService>(sp => new HybridAsyncTaskService(
-                        new ConduitLLM.Configuration.Repositories.EfAsyncTaskRuntimeStore(Repository()), Cache.Object, sp.GetRequiredService<IEventBus>(), NullLogger<HybridAsyncTaskService>.Instance,
-                        sp.GetRequiredService<IMediaTaskTerminalWriter>()));
                     services.AddScoped<ImageGenerationOrchestrator>();
                     services.AddScoped<IEventHandler<ImageGenerationRequested>>(sp => new ObservedImages(sp.GetRequiredService<ImageGenerationOrchestrator>(), this));
+                    services.AddScoped<IEventHandler<ImageGenerationCancelled>, ImageGenerationOrchestrator>();
                     services.AddScoped<IEventHandler<VideoGenerationRequested>, VideoGenerationOrchestrator>();
+                    services.AddScoped<IEventHandler<VideoGenerationCancelled>, VideoGenerationOrchestrator>();
                     services.AddScoped<IEventHandler<SpendUpdateRequested>>(_ => new DebitHandler(this));
                 }
                 if (reconciliation)
@@ -189,7 +194,9 @@ public sealed class MediaDispatchFixture : IAsyncLifetime
                 if (worker)
                 {
                     options.AddEventBridge<ImageGenerationRequested>();
+                    options.AddEventBridge<ImageGenerationCancelled>();
                     options.AddEventBridge<VideoGenerationRequested>();
+                    options.AddEventBridge<VideoGenerationCancelled>();
                     options.AddEventBridge<SpendUpdateRequested>();
                     options.ListenToPostgresqlQueue("image-generation-events").PollingInterval(TimeSpan.FromMilliseconds(50));
                     options.ListenToPostgresqlQueue("video-generation-events").PollingInterval(TimeSpan.FromMilliseconds(50));
@@ -235,7 +242,6 @@ public sealed class MediaDispatchFixture : IAsyncLifetime
         services.AddSingleton(cost.Object);
         if (Reservations != null) services.AddSingleton(Reservations);
         services.AddSingleton(Mock.Of<IMediaStorageService>());
-        services.AddSingleton<ICancellableTaskRegistry, CancellableTaskRegistry>();
         services.TryAddSingleton(Mock.Of<IWebhookNotificationService>());
         services.TryAddSingleton(Mock.Of<IHttpClientFactory>());
         services.AddSingleton(Mock.Of<IProviderErrorTrackingService>());

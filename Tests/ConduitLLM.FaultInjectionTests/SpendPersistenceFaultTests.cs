@@ -1,4 +1,5 @@
 using ConduitLLM.Persistence;
+using ConduitLLM.Configuration.Enums;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Gateway.Middleware;
 using ConduitLLM.Gateway.Services;
@@ -113,6 +114,7 @@ public sealed class SpendPersistenceFaultTests(BillingFaultFixture fixture)
         var inner = fixture.CreateSpendStore();
         var faultingStore = BillingFaultFixture.InterceptDebits(inner);
         var calls = 0;
+        var stopped = false;
 
         faultingStore.Setup(store => store.AdjustBalanceAsync(
                 It.IsAny<VirtualKeyBalanceAdjustment>(), It.IsAny<CancellationToken>()))
@@ -122,6 +124,7 @@ public sealed class SpendPersistenceFaultTests(BillingFaultFixture fixture)
                 if (calls == 2)
                 {
                     await fixture.StopPostgresAsync();
+                    stopped = true;
                 }
 
                 return await inner.AdjustBalanceAsync(adjustment, token);
@@ -132,15 +135,34 @@ public sealed class SpendPersistenceFaultTests(BillingFaultFixture fixture)
         await batch.QueueSpendUpdateAsync(first.KeyId, firstCost, billedAt);
         await batch.QueueSpendUpdateAsync(second.KeyId, secondCost, billedAt);
 
-        await Assert.ThrowsAnyAsync<Exception>(() => batch.FlushPendingUpdatesAsync());
-        await fixture.StartPostgresAsync();
+        try
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() => batch.FlushPendingUpdatesAsync());
+            Assert.True(stopped);
+            Assert.Equal(2, calls);
+        }
+        finally
+        {
+            if (stopped) await fixture.StartPostgresAsync();
+        }
 
-        // At this point one debit committed and the other claim is still durable in Redis.
+        // Redis scan order is unspecified. Exactly one group committed and the other still owns a claim.
+        await using var db = fixture.CreateDbContext();
+        var committedGroup = await db.VirtualKeyGroupTransactions.AsNoTracking()
+            .Where(t => (t.VirtualKeyGroupId == first.GroupId || t.VirtualKeyGroupId == second.GroupId)
+                && t.TransactionType == TransactionType.Debit)
+            .Select(t => t.VirtualKeyGroupId)
+            .SingleAsync();
+        await using var redis = await ConnectionMultiplexer.ConnectAsync(fixture.RedisConnectionString);
+        var server = redis.GetServer(redis.GetEndPoints()[0]);
+        var pendingGroup = committedGroup == first.GroupId ? second.GroupId : first.GroupId;
+        Assert.Empty(server.Keys(pattern: $"processing_spend_window_units:group:{committedGroup}:window:*:claim:*"));
+        Assert.Single(server.Keys(pattern: $"processing_spend_window_units:group:{pendingGroup}:window:*:claim:*"));
         await fixture.AssertAccountedForAsync(first.GroupId, firstCost);
         await fixture.AssertAccountedForAsync(second.GroupId, secondCost);
 
         await using var recoveryBatch = fixture.CreateBatchService();
-        (await recoveryBatch.FlushPendingUpdatesAsync()).Should().BeGreaterThan(0);
+        (await recoveryBatch.FlushPendingUpdatesAsync()).Should().Be(1);
         await fixture.AssertAccountedForAsync(first.GroupId, firstCost);
         await fixture.AssertAccountedForAsync(second.GroupId, secondCost);
 

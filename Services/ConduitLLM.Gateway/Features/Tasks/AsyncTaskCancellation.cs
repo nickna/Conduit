@@ -1,6 +1,4 @@
-using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
-using ConduitLLM.Core.Services;
 
 namespace ConduitLLM.Gateway.Endpoints;
 
@@ -8,7 +6,7 @@ internal enum CancellationOutcome { Missing, Inactive, Requested }
 
 /// <summary>Commit the owned task's transition before signalling local and remote workers.</summary>
 public sealed class AsyncTaskCancellation(
-    IAsyncTaskService tasks, ICancellableTaskRegistry registry, IEventPublisher events,
+    IAsyncTaskService tasks, ICancellableTaskRegistry registry,
     ILogger<AsyncTaskCancellation> logger)
 {
     internal const string Image = "image_generation";
@@ -23,37 +21,19 @@ public sealed class AsyncTaskCancellation(
 
         // The cached status can race completion. Only the winner of the durable
         // transition should signal a worker. The store owns the Indeterminate rule.
-        if (task.State is not (TaskState.Pending or TaskState.Processing) ||
-            !await tasks.CancelTaskAsync(taskId, cancellationToken))
+        if (!await tasks.CancelTaskAsync(taskId, cancellationToken))
             return CancellationOutcome.Inactive;
 
         try
         {
             registry.TryCancel(taskId);
         }
-        catch (Exception ex)
+        catch (AggregateException ex)
         {
-            logger.LogWarning(ex, "Failed to signal local worker after cancelling task {TaskId}", taskId);
+            // CancellationTokenSource aggregates errors from callbacks. The remote signal is already in the outbox.
+            logger.LogWarning(ex, "A local cancellation callback failed for task {TaskId}", LoggingSanitizer.S(taskId));
         }
 
-        switch (task.TaskType)
-        {
-            case Image:
-                events.PublishFireAndForget(new ImageGenerationCancelled
-                {
-                    TaskId = taskId, VirtualKeyId = virtualKeyId,
-                    Reason = "Cancelled by user request", CancelledAt = DateTime.UtcNow,
-                    CorrelationId = Guid.NewGuid().ToString()
-                }, "cancel image generation", new { TaskId = taskId });
-                break;
-            case Video:
-                events.PublishFireAndForget(new VideoGenerationCancelled
-                {
-                    RequestId = taskId, CancelledAt = DateTime.UtcNow, CorrelationId = taskId,
-                    Reason = "User requested cancellation"
-                }, "cancel video generation", new { TaskId = taskId });
-                break;
-        }
         return CancellationOutcome.Requested;
     }
 }

@@ -50,7 +50,9 @@ when a file moves into a feature folder. Shared accounting stays in Gateway's
   The store promotes and demotes keys in a transaction. The caller sends the returned event after success.
 - **Task cancellation** — [AsyncTaskCancellation](../../Services/ConduitLLM.Gateway/Features/Tasks/AsyncTaskCancellation.cs)
   verifies ownership and asks the task service to commit the transition before signalling workers.
-  Only the winning request sends a signal. Workers check persisted state before interrupting a job.
+  The [terminal writer](../../Shared/ConduitLLM.Messaging.Wolverine/MediaTaskTerminalWriter.cs) commits the
+  remote cancellation message in the same transaction as the task state. Workers check persisted state
+  before interrupting a job. A lost lease also stops the specific execution on its next heartbeat.
   An unresolved provider call stays [indeterminate](../operations/indeterminate-media-tasks.md).
   [Retention settings](../../Shared/ConduitLLM.Core/Options/AsyncTaskRetentionOptions.cs) apply to
   scheduled cleanup in Gateway and manual cleanup in Admin.

@@ -28,7 +28,9 @@ public sealed class MediaCancellationFaultTests(BillingFaultFixture fixture)
         var account = await fixture.SeedAccountAsync();
         using var cancellation = new CancellationTokenSource();
 
-        var bus = new ProcessingEventBus(fixture.CreateSpendStore(), cancellation);
+        await using var batch = fixture.CreateBatchService();
+        Assert.True(await batch.TryReserveSpendAsync(account.KeyId, expectedCost, "media-fault-task", "old-worker"));
+        var bus = new ProcessingEventBus(fixture.CreateSpendStore(), cancellation, batch);
 
         var taskService = new Mock<IAsyncTaskService>();
         taskService.Setup(service => service.GetTaskStatusAsync("media-fault-task", It.IsAny<CancellationToken>()))
@@ -118,7 +120,8 @@ public sealed class MediaCancellationFaultTests(BillingFaultFixture fixture)
             new MinimalParameterValidator(NullLogger<MinimalParameterValidator>.Instance),
             metrics,
             Mock.Of<IProviderErrorTrackingService>(),
-            NullLogger<ImageGenerationOrchestrator>.Instance);
+            NullLogger<ImageGenerationOrchestrator>.Instance,
+            batch);
 
         await orchestrator.HandleAsync(new ImageGenerationRequested
         {
@@ -135,22 +138,31 @@ public sealed class MediaCancellationFaultTests(BillingFaultFixture fixture)
 
         cancellation.IsCancellationRequested.Should().BeTrue();
         await fixture.AssertAccountedForAsync(account.GroupId, expectedCost);
+        Assert.Equal(expectedCost, bus.HeldBeforeDebit);
+        Assert.Equal(0m, await batch.GetPendingSpendAsync(account.KeyId));
         bus.ProcessedSpendEvents.Should().Be(1);
     }
 
-    private sealed class ProcessingEventBus(IVirtualKeyRuntimeStore store, CancellationTokenSource cancellation) : IEventBus
+    private sealed class ProcessingEventBus(
+        IVirtualKeyRuntimeStore store, CancellationTokenSource cancellation, IBatchSpendUpdateService batch) : IEventBus
     {
         public int ProcessedSpendEvents { get; private set; }
+        public decimal HeldBeforeDebit { get; private set; }
 
         public async Task PublishAsync<TEvent>(TEvent @event, CancellationToken cancellationToken = default)
             where TEvent : class
         {
             if (@event is not SpendUpdateRequested spend) return;
 
+            // The old worker unwinds after its replacement has generated the image
+            // but before the replacement's spend message reaches the ledger.
+            await batch.ReleaseSpendReservationAsync(spend.KeyId, spend.RequestId, "old-worker");
+            HeldBeforeDebit = await batch.GetPendingSpendAsync(spend.KeyId);
             var processor = new SpendUpdateProcessor(
                 store,
                 this,
-                NullLogger<SpendUpdateProcessor>.Instance);
+                NullLogger<SpendUpdateProcessor>.Instance,
+                batch);
             await processor.HandleAsync(spend, new TestEventContext(CancellationToken.None));
             ProcessedSpendEvents++;
             cancellation.Cancel();

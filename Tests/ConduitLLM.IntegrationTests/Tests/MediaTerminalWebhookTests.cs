@@ -99,15 +99,19 @@ public sealed class MediaTerminalWebhookTests(MediaDispatchFixture fixture)
         finally { await restarted.StopAsync(); }
     }
 
-    [Fact]
-    public async Task OutboxFailure_RollsBackTerminalStateAndCallbackTogether()
+    [Theory]
+    [InlineData("image", TaskState.Completed)]
+    [InlineData("image", TaskState.Cancelled)]
+    [InlineData("video", TaskState.Cancelled)]
+    public async Task OutboxFailureRollsBackTerminalStateAndMessageTogetherAsync(string type, TaskState state)
     {
         await fixture.ResetAsync();
         using var publisher = fixture.Host(worker: false);
         await publisher.StartAsync();
         try
         {
-            var id = await AcceptAndClaimAsync(publisher, "image", "https://receiver.test/callback");
+            // No callback on cancellation, so only the durable worker signal can hit the injected fault.
+            var id = await AcceptAndClaimAsync(publisher, type, state == TaskState.Cancelled ? "" : "https://receiver.test/callback");
             await fixture.SqlAsync("""
                 CREATE OR REPLACE FUNCTION reject_terminal_webhook() RETURNS trigger AS $$
                 BEGIN RAISE EXCEPTION 'terminal outbox fault'; END; $$ LANGUAGE plpgsql;
@@ -117,8 +121,12 @@ public sealed class MediaTerminalWebhookTests(MediaDispatchFixture fixture)
             try
             {
                 var writer = publisher.Services.GetRequiredService<IMediaTaskTerminalWriter>();
-                await Assert.ThrowsAnyAsync<Exception>(() => writer.CommitAsync(new(id, TaskState.Completed, Worker,
-                    Webhook: new() { TaskId = id, WebhookUrl = "https://receiver.test/callback" })));
+                var transition = state == TaskState.Cancelled
+                    ? new MediaTaskTerminalTransition(id, state)
+                    : new MediaTaskTerminalTransition(id, state, Worker,
+                        Webhook: new() { TaskId = id, WebhookUrl = "https://receiver.test/callback" });
+                var failure = await Assert.ThrowsAnyAsync<Exception>(() => writer.CommitAsync(transition));
+                Assert.Contains("terminal outbox fault", failure.ToString());
                 await using var db = fixture.Db();
                 Assert.Equal((int)TaskState.Processing, (await db.AsyncTasks.SingleAsync(t => t.Id == id)).State);
                 Assert.Empty(await db.WebhookDeliveries.ToListAsync());

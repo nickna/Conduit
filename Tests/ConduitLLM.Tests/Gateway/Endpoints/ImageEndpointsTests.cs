@@ -116,11 +116,12 @@ public sealed class ImageEndpointsTests
     [Theory]
     [InlineData(TaskState.Pending)]
     [InlineData(TaskState.Processing)]
-    public async Task OwnerCanCancelAnActiveTaskOnly(TaskState state)
+    public async Task OwnerCanCancelAnActiveTaskOnlyAsync(TaskState state)
     {
         var task = new AsyncTaskStatus { TaskId = TaskId, TaskType = "image_generation", State = state, Metadata = new TaskMetadata(1) };
         _tasks.Setup(service => service.GetTaskStatusAsync(TaskId, It.IsAny<CancellationToken>())).ReturnsAsync(task);
-        _tasks.Setup(service => service.CancelTaskAsync(TaskId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _tasks.SetupSequence(service => service.CancelTaskAsync(TaskId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true).ReturnsAsync(false);
         await using var host = await StartAsync();
 
         using var accepted = await host.Client.DeleteAsync(CancelPath);
@@ -128,10 +129,7 @@ public sealed class ImageEndpointsTests
         task.State = TaskState.Completed;
         using var completed = await host.Client.DeleteAsync(CancelPath);
         Assert.Equal(HttpStatusCode.BadRequest, completed.StatusCode);
-        _tasks.Verify(service => service.CancelTaskAsync(TaskId, It.IsAny<CancellationToken>()), Times.Once);
-        _events.Verify(publisher => publisher.PublishFireAndForget(
-            It.Is<ImageGenerationCancelled>(e => e.VirtualKeyId == 1 && e.TaskId == TaskId),
-            It.IsAny<string>(), It.IsAny<object?>()), Times.Once);
+        _tasks.Verify(service => service.CancelTaskAsync(TaskId, It.IsAny<CancellationToken>()), Times.Exactly(2));
         _events.VerifyNoOtherCalls();
     }
 

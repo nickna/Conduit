@@ -19,7 +19,7 @@ public sealed class AsyncTaskStatusTests
     [InlineData(TaskState.Processing, true, TaskState.Indeterminate)]
     [InlineData(TaskState.Completed, false, TaskState.Completed)]
     [InlineData(TaskState.Indeterminate, true, TaskState.Indeterminate)]
-    public async Task CancellationPreservesTerminalAndUnknownProviderOutcomes(
+    public async Task CancellationPreservesTerminalAndUnknownProviderOutcomesAsync(
         TaskState initial, bool providerStarted, TaskState expected)
     {
         var task = new AsyncTaskRuntimeRecord

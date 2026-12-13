@@ -165,7 +165,7 @@ public sealed class UsageTrackingSubmissionEstimateTests
             var accessor = new HttpContextAccessor { HttpContext = Context };
             var links = Mock.Of<LinkGenerator>();
             var cancellation = new AsyncTaskCancellation(Mock.Of<IAsyncTaskService>(), Mock.Of<ICancellableTaskRegistry>(),
-                Mock.Of<IEventPublisher>(), NullLogger<AsyncTaskCancellation>.Instance);
+                NullLogger<AsyncTaskCancellation>.Instance);
             Images = new ImagesEndpoints(ClientFactory.Object, Mock.Of<IMediaStorageService>(),
                 NullLogger<ImagesEndpoints>.Instance, mappings.Object, Mock.Of<IAsyncTaskService>(),
                 cancellation, Keys.Object, Mock.Of<IMediaLifecycleService>(),

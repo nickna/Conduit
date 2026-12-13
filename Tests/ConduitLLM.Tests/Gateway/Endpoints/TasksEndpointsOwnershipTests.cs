@@ -2,8 +2,6 @@ using System.Net;
 
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
-using ConduitLLM.Core.Events;
-using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 
@@ -19,26 +17,27 @@ public sealed class TasksEndpointsOwnershipTests
     [InlineData("POST", "/v1/conduit/tasks/job/cancel", "image_generation")]
     [InlineData("POST", "/v1/conduit/tasks/job/cancel", "video_generation")]
     [InlineData("DELETE", "/v1/conduit/videos/generations/job", "video_generation")]
-    public async Task MediaCancellationOnlySignalsTheWorkerAfterWinningTheTransition(
+    public async Task MediaCancellationOnlySignalsTheWorkerAfterWinningTheTransitionAsync(
         string method, string path, string type)
     {
         var tasks = new Mock<IAsyncTaskService>();
         var registry = new Mock<ICancellableTaskRegistry>();
-        var events = new Mock<IEventPublisher>();
+        // A throwing local callback must not prevent delivery to the replica that owns the work.
+        if (method == "DELETE")
+            registry.Setup(r => r.TryCancel("job")).Throws(new AggregateException("callback failed"));
         var status = new AsyncTaskStatus
         {
-            TaskId = "job", TaskType = type, State = TaskState.Processing, Metadata = new TaskMetadata(1)
+            TaskId = "job", TaskType = type, State = TaskState.Indeterminate, Metadata = new TaskMetadata(1)
         };
         tasks.Setup(t => t.GetTaskStatusAsync("job", It.IsAny<CancellationToken>())).ReturnsAsync(status);
-        // A stale cached status can race an already committed result on a different instance.
+        // The first cached terminal state predates a retry. The second active one predates completion.
         tasks.SetupSequence(t => t.CancelTaskAsync("job", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true).ReturnsAsync(false);
+            .ReturnsAsync(true).ReturnsAsync(false).ReturnsAsync(false);
 
         await using var host = await GatewayEndpointTestHost.StartAsync(services =>
         {
             services.AddSingleton(tasks.Object);
             services.AddSingleton(registry.Object);
-            services.AddSingleton(events.Object);
             services.AddSingleton(Mock.Of<IMediaTaskSubmission>());
             services.AddSingleton(Mock.Of<IOperationTimeoutProvider>());
             services.AddSingleton(Mock.Of<IModelProviderMappingReader>());
@@ -48,26 +47,22 @@ public sealed class TasksEndpointsOwnershipTests
             services.AddSingleton(keys.Object);
         });
 
-        async Task<HttpStatusCode> Cancel()
+        async Task<HttpStatusCode> CancelAsync()
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), path);
             using var response = await host.Client.SendAsync(request);
             return response.StatusCode;
         }
 
-        Assert.Equal(HttpStatusCode.NoContent, await Cancel());
+        Assert.Equal(HttpStatusCode.NoContent, await CancelAsync());
+        status.State = TaskState.Processing;
         var inactive = method == "DELETE" ? HttpStatusCode.Conflict : HttpStatusCode.NoContent;
-        Assert.Equal(inactive, await Cancel());
+        Assert.Equal(inactive, await CancelAsync());
         status.State = TaskState.Indeterminate;
-        Assert.Equal(inactive, await Cancel());
+        Assert.Equal(inactive, await CancelAsync());
 
-        tasks.Verify(t => t.CancelTaskAsync("job", It.IsAny<CancellationToken>()), Times.Exactly(2));
+        tasks.Verify(t => t.CancelTaskAsync("job", It.IsAny<CancellationToken>()), Times.Exactly(3));
         registry.Verify(r => r.TryCancel("job"), Times.Once);
-        var message = Assert.Single(events.Invocations).Arguments[0];
-        if (type == "image_generation")
-            Assert.Equal("job", Assert.IsType<ImageGenerationCancelled>(message).TaskId);
-        else
-            Assert.Equal("job", Assert.IsType<VideoGenerationCancelled>(message).RequestId);
     }
 
     [Theory]
