@@ -92,39 +92,13 @@ namespace ConduitLLM.Gateway.Middleware
             string providerType, IBillingAuditService billingAuditService, ILogger logger,
             string? toolUsageJson, decimal? toolCost)
         {
-            var virtualKeyId = (int)context.Items["VirtualKeyId"]!;
-            
-            // Determine event type based on whether tools were used
-            var eventType = toolUsageJson != null 
-                ? BillingAuditEventType.ToolUsageTracked 
-                : BillingAuditEventType.UsageTracked;
-            
-            billingAuditService.LogBillingEvent(new BillingAuditEvent
-            {
-                EventType = eventType,
-                VirtualKeyId = virtualKeyId,
-                Model = model,
-                RequestId = context.TraceIdentifier,
-                UsageJson = JsonSerializer.Serialize(usage, CoreHttpJsonContext.Default.Usage),
-                CalculatedCost = cost,
-                ProviderType = providerType,
-                RequestPath = context.Request.Path.ToString(),
-                HttpStatusCode = context.Response.StatusCode,
-                ToolUsageJson = toolUsageJson,
-                ToolUsageCost = toolCost
-            });
-            
-            // Increment metrics
-            UsageMetrics.BillingAuditEvents.WithLabels(eventType.ToString(), providerType ?? "unknown").Inc();
-            UsageMetrics.BillingRevenue.WithLabels(model ?? "unknown", providerType ?? "unknown").Inc(Convert.ToDouble(cost));
-            UsageMetrics.BillingCostDistribution.WithLabels(model ?? "unknown", providerType ?? "unknown").Observe(Convert.ToDouble(cost));
-            
-            // Log tool usage metrics if applicable
+            RecordBilledUsage(context, model, usage, cost, providerType, billingAuditService,
+                toolUsageJson, toolCost, isEstimated: false);
+
             if (toolCost.HasValue && toolCost.Value > 0)
             {
                 logger.LogInformation("Tool usage billed: Model={Model}, ToolCost=${ToolCost:F6}, TotalCost=${TotalCost:F6}",
                     model, toolCost.Value, cost);
-                UsageMetrics.BillingRevenue.WithLabels(model ?? "unknown", providerType ?? "unknown_tools").Inc(Convert.ToDouble(toolCost.Value));
             }
         }
 
@@ -221,8 +195,7 @@ namespace ConduitLLM.Gateway.Middleware
         }
 
         private static bool IsTrustedConfiguredZero(Usage usage) =>
-            usage.ProviderCostPolicy?.TrustProviderReportedCost == true &&
-            usage.ProviderReportedCostUsd == 0m;
+            usage.TryGetTrustedProviderCost(out var cost, out _) && cost == 0m;
 
         private static bool HasPositiveConsumption(Usage usage) =>
             usage.PromptTokens is > 0 || usage.CompletionTokens is > 0 ||
@@ -274,13 +247,28 @@ namespace ConduitLLM.Gateway.Middleware
             string providerType, bool isEstimated, IBillingAuditService billingAuditService, ILogger logger,
             string? toolUsageJson, decimal? toolCost)
         {
-            var virtualKeyId = (int)context.Items["VirtualKeyId"]!;
-            
-            // Determine event type based on estimation and tool usage
-            var eventType = toolUsageJson != null 
+            RecordBilledUsage(context, model, usage, cost, providerType, billingAuditService,
+                toolUsageJson, toolCost, isEstimated);
+
+            if (isEstimated)
+                logger.LogInformation("Successfully billed estimated usage for streaming response: Cost={Cost:C}", cost);
+
+            if (toolCost.HasValue && toolCost.Value > 0)
+            {
+                logger.LogInformation("Tool usage billed in streaming: Model={Model}, ToolCost=${ToolCost:F6}, TotalCost=${TotalCost:F6}",
+                    model, toolCost.Value, cost);
+            }
+        }
+
+        private static void RecordBilledUsage(HttpContext context, string model, Usage usage, decimal cost,
+            string providerType, IBillingAuditService billingAuditService,
+            string? toolUsageJson, decimal? toolCost, bool isEstimated)
+        {
+            var virtualKeyId = (int)context.Items[HttpContextKeys.VirtualKeyId]!;
+            var eventType = toolUsageJson != null
                 ? BillingAuditEventType.ToolUsageTracked
                 : (isEstimated ? BillingAuditEventType.UsageEstimated : BillingAuditEventType.UsageTracked);
-            
+
             billingAuditService.LogBillingEvent(new BillingAuditEvent
             {
                 EventType = eventType,
@@ -298,25 +286,8 @@ namespace ConduitLLM.Gateway.Middleware
                 FailureReason = isEstimated ? "Provider did not return usage data - usage was estimated conservatively" : null
             });
             
-            // Increment metrics
+            // The billed total already includes hosted tools. Estimation describes its source.
             UsageMetrics.BillingAuditEvents.WithLabels(eventType.ToString(), providerType ?? "unknown").Inc();
-            
-            // Track estimated vs actual usage metrics
-            if (isEstimated)
-            {
-                logger.LogInformation("Successfully billed estimated usage for streaming response: Cost={Cost:C}", cost);
-                // Track that we recovered revenue through estimation
-                UsageMetrics.BillingRevenue.WithLabels(model ?? "unknown", providerType ?? "unknown_estimated").Inc(Convert.ToDouble(cost));
-            }
-            
-            // Log tool usage if applicable
-            if (toolCost.HasValue && toolCost.Value > 0)
-            {
-                logger.LogInformation("Tool usage billed in streaming: Model={Model}, ToolCost=${ToolCost:F6}, TotalCost=${TotalCost:F6}",
-                    model, toolCost.Value, cost);
-                UsageMetrics.BillingRevenue.WithLabels(model ?? "unknown", providerType ?? "unknown_tools_stream").Inc(Convert.ToDouble(toolCost.Value));
-            }
-            
             UsageMetrics.BillingRevenue.WithLabels(model ?? "unknown", providerType ?? "unknown").Inc(Convert.ToDouble(cost));
             UsageMetrics.BillingCostDistribution.WithLabels(model ?? "unknown", providerType ?? "unknown").Observe(Convert.ToDouble(cost));
         }

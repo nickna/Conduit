@@ -102,7 +102,9 @@ public class ConduitAgenticUsageTests
                 {
                     PromptTokens = 90,
                     CompletionTokens = 9,
-                    TotalTokens = 99
+                    TotalTokens = 99,
+                    CachedInputTokens = 50,
+                    ProviderReportedCostUsd = 0.01m
                 }, includeToolCall: true),
                 // Some providers repeat or revise usage during a single stream. Only the latest
                 // value from this provider call should contribute to the request total.
@@ -110,8 +112,7 @@ public class ConduitAgenticUsageTests
                 {
                     PromptTokens = 100,
                     CompletionTokens = 10,
-                    TotalTokens = 110,
-                    ProviderReportedCostUsd = 0.01m
+                    TotalTokens = 110
                 })))
             .Returns(Stream(CreateChunk(FinishReason.Stop, new Usage
             {
@@ -141,6 +142,9 @@ public class ConduitAgenticUsageTests
         Assert.Equal(99, usageChunks[0].TotalTokens);
         Assert.Equal(110, usageChunks[1].TotalTokens);
         Assert.Equal(280, usageChunks[2].TotalTokens);
+        Assert.Equal(50, usageChunks[2].CachedInputTokens);
+        Assert.Equal(0.01m, providerCalls[1].ProviderReportedCostUsd);
+        Assert.Null(providerCalls[2].CachedInputTokens);
         Assert.Equal(250, usageChunks[2].PromptTokens);
         Assert.Equal(30, usageChunks[2].CompletionTokens);
         Assert.Equal(0.03m, usageChunks[2].ProviderReportedCostUsd);

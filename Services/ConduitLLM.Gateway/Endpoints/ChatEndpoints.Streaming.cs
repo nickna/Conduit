@@ -6,6 +6,7 @@ using ConduitLLM.Gateway.Serialization;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Extensions;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.Metrics;
 using ConduitLLM.Gateway.Models;
@@ -38,7 +39,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 if (aggregate is not null)
                     accounting.RecordProviderUsage(aggregate, completed.Model ?? request.Model, UsageEvidenceSource.Provider);
                 if (completed.ProviderToolUsage is not null)
-                    accounting.AddProviderToolUsage(completed.ProviderToolUsage);
+                    accounting.RecordProviderToolCallUsage(invocation, completed.ProviderToolUsage);
                 previousCompleted?.Invoke(invocation, completed, aggregate);
             };
             request.FunctionExecutionCompleted = metrics =>
@@ -77,9 +78,6 @@ namespace ConduitLLM.Gateway.Endpoints
                     HttpContext.GetOrCreateRequestAccountingContext()
                         .RecordProviderToolUsage(response.ProviderToolUsage);
                 }
-                HttpContext.Items[HttpContextKeys.PromptCachingEligible] =
-                    request.PromptCachingIntent is not null ||
-                    (HttpContext.Items.TryGetValue(HttpContextKeys.PromptCachingEligible, out var eligible) && eligible is true);
 
                 if (response.AgenticMetrics?.FunctionCalls != null && response.AgenticMetrics.FunctionCalls.Count > 0)
                 {
@@ -92,7 +90,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 }
                 if (accounting.Snapshot().HasIncompleteProviderUsage)
                     accounting.MarkIndeterminate("One or more provider invocations ended without usage evidence");
-                await CaptureSelectedRouteForAccountingAsync(request);
+                await ChatBillingRoute.CaptureSelectedAsync(HttpContext, request, _modelMappingService, _logger);
                 routeCaptured = true;
 
                 // Stash the provider-reported cost via the side channel so the middleware can bill from it.
@@ -136,7 +134,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 request.ProviderInvocationCompleted = previousCompleted;
                 request.FunctionExecutionCompleted = previousFunctions;
                 if (!routeCaptured)
-                    await CaptureSelectedRouteForAccountingAsync(request);
+                    await ChatBillingRoute.CaptureSelectedAsync(HttpContext, request, _modelMappingService, _logger);
                 if (accounting.Snapshot().HasIncompleteProviderUsage)
                     accounting.MarkIndeterminate("One or more provider invocations ended without usage evidence");
             }
@@ -158,45 +156,6 @@ namespace ConduitLLM.Gateway.Endpoints
             token.ThrowIfCancellationRequested();
             accounting.RecordProviderInvocation(invocation, streaming);
         };
-
-        private async Task CaptureSelectedRouteForAccountingAsync(ChatCompletionRequest request)
-        {
-            try
-            {
-                await CaptureSelectedRouteAsync(request);
-                if (request.SelectedMappingId is int selected &&
-                    !Equals(HttpContext.Items[HttpContextKeys.ModelProviderMappingId], selected))
-                    throw new InvalidOperationException("Selected provider route metadata is unavailable");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to capture selected route after provider invocation");
-                var accounting = HttpContext.GetOrCreateRequestAccountingContext();
-                if (accounting.Snapshot().ProviderInvocations?.Count is not > 0)
-                    return;
-                const string reason = "Selected provider route metadata is unavailable for billing";
-                // Aliased rates and trust settings cannot price a different selected provider.
-                HttpContext.Items.Remove(HttpContextKeys.ModelCostId);
-                HttpContext.Items.Remove(HttpContextKeys.ProviderBillingPolicy);
-                HttpContext.Items.Remove("ProviderId");
-                HttpContext.Items.Remove("ProviderType");
-                HttpContext.Items[HttpContextKeys.ModelProviderMappingId] = request.SelectedMappingId;
-                accounting.MarkIndeterminate(reason);
-                accounting.RecordProviderPricing(new ProviderPricingEvidence(null, FailureReason: reason));
-                if (accounting.Snapshot().ProviderToolUsage is { } hosted)
-                {
-                    var hostedUsage = new ToolUsageData
-                    {
-                        Tools = hosted.Tools.Select(tool => new ToolUsageItem
-                        {
-                            ToolName = tool.ToolName, Count = tool.Count, DurationSeconds = tool.DurationSeconds
-                        }).ToList()
-                    };
-                    accounting.RecordProviderToolPricing(new ProviderToolPricingEvidence(null,
-                        ToolCostCalculationService.SerializeToolUsageSnapshot(hostedUsage), reason));
-                }
-            }
-        }
 
         private void StoreFunctionExecutionResults(AgenticExecutionMetrics agenticMetrics)
         {
@@ -245,8 +204,7 @@ namespace ConduitLLM.Gateway.Endpoints
             var requestId = accountingContext.BillingRequestId;
             response.Headers["x-request-id"] = requestId;
 
-            var modelMapping = await _modelMappingService.GetMappingByModelAliasAsync(request.Model);
-            var providerId = modelMapping?.ProviderId.ToString() ?? "unknown";
+            var providerId = HttpContext.Features.Get<ChatBillingRoute>()?.ProviderId?.ToString() ?? "unknown";
 
             _logger.LogInformation("Creating StreamingMetricsCollector for model {Model}, provider {Provider}", LoggingSanitizer.S(request.Model), providerId);
             var metricsCollector = new StreamingMetricsCollector(requestId, request.Model, providerId);
@@ -381,8 +339,8 @@ namespace ConduitLLM.Gateway.Endpoints
                 }
                 finally
                 {
-                    await CaptureSelectedRouteForAccountingAsync(request);
-                    var providerLabel = modelMapping?.Provider?.ProviderType.ToString().ToLowerInvariant() ?? "unknown";
+                    await ChatBillingRoute.CaptureSelectedAsync(HttpContext, request, _modelMappingService, _logger);
+                    var providerLabel = HttpContext.Features.Get<ChatBillingRoute>()?.ProviderType?.ToString().ToLowerInvariant() ?? "unknown";
                     SseTransportMetrics.Streams.Add(
                         1,
                         new KeyValuePair<string, object?>(
@@ -582,9 +540,6 @@ namespace ConduitLLM.Gateway.Endpoints
             StreamingAccumulatorState state,
             CancellationToken cancellationToken)
         {
-            HttpContext.Items[HttpContextKeys.PromptCachingEligible] =
-                request.PromptCachingIntent is not null ||
-                (HttpContext.Items.TryGetValue(HttpContextKeys.PromptCachingEligible, out var eligible) && eligible is true);
 
             // Store usage data for middleware
             if (state.StreamingUsage != null)

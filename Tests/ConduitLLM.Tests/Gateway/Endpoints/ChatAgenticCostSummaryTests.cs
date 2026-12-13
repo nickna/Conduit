@@ -45,6 +45,10 @@ public class ChatAgenticCostSummaryTests
         foreach (var path in new[] { "/v1/chat/completions", "/v1/conduit/chat/completions" })
         foreach (var scenario in new[] { "repeated-stream-usage", "same-call-interrupted", "repeated-hosted-stream", "interrupted-hosted-stream" })
             yield return [path, scenario, true];
+        foreach (var path in new[] { "/v1/chat/completions", "/v1/conduit/chat/completions" })
+        foreach (var scenario in new[] { "provider-switch", "provider-switch-unavailable" })
+        foreach (var streaming in new[] { false, true })
+            yield return [path, scenario, streaming];
     }
 
     [Theory]
@@ -80,7 +84,8 @@ public class ChatAgenticCostSummaryTests
         var fallback = scenario.StartsWith("fallback", StringComparison.Ordinal);
         var pricingFailure = scenario is "pricing-failure" or "partial-provider" or "provider-failure-hosted-tools";
         var toolPricingFailure = scenario is "tool-pricing-failure" or "partial-hosted-tools";
-        using var toolDatabase = scenario is "hosted-tools" or "tool-pricing-failure" or "partial-hosted-tools" or "provider-failure-hosted-tools" or
+        var switchesProvider = scenario is "provider-switch" or "provider-switch-unavailable";
+        using var toolDatabase = switchesProvider || scenario is "hosted-tools" or "tool-pricing-failure" or "partial-hosted-tools" or "provider-failure-hosted-tools" or
             "repeated-hosted-stream" or "interrupted-hosted-stream"
             ? new SqliteTestDatabase() : null;
         IToolCostCalculationService toolPricing = Mock.Of<IToolCostCalculationService>();
@@ -94,6 +99,12 @@ public class ChatAgenticCostSummaryTests
                     Provider = ProviderType.OpenAI, ToolName = "browser_search",
                     BillingUnit = "requests", CostPerUnit = 0.03m, IsActive = true
                 });
+                if (switchesProvider)
+                    seed.ProviderTools.Add(new ProviderTool
+                    {
+                        Provider = ProviderType.OpenRouter, ToolName = "browser_search",
+                        BillingUnit = "requests", CostPerUnit = 0.02m, IsActive = true
+                    });
                 await seed.SaveChangesAsync();
             }
             toolPricing = new ToolCostCalculationService(toolDatabase.CreateDbContextFactory(),
@@ -104,7 +115,7 @@ public class ChatAgenticCostSummaryTests
             ProviderReportedCostUsd = scenario is "markup" or "partial-provider" ? 0.01m : scenario == "zero" ? 0m : null };
         var secondUsage = new Usage { PromptTokens = 20, CompletionTokens = 10, TotalTokens = 30,
             ProviderReportedCostUsd = scenario == "zero" ? 0m : null };
-        if (observerCase)
+        if (observerCase || switchesProvider)
         {
             firstUsage.ProviderReportedCostUsd = 0.01m;
             secondUsage.ProviderReportedCostUsd = 0.015m;
@@ -216,6 +227,8 @@ public class ChatAgenticCostSummaryTests
         if (routeUnavailable)
             mappings.Setup(service => service.GetMappingByIdAsync(23))
                 .ThrowsAsync(new InvalidOperationException("selected mapping lookup is unavailable"));
+        if (switchesProvider)
+            ConfigureProviderSwitch(client, mappings, firstUsage, secondUsage, scenario == "provider-switch-unavailable");
         var modelCost = new ModelCost
         {
             Id = 23, IsActive = true, InputCostPerMillionTokens = 2.50m, OutputCostPerMillionTokens = 10m,
@@ -312,7 +325,7 @@ public class ChatAgenticCostSummaryTests
             if (!streaming && toolDatabase is not null && scenario != "tool-pricing-failure")
             {
                 await using var changed = toolDatabase.CreateContext();
-                var tool = changed.ProviderTools.Single();
+                var tool = changed.ProviderTools.Single(item => item.Provider == ProviderType.OpenAI);
                 tool.CostPerUnit = 999m;
                 await changed.SaveChangesAsync();
             }
@@ -336,6 +349,13 @@ public class ChatAgenticCostSummaryTests
             configs.Verify(service => service.GetByIdsAsync(
                 It.Is<List<int>>(ids => ids.SequenceEqual(new[] { 1 })), cancellation.Token), Times.Once());
             Assert.Empty(configurationStore.Invocations);
+        }
+
+        if (switchesProvider)
+        {
+            await AssertSwitchedProviderPricesAsync(context, streaming, scenario == "provider-switch-unavailable",
+                modelCosts, reservations, Assert.Single(logs));
+            return;
         }
 
         if (observerCase)
@@ -469,7 +489,19 @@ public class ChatAgenticCostSummaryTests
                 Assert.Equal(summaryCost, completeMetrics.GetProperty("total_cost").GetDecimal());
             }
             Assert.Equal(summaryCost, settledCost);
-            Assert.Equal(summaryCost, Assert.Single(logs).Cost);
+            var log = Assert.Single(logs);
+            Assert.Equal(summaryCost, log.Cost);
+            if (scenario == "markup")
+            {
+                // The other call used catalog pricing, so the reported quote covers only part of the charge.
+                Assert.Null(log.ProviderReportedCostUsd);
+                Assert.Null(log.ProviderCostMarkupMultiplier);
+            }
+            else if (scenario == "zero")
+            {
+                Assert.Equal(0m, log.ProviderReportedCostUsd);
+                Assert.Equal(2m, log.ProviderCostMarkupMultiplier);
+            }
             Assert.True(context.GetRequestAccountingSnapshot()!.Reservation!.Closed);
         }
         reservations.Verify(service => service.SettleAsync(42, It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<DateTime?>()),
@@ -479,6 +511,90 @@ public class ChatAgenticCostSummaryTests
             var function = Assert.Single(functionMetrics.GetProperty("function_calls").EnumerateArray());
             Assert.Equal(executionId, function.GetProperty("function_execution_id").GetGuid());
             Assert.Equal(scenario != "failed-function", function.GetProperty("success").GetBoolean());
+        }
+    }
+
+    private static void ConfigureProviderSwitch(Mock<ILLMClient> client, Mock<IModelProviderMappingService> mappings,
+        Usage firstUsage, Usage secondUsage, bool secondUnavailable)
+    {
+        // The same routed client can bind a different upstream on the next agentic invocation.
+        var calls = 0;
+        bool FirstCall(ChatCompletionRequest request)
+        {
+            if (++calls == 1) return true;
+            request.SelectedMappingId = 37;
+            request.RoutingFailoverCount++;
+            return false;
+        }
+
+        client.Setup(service => service.CreateChatCompletionAsync(
+                It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ChatCompletionRequest request, string? _, CancellationToken _) =>
+                FirstCall(request) ? Response(firstUsage, true, hostedTool: true) : Response(secondUsage, false, hostedTool: true));
+        client.Setup(service => service.StreamChatCompletionAsync(
+                It.IsAny<ChatCompletionRequest>(), null, It.IsAny<CancellationToken>()))
+            .Returns((ChatCompletionRequest request, string? _, CancellationToken _) =>
+                FirstCall(request) ? StreamingResponse(firstUsage, true, hostedTool: true) : StreamingResponse(secondUsage, false, hostedTool: true));
+        mappings.Setup(service => service.GetMappingByIdAsync(37))
+            .ReturnsAsync(secondUnavailable ? null : new ModelProviderMapping
+            {
+                Id = 37, ProviderId = 2,
+                Provider = new Provider { Id = 2, ProviderType = ProviderType.OpenRouter,
+                    TrustProviderReportedCosts = true, ProviderCostMarkupMultiplier = 2m },
+                ModelProviderTypeAssociation = new ModelProviderTypeAssociation { ModelCostId = null }
+            });
+    }
+
+    private static async Task AssertSwitchedProviderPricesAsync(HttpContext context, bool streaming, bool secondUnavailable,
+        Mock<IModelCostService> modelCosts, Mock<ISpendReservationService> reservations, LogRequestDto log)
+    {
+        // A ignores its reported .01 and uses its catalog price. Only B trusts its .015 report.
+        // Both hosted two searches. A's tokens and tools must survive a missing B mapping.
+        var llm = 0.000075m + (secondUnavailable ? 0m : 0.015m * 2m);
+        var hosted = 2m * 0.03m + (secondUnavailable ? 0m : 2m * 0.02m);
+        var total = llm + hosted + 0.05m;
+        var snapshot = context.GetRequestAccountingSnapshot()!;
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal(new[] { 1, 2 }, snapshot.ProviderInvocations);
+        Assert.Equal(llm, snapshot.ProviderPricing!.KnownCost);
+        Assert.Equal(hosted, snapshot.ProviderToolPricing!.KnownCost);
+        Assert.Equal(secondUnavailable, snapshot.IsIndeterminate);
+        Assert.Equal(!secondUnavailable, snapshot.Reservation!.Closed);
+        Assert.Equal(37, log.ModelProviderMappingId);
+        Assert.Equal(total, log.Cost);
+        // The combined charge is not a single marked-up quote from the last provider.
+        Assert.Null(log.ProviderReportedCostUsd);
+        Assert.Null(log.ProviderCostMarkupMultiplier);
+        modelCosts.Verify(service => service.GetCostByIdAsync(23, It.IsAny<CancellationToken>()), Times.Once);
+        modelCosts.VerifyNoOtherCalls();
+
+        if (secondUnavailable)
+        {
+            Assert.Null(snapshot.ProviderPricing.Cost);
+            Assert.Null(snapshot.ProviderToolPricing.Cost);
+            reservations.Verify(service => service.RecordKnownIndeterminateSpendAsync(42, snapshot.BillingRequestId,
+                total, It.IsAny<string>(), It.IsAny<DateTime?>()), Times.Once);
+            reservations.Verify(service => service.SettleAsync(42, It.IsAny<string>(), It.IsAny<decimal>(),
+                It.IsAny<DateTime?>()), Times.Never);
+        }
+        else
+        {
+            Assert.Equal(llm, snapshot.ProviderPricing.Cost);
+            Assert.Equal(hosted, snapshot.ProviderToolPricing.Cost);
+            reservations.Verify(service => service.SettleAsync(42, snapshot.BillingRequestId, total,
+                It.IsAny<DateTime?>()), Times.Once);
+        }
+
+        if (streaming) return;
+        context.Response.Body.Position = 0;
+        using var body = await JsonDocument.ParseAsync(context.Response.Body);
+        var summary = body.RootElement.GetProperty("agentic_metrics");
+        Assert.Equal(!secondUnavailable, summary.TryGetProperty("total_llm_cost", out var llmCost));
+        Assert.Equal(!secondUnavailable, summary.TryGetProperty("total_cost", out var totalCost));
+        if (!secondUnavailable)
+        {
+            Assert.Equal(llm, llmCost.GetDecimal());
+            Assert.Equal(total, totalCost.GetDecimal());
         }
     }
 

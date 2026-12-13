@@ -1,7 +1,7 @@
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Configuration;
-using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.Middleware;
 using ConduitLLM.Gateway.UsageTracking;
@@ -11,17 +11,13 @@ namespace ConduitLLM.Gateway.Services;
 /// <summary>Prices provider usage once, preserving the call boundaries and original evidence.</summary>
 public static class ProviderUsagePricing
 {
-    /// <summary>Replaces the request-local reported-cost policy with the current routed provider's policy.</summary>
-    public static void SetProviderBillingPolicy(HttpContext context, Provider? provider)
+    internal static ToolUsageData ToToolUsageData(ProviderToolUsage usage) => new()
     {
-        context.Items.Remove(HttpContextKeys.ProviderBillingPolicy);
-        if (provider?.TrustProviderReportedCosts == true)
-            context.Items[HttpContextKeys.ProviderBillingPolicy] = new ProviderCostBillingPolicy
-            {
-                TrustProviderReportedCost = true,
-                MarkupMultiplier = provider.ProviderCostMarkupMultiplier
-            };
-    }
+        Tools = usage.Tools.Select(tool => new ToolUsageItem
+        {
+            ToolName = tool.ToolName, Count = tool.Count, DurationSeconds = tool.DurationSeconds
+        }).ToList()
+    };
 
     public static async Task<ProviderToolPricingEvidence> GetOrCalculateToolsAsync(
         HttpContext context, IToolCostCalculationService toolCostCalculationService)
@@ -33,39 +29,69 @@ public static class ProviderUsagePricing
         if (snapshot.ProviderToolUsage is null)
             return new ProviderToolPricingEvidence(0m);
 
-        var usage = new ToolUsageData
-        {
-            Tools = snapshot.ProviderToolUsage.Tools.Select(tool => new ToolUsageItem
-            {
-                ToolName = tool.ToolName, Count = tool.Count, DurationSeconds = tool.DurationSeconds
-            }).ToList()
-        };
+        var usage = ToToolUsageData(snapshot.ProviderToolUsage);
+        var route = context.Features.Get<ChatBillingRoute>();
+        var knownCost = 0m;
+        var unconfigured = new HashSet<string>(StringComparer.Ordinal);
+        string? failure = null;
         string? usageJson = null;
         try
         {
-            usageJson = toolCostCalculationService.SerializeToolUsage(usage);
-            var provider = context.Items.TryGetValue("ProviderType", out var providerValue) &&
-                Enum.TryParse<ProviderType>(providerValue?.ToString(), true, out var parsed)
-                    ? parsed : ProviderType.OpenAI;
-            var cost = await toolCostCalculationService.CalculateToolCostsAsync(usage, provider);
-            var result = new ProviderToolPricingEvidence(
-                cost.Failed || snapshot.HasIncompleteProviderToolUsage ? null : cost.TotalCost,
-                usageJson,
-                cost.Failed ? "Provider-hosted tool pricing failed" : snapshot.HasIncompleteProviderToolUsage
-                    ? ProviderToolPricingEvidence.IncompleteStreamingUsageReason : null,
-                cost.HasUnconfiguredTools ? string.Join(", ", cost.UnconfiguredToolNames) : null,
-                cost.Failed ? 0m : cost.TotalCost);
-            accounting.RecordProviderToolPricing(result);
-            return result;
+            if (route is { HasMultipleMappings: true } && snapshot.ProviderToolCalls is { Count: > 0 } calls)
+            {
+                usageJson = ToolCostCalculationService.SerializeToolUsageSnapshot(usage);
+                foreach (var call in calls.OrderBy(call => call.Key))
+                    await PriceAsync(ToToolUsageData(call.Value), route.ForInvocation(call.Key).ProviderType);
+            }
+            else if (route is { SelectedMappingId: not null, ProviderType: null })
+            {
+                usageJson = ToolCostCalculationService.SerializeToolUsageSnapshot(usage);
+                failure = ChatBillingRoute.Unavailable;
+            }
+            else
+            {
+                usageJson = toolCostCalculationService.SerializeToolUsage(usage);
+                var provider = route?.ProviderType ?? (Enum.TryParse<ProviderType>(
+                    context.Items["ProviderType"]?.ToString(), true, out var parsed) ? parsed : ProviderType.OpenAI);
+                await PriceAsync(usage, provider);
+            }
         }
         catch (Exception exception)
         {
-            var partial = exception as ToolCostCalculationException;
-            var result = new ProviderToolPricingEvidence(null, usageJson, exception.Message,
-                partial?.UnconfiguredToolNames.Count > 0 ? string.Join(", ", partial.UnconfiguredToolNames) : null,
-                partial?.KnownCost ?? 0m);
-            accounting.RecordProviderToolPricing(result);
-            return result;
+            failure = exception.Message;
+        }
+
+        if (snapshot.HasIncompleteProviderToolUsage)
+            failure ??= ProviderToolPricingEvidence.IncompleteStreamingUsageReason;
+        var result = new ProviderToolPricingEvidence(failure is null ? knownCost : null, usageJson, failure,
+            unconfigured.Count > 0 ? string.Join(", ", unconfigured) : null, knownCost);
+        accounting.RecordProviderToolPricing(result);
+        return result;
+
+        async Task PriceAsync(ToolUsageData tools, ProviderType? provider)
+        {
+            if (provider is null)
+            {
+                failure ??= ChatBillingRoute.Unavailable;
+                return;
+            }
+
+            try
+            {
+                var cost = await toolCostCalculationService.CalculateToolCostsAsync(tools, provider.Value);
+                if (cost.Failed) failure ??= "Provider-hosted tool pricing failed";
+                else knownCost += cost.TotalCost;
+                unconfigured.UnionWith(cost.UnconfiguredToolNames);
+            }
+            catch (Exception exception)
+            {
+                failure ??= exception.Message;
+                if (exception is ToolCostCalculationException partial)
+                {
+                    knownCost += partial.KnownCost;
+                    unconfigured.UnionWith(partial.UnconfiguredToolNames);
+                }
+            }
         }
     }
 
@@ -79,25 +105,32 @@ public static class ProviderUsagePricing
 
         try
         {
-            var calls = snapshot.ProviderCalls.OrderBy(call => call.Iteration).ToList();
-            var hasCalls = calls.Count > 0;
             var fallbackReasons = new List<string>();
             var failures = new List<string>();
             if (snapshot.HasIncompleteProviderUsage)
                 failures.Add("One or more provider invocations ended without complete usage evidence");
-            var pricedCallCount = 0;
-            var modelCostId = context.Items.TryGetValue(HttpContextKeys.ModelCostId, out var costId)
-                ? costId as int?
-                : null;
+            var finalRoute = context.Features.Get<ChatBillingRoute>();
 
-            async Task<decimal> CalculateCallAsync(Usage callUsage)
+            async Task<decimal> CalculateCallAsync(int? iteration, Usage callUsage)
             {
-                var label = hasCalls ? $"iteration {calls[pricedCallCount].Iteration}: " : string.Empty;
-                pricedCallCount++;
+                var label = iteration.HasValue ? $"iteration {iteration}: " : string.Empty;
+                var route = iteration.HasValue ? finalRoute?.ForInvocation(iteration.Value) : finalRoute;
+                var modelCostId = route is null ? context.Items[HttpContextKeys.ModelCostId] as int? : route.ModelCostId;
                 try
                 {
                     var billingUsage = callUsage.CopyForBilling();
-                    ApplyProviderBillingPolicy(context, billingUsage, includeAggregateReportedCost: !hasCalls);
+                    if (iteration.HasValue && route is not null)
+                        billingUsage.ProviderCostPolicy = route.BillingPolicy;
+                    else
+                        ApplyProviderBillingPolicy(context, billingUsage, includeAggregateReportedCost: !iteration.HasValue);
+                    // The calculator accepts trusted quotes before consulting the catalog.
+                    // Otherwise a name lookup would silently price the original alias again.
+                    if (route is { MissingSelectedPrice: true } && !billingUsage.TryGetTrustedProviderCost(out _, out _))
+                    {
+                        failures.Add(label + (route.ProviderId is null ? ChatBillingRoute.Unavailable :
+                            $"Selected provider mapping {route.SelectedMappingId} has no model cost or trusted quote"));
+                        return 0m;
+                    }
                     var callCost = modelCostId is int id
                         ? await costCalculationService.CalculateCostByIdAsync(id, billingUsage)
                         : await costCalculationService.CalculateCostAsync(model, billingUsage);
@@ -112,7 +145,7 @@ public static class ProviderUsagePricing
                 }
             }
 
-            var cost = await BillingCostComposition.CalculateProviderCostAsync(calls, usage, CalculateCallAsync);
+            var cost = await BillingCostComposition.CalculateProviderCostAsync(snapshot.ProviderCalls, usage, CalculateCallAsync);
             var result = new ProviderPricingEvidence(failures.Count == 0 ? cost : null,
                 string.Join("; ", fallbackReasons), failures.Count == 0 ? null : string.Join("; ", failures), cost);
             accounting.RecordProviderPricing(result);
@@ -127,11 +160,23 @@ public static class ProviderUsagePricing
     }
 
     public static void ApplyProviderBillingPolicy(
-        HttpContext context, Usage usage, bool includeAggregateReportedCost = true)
+        HttpContext context, Usage usage, bool includeAggregateReportedCost = true,
+        IReadOnlyList<ProviderCallUsage>? providerCalls = null)
     {
-        if (context.Items.TryGetValue(HttpContextKeys.ProviderBillingPolicy, out var policyValue) &&
+        if (context.Features.Get<ChatBillingRoute>() is { } route)
+            usage.ProviderCostPolicy = route.HasMultipleMappings ? null : route.BillingPolicy;
+        else if (context.Items.TryGetValue(HttpContextKeys.ProviderBillingPolicy, out var policyValue) &&
             policyValue is ProviderCostBillingPolicy policy)
             usage.ProviderCostPolicy = policy;
+
+        // AggregateUsage sums the quotes it has. A partial sum cannot explain a bill
+        // that also includes calls priced from the catalog.
+        if (providerCalls is { Count: > 0 })
+        {
+            if (providerCalls.Any(call => call.Usage.ProviderReportedCostUsd is null or < 0m))
+                usage.ProviderCostPolicy = null;
+            return;
+        }
 
         // Only aggregate-only accounting may read the aggregate reported-cost side channel.
         if (includeAggregateReportedCost && usage.ProviderReportedCostUsd is null &&

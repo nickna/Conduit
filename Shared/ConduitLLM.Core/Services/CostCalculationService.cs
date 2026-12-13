@@ -290,14 +290,11 @@ public partial class CostCalculationService : ICostCalculationService
     {
         billedCost = 0m;
 
-        if (usage.ProviderCostPolicy is not { TrustProviderReportedCost: true } policy ||
-            usage.ProviderReportedCostUsd is not decimal providerCost ||
-            providerCost < 0m)
+        if (!usage.TryGetTrustedProviderCost(out var providerCost, out var markup))
         {
             return false;
         }
 
-        var markup = policy.MarkupMultiplier > 0m ? policy.MarkupMultiplier : 1.0m;
         billedCost = providerCost * markup;
 
         logger?.LogInformation(

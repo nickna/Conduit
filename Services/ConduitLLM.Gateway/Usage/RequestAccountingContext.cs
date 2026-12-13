@@ -112,7 +112,7 @@ public sealed record RequestAccountingSnapshot(
     IReadOnlyList<int>? ProviderInvocations = null,
     IReadOnlyList<int>? StreamingProviderInvocations = null,
     IReadOnlyList<int>? CompletedStreamingProviderInvocations = null,
-    IReadOnlyList<int>? ProviderToolInvocations = null)
+    IReadOnlyDictionary<int, ProviderToolUsage>? ProviderToolCalls = null)
 {
     public bool HasIncompleteProviderUsage =>
         !(ProviderInvocations?.Count == 1 && ProviderUsage?.Source == UsageEvidenceSource.Estimated) &&
@@ -120,7 +120,7 @@ public sealed record RequestAccountingSnapshot(
          StreamingProviderInvocations?.Any(id => CompletedStreamingProviderInvocations?.Contains(id) != true) == true);
 
     public bool HasIncompleteProviderToolUsage => HasIncompleteProviderUsage &&
-        ProviderToolInvocations?.Any(id => StreamingProviderInvocations?.Contains(id) == true &&
+        ProviderToolCalls?.Keys.Any(id => StreamingProviderInvocations?.Contains(id) == true &&
             CompletedStreamingProviderInvocations?.Contains(id) != true) == true;
 }
 
@@ -141,8 +141,6 @@ public interface IRequestAccountingContext
     void RecordProviderToolCallUsage(int invocation, ProviderToolUsage toolUsage);
 
     void RecordProviderCall(ProviderCallUsage providerCall);
-
-    void AddProviderToolUsage(ProviderToolUsage toolUsage);
 
     void RecordProviderPricing(ProviderPricingEvidence pricing);
 
@@ -288,19 +286,6 @@ public sealed class RequestAccountingContext : IRequestAccountingContext
             _providerCalls.RemoveAll(call => call.Iteration == providerCall.Iteration);
             _providerCalls.Add(providerCall);
             _providerPricing = null;
-        }
-    }
-
-    public void AddProviderToolUsage(ProviderToolUsage toolUsage)
-    {
-        ArgumentNullException.ThrowIfNull(toolUsage);
-        lock (_sync)
-        {
-            _providerToolUsage = new ProviderToolUsage
-            {
-                Tools = (_providerToolUsage?.Tools ?? []).Concat(toolUsage.Tools).ToList()
-            };
-            _providerToolPricing = null;
         }
     }
 
@@ -455,7 +440,7 @@ public sealed class RequestAccountingContext : IRequestAccountingContext
                 _providerInvocations.Order().ToArray(),
                 _streamingProviderInvocations.Order().ToArray(),
                 _completedStreamingProviderInvocations.Order().ToArray(),
-                _providerToolCalls.Keys.Order().ToArray());
+                _providerToolCalls.Count == 0 ? null : new Dictionary<int, ProviderToolUsage>(_providerToolCalls));
         }
     }
 }

@@ -117,6 +117,45 @@ public partial class UsageTrackingMiddlewareTests
         Assert.Equal(0.02m, log.Cost);
     }
 
+    [Theory]
+    [InlineData("application/json")]
+    [InlineData("text/event-stream")]
+    public async Task ChatToolCalls_LogOneRequestWithoutArgumentValues(string contentType)
+    {
+        var context = new HttpContextBuilder().ForChatCompletions().WithVirtualKey(123).Build();
+        Fixture.SetupDefaultCost(0.10m);
+
+        await Invoker.WithNextDelegate(ctx =>
+        {
+            ctx.Response.ContentType = contentType;
+            var accounting = ctx.GetOrCreateRequestAccountingContext();
+            accounting.SetOperation(RequestOperation.ChatCompletion, 123, "test-model");
+            accounting.RecordProviderUsage(new Usage { PromptTokens = 100 }, "test-model", UsageEvidenceSource.Provider);
+            accounting.RecordStreamingToolCalls(
+            [
+                new ToolCall
+                {
+                    Id = "call-1",
+                    Function = new FunctionCall { Name = "lookup", Arguments = """{"query":"private-value"}""" }
+                }
+            ]);
+            return Task.CompletedTask;
+        }).InvokeAsync(context);
+
+        var log = Assert.Single(Fixture.CapturedRequestLogs);
+        Assert.Equal(0.10m, log.Cost);
+        Assert.NotNull(log.Metadata);
+        Assert.Equal("chat_with_tools", log.Metadata["type"].GetString());
+        Assert.Equal(1, log.Metadata["toolCallCount"].GetInt32());
+        var call = Assert.Single(log.Metadata["toolCalls"].EnumerateArray());
+        Assert.Equal("call-1", call.GetProperty("id").GetString());
+        Assert.Equal("lookup", call.GetProperty("functionName").GetString());
+        Assert.True(call.GetProperty("hasArguments").GetBoolean());
+        Assert.DoesNotContain("private-value", System.Text.Json.JsonSerializer.Serialize(log.Metadata));
+        Fixture.BatchSpendService.Verify(service => service.QueueSpendUpdateAsync(
+            123, log.Cost, It.IsAny<DateTime?>()), Times.Once);
+    }
+
     [Fact]
     public async Task ProcessResponseAsync_PlainChat_PreservesNullMetadata()
     {

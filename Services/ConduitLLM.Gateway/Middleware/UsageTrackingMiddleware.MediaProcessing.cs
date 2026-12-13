@@ -44,8 +44,8 @@ public partial class UsageTrackingMiddleware
                 media.Usage,
                 costCalculationService,
                 billingAuditService);
-            cost = pricingResult.Cost;
-            pricingFailed = pricingResult.Failed;
+            cost = pricingResult.KnownCost;
+            pricingFailed = pricingResult.Cost is null;
         }
 
         UsageMetrics.UsageTrackingRequests.WithLabels(media.MediaType, "success").Inc();

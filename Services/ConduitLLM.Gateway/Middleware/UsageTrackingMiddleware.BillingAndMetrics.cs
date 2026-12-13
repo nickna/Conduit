@@ -4,6 +4,7 @@ using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Serialization;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Constants;
 using ConduitLLM.Gateway.Metrics;
 using ConduitLLM.Gateway.Services;
@@ -15,7 +16,14 @@ namespace ConduitLLM.Gateway.Middleware
 {
     public partial class UsageTrackingMiddleware
     {
-        private async Task<(decimal Cost, bool Failed)> CalculateTrackedCostAsync(
+        private static string? GetProviderType(HttpContext context) =>
+            context.Features.Get<ChatBillingRoute>() is { } route
+                ? route.ProviderType?.ToString()
+                : context.Items["ProviderType"]?.ToString();
+
+        private static string GetProviderLabel(HttpContext context) => GetProviderType(context) ?? "unknown";
+
+        private async Task<ProviderPricingEvidence> CalculateTrackedCostAsync(
             HttpContext context,
             string model,
             Usage usage,
@@ -39,13 +47,13 @@ namespace ConduitLLM.Gateway.Middleware
                     "pricing_calculation_error", UsageExtractor.DetermineRequestType(context)).Inc();
                 LogPricingAuditEvent(context, model, usage, null, pricing.FailureReason ?? "Provider pricing is unresolved",
                     Configuration.Entities.BillingAuditEventType.PricingCalculationFailed, billingAuditService);
-                return (pricing.KnownCost, true);
+                return pricing;
             }
 
             if (!string.IsNullOrEmpty(pricing.FallbackReason))
                 LogPricingAuditEvent(context, model, usage, cost, pricing.FallbackReason,
                     Configuration.Entities.BillingAuditEventType.UsageEstimated, billingAuditService);
-            return (cost, false);
+            return pricing;
         }
 
         private static void RecordToolPricingFailure(HttpContext context, string model, Usage usage,
@@ -66,9 +74,7 @@ namespace ConduitLLM.Gateway.Middleware
             Configuration.Entities.BillingAuditEventType eventType,
             IBillingAuditService billingAuditService)
         {
-            var providerType = context.Items.TryGetValue("ProviderType", out var providerTypeObj)
-                ? providerTypeObj?.ToString() ?? "unknown"
-                : "unknown";
+            var providerType = GetProviderLabel(context);
 
             billingAuditService.LogBillingEvent(new Configuration.Entities.BillingAuditEvent
             {
@@ -105,35 +111,23 @@ namespace ConduitLLM.Gateway.Middleware
                 var billedAtUtc = GetBillingTimestamp(context);
                 var requestType = UsageExtractor.DetermineRequestType(context);
 
-                // Extract provider info from HttpContext.Items (set by controllers)
-                int? providerId = context.Items.TryGetValue("ProviderId", out var providerIdObj) && providerIdObj is int pid
-                    ? pid
-                    : null;
-                var providerType = context.Items.TryGetValue("ProviderType", out var providerTypeObj)
-                    ? providerTypeObj?.ToString()
-                    : null;
-
-                // Record how the request was billed so refunds can be calculated correctly. A trusted
-                // provider-reported cost is billed via CostCalculationService's short-circuit; mirror
-                // that condition here to tag the log.
-                var billedFromProviderCost =
-                    usage.ProviderCostPolicy is { TrustProviderReportedCost: true } &&
-                    usage.ProviderReportedCostUsd is >= 0m;
+                var route = context.Features.Get<ChatBillingRoute>();
+                var billedFromProviderCost = usage.TryGetTrustedProviderCost(out var providerCost, out var markup);
 
                 var logRequest = new LogRequestDto
                 {
                     VirtualKeyId = virtualKeyId,
                     ModelName = model,
-                    ProviderId = providerId,
-                    ProviderType = providerType,
-                    ModelProviderMappingId = context.Items.TryGetValue(HttpContextKeys.ModelProviderMappingId, out var mappingObj) && mappingObj is int mappingId ? mappingId : null,
-                    PromptCachingEligible = context.Items.TryGetValue(HttpContextKeys.PromptCachingEligible, out var eligibleObj) && eligibleObj is true,
-                    PromptCachingPolicyApplied = context.Items.TryGetValue(HttpContextKeys.PromptCachingPolicyApplied, out var appliedObj) && appliedObj is true,
+                    ProviderId = route is null ? context.Items["ProviderId"] as int? : route.ProviderId,
+                    ProviderType = GetProviderType(context),
+                    ModelProviderMappingId = route?.SelectedMappingId,
+                    PromptCachingEligible = route?.PromptCachingEligible ?? false,
+                    PromptCachingPolicyApplied = route?.PromptCachingPolicyApplied ?? false,
                     CachedReadSavings = context.Items.TryGetValue(HttpContextKeys.CachedReadSavings, out var savingsObj) && savingsObj is decimal savings ? savings : 0m,
                     CacheWritePremium = context.Items.TryGetValue(HttpContextKeys.CacheWritePremium, out var premiumObj) && premiumObj is decimal premium ? premium : 0m,
-                    RoutingAffinityUsed = context.Items.TryGetValue(HttpContextKeys.RoutingAffinityUsed, out var affinityObj) && affinityObj is true,
-                    RoutingDecisionReason = context.Items.TryGetValue(HttpContextKeys.RoutingDecisionReason, out var reasonObj) ? reasonObj as string : null,
-                    RoutingFailoverCount = context.Items.TryGetValue(HttpContextKeys.RoutingFailoverCount, out var failoverObj) && failoverObj is int failovers ? failovers : 0,
+                    RoutingAffinityUsed = route?.AffinityUsed ?? false,
+                    RoutingDecisionReason = route?.DecisionReason,
+                    RoutingFailoverCount = route?.FailoverCount ?? 0,
                     RequestType = requestType,
                     InputTokens = usage.PromptTokens ?? 0,
                     OutputTokens = usage.CompletionTokens ?? 0,
@@ -143,10 +137,8 @@ namespace ConduitLLM.Gateway.Middleware
                     BillingMethod = billedFromProviderCost
                         ? ConduitLLM.Configuration.Enums.RequestBillingMethod.ProviderReportedCost
                         : ConduitLLM.Configuration.Enums.RequestBillingMethod.ModelCost,
-                    ProviderReportedCostUsd = billedFromProviderCost ? usage.ProviderReportedCostUsd : null,
-                    ProviderCostMarkupMultiplier = billedFromProviderCost
-                        ? (usage.ProviderCostPolicy!.MarkupMultiplier > 0m ? usage.ProviderCostPolicy.MarkupMultiplier : 1m)
-                        : null,
+                    ProviderReportedCostUsd = billedFromProviderCost ? providerCost : null,
+                    ProviderCostMarkupMultiplier = billedFromProviderCost ? markup : null,
                     BilledAtUtc = cost > 0 ? billedAtUtc : null,
                     Timestamp = billedAtUtc,
                     ResponseTimeMs = UsageExtractor.GetResponseTime(context),
@@ -242,10 +234,9 @@ namespace ConduitLLM.Gateway.Middleware
         {
             var read = usage.CachedInputTokens is > 0;
             var write = usage.CachedWriteTokens is > 0;
-            var eligible = context.Items.TryGetValue(HttpContextKeys.PromptCachingEligible, out var eligibleValue) && eligibleValue is true;
-            var mapping = context.Items.TryGetValue(HttpContextKeys.ModelProviderMappingId, out var mappingValue)
-                ? Convert.ToString(mappingValue, System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"
-                : "unknown";
+            var route = context.Features.Get<ChatBillingRoute>();
+            var eligible = route?.PromptCachingEligible ?? false;
+            var mapping = route?.SelectedMappingId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown";
             if (read) PromptCachingMetrics.RecordCacheHit(model, provider, mapping);
             if (write) PromptCachingMetrics.RecordCacheWrite(model, provider, mapping);
             if (eligible && !read) PromptCachingMetrics.RecordCacheMiss(model, provider, mapping);
@@ -266,15 +257,18 @@ namespace ConduitLLM.Gateway.Middleware
             if (usage.CachedInputTokens is not > 0 && usage.CachedWriteTokens is not > 0)
                 return;
 
+            // An aggregate has no single catalog price after a provider switch.
+            var route = context.Features.Get<ChatBillingRoute>();
+            if (route is { MissingSelectedPrice: true } or { HasMultipleMappings: true })
+                return;
+
             try
             {
                 decimal savings = 0m;
-                var providerType = context.Items.TryGetValue("ProviderType", out var pt)
-                    ? pt?.ToString() ?? "unknown"
-                    : "unknown";
+                var providerType = GetProviderLabel(context);
 
-                if (usage.CachedInputTokens is > 0 &&
-                    context.Items.TryGetValue(HttpContextKeys.ModelCostId, out var mcIdObj) && mcIdObj is int mcId)
+                var modelCostId = route is null ? context.Items[HttpContextKeys.ModelCostId] as int? : route.ModelCostId;
+                if (usage.CachedInputTokens is > 0 && modelCostId is int mcId)
                 {
                     savings = await costCalculationService.CalculateCacheSavingsByIdAsync(mcId, usage);
                 }
@@ -287,7 +281,7 @@ namespace ConduitLLM.Gateway.Middleware
                 context.Items[HttpContextKeys.CachedReadSavings] = savings;
 
                 decimal writePremium;
-                if (context.Items.TryGetValue(HttpContextKeys.ModelCostId, out var writeMcIdObj) && writeMcIdObj is int writeMcId)
+                if (modelCostId is int writeMcId)
                     writePremium = await costCalculationService.CalculateCacheWritePremiumByIdAsync(writeMcId, usage);
                 else
                     writePremium = await costCalculationService.CalculateCacheWritePremiumAsync(model, usage);

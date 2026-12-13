@@ -79,6 +79,7 @@ namespace ConduitLLM.Core
 
             var originalRequest = request;
             request = await ApplyContextManagementAsync(request);
+            request.InvocationMappings = null;
             try
             {
                 // Check if function calling is requested
@@ -133,6 +134,7 @@ namespace ConduitLLM.Core
 
             var originalRequest = request;
             request = await ApplyContextManagementAsync(request);
+            request.InvocationMappings = null;
             try
             {
                 var hasFunctionConfigs = request.FunctionConfigurationIds != null && request.FunctionConfigurationIds.Count > 0;
@@ -189,11 +191,13 @@ namespace ConduitLLM.Core
                     }
                     var chunk = provider.Current;
                     chunk.ProviderIteration = invocation;
+                    if (request.InvocationMappings is { } routes && request.SelectedMappingId is int mapping)
+                        routes.TryAdd(invocation, mapping);
                     if (chunk.Usage is { } rawUsage)
                     {
-                        currentUsage = rawUsage;
-                        chunk.ProviderCallUsage = new ProviderCallUsage { Iteration = invocation, Usage = rawUsage };
-                        chunk.Usage = AggregateUsage(previousUsage, rawUsage);
+                        currentUsage = currentUsage?.WithStreamingUpdate(rawUsage) ?? rawUsage;
+                        chunk.ProviderCallUsage = new ProviderCallUsage { Iteration = invocation, Usage = currentUsage };
+                        chunk.Usage = AggregateUsage(previousUsage, currentUsage);
                     }
                     // Publish cumulative raw evidence before the caller can yield to client transport.
                     request.ProviderStreamUsageObserved?.Invoke(invocation, chunk, AggregateUsage(previousUsage, currentUsage));
@@ -267,6 +271,7 @@ namespace ConduitLLM.Core
             ChatCompletionResponse? response = null;
             Usage? accumulatedUsage = null;
             var invocationOrdinal = 0;
+            request.InvocationMappings = new();
 
             async Task<ChatCompletionResponse> InvokeProviderAsync()
             {
@@ -277,6 +282,8 @@ namespace ConduitLLM.Core
                 cancellationToken.ThrowIfCancellationRequested();
                 invocationOrdinal = ordinal;
                 var result = await client.CreateChatCompletionAsync(request, apiKey, cancellationToken).ConfigureAwait(false);
+                if (request.SelectedMappingId is int mapping)
+                    request.InvocationMappings[ordinal] = mapping;
                 CaptureProviderCall(agenticMetrics, ordinal, result.Usage);
                 accumulatedUsage = AggregateUsage(accumulatedUsage, result.Usage);
                 request.ProviderInvocationCompleted?.Invoke(ordinal, result, accumulatedUsage);
@@ -440,6 +447,7 @@ namespace ConduitLLM.Core
             var iteration = 0;
             Usage? accumulatedUsage = null;
             var invocationOrdinal = 0;
+            request.InvocationMappings = new();
 
             // Track tool calls outside the loop for iteration limit check
             var accumulatedToolCalls = new Dictionary<int, ToolCall>();
