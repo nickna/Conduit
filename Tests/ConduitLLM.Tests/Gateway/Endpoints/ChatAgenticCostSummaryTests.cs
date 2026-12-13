@@ -33,23 +33,32 @@ public class ChatAgenticCostSummaryTests
 {
     public static IEnumerable<object[]> Scenarios()
     {
+        string[] bothTransports =
+        [
+            "success", "failed-function", "forced-final", "fallback", "tiered", "markup", "zero",
+            "hosted-tools", "tool-pricing-failure", "pricing-failure", "partial-provider",
+            "provider-failure-hosted-tools", "partial-hosted-tools", "missing-second", "missing-first",
+            "all-missing", "failed-provider", "throw-provider", "fallback-missing", "forced-final-missing",
+            "cancel-after-functions", "single-estimate", "route-unavailable", "failed-provider-route-unavailable",
+            "provider-switch", "provider-switch-unavailable"
+        ];
+        string[] streamingOnly =
+        [
+            "repeated-stream-usage", "same-call-interrupted", "repeated-hosted-stream", "interrupted-hosted-stream"
+        ];
+
         foreach (var path in new[] { "/v1/chat/completions", "/v1/conduit/chat/completions" })
-        foreach (var scenario in new[] { "success", "failed-function", "forced-final", "fallback", "tiered", "markup", "zero", "hosted-tools", "tool-pricing-failure", "pricing-failure", "partial-provider", "provider-failure-hosted-tools", "partial-hosted-tools" })
-        foreach (var streaming in new[] { false, true })
-            yield return [path, scenario, streaming];
-        foreach (var path in new[] { "/v1/chat/completions", "/v1/conduit/chat/completions" })
-        foreach (var scenario in new[] { "missing-second", "missing-first", "all-missing", "failed-provider",
-            "throw-provider", "fallback-missing", "forced-final-missing", "fallback-limit-gap", "cancel-after-functions", "single-estimate",
-            "route-unavailable", "failed-provider-route-unavailable" })
-        foreach (var streaming in scenario == "fallback-limit-gap" ? new[] { false } : new[] { false, true })
-            yield return [path, scenario, streaming];
-        foreach (var path in new[] { "/v1/chat/completions", "/v1/conduit/chat/completions" })
-        foreach (var scenario in new[] { "repeated-stream-usage", "same-call-interrupted", "repeated-hosted-stream", "interrupted-hosted-stream" })
-            yield return [path, scenario, true];
-        foreach (var path in new[] { "/v1/chat/completions", "/v1/conduit/chat/completions" })
-        foreach (var scenario in new[] { "provider-switch", "provider-switch-unavailable" })
-        foreach (var streaming in new[] { false, true })
-            yield return [path, scenario, streaming];
+        {
+            foreach (var scenario in bothTransports)
+            {
+                yield return [path, scenario, false];
+                yield return [path, scenario, true];
+            }
+
+            yield return [path, "fallback-limit-gap", false];
+            foreach (var scenario in streamingOnly)
+                yield return [path, scenario, true];
+        }
     }
 
     [Theory]

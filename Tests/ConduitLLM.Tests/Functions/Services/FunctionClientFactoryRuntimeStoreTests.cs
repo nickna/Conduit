@@ -239,14 +239,17 @@ public sealed class FunctionClientFactoryRuntimeStoreTests
 
     private sealed class RecordingHandler(Action<HttpRequestMessage> record, List<ObservedContent> responses) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(Send(request, cancellationToken));
+
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             record(request);
             var content = new ObservedContent();
             responses.Add(content);
             // SendAsync transfers response ownership to the provider caller.
             // The authentication matrix above verifies that caller disposes it.
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
         }
     }
 

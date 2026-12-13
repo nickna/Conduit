@@ -86,10 +86,11 @@ public class ChatAgenticDefaultsTests
             services.AddSingleton(Mock.Of<IEventBus>());
             services.AddScoped<Conduit>();
         });
-        using var response = await host.Client.PostAsync(path, new StringContent(
+        using var content = new StringContent(
             "{\"model\":\"test\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}],\"function_configuration_ids\":[7],\"stream\":" +
             (streaming ? "true" : "false") + options + "}",
-            Encoding.UTF8, "application/json"));
+            Encoding.UTF8, "application/json");
+        using var response = await host.Client.PostAsync(path, content);
         var body = await response.Content.ReadAsStringAsync();
         functions.Verify(store => store.GetConfigurationsAsync(
             It.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 7 })), It.IsAny<CancellationToken>()), Times.Once);

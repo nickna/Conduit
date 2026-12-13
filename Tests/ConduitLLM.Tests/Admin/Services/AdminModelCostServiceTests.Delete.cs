@@ -37,7 +37,7 @@ namespace ConduitLLM.Tests.Admin.Services
         {
             // Arrange
             _mockModelCostRepository.Setup(x => x.GetByIdAsync(999, It.IsAny<CancellationToken>()))
-                .ReturnsAsync((ModelCost?)null);
+                .ReturnsAsync(default(ModelCost?));
 
             // Act
             var result = await _service.DeleteModelCostAsync(999);

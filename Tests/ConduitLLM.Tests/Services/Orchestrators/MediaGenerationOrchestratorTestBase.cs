@@ -118,7 +118,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         /// <summary>
         /// Sets up default mock behaviors.
         /// </summary>
-        protected virtual void SetupDefaultMocks()
+        private void SetupDefaultMocks()
         {
             // Setup task service
             var taskMetadata = new TaskMetadata(1);

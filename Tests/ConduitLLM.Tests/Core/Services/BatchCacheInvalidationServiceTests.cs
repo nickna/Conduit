@@ -424,21 +424,20 @@ namespace ConduitLLM.Tests.Core.Services
                 KeyName = "Timed Key"
             };
 
-            // Start the service
-            var cts = new CancellationTokenSource();
-            var serviceTask = _service.StartAsync(cts.Token);
-            await _clock.TimerCreated.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await _service.StartAsync(CancellationToken.None);
+            try
+            {
+                await _clock.TimerCreated.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await _service.QueueInvalidationAsync(@event.KeyHash, @event, CacheType.VirtualKey);
 
-            // Act
-            await _service.QueueInvalidationAsync(@event.KeyHash, @event, CacheType.VirtualKey);
-
-            Assert.False(processed.Task.IsCompleted);
-            _clock.Advance(options.BatchWindow);
-            await processed.Task.WaitAsync(TimeSpan.FromSeconds(10));
-
-            // Cleanup
-            cts.Cancel();
-            await _service.StopAsync(CancellationToken.None);
+                Assert.False(processed.Task.IsCompleted);
+                _clock.Advance(options.BatchWindow);
+                await processed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            finally
+            {
+                await _service.StopAsync(CancellationToken.None);
+            }
         }
     }
 }

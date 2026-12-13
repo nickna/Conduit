@@ -26,12 +26,13 @@ using Moq.Protected;
 
 namespace ConduitLLM.Tests.Providers
 {
-    public class DatabaseAwareLLMClientFactoryTests
+    public class DatabaseAwareLLMClientFactoryTests : IDisposable
     {
         private readonly Mock<IProviderService> _mockCredentialService;
         private readonly Mock<IModelProviderMappingReader> _mockMappingService;
         private readonly Mock<ILoggerFactory> _mockLoggerFactory;
         private readonly Mock<IHttpClientFactory> _mockHttpClientFactory;
+        private readonly HttpClient _httpClient = new();
         private readonly Mock<ILogger<DatabaseAwareLLMClientFactory>> _mockLogger;
         private readonly ProviderSecretProtector _protector;
         private readonly DatabaseAwareLLMClientFactory _factory;
@@ -47,7 +48,7 @@ namespace ConduitLLM.Tests.Providers
             _mockLoggerFactory.Setup(x => x.CreateLogger(It.IsAny<string>()))
                 .Returns(Mock.Of<ILogger>());
             _mockHttpClientFactory.Setup(x => x.CreateClient(It.IsAny<string>()))
-                .Returns(new HttpClient());
+                .Returns(_httpClient);
 
             _protector = new ProviderSecretProtector(
                 DataProtectionProvider.Create(nameof(DatabaseAwareLLMClientFactoryTests)),
@@ -65,6 +66,8 @@ namespace ConduitLLM.Tests.Providers
                 _mockLogger.Object,
                 mockServiceProvider.Object);
         }
+
+        public void Dispose() => _httpClient.Dispose();
 
         [Fact]
         public async Task GetClientAsync_WithNonExistentModel_ThrowsModelNotFoundException()
@@ -720,6 +723,8 @@ namespace ConduitLLM.Tests.Providers
             var stored = _protector.Protect(plaintext);
             string? observedApiKey = null;
             var handler = new Mock<HttpMessageHandler>();
+            using var response = new HttpResponseMessage(HttpStatusCode.OK);
+            using var httpClient = new HttpClient(handler.Object);
             handler.Protected()
                 .Setup<Task<HttpResponseMessage>>(
                     "SendAsync",
@@ -727,10 +732,10 @@ namespace ConduitLLM.Tests.Providers
                     ItExpr.IsAny<CancellationToken>())
                 .Callback<HttpRequestMessage, CancellationToken>((request, _) =>
                     observedApiKey = request.Headers.Authorization?.Parameter)
-                .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
+                .ReturnsAsync(response);
             _mockHttpClientFactory
                 .Setup(factory => factory.CreateClient(It.IsAny<string>()))
-                .Returns(new HttpClient(handler.Object));
+                .Returns(httpClient);
 
             var provider = new Provider
             {

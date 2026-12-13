@@ -125,7 +125,7 @@ public sealed class MediaCleanupStatusServiceTests : IDisposable
         settings.Setup(x => x.DeleteSettingByKeyAsync(key)).ReturnsAsync(false);
         settings.SetupSequence(x => x.GetSettingByKeyAsync(key))
             .ReturnsAsync(new GlobalSettingDto { Key = key, Value = "30" })
-            .ReturnsAsync((GlobalSettingDto?)null);
+            .ReturnsAsync(default(GlobalSettingDto?));
         using var provider = new ServiceCollection().AddSingleton(settings.Object).BuildServiceProvider();
         var service = CreateStatusService(provider);
 

@@ -352,7 +352,7 @@ public sealed class ModelProviderMappingEndpointsTests
             var created = Assert.IsType<ModelProviderMappingDto>(await post.Content.ReadFromJsonAsync<ModelProviderMappingDto>());
             var resource = $"{path}/{created.Id}";
 
-            using var invalid = await PatchAsMergePatchAsync(host.Client, resource, new { priority = (int?)null });
+            using var invalid = await PatchAsMergePatchAsync(host.Client, resource, new { priority = default(int?) });
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             using var disable = await PatchAsMergePatchAsync(host.Client, resource, new { isEnabled = false, priority = 0 });
             Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
@@ -361,7 +361,7 @@ public sealed class ModelProviderMappingEndpointsTests
 
             using var edit = await PatchAsMergePatchAsync(host.Client, resource, new
             {
-                providerOptions = new { provider = new { remove = (bool?)null }, plugins = new[] { "replacement" } }
+                providerOptions = new { provider = new { remove = default(bool?) }, plugins = new[] { "replacement" } }
             });
             Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
             var edited = Assert.IsType<ModelProviderMappingDto>(await edit.Content.ReadFromJsonAsync<ModelProviderMappingDto>());
@@ -370,7 +370,7 @@ public sealed class ModelProviderMappingEndpointsTests
             Assert.False(provider.TryGetProperty("remove", out _));
             Assert.Equal("replacement", Assert.Single(edited.ProviderOptions["plugins"].EnumerateArray()).GetString());
 
-            using var clear = await PatchAsMergePatchAsync(host.Client, resource, new { providerOptions = (object?)null });
+            using var clear = await PatchAsMergePatchAsync(host.Client, resource, new { providerOptions = default(object?) });
             Assert.Equal(HttpStatusCode.OK, clear.StatusCode);
             await using var verification = database.CreateContext();
             var saved = await verification.ModelProviderMappings.AsNoTracking().SingleAsync();
@@ -507,7 +507,7 @@ public sealed class ModelProviderMappingEndpointsTests
             using var post = await host.Client.PostAsJsonAsync(path, create);
             var created = Assert.IsType<ModelProviderMappingDto>(await post.Content.ReadFromJsonAsync<ModelProviderMappingDto>());
             using var response = await PatchAsMergePatchAsync(host.Client, $"{path}/{created.Id}",
-                new { isEnabled = false, providerOptions = new { provider = new { order = (string?)null } } });
+                new { isEnabled = false, providerOptions = new { provider = new { order = default(string?) } } });
 
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
             Assert.Equal("Created", Assert.Single(changes).ChangeType);

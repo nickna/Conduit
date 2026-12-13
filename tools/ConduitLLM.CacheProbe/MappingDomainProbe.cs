@@ -63,7 +63,7 @@ internal static class MappingDomainProbe
         public int Loads;
         public bool FailReads;
         public TaskCompletionSource? Barrier;
-        public TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task<ModelProviderMapping?> GetMappingByModelAliasAsync(string alias)
         {
             Loads++; if (FailReads) throw new InvalidOperationException("L2 must not load");

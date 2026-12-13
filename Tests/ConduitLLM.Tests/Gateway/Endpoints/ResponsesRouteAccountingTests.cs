@@ -234,9 +234,9 @@ public sealed class ResponsesRouteAccountingTests
         Assert.Equal(trusted ? RequestBillingMethod.ProviderReportedCost : RequestBillingMethod.ModelCost, log.BillingMethod);
         Assert.Equal(trusted ? snapshot.ProviderUsage.Usage.ProviderReportedCostUsd : null, log.ProviderReportedCostUsd);
         Assert.Equal(trusted ? 2m : (decimal?)null, log.ProviderCostMarkupMultiplier);
-        if (expected.HasValue)
+        if (expected is decimal settledCost)
         {
-            reservations.Verify(service => service.SettleAsync(42, snapshot.BillingRequestId, expected.Value,
+            reservations.Verify(service => service.SettleAsync(42, snapshot.BillingRequestId, settledCost,
                 It.IsAny<DateTime?>()), Times.Once());
         }
         else

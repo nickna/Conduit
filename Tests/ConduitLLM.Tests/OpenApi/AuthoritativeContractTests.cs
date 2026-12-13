@@ -400,21 +400,18 @@ public sealed class AuthoritativeContractTests : IDisposable
     [Fact]
     public void Gateway_IdempotentCommandsUseOnlyTheCanonicalHeader()
     {
-        foreach (var path in new[] { "/v1/conduit/functions/execute" })
-        {
-            var operation = Operation(_gateway, path, "post");
-            operation.GetProperty("parameters").EnumerateArray()
-                .Should().ContainSingle(parameter =>
-                    parameter.GetProperty("in").GetString() == "header" &&
-                    parameter.GetProperty("name").GetString() == "Idempotency-Key");
+        var operation = Operation(_gateway, "/v1/conduit/functions/execute", "post");
+        operation.GetProperty("parameters").EnumerateArray()
+            .Should().ContainSingle(parameter =>
+                parameter.GetProperty("in").GetString() == "header" &&
+                parameter.GetProperty("name").GetString() == "Idempotency-Key");
 
-            var requestSchema = operation.GetProperty("requestBody").GetProperty("content")
-                .GetProperty("application/json").GetProperty("schema");
-            ResolveSchema(_gateway, requestSchema).GetProperty("properties").EnumerateObject()
-                .Select(property => property.Name)
-                .Should().NotContain(name =>
-                    name.Contains("idempotency", StringComparison.OrdinalIgnoreCase));
-        }
+        var requestSchema = operation.GetProperty("requestBody").GetProperty("content")
+            .GetProperty("application/json").GetProperty("schema");
+        ResolveSchema(_gateway, requestSchema).GetProperty("properties").EnumerateObject()
+            .Select(property => property.Name)
+            .Should().NotContain(name =>
+                name.Contains("idempotency", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -1144,12 +1141,12 @@ public sealed class AuthoritativeContractTests : IDisposable
     private static JsonDocument LoadContract(params string[] relativeSegments)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Conduit.slnx")))
+        while (directory is not null && !File.Exists(Path.Join(directory.FullName, "Conduit.slnx")))
         {
             directory = directory.Parent;
         }
 
         directory.Should().NotBeNull("the test must run from a ConduitLLM checkout");
-        return JsonDocument.Parse(File.ReadAllText(Path.Combine([directory!.FullName, .. relativeSegments])));
+        return JsonDocument.Parse(File.ReadAllText(Path.Join([directory!.FullName, .. relativeSegments])));
     }
 }
