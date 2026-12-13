@@ -27,20 +27,25 @@ public static class FunctionExecutionsEndpoints
             .Produces<AdminFunctionExecutionDto>().Produces<AdminProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json");
         group.MapGet("/virtual-keys/{virtualKeyId:int}", GetByVirtualKey)
             .WithName("FunctionExecutions_GetByVirtualKey")
+            .WithCollectionPagination()
             .WithSummary("List function executions for a virtual key")
             .WithParameterDescription("virtualKeyId", "Identifier of the virtual key.").Produces<List<AdminFunctionExecutionDto>>();
         group.MapGet("/configuration/{functionConfigurationId:int}", GetByConfiguration)
             .WithName("FunctionExecutions_GetByConfiguration")
+            .WithCollectionPagination()
             .WithSummary("List function executions for a configuration")
             .WithParameterDescription("functionConfigurationId", "Identifier of the function configuration.").Produces<List<AdminFunctionExecutionDto>>();
         group.MapGet("/state/{state}", GetByState).WithName("FunctionExecutions_GetByState")
+            .WithCollectionPagination()
             .WithSummary("List function executions in a given state")
             .WithParameterDescription("state", "Execution or task state to filter by.")
             .Produces<List<AdminFunctionExecutionDto>>().Produces<AdminProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json");
         group.MapGet("/expired-leases", GetExpiredLeases).WithName("FunctionExecutions_GetExpiredLeases")
+            .WithCollectionPagination()
             .WithSummary("List function executions with expired leases")
             .Produces<List<AdminFunctionExecutionDto>>();
         group.MapGet("/ready-for-retry", GetReadyForRetry).WithName("FunctionExecutions_GetReadyForRetry")
+            .WithCollectionPagination()
             .WithSummary("List function executions ready for retry")
             .Produces<List<AdminFunctionExecutionDto>>();
         group.MapDelete("/cleanup", Cleanup).WithName("FunctionExecutions_Cleanup")

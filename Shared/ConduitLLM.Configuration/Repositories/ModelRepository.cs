@@ -132,14 +132,17 @@ public class ModelRepository : RepositoryBase<Model, int>, IModelRepository
 
             var totalCount = await query.CountAsync(cancellationToken);
 
-            query = query.OrderBy(m => m.Name);
+            query = query.OrderBy(m => m.Name).ThenBy(m => m.Id);
 
             // Apply pagination if requested
             if (page.HasValue && pageSize.HasValue)
             {
-                query = query
-                    .Skip((page.Value - 1) * pageSize.Value)
-                    .Take(pageSize.Value);
+                // Only narrow the offset once we know it lies within the counted rows.
+                var offset = ((long)page.Value - 1) * pageSize.Value;
+                if (offset >= totalCount)
+                    return (new List<Model>(), totalCount);
+
+                query = query.Skip((int)offset).Take(pageSize.Value);
             }
 
             var items = await query.ToListAsync(cancellationToken);

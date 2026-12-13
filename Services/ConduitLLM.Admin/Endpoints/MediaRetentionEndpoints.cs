@@ -47,6 +47,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .AddEndpointFilter<OperationLoggingEndpointFilter>()
                 .WithTags("Media Retention");
             group.MapGet("", ([FromServices] MediaRetentionEndpoints e) => e.GetPolicies()).WithName("MediaRetention_GetPolicies")
+                .WithCollectionPagination()
                 .WithSummary("Get all media retention policies.").Produces<List<MediaRetentionPolicyDto>>();
             group.MapGet("/{id}", ([FromServices] MediaRetentionEndpoints e, int id) => e.GetPolicy(id)).WithName("MediaRetention_GetPolicy")
                 .WithSummary("Get a specific media retention policy by ID.")

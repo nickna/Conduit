@@ -37,7 +37,8 @@ internal sealed class GatewayEndpointTestHost : IAsyncDisposable
 
     public static async Task<GatewayEndpointTestHost> StartAsync(
         Action<IServiceCollection>? configure = null,
-        bool exposeOpenApi = false)
+        bool exposeOpenApi = false,
+        string? pathBase = null)
     {
         var host = await new HostBuilder()
             .ConfigureWebHost(webHost =>
@@ -74,6 +75,8 @@ internal sealed class GatewayEndpointTestHost : IAsyncDisposable
                 });
                 webHost.Configure(app =>
                 {
+                    if (!string.IsNullOrEmpty(pathBase))
+                        app.UsePathBase(pathBase);
                     app.UseRouting();
                     app.UseAuthentication();
                     app.UseAuthorization();

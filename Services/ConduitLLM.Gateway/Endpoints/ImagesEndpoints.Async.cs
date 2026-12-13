@@ -132,7 +132,8 @@ namespace ConduitLLM.Gateway.Endpoints
                 {
                     TaskId = taskId,
                     Status = TaskStateConstants.Queued, 
-                    CheckStatusUrl = $"{Request.Scheme}://{Request.Host}{Request.PathBase}/v1/images/generations/{Uri.EscapeDataString(taskId)}/status",
+                    CheckStatusUrl = _links.GetUriByName(HttpContext, GatewayApiEndpoints.ImageStatusRouteName,
+                        new RouteValueDictionary { ["taskId"] = taskId }),
                     CreatedAt = DateTime.UtcNow
                 };
                 accounting.RecordMetadata(System.Text.Json.JsonSerializer.Serialize(

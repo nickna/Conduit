@@ -491,19 +491,16 @@ public sealed class AuthoritativeContractTests : IDisposable
     [Fact]
     public void Admin_ModelReadsPublishTypedResponseContracts()
     {
-        var flatOperation = Operation(_admin, "/v1/admin/models", "get");
-        var flatSchema = flatOperation.GetProperty("responses").GetProperty("200")
-            .GetProperty("content").GetProperty("application/json").GetProperty("schema");
-        flatSchema.GetProperty("properties").GetProperty("data")
-            .GetProperty("items").GetProperty("$ref").GetString()
-            .Should().Be("#/components/schemas/ModelDto");
-        flatOperation.GetProperty("parameters").EnumerateArray()
-            .Select(parameter => parameter.GetProperty("name").GetString())
-            .Should().Contain(["page", "pageSize"]);
-
-        ResponseSchema(_admin, "/v1/admin/models/paged")
-            .GetProperty("$ref").GetString()
-            .Should().Be("#/components/schemas/PagedResultOfModelDto");
+        foreach (var (path, id) in new[] { ("/v1/admin/models", "Model_GetAll"), ("/v1/admin/models/paged", "Model_GetPaged") })
+        {
+            var operation = Operation(_admin, path, "get");
+            operation.GetProperty("operationId").GetString().Should().Be(id);
+            operation.GetProperty("parameters").EnumerateArray()
+                .Select(parameter => parameter.GetProperty("name").GetString())
+                .Should().BeEquivalentTo("page", "pageSize", "search", "capability", "hasProviders");
+            ResponseSchema(_admin, path).GetProperty("$ref").GetString()
+                .Should().Be("#/components/schemas/PagedResultOfModelDto");
+        }
         ResponseSchema(_admin, "/v1/admin/models/{id}/identifiers")
             .GetProperty("properties").GetProperty("data")
             .GetProperty("items").GetProperty("$ref").GetString()
@@ -826,7 +823,7 @@ public sealed class AuthoritativeContractTests : IDisposable
     [Fact]
     public void AdminCollectionsUseCanonicalPaginationEnvelope()
     {
-        var onlyArrayException = new List<string>();
+        var bounded = new List<string>();
         foreach (var (_, path, operation) in Operations(_admin).Where(item => item.Method == "GET"))
         {
             if (!operation.GetProperty("responses").TryGetProperty("200", out var response) ||
@@ -835,23 +832,34 @@ public sealed class AuthoritativeContractTests : IDisposable
                 continue;
 
             var schema = ResolveSchema(_admin, json.GetProperty("schema"));
+            var query = operation.TryGetProperty("parameters", out var parameters)
+                ? parameters.EnumerateArray().Select(p => p.GetProperty("name").GetString()).ToArray()
+                : [];
             if (schema.TryGetProperty("type", out var type) && type.GetString() == "array")
-                onlyArrayException.Add(path);
+            {
+                bounded.Add(path);
+                query.Should().NotContain(["page", "pageSize"]);
+                if (path.StartsWith("/v1/admin/webhook-deliveries", StringComparison.Ordinal))
+                    query.Should().Contain("limit");
+            }
+            else if (schema.TryGetProperty("properties", out var properties) &&
+                properties.TryGetProperty("pagination", out var pagination))
+            {
+                query.Should().ContainSingle(name => name == "page", path);
+                query.Should().ContainSingle(name => name == "pageSize", path);
+                schema.GetProperty("required").EnumerateArray().Select(item => item.GetString())
+                    .Should().BeEquivalentTo("data", "pagination");
+                ResolveSchema(_admin, pagination).GetProperty("required")
+                    .EnumerateArray().Select(item => item.GetString())
+                    .Should().BeEquivalentTo("page", "pageSize", "totalItems", "totalPages");
+            }
         }
 
-        // Both exceptions return a bounded set that pagination cannot meaningfully divide: a tail
-        // window of recent errors, and the provider settings catalog, which is fixed at the size of
-        // the compiled registry. Every other collection read must publish the pagination envelope.
-        onlyArrayException.Should().BeEquivalentTo(
+        bounded.Should().BeEquivalentTo(
             "/v1/admin/provider-errors/recent",
-            "/v1/admin/providers/settings-schema");
-
-        var models = ResolveSchema(_admin, ResponseSchema(_admin, "/v1/admin/models"));
-        models.GetProperty("required").EnumerateArray().Select(item => item.GetString())
-            .Should().BeEquivalentTo("data", "pagination");
-        models.GetProperty("properties").GetProperty("pagination").GetProperty("required")
-            .EnumerateArray().Select(item => item.GetString())
-            .Should().BeEquivalentTo("page", "pageSize", "totalItems", "totalPages");
+            "/v1/admin/providers/settings-schema",
+            "/v1/admin/webhook-deliveries",
+            "/v1/admin/webhook-deliveries/dead-letters");
     }
 
     [Fact]
@@ -879,25 +887,46 @@ public sealed class AuthoritativeContractTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData("/v1/admin/virtual-keys/{id}")]
-    [InlineData("/v1/admin/virtual-key-groups/{id}")]
-    [InlineData("/v1/admin/ip-filters/{id}")]
-    public void VersionedResourcesPublishConditionalRequestContracts(string path)
+    [Fact]
+    public void VersionedResourcesPublishConditionalRequestContracts()
     {
-        Operation(_admin, path, "get").GetProperty("responses").GetProperty("200")
-            .GetProperty("headers").TryGetProperty("ETag", out _).Should().BeTrue();
-
-        foreach (var method in new[] { "patch", "delete" })
+        var taggedResponses = new List<string>();
+        var conditionalWrites = new List<string>();
+        foreach (var (method, path, operation) in Operations(_admin))
         {
-            var operation = Operation(_admin, path, method);
-            operation.GetProperty("parameters").EnumerateArray()
-                .Should().Contain(parameter =>
-                    parameter.GetProperty("name").GetString() == "If-Match" &&
-                    parameter.GetProperty("required").GetBoolean());
+            var id = operation.GetProperty("operationId").GetString()!;
+            foreach (var response in operation.GetProperty("responses").EnumerateObject())
+            {
+                if (!response.Value.TryGetProperty("headers", out var headers) ||
+                    !headers.TryGetProperty("ETag", out var validator))
+                    continue;
+
+                response.Name.Should().Be("200", $"{method} {path} only tags versioned success bodies");
+                validator.GetProperty("required").GetBoolean().Should().BeTrue();
+                taggedResponses.Add(id);
+            }
+
+            if (!operation.TryGetProperty("parameters", out var parameters))
+                continue;
+            var matches = parameters.EnumerateArray()
+                .Where(parameter => parameter.GetProperty("name").GetString() == "If-Match").ToList();
+            if (matches.Count == 0)
+                continue;
+
+            var match = matches.Single();
+            match.GetProperty("in").GetString().Should().Be("header");
+            match.GetProperty("required").GetBoolean().Should().BeTrue();
             operation.GetProperty("responses").TryGetProperty("412", out _).Should().BeTrue();
             operation.GetProperty("responses").TryGetProperty("428", out _).Should().BeTrue();
+            conditionalWrites.Add(id);
         }
+
+        string[] updates = ["IpFilter_Update", "VirtualKeys_Update", "VirtualKeyGroups_Update",
+            "VirtualKeyGroups_AdjustBalance", "VirtualKeyGroups_Refund"];
+        taggedResponses.Should().BeEquivalentTo(updates.Concat(
+            ["IpFilter_GetById", "VirtualKeys_GetById", "VirtualKeys_GetGroup", "VirtualKeyGroups_GetById"]));
+        conditionalWrites.Should().BeEquivalentTo(updates.Concat(
+            ["IpFilter_Delete", "VirtualKeys_Delete", "VirtualKeyGroups_Delete"]));
     }
 
     [Fact]

@@ -1,3 +1,6 @@
+using System.Globalization;
+using ConduitLLM.Admin.Filters;
+using ConduitLLM.Configuration.Utilities;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
@@ -6,41 +9,38 @@ namespace ConduitLLM.Admin.OpenApi;
 /// <summary>Documents ETag and If-Match semantics for versioned Admin resources.</summary>
 public sealed class ConditionalRequestOperationTransformer : IOpenApiOperationTransformer
 {
-    private static readonly string[] VersionedRoots =
-    [
-        "v1/admin/ip-filters/",
-        "v1/admin/virtual-keys/",
-        "v1/admin/virtual-key-groups/"
-    ];
-
     public Task TransformAsync(
         OpenApiOperation operation,
         OpenApiOperationTransformerContext context,
         CancellationToken cancellationToken)
     {
-        var path = context.Description.RelativePath ?? string.Empty;
-        if (!VersionedRoots.Any(path.StartsWith) || !path.Contains("{id", StringComparison.Ordinal))
+        var description = context.Description;
+        if (!description.ActionDescriptor.EndpointMetadata.OfType<VersionedResourceMetadata>().Any() ||
+            operation.Parameters?.Any(parameter => parameter.In == ParameterLocation.Path &&
+                parameter.Name == VersionedResourceMetadata.IdParameter) != true)
             return Task.CompletedTask;
 
         operation.Responses ??= new OpenApiResponses();
-        var method = context.Description.HttpMethod;
-
-        if (method is "GET" or "HEAD")
+        foreach (var result in description.SupportedResponseTypes)
         {
-            if (operation.Responses.TryGetValue("200", out var success) && success is OpenApiResponse response)
+            if (result.StatusCode is < 200 or >= 300 ||
+                !typeof(IVersionedRepresentation).IsAssignableFrom(result.Type) ||
+                !operation.Responses.TryGetValue(result.StatusCode.ToString(CultureInfo.InvariantCulture), out var success) ||
+                success is not OpenApiResponse response)
+                continue;
+
+            response.Headers ??= new Dictionary<string, IOpenApiHeader>();
+            response.Headers["ETag"] = new OpenApiHeader
             {
-                response.Headers ??= new Dictionary<string, IOpenApiHeader>();
-                response.Headers["ETag"] = new OpenApiHeader
-                {
-                    Description = "Strong validator for conditional resource mutations.",
-                    Required = true,
-                    Schema = new OpenApiSchema { Type = JsonSchemaType.String }
-                };
-            }
-            return Task.CompletedTask;
+                Description = "Strong validator for conditional resource mutations.",
+                Required = true,
+                Schema = new OpenApiSchema { Type = JsonSchemaType.String }
+            };
         }
 
-        operation.Parameters ??= [];
+        if (!VersionedResourceMetadata.RequiresPrecondition(description.HttpMethod))
+            return Task.CompletedTask;
+
         operation.Parameters.Add(new OpenApiParameter
         {
             Name = "If-Match",

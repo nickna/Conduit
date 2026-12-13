@@ -1,3 +1,5 @@
+using ConduitLLM.Admin.Endpoints;
+using ConduitLLM.Configuration.DTOs;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using System.Text.Json.Nodes;
@@ -7,58 +9,53 @@ namespace ConduitLLM.Admin.OpenApi;
 /// <summary>Publishes one envelope and query-parameter convention for collection reads.</summary>
 public sealed class CollectionPaginationOperationTransformer : IOpenApiOperationTransformer
 {
-    public Task TransformAsync(
+    public async Task TransformAsync(
         OpenApiOperation operation,
         OpenApiOperationTransformerContext context,
         CancellationToken cancellationToken)
     {
         if (context.Description.HttpMethod != "GET" ||
-            operation.Description?.Contains("intentionally not a paged collection", StringComparison.Ordinal) == true ||
             operation.Responses is null ||
             !operation.Responses.TryGetValue("200", out var success) ||
             success is not OpenApiResponse response ||
             response.Content is null ||
-            !response.Content.TryGetValue("application/json", out var mediaType) ||
-            mediaType.Schema is not OpenApiSchema { Type: JsonSchemaType.Array } array)
+            !response.Content.TryGetValue("application/json", out var mediaType))
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        var responseMedia = ConduitLLM.Core.OpenApi.OpenApiMediaTypeNormalizer.CopyForMutation(mediaType);
-        response.Content["application/json"] = responseMedia;
-        responseMedia.Schema = new OpenApiSchema
+        var collection = context.Description.ActionDescriptor.EndpointMetadata
+            .OfType<AdminCollectionMetadata>().LastOrDefault();
+        if (mediaType.Schema is OpenApiSchema { Type: JsonSchemaType.Array } array)
         {
-            Type = JsonSchemaType.Object,
-            Properties = new Dictionary<string, IOpenApiSchema>
+            if (collection is null)
+                throw new InvalidOperationException(
+                    $"Declare pagination or a bounded collection for GET {context.Description.RelativePath}.");
+            if (collection.IsPaged)
             {
-                ["data"] = array,
-                ["pagination"] = new OpenApiSchema
+                var pagination = await context.GetOrCreateSchemaAsync(typeof(PaginationMetadata), null, cancellationToken);
+                var responseMedia = ConduitLLM.Core.OpenApi.OpenApiMediaTypeNormalizer.CopyForMutation(mediaType);
+                response.Content["application/json"] = responseMedia;
+                responseMedia.Schema = new OpenApiSchema
                 {
                     Type = JsonSchemaType.Object,
                     Properties = new Dictionary<string, IOpenApiSchema>
                     {
-                        ["page"] = Integer(),
-                        ["pageSize"] = Integer(),
-                        ["totalItems"] = Integer(),
-                        ["totalPages"] = Integer()
+                        ["data"] = array,
+                        ["pagination"] = pagination
                     },
-                    Required = new HashSet<string> { "page", "pageSize", "totalItems", "totalPages" }
-                }
-            },
-            Required = new HashSet<string> { "data", "pagination" }
-        };
+                    Required = new HashSet<string> { "data", "pagination" }
+                };
+            }
+        }
 
-        operation.Parameters ??= [];
-        AddQueryParameter(operation, "page", "1-based page number.", 1);
-        AddQueryParameter(operation, "pageSize", "Items per page (maximum 100).", 50);
-        return Task.CompletedTask;
+        if (collection?.IsPaged == true)
+        {
+            AddQueryParameter(operation, "page", "1-based page number.", 1);
+            AddQueryParameter(operation, "pageSize",
+                $"Items per page (maximum {Pagination.DefaultMaxPageSize}).", Pagination.DefaultPageSize);
+        }
     }
-
-    private static OpenApiSchema Integer() => new()
-    {
-        Type = JsonSchemaType.Integer,
-        Format = "int32"
-    };
 
     private static void AddQueryParameter(OpenApiOperation operation, string name, string description, int defaultValue)
     {
@@ -76,7 +73,7 @@ public sealed class CollectionPaginationOperationTransformer : IOpenApiOperation
             {
                 Type = JsonSchemaType.Integer,
                 Format = "int32",
-                Default = JsonNode.Parse(defaultValue.ToString())
+                Default = JsonValue.Create(defaultValue)
             }
         });
     }

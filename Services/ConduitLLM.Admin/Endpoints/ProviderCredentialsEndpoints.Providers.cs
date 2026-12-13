@@ -67,8 +67,9 @@ namespace ConduitLLM.Admin.Endpoints
                 .Produces<Configuration.DTOs.PagedResult<ProviderDto>>();
             group.MapGet("/settings-schema", () => GetProviderSettingsSchema())
                 .WithName("ProviderCredentials_GetSettingsSchema")
+                .AsBoundedCollection()
                 .WithSummary("List configuration metadata declared per provider type")
-                .WithDescription("Returns the configuration and presentation metadata declared by every configurable provider type; this fixed, registry-sized catalog is intentionally not a paged collection.")
+                .WithDescription("Returns the configuration and presentation metadata for every configurable provider type in the registry.")
                 .Produces<IReadOnlyList<ProviderSettingsSchemaDto>>()
                 .Produces(StatusCodes.Status401Unauthorized)
                 .Produces(StatusCodes.Status403Forbidden)
@@ -91,6 +92,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("id", "The ID of the provider to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
             group.MapGet("/{providerId:int}/keys", ([FromServices] ProviderCredentialsEndpoints endpoints, int providerId) => endpoints.GetProviderKeyCredentials(providerId))
                 .WithName("ProviderCredentials_GetKeys")
+                .WithCollectionPagination()
                 .WithSummary("Gets all key credentials for a specific provider")
                 .WithParameterDescription("providerId", "The ID of the provider").Produces<IEnumerable<ProviderKeyCredentialDto>>().Produces(StatusCodes.Status404NotFound);
             group.MapGet("/{providerId:int}/keys/{keyId:int}", ([FromServices] ProviderCredentialsEndpoints endpoints, int providerId, int keyId) => endpoints.GetProviderKeyCredential(providerId, keyId))

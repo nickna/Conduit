@@ -39,7 +39,7 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
     public static IEndpointRouteBuilder MapVirtualKeysEndpoints(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/admin/virtual-keys")
-            .AddEndpointFilter<VersionedResourceEndpointFilter>()
+            .WithVersionedResources()
             .AddEndpointFilter<OperationLoggingEndpointFilter>()
             .WithTags("Virtual Keys");
 
@@ -50,6 +50,7 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
             .RequireAuthorization("MasterKeyPolicy");
         group.MapGet("/", ([FromServices] VirtualKeysEndpoints endpoints, int? virtualKeyGroupId = null) => endpoints.ListKeys(virtualKeyGroupId))
             .WithName("VirtualKeys_GetAll")
+            .WithCollectionPagination()
             .WithSummary("Retrieves a list of all virtual keys")
             .WithParameterDescription("virtualKeyGroupId", "Optional filter by virtual key group ID").Produces<List<VirtualKeyDto>>().RequireAuthorization("MasterKeyPolicy");
         group.MapGet("/{id}", ([FromServices] VirtualKeysEndpoints endpoints, int id) => endpoints.GetKeyById(id))

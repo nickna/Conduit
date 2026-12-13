@@ -64,9 +64,11 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithSummary("Gets a model cost by ID")
                 .WithParameterDescription("id", "The ID of the model cost").Produces<ModelCostDto>().Produces(StatusCodes.Status404NotFound);
             g.MapGet("/provider/costs/{providerId:int}", ([FromServices] ModelCostsEndpoints e,int providerId)=>e.GetModelCostsByProvider(providerId)).WithName("ModelCosts_GetByProvider")
+                .WithCollectionPagination()
                 .WithSummary("Gets model costs by provider ID")
                 .WithParameterDescription("providerId", "The ID of the provider").Produces<IEnumerable<ModelCostDto>>();
-            g.MapGet("/provider/{providerId:int}", ([FromServices] ModelCostsEndpoints e,int providerId)=>e.GetModelCostsByProvider(providerId)).ExcludeFromDescription();
+            g.MapGet("/provider/{providerId:int}", ([FromServices] ModelCostsEndpoints e,int providerId)=>e.GetModelCostsByProvider(providerId))
+                .WithCollectionPagination().ExcludeFromDescription();
             g.MapGet("/name/costs/{costName}", ([FromServices] ModelCostsEndpoints e,string costName)=>e.GetModelCostByCostName(costName)).WithName("ModelCosts_GetByName")
                 .WithSummary("Gets a model cost by cost name")
                 .WithParameterDescription("costName", "The cost name").Produces<ModelCostDto>().Produces(StatusCodes.Status404NotFound);
@@ -80,6 +82,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithSummary("Deletes a model cost")
                 .WithParameterDescription("id", "The ID of the model cost to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
             g.MapGet("/overview", ([FromServices] ModelCostsEndpoints e,DateTime? startDate=null,DateTime? endDate=null)=>e.GetModelCostOverview(startDate ?? default,endDate ?? default)).WithName("ModelCosts_GetOverview")
+                .WithCollectionPagination()
                 .WithSummary("Gets model cost overview data for a specific time period")
                 .WithParameterDescription("startDate", "The start date for the period (inclusive)")
                 .WithParameterDescription("endDate", "The end date for the period (inclusive)").Produces<IEnumerable<ModelCostOverviewDto>>().Produces(StatusCodes.Status400BadRequest);

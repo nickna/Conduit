@@ -32,6 +32,7 @@ namespace ConduitLLM.Admin.Endpoints
 
             group.MapGet("/", GetAll)
                 .WithName("ModelAuthors_List")
+                .WithCollectionPagination()
                 .WithSummary("List model authors")
                 .Produces<IEnumerable<ModelAuthorDto>>(StatusCodes.Status200OK);
             group.MapGet("/{id:int}", GetById).WithName("ModelAuthors_GetById")
@@ -41,6 +42,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .Produces<AdminProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json");
             group.MapGet("/{id:int}/series", GetSeriesByAuthor)
                 .WithName("ModelAuthors_ListSeries")
+                .WithCollectionPagination()
                 .WithSummary("List model series published by an author")
                 .WithParameterDescription("id", "Identifier of the ModelAuthor resource.")
                 .Produces<IEnumerable<SimpleModelSeriesDto>>(StatusCodes.Status200OK)

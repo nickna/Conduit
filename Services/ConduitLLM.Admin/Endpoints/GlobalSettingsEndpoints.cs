@@ -23,9 +23,11 @@ public static class GlobalSettingsEndpoints
             .AddEndpointFilter<OperationLoggingEndpointFilter>()
             .WithTags("GlobalSettings");
         group.MapGet("/", List).WithName("GlobalSettings_List")
+            .WithCollectionPagination()
             .WithSummary("List global setting values").Produces<IEnumerable<GlobalSettingDto>>();
         group.MapGet("/definitions", GetDefinitions)
             .WithName("GlobalSettings_GetDefinitions")
+            .WithCollectionPagination()
             .WithSummary("List typed global setting definitions")
             .Produces<IReadOnlyList<GlobalSettingDefinitionDto>>()
             .Produces(StatusCodes.Status401Unauthorized)

@@ -40,11 +40,13 @@ public static class MediaEndpoints
             .WithSummary("Get media storage totals by media type")
             .Produces<Dictionary<string, long>>();
         media.MapGet("/virtual-key/{virtualKeyId}", GetMediaByVirtualKey).WithName("Media_GetByVirtualKey")
+            .WithCollectionPagination()
             .WithParameterDescription("includeDeleted", "Include soft-deleted media records when true.")
             .WithSummary("List media owned by a virtual key")
             .WithParameterDescription("virtualKeyId", "Identifier of the virtual key.")
             .Produces<List<MediaRecordResponse>>();
         media.MapGet("/search", SearchMedia).WithName("Media_Search")
+            .WithCollectionPagination()
             .WithParameterDescription("pattern", "Required nonblank storage-key search pattern. Missing or blank values return 400.")
             .WithSummary("Search stored media records")
             .Produces<List<MediaRecordResponse>>()
@@ -112,6 +114,7 @@ public static class MediaEndpoints
             .Produces<SimpleRetentionResponse>();
         cleanup.MapGet("/approvals", GetPendingApprovals)
             .WithName("MediaCleanup_GetPendingApprovals")
+            .WithCollectionPagination()
             .WithSummary("List large scheduled cleanup scopes awaiting approval")
             .Produces<List<MediaCleanupApprovalDto>>()
             .Produces<AdminProblemDetails>(StatusCodes.Status401Unauthorized, "application/problem+json")

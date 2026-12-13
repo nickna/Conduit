@@ -19,6 +19,7 @@ namespace ConduitLLM.Gateway.Endpoints
     {
         private readonly IAsyncTaskService _taskService;
         private readonly IMediaTaskSubmission _mediaTaskSubmission;
+        private readonly LinkGenerator _links;
         private readonly IOperationTimeoutProvider _timeoutProvider;
         private readonly ICancellableTaskRegistry _taskRegistry;
         private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingService _modelMappingService;
@@ -34,11 +35,13 @@ namespace ConduitLLM.Gateway.Endpoints
             ConduitLLM.Configuration.Interfaces.IModelProviderMappingService modelMappingService,
             IEventPublisher eventPublisher,
             IHttpContextAccessor httpContextAccessor,
-            IMediaTaskSubmission mediaTaskSubmission)
+            IMediaTaskSubmission mediaTaskSubmission,
+            LinkGenerator links)
             : base(eventPublisher, httpContextAccessor, logger)
         {
             _taskService = taskService ?? throw new ArgumentNullException(nameof(taskService));
             _mediaTaskSubmission = mediaTaskSubmission;
+            _links = links;
             _timeoutProvider = timeoutProvider ?? throw new ArgumentNullException(nameof(timeoutProvider));
             _taskRegistry = taskRegistry ?? throw new ArgumentNullException(nameof(taskRegistry));
             _modelMappingService = modelMappingService ?? throw new ArgumentNullException(nameof(modelMappingService));
@@ -142,7 +145,8 @@ namespace ConduitLLM.Gateway.Endpoints
                 Status = TaskStateConstants.Pending,
                 CreatedAt = DateTime.UtcNow,
                 EstimatedCompletionTime = DateTime.UtcNow.AddSeconds(60),
-                CheckStatusUrl = $"/v1/conduit/videos/generations/tasks/{taskId}"
+                CheckStatusUrl = _links.GetPathByName(HttpContext, GatewayApiEndpoints.VideoStatusRouteName,
+                    new RouteValueDictionary { ["taskId"] = taskId })
             };
             accounting.RecordMetadata(JsonSerializer.Serialize(
                 new MediaTaskAccountingMetadata(

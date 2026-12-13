@@ -25,6 +25,7 @@ public static class ModelSeriesEndpoints
             .WithTags("ModelSeries");
 
         group.MapGet("/", GetAll).WithName("ModelSeries_GetAll")
+            .WithCollectionPagination()
             .WithSummary("List model series")
             .Produces<IEnumerable<ModelSeriesDto>>(StatusCodes.Status200OK);
         group.MapGet("/{id}", GetById).WithName("ModelSeries_GetById")
@@ -33,6 +34,7 @@ public static class ModelSeriesEndpoints
             .Produces<ModelSeriesDto>(StatusCodes.Status200OK)
             .Produces<AdminProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json");
         group.MapGet("/{id}/models", GetModelsInSeries).WithName("ModelSeries_GetModels")
+            .WithCollectionPagination()
             .WithSummary("List models in a series")
             .WithParameterDescription("id", "Identifier of the ModelSeries resource.")
             .Produces<IEnumerable<SeriesSimpleModelDto>>(StatusCodes.Status200OK)

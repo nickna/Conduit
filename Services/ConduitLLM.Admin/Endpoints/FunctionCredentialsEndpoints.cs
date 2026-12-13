@@ -21,10 +21,12 @@ public static class FunctionCredentialsEndpoints
             .WithTags("FunctionCredentials");
 
         group.MapGet("/", List).WithName("FunctionCredentials_List")
+            .WithCollectionPagination()
             .WithSummary("List function provider credentials")
             .WithDescription("Returns credential metadata with protected API keys masked; plaintext secrets are not returned.").Produces<List<FunctionCredentialDto>>();
         group.MapGet("/configuration/{functionConfigurationId:int}", GetByConfiguration)
             .WithName("FunctionCredentials_GetByConfiguration")
+            .WithCollectionPagination()
             .WithSummary("List credentials for a function configuration")
             .WithDescription("Returns masked credentials for the provider type used by this function configuration.")
             .WithParameterDescription("functionConfigurationId", "Identifier of the function configuration.").Produces<List<FunctionCredentialDto>>()

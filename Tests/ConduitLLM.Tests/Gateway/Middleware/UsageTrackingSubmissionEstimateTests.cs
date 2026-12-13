@@ -11,6 +11,7 @@ using ConduitLLM.Gateway.Middleware;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -162,13 +163,14 @@ public sealed class UsageTrackingSubmissionEstimateTests
             Keys.Setup(service => service.GetVirtualKeyInfoForValidationAsync(42, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new VirtualKey { Id = 42, KeyHash = "test-hash" });
             var accessor = new HttpContextAccessor { HttpContext = Context };
+            var links = Mock.Of<LinkGenerator>();
             Images = new ImagesEndpoints(ClientFactory.Object, Mock.Of<IMediaStorageService>(),
                 NullLogger<ImagesEndpoints>.Instance, mappings.Object, Mock.Of<IAsyncTaskService>(),
                 Mock.Of<IEventPublisher>(), Keys.Object, Mock.Of<IMediaLifecycleService>(),
-                Mock.Of<IProviderErrorTrackingService>(), null!, null!, accessor, Submission.Object);
+                Mock.Of<IProviderErrorTrackingService>(), null!, null!, accessor, Submission.Object, links);
             Videos = new VideosEndpoints(Mock.Of<IAsyncTaskService>(), Mock.Of<IOperationTimeoutProvider>(),
                 Mock.Of<ICancellableTaskRegistry>(), NullLogger<VideosEndpoints>.Instance, mappings.Object,
-                Mock.Of<IEventPublisher>(), accessor, Submission.Object);
+                Mock.Of<IEventPublisher>(), accessor, Submission.Object, links);
             Costs.Setup(service => service.CalculateCostAsync(
                 It.IsAny<string>(), It.IsAny<Usage>(), It.IsAny<CancellationToken>())).ReturnsAsync(Price);
             Costs.Setup(service => service.CalculateCostByIdAsync(

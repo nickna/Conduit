@@ -56,7 +56,7 @@ namespace ConduitLLM.Admin.Endpoints
         {
             var group = app.MapGroup("/v1/admin/virtual-key-groups")
                 .RequireAuthorization()
-                .AddEndpointFilter<VersionedResourceEndpointFilter>()
+                .WithVersionedResources()
                 .AddEndpointFilter<OperationLoggingEndpointFilter>()
                 .WithTags("Virtual Key Groups");
 
@@ -94,6 +94,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("pageSize", "Number of records per page; values are normalized to the supported pagination range.").Produces<PagedResult<VirtualKeyGroupTransactionDto>>().Produces(StatusCodes.Status404NotFound);
             group.MapGet("/{id}/keys", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id) => endpoints.GetKeysInGroup(id))
                 .WithName("VirtualKeyGroups_GetKeys")
+                .WithCollectionPagination()
                 .WithSummary("Get virtual keys in a group")
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces<List<VirtualKeyDto>>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/{id}/refund", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, ProcessRefundRequestDto request, [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, HttpContext context) => endpoints.ProcessRefund(id, request, idempotencyKey, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))

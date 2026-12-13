@@ -14,6 +14,7 @@ public static class WebhookRecoveryEndpoints
         group.MapGet("/", async ([FromServices] IWebhookRecovery recovery, int? owner, string? taskId, string? eventId,
             int? limit, CancellationToken ct) => Results.Ok(await recovery.InspectAsync(owner, taskId, eventId, limit ?? 50, ct)))
             .WithName("Webhooks_Inspect")
+            .AsBoundedCollection()
             .WithParameterDescription("owner", "Logical owner of the webhook delivery.")
             .WithParameterDescription("eventId", "Identifier of the event that produced the webhook delivery.")
             .WithParameterDescription("taskId", "Identifier returned when the asynchronous task was accepted.")
@@ -26,6 +27,7 @@ public static class WebhookRecoveryEndpoints
             .Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status429TooManyRequests);
         group.MapGet("/dead-letters", async (IWebhookRecovery recovery, int? limit, CancellationToken ct) =>
             Results.Ok(await recovery.DeadLettersAsync(limit ?? 50, ct))).WithName("Webhooks_DeadLetters")
+                .AsBoundedCollection()
                 .WithParameterDescription("limit", "Maximum number of matching records to return.")
                 .WithSummary("List exhausted webhook error-envelope references").Produces<List<WebhookDeadLetterInspection>>()
             .Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden)

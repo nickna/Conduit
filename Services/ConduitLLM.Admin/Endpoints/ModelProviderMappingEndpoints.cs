@@ -41,6 +41,7 @@ public class ModelProviderMappingEndpoints
     {
         var g = app.MapGroup("/v1/admin/model-provider-mappings").RequireAuthorization("MasterKeyPolicy").AddEndpointFilter<OperationLoggingEndpointFilter>().WithTags("Model Provider Mappings");
         g.MapGet("/", ([FromServices] ModelProviderMappingEndpoints e) => e.GetAllMappings()).WithName("ModelProviderMapping_GetAll")
+            .WithCollectionPagination()
             .WithSummary("Gets all model provider mappings").Produces<IEnumerable<ModelProviderMappingDto>>();
         g.MapGet("/{id}", ([FromServices] ModelProviderMappingEndpoints e, int id) => e.GetMappingById(id)).WithName("ModelProviderMapping_GetById")
             .WithSummary("Gets a specific model provider mapping by ID")
@@ -54,6 +55,7 @@ public class ModelProviderMappingEndpoints
             .WithSummary("Deletes a model provider mapping")
             .WithParameterDescription("id", "The ID of the mapping to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
         g.MapGet("/providers", ([FromServices] ModelProviderMappingEndpoints e) => e.GetProviders()).WithName("ModelProviderMapping_GetProviders")
+            .WithCollectionPagination()
             .WithSummary("Gets all available providers").Produces<IEnumerable<ProviderDto>>();
         g.MapPost("/bulk/preview", ([FromServices] ModelProviderMappingEndpoints e, BulkModelMappingPreviewRequest d) => e.PreviewBulkMappings(d)).WithName("ModelProviderMapping_PreviewBulk")
             .WithSummary("Resolves model associations and conflicts before bulk creation.").Produces<BulkModelMappingPreviewResponse>().Produces(StatusCodes.Status400BadRequest);

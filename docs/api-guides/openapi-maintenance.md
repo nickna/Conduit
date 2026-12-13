@@ -31,7 +31,11 @@ curl 'http://localhost:5002/v1/admin/virtual-keys' \
   -H 'X-Master-Key: YOUR_MASTER_KEY'
 ```
 
-For chat or Responses streaming, set `stream` to `true` and consume `text/event-stream` rather than a single JSON response. Asynchronous image/video generation returns a task identifier; poll its status to obtain the result. Required balance and provider/model capabilities are separate from authentication.
+For chat or Responses streaming, set `stream` to `true` and consume `text/event-stream`.
+For asynchronous image and video generation, poll the returned `check_status_url`.
+Image links are absolute. Video links are relative to the Gateway origin. Both
+include the application path base, so clients can follow the link as returned.
+Required balance and provider/model capabilities are separate from authentication.
 
 Embedding responses preserve the provider's requested encoding: `encoding_format: "float"`
 returns a numeric array, and `encoding_format: "base64"` returns a base64 string. Omitting
@@ -78,6 +82,19 @@ group.MapGet("/{id}", (int id, WidgetEndpoints endpoints) => endpoints.Get(id))
 ```
 
 Import `ConduitLLM.Core.OpenApi` for `WithParameterDescription`. The shared transformer transfers metadata without reflection or loading XML files at runtime. Shared transformers document middleware failures, request IDs, and bodyless responses; endpoint definitions own operation-specific statuses and successful response shapes.
+
+Declare Admin collection behavior on the GET route. The logging filter leaves the response unchanged.
+
+| Handler behavior | Route declaration |
+| --- | --- |
+| Pages in the database | Bind `page` and `pageSize` and use `.Produces<PagedResult<T>>()`. When reading them directly from `HttpRequest`, add `.WithPageParameters()` as in `Model_GetAll`. |
+| Returns a collection that still needs paging | Declare the collection type and add `.WithCollectionPagination()`. This slices the result once and documents the envelope. |
+| Returns a bounded array | Declare the array type and add `.AsBoundedCollection()`. Document any `limit` parameter separately. |
+
+Use `.WithVersionedResources()` on groups that enforce conditional mutations.
+For routes with an `id` parameter, declare the concrete success response type.
+Representations implementing `IVersionedRepresentation` advertise an `ETag`.
+The resource filter enforces `If-Match` on writes even when the response has no body.
 
 ```bash
 dotnet restore Conduit.slnx

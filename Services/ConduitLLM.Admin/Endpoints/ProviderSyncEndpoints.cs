@@ -27,7 +27,8 @@ public static class ProviderSyncEndpoints
             .WithSummary("List detected provider configuration drift")
             .WithParameterDescription("providerId", "Identifier of the configured provider account.")
             .WithParameterDescription("page", "Page number, starting at 1.")
-            .WithParameterDescription("pageSize", "Number of records per page; values are normalized to the supported pagination range.").Produces<List<DriftItemDto>>();
+            .WithParameterDescription("pageSize", "Items per page (default 50, maximum 200).")
+            .Produces<PagedResult<DriftItemDto>>();
         group.MapGet("/drift/{id:int}", GetDrift).WithName("ProviderSync_GetDrift")
             .WithSummary("Get a provider configuration drift item")
             .WithParameterDescription("id", "Identifier of the ProviderSync resource.")
@@ -52,7 +53,8 @@ public static class ProviderSyncEndpoints
         group.MapGet("/runs", ListRuns).WithName("ProviderSync_ListRuns")
             .WithSummary("List provider synchronization runs")
             .WithParameterDescription("page", "Page number, starting at 1.")
-            .WithParameterDescription("pageSize", "Number of records per page; values are normalized to the supported pagination range.").Produces<List<ProviderSyncRunDto>>();
+            .WithParameterDescription("pageSize", "Items per page (default 25, maximum 100).")
+            .Produces<PagedResult<ProviderSyncRunDto>>();
         return app;
     }
 

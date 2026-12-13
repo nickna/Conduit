@@ -7,6 +7,26 @@ using Microsoft.Extensions.Primitives;
 
 namespace ConduitLLM.Admin.Filters;
 
+internal sealed class VersionedResourceMetadata
+{
+    public const string IdParameter = "id";
+
+    public static bool RequiresPrecondition(string? method) => method is not ("GET" or "HEAD");
+}
+
+internal static class VersionedResourceEndpointExtensions
+{
+    public static RouteGroupBuilder WithVersionedResources(this RouteGroupBuilder group,
+        Func<HttpContext, VersionedResourceEndpointFilter>? createFilter = null)
+    {
+        group.WithMetadata(new VersionedResourceMetadata());
+        return createFilter is null
+            ? group.AddEndpointFilter<VersionedResourceEndpointFilter>()
+            : group.AddEndpointFilterFactory((_, next) => invocation =>
+                createFilter(invocation.HttpContext).InvokeAsync(invocation, next));
+    }
+}
+
 /// <summary>Applies conditional-request semantics to resources backed by row versions.</summary>
 public sealed class VersionedResourceEndpointFilter : IEndpointFilter
 {
@@ -42,10 +62,10 @@ public sealed class VersionedResourceEndpointFilter : IEndpointFilter
                 return await next(context);
         }
 
-        if (!int.TryParse(context.HttpContext.Request.RouteValues["id"]?.ToString(), out var id))
+        if (!int.TryParse(context.HttpContext.Request.RouteValues[VersionedResourceMetadata.IdParameter]?.ToString(), out var id))
             return await next(context);
 
-        if (context.HttpContext.Request.Method is not ("GET" or "HEAD"))
+        if (VersionedResourceMetadata.RequiresPrecondition(context.HttpContext.Request.Method))
         {
             var current = runtimeIpPath
                 ? await ReadRuntimeIpVersionAsync(id, context.HttpContext.RequestAborted)

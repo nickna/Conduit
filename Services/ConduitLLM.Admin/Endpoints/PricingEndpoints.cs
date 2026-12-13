@@ -72,8 +72,10 @@ namespace ConduitLLM.Admin.Endpoints
         {
             var group = app.MapGroup("/v1/admin/pricing-tools").RequireAuthorization("MasterKeyPolicy").AddEndpointFilter<OperationLoggingEndpointFilter>().WithTags("Pricing");
             group.MapGet("/types", ([FromServices] PricingEndpoints e) => e.GetPricingTypes()).WithName("Pricing_GetTypes")
+                .WithCollectionPagination()
                 .WithSummary("Get available pricing types").Produces<IEnumerable<PricingTypeInfo>>();
             group.MapGet("/operators", ([FromServices] PricingEndpoints e) => e.GetConditionOperators()).WithName("Pricing_GetOperators")
+                .WithCollectionPagination()
                 .WithSummary("Get available condition operators").Produces<IEnumerable<OperatorInfo>>();
             group.MapGet("/template", ([FromServices] PricingEndpoints e, string? pricingType = "per_second") => e.GetPricingTemplate(pricingType)).WithName("Pricing_GetTemplate")
                 .WithParameterDescription("pricingType", "Filter audit records by pricing type.")
@@ -107,6 +109,7 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("from", "Start of the reporting interval in UTC.")
                 .WithParameterDescription("to", "End of the reporting interval in UTC.").Produces<PricingAuditSummary>().Produces(StatusCodes.Status400BadRequest);
             group.MapGet("/audit/request/{requestId}", ([FromServices] PricingEndpoints e, string requestId) => e.GetPricingAuditByRequestId(requestId)).WithName("Pricing_GetAuditByRequestId")
+                .WithCollectionPagination()
                 .WithParameterDescription("requestId", "Request identifier used to correlate pricing audit records.")
                 .WithSummary("Get pricing audit events by request ID").Produces<IEnumerable<PricingAuditEventDto>>().Produces(StatusCodes.Status404NotFound);
             return app;

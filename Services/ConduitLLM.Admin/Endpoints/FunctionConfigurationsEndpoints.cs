@@ -51,6 +51,7 @@ public class FunctionConfigurationsEndpoints
             .WithTags("Function Configurations");
         group.MapGet("/", ([FromServices] FunctionConfigurationsEndpoints e) => e.GetAllConfigurations())
             .WithName("FunctionConfigurations_GetAll")
+            .WithCollectionPagination()
             .WithSummary("Gets all function configurations.").Produces<List<FunctionConfigurationDto>>();
         group.MapGet("/{id}", ([FromServices] FunctionConfigurationsEndpoints e, int id) => e.GetConfigurationById(id))
             .WithName("FunctionConfigurations_GetById")
@@ -58,10 +59,12 @@ public class FunctionConfigurationsEndpoints
             .WithParameterDescription("id", "The ID of the function configuration").Produces<FunctionConfigurationDto>().Produces(StatusCodes.Status404NotFound);
         group.MapGet("/provider/{providerType}", ([FromServices] FunctionConfigurationsEndpoints e, string providerType) => e.GetConfigurationsByProvider(providerType))
             .WithName("FunctionConfigurations_GetByProvider")
+            .WithCollectionPagination()
             .WithSummary("Gets function configurations by provider type.")
             .WithParameterDescription("providerType", "The provider type (e.g., \"Exa\")").Produces<List<FunctionConfigurationDto>>();
         group.MapGet("/purpose/{purpose}", ([FromServices] FunctionConfigurationsEndpoints e, string purpose) => e.GetConfigurationsByPurpose(purpose))
             .WithName("FunctionConfigurations_GetByPurpose")
+            .WithCollectionPagination()
             .WithSummary("Gets function configurations by purpose.")
             .WithParameterDescription("purpose", "The purpose (e.g., \"Search\", \"Answer\", \"ContentRetrieval\", \"RAG\")").Produces<List<FunctionConfigurationDto>>();
         group.MapPost("/", ([FromServices] FunctionConfigurationsEndpoints e, CreateFunctionConfigurationRequest request) => e.CreateConfiguration(request))

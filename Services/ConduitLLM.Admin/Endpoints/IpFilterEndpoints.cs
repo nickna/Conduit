@@ -41,23 +41,24 @@ public class IpFilterEndpoints : AdminEndpointHandlerBase
         var group = app.MapGroup("/v1/admin/ip-filters")
             .RequireAuthorization("MasterKeyPolicy");
 #if CONDUIT_NATIVE_AOT
-        group.AddEndpointFilterFactory((_, next) => async invocation =>
-            await VersionedResourceEndpointFilter.CreateWithRuntimePersistence(
-                invocation.HttpContext.RequestServices.GetRequiredService<IIpFilterRepository>())
-                .InvokeAsync(invocation, next));
+        group.WithVersionedResources(context => VersionedResourceEndpointFilter.CreateWithRuntimePersistence(
+            context.RequestServices.GetRequiredService<IIpFilterRepository>()));
 #else
-        group.AddEndpointFilter<VersionedResourceEndpointFilter>();
+        group.WithVersionedResources();
 #endif
         group.AddEndpointFilter<OperationLoggingEndpointFilter>().WithTags("IP Filters");
 
         group.MapGet("/", ([FromServices] IpFilterEndpoints endpoints) => endpoints.GetAllFilters())
             .WithName("IpFilter_GetAll")
+            .WithCollectionPagination()
             .WithSummary("Gets all IP filters").Produces<IEnumerable<IpFilterDto>>();
         group.MapGet("/enabled", ([FromServices] IpFilterEndpoints endpoints) => endpoints.GetEnabledFilters())
             .WithName("IpFilter_GetEnabled")
+            .WithCollectionPagination()
             .WithSummary("Gets all enabled IP filters").Produces<IEnumerable<IpFilterDto>>();
         group.MapGet("/by-virtual-key/{virtualKeyId}", ([FromServices] IpFilterEndpoints endpoints, int virtualKeyId) => endpoints.GetFiltersByVirtualKey(virtualKeyId))
             .WithName("IpFilter_GetByVirtualKey")
+            .WithCollectionPagination()
             .WithSummary("Gets the IP filters scoped to a specific virtual key")
             .WithParameterDescription("virtualKeyId", "The virtual key ID").Produces<IEnumerable<IpFilterDto>>();
         group.MapGet("/{id}", ([FromServices] IpFilterEndpoints endpoints, int id) => endpoints.GetFilterById(id))

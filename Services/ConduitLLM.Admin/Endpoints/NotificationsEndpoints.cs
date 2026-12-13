@@ -17,9 +17,11 @@ public static class NotificationsEndpoints
             .AddEndpointFilter<OperationLoggingEndpointFilter>()
             .WithTags("Notifications");
         group.MapGet("/", GetAll).WithName("Notifications_GetAll")
+            .WithCollectionPagination()
             .WithSummary("List administrative notifications")
             .Produces<IEnumerable<NotificationDto>>(StatusCodes.Status200OK);
         group.MapGet("/unread", GetUnread).WithName("Notifications_GetUnread")
+            .WithCollectionPagination()
             .WithSummary("List unread administrative notifications")
             .Produces<IEnumerable<NotificationDto>>(StatusCodes.Status200OK);
         group.MapGet("/{id}", GetById).WithName("Notifications_GetById")

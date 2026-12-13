@@ -19,8 +19,7 @@ public sealed class AdminContractEndpointFilterTests
     [Fact]
     public async Task CollectionFilter_UsesCanonicalPaginationAndHandlesMaximumPage()
     {
-        var filter = new OperationLoggingEndpointFilter(
-            NullLogger<OperationLoggingEndpointFilter>.Instance);
+        var filter = new CollectionPaginationEndpointFilter();
         var context = Context("GET", "/v1/admin/example");
         context.HttpContext.Request.QueryString = new QueryString("?page=2&pageSize=2");
 
@@ -51,10 +50,38 @@ public sealed class AdminContractEndpointFilterTests
         Assert.Equal(100, page.Pagination.PageSize);
     }
 
+    [Fact]
+    public async Task CollectionFilter_CountsADeferredSequenceOnceAndPreservesOtherResults()
+    {
+        var filter = new CollectionPaginationEndpointFilter();
+        var context = Context("GET", "/v1/admin/example");
+        context.HttpContext.Request.QueryString = new QueryString("?page=invalid&pageSize=2");
+        var enumerations = 0;
+        IEnumerable<int> Values()
+        {
+            enumerations++;
+            for (var i = 1; i <= 5; i++)
+                yield return i;
+        }
+
+        var result = await filter.InvokeAsync(context, _ => ValueTask.FromResult<object?>(Results.Ok(Values())));
+        var page = Assert.IsType<PagedResult<object?>>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
+        Assert.Equal(1, enumerations);
+        Assert.Equal(new object?[] { 1, 2 }, page.Data);
+        Assert.Equal(5, page.Pagination.TotalItems);
+
+        foreach (var other in new IResult[] { Results.Ok("text"), Results.Ok(new Dictionary<string, int>()),
+            Results.Ok(page), Results.BadRequest(new[] { "error" }) })
+        {
+            Assert.Same(other, await filter.InvokeAsync(context, _ => ValueTask.FromResult<object?>(other)));
+        }
+    }
+
     [Theory]
+    [InlineData("/v1/admin/example")]
     [InlineData("/v1/admin/provider-errors/recent")]
     [InlineData("/v1/admin/providers/settings-schema")]
-    public async Task CollectionFilter_DoesNotWrapDocumentedArrayResponses(string path)
+    public async Task OperationLogging_PreservesCollectionResponsesOnEveryPath(string path)
     {
         var filter = new OperationLoggingEndpointFilter(
             NullLogger<OperationLoggingEndpointFilter>.Instance);

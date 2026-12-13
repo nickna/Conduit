@@ -32,6 +32,7 @@ public static class PromptCachingEndpoints
             .WithSummary("Update prompt caching configuration")
             .Produces<PromptCachingConfigDto>().Produces<AdminProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json");
         group.MapGet("/capabilities", GetCapabilities).WithName("PromptCaching_GetCapabilities")
+            .WithCollectionPagination()
             .WithSummary("Get provider prompt caching capabilities")
             .Produces<IReadOnlyList<PromptCachingCapability>>();
         group.MapGet("/analytics", GetAnalytics).WithName("PromptCaching_GetAnalytics")

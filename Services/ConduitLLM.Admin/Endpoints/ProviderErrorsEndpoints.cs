@@ -68,15 +68,17 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithTags("Provider Errors");
             group.MapGet("/recent", ([FromServices] ProviderErrorsEndpoints e, int? providerId = null, int? keyId = null, int limit = 100) => e.GetRecentErrors(providerId, keyId, limit))
                 .WithName("ProviderErrors_GetRecent")
+                .AsBoundedCollection()
                 .WithSummary("Get recent errors across all providers")
                 .WithParameterDescription("providerId", "Optional provider ID filter")
                 .WithParameterDescription("keyId", "Optional key ID filter")
                 .WithParameterDescription("limit", "Maximum number of errors to return (default: 100)")
-                .WithDescription("Returns a bounded tail window of the most recent provider errors; this is intentionally not a paged collection.")
+                .WithDescription("Returns up to the requested limit of the most recent provider errors.")
                 .Produces<List<ProviderErrorDto>>()
                 .Produces<AdminProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json");
             group.MapGet("/summary", ([FromServices] ProviderErrorsEndpoints e) => e.GetErrorSummary())
                 .WithName("ProviderErrors_GetSummary")
+                .WithCollectionPagination()
                 .WithSummary("Get error summary for all providers").Produces<List<ProviderErrorSummaryDto>>()
                 .Produces<AdminProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json");
             group.MapGet("/keys/{keyId}", ([FromServices] ProviderErrorsEndpoints e, int keyId) => e.GetKeyErrors(keyId))

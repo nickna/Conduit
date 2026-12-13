@@ -37,7 +37,7 @@ namespace ConduitLLM.Admin.Services
         }
 
         /// <inheritdoc />
-        public async Task<List<DriftItemDto>> GetDriftItemsAsync(string? status, string? driftType, int? providerId, int page, int pageSize)
+        public async Task<PagedResult<DriftItemDto>> GetDriftItemsAsync(string? status, string? driftType, int? providerId, int page, int pageSize)
         {
             await using var db = await _dbFactory.CreateDbContextAsync();
             var query = db.ProviderMetadataDriftItems
@@ -54,14 +54,14 @@ namespace ConduitLLM.Admin.Services
             if (providerId.HasValue)
                 query = query.Where(x => x.ProviderId == providerId.Value);
 
-            var items = await query
-                .OrderByDescending(x => x.LastDetectedAt)
-                .Skip(Math.Max(0, page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
-
+            var (items, pagination) = await ReadPageAsync(
+                query.OrderByDescending(x => x.LastDetectedAt).ThenByDescending(x => x.Id), page, pageSize);
             var providerNames = await LoadProviderNamesAsync(db, items.Select(i => i.ProviderId));
-            return items.Select(i => MapItem(i, providerNames)).ToList();
+            return new PagedResult<DriftItemDto>
+            {
+                Data = items.Select(i => MapItem(i, providerNames)).ToList(),
+                Pagination = pagination
+            };
         }
 
         /// <inheritdoc />
@@ -160,30 +160,39 @@ namespace ConduitLLM.Admin.Services
         }
 
         /// <inheritdoc />
-        public async Task<List<ProviderSyncRunDto>> GetSyncRunsAsync(int page, int pageSize)
+        public async Task<PagedResult<ProviderSyncRunDto>> GetSyncRunsAsync(int page, int pageSize)
         {
             await using var db = await _dbFactory.CreateDbContextAsync();
-            var runs = await db.ProviderMetadataSyncRuns.AsNoTracking()
-                .OrderByDescending(r => r.Id)
-                .Skip(Math.Max(0, page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
-
-            return runs.Select(r => new ProviderSyncRunDto
+            var (runs, pagination) = await ReadPageAsync(
+                db.ProviderMetadataSyncRuns.AsNoTracking().OrderByDescending(r => r.Id), page, pageSize);
+            return new PagedResult<ProviderSyncRunDto>
             {
-                Id = r.Id,
-                ProviderType = r.ProviderType.ToString(),
-                StartedAt = r.StartedAt,
-                CompletedAt = r.CompletedAt,
-                Status = r.Status,
-                TriggeredBy = r.TriggeredBy,
-                ModelsFetched = r.ModelsFetched,
-                MappingsChecked = r.MappingsChecked,
-                ItemsCreated = r.ItemsCreated,
-                ItemsUpdated = r.ItemsUpdated,
-                ItemsAutoResolved = r.ItemsAutoResolved,
-                ErrorMessage = r.ErrorMessage
-            }).ToList();
+                Pagination = pagination,
+                Data = runs.Select(r => new ProviderSyncRunDto
+                {
+                    Id = r.Id,
+                    ProviderType = r.ProviderType.ToString(),
+                    StartedAt = r.StartedAt,
+                    CompletedAt = r.CompletedAt,
+                    Status = r.Status,
+                    TriggeredBy = r.TriggeredBy,
+                    ModelsFetched = r.ModelsFetched,
+                    MappingsChecked = r.MappingsChecked,
+                    ItemsCreated = r.ItemsCreated,
+                    ItemsUpdated = r.ItemsUpdated,
+                    ItemsAutoResolved = r.ItemsAutoResolved,
+                    ErrorMessage = r.ErrorMessage
+                }).ToList()
+            };
+        }
+
+        private static async Task<(List<T>, PaginationMetadata)> ReadPageAsync<T>(
+            IOrderedQueryable<T> query, int page, int pageSize)
+        {
+            var total = await query.CountAsync();
+            var offset = ((long)page - 1) * pageSize;
+            List<T> rows = offset >= total ? [] : await query.Skip((int)offset).Take(pageSize).ToListAsync();
+            return (rows, PaginationMetadata.Create(page, pageSize, total));
         }
 
         private async Task ApplyDriftAsync(ConduitDbContext db, ProviderMetadataDriftItem item, ModelProviderMapping mapping)
