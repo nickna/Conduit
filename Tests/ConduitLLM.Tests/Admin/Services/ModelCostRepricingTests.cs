@@ -132,7 +132,46 @@ public sealed class ModelCostRepricingTests : RepositoryTestBase
         await using var other = CreateContext();
         // Leave UpdatedAt untouched to prove the guard is not dependent on clock resolution.
         await other.ModelCosts.ExecuteUpdateAsync(s => s.SetProperty(c => c.InputCostPerMillionTokens, 6m));
-        using var host = Host(Service(repository: new SnapshotRepository(CreateDbContextFactory(), original!)));
+        await AssertStaleWriteRejectedAsync(original!, patch);
+        await AssertUnchangedAsync(6m);
+    }
+
+    [Theory]
+    [InlineData("""{"modelProviderTypeAssociationIds":[10]}""")]
+    [InlineData(null)]
+    public async Task StalePatchOrDeleteCannotOverwriteInterveningAssociationOnlyChange(string? patch)
+    {
+        var original = (await _repository.GetByIdAsync(1))!;
+        var updated = await Service().UpdateModelCostAsync(1, new UpdateModelCostDto
+            { ModelProviderTypeAssociationIds = [20] });
+        Assert.True(updated!.UpdatedAt > original.UpdatedAt);
+
+        await AssertStaleWriteRejectedAsync(original, patch);
+        var saved = (await _repository.GetByIdAsync(1))!;
+        Assert.Equal(updated.UpdatedAt, saved.UpdatedAt);
+        Assert.Equal(20, Assert.Single(saved.ModelProviderTypeAssociations).Id);
+        _bus.Verify(bus => bus.PublishAsync(It.Is<ModelCostChanged>(change =>
+            change.ChangedProperties.Contains(nameof(ModelCost.ModelProviderTypeAssociations))),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _bus.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task UnchangedAssociationsPreserveTimestampAndSkipOutbox()
+    {
+        var original = (await _repository.GetByIdAsync(1))!;
+        var outbox = new Mock<IModelCostChangeOutbox>(MockBehavior.Strict);
+        var updated = await Service(outbox.Object).UpdateModelCostAsync(1, new UpdateModelCostDto
+            { ModelProviderTypeAssociationIds = [10] });
+
+        Assert.Equal(original.UpdatedAt, updated!.UpdatedAt);
+        outbox.VerifyNoOtherCalls();
+        await AssertUnchangedAsync();
+    }
+
+    private async Task AssertStaleWriteRejectedAsync(ModelCost original, string? patch)
+    {
+        using var host = Host(Service(repository: new SnapshotRepository(CreateDbContextFactory(), original)));
         using var body = new StringContent(patch ?? "", Encoding.UTF8, "application/merge-patch+json");
         using var response = patch is null
             ? await host.Client.DeleteAsync("/v1/admin/model-costs/1")
@@ -140,7 +179,6 @@ public sealed class ModelCostRepricingTests : RepositoryTestBase
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        await AssertUnchangedAsync(6m);
     }
 
     [Fact]

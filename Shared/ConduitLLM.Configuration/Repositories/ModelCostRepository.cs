@@ -122,22 +122,34 @@ namespace ConduitLLM.Configuration.Repositories
                     row = replacement!.CopyScalarValues();
                     OnBeforeCreate(row);
                     context.ModelCosts.Add(row);
+                    await context.SaveChangesAsync(cancellationToken); // Obtain the price ID before assigning links.
                 }
                 else
                 {
                     row = await LockOriginalAsync(context, original, cancellationToken);
+                }
+
+                var changed = replacement is not null && requested is not null &&
+                    await ReplaceAssociationsAsync(context, row.Id, requested, cancellationToken);
+                if (original is not null)
+                {
                     if (replacement is null)
                         context.ModelCosts.Remove(row);
                     else
                     {
                         context.Entry(row).CurrentValues.SetValues(context.Entry(replacement).CurrentValues);
-                        if (context.ChangeTracker.HasChanges()) OnBeforeUpdate(row);
+                        // Link updates bypass EF tracking. Advance the price snapshot for those edits
+                        // too, even when both writes occur in the same PostgreSQL microsecond.
+                        if (changed || context.ChangeTracker.HasChanges())
+                        {
+                            OnBeforeUpdate(row);
+                            if (row.UpdatedAt - original.UpdatedAt < TimeSpan.FromMicroseconds(1))
+                                row.UpdatedAt = original.UpdatedAt.AddMicroseconds(1);
+                        }
                     }
+                    await context.SaveChangesAsync(cancellationToken);
                 }
-                await context.SaveChangesAsync(cancellationToken);
 
-                var changed = replacement is not null && requested is not null &&
-                    await ReplaceAssociationsAsync(context, row.Id, requested, cancellationToken);
                 if (beforeCommit is not null)
                     await beforeCommit(transaction.GetDbTransaction(), row.Id, changed);
 
