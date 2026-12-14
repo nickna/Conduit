@@ -10,7 +10,7 @@ using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
+using ConduitLLM.Configuration.Repositories;
 using Microsoft.Extensions.Logging;
 
 using Moq;
@@ -27,8 +27,6 @@ namespace ConduitLLM.Tests.Configuration.Services
     [Trait("Component", "BatchSpendUpdateService")]
     public class BatchSpendUpdateServiceTests : IDisposable
     {
-        private readonly ServiceProvider _serviceProvider;
-        private readonly Mock<IServiceScopeFactory> _mockScopeFactory;
         private readonly TestRedisConnectionFactory _testRedisFactory;
         private readonly Mock<ILogger<BatchSpendUpdateService>> _mockLogger;
         private readonly Mock<IConnectionMultiplexer> _mockRedisConnection;
@@ -38,7 +36,6 @@ namespace ConduitLLM.Tests.Configuration.Services
         private readonly BatchSpendUpdateService _service;
         private readonly IConfigurationDbContext _dbContext;
         private readonly ConduitDbContext _concreteDbContext;
-        private readonly Mock<IVirtualKeyGroupRepository> _mockGroupRepository;
         private readonly SqliteTestDatabase _database;
 
         public BatchSpendUpdateServiceTests()
@@ -61,34 +58,15 @@ namespace ConduitLLM.Tests.Configuration.Services
             _mockRedisConnection.Setup(x => x.GetEndPoints(It.IsAny<bool>()))
                 .Returns(new[] { endPoint });
             
-            // Redis factory is now handled by TestRedisConnectionFactory
-
-            // Setup service provider
-            _mockGroupRepository = new Mock<IVirtualKeyGroupRepository>();
-            
-            var services = new ServiceCollection();
-            services.AddSingleton<IConfigurationDbContext>(_dbContext);
-            services.AddSingleton(_mockGroupRepository.Object);
-            services.AddLogging();
-            
-            _serviceProvider = services.BuildServiceProvider();
-            
-            _mockScopeFactory = new Mock<IServiceScopeFactory>();
-            var mockScope = new Mock<IServiceScope>();
-            mockScope.Setup(x => x.ServiceProvider).Returns(_serviceProvider);
-            _mockScopeFactory.Setup(x => x.CreateScope()).Returns(mockScope.Object);
-            
             _mockLogger = new Mock<ILogger<BatchSpendUpdateService>>();
             _mockAlertingService = new Mock<IBillingAlertingService>();
             
-            var batchOptions = Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions()); // Use defaults
-            _service = new BatchSpendUpdateService(
-                _mockScopeFactory.Object,
-                _testRedisFactory,
-                batchOptions,
-                _mockLogger.Object,
-                _mockAlertingService.Object);
+            _service = CreateService(new EfVirtualKeyRuntimeStore(_database.CreateDbContextFactory()));
         }
+
+        private BatchSpendUpdateService CreateService(IVirtualKeyRuntimeStore store) => new(
+            store, _testRedisFactory, Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions()),
+            _mockLogger.Object, _mockAlertingService.Object);
 
         [Fact]
         public async Task FlushPendingUpdates_ShouldCreateSingleTransactionWithCorrectBalance()
@@ -127,37 +105,6 @@ namespace ConduitLLM.Tests.Configuration.Services
             
             SetupPendingSpendClaim(groupId, usageCost, new Dictionary<int, decimal> { [1] = usageCost });
             
-            // Setup the repository mock to adjust balance correctly
-            _mockGroupRepository.Setup(x => x.AdjustBalanceIdempotentAsync(
-                groupId, 
-                -usageCost, 
-                It.Is<string>(key => key.StartsWith("batch-spend:")),
-                It.IsAny<string>(), 
-                "System",
-                ReferenceType.System,
-                It.IsAny<string>()))
-                .ReturnsAsync(new BalanceAdjustmentResult(expectedBalance, usageCost, Applied: true))
-                .Callback<int, decimal, string, string, string, ReferenceType, string>((gId, amount, _, desc, initiatedBy, _, _) =>
-                {
-                    // Simulate what the real repository does
-                    group.Balance += amount;
-                    group.LifetimeSpent += Math.Abs(amount);
-                    group.UpdatedAt = DateTime.UtcNow;
-                    
-                    var transaction = new VirtualKeyGroupTransaction
-                    {
-                        VirtualKeyGroupId = gId,
-                        TransactionType = TransactionType.Debit,
-                        Amount = Math.Abs(amount),
-                        BalanceAfter = group.Balance,
-                        Description = desc,
-                        InitiatedBy = initiatedBy,
-                        CreatedAt = DateTime.UtcNow
-                    };
-                    _dbContext.VirtualKeyGroupTransactions.Add(transaction);
-                    _concreteDbContext.SaveChanges();
-                });
-            
             // Act
             var result = await _service.FlushPendingUpdatesAsync();
             
@@ -177,9 +124,11 @@ namespace ConduitLLM.Tests.Configuration.Services
             Assert.Equal(expectedBalance, transaction.BalanceAfter); // This is the key assertion
             Assert.Contains("API usage", transaction.Description);
             Assert.Equal("System", transaction.InitiatedBy);
+            Assert.Equal(ReferenceType.System, transaction.ReferenceType);
+            Assert.StartsWith("batch-spend:", transaction.IdempotencyKey);
             
             // Verify the group balance was updated correctly
-            var updatedGroup = await _dbContext.VirtualKeyGroups.FindAsync(groupId);
+            var updatedGroup = await _dbContext.VirtualKeyGroups.AsNoTracking().SingleAsync(g => g.Id == groupId);
             Assert.Equal(expectedBalance, updatedGroup.Balance);
             Assert.Equal(usageCost, updatedGroup.LifetimeSpent);
 
@@ -224,35 +173,6 @@ namespace ConduitLLM.Tests.Configuration.Services
                 [1] = key1Usage,
                 [2] = key2Usage
             });
-            
-            // Setup repository mock
-            _mockGroupRepository.Setup(x => x.AdjustBalanceIdempotentAsync(
-                groupId, 
-                -totalUsage, 
-                It.Is<string>(key => key.StartsWith("batch-spend:")),
-                It.Is<string>(s => s.Contains("2 virtual keys")), 
-                "System",
-                ReferenceType.System,
-                It.IsAny<string>()))
-                .ReturnsAsync(new BalanceAdjustmentResult(expectedBalance, totalUsage, Applied: true))
-                .Callback<int, decimal, string, string, string, ReferenceType, string>((gId, amount, _, desc, initiatedBy, _, _) =>
-                {
-                    group.Balance += amount;
-                    group.LifetimeSpent += Math.Abs(amount);
-                    
-                    var transaction = new VirtualKeyGroupTransaction
-                    {
-                        VirtualKeyGroupId = gId,
-                        TransactionType = TransactionType.Debit,
-                        Amount = Math.Abs(amount),
-                        BalanceAfter = group.Balance,
-                        Description = desc,
-                        InitiatedBy = initiatedBy,
-                        CreatedAt = DateTime.UtcNow
-                    };
-                    _dbContext.VirtualKeyGroupTransactions.Add(transaction);
-                    _concreteDbContext.SaveChanges();
-                });
             
             // Act
             var result = await _service.FlushPendingUpdatesAsync();
@@ -337,7 +257,7 @@ namespace ConduitLLM.Tests.Configuration.Services
         [InlineData(DateTimeKind.Utc)]
         [InlineData(DateTimeKind.Local)]
         [InlineData(DateTimeKind.Unspecified)]
-        public async Task QueueSpendUpdateAsync_WithRuntimeStore_DoesNotResolveEfServices(DateTimeKind kind)
+        public async Task QueueSpendUpdateAsync_UsesStoreWithoutSnapshotProjection(DateTimeKind kind)
         {
             const int virtualKeyId = 41;
             const int groupId = 13;
@@ -364,18 +284,11 @@ namespace ConduitLLM.Tests.Configuration.Services
                     It.IsAny<RedisValue[]>(),
                     It.IsAny<CommandFlags>()))
                 .ReturnsAsync(RedisResult.Create((RedisValue)1));
-            using var service = new BatchSpendUpdateService(
-                _mockScopeFactory.Object,
-                _testRedisFactory,
-                Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions()),
-                _mockLogger.Object,
-                _mockAlertingService.Object,
-                runtimeStore: runtimeStore.Object);
+            using var service = CreateService(runtimeStore.Object);
 
             await service.QueueSpendUpdateAsync(virtualKeyId, cost, WithTimestampKind(billedAt, kind));
 
             runtimeStore.VerifyAll();
-            _mockScopeFactory.Verify(factory => factory.CreateScope(), Times.Never);
             _mockRedisDb.Verify(database => database.ScriptEvaluateAsync(
                 It.IsAny<string>(),
                 It.Is<RedisKey[]>(keys =>
@@ -422,23 +335,20 @@ namespace ConduitLLM.Tests.Configuration.Services
                     It.IsAny<CommandFlags>()))
                 .ReturnsAsync(RedisResult.Create((RedisValue)1));
 
-            _mockGroupRepository.Setup(x => x.AdjustBalanceIdempotentAsync(
-                    groupId,
-                    -usageCost,
-                    It.Is<string>(key => key.StartsWith("batch-spend:")),
-                    "API usage",
-                    "System",
-                    ReferenceType.System,
-                    It.IsAny<string>(),
-                    billingWindow))
-                .ReturnsAsync(new BalanceAdjustmentResult(98.75m, usageCost, Applied: true));
+            var store = new Mock<IVirtualKeyRuntimeStore>(MockBehavior.Strict);
+            store.Setup(x => x.AdjustBalanceAsync(It.Is<VirtualKeyBalanceAdjustment>(value =>
+                    value.GroupId == groupId && value.Amount == -usageCost &&
+                    value.IdempotencyKey!.StartsWith("batch-spend:") &&
+                    value.Description == "API usage" && value.InitiatedBy == "System" &&
+                    value.ReferenceType == VirtualKeyBalanceReferenceType.System &&
+                    value.BillingWindowStartUtc == billingWindow), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new VirtualKeyBalanceAdjustmentResult(98.75m, usageCost, true));
+            store.Setup(x => x.GetKeyHashesByGroupIdAsync(groupId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<string>());
+            using var service = CreateService(store.Object);
 
-            // Act
-            var result = await _service.FlushPendingUpdatesAsync();
-
-            // Assert
-            Assert.Equal(1, result);
-            _mockGroupRepository.VerifyAll();
+            Assert.Equal(1, await service.FlushPendingUpdatesAsync());
+            store.VerifyAll();
             _mockRedisDb.Verify(x => x.ScriptEvaluateAsync(
                 It.IsAny<string>(),
                 It.IsAny<RedisKey[]>(),
@@ -638,18 +548,14 @@ namespace ConduitLLM.Tests.Configuration.Services
             const decimal usageCost = 12.50m;
             SetupPendingSpendClaim(groupId, usageCost, new Dictionary<int, decimal>());
 
-            _mockGroupRepository.Setup(x => x.AdjustBalanceIdempotentAsync(
-                    groupId,
-                    -usageCost,
-                    It.Is<string>(key => key.StartsWith("batch-spend:")),
-                    It.IsAny<string>(),
-                    "System",
-                    ReferenceType.System,
-                    It.IsAny<string>()))
+            var store = new Mock<IVirtualKeyRuntimeStore>(MockBehavior.Strict);
+            store.Setup(x => x.AdjustBalanceAsync(It.Is<VirtualKeyBalanceAdjustment>(value =>
+                    value.GroupId == groupId && value.Amount == -usageCost &&
+                    value.IdempotencyKey!.StartsWith("batch-spend:") &&
+                    value.ReferenceType == VirtualKeyBalanceReferenceType.System), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new InvalidOperationException("database unavailable"));
-
-            // Act
-            var act = () => _service.FlushPendingUpdatesAsync();
+            using var service = CreateService(store.Object);
+            var act = () => service.FlushPendingUpdatesAsync();
 
             // Assert
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(act);
@@ -681,29 +587,26 @@ namespace ConduitLLM.Tests.Configuration.Services
                     It.IsAny<CommandFlags>()))
                 .ReturnsAsync(1L);
 
-            _mockGroupRepository.Setup(x => x.AdjustBalanceIdempotentAsync(
-                    groupId,
-                    -usageCost,
-                    $"batch-spend:{claimId}",
-                    "API usage",
-                    "System",
-                    ReferenceType.System,
-                    claimId))
-                .ReturnsAsync(new BalanceAdjustmentResult(95.25m, usageCost, Applied: false));
+            var store = new Mock<IVirtualKeyRuntimeStore>(MockBehavior.Strict);
+            store.Setup(x => x.AdjustBalanceAsync(It.Is<VirtualKeyBalanceAdjustment>(value =>
+                    value.GroupId == groupId && value.Amount == -usageCost &&
+                    value.IdempotencyKey == $"batch-spend:{claimId}" && value.ReferenceId == claimId &&
+                    value.Description == "API usage" && value.InitiatedBy == "System" &&
+                    value.ReferenceType == VirtualKeyBalanceReferenceType.System), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new VirtualKeyBalanceAdjustmentResult(95.25m, usageCost, false));
+            store.Setup(x => x.GetKeyHashesByGroupIdAsync(groupId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<string>());
+            using var service = CreateService(store.Object);
 
-            // Act
-            var result = await _service.FlushPendingUpdatesAsync();
-
-            // Assert
-            Assert.Equal(1, result);
-            _mockGroupRepository.VerifyAll();
+            Assert.Equal(1, await service.FlushPendingUpdatesAsync());
+            store.VerifyAll();
             _mockRedisDb.Verify(x => x.KeyDeleteAsync(
                 It.Is<RedisKey[]>(keys => keys.Length == 1 && keys[0] == processingKey),
                 It.IsAny<CommandFlags>()), Times.Once);
         }
 
         [Fact]
-        public async Task FlushPendingUpdates_WithRuntimeStore_DoesNotResolveEfServices()
+        public async Task FlushPendingUpdates_ReportsAffectedKeyHashesFromStore()
         {
             const int groupId = 13;
             const int virtualKeyId = 41;
@@ -724,13 +627,7 @@ namespace ConduitLLM.Tests.Configuration.Services
                     groupId,
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(["native-hash-41"]);
-            using var service = new BatchSpendUpdateService(
-                _mockScopeFactory.Object,
-                _testRedisFactory,
-                Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions()),
-                _mockLogger.Object,
-                _mockAlertingService.Object,
-                runtimeStore: runtimeStore.Object);
+            using var service = CreateService(runtimeStore.Object);
 
             var updatedHashes = Array.Empty<string>();
             service.SpendUpdatesCompleted += (hashes, _) =>
@@ -743,74 +640,34 @@ namespace ConduitLLM.Tests.Configuration.Services
             Assert.Equal(1, result);
             Assert.Equal(["native-hash-41"], updatedHashes);
             runtimeStore.VerifyAll();
-            _mockScopeFactory.Verify(factory => factory.CreateScope(), Times.Never);
         }
 
         [Theory]
-        [InlineData(true, DateTimeKind.Utc)]
-        [InlineData(true, DateTimeKind.Local)]
-        [InlineData(true, DateTimeKind.Unspecified)]
-        [InlineData(false, DateTimeKind.Utc)]
-        [InlineData(false, DateTimeKind.Local)]
-        [InlineData(false, DateTimeKind.Unspecified)]
+        [InlineData(DateTimeKind.Utc)]
+        [InlineData(DateTimeKind.Local)]
+        [InlineData(DateTimeKind.Unspecified)]
         public async Task FlushPendingUpdates_FallbackRecovery_PreservesOriginalUtcHour(
-            bool runtimeStore, DateTimeKind kind)
+            DateTimeKind kind)
         {
             const int groupId = 13;
             const int virtualKeyId = 41;
             const decimal fallbackCost = 2.75m;
             var usageUtc = new DateTime(2000, 1, 1, 2, 37, 49, DateTimeKind.Utc);
             var expectedWindow = new DateTime(2000, 1, 1, 2, 0, 0, DateTimeKind.Utc);
-            DateTime? recoveredWindow = null;
             _dbContext.VirtualKeyGroups.Add(new VirtualKeyGroup { Id = groupId, GroupName = "Recovery" });
             _dbContext.VirtualKeys.Add(new VirtualKey
                 { Id = virtualKeyId, VirtualKeyGroupId = groupId, KeyHash = "recovered-key" });
             await _dbContext.SaveChangesAsync();
 
-            // A Redis claim allows recovery to run despite the separately tracked
-            // fallback-only drain issue (#1603).
             SetupPendingSpendClaim(groupId, 0.125m, new Dictionary<int, decimal>());
-            _mockGroupRepository.Setup(repository => repository.AdjustBalanceIdempotentAsync(
-                    groupId, -0.125m, It.IsAny<string>(), It.IsAny<string>(),
-                    "System", ReferenceType.System, It.IsAny<string>()))
-                .ReturnsAsync(new BalanceAdjustmentResult(49.875m, 0.125m, true));
-            _mockGroupRepository.Setup(repository => repository.AdjustBalanceIdempotentAsync(
-                    groupId, -fallbackCost, It.IsAny<string>(), It.IsAny<string>(), "System",
-                    ReferenceType.VirtualKey, "41", It.IsAny<DateTime>()))
-                .Callback<int, decimal, string, string, string, ReferenceType, string, DateTime>(
-                    (_, _, _, _, _, _, _, window) => recoveredWindow = window)
-                .ReturnsAsync(new BalanceAdjustmentResult(47.125m, 2.875m, true));
-            var store = new Mock<IVirtualKeyRuntimeStore>();
-            store.Setup(value => value.GetByIdAsync(virtualKeyId, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new VirtualKeyRuntimeRecord
-                {
-                    Id = virtualKeyId, VirtualKeyGroupId = groupId, KeyHash = "recovered-key",
-                    Group = new VirtualKeyGroupRuntimeRecord { Id = groupId, Balance = 50m }
-                });
-            store.Setup(value => value.GetKeyHashesByGroupIdAsync(groupId, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(Array.Empty<string>());
-            store.Setup(value => value.AdjustBalanceAsync(
-                    It.IsAny<VirtualKeyBalanceAdjustment>(), It.IsAny<CancellationToken>()))
-                .Callback<VirtualKeyBalanceAdjustment, CancellationToken>((adjustment, _) =>
-                {
-                    if (adjustment.ReferenceId == "41")
-                    {
-                        recoveredWindow = adjustment.BillingWindowStartUtc;
-                    }
-                })
-                .ReturnsAsync(new VirtualKeyBalanceAdjustmentResult(47.125m, 2.875m, true));
-            using var nativeService = runtimeStore
-                ? new BatchSpendUpdateService(_mockScopeFactory.Object, _testRedisFactory,
-                    Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions()),
-                    _mockLogger.Object, _mockAlertingService.Object, runtimeStore: store.Object)
-                : null;
-            var service = nativeService ?? _service;
+            _service.QueueFallbackUpdate(virtualKeyId, fallbackCost, WithTimestampKind(usageUtc, kind));
+            Assert.Equal(2, await _service.FlushPendingUpdatesAsync());
 
-            service.QueueFallbackUpdate(virtualKeyId, fallbackCost, WithTimestampKind(usageUtc, kind));
-            await service.FlushPendingUpdatesAsync();
-
-            Assert.Equal(expectedWindow, recoveredWindow);
-            Assert.Equal(DateTimeKind.Utc, recoveredWindow.Value.Kind);
+            var recovered = await _dbContext.VirtualKeyGroupTransactions.AsNoTracking()
+                .SingleAsync(row => row.ReferenceType == ReferenceType.VirtualKey);
+            Assert.Equal(expectedWindow, recovered.BillingWindowStartUtc);
+            Assert.Equal(fallbackCost, recovered.Amount);
+            Assert.StartsWith("fallback-spend:", recovered.IdempotencyKey);
         }
 
         private static DateTime WithTimestampKind(DateTime utc, DateTimeKind kind) => kind switch
@@ -879,7 +736,6 @@ namespace ConduitLLM.Tests.Configuration.Services
         public void Dispose()
         {
             _concreteDbContext?.Dispose();
-            _serviceProvider?.Dispose();
             _service?.Dispose();
             _database.Dispose();
         }

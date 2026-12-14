@@ -46,7 +46,8 @@ public class PricingRulesValidator : IPricingRulesValidator
 {
     private readonly ILogger<PricingRulesValidator> _logger;
 
-    private static readonly string[] ValidPricingTypes = { "per_unit", "per_second", "per_step" };
+    private static readonly string[] ValidPricingTypes = PricingRuleTemplates.SupportedTypes
+        .Select(type => type.Type).ToArray();
     private static readonly string[] ValidUnitFields = { "ImageCount", "VideoCount", "VideoDurationSeconds", "InferenceSteps" };
 
     public PricingRulesValidator(ILogger<PricingRulesValidator> logger)

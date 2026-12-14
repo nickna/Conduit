@@ -10,6 +10,7 @@ public static class GatewayEndpointServiceCollectionExtensions
         services.AddScoped<AuthEndpoints>();
         services.AddScoped<CompletionsEndpoints>();
         services.AddScoped<DiscoveryEndpoints>();
+        services.AddScoped<AsyncTaskCancellation>();
         services.AddScoped<TasksEndpoints>();
         services.AddFunctionEndpoints();
         services.AddScoped<RerankEndpoints>();

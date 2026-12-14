@@ -35,6 +35,9 @@ namespace ConduitLLM.Core.Interfaces
         /// <returns>The current task status</returns>
         Task<AsyncTaskStatus?> GetTaskStatusAsync(string taskId, CancellationToken cancellationToken = default);
 
+        /// <summary>Bypass the status cache when a worker must act on a committed state.</summary>
+        Task<TaskState?> GetPersistedStateAsync(string taskId, CancellationToken cancellationToken = default);
+
         /// <summary>
         /// Updates the status of a task.
         /// </summary>
@@ -64,7 +67,8 @@ namespace ConduitLLM.Core.Interfaces
         /// </summary>
         /// <param name="taskId">The ID of the task to cancel</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        Task CancelTaskAsync(string taskId, CancellationToken cancellationToken = default);
+        /// <returns>True when this request committed the terminal transition, including an uncertain provider outcome.</returns>
+        Task<bool> CancelTaskAsync(string taskId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Deletes a task and its associated data.

@@ -43,13 +43,12 @@ internal static class SpendProcessingExtensions
     {
         var logger = services.GetRequiredService<ILogger<BatchSpendUpdateService>>();
         var queue = new BatchSpendUpdateService(
-            services.GetRequiredService<IServiceScopeFactory>(),
+            services.GetRequiredService<IVirtualKeyRuntimeStore>(),
             services.GetRequiredService<RedisConnectionFactory>(),
             services.GetRequiredService<IOptions<BatchSpendingOptions>>(),
             logger,
             services.GetRequiredService<IBillingAlertingService>(),
-            services.GetRequiredService<IRedisCircuitBreaker>(),
-            services.GetRequiredService<IVirtualKeyRuntimeStore>());
+            services.GetRequiredService<IRedisCircuitBreaker>());
 
         var cache = services.GetRequiredService<IVirtualKeyCache>();
         // The queue awaits each subscriber, logs failures and propagates shutdown cancellation.

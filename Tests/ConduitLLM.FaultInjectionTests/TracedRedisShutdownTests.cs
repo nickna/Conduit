@@ -73,9 +73,9 @@ public sealed class TracedRedisShutdownTests(BillingFaultFixture fixture)
         {
             var cache = provider.GetRequiredService<IVirtualKeyCache>();
             var service = new BatchSpendUpdateService(
-                provider.GetRequiredService<IServiceScopeFactory>(), redisFactory,
+                new NpgsqlVirtualKeyRuntimeStore(dataSource), redisFactory,
                 Options.Create(new BatchSpendingOptions { FlushIntervalSeconds = 3600, MaximumIntervalSeconds = 7200 }),
-                log, Mock.Of<IBillingAlertingService>(), runtimeStore: new NpgsqlVirtualKeyRuntimeStore(dataSource));
+                log, Mock.Of<IBillingAlertingService>());
             service.SpendUpdatesCompleted += (hashes, token) => cache.InvalidateVirtualKeysAsync(hashes, token);
             return service;
         });

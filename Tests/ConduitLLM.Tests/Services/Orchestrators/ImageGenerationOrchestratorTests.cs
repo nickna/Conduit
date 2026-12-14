@@ -1,13 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Models.Pricing;
 using ConduitLLM.Core.Services;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using ConduitLLM.Configuration.Interfaces;
 using Moq;
 using Xunit;
@@ -33,7 +37,9 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         {
         }
 
-        protected override ImageGenerationOrchestrator CreateOrchestrator()
+        protected override ImageGenerationOrchestrator CreateOrchestrator() => CreateOrchestrator(null);
+
+        private ImageGenerationOrchestrator CreateOrchestrator(IBatchSpendUpdateService? spend, TimeProvider? clock = null)
         {
             return new ImageGenerationOrchestrator(
                 ClientFactoryMock.Object,
@@ -50,7 +56,28 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 Metrics,
                 ErrorTrackingServiceMock.Object,
                 LoggerMock.Object as ILogger<ImageGenerationOrchestrator> ?? new Mock<ILogger<ImageGenerationOrchestrator>>().Object,
-                reconciliationStore: _reconciliationStoreMock?.Object);
+                batchSpendService: spend,
+                reconciliationStore: _reconciliationStoreMock?.Object)
+            {
+                LeaseTimeProvider = clock ?? TimeProvider.System
+            };
+        }
+
+        [Theory]
+        [InlineData(TaskState.Cancelled, true, true)]
+        [InlineData(TaskState.Indeterminate, true, false)]
+        [InlineData(TaskState.Processing, false, false)]
+        public async Task CancellationSignalRespectsCommittedOutcomeAndLaterRetriesAsync(
+            TaskState state, bool signal, bool reportCancelled)
+        {
+            TaskServiceMock.Setup(t => t.GetPersistedStateAsync("job", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(state);
+            await Orchestrator.HandleAsync(new ImageGenerationCancelled { TaskId = "job" }, CreateEventContext());
+            TaskRegistryMock.Verify(r => r.TryCancel("job"), signal ? Times.Once() : Times.Never());
+            EventBusMock.Verify(b => b.PublishAsync(It.Is<ImageGenerationProgress>(e => e.Status == "cancelled"),
+                It.IsAny<CancellationToken>()), reportCancelled ? Times.Once() : Times.Never());
+            TaskServiceMock.Verify(t => t.GetPersistedStateAsync("job", It.IsAny<CancellationToken>()), Times.Once);
+            TaskServiceMock.VerifyNoOtherCalls();
         }
 
         protected override ImageGenerationRequested CreateTestEventRequest()
@@ -139,6 +166,47 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 It.IsAny<int?>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
             TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(request.TaskId, TaskState.Indeterminate,
                 It.IsAny<int?>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        public static TheoryData<int?, decimal> StepCharges => new()
+        {
+            { 50, 50m * 0.00015m },
+            { 51, 51m * 0.00013m },
+            { 0, 0.00013m },
+            { -1, 0.00013m },
+            { null, 0.00013m }
+        };
+
+        [Theory]
+        [MemberData(nameof(StepCharges))]
+        public async Task HandleAsync_BillsReportedImageStepsOnlyAsync(int? steps, decimal expectedCost)
+        {
+            var request = CreateTestEventRequest();
+            request.Request.ExtensionData = new()
+            {
+                ["num_inference_steps"] = JsonSerializer.SerializeToElement(5),
+                ["inference_steps"] = JsonSerializer.SerializeToElement(1),
+                ["pricing_parameters"] = JsonSerializer.SerializeToElement(new { inference_steps = 50 })
+            };
+            var response = CreateTestResponse();
+            response.Usage = new Usage { InferenceSteps = steps, ImageCount = 99, PromptTokens = 300, IsBatch = true };
+            SetupSuccessfulGeneration(response);
+            var evaluator = new PricingRulesEvaluator(NullLogger<PricingRulesEvaluator>.Instance);
+            var template = PricingRuleTemplates.Create("per_step");
+            CostServiceMock.Setup(service => service.CalculateCostAsync(
+                    "provider-model-id", It.IsAny<Usage>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string _, Usage usage, CancellationToken _) => evaluator.Evaluate(template, usage).Cost);
+
+            await Orchestrator.HandleAsync(request, CreateEventContext());
+
+            var billedSteps = steps > 0 ? steps : null;
+            CostServiceMock.Verify(service => service.CalculateCostAsync("provider-model-id",
+                It.Is<Usage>(usage => usage.InferenceSteps == billedSteps && usage.ImageCount == 2 &&
+                    usage.PromptTokens == null && usage.IsBatch == null),
+                It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(bus => bus.PublishAsync(
+                It.Is<SpendUpdateRequested>(spend => spend.Amount == expectedCost),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]
@@ -411,6 +479,52 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         }
 
         [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        public async Task LeaseHeartbeat_AlwaysReleasesClaimAndUnregistersWorkerAsync(bool disposed, bool renewalFails)
+        {
+            var request = CreateTestEventRequest();
+            var clock = new FakeTimeProvider();
+            var renewal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reservations = new Mock<IBatchSpendUpdateService>();
+            reservations.Setup(r => r.TryReserveSpendAsync(1, 0.01m, request.TaskId, It.IsNotNull<string>()))
+                .ReturnsAsync(true);
+            CancellationTokenSource? source = null;
+            TaskRegistryMock.Setup(r => r.RegisterClaimedTask(request.TaskId, It.IsAny<CancellationTokenSource>()))
+                .Callback((string _, CancellationTokenSource owner) => source = owner);
+            TaskServiceMock.Setup(t => t.MarkProviderInvocationStartedAsync(
+                    request.TaskId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns(async () =>
+                {
+                    // Keep the reservation live while the first heartbeat runs.
+                    clock.Advance(TimeSpan.FromMinutes(1));
+                    await renewal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    return false;
+                });
+            var failure = new IOException("Lease storage unavailable");
+            TaskServiceMock.Setup(t => t.ExtendTaskLeaseAsync(
+                    request.TaskId, It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+                .Returns(() =>
+                {
+                    if (disposed) source!.Dispose();
+                    renewal.TrySetResult();
+                    return renewalFails ? Task.FromException<bool>(failure) : Task.FromResult(false);
+                });
+
+            var execution = CreateOrchestrator(reservations.Object, clock).HandleAsync(request, CreateEventContext());
+            if (renewalFails)
+                Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => execution));
+            else
+                await execution;
+
+            Assert.NotNull(source);
+            Assert.Equal(!disposed && !renewalFails, source.IsCancellationRequested);
+            reservations.Verify(r => r.ReleaseSpendReservationAsync(1, request.TaskId, It.IsNotNull<string>()), Times.Once);
+            TaskRegistryMock.Verify(r => r.UnregisterTask(request.TaskId, source), Times.Once);
+        }
+
+        [Theory]
         [InlineData(0, true)]
         [InlineData(100, false)]
         public async Task HandleAsync_WhenGroupBalanceIsExhaustedOrReservationFails_ShouldNotCallProvider(
@@ -420,26 +534,10 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             var batchSpendService = new Mock<IBatchSpendUpdateService>();
             batchSpendService.Setup(x => x.GetPendingSpendForGroupAsync(7)).ReturnsAsync((decimal)pendingSpend);
             batchSpendService
-                .Setup(x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id"))
+                .Setup(x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id", It.IsAny<string>()))
                 .ReturnsAsync(false);
 
-            var orchestrator = new ImageGenerationOrchestrator(
-                ClientFactoryMock.Object,
-                TaskServiceMock.Object,
-                StorageServiceMock.Object,
-                EventBusMock.Object,
-                ModelMappingServiceMock.Object,
-                VirtualKeyServiceMock.Object,
-                CostServiceMock.Object,
-                TaskRegistryMock.Object,
-                WebhookServiceMock.Object,
-                HttpClientFactoryMock.Object,
-                ParameterValidatorMock.Object,
-                Metrics,
-                ErrorTrackingServiceMock.Object,
-                LoggerMock.Object as ILogger<ImageGenerationOrchestrator>
-                    ?? new Mock<ILogger<ImageGenerationOrchestrator>>().Object,
-                batchSpendService.Object);
+            var orchestrator = CreateOrchestrator(batchSpendService.Object);
 
             // Act
             await orchestrator.HandleAsync(CreateTestEventRequest(), CreateEventContext());
@@ -447,7 +545,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             // Assert
             batchSpendService.Verify(x => x.GetPendingSpendForGroupAsync(7), Times.Once);
             batchSpendService.Verify(
-                x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id"),
+                x => x.TryReserveSpendAsync(1, 0.01m, "test-task-id", It.IsNotNull<string>()),
                 expectReservation ? Times.Once() : Times.Never());
             ClientFactoryMock.Verify(
                 x => x.GetClientByProviderIdAsync(

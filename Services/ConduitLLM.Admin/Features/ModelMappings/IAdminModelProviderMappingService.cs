@@ -43,6 +43,9 @@ public interface IAdminModelProviderMappingService
     Task<ModelMappingWriteResult> UpdateMappingAsync(
         int id, ModelProviderMappingPatch patch, int? modelId = null);
 
+    /// <summary>Disable only the detached mapping reviewed by provider sync, rejecting intervening changes.</summary>
+    Task<ModelMappingWriteResult> DisableMappingAsync(ModelProviderMapping reviewed);
+
     /// <summary>Deletes a mapping within the optional model scope.</summary>
     Task<ModelMappingWriteResult> DeleteMappingAsync(int id, int? modelId = null);
 

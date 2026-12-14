@@ -11,7 +11,6 @@ using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Tests.Helpers;
 
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -249,9 +248,9 @@ public class BillingDurationCompatibilityTests
             .Returns(redis.Object);
         using var factory = new TestRedisConnectionFactory(connection.Object);
         using var batch = new BatchSpendUpdateService(
-            new Mock<IServiceScopeFactory>(MockBehavior.Strict).Object, factory,
+            runtimeStore.Object, factory,
             Options.Create(new BatchSpendingOptions()), NullLogger<BatchSpendUpdateService>.Instance,
-            new Mock<IBillingAlertingService>().Object, runtimeStore: runtimeStore.Object);
+            new Mock<IBillingAlertingService>().Object);
 
         await batch.QueueSpendUpdateAsync(keyId, cost, new DateTime(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc));
 

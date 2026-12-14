@@ -78,8 +78,12 @@ namespace ConduitLLM.Configuration.Interfaces
         /// Atomically reserves part of a virtual key group's available balance. Replays require
         /// the same owner and original maximum amount, including after a hold is reduced or settled.
         /// Legacy records whose original maximum is unknown reject reservation replays.
+        /// Concurrent media workers supply distinct attempt IDs to share one hold safely.
         /// </summary>
-        Task<bool> TryReserveSpendAsync(int virtualKeyId, decimal amount, string reservationId);
+        Task<bool> TryReserveSpendAsync(int virtualKeyId, decimal amount, string reservationId, string? attemptId = null);
+
+        /// <summary>Captures the workers currently sharing a media hold for scoped cleanup after a terminal commit.</summary>
+        Task<string[]> GetSpendReservationAttemptsAsync(int virtualKeyId, string reservationId);
 
         /// <summary>
         /// Moves a reservation into the invocation-started state. Started reservations
@@ -97,9 +101,10 @@ namespace ConduitLLM.Configuration.Interfaces
             DateTime? billedAtUtc = null);
 
         /// <summary>
-        /// Releases a previously-created spend reservation.
+        /// Releases the calling attempt's share of a reservation. Omit the attempt ID to
+        /// release the entire hold, including after a durable spend debit.
         /// </summary>
-        Task ReleaseSpendReservationAsync(int virtualKeyId, string reservationId);
+        Task ReleaseSpendReservationAsync(int virtualKeyId, string reservationId, string? attemptId = null);
 
         /// <summary>
         /// Binds an outstanding legacy reservation to an owner verified from request audit evidence.

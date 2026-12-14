@@ -274,6 +274,31 @@ namespace ConduitLLM.Tests.Configuration.Repositories
         }
 
         [Fact]
+        public async Task PatchPromotionRollsBackThePreviousPrimaryAndOtherFieldsTogetherAsync()
+        {
+            _context.AddRange(
+                new Provider { Id = 1, ProviderType = ProviderType.OpenAI, IsEnabled = true },
+                new ProviderKeyCredential { Id = 1, ProviderId = 1, IsPrimary = true, ApiKey = "one" },
+                new ProviderKeyCredential { Id = 2, ProviderId = 1, KeyName = "initial", ApiKey = "two" });
+            await _context.SaveChangesAsync();
+            var replacement = (await _repository.GetByIdAsync(2))!;
+            replacement.IsPrimary = true;
+            replacement.KeyName = "patched";
+
+            _saveFailure.Arm(failOnCall: 2);
+            await Assert.ThrowsAsync<DbUpdateException>(() => _repository.UpdateAsync(replacement));
+            _saveFailure.Disarm();
+            Assert.Equal(1, (await _repository.GetPrimaryKeyAsync(1))!.Id);
+            Assert.Equal("initial", (await _repository.GetByIdAsync(2))!.KeyName);
+
+            Assert.True(await _repository.UpdateAsync(replacement));
+            Assert.Equal(2, (await _repository.GetPrimaryKeyAsync(1))!.Id);
+            Assert.Equal("patched", (await _repository.GetByIdAsync(2))!.KeyName);
+            Assert.Equal(2, await _repository.SetPrimaryWithPreviousAsync(1, 1));
+            Assert.Equal(1, await _repository.SetPrimaryWithPreviousAsync(1, 1));
+        }
+
+        [Fact]
         public async Task SetPrimaryKeyAsync_WithMissingTarget_ShouldPreserveExistingPrimary()
         {
             var provider = new Provider

@@ -149,44 +149,19 @@ namespace ConduitLLM.Admin.Endpoints
         /// Get available pricing types
         /// </summary>
         /// <returns>List of pricing types with descriptions</returns>
-        public IResult GetPricingTypes()
-        {
-            var pricingTypes = new[]
+        public IResult GetPricingTypes() =>
+            Results.Ok(PricingRuleTemplates.SupportedTypes.Select(type => new PricingTypeInfo
             {
-                new PricingTypeInfo { Type = "per_unit", Description = "Per unit pricing (e.g., per image, per video)", Example = "1.0 * rate" },
-                new PricingTypeInfo { Type = "per_second", Description = "Per second pricing (e.g., video duration)", Example = "duration_seconds * rate" },
-                new PricingTypeInfo { Type = "per_step", Description = "Per inference step pricing", Example = "inference_steps * rate" },
-                new PricingTypeInfo { Type = "per_token", Description = "Per token pricing (input/output)", Example = "tokens * rate / 1_000_000" }
-            };
+                Type = type.Type,
+                Description = type.Description,
+                Example = type.Example
+            }).ToArray());
 
-            return Results.Ok(pricingTypes);
-        }
-
-        /// <summary>
-        /// Get available condition operators
-        /// </summary>
-        /// <returns>List of operators with descriptions</returns>
-        public IResult GetConditionOperators()
+        // PricingRulesEvaluator matches every condition by equality. Keys are literal parameter names.
+        public IResult GetConditionOperators() => Results.Ok(new[]
         {
-            var operators = new[]
-            {
-                new OperatorInfo { Operator = "eq", Description = "Equals", Example = "resolution eq '1080p'" },
-                new OperatorInfo { Operator = "ne", Description = "Not equals", Example = "quality ne 'draft'" },
-                new OperatorInfo { Operator = "gt", Description = "Greater than", Example = "duration gt 30" },
-                new OperatorInfo { Operator = "gte", Description = "Greater than or equal", Example = "fps gte 30" },
-                new OperatorInfo { Operator = "lt", Description = "Less than", Example = "duration lt 10" },
-                new OperatorInfo { Operator = "lte", Description = "Less than or equal", Example = "count lte 5" },
-                new OperatorInfo { Operator = "in", Description = "In list", Example = "resolution in ['720p','1080p']" },
-                new OperatorInfo { Operator = "nin", Description = "Not in list", Example = "quality nin ['draft','preview']" },
-                new OperatorInfo { Operator = "contains", Description = "Contains substring", Example = "style contains 'hd'" },
-                new OperatorInfo { Operator = "startswith", Description = "Starts with", Example = "model startswith 'gpt-'" },
-                new OperatorInfo { Operator = "endswith", Description = "Ends with", Example = "format endswith '.mp4'" },
-                new OperatorInfo { Operator = "regex", Description = "Regex match", Example = "model regex '^gpt-4.*'" },
-                new OperatorInfo { Operator = "exists", Description = "Property exists", Example = "audio exists true" }
-            };
-
-            return Results.Ok(operators);
-        }
+            new OperatorInfo { Operator = "eq", Description = "Equals", Example = """{"resolution":"1080p"}""" }
+        });
 
         /// <summary>
         /// Get pricing configuration template

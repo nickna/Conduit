@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Constants;
 using ConduitLLM.Core.Events;
@@ -19,7 +20,7 @@ using Wolverine.Runtime;
 namespace ConduitLLM.Messaging.Wolverine;
 
 public sealed class MediaTaskTerminalWriter(IWolverineRuntime runtime, IDistributedCache cache,
-    IEventBus bus, ILogger<MediaTaskTerminalWriter> logger) : IMediaTaskTerminalWriter
+    IEventBus bus, ILogger<MediaTaskTerminalWriter> logger, IBatchSpendUpdateService? spend = null) : IMediaTaskTerminalWriter
 {
     public async Task<bool> CommitAsync(MediaTaskTerminalTransition transition, CancellationToken cancellationToken = default)
     {
@@ -137,15 +138,70 @@ public sealed class MediaTaskTerminalWriter(IWolverineRuntime runtime, IDistribu
                 (object?)recoveredMetadata?.Reconciliation?.ProviderOperationId ?? DBNull.Value });
             if (await update.ExecuteNonQueryAsync(cancellationToken) != 1) return false;
         }
+        // The API may be on a different replica from the worker. Enlist the signal
+        // with the winning transition, even if the provider outcome is indeterminate.
+        // A worker finalizing its own claim does not need to interrupt itself.
+        if (transition.State == TaskState.Cancelled && transition.ExpectedWorkerId is null)
+        {
+            if (type == "image_generation")
+                await outbox.PublishAsync(new ImageGenerationCancelled
+                {
+                    TaskId = transition.TaskId, VirtualKeyId = owner, CancelledAt = now,
+                    Reason = "Cancelled by user request", CorrelationId = Guid.NewGuid().ToString()
+                });
+            else if (type == "video_generation")
+                await outbox.PublishAsync(new VideoGenerationCancelled
+                {
+                    RequestId = transition.TaskId, CancelledAt = now,
+                    Reason = "User requested cancellation", CorrelationId = transition.TaskId
+                });
+        }
         if (webhook != null) await outbox.PublishAsync(webhook);
         if (recovery) foreach (var media in transition.RecoveredMedia!) await outbox.PublishAsync(media);
         if (recovery) await outbox.PublishAsync(new AsyncTaskUpdated { TaskId = transition.TaskId,
             State = state.ToString(), Progress = transition.Progress ?? 100, IsCompleted = true });
+
+        // A replacement can fail validation before it reserves, leaving a crashed
+        // predecessor's hold. Snapshot under the task lock so a later video retry
+        // cannot be included, then release only those attempts after commit.
+        string[] unusedAttempts = [];
+        if (spend != null && type is ("image_generation" or "video_generation") &&
+            providerStarted == null && providerCompleted == null &&
+            state is (TaskState.Failed or TaskState.Cancelled or TaskState.TimedOut))
+        {
+            try
+            {
+                unusedAttempts = await spend.GetSpendReservationAttemptsAsync(owner, transition.TaskId)
+                    .WaitAsync(TimeSpan.FromSeconds(1), cancellationToken) ?? [];
+            }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
+            {
+                logger.LogWarning("Media reservation snapshot unavailable after {FailureType}", ex.GetType().Name);
+            }
+        }
         await transaction.CommitAsync(cancellationToken);
+        if (state == TaskState.Indeterminate && transition.State == TaskState.Cancelled)
+            ConduitLLM.Core.Metrics.MediaTaskIdempotencyMetrics.RecordIndeterminate("api_cancellation");
         try { await outbox.FlushOutgoingMessagesAsync(); }
-        catch (Exception) { logger.LogWarning("Terminal callback dispatch deferred; the committed envelope remains recoverable"); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
+        {
+            // A transport failure cannot undo the commit. Wolverine will retry the
+            // durable envelope, and the caller still needs to signal its local worker.
+            logger.LogWarning("Terminal dispatch deferred after {FailureType}. The committed envelope remains recoverable",
+                ex.GetType().Name);
+        }
+        // Return the database connection before reservation cleanup reads key membership.
+        await connection.CloseAsync();
         try { await cache.RemoveAsync($"{RedisKeys.AsyncTask.Prefix}{transition.TaskId}", CancellationToken.None); }
         catch (Exception) { logger.LogWarning("Terminal task cache invalidation failed for {TaskId}", transition.TaskId); }
+        foreach (var attempt in unusedAttempts)
+        {
+            try { await spend!.ReleaseSpendReservationAsync(owner, transition.TaskId, attempt); }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
+            {
+                logger.LogWarning("Unused media reservation cleanup failed with {FailureType}", ex.GetType().Name);
+            }
+        }
         if (recovery)
             ConduitLLM.Core.Metrics.MediaTaskIdempotencyMetrics.RecordReconciliation(type, "completed", recoveredMetadata!.Reconciliation!.ProviderCost);
         try

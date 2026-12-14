@@ -12,7 +12,6 @@ using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Moq;
@@ -51,14 +50,13 @@ public sealed class LegacyLedgerReplayPersistenceParityTests(PostgresLockTestCon
         RedisKey total = $"pending_spend_window_total_units:group:{schema.GroupId}";
         var originalUnits = 12_500_001L;
         await database.StringSetAsync([new(claim, originalUnits), new(usage, originalUnits), new(total, originalUnits)]);
-        using var services = new ServiceCollection().BuildServiceProvider();
         using var redisFactory = new RedisConnectionFactory(
             Microsoft.Extensions.Options.Options.Create(new CacheOptions { RedisConnectionString = fixture.RedisConnectionString }),
             NullLogger<RedisConnectionFactory>.Instance);
         await using var batch = new BatchSpendUpdateService(
-            services.GetRequiredService<IServiceScopeFactory>(), redisFactory,
+            store, redisFactory,
             Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions { FlushIntervalSeconds = 3600, MinimumIntervalSeconds = 1, MaximumIntervalSeconds = 7200 }),
-            NullLogger<BatchSpendUpdateService>.Instance, Mock.Of<IBillingAlertingService>(), runtimeStore: store);
+            NullLogger<BatchSpendUpdateService>.Instance, Mock.Of<IBillingAlertingService>());
 
         try
         {

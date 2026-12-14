@@ -88,26 +88,35 @@ public sealed class BillingFaultFixture : IAsyncLifetime
         services.AddSingleton(_ => NpgsqlDataSource.Create(PostgreSqlConnectionString))
             .AddSingleton<IVirtualKeyRuntimeStore, NpgsqlVirtualKeyRuntimeStore>();
 
+    internal IVirtualKeyRuntimeStore CreateSpendStore() =>
+        new EfVirtualKeyRuntimeStore(new TestDbContextFactory(PostgreSqlConnectionString));
+
+    // Forward real key and invalidation reads while the test controls when the debit returns.
+    internal static Mock<IVirtualKeyRuntimeStore> InterceptDebits(IVirtualKeyRuntimeStore inner)
+    {
+        var store = new Mock<IVirtualKeyRuntimeStore>(MockBehavior.Strict);
+        if (inner is IVirtualKeySpendSnapshotStore snapshots)
+        {
+            store.As<IVirtualKeySpendSnapshotStore>()
+                .Setup(service => service.GetSpendSnapshotAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .Returns((int id, CancellationToken token) => snapshots.GetSpendSnapshotAsync(id, token));
+        }
+        store.Setup(service => service.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Returns((int id, CancellationToken token) => inner.GetByIdAsync(id, token));
+        store.Setup(service => service.GetKeyHashesByGroupIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Returns((int id, CancellationToken token) => inner.GetKeyHashesByGroupIdAsync(id, token));
+        return store;
+    }
+
     public BatchSpendUpdateService CreateBatchService(
-        IVirtualKeyGroupRepository? repository = null,
+        IVirtualKeyRuntimeStore? store = null,
         ILogger<BatchSpendUpdateService>? logger = null)
     {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddDbContextFactory<ConduitDbContext>(options =>
-            options.UseNpgsql(PostgreSqlConnectionString));
-        services.AddScoped<IConfigurationDbContext>(provider => provider.GetRequiredService<ConduitDbContext>());
-        services.AddScoped<IVirtualKeyGroupRepository>(provider => repository ??
-            new VirtualKeyGroupRepository(
-                provider.GetRequiredService<IDbContextFactory<ConduitDbContext>>(),
-                NullLogger<VirtualKeyGroupRepository>.Instance));
-
-        var provider = services.BuildServiceProvider();
         var redisFactory = new RedisConnectionFactory(
             Options.Create(new CacheOptions { RedisConnectionString = RedisConnectionString }),
             NullLogger<RedisConnectionFactory>.Instance);
         return new BatchSpendUpdateService(
-            provider.GetRequiredService<IServiceScopeFactory>(),
+            store ?? CreateSpendStore(),
             redisFactory,
             Options.Create(new BatchSpendingOptions
             {

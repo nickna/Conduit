@@ -164,13 +164,15 @@ public sealed class UsageTrackingSubmissionEstimateTests
                 .ReturnsAsync(new VirtualKey { Id = 42, KeyHash = "test-hash" });
             var accessor = new HttpContextAccessor { HttpContext = Context };
             var links = Mock.Of<LinkGenerator>();
+            var cancellation = new AsyncTaskCancellation(Mock.Of<IAsyncTaskService>(), Mock.Of<ICancellableTaskRegistry>(),
+                NullLogger<AsyncTaskCancellation>.Instance);
             Images = new ImagesEndpoints(ClientFactory.Object, Mock.Of<IMediaStorageService>(),
                 NullLogger<ImagesEndpoints>.Instance, mappings.Object, Mock.Of<IAsyncTaskService>(),
-                Mock.Of<IEventPublisher>(), Keys.Object, Mock.Of<IMediaLifecycleService>(),
+                cancellation, Keys.Object, Mock.Of<IMediaLifecycleService>(),
                 Mock.Of<IProviderErrorTrackingService>(), null!, null!, accessor, Submission.Object, links);
             Videos = new VideosEndpoints(Mock.Of<IAsyncTaskService>(), Mock.Of<IOperationTimeoutProvider>(),
-                Mock.Of<ICancellableTaskRegistry>(), NullLogger<VideosEndpoints>.Instance, mappings.Object,
-                Mock.Of<IEventPublisher>(), accessor, Submission.Object, links);
+                cancellation, NullLogger<VideosEndpoints>.Instance, mappings.Object,
+                accessor, Submission.Object, links);
             Costs.Setup(service => service.CalculateCostAsync(
                 It.IsAny<string>(), It.IsAny<Usage>(), It.IsAny<CancellationToken>())).ReturnsAsync(Price);
             Costs.Setup(service => service.CalculateCostByIdAsync(

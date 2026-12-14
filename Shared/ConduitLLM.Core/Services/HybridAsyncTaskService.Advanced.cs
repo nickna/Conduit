@@ -171,10 +171,8 @@ namespace ConduitLLM.Core.Services
         }
 
         /// <inheritdoc/>
-        public async Task CancelTaskAsync(string taskId, CancellationToken cancellationToken = default)
-        {
-            await UpdateTaskStatusAsync(taskId, TaskState.Cancelled, error: "Task was cancelled", cancellationToken: cancellationToken);
-        }
+        public Task<bool> CancelTaskAsync(string taskId, CancellationToken cancellationToken = default) =>
+            TryUpdateTaskStatusAsync(taskId, TaskState.Cancelled, null, null, "Task was cancelled", cancellationToken);
 
         /// <inheritdoc/>
         public async Task DeleteTaskAsync(string taskId, CancellationToken cancellationToken = default)

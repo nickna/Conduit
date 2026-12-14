@@ -63,6 +63,7 @@ namespace ConduitLLM.Core.Services.Abstractions
         private readonly IMediaTaskTerminalWriter? _terminalWriter;
         private readonly IMediaTaskReconciliationStore? _reconciliationStore;
         private string? _workerId;
+        internal TimeProvider LeaseTimeProvider { get; init; } = TimeProvider.System;
 
         protected MediaGenerationOrchestrator(
             ILLMClientFactory clientFactory,
@@ -146,10 +147,6 @@ namespace ConduitLLM.Core.Services.Abstractions
                 return;
             }
 
-            using var leaseHeartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
-            var leaseHeartbeat = MaintainTaskLeaseAsync(
-                GetRequestId(request), workerId, leaseHeartbeatCts.Token);
-
             // Start distributed tracing span for the entire generation pipeline
             using var activity = MediaGenerationMetrics.StartGenerationActivity(
                 $"media.{GetMediaType().ToLowerInvariant()}.generate",
@@ -164,6 +161,9 @@ namespace ConduitLLM.Core.Services.Abstractions
 
             // Register task for cancellation support
             _taskRegistry.RegisterClaimedTask(GetRequestId(request), taskCts);
+            using var leaseHeartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+            var leaseHeartbeat = MaintainTaskLeaseAsync(
+                GetRequestId(request), workerId, taskCts, leaseHeartbeatCts.Token);
 
             try
             {
@@ -227,7 +227,8 @@ namespace ConduitLLM.Core.Services.Abstractions
                         reservationCreated = await _batchSpendService.TryReserveSpendAsync(
                             virtualKey.Id,
                             estimatedCost,
-                            reservationId);
+                            reservationId,
+                            workerId);
                         if (!reservationCreated)
                         {
                             throw new UnauthorizedAccessException(
@@ -246,9 +247,7 @@ namespace ConduitLLM.Core.Services.Abstractions
                 if (!await _taskService.MarkProviderInvocationStartedAsync(
                         GetRequestId(request), workerId, taskCts.Token))
                 {
-                    // A replacement owner/cancellation is authoritative. Do not overwrite
-                    // its state or release the reservation shared by this task ID.
-                    reservationHandedOff |= reservationCreated && !await WasSafelyCancelledAsync(GetRequestId(request));
+                    // The replacement owner or cancellation owns the task's outcome.
                     _metrics.UpdateTaskRegistrySize(-1);
                     _logger.LogWarning("Media task claim was lost before provider invocation for {RequestId}", GetRequestId(request));
                     return;
@@ -298,7 +297,6 @@ namespace ConduitLLM.Core.Services.Abstractions
             {
                 if (!await CanFinalizeClaimAsync(GetRequestId(request), workerId))
                 {
-                    reservationHandedOff |= reservationCreated && !await WasSafelyCancelledAsync(GetRequestId(request));
                     _metrics.UpdateTaskRegistrySize(-1);
                     return;
                 }
@@ -328,7 +326,6 @@ namespace ConduitLLM.Core.Services.Abstractions
                 if (terminalCommitStarted) throw;
                 if (!await CanFinalizeClaimAsync(GetRequestId(request), workerId))
                 {
-                    reservationHandedOff |= reservationCreated && !await WasSafelyCancelledAsync(GetRequestId(request));
                     _metrics.UpdateTaskRegistrySize(-1);
                     return;
                 }
@@ -359,16 +356,22 @@ namespace ConduitLLM.Core.Services.Abstractions
             }
             finally
             {
-                leaseHeartbeatCts.Cancel();
-                await leaseHeartbeat;
-
-                if (reservationCreated && !reservationHandedOff && _batchSpendService != null)
+                try
                 {
+                    leaseHeartbeatCts.Cancel();
+                    await leaseHeartbeat;
+                }
+                finally
+                {
+                    // Renewal failures must not strand this attempt's hold or registry entry.
                     try
                     {
-                        await _batchSpendService.ReleaseSpendReservationAsync(
-                            reservationVirtualKeyId,
-                            reservationId);
+                        if (reservationCreated && !reservationHandedOff && _batchSpendService != null)
+                        {
+                            // A retry may share the hold. Release only this worker's claim.
+                            await _batchSpendService.ReleaseSpendReservationAsync(
+                                reservationVirtualKeyId, reservationId, workerId);
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -377,27 +380,40 @@ namespace ConduitLLM.Core.Services.Abstractions
                             reservationId,
                             reservationVirtualKeyId);
                     }
+                    finally
+                    {
+                        _taskRegistry.UnregisterTask(reservationId, taskCts);
+                    }
                 }
-
-                // Always unregister the task from the cancellation registry
-                _taskRegistry.UnregisterTask(GetRequestId(request), taskCts);
             }
         }
 
         private async Task MaintainTaskLeaseAsync(
             string taskId,
             string workerId,
+            CancellationTokenSource execution,
             CancellationToken cancellationToken)
         {
             try
             {
                 while (!cancellationToken.IsCancellationRequested)
                 {
-                    await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken);
+                    await Task.Delay(TimeSpan.FromMinutes(1), LeaseTimeProvider, cancellationToken);
                     if (!await _taskService.ExtendTaskLeaseAsync(
                             taskId, workerId, TimeSpan.FromMinutes(15), cancellationToken))
                     {
                         _logger.LogWarning("Lost media task lease for {RequestId}", taskId);
+                        // A competing listener may have received the cancellation message.
+                        // Interrupt only this worker, even when a retry already owns the ID.
+                        try { await execution.CancelAsync(); }
+                        catch (ObjectDisposedException)
+                        {
+                            // A concurrent shutdown may already have retired this execution.
+                        }
+                        catch (AggregateException ex)
+                        {
+                            _logger.LogWarning(ex, "A cancellation callback failed after losing a media task lease");
+                        }
                         return;
                     }
                 }
@@ -419,8 +435,20 @@ namespace ConduitLLM.Core.Services.Abstractions
             return false;
         }
 
-        private async Task<bool> WasSafelyCancelledAsync(string taskId) =>
-            (await _taskService.GetTaskStatusAsync(taskId, CancellationToken.None))?.State == TaskState.Cancelled;
+        // Only signal a committed cancellation. A delayed event must not cancel an
+        // operator retry or claim that an uncertain provider invocation was cancelled.
+        protected async Task<bool> SignalCancellationAsync(string taskId, CancellationToken cancellationToken)
+        {
+            // Two-host and rollback probes use this receipt to verify delivery, even for a synthetic task ID.
+            _logger.LogInformation("Received cancellation request for {MediaType} generation task {TaskId}",
+                GetMediaType().ToLowerInvariant(), ConduitLLM.Configuration.Utilities.LoggingSanitizer.S(taskId));
+            var state = await _taskService.GetPersistedStateAsync(taskId, cancellationToken);
+            if (state is not (TaskState.Cancelled or TaskState.Indeterminate))
+                return false;
+
+            _taskRegistry.TryCancel(taskId);
+            return state == TaskState.Cancelled;
+        }
 
         // Abstract methods that MUST be implemented by derived classes
         protected abstract bool ShouldProcessRequest(TEventRequest request);

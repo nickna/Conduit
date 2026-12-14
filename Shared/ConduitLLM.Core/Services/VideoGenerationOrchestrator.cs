@@ -307,47 +307,9 @@ namespace ConduitLLM.Core.Services
                     ? response.Usage.TotalDurationSeconds
                     : generationRequest.Duration ?? 5;
 
-            // Build pricing parameters for rules-based pricing
-            var pricingParameters = new Dictionary<string, object>
-            {
-                ["resolution"] = Utilities.VideoUtils.NormalizeResolution(resolution),
-                ["duration"] = duration
-            };
-
-            // Add optional parameters that may affect pricing
-            if (generationRequest.Fps.HasValue)
-            {
-                pricingParameters["fps"] = generationRequest.Fps.Value;
-            }
-
-            if (!string.IsNullOrEmpty(generationRequest.Style))
-            {
-                pricingParameters["style"] = generationRequest.Style;
-            }
-
-            // Include provider-specific options that may affect pricing (e.g., audio, aspect_ratio)
-            if (generationRequest.ExtensionData != null)
-            {
-                foreach (var option in generationRequest.ExtensionData)
-                {
-                    // Copy pricing-relevant options
-                    var key = option.Key.ToLowerInvariant();
-                    if (key is "audio" or "with_audio" or "aspect_ratio" or "quality" or "motion_bucket_id")
-                    {
-                        pricingParameters[key] = option.Value;
-                    }
-                }
-            }
-
-            return new Usage
-            {
-                PromptTokens = 0,
-                CompletionTokens = 0,
-                TotalTokens = 0,
-                VideoDurationSeconds = duration,
-                VideoResolution = resolution,
-                PricingParameters = pricingParameters
-            };
+            var usage = PricingRuleInputs.ForVideo(generationRequest, duration, resolution);
+            usage.PromptTokens = usage.CompletionTokens = usage.TotalTokens = 0;
+            return usage;
         }
 
         protected override Usage CreateEstimatedUsageObject(VideoGenerationRequested request)
@@ -524,39 +486,16 @@ namespace ConduitLLM.Core.Services
         /// </summary>
         public async Task HandleAsync(VideoGenerationCancelled cancellationEvent, IEventContext context)
         {
-            _logger.LogInformation("Received cancellation request for video generation task {RequestId}",
-                cancellationEvent.RequestId);
+            if (!await SignalCancellationAsync(cancellationEvent.RequestId, context.CancellationToken))
+                return;
 
-            // Cancel the task using the task registry
-            var cancelled = _taskRegistry.TryCancel(cancellationEvent.RequestId);
-            
-            if (cancelled)
+            await _eventBus.PublishAsync(new VideoGenerationProgress
             {
-                _logger.LogInformation("Successfully cancelled video generation task {RequestId}", 
-                    cancellationEvent.RequestId);
-                
-                // Update task status to cancelled
-                await _taskService.UpdateTaskStatusAsync(
-                    cancellationEvent.RequestId,
-                    TaskState.Cancelled,
-                    error: "Task cancelled by user request");
-                
-                // Publish cancellation completed event
-                await _eventBus.PublishAsync(new VideoGenerationProgress
-                {
-                    RequestId = cancellationEvent.RequestId,
-                    Status = "cancelled",
-                    Message = "Task cancelled by user request",
-                    ProgressPercentage = 0,
-                    CorrelationId = cancellationEvent.CorrelationId ?? Guid.NewGuid().ToString()
-                });
-            }
-            else
-            {
-                _logger.LogWarning("Could not cancel video generation task {RequestId} - task may have already completed or was not found", 
-                    cancellationEvent.RequestId);
-            }
+                RequestId = cancellationEvent.RequestId,
+                Status = "cancelled",
+                Message = "Task cancelled by user request",
+                CorrelationId = cancellationEvent.CorrelationId ?? Guid.NewGuid().ToString()
+            });
         }
     }
-
 }

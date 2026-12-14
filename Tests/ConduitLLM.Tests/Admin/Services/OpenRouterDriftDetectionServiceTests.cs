@@ -1,6 +1,22 @@
+using System.Data.Common;
 using System.Net;
 
 using ConduitLLM.Admin.Services;
+using ConduitLLM.Admin.Interfaces;
+using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Messaging;
+using ConduitLLM.Configuration.Models;
+using ConduitLLM.Configuration.Repositories;
+using ConduitLLM.Core.Caching;
+using ConduitLLM.Core.Events;
+using ConduitLLM.Core.Extensions;
+using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Services;
+using ConduitLLM.Gateway.Consumers;
+using ConduitLLM.Tests.Messaging;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Data;
 using ConduitLLM.Configuration.Entities;
@@ -59,6 +75,8 @@ namespace ConduitLLM.Tests.Admin.Services
                 Id = 1,
                 ModelId = 1,
                 ModelCostId = withCost ? 1 : null,
+                Provider = ProviderType.OpenRouter,
+                OperationalCapabilitiesJson = ModelCapabilityResolver.SerializeOverrides(new() { SupportsStreaming = false }),
                 Identifier = "anthropic/claude-3.5-sonnet"
             });
             db.ModelProviderMappings.Add(new ModelProviderMapping
@@ -85,6 +103,176 @@ namespace ConduitLLM.Tests.Admin.Services
             var options = Options.Create(new OpenRouterSyncOptions { ModelsEndpoint = "https://test.invalid/models" });
             var logger = new Mock<ILogger<OpenRouterDriftDetectionService>>();
             return new OpenRouterDriftDetectionService(_dbFactory.Object, httpFactory.Object, options, logger.Object);
+        }
+
+        private AdminProviderSyncService CreateReviewer(IEventBus bus, IAdminModelProviderMappingService mappings = null)
+        {
+            var factory = _database.CreateDbContextFactory();
+            mappings ??= new AdminModelProviderMappingService(
+                new ModelProviderMappingRepository(factory, NullLogger<ModelProviderMappingRepository>.Instance),
+                new ProviderRepository(factory, NullLogger<ProviderRepository>.Instance),
+                new ModelRepository(factory, NullLogger<ModelRepository>.Instance),
+                NullLogger<AdminModelProviderMappingService>.Instance, bus);
+            return new AdminProviderSyncService(factory, Mock.Of<IAdminModelCostService>(), mappings,
+                NullLogger<AdminProviderSyncService>.Instance, bus);
+        }
+
+        [Theory]
+        [InlineData(DriftType.ModelRemoved)]
+        [InlineData(DriftType.ModelDeprecated)]
+        public async Task ApprovalDisablesMappingAndExpiresWarmGatewayRoutingAsync(DriftType type)
+        {
+            SeedOpenRouterMapping();
+            await CreateService(type == DriftType.ModelRemoved ? """{"data":[]}""" :
+                """{"data":[{"id":"anthropic/claude-3.5-sonnet","expiration_date":"2030-01-01"}]}""")
+                .RunSyncAsync("Manual");
+            using var db = _database.CreateContext();
+            var id = db.ProviderMetadataDriftItems.Where(i => i.DriftType == type).Select(i => i.Id).Single();
+            var bus = new Mock<IEventBus>();
+            var reviewer = CreateReviewer(bus.Object);
+
+            var services = new ServiceCollection().AddLogging();
+            services.AddConduitApplicationCache(new ConfigurationBuilder().Build(), "test", "");
+            services.AddSingleton<IModelMappingCacheInvalidator, ModelMappingCacheInvalidator>();
+            using var gateway = services.BuildServiceProvider();
+            var reader = ActivatorUtilities.CreateInstance<FusionModelProviderMappingService>(gateway,
+                new ModelProviderMappingReader(new ModelProviderMappingRepository(_database.CreateDbContextFactory(),
+                    NullLogger<ModelProviderMappingRepository>.Instance)));
+            Assert.NotNull(await reader.GetMappingByModelAliasAsync("claude"));
+
+            var result = type == DriftType.ModelRemoved
+                ? await reviewer.ApplyAsync(id, "reviewer")
+                : Assert.Single((await reviewer.ApplyBulkAsync([id], "reviewer")).Results);
+            Assert.True(result.Success, result.Error);
+            Assert.False(db.ModelProviderMappings.Single().IsEnabled);
+            Assert.Equal(DriftStatus.Applied, db.ProviderMetadataDriftItems.Single(i => i.Id == id).Status);
+            Assert.False((await reviewer.ApplyAsync(id, "reviewer")).Success);
+
+            var change = Assert.IsType<ModelMappingChanged>(Assert.Single(bus.Invocations).Arguments[0]);
+            Assert.False(change.IsEnabled);
+            Assert.Equal("claude", change.ModelAlias);
+            var discovery = new Mock<IDiscoveryCacheService>();
+            await new ModelMappingCacheInvalidationHandler(gateway.GetRequiredService<IModelMappingCacheInvalidator>(),
+                discovery.Object, NullLogger<ModelMappingCacheInvalidationHandler>.Instance)
+                .HandleAsync(change, new TestEventContext());
+            discovery.Verify(d => d.InvalidateAllDiscoveryAsync(It.IsAny<CancellationToken>()), Times.Once);
+            Assert.Null(await reader.GetMappingByModelAliasAsync("claude"));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task MovedOrConcurrentlyUpdatedMappingLeavesReviewPendingAsync(bool moved)
+        {
+            SeedOpenRouterMapping();
+            await CreateService("""{"data":[]}""").RunSyncAsync("Manual");
+            using var db = _database.CreateContext();
+            var id = db.ProviderMetadataDriftItems.Select(i => i.Id).Single();
+            var bus = new Mock<IEventBus>();
+            var writer = new Mock<IAdminModelProviderMappingService>();
+            writer.Setup(w => w.DisableMappingAsync(It.IsAny<ModelProviderMapping>()))
+                .ReturnsAsync(new ModelMappingWriteResult(ModelMappingWriteStatus.Conflict));
+            if (moved)
+            {
+                db.ModelProviderMappings.Single().ProviderModelId = "different/model";
+                db.SaveChanges();
+            }
+
+            var result = await CreateReviewer(bus.Object, writer.Object).ApplyAsync(id, "reviewer");
+            Assert.False(result.Success);
+            Assert.True(result.Stale);
+            writer.Verify(w => w.DisableMappingAsync(It.IsAny<ModelProviderMapping>()), moved ? Times.Never() : Times.Once());
+            Assert.True(db.ModelProviderMappings.Single().IsEnabled);
+            Assert.Equal(DriftStatus.Pending, db.ProviderMetadataDriftItems.Single().Status);
+            bus.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task ApprovalCommittedDuringSyncPreventsRetirementAndReplacementAsync()
+        {
+            SeedOpenRouterMapping();
+            await CreateService("""{"data":[]}""").RunSyncAsync("Manual");
+            using var db = _database.CreateContext();
+            db.ModelProviderMappings.Single().ProviderModelId = "renamed";
+            db.SaveChanges();
+
+            var options = new DbContextOptionsBuilder<ConduitDbContext>(_dbOptions)
+                .AddInterceptors(new ApproveBeforeRetirement(db)).Options;
+            _dbFactory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(() => new ConduitDbContext(options));
+            var result = await CreateService("""{"data":[]}""").RunSyncAsync("Manual");
+
+            Assert.Equal("Completed", result.Status);
+            Assert.Equal(0, result.ItemsAutoResolved);
+            Assert.Equal(0, result.ItemsCreated);
+            var original = db.ProviderMetadataDriftItems.Single();
+            Assert.Equal(DriftStatus.Applied, original.Status);
+            Assert.Equal("reviewer", original.ResolvedBy);
+        }
+
+        private sealed class ApproveBeforeRetirement(ConduitDbContext reviewer) : DbTransactionInterceptor
+        {
+            public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+                DbConnection connection, TransactionStartingEventData eventData,
+                InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+            {
+                // Let the reviewer win after detection has read the pending row.
+                var pending = eventData.Context?.ChangeTracker.Entries<ProviderMetadataDriftItem>()
+                    .SingleOrDefault(entry => entry.Entity.Status == DriftStatus.Pending);
+                if (pending != null)
+                    await reviewer.ProviderMetadataDriftItems.Where(x => x.Id == pending.Entity.Id)
+                        .ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, DriftStatus.Applied)
+                            .SetProperty(x => x.ResolvedBy, "reviewer"), cancellationToken);
+                return result;
+            }
+        }
+
+        [Fact]
+        public async Task RepeatedSyncCannotRetargetAnApprovalToANewProviderAsync()
+        {
+            SeedOpenRouterMapping();
+            var detector = CreateService("""{"data":[]}""");
+            await detector.RunSyncAsync("Manual");
+            using var db = _database.CreateContext();
+            var original = db.ProviderMetadataDriftItems.Select(i => i.Id).Single();
+            db.Providers.Add(new Provider { Id = 2, ProviderType = ProviderType.OpenRouter, ProviderName = "Other" });
+            db.ModelProviderMappings.Single().ProviderId = 2;
+            db.SaveChanges();
+            await detector.RunSyncAsync("Manual");
+
+            var bus = new Mock<IEventBus>();
+            Assert.False((await CreateReviewer(bus.Object).ApplyAsync(original, "reviewer")).Success);
+            Assert.Equal(DriftStatus.AutoResolved, db.ProviderMetadataDriftItems.Single(i => i.Id == original).Status);
+            Assert.Equal(2, db.ProviderMetadataDriftItems.Single(i => i.Status == DriftStatus.Pending).ProviderId);
+            Assert.True(db.ModelProviderMappings.AsNoTracking().Single().IsEnabled);
+            bus.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task ApprovedCapabilitiesAndTokenLimitsChangeOnlyTheProviderAndInvalidateBothTimesAsync()
+        {
+            SeedOpenRouterMapping();
+            await CreateService("""
+                {"data":[{"id":"anthropic/claude-3.5-sonnet","context_length":8192,
+                  "architecture":{"input_modalities":["text","image"],"output_modalities":["text"]},
+                  "supported_parameters":["tools"]}]}
+                """).RunSyncAsync("Manual");
+            using var db = _database.CreateContext();
+            var ids = db.ProviderMetadataDriftItems
+                .Where(i => i.DriftType == DriftType.ContextWindow || i.DriftType == DriftType.Capabilities)
+                .Select(i => i.Id).ToList();
+            var bus = new Mock<IEventBus>();
+            var results = await CreateReviewer(bus.Object).ApplyBulkAsync(ids, "reviewer");
+            Assert.All(results.Results, result => Assert.True(result.Success, result.Error));
+            Assert.Equal(2, results.SucceededCount);
+            var association = db.ModelProviderTypeAssociations.Include(a => a.Model).Single();
+            Assert.Equal(8192, association.MaxInputTokens);
+            Assert.Null(association.Model.MaxInputTokens);
+            Assert.False(association.Model.SupportsVision);
+            Assert.True(ModelCapabilityResolver.Resolve(association.Model, association).SupportsVision);
+            Assert.False(ModelCapabilityResolver.DeserializeOverrides(association.OperationalCapabilitiesJson).SupportsStreaming);
+            bus.Verify(b => b.PublishAsync(It.Is<ModelUpdated>(m => m.ModelId == 1 &&
+                m.ChangeType == "IdentifierUpdated"), It.IsAny<CancellationToken>()), Times.Exactly(2));
         }
 
         [Fact]

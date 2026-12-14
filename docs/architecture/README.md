@@ -22,6 +22,7 @@ See [cache operations](../operations/application-cache.md) for delivery and expi
 
 | Request | Where the decision lives | Regression tests |
 | --- | --- | --- |
+| Admin pricing simulation and Gateway settlement | [Rule inputs and compatibility](pricing-rules.md) describes how [Core](../../Shared/ConduitLLM.Core/Services/PricingRuleInputs.cs) derives condition keys from requested or delivered usage. | [Template, preview and charge parity](../../Tests/ConduitLLM.Tests/Admin/Endpoints/PricingRuleParityTests.cs) |
 | Scheduled billing price | [Managed selection](../../Shared/ConduitLLM.Configuration/Services/ModelCostReader.cs) returns the current price and the next transition. [Cache reads](../../Shared/ConduitLLM.Core/Services/FusionModelCostReader.cs) honor that deadline even for a missing price. Admin catalog listings retain inactive rows. | [Price transitions](../../Tests/ConduitLLM.Tests/Admin/Services/ModelCostRepricingTests.cs), [cache behavior](../../Tests/ConduitLLM.Tests/Core/Caching/FusionPricingCacheTests.cs) |
 | Discovery by capability | [Gateway discovery](../../Services/ConduitLLM.Gateway/Features/Discovery/) and [Admin preview](../../Services/ConduitLLM.Admin/Features/VirtualKeys/AdminVirtualKeyService.Discovery.cs) use the [projector](../../Shared/ConduitLLM.Persistence.Composition/Services/DiscoveryModelProjector.cs). [Capabilities](../../Shared/ConduitLLM.Core/Services/DiscoveryCapabilities.cs) defines public filter names, aliases and matching rules. | [Gateway catalog](../../Tests/ConduitLLM.Tests/Gateway/Endpoints/DiscoveryEndpointsPricingTests.cs), [Admin preview](../../Tests/ConduitLLM.Tests/Admin/Services/AdminVirtualKeyServiceTests.Discovery.cs) |
 | Direct function execution | [Admission](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionExecutionAdmissionFilter.cs) looks up a retry once. [The endpoint](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionsEndpoints.cs) checks current access before replay. [The execution service](../../Shared/ConduitLLM.Functions/Services/FunctionExecutionService.Idempotency.cs) owns claims and fingerprint checks. | [Replay and contention](../../Tests/ConduitLLM.IntegrationTests/Tests/FunctionIdempotencyPersistenceParityTests.cs) |
@@ -41,6 +42,25 @@ when a file moves into a feature folder. Shared accounting stays in Gateway's
 - **Admin model mappings** — [ModelMappingsFeature](../../Services/ConduitLLM.Admin/Features/ModelMappings/ModelMappingsFeature.cs)
   registers standalone routes and attaches model-scoped routes to the existing [models group](../../Services/ConduitLLM.Admin/Features/Models/ModelEndpoints.cs).
   Both use the same [typed PATCH binding](../../Services/ConduitLLM.Admin/Features/ModelMappings/ModelProviderMappingMergePatch.cs).
+  [Provider sync](../../Services/ConduitLLM.Admin/Features/Providers/AdminProviderSyncService.cs)
+  also uses the conditional mapping writer. The approval ID belongs to one provider, model and proposal.
+  A changed proposal gets a new ID. [Identifier overrides](../../Services/ConduitLLM.Admin/Features/Models/ModelIdentifierChanges.cs)
+  apply to the provider association and publish a model change for discovery and routing caches.
+- **Provider credentials** — Admin and the provider service use the [credential writer](../../Shared/ConduitLLM.Configuration/Services/ProviderCredentialWriter.cs).
+  The store promotes and demotes keys in a transaction. The caller sends the returned event after success.
+- **Task cancellation** — [AsyncTaskCancellation](../../Services/ConduitLLM.Gateway/Features/Tasks/AsyncTaskCancellation.cs)
+  verifies ownership and asks the task service to commit the transition before signalling workers.
+  The [terminal writer](../../Shared/ConduitLLM.Messaging.Wolverine/MediaTaskTerminalWriter.cs) commits the
+  remote cancellation message in the same transaction as the task state. Workers check persisted state
+  before interrupting a job. A lost lease also stops the specific execution on its next heartbeat.
+  An unresolved provider call stays [indeterminate](../operations/indeterminate-media-tasks.md).
+  [Retention settings](../../Shared/ConduitLLM.Core/Options/AsyncTaskRetentionOptions.cs) apply to
+  scheduled cleanup in Gateway and manual cleanup in Admin.
+- **Media spending** — [Workers](../../Shared/ConduitLLM.Core/Services/Abstractions/MediaGenerationOrchestrator.cs)
+  share one [spending reservation](../../Shared/ConduitLLM.Configuration/Services/BatchSpendUpdateService.cs)
+  per task. Each worker releases only its own claim. If a task fails or stops before provider invocation,
+  the terminal writer captures the current claims under the task lock and releases them after commit.
+  A later retry keeps its own claim. A committed debit clears the reservation.
 - **Gateway images** — [ImageEndpointsRegistration](../../Services/ConduitLLM.Gateway/Features/Images/ImageEndpointsRegistration.cs)
   owns both route prefixes. [Generation](../../Services/ConduitLLM.Gateway/Features/Images/ImageGeneration.cs)
   invokes a provider or submits [ImageGenerationRequested](../../Shared/ConduitLLM.Core/Events/DomainEvents.ImageGeneration.cs)

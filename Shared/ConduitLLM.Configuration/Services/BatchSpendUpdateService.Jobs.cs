@@ -3,8 +3,6 @@ using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Exceptions;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Persistence;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 using Status = ConduitLLM.Configuration.Interfaces.SpendReservationSettlementStatus;
 
@@ -91,23 +89,9 @@ public partial class BatchSpendUpdateService
 
         private async Task<decimal?> ActiveBalanceAsync(int keyId, int group, CancellationToken ct)
         {
-            if (owner._runtimeStore is { } store)
-            {
-                var key = await store.GetByIdAsync(keyId, ct);
-                return key is { IsEnabled: true } && key.Id == keyId && key.VirtualKeyGroupId == group &&
-                    key.Group.Id == group && !(key.ExpiresAt <= DateTime.UtcNow) ? key.Group.Balance : null;
-            }
-#if CONDUIT_NATIVE_AOT
-            throw new InvalidOperationException("NativeAOT batch spending requires IVirtualKeyRuntimeStore.");
-#else
-            using var scope = owner._serviceScopeFactory.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<IConfigurationDbContext>();
-            var now = DateTime.UtcNow;
-            return await context.VirtualKeys.AsNoTracking()
-                .Where(k => k.Id == keyId && k.VirtualKeyGroupId == group && k.IsEnabled &&
-                            (!k.ExpiresAt.HasValue || k.ExpiresAt > now))
-                .Select(k => (decimal?)k.VirtualKeyGroup!.Balance).SingleOrDefaultAsync(ct);
-#endif
+            var key = await owner._runtimeStore.GetByIdAsync(keyId, ct);
+            return key is { IsEnabled: true } && key.Id == keyId && key.VirtualKeyGroupId == group &&
+                key.Group.Id == group && !(key.ExpiresAt <= DateTime.UtcNow) ? key.Group.Balance : null;
         }
 
         public async Task<BatchJobSpendReceipt> InspectAsync(BatchJob job, CancellationToken ct)
@@ -253,7 +237,7 @@ public partial class BatchSpendUpdateService
                     return new(Status.Conflict, actual);
                 }
 
-                var hashes = await owner.GetKeyHashesByGroupIdAsync(job.VirtualKeyGroupId, ct);
+                var hashes = await owner._runtimeStore.GetKeyHashesByGroupIdAsync(job.VirtualKeyGroupId, ct);
                 await owner.NotifySpendAsync(hashes.ToArray(), ct);
                 if (await WriteAsync(db, job, old, old with { State = "settled", Held = 0 }))
                     return new(applied ? Status.Settled : Status.AlreadySettled, actual);

@@ -59,6 +59,7 @@ internal sealed class GatewayEndpointTestHost : IAsyncDisposable
                     services.AddSingleton(Mock.Of<IMediaStorageService>());
                     services.AddSingleton(Mock.Of<IMediaRuntimeStore>());
                     services.AddSingleton(Mock.Of<IEventPublisher>());
+                    services.AddSingleton(Mock.Of<ICancellableTaskRegistry>());
                     AddRateLimitingFilterDependencies(services);
                     services.AddAuthentication("VirtualKey")
                         .AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>("VirtualKey", null);

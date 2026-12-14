@@ -9,7 +9,7 @@ using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Configuration.Utilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
+using ConduitLLM.Configuration.Security;
 
 using ConduitLLM.Configuration.Interfaces;
 namespace ConduitLLM.Configuration
@@ -24,6 +24,7 @@ namespace ConduitLLM.Configuration
         private readonly IProviderKeyCredentialRepository _keyRepository;
         private readonly ProviderKeyCredentialValidator _keyValidator;
         private readonly IEventBus _eventBus;
+        private readonly ProviderCredentialWriter _credentials;
 
         public ProviderService(
             ILogger<ProviderService> logger,
@@ -31,12 +32,22 @@ namespace ConduitLLM.Configuration
             IProviderKeyCredentialRepository keyRepository,
             ProviderKeyCredentialValidator keyValidator,
             IEventBus eventBus)
+            : this(logger, repository, keyRepository, keyValidator, eventBus, null) { }
+
+        public ProviderService(
+            ILogger<ProviderService> logger,
+            IProviderRepository repository,
+            IProviderKeyCredentialRepository keyRepository,
+            ProviderKeyCredentialValidator keyValidator,
+            IEventBus eventBus,
+            IProviderSecretProtector? protector)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _repository = repository ?? throw new ArgumentNullException(nameof(repository));
             _keyRepository = keyRepository ?? throw new ArgumentNullException(nameof(keyRepository));
             _keyValidator = keyValidator ?? throw new ArgumentNullException(nameof(keyValidator));
             _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
+            _credentials = new ProviderCredentialWriter(_keyRepository, protector);
         }
 
         // A custom service or either replacement repository may enforce a different
@@ -171,128 +182,31 @@ namespace ConduitLLM.Configuration
 
         public async Task<ProviderKeyCredential> AddKeyCredentialAsync(int providerId, ProviderKeyCredential keyCredential)
         {
-            if (keyCredential == null)
-            {
-                throw new ArgumentNullException(nameof(keyCredential));
-            }
-
-            _logger.LogInformation("Adding key credential for provider ID: {ProviderId}", providerId);
-
+            ArgumentNullException.ThrowIfNull(keyCredential);
+            var validation = await _keyValidator.ValidateAddKeyAsync(providerId);
+            if (!validation.IsValid)
+                throw new InvalidOperationException(validation.Errors[0].Message);
+            var provider = await _repository.GetByIdAsync(providerId)
+                ?? throw new InvalidOperationException("Provider not found");
+            ProviderKeyCredentialCreated created;
             try
             {
-                // Validate we can add a new key
-                var validationResult = await _keyValidator.ValidateAddKeyAsync(providerId);
-                if (!validationResult.IsValid)
-                {
-                    throw new InvalidOperationException(validationResult.Errors[0].Message);
-                }
-
-                // If this is the first key or marked as primary, ensure it's the only primary
-                var existingKeys = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                    _keyRepository.GetByProviderIdPaginatedAsync, providerId);
-                if (!existingKeys.Any() || keyCredential.IsPrimary)
-                {
-                    // Unset any existing primary keys
-                    foreach (var existingKey in existingKeys.Where(k => k.IsPrimary))
-                    {
-                        existingKey.IsPrimary = false;
-                        await _keyRepository.UpdateAsync(existingKey);
-                    }
-                    keyCredential.IsPrimary = true;
-                }
-
-                keyCredential.ProviderId = providerId;
-
-                // Check if this API key already exists for this provider
-                var allProviderKeys = await RepositoryPaginationExtensions.GetAllViaPaginationAsync(
-                    _keyRepository.GetByProviderIdPaginatedAsync, providerId);
-                if (allProviderKeys.Any(k => k.ApiKey == keyCredential.ApiKey))
-                {
-                    var provider = await _repository.GetByIdAsync(providerId);
-                    if (provider == null)
-                    {
-                        _logger.LogWarning("Duplicate API key attempted for unknown provider {ProviderId}",
-                            providerId);
-                        throw new InvalidOperationException("Provider not found");
-                    }
-                    _logger.LogWarning("Duplicate API key attempted for provider {ProviderId} ({ProviderName})",
-                        providerId, provider.ProviderName);
-                    throw new DuplicateProviderKeyException(provider, providerId);
-                }
-
-                try
-                {
-                    var createdId = await _keyRepository.CreateAsync(keyCredential);
-
-                    // After CreateAsync, the keyCredential entity has its Id populated
-                    // and any auto-set properties (like IsPrimary) are updated
-                    _logger.LogInformation("Successfully added key credential {KeyId} for provider {ProviderId}",
-                        createdId, providerId);
-
-                // Publish domain event
-                await _eventBus.PublishAsync(new ProviderKeyCredentialCreated
-                {
-                    KeyId = createdId,
-                    ProviderId = providerId,
-                    IsPrimary = keyCredential.IsPrimary,
-                    IsEnabled = keyCredential.IsEnabled,
-                    Timestamp = DateTime.UtcNow,
-                    CorrelationId = Guid.NewGuid().ToString()
-                });
-
-                    return keyCredential;
-                }
-                catch (DbUpdateException dbEx)
-                {
-                    if (IsUniqueConstraintViolation(dbEx))
-                    {
-                        // Get provider type for better error message
-                        var provider = await _repository.GetByIdAsync(providerId);
-
-                        _logger.LogWarning("Duplicate API key attempted for provider {ProviderId} ({ProviderName}) - caught from database constraint",
-                            providerId, provider?.ProviderName);
-
-                        throw new DuplicateProviderKeyException(provider ?? throw new InvalidOperationException("Provider not found"), providerId);
-                    }
-
-                    // Re-throw if not a unique constraint violation
-                    throw;
-                }
+                created = await _credentials.CreateAsync(provider, keyCredential);
             }
-            catch (DuplicateProviderKeyException)
+            catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
             {
-                // Re-throw DuplicateProviderKeyException as-is
-                throw;
+                throw new DuplicateProviderKeyException(provider, providerId);
             }
-
+            await _eventBus.PublishAsync(created);
+            return keyCredential;
         }
 
         public async Task<bool> UpdateKeyCredentialAsync(int keyId, ProviderKeyCredential keyCredential)
         {
-            if (keyCredential == null)
-            {
-                throw new ArgumentNullException(nameof(keyCredential));
-            }
-
-            _logger.LogInformation("Updating key credential ID: {KeyId}", keyId);
-
-            // Validate the update
-            if (!keyCredential.IsEnabled && keyCredential.IsPrimary)
-            {
-                var validationResult = await _keyValidator.ValidateDisableKeyAsync(keyId);
-                if (!validationResult.IsValid)
-                {
-                    throw new InvalidOperationException(validationResult.Errors[0].Message);
-                }
-            }
-
-            // Fetch the existing entity to track actual changes
+            ArgumentNullException.ThrowIfNull(keyCredential);
             var existing = await _keyRepository.GetByIdAsync(keyId);
-            if (existing == null)
-            {
-                _logger.LogWarning("Failed to update key credential {KeyId} - not found", keyId);
+            if (existing is null || (keyCredential.ProviderId != 0 && existing.ProviderId != keyCredential.ProviderId))
                 return false;
-            }
 
             var changedProperties = new List<string>();
             if (keyCredential.ApiKey != existing.ApiKey) changedProperties.Add(nameof(ProviderKeyCredential.ApiKey));
@@ -302,27 +216,23 @@ namespace ConduitLLM.Configuration
             if (keyCredential.KeyName != existing.KeyName) changedProperties.Add(nameof(ProviderKeyCredential.KeyName));
             if (keyCredential.ProviderAccountGroup != existing.ProviderAccountGroup) changedProperties.Add(nameof(ProviderKeyCredential.ProviderAccountGroup));
 
+            if (!EquivalentSettings(keyCredential.SecretSettings, existing.SecretSettings))
+                changedProperties.Add(nameof(ProviderKeyCredential.SecretSettings));
+
             keyCredential.Id = keyId;
-            var success = await _keyRepository.UpdateAsync(keyCredential);
-
-            if (success)
-            {
-                _logger.LogInformation("Successfully updated key credential {KeyId}, changed: [{ChangedProperties}]",
-                    keyId, string.Join(", ", changedProperties));
-
-                // Publish domain event with actual changed properties
-                await _eventBus.PublishAsync(new ProviderKeyCredentialUpdated
-                {
-                    KeyId = keyId,
-                    ProviderId = keyCredential.ProviderId,
-                    ChangedProperties = changedProperties.ToArray(),
-                    Timestamp = DateTime.UtcNow,
-                    CorrelationId = Guid.NewGuid().ToString()
-                });
-            }
-
-            return success;
+            keyCredential.ProviderId = existing.ProviderId;
+            keyCredential.Provider = existing.Provider;
+            var updated = await _credentials.UpdateAsync(keyCredential, existing.IsPrimary, changedProperties);
+            if (updated is null)
+                return false;
+            // A retry after a failed publish can observe the edit already committed.
+            await _eventBus.PublishAsync(updated);
+            return true;
         }
+
+        private static bool EquivalentSettings(Dictionary<string, string>? first, Dictionary<string, string>? second) =>
+            ReferenceEquals(first, second) || (first is not null && second is not null && first.Count == second.Count &&
+                first.All(pair => second.TryGetValue(pair.Key, out var value) && value == pair.Value));
 
         public async Task<bool> DeleteKeyCredentialAsync(int keyId)
         {
@@ -342,63 +252,21 @@ namespace ConduitLLM.Configuration
                 throw new InvalidOperationException("Cannot delete the last enabled key for a provider");
             }
 
-            var success = await _keyRepository.DeleteAsync(keyId);
-
-            if (success)
-            {
-                _logger.LogInformation("Successfully deleted key credential {KeyId}", keyId);
-
-                // Publish domain event
-                await _eventBus.PublishAsync(new ProviderKeyCredentialDeleted
-                {
-                    KeyId = keyId,
-                    ProviderId = key.ProviderId,
-                    Timestamp = DateTime.UtcNow,
-                    CorrelationId = Guid.NewGuid().ToString()
-                });
-            }
-
-            return success;
+            var deleted = await _credentials.DeleteAsync(key);
+            if (deleted is null)
+                return false;
+            await _eventBus.PublishAsync(deleted);
+            return true;
         }
 
         public async Task<bool> SetPrimaryKeyAsync(int providerId, int keyId)
         {
-            _logger.LogInformation("Setting primary key {KeyId} for provider {ProviderId}", keyId, providerId);
-
-            // Validate the key can be set as primary
-            var validationResult = await _keyValidator.ValidateSetPrimaryAsync(keyId);
-            if (!validationResult.IsValid)
-            {
-                throw new InvalidOperationException(validationResult.Errors[0].Message);
-            }
-
-            // Get the old primary key before changing
-            var oldPrimaryKey = await _keyRepository.GetPrimaryKeyAsync(providerId);
-            var oldPrimaryKeyId = oldPrimaryKey?.Id ?? 0;
-
-            var success = await _keyRepository.SetPrimaryKeyAsync(providerId, keyId);
-
-            if (success)
-            {
-                _logger.LogInformation("Successfully set key {KeyId} as primary for provider {ProviderId}",
-                    keyId, providerId);
-
-                // Publish domain event
-                await _eventBus.PublishAsync(new ProviderKeyCredentialPrimaryChanged
-                {
-                    ProviderId = providerId,
-                    OldPrimaryKeyId = oldPrimaryKeyId,
-                    NewPrimaryKeyId = keyId,
-                    Timestamp = DateTime.UtcNow,
-                    CorrelationId = Guid.NewGuid().ToString()
-                });
-            }
-            else
-            {
-                _logger.LogWarning("Failed to set key {KeyId} as primary - key not found", keyId);
-            }
-
-            return success;
+            var change = await _credentials.SetPrimaryAsync(providerId, keyId);
+            if (change is null)
+                return false;
+            // Reselection also invalidates caches after an earlier publish failed.
+            await _eventBus.PublishAsync(change);
+            return true;
         }
 
         public async Task<ProviderConnectionTestResultDto> TestProviderKeyCredentialAsync(int providerId, int keyId)

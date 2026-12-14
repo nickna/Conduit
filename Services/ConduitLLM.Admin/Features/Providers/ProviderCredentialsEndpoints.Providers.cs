@@ -11,6 +11,7 @@ using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Configuration.Security;
+using ConduitLLM.Configuration.Services;
 
 using Microsoft.AspNetCore.Authorization;
 using ConduitLLM.Configuration.DTOs;
@@ -31,6 +32,7 @@ namespace ConduitLLM.Admin.Endpoints
         private readonly IProviderKeyCredentialRepository _keyRepository;
         private readonly ILLMClientFactory _clientFactory;
         private readonly IProviderSecretProtector _secretProtector;
+        private readonly ProviderCredentialWriter _credentialWriter;
 
         /// <summary>
         /// Initializes the Provider Credentials endpoint handler.
@@ -49,6 +51,7 @@ namespace ConduitLLM.Admin.Endpoints
             _keyRepository = keyRepository ?? throw new ArgumentNullException(nameof(keyRepository));
             _clientFactory = clientFactory ?? throw new ArgumentNullException(nameof(clientFactory));
             _secretProtector = secretProtector ?? throw new ArgumentNullException(nameof(secretProtector));
+            _credentialWriter = new ProviderCredentialWriter(_keyRepository, _secretProtector);
         }
 
         public static IEndpointRouteBuilder MapProviderCredentialsEndpoints(IEndpointRouteBuilder app)

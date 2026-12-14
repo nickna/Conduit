@@ -1,5 +1,6 @@
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Options;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Persistence.Interfaces;
 
@@ -14,6 +15,9 @@ public static class AsyncTaskServiceExtensions
     /// <summary>Registers the durable async-task service for any Conduit host.</summary>
     public static IServiceCollection AddAsyncTaskServices(this IServiceCollection services)
     {
+        services.AddOptions<AsyncTaskRetentionOptions>()
+            .BindConfiguration(AsyncTaskRetentionOptions.SectionName);
+
         services.AddScoped<IAsyncTaskService>(serviceProvider =>
         {
             var store = serviceProvider.GetRequiredService<IAsyncTaskRuntimeStore>();

@@ -3,7 +3,7 @@ using ConduitLLM.Configuration.Options;
 using ConduitLLM.Configuration.Services;
 using ConduitLLM.Tests.Helpers;
 
-using Microsoft.Extensions.DependencyInjection;
+using ConduitLLM.Persistence.Interfaces;
 using Microsoft.Extensions.Logging;
 
 using Moq;
@@ -20,7 +20,7 @@ namespace ConduitLLM.Tests.Configuration.Services
     [Trait("Component", "BatchSpendUpdateService")]
     public class BatchSpendUpdateServiceConfigurationTests : IDisposable
     {
-        private readonly Mock<IServiceScopeFactory> _mockScopeFactory;
+        private readonly Mock<IVirtualKeyRuntimeStore> _runtimeStore;
         private readonly Mock<ILogger<BatchSpendUpdateService>> _mockLogger;
         private readonly Mock<IBillingAlertingService> _mockAlertingService;
         private readonly Mock<IDatabase> _mockRedisDb;
@@ -29,7 +29,7 @@ namespace ConduitLLM.Tests.Configuration.Services
 
         public BatchSpendUpdateServiceConfigurationTests()
         {
-            _mockScopeFactory = new Mock<IServiceScopeFactory>();
+            _runtimeStore = new Mock<IVirtualKeyRuntimeStore>();
             _mockLogger = new Mock<ILogger<BatchSpendUpdateService>>();
             _mockAlertingService = new Mock<IBillingAlertingService>();
             
@@ -60,6 +60,15 @@ namespace ConduitLLM.Tests.Configuration.Services
         }
 
         [Fact]
+        public void Constructor_RequiresRuntimeStore()
+        {
+            var error = Assert.Throws<ArgumentNullException>(() => new BatchSpendUpdateService(
+                null!, _testRedisFactory, Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions()),
+                _mockLogger.Object, _mockAlertingService.Object));
+            Assert.Equal("runtimeStore", error.ParamName);
+        }
+
+        [Fact]
         public void Constructor_WithValidConfiguration_ShouldSucceed()
         {
             // Arrange
@@ -73,7 +82,7 @@ namespace ConduitLLM.Tests.Configuration.Services
 
             // Act & Assert - Should not throw
             using var service = new BatchSpendUpdateService(
-                _mockScopeFactory.Object,
+                _runtimeStore.Object,
                 _testRedisFactory,
                 options,
                 _mockLogger.Object,
@@ -102,7 +111,7 @@ namespace ConduitLLM.Tests.Configuration.Services
             var options = Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions());
 
             await using var service = new BatchSpendUpdateService(
-                _mockScopeFactory.Object,
+                _runtimeStore.Object,
                 _testRedisFactory,
                 options,
                 _mockLogger.Object,
@@ -136,7 +145,7 @@ namespace ConduitLLM.Tests.Configuration.Services
             // Act & Assert
             var exception = Assert.Throws<InvalidOperationException>(() =>
                 new BatchSpendUpdateService(
-                    _mockScopeFactory.Object,
+                    _runtimeStore.Object,
                     _testRedisFactory,
                     options,
                     _mockLogger.Object,
@@ -160,7 +169,7 @@ namespace ConduitLLM.Tests.Configuration.Services
             // Act & Assert
             var exception = Assert.Throws<InvalidOperationException>(() =>
                 new BatchSpendUpdateService(
-                    _mockScopeFactory.Object,
+                    _runtimeStore.Object,
                     _testRedisFactory,
                     options,
                     _mockLogger.Object,
@@ -188,7 +197,7 @@ namespace ConduitLLM.Tests.Configuration.Services
 
             // Act
             using var service = new BatchSpendUpdateService(
-                _mockScopeFactory.Object,
+                _runtimeStore.Object,
                 _testRedisFactory,
                 options,
                 _mockLogger.Object,
@@ -223,7 +232,7 @@ namespace ConduitLLM.Tests.Configuration.Services
             // Act & Assert - Should throw validation exception
             var exception = Assert.Throws<InvalidOperationException>(() =>
                 new BatchSpendUpdateService(
-                    _mockScopeFactory.Object,
+                    _runtimeStore.Object,
                     _testRedisFactory,
                     options,
                     _mockLogger.Object,
@@ -245,7 +254,7 @@ namespace ConduitLLM.Tests.Configuration.Services
             });
 
             using var service = new BatchSpendUpdateService(
-                _mockScopeFactory.Object,
+                _runtimeStore.Object,
                 _testRedisFactory,
                 options,
                 _mockLogger.Object,
@@ -288,7 +297,7 @@ namespace ConduitLLM.Tests.Configuration.Services
                 .ReturnsAsync([(RedisValue)125_000_000L, (RedisValue)250_000_000L]);
 
             using var service = new BatchSpendUpdateService(
-                _mockScopeFactory.Object,
+                _runtimeStore.Object,
                 _testRedisFactory,
                 Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions()),
                 _mockLogger.Object,
@@ -321,7 +330,7 @@ namespace ConduitLLM.Tests.Configuration.Services
 
             // Act
             using var service = new BatchSpendUpdateService(
-                _mockScopeFactory.Object,
+                _runtimeStore.Object,
                 _testRedisFactory,
                 options,
                 _mockLogger.Object,

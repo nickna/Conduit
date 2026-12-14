@@ -280,9 +280,9 @@ public sealed class BatchSpendLifecycleTests
             Store.Setup(store => store.AdjustBalanceAsync(It.IsAny<VirtualKeyBalanceAdjustment>(), It.IsAny<CancellationToken>()))
                 .Callback<VirtualKeyBalanceAdjustment, CancellationToken>((item, _) => Adjustments.Add(item))
                 .ReturnsAsync(new VirtualKeyBalanceAdjustmentResult(90m, 10m, true));
-            Batch = new BatchSpendUpdateService(Mock.Of<IServiceScopeFactory>(), new TestRedisConnectionFactory(connection.Object),
+            Batch = new BatchSpendUpdateService(Store.Object, new TestRedisConnectionFactory(connection.Object),
                 Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions { FlushIntervalSeconds = interval }),
-                Logger, Mock.Of<IBillingAlertingService>(), runtimeStore: Store.Object);
+                Logger, Mock.Of<IBillingAlertingService>());
         }
         public void Dispose() => Batch.Dispose();
     }

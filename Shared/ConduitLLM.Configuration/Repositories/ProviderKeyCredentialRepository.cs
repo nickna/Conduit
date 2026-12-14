@@ -10,7 +10,8 @@ namespace ConduitLLM.Configuration.Repositories;
 /// <summary>
 /// EF Core reference implementation of provider-credential persistence.
 /// </summary>
-public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepository
+public sealed class ProviderKeyCredentialRepository :
+    IProviderKeyCredentialRepository, IProviderPrimaryKeyStore, IProviderApiKeySnapshotReader
 {
     private const int DefaultPageSize = 20;
     private const int MaxPageSize = 100;
@@ -79,6 +80,15 @@ public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepo
     }
 
     /// <inheritdoc />
+    public Task<List<string>> GetApiKeysForComparisonAsync(
+        int providerId, int? exceptKeyId, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(context => context.ProviderKeyCredentials
+            .Where(key => key.ProviderId == providerId && key.Id != exceptKeyId && key.ApiKey != null)
+            .Select(key => key.ApiKey!)
+            .ToListAsync(cancellationToken),
+            $"reading API keys for provider {providerId}", cancellationToken);
+
+    /// <inheritdoc />
     public async Task<ProviderKeyCredential?> GetByIdAsync(
         int id,
         CancellationToken cancellationToken = default) =>
@@ -97,36 +107,30 @@ public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepo
     {
         ArgumentNullException.ThrowIfNull(credential);
 
-        return await ExecuteAsync(async context =>
+        var submittedId = credential.Id;
+        var requestedPrimary = credential.IsPrimary;
+        var submittedCreatedAt = credential.CreatedAt;
+        return await ExecuteAsync(context => context.ExecuteInTransactionAsync(async ct =>
         {
+            context.ChangeTracker.Clear();
+            // A rolled-back insert can leave both the generated ID and an automatic
+            // promotion on the entity. Re-evaluate the caller's intent under the lock.
+            credential.Id = submittedId;
+            credential.IsPrimary = requestedPrimary;
+            await LockProviderAsync(context, credential.ProviderId, ct);
             var now = DateTime.UtcNow;
-            if (credential.CreatedAt == default)
-            {
-                credential.CreatedAt = now;
-            }
+            credential.CreatedAt = submittedCreatedAt == default ? now : submittedCreatedAt;
             credential.UpdatedAt = now;
 
             if (credential.IsEnabled && credential.IsPrimary)
             {
-                var existingPrimary = await context.ProviderKeyCredentials
-                    .FirstOrDefaultAsync(
-                        candidate => candidate.ProviderId == credential.ProviderId && candidate.IsPrimary,
-                        cancellationToken);
-                if (existingPrimary is not null)
-                {
-                    existingPrimary.IsPrimary = false;
-                    existingPrimary.UpdatedAt = now;
-                    _logger.LogInformation(
-                        "Demoted existing primary key {KeyId} for provider {ProviderId}",
-                        existingPrimary.Id,
-                        credential.ProviderId);
-                }
+                await DemotePrimaryAsync(context, credential.ProviderId, credential.Id, now, ct);
             }
             else if (credential.IsEnabled)
             {
                 var enabledKeysCount = await context.ProviderKeyCredentials.CountAsync(
                     candidate => candidate.ProviderId == credential.ProviderId && candidate.IsEnabled,
-                    cancellationToken);
+                    ct);
                 if (enabledKeysCount == 0)
                 {
                     credential.IsPrimary = true;
@@ -137,14 +141,14 @@ public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepo
             }
 
             context.ProviderKeyCredentials.Add(credential);
-            await context.SaveChangesAsync(cancellationToken);
+            await context.SaveChangesAsync(ct);
             _logger.LogInformation(
                 "Created key credential {KeyId} for provider {ProviderId} (IsPrimary: {IsPrimary})",
                 credential.Id,
                 credential.ProviderId,
                 credential.IsPrimary);
             return credential.Id;
-        }, $"creating credential for provider {credential.ProviderId}", cancellationToken);
+        }, cancellationToken), $"creating credential for provider {credential.ProviderId}", cancellationToken);
     }
 
     /// <inheritdoc />
@@ -154,17 +158,25 @@ public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepo
     {
         ArgumentNullException.ThrowIfNull(credential);
 
-        return await ExecuteAsync(async context =>
+        return await ExecuteAsync(context => context.ExecuteInTransactionAsync(async ct =>
         {
+            context.ChangeTracker.Clear();
+            await LockCredentialOwnerAsync(context, credential.Id, ct);
             var existing = await context.ProviderKeyCredentials
-                .FirstOrDefaultAsync(candidate => candidate.Id == credential.Id, cancellationToken);
-            if (existing is null)
+                .FirstOrDefaultAsync(candidate => candidate.Id == credential.Id, ct);
+            if (existing is null || (credential.ProviderId != 0 && credential.ProviderId != existing.ProviderId))
             {
                 return false;
             }
 
             var wasEnabled = existing.IsEnabled;
             var now = DateTime.UtcNow;
+            if (credential.IsPrimary && credential.IsEnabled)
+            {
+                // The unique primary index is immediate. Release the old slot before
+                // writing the complete patch, and roll both writes back on any failure.
+                await DemotePrimaryAsync(context, existing.ProviderId, existing.Id, now, ct);
+            }
             existing.ProviderAccountGroup = credential.ProviderAccountGroup;
             existing.ApiKey = credential.ApiKey;
             existing.BaseUrl = credential.BaseUrl;
@@ -174,30 +186,13 @@ public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepo
             existing.IsEnabled = credential.IsEnabled;
             existing.UpdatedAt = now;
 
-            if (credential.IsPrimary && credential.IsEnabled)
-            {
-                var otherPrimary = await context.ProviderKeyCredentials.FirstOrDefaultAsync(
-                    candidate => candidate.ProviderId == existing.ProviderId &&
-                        candidate.IsPrimary &&
-                        candidate.Id != existing.Id,
-                    cancellationToken);
-                if (otherPrimary is not null)
-                {
-                    otherPrimary.IsPrimary = false;
-                    otherPrimary.UpdatedAt = now;
-                    _logger.LogInformation(
-                        "Demoted existing primary key {KeyId} for provider {ProviderId}",
-                        otherPrimary.Id,
-                        existing.ProviderId);
-                }
-            }
-            else if (!wasEnabled && credential.IsEnabled && !credential.IsPrimary)
+            if (!wasEnabled && credential.IsEnabled && !credential.IsPrimary)
             {
                 var enabledKeysCount = await context.ProviderKeyCredentials.CountAsync(
                     candidate => candidate.ProviderId == existing.ProviderId &&
                         candidate.IsEnabled &&
                         candidate.Id != existing.Id,
-                    cancellationToken);
+                    ct);
                 if (enabledKeysCount == 0)
                 {
                     existing.IsPrimary = true;
@@ -208,7 +203,7 @@ public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepo
                 }
             }
 
-            await context.SaveChangesAsync(cancellationToken);
+            await context.SaveChangesAsync(ct);
             credential.ProviderId = existing.ProviderId;
             credential.IsPrimary = existing.IsPrimary;
             credential.UpdatedAt = existing.UpdatedAt;
@@ -218,30 +213,32 @@ public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepo
                 existing.ProviderId,
                 existing.IsPrimary);
             return true;
-        }, $"updating credential ID {credential.Id}", cancellationToken);
+        }, cancellationToken), $"updating credential ID {credential.Id}", cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task<bool> DeleteAsync(
         int id,
         CancellationToken cancellationToken = default) =>
-        await ExecuteAsync(async context =>
+        await ExecuteAsync(context => context.ExecuteInTransactionAsync(async ct =>
         {
+            context.ChangeTracker.Clear();
+            await LockCredentialOwnerAsync(context, id, ct);
             var credential = await context.ProviderKeyCredentials
-                .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+                .FirstOrDefaultAsync(candidate => candidate.Id == id, ct);
             if (credential is null)
             {
                 return false;
             }
 
             context.ProviderKeyCredentials.Remove(credential);
-            await context.SaveChangesAsync(cancellationToken);
+            await context.SaveChangesAsync(ct);
             _logger.LogInformation(
                 "Deleted key credential {KeyId} for provider {ProviderId}",
                 id,
                 credential.ProviderId);
             return true;
-        }, $"deleting credential ID {id}", cancellationToken);
+        }, cancellationToken), $"deleting credential ID {id}", cancellationToken);
 
     /// <inheritdoc />
     public async Task<ProviderKeyCredential?> GetPrimaryKeyAsync(
@@ -277,31 +274,33 @@ public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepo
         int providerId,
         int keyId,
         CancellationToken cancellationToken = default) =>
-        await ExecuteAsync(
+        await SetPrimaryWithPreviousAsync(providerId, keyId, cancellationToken) is not null;
+
+    /// <inheritdoc />
+    public async Task<int?> SetPrimaryWithPreviousAsync(
+        int providerId,
+        int keyId,
+        CancellationToken cancellationToken = default) =>
+        await ExecuteAsync<int?>(
             context => context.ExecuteInTransactionAsync(async transactionCancellationToken =>
             {
+                context.ChangeTracker.Clear();
+                await LockProviderAsync(context, providerId, transactionCancellationToken);
                 var newPrimary = await context.ProviderKeyCredentials.FirstOrDefaultAsync(
                     credential => credential.Id == keyId && credential.ProviderId == providerId,
                     transactionCancellationToken);
                 if (newPrimary is null)
                 {
-                    return false;
+                    return (int?)null;
                 }
 
-                var existingPrimaries = await context.ProviderKeyCredentials
-                    .Where(credential => credential.ProviderId == providerId && credential.IsPrimary)
-                    .ToListAsync(transactionCancellationToken);
+                if (!newPrimary.IsEnabled)
+                    throw new InvalidOperationException("Cannot set a disabled key as primary");
+                if (newPrimary.IsPrimary)
+                    return keyId;
+
                 var now = DateTime.UtcNow;
-                foreach (var credential in existingPrimaries)
-                {
-                    credential.IsPrimary = false;
-                    credential.UpdatedAt = now;
-                }
-
-                if (existingPrimaries.Count > 0)
-                {
-                    await context.SaveChangesAsync(transactionCancellationToken);
-                }
+                var previous = await DemotePrimaryAsync(context, providerId, keyId, now, transactionCancellationToken);
 
                 newPrimary.IsPrimary = true;
                 newPrimary.UpdatedAt = now;
@@ -310,10 +309,42 @@ public sealed class ProviderKeyCredentialRepository : IProviderKeyCredentialRepo
                     "Set key {KeyId} as primary for provider {ProviderId}",
                     keyId,
                     providerId);
-                return true;
+                return previous;
             }, cancellationToken),
             $"setting primary credential {keyId} for provider {providerId}",
             cancellationToken);
+
+    // Use the same provider-row lock as typed Npgsql for every credential write.
+    // Take it before reading primary or enabled state and hold it until commit.
+    private static async Task LockProviderAsync(ConduitDbContext context, int providerId, CancellationToken ct)
+    {
+        if (context.Database.IsNpgsql())
+            await context.Database.ExecuteSqlAsync(
+                $"""SELECT 1 FROM "Providers" WHERE "Id" = {providerId} FOR UPDATE""", ct);
+    }
+
+    private static async Task LockCredentialOwnerAsync(ConduitDbContext context, int keyId, CancellationToken ct)
+    {
+        if (context.Database.IsNpgsql())
+            await context.Database.ExecuteSqlAsync($"""
+                SELECT 1 FROM "Providers"
+                WHERE "Id" = (SELECT "ProviderId" FROM "ProviderKeyCredentials" WHERE "Id" = {keyId})
+                FOR UPDATE
+                """, ct);
+    }
+
+    private static async Task<int> DemotePrimaryAsync(ConduitDbContext context, int providerId, int targetId,
+        DateTime now, CancellationToken cancellationToken)
+    {
+        var previous = await context.ProviderKeyCredentials.FirstOrDefaultAsync(
+            key => key.ProviderId == providerId && key.IsPrimary && key.Id != targetId, cancellationToken);
+        if (previous is null)
+            return 0;
+        previous.IsPrimary = false;
+        previous.UpdatedAt = now;
+        await context.SaveChangesAsync(cancellationToken);
+        return previous.Id;
+    }
 
     /// <inheritdoc />
     public async Task<bool> HasKeyCredentialsAsync(

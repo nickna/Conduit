@@ -6,7 +6,6 @@ using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -27,7 +26,7 @@ public sealed class BatchSpendShutdownFaultTests(BillingFaultFixture fixture)
         using var factory = CreateRedisFactory();
         using var canceled = new CancellationTokenSource();
         var native = new NpgsqlVirtualKeyRuntimeStore(dataSource);
-        var store = Proxy(native);
+        var store = BillingFaultFixture.InterceptDebits(native);
         store.Setup(service => service.AdjustBalanceAsync(It.IsAny<VirtualKeyBalanceAdjustment>(), It.IsAny<CancellationToken>()))
             .Returns(async (VirtualKeyBalanceAdjustment adjustment, CancellationToken token) =>
             {
@@ -53,20 +52,22 @@ public sealed class BatchSpendShutdownFaultTests(BillingFaultFixture fixture)
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(false, false)]
-    public async Task FallbackUnknownCommit_RetryUsesOriginalIdentityAndHour(bool cancellation, bool runtimeStore)
+    public async Task FallbackUnknownCommit_RetryUsesOriginalIdentityAndHour(bool cancellation, bool typedNpgsql)
     {
         var account = await fixture.SeedAccountAsync();
         await using var dataSource = NpgsqlDataSource.Create(fixture.PostgreSqlConnectionString);
         using var factory = CreateRedisFactory();
         using var canceled = new CancellationTokenSource();
-        var native = new NpgsqlVirtualKeyRuntimeStore(dataSource);
-        var store = Proxy(native);
+        IVirtualKeyRuntimeStore inner = typedNpgsql
+            ? new NpgsqlVirtualKeyRuntimeStore(dataSource)
+            : fixture.CreateSpendStore();
+        var store = BillingFaultFixture.InterceptDebits(inner);
         var attempts = new List<VirtualKeyBalanceAdjustment>();
         store.Setup(service => service.AdjustBalanceAsync(It.IsAny<VirtualKeyBalanceAdjustment>(), It.IsAny<CancellationToken>()))
             .Returns(async (VirtualKeyBalanceAdjustment adjustment, CancellationToken token) =>
             {
                 attempts.Add(adjustment);
-                var result = await native.AdjustBalanceAsync(adjustment, token);
+                var result = await inner.AdjustBalanceAsync(adjustment, token);
                 if (attempts.Count == 1)
                 {
                     if (cancellation) canceled.Cancel();
@@ -74,26 +75,7 @@ public sealed class BatchSpendShutdownFaultTests(BillingFaultFixture fixture)
                 }
                 return result;
             });
-        var repository = new Mock<IVirtualKeyGroupRepository>();
-        var realRepository = fixture.CreateGroupRepository();
-        repository.Setup(service => service.AdjustBalanceIdempotentAsync(It.IsAny<int>(), It.IsAny<decimal>(),
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<ReferenceType>(),
-                It.IsAny<string>(), It.IsAny<DateTime>()))
-            .Returns(async (int groupId, decimal amount, string identity, string description,
-                string actor, ReferenceType referenceType, string referenceId, DateTime window) =>
-            {
-                attempts.Add(new VirtualKeyBalanceAdjustment(groupId, amount, description, actor,
-                    VirtualKeyBalanceReferenceType.VirtualKey, referenceId, identity, window));
-                var result = await realRepository.AdjustBalanceIdempotentAsync(groupId, amount, identity,
-                    description, actor, referenceType, referenceId, window);
-                if (attempts.Count == 1)
-                {
-                    if (cancellation) canceled.Cancel();
-                    else throw new IOException("connection lost after database commit");
-                }
-                return result;
-            });
-        await using var batch = runtimeStore ? CreateBatch(factory, store.Object) : fixture.CreateBatchService(repository.Object);
+        await using var batch = CreateBatch(factory, store.Object);
         batch.QueueFallbackUpdate(account.KeyId, 3m, BilledAt);
         if (cancellation)
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => batch.FlushPendingUpdatesAsync(canceled.Token));
@@ -127,17 +109,7 @@ public sealed class BatchSpendShutdownFaultTests(BillingFaultFixture fixture)
         NullLogger<RedisConnectionFactory>.Instance);
 
     private static BatchSpendUpdateService CreateBatch(RedisConnectionFactory factory, IVirtualKeyRuntimeStore store) => new(
-        Mock.Of<IServiceScopeFactory>(), factory,
+        store, factory,
         Options.Create(new BatchSpendingOptions { FlushIntervalSeconds = 3600, MaximumIntervalSeconds = 7200 }),
-        NullLogger<BatchSpendUpdateService>.Instance, Mock.Of<IBillingAlertingService>(), runtimeStore: store);
-
-    private static Mock<IVirtualKeyRuntimeStore> Proxy(IVirtualKeyRuntimeStore native)
-    {
-        var store = new Mock<IVirtualKeyRuntimeStore>(MockBehavior.Strict);
-        store.Setup(service => service.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Returns((int id, CancellationToken token) => native.GetByIdAsync(id, token));
-        store.Setup(service => service.GetKeyHashesByGroupIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Returns((int id, CancellationToken token) => native.GetKeyHashesByGroupIdAsync(id, token));
-        return store;
-    }
+        NullLogger<BatchSpendUpdateService>.Instance, Mock.Of<IBillingAlertingService>());
 }

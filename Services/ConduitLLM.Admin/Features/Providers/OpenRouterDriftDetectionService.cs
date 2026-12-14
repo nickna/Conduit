@@ -51,6 +51,7 @@ namespace ConduitLLM.Admin.Services
                 Status = "Running",
                 StartedAt = DateTime.UtcNow
             };
+            var retirements = new List<Retirement>();
             db.ProviderMetadataSyncRuns.Add(run);
             await db.SaveChangesAsync(cancellationToken);
 
@@ -78,7 +79,7 @@ namespace ConduitLLM.Admin.Services
                 foreach (var mapping in mappings)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    await ProcessMappingAsync(db, run, mapping, byId, bySlug, cancellationToken);
+                    await ProcessMappingAsync(db, run, mapping, byId, bySlug, retirements, cancellationToken);
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -100,7 +101,7 @@ namespace ConduitLLM.Admin.Services
                 run.CompletedAt = DateTime.UtcNow;
                 if (!cancellationToken.IsCancellationRequested)
                 {
-                    try { await db.SaveChangesAsync(cancellationToken); }
+                    try { await SaveRunAsync(db, run, retirements, cancellationToken); }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
                 }
                 if (cancellationToken.IsCancellationRequested)
@@ -156,6 +157,7 @@ namespace ConduitLLM.Admin.Services
             ModelProviderMapping mapping,
             IReadOnlyDictionary<string, OpenRouterCatalogModel> byId,
             IReadOnlyDictionary<string, OpenRouterCatalogModel> bySlug,
+            List<Retirement> retirements,
             CancellationToken cancellationToken)
         {
             var modelId = mapping.ProviderModelId;
@@ -193,28 +195,31 @@ namespace ConduitLLM.Admin.Services
                     x => x.ModelProviderMappingId == mapping.Id && x.DriftType == driftType && x.Status == DriftStatus.Pending,
                     cancellationToken);
 
-                if (detected.TryGetValue(driftType, out var d))
+                var hasDrift = detected.TryGetValue(driftType, out var d);
+                // Approvals identify only a review ID. Never retarget a pending decision
+                // after a provider switch, a model rename or a new proposal.
+                if (existingPending != null && hasDrift &&
+                    existingPending.ProviderId == mapping.ProviderId && existingPending.OpenRouterModelId == modelId &&
+                    existingPending.CurrentValuesJson == d.current && existingPending.ProposedValuesJson == d.proposed)
                 {
-                    if (existingPending != null)
-                    {
-                        existingPending.CurrentValuesJson = d.current;
-                        existingPending.ProposedValuesJson = d.proposed;
-                        existingPending.LastDetectedAt = DateTime.UtcNow;
-                        existingPending.LastSyncRunId = run.Id;
-                        existingPending.OpenRouterModelId = modelId;
-                        run.ItemsUpdated++;
-                    }
-                    else
-                    {
-                        // Don't re-open an item an admin dismissed with the same proposal.
-                        var lastDismissed = await db.ProviderMetadataDriftItems
-                            .Where(x => x.ModelProviderMappingId == mapping.Id && x.DriftType == driftType && x.Status == DriftStatus.Dismissed)
-                            .OrderByDescending(x => x.Id)
-                            .FirstOrDefaultAsync(cancellationToken);
-                        if (lastDismissed != null && lastDismissed.ProposedValuesJson == d.proposed)
-                            continue;
+                    existingPending.LastDetectedAt = DateTime.UtcNow;
+                    existingPending.LastSyncRunId = run.Id;
+                    run.ItemsUpdated++;
+                    continue;
+                }
 
-                        db.ProviderMetadataDriftItems.Add(new ProviderMetadataDriftItem
+                ProviderMetadataDriftItem? proposal = null;
+                if (hasDrift)
+                {
+                    // Don't re-open an item an admin dismissed with the same proposal.
+                    var lastDismissed = await db.ProviderMetadataDriftItems
+                        .Where(x => x.ModelProviderMappingId == mapping.Id && x.DriftType == driftType && x.Status == DriftStatus.Dismissed &&
+                            x.ProviderId == mapping.ProviderId && x.OpenRouterModelId == modelId)
+                        .OrderByDescending(x => x.Id)
+                        .FirstOrDefaultAsync(cancellationToken);
+                    if (lastDismissed == null || lastDismissed.ProposedValuesJson != d.proposed)
+                    {
+                        proposal = new ProviderMetadataDriftItem
                         {
                             ModelProviderMappingId = mapping.Id,
                             ProviderId = mapping.ProviderId,
@@ -226,19 +231,58 @@ namespace ConduitLLM.Admin.Services
                             FirstDetectedAt = DateTime.UtcNow,
                             LastDetectedAt = DateTime.UtcNow,
                             LastSyncRunId = run.Id
-                        });
-                        run.ItemsCreated++;
+                        };
                     }
                 }
-                else if (existingPending != null)
+
+                if (existingPending != null)
+                    retirements.Add(new Retirement(existingPending.Id, proposal));
+                else if (proposal != null)
                 {
-                    existingPending.Status = DriftStatus.AutoResolved;
-                    existingPending.ResolvedAt = DateTime.UtcNow;
-                    existingPending.ResolvedBy = "system:auto-resolve";
-                    existingPending.LastSyncRunId = run.Id;
-                    run.ItemsAutoResolved++;
+                    db.ProviderMetadataDriftItems.Add(proposal);
+                    run.ItemsCreated++;
                 }
             }
+        }
+
+        private sealed record Retirement(int Id, ProviderMetadataDriftItem? Replacement);
+
+        private static async Task SaveRunAsync(ConduitDbContext db, ProviderMetadataSyncRun run,
+            List<Retirement> retirements, CancellationToken cancellationToken)
+        {
+            if (retirements.Count == 0)
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return;
+            }
+
+            // Keep the review queue unlocked during catalog comparison. At commit, retire
+            // only still-pending rows and insert their replacements in the same transaction.
+            var newItems = run.ItemsCreated;
+            await db.ExecuteInTransactionAsync(async ct =>
+            {
+                run.ItemsCreated = newItems;
+                run.ItemsAutoResolved = 0;
+                foreach (var (id, replacement) in retirements)
+                {
+                    var retired = await db.ProviderMetadataDriftItems
+                        .Where(x => x.Id == id && x.Status == DriftStatus.Pending)
+                        .ExecuteUpdateAsync(set => set
+                            .SetProperty(x => x.Status, DriftStatus.AutoResolved)
+                            .SetProperty(x => x.ResolvedAt, run.CompletedAt)
+                            .SetProperty(x => x.ResolvedBy, "system:auto-resolve")
+                            .SetProperty(x => x.LastSyncRunId, run.Id), ct);
+                    run.ItemsAutoResolved += retired;
+                    if (replacement != null)
+                    {
+                        // A transaction retry may have staged this row on the prior attempt.
+                        db.Entry(replacement).State = retired == 1 ? EntityState.Added : EntityState.Detached;
+                        run.ItemsCreated += retired;
+                    }
+                }
+                await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, cancellationToken: ct);
+            }, cancellationToken);
+            db.ChangeTracker.AcceptAllChanges();
         }
 
         private static void ComputePricingDrift(

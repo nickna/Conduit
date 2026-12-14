@@ -81,6 +81,21 @@ namespace ConduitLLM.Tests.Core.Services
         }
 
         [Fact]
+        public void ClaimedSourcesRemainWorkerOwnedAfterUnregisterAndShutdown()
+        {
+            using var finishing = new CancellationTokenSource();
+            using var active = new CancellationTokenSource();
+            _registry.RegisterClaimedTask("finishing", finishing);
+            _registry.RegisterClaimedTask("active", active);
+
+            _registry.UnregisterTask("finishing", finishing);
+            _registry.Dispose();
+
+            Assert.False(finishing.Token.IsCancellationRequested);
+            Assert.False(active.Token.IsCancellationRequested);
+        }
+
+        [Fact]
         public void Dispose_CalledMultipleTimes_DoesNotThrow()
         {
             // Act & Assert

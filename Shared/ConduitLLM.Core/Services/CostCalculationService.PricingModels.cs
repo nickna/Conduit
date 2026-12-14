@@ -355,26 +355,7 @@ public partial class CostCalculationService
             throw new InvalidOperationException($"No rules-based pricing configuration for model {modelId}");
         }
 
-        // Get pricing parameters from Usage (fallback to empty dictionary)
-        var parameters = usage.PricingParameters ?? new Dictionary<string, object>();
-
-        // Add any missing parameters from standard usage fields
-        // This allows using rules-based pricing even when providers don't set PricingParameters
-        if (!parameters.ContainsKey("resolution") && !string.IsNullOrEmpty(usage.VideoResolution))
-        {
-            parameters["resolution"] = VideoUtils.NormalizeResolution(usage.VideoResolution);
-        }
-        if (!parameters.ContainsKey("image_resolution") && !string.IsNullOrEmpty(usage.ImageResolution))
-        {
-            parameters["image_resolution"] = usage.ImageResolution;
-        }
-        if (!parameters.ContainsKey("image_quality") && !string.IsNullOrEmpty(usage.ImageQuality))
-        {
-            parameters["image_quality"] = usage.ImageQuality;
-        }
-
-        // Evaluate rules synchronously (audit logging is handled in UsageTrackingMiddleware if needed)
-        var result = _pricingRulesEvaluator.Evaluate(config, parameters, usage);
+        var result = _pricingRulesEvaluator.Evaluate(config, usage);
 
         _logger.LogInformation(
             "Rules-based pricing evaluated: Model={ModelId}, Rate={Rate}, Qty={Quantity}, Cost=${Cost:F6}, Rule={Rule}, UsedDefault={UsedDefault}",

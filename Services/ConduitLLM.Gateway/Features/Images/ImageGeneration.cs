@@ -3,6 +3,7 @@ using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Serialization;
+using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Services.Strategies;
 using ConduitLLM.Gateway.UsageTracking;
 
@@ -28,10 +29,14 @@ internal sealed class ImageGeneration(
         var response = await client.CreateImageAsync(request, cancellationToken: cancellationToken);
 
         // Record the provider's work before any subsequent storage failure or cancellation.
-        var usage = response.Usage ?? new Usage();
-        usage.ImageCount ??= response.Data.Count;
-        usage.ImageQuality ??= request.Quality;
-        usage.ImageResolution ??= request.Size;
+        var usage = PricingRuleInputs.ForImage(request, response.Data.Count, response.Usage);
+        // Preserve the existing usage fields on the wire without exposing derived rule inputs.
+        if (response.Usage is { } reported)
+        {
+            reported.ImageCount = usage.ImageCount;
+            reported.ImageQuality = usage.ImageQuality;
+            reported.ImageResolution = usage.ImageResolution;
+        }
         accounting.RecordProviderUsage(usage, alias,
             response.Usage is null ? UsageEvidenceSource.Estimated : UsageEvidenceSource.Provider);
 

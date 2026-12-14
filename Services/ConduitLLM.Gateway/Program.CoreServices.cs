@@ -114,8 +114,6 @@ public partial class Program
         builder.Services.AddSingleton<ICancellableTaskRegistry, CancellableTaskRegistry>();
 
         builder.Services.AddAsyncTaskServices();
-        builder.Services.AddOptions<ConduitLLM.Core.Options.AsyncTaskRetentionOptions>()
-            .BindConfiguration(ConduitLLM.Core.Options.AsyncTaskRetentionOptions.SectionName);
         builder.Services.AddHostedService<AsyncTaskRetentionService>();
         builder.Services.AddHostedService<MediaTaskLeaseRecoveryService>();
 

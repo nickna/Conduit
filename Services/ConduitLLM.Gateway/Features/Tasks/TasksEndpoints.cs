@@ -50,16 +50,20 @@ namespace ConduitLLM.Gateway.Endpoints
         }
 
         private readonly IAsyncTaskService _taskService;
+        private readonly AsyncTaskCancellation _cancellation;
 
         /// <summary>
         /// Initializes the Tasks endpoint handler.
         /// </summary>
         /// <param name="taskService">The async task service.</param>
+        /// <param name="cancellation">Owned task cancellation.</param>
         /// <param name="httpContextAccessor">Accessor for the current request context.</param>
         /// <param name="logger">The logger.</param>
-        public TasksEndpoints(IAsyncTaskService taskService, IHttpContextAccessor httpContextAccessor, ILogger<TasksEndpoints> logger)
+        public TasksEndpoints(IAsyncTaskService taskService, AsyncTaskCancellation cancellation,
+            IHttpContextAccessor httpContextAccessor, ILogger<TasksEndpoints> logger)
             : base(null, httpContextAccessor, logger)
         {
+            _cancellation = cancellation;
             _taskService = taskService ?? throw new ArgumentNullException(nameof(taskService));
         }
 
@@ -102,11 +106,9 @@ namespace ConduitLLM.Gateway.Endpoints
 
             try
             {
-                var status = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, Logger, HttpContext.RequestAborted);
-                if (status is null) return TaskNotFound();
-
-                await _taskService.CancelTaskAsync(taskId);
-                Logger.LogInformation("Task {TaskId} cancelled successfully", taskId);
+                var outcome = await _cancellation.CancelAsync(taskId, virtualKeyId, HttpContext.RequestAborted);
+                if (outcome == CancellationOutcome.Missing) return TaskNotFound();
+                // The generic route is idempotent for an owned, already terminal task.
                 return NoContent();
             }
             catch (InvalidOperationException ex)

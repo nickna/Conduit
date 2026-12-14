@@ -54,22 +54,15 @@ public sealed class FinancialAmountPrecisionPersistenceParityTests(PostgresLockT
                 ? new NpgsqlRequestLogRuntimeStore(dataSource)
                 : new EfRequestLogRuntimeStore(factory);
 
-            var services = new ServiceCollection();
-            services.AddSingleton<IDbContextFactory<ConduitDbContext>>(factory);
-            services.AddScoped<IConfigurationDbContext>(_ => factory.CreateDbContext());
-            services.AddScoped<IVirtualKeyGroupRepository>(_ => new VirtualKeyGroupRepository(
-                factory, NullLogger<VirtualKeyGroupRepository>.Instance));
-            using var provider = services.BuildServiceProvider();
             using var redisFactory = new RedisConnectionFactory(
                 Options.Create(new CacheOptions { RedisConnectionString = fixture.RedisConnectionString }),
                 NullLogger<RedisConnectionFactory>.Instance);
             // A long timer interval leaves this test in control of the grouped flush.
             using var batch = new BatchSpendUpdateService(
-                provider.GetRequiredService<IServiceScopeFactory>(), redisFactory,
+                runtimeStore, redisFactory,
                 Options.Create(new BatchSpendingOptions { FlushIntervalSeconds = 3600 }),
                 NullLogger<BatchSpendUpdateService>.Instance,
-                Mock.Of<IBillingAlertingService>(),
-                runtimeStore: typedNpgsql ? runtimeStore : null);
+                Mock.Of<IBillingAlertingService>());
 
             decimal[] charges = [0.00000001m, 0.00000049m, 0.00000050m, 0.12500001m, 0.12500051m];
             for (var index = 0; index < charges.Length; index++)

@@ -54,13 +54,7 @@ public sealed class AsyncTaskRetentionService : BackgroundService
         {
             using var scope = _scopeFactory.CreateScope();
             var taskService = scope.ServiceProvider.GetRequiredService<IAsyncTaskService>();
-            var result = await taskService.CleanupOldTasksAsync(
-                new AsyncTaskRetentionPolicy(
-                    options.ArchiveCompletedAfter,
-                    options.DeleteArchivedAfter,
-                    options.ArchiveStaleAfter,
-                    options.BatchSize),
-                cancellationToken);
+            var result = await taskService.CleanupOldTasksAsync(options.ToPolicy(), cancellationToken);
 
             _logger.LogInformation(
                 "Automatic async-task retention archived {ArchivedCount} and deleted {DeletedCount} rows",

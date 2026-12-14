@@ -5,7 +5,6 @@ using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Constants;
-using ConduitLLM.Core.Utilities;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Serialization;
 using ConduitLLM.Core.OpenApi;
@@ -87,7 +86,7 @@ namespace ConduitLLM.Gateway.Endpoints
         private readonly IMediaTaskSubmission _mediaTaskSubmission;
         private readonly LinkGenerator _links;
         private readonly IOperationTimeoutProvider _timeoutProvider;
-        private readonly ICancellableTaskRegistry _taskRegistry;
+        private readonly AsyncTaskCancellation _cancellation;
         private readonly ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader _modelMappingService;
 
         /// <summary>
@@ -96,20 +95,19 @@ namespace ConduitLLM.Gateway.Endpoints
         public VideosEndpoints(
             IAsyncTaskService taskService,
             IOperationTimeoutProvider timeoutProvider,
-            ICancellableTaskRegistry taskRegistry,
+            AsyncTaskCancellation cancellation,
             ILogger<VideosEndpoints> logger,
             ConduitLLM.Configuration.Interfaces.IModelProviderMappingReader modelMappingService,
-            IEventPublisher eventPublisher,
             IHttpContextAccessor httpContextAccessor,
             IMediaTaskSubmission mediaTaskSubmission,
             LinkGenerator links)
-            : base(eventPublisher, httpContextAccessor, logger)
+            : base(null, httpContextAccessor, logger)
         {
             _taskService = taskService ?? throw new ArgumentNullException(nameof(taskService));
             _mediaTaskSubmission = mediaTaskSubmission;
             _links = links;
             _timeoutProvider = timeoutProvider ?? throw new ArgumentNullException(nameof(timeoutProvider));
-            _taskRegistry = taskRegistry ?? throw new ArgumentNullException(nameof(taskRegistry));
+            _cancellation = cancellation;
             _modelMappingService = modelMappingService ?? throw new ArgumentNullException(nameof(modelMappingService));
         }
 
@@ -143,16 +141,19 @@ namespace ConduitLLM.Gateway.Endpoints
                 return OpenAIError(400, "FPS must be between 1 and 120", "invalid_value");
             }
 
-            // Store video request parameters for usage tracking and pricing
-            StoreVideoRequestParameters(request);
             var accounting = HttpContext.GetOrCreateRequestAccountingContext();
             accounting.SetOperation(RequestOperation.Video, virtualKeyId, request.Model);
-            var submissionUsage = new Usage
+            var submissionUsage = PricingRuleInputs.ForVideo(request, request.Duration, request.Size);
+            HttpContext.SetUsageContext(new VideoUsageContext
             {
-                VideoDurationSeconds = request.Duration,
-                VideoResolution = request.Size,
-                PricingParameters = (HttpContext.GetUsageContext() as VideoUsageContext)?.PricingParameters
-            };
+                Model = request.Model,
+                Size = request.Size,
+                Duration = request.Duration,
+                Fps = request.Fps,
+                Style = request.Style,
+                N = request.N,
+                PricingParameters = submissionUsage.PricingParameters
+            });
             accounting.RecordProviderUsage(
                 submissionUsage,
                 request.Model,
@@ -334,33 +335,12 @@ namespace ConduitLLM.Gateway.Endpoints
                 return OpenAIError(401, "Virtual key not found in request context", "unauthorized");
             }
 
-            var taskStatus = await _taskService.GetOwnedTaskAsync(taskId, virtualKeyId, Logger, cancellationToken);
-            if (taskStatus is null)
+            var outcome = await _cancellation.CancelAsync(taskId, virtualKeyId, cancellationToken,
+                AsyncTaskCancellation.Video);
+            if (outcome == CancellationOutcome.Missing)
                 return OpenAIError(404, "The requested task was not found", "not_found");
-
-            // Check if task can be cancelled
-            if (taskStatus.State == TaskState.Completed || taskStatus.State == TaskState.Failed)
-            {
-                return OpenAIError(409, $"Task is already {taskStatus.State.ToString().ToLowerInvariant()} and cannot be cancelled", "invalid_operation");
-            }
-
-            // Try to cancel via the registry first (signals any in-flight provider call)
-            var registryCancelled = _taskRegistry.TryCancel(taskId);
-            if (registryCancelled)
-            {
-                Logger.LogInformation("Cancelled task {TaskId} via registry", taskId);
-            }
-
-            // Mark the task as cancelled and notify consumers via event
-            await _taskService.CancelTaskAsync(taskId, cancellationToken);
-
-            PublishEventFireAndForget(new VideoGenerationCancelled
-            {
-                RequestId = taskId,
-                CancelledAt = DateTime.UtcNow,
-                CorrelationId = taskId,
-                Reason = "User requested cancellation"
-            }, "cancel video generation", new { TaskId = taskId });
+            if (outcome == CancellationOutcome.Inactive)
+                return OpenAIError(409, "Task is no longer active and cannot be cancelled", "invalid_operation");
 
             return NoContent();
         }
@@ -392,85 +372,6 @@ namespace ConduitLLM.Gateway.Endpoints
             }
         }
 
-        /// <summary>
-        /// Stores video request parameters in a typed <see cref="VideoUsageContext"/> for
-        /// the usage tracking middleware (cost calculation, request logging, pricing rules).
-        /// </summary>
-        private void StoreVideoRequestParameters(VideoGenerationRequest request)
-        {
-            // Build pricing parameters dictionary for rules-based pricing
-            var pricingParameters = new Dictionary<string, object>();
-
-            if (!string.IsNullOrEmpty(request.Size))
-            {
-                pricingParameters["resolution"] = VideoUtils.NormalizeResolution(request.Size);
-            }
-            if (request.Duration.HasValue)
-            {
-                pricingParameters["duration"] = request.Duration.Value;
-            }
-            if (request.Fps.HasValue)
-            {
-                pricingParameters["fps"] = request.Fps.Value;
-            }
-            if (!string.IsNullOrEmpty(request.Style))
-            {
-                pricingParameters["style"] = request.Style;
-            }
-
-            if (request.ExtensionData != null)
-            {
-                ExtractExtensionParameter(request.ExtensionData, "with_audio", pricingParameters);
-                ExtractExtensionParameter(request.ExtensionData, "audio", pricingParameters);
-                ExtractExtensionParameter(request.ExtensionData, "aspect_ratio", pricingParameters);
-                ExtractExtensionParameter(request.ExtensionData, "quality", pricingParameters);
-                ExtractExtensionParameter(request.ExtensionData, "num_inference_steps", pricingParameters);
-                ExtractExtensionParameter(request.ExtensionData, "guidance_scale", pricingParameters);
-                ExtractExtensionParameter(request.ExtensionData, "motion_bucket_id", pricingParameters);
-            }
-
-            HttpContext.SetUsageContext(new VideoUsageContext
-            {
-                Model = request.Model,
-                Size = string.IsNullOrEmpty(request.Size) ? null : request.Size,
-                Duration = request.Duration,
-                Fps = request.Fps,
-                Style = string.IsNullOrEmpty(request.Style) ? null : request.Style,
-                N = request.N,
-                PricingParameters = pricingParameters.Count > 0 ? pricingParameters : null
-            });
-
-            Logger.LogDebug(
-                "Stored video usage context: Model={Model}, Size={Size}, Duration={Duration}, N={N}, PricingParams={PricingParamsCount}",
-                request.Model, request.Size, request.Duration, request.N, pricingParameters.Count);
-        }
-
-        /// <summary>
-        /// Extracts a parameter from ExtensionData and adds it to the pricing parameters dictionary.
-        /// </summary>
-        private static void ExtractExtensionParameter(
-            Dictionary<string, JsonElement> extensionData,
-            string parameterName,
-            Dictionary<string, object> pricingParameters)
-        {
-            if (!extensionData.TryGetValue(parameterName, out var element))
-                return;
-
-            object? value = element.ValueKind switch
-            {
-                JsonValueKind.True => true,
-                JsonValueKind.False => false,
-                JsonValueKind.Number when element.TryGetInt32(out var intVal) => intVal,
-                JsonValueKind.Number when element.TryGetDouble(out var dblVal) => dblVal,
-                JsonValueKind.String => element.GetString(),
-                _ => null
-            };
-
-            if (value != null)
-            {
-                pricingParameters[parameterName] = value;
-            }
-        }
     }
 
     /// <summary>

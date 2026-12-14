@@ -4,7 +4,6 @@ using ConduitLLM.Configuration.Services;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Tests.Helpers;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
 using StackExchange.Redis;
@@ -21,7 +20,6 @@ public class BatchSpendUpdateServiceFallbackTests
     private const string KeyHash = "fallback-hash-41";
     private static readonly DateTime BilledAtUtc = new(2026, 10, 11, 4, 37, 0, DateTimeKind.Utc);
     private static readonly DateTime BillingWindowUtc = new(2026, 10, 11, 4, 0, 0, DateTimeKind.Utc);
-    private readonly Mock<IServiceScopeFactory> _scopeFactory = new(MockBehavior.Strict);
     private readonly Mock<IVirtualKeyRuntimeStore> _runtimeStore = new(MockBehavior.Strict);
     private readonly Mock<IDatabase> _database = new();
     private readonly Mock<IServer> _server = new();
@@ -74,7 +72,6 @@ public class BatchSpendUpdateServiceFallbackTests
         Assert.Equal([KeyHash], Assert.Single(_notifications));
         _runtimeStore.Verify(store => store.AdjustBalanceAsync(
             It.IsAny<VirtualKeyBalanceAdjustment>(), It.IsAny<CancellationToken>()), Times.Once);
-        _scopeFactory.VerifyNoOtherCalls();
         var statistics = await service.GetStatisticsAsync();
         Assert.Equal(0, statistics["FallbackPendingUpdates"]);
         Assert.Equal(0m, statistics["FallbackPendingCost"]);
@@ -286,12 +283,11 @@ public class BatchSpendUpdateServiceFallbackTests
     private BatchSpendUpdateService CreateService(int flushIntervalSeconds = 3600)
     {
         var service = new BatchSpendUpdateService(
-            _scopeFactory.Object,
+            _runtimeStore.Object,
             _redisFactory,
             Microsoft.Extensions.Options.Options.Create(new BatchSpendingOptions { FlushIntervalSeconds = flushIntervalSeconds }),
             _logger.Object,
-            Mock.Of<IBillingAlertingService>(),
-            runtimeStore: _runtimeStore.Object);
+            Mock.Of<IBillingAlertingService>());
         service.SpendUpdatesCompleted += (hashes, _) =>
         {
             _notifications.Add(hashes);

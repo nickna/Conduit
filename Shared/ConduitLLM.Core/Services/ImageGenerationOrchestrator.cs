@@ -190,74 +190,18 @@ namespace ConduitLLM.Core.Services
 
         protected override Usage CreateUsageObject(ImageGenerationRequested request, ImageGenerationResponse response)
         {
-            var imageCount = response.Data?.Count ?? 0;
-
-            // Build pricing parameters for rules-based pricing
-            var pricingParameters = new Dictionary<string, object>
-            {
-                ["count"] = imageCount
-            };
-
-            // Add resolution/size if provided
-            if (!string.IsNullOrEmpty(request.Request.Size))
-            {
-                pricingParameters["resolution"] = request.Request.Size;
-                pricingParameters["image_resolution"] = request.Request.Size;
-            }
-
-            // Add quality if provided
-            if (!string.IsNullOrEmpty(request.Request.Quality))
-            {
-                pricingParameters["quality"] = request.Request.Quality.ToLowerInvariant();
-                pricingParameters["image_quality"] = request.Request.Quality.ToLowerInvariant();
-            }
-
-            // Add style if provided
-            if (!string.IsNullOrEmpty(request.Request.Style))
-            {
-                pricingParameters["style"] = request.Request.Style.ToLowerInvariant();
-            }
-
-            return new Usage
-            {
-                ImageCount = imageCount,
-                ImageResolution = request.Request.Size,
-                ImageQuality = request.Request.Quality,
-                PricingParameters = pricingParameters
-            };
+            // The worker bills delivered images. Keep unrelated provider usage (such as
+            // token counts or batch flags) out of the existing media settlement path.
+            return PricingRuleInputs.ForImage(request.Request, response.Data?.Count ?? 0,
+                response.Usage is { } reported ? new Usage
+                {
+                    InferenceSteps = reported.InferenceSteps,
+                    PricingParameters = reported.PricingParameters
+                } : null);
         }
 
-        protected override Usage CreateEstimatedUsageObject(ImageGenerationRequested request)
-        {
-            var imageCount = Math.Max(1, request.Request.N);
-            var pricingParameters = new Dictionary<string, object>
-            {
-                ["count"] = imageCount
-            };
-
-            if (!string.IsNullOrEmpty(request.Request.Size))
-            {
-                pricingParameters["resolution"] = request.Request.Size;
-                pricingParameters["image_resolution"] = request.Request.Size;
-            }
-            if (!string.IsNullOrEmpty(request.Request.Quality))
-            {
-                pricingParameters["quality"] = request.Request.Quality.ToLowerInvariant();
-                pricingParameters["image_quality"] = request.Request.Quality.ToLowerInvariant();
-            }
-            if (!string.IsNullOrEmpty(request.Request.Style))
-            {
-                pricingParameters["style"] = request.Request.Style.ToLowerInvariant();
-            }
-
-            return new Usage
-            {
-                ImageCount = imageCount,
-                ImageResolution = request.Request.Size,
-                ImageQuality = request.Request.Quality,
-                PricingParameters = pricingParameters
-            };
-        }
+        protected override Usage CreateEstimatedUsageObject(ImageGenerationRequested request) =>
+            PricingRuleInputs.ForImage(request.Request, Math.Max(1, request.Request.N));
 
         protected override async Task PublishStartedEventAsync(ImageGenerationRequested request)
         {
@@ -390,40 +334,16 @@ namespace ConduitLLM.Core.Services
         /// </summary>
         public async Task HandleAsync(ImageGenerationCancelled cancellationEvent, IEventContext context)
         {
-            _logger.LogInformation("Received cancellation request for image generation task {TaskId}",
-                cancellationEvent.TaskId);
+            if (!await SignalCancellationAsync(cancellationEvent.TaskId, context.CancellationToken))
+                return;
 
-            // Cancel the task using the task registry
-            var cancelled = _taskRegistry.TryCancel(cancellationEvent.TaskId);
-            
-            if (cancelled)
+            await _eventBus.PublishAsync(new ImageGenerationProgress
             {
-                _logger.LogInformation("Successfully cancelled image generation task {TaskId}", 
-                    cancellationEvent.TaskId);
-                
-                // Update task status to cancelled
-                await _taskService.UpdateTaskStatusAsync(
-                    cancellationEvent.TaskId,
-                    TaskState.Cancelled,
-                    error: "Task cancelled by user request");
-                
-                // Publish cancellation completed event
-                await _eventBus.PublishAsync(new ImageGenerationProgress
-                {
-                    TaskId = cancellationEvent.TaskId,
-                    Status = "cancelled",
-                    Message = "Task cancelled by user request",
-                    ImagesCompleted = 0,
-                    TotalImages = 0,
-                    CorrelationId = cancellationEvent.CorrelationId ?? Guid.NewGuid().ToString()
-                });
-            }
-            else
-            {
-                _logger.LogWarning("Could not cancel image generation task {TaskId} - task may have already completed or was not found", 
-                    cancellationEvent.TaskId);
-            }
+                TaskId = cancellationEvent.TaskId,
+                Status = "cancelled",
+                Message = "Task cancelled by user request",
+                CorrelationId = cancellationEvent.CorrelationId ?? Guid.NewGuid().ToString()
+            });
         }
     }
-
 }

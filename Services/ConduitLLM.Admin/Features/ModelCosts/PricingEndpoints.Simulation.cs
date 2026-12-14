@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using ConduitLLM.Core.Models.Pricing;
+using ConduitLLM.Core.Services;
 using Microsoft.AspNetCore.Mvc;
 using Prometheus;
 
@@ -77,11 +78,12 @@ namespace ConduitLLM.Admin.Endpoints
                 ImageCount = request.ImageCount,
                 ImageResolution = request.ImageResolution,
                 ImageQuality = request.ImageQuality,
-                PricingParameters = request.Parameters ?? new Dictionary<string, object>()
+                InferenceSteps = SimulationSteps(request.Parameters, config!),
+                PricingParameters = request.Parameters is { } parameters
+                    ? new Dictionary<string, object>(parameters, parameters.Comparer) : null
             };
 
-            // Evaluate the pricing rules
-            var result = _pricingEvaluator.Evaluate(config!, request.Parameters ?? new Dictionary<string, object>(), usage);
+            var result = _pricingEvaluator.Evaluate(config!, usage);
 
             PricingSimulations.WithLabels("success").Inc();
             LogAdminAudit("Simulated", "PricingCalculation", detail: $"Cost: {result.Cost}, UsedDefault: {result.UsedDefaultRate}");
@@ -100,6 +102,21 @@ namespace ConduitLLM.Admin.Endpoints
                 UsedDefaultRate = result.UsedDefaultRate,
                 WarningMessage = result.UsedDefaultRate ? "No matching rule found, default rate was used" : null
             });
+        }
+
+        // The simulation contract carries step counts in the parameter map.
+        private static int? SimulationSteps(Dictionary<string, object>? parameters, PricingRulesConfig config)
+        {
+            if ((config.PricingType != "per_step" && config.UnitField != "InferenceSteps") ||
+                parameters is null || !parameters.TryGetValue("inference_steps", out var value))
+                return null;
+
+            return value switch
+            {
+                int steps when steps > 0 => steps,
+                JsonElement { ValueKind: JsonValueKind.Number } number when number.TryGetInt32(out var steps) && steps > 0 => steps,
+                _ => throw new ArgumentException("inference_steps must be a positive integer.")
+            };
         }
     }
 }

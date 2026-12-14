@@ -13,7 +13,6 @@ using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Tests.Messaging;
 
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using Moq;
@@ -121,30 +120,14 @@ public sealed class SpendTimestampAttributionTests
     }
 
     [Theory]
-    [InlineData(true, DateTimeKind.Utc)]
-    [InlineData(true, DateTimeKind.Local)]
-    [InlineData(true, DateTimeKind.Unspecified)]
-    [InlineData(false, DateTimeKind.Utc)]
-    [InlineData(false, DateTimeKind.Local)]
-    [InlineData(false, DateTimeKind.Unspecified)]
-    public async Task HandleAsync_OriginalUsageTimestamp_PersistsUtcHourInBothProfiles(
-        bool runtimeStore, DateTimeKind kind)
+    [InlineData(DateTimeKind.Utc)]
+    [InlineData(DateTimeKind.Local)]
+    [InlineData(DateTimeKind.Unspecified)]
+    public async Task HandleAsync_OriginalUsageTimestamp_PersistsUtcHour(DateTimeKind kind)
     {
-        var fixture = new SpendFixture(runtimeStore ? "store" : "cached");
+        var fixture = new SpendFixture("store");
         fixture.ConfigureDebit(fails: false);
-        var services = new ServiceCollection();
-        if (runtimeStore)
-        {
-            services.AddSingleton(fixture.Store.Object);
-        }
-        else
-        {
-            services.AddSingleton(fixture.Keys.Object);
-            services.AddSingleton(fixture.Groups.Object);
-        }
-        using var provider = services.BuildServiceProvider();
-        var processor = new SpendUpdateProcessor(
-            provider.GetRequiredService<IServiceScopeFactory>(), Mock.Of<IEventBus>(),
+        var processor = new SpendUpdateProcessor(fixture.Store.Object, Mock.Of<IEventBus>(),
             Mock.Of<ILogger<SpendUpdateProcessor>>());
 
         await processor.HandleAsync(new SpendUpdateRequested
@@ -160,26 +143,12 @@ public sealed class SpendTimestampAttributionTests
         Assert.Equal(DateTimeKind.Utc, Assert.IsType<DateTime>(fixture.BillingWindow).Kind);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task HandleAsync_LegacyEventWithoutUsageTimestamp_UsesEventTimestamp(bool runtimeStore)
+    [Fact]
+    public async Task HandleAsync_LegacyEventWithoutUsageTimestamp_UsesEventTimestamp()
     {
-        var fixture = new SpendFixture(runtimeStore ? "store" : "cached");
+        var fixture = new SpendFixture("store");
         fixture.ConfigureDebit(fails: false);
-        var services = new ServiceCollection();
-        if (runtimeStore)
-        {
-            services.AddSingleton(fixture.Store.Object);
-        }
-        else
-        {
-            services.AddSingleton(fixture.Keys.Object);
-            services.AddSingleton(fixture.Groups.Object);
-        }
-        using var provider = services.BuildServiceProvider();
-        var processor = new SpendUpdateProcessor(
-            provider.GetRequiredService<IServiceScopeFactory>(), Mock.Of<IEventBus>(),
+        var processor = new SpendUpdateProcessor(fixture.Store.Object, Mock.Of<IEventBus>(),
             Mock.Of<ILogger<SpendUpdateProcessor>>());
 
         await processor.HandleAsync(new SpendUpdateRequested
