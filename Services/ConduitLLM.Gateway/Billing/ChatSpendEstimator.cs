@@ -108,6 +108,13 @@ public sealed class ChatSpendEstimator : IChatSpendEstimator
             return Failed("No active model-provider mapping is available");
         }
 
+        // A models-only import can leave a provider identifier unpriced. An alias
+        // lookup could pick another provider's rate for the very same identifier.
+        if (mapping.ModelProviderTypeAssociation is { Provider: not null, ModelCostId: null })
+        {
+            return Failed("No price is configured for the selected provider identifier");
+        }
+
         var maximumOutputTokens = request.MaxCompletionTokens ??
                                   request.MaxTokens ??
                                   mapping.ModelProviderTypeAssociation?.MaxOutputTokens ??

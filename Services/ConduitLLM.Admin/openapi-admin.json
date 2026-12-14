@@ -7032,13 +7032,13 @@
         ]
       }
     },
-    "/v1/admin/model-catalogs/import": {
-      "post": {
+    "/v1/admin/model-catalogs/manifest": {
+      "get": {
         "tags": [
-          "BundledModelCatalog"
+          "ModelCatalog"
         ],
-        "summary": "Import the bundled model catalog",
-        "operationId": "BundledModelCatalog_Import",
+        "summary": "Check the public catalog for available providers",
+        "operationId": "ModelCatalog_Manifest",
         "responses": {
           "200": {
             "description": "OK",
@@ -7053,7 +7053,25 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BundledModelCatalogImportResult"
+                  "$ref": "#/components/schemas/CatalogManifest"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
                 }
               }
             }
@@ -7162,6 +7180,460 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "MasterKey": [ ]
+          }
+        ]
+      }
+    },
+    "/v1/admin/model-catalogs/preview": {
+      "post": {
+        "tags": [
+          "ModelCatalog"
+        ],
+        "summary": "Compare provider models and pricing with local records",
+        "operationId": "ModelCatalog_Preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The master key is missing, invalid, or expired. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The request exceeded an applicable rate limit.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds before retrying.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Maximum requests in the applicable rate-limit window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests remaining in the applicable window.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "UTC Unix timestamp in seconds when the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-RateLimit-Scope": {
+                "description": "Scope of the exceeded limit (for example ip).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request Content-Type is not supported.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "MasterKey": [ ]
+          }
+        ]
+      }
+    },
+    "/v1/admin/model-catalogs/apply": {
+      "post": {
+        "tags": [
+          "ModelCatalog"
+        ],
+        "summary": "Apply the selected changes from a current catalog preview",
+        "operationId": "ModelCatalog_Apply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogApplyResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The master key is missing, invalid, or expired. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The request exceeded an applicable rate limit.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds before retrying.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Maximum requests in the applicable rate-limit window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests remaining in the applicable window.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "UTC Unix timestamp in seconds when the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-RateLimit-Scope": {
+                "description": "Scope of the exceeded limit (for example ip).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request Content-Type is not supported.",
             "headers": {
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
@@ -55538,46 +56010,6 @@
         },
         "description": "Result of a bulk update operation"
       },
-      "BundledModelCatalogImportResult": {
-        "required": [
-          "providersProcessed",
-          "modelsDiscovered",
-          "created",
-          "skippedExistingIdentifiers",
-          "conflicts",
-          "providers"
-        ],
-        "type": "object",
-        "properties": {
-          "providersProcessed": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "modelsDiscovered": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "created": {
-            "$ref": "#/components/schemas/CatalogImportCounts"
-          },
-          "skippedExistingIdentifiers": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "conflicts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "providers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ProviderCatalogImportResult"
-            }
-          }
-        }
-      },
       "CacheInjectionPoint": {
         "type": "object",
         "properties": {
@@ -55685,35 +56117,302 @@
           }
         }
       },
-      "CatalogImportCounts": {
+      "CatalogApplyRequest": {
         "required": [
-          "authors",
-          "series",
-          "models",
-          "costs",
-          "identifiers"
+          "providers",
+          "mode",
+          "token",
+          "selections"
         ],
         "type": "object",
         "properties": {
-          "authors": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mode": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "selections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSelection"
+            }
+          }
+        }
+      },
+      "CatalogApplyResult": {
+        "required": [
+          "modelsCreated",
+          "modelsUpdated",
+          "pricesCreated",
+          "pricesUpdated",
+          "skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "modelsCreated": {
             "type": "integer",
             "format": "int32"
           },
-          "series": {
+          "modelsUpdated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pricesCreated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pricesUpdated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CatalogFile": {
+        "required": [
+          "path",
+          "sha256"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      },
+      "CatalogManifest": {
+        "required": [
+          "schemaVersion",
+          "catalogVersion",
+          "publishedAt",
+          "providers"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "catalogVersion": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogManifestProvider"
+            }
+          }
+        }
+      },
+      "CatalogManifestProvider": {
+        "required": [
+          "id",
+          "name",
+          "providerType",
+          "modelCount",
+          "models",
+          "pricing"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "providerType": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "modelCount": {
             "type": "integer",
             "format": "int32"
           },
           "models": {
-            "type": "integer",
-            "format": "int32"
+            "$ref": "#/components/schemas/CatalogFile"
           },
-          "costs": {
-            "type": "integer",
-            "format": "int32"
+          "pricing": {
+            "$ref": "#/components/schemas/CatalogFile"
+          }
+        }
+      },
+      "CatalogPreview": {
+        "required": [
+          "catalogVersion",
+          "token",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "catalogVersion": {
+            "type": "string"
           },
-          "identifiers": {
-            "type": "integer",
-            "format": "int32"
+          "token": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPreviewItem"
+            }
+          }
+        }
+      },
+      "CatalogPreviewItem": {
+        "required": [
+          "provider",
+          "identifier",
+          "modelAction",
+          "priceAction",
+          "current",
+          "proposed",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "modelAction": {
+            "type": "string"
+          },
+          "priceAction": {
+            "type": "string"
+          },
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogRates"
+              }
+            ]
+          },
+          "proposed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CatalogRates"
+              }
+            ]
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CatalogPreviewRequest": {
+        "required": [
+          "providers",
+          "mode"
+        ],
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mode": {
+            "type": "string"
+          }
+        }
+      },
+      "CatalogRates": {
+        "type": "object",
+        "properties": {
+          "inputPerMillionTokens": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "outputPerMillionTokens": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "cachedInputPerMillionTokens": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "embeddingPerMillionTokens": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "audioPerMinute": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "audioPerThousandCharacters": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "CatalogSelection": {
+        "required": [
+          "provider",
+          "identifier",
+          "model",
+          "price"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "model": {
+            "type": "boolean"
+          },
+          "price": {
+            "type": "boolean"
           }
         }
       },
@@ -62135,36 +62834,6 @@
           "OpenRouterExplicit"
         ]
       },
-      "ProviderCatalogImportResult": {
-        "required": [
-          "provider",
-          "modelsDiscovered",
-          "created",
-          "skippedExistingIdentifiers",
-          "conflicts"
-        ],
-        "type": "object",
-        "properties": {
-          "provider": {
-            "type": "string"
-          },
-          "modelsDiscovered": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "created": {
-            "$ref": "#/components/schemas/CatalogImportCounts"
-          },
-          "skippedExistingIdentifiers": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "conflicts": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
       "ProviderDistributionDto": {
         "type": "object",
         "properties": {
@@ -66224,10 +66893,6 @@
       "description": "Asynchronous batch history, settlement, cancellation and retained private files."
     },
     {
-      "name": "BundledModelCatalog",
-      "description": "Import of the model catalog bundled with Conduit."
-    },
-    {
       "name": "Configuration",
       "description": "Routing defaults and per-alias provider selection policies."
     },
@@ -66286,6 +66951,10 @@
     {
       "name": "ModelAuthor",
       "description": "Organizations and authors that publish models."
+    },
+    {
+      "name": "ModelCatalog",
+      "description": "Review and import provider models and prices from the public Conduit catalog."
     },
     {
       "name": "ModelSeries",

@@ -1,0 +1,90 @@
+# Import models and review prices
+
+Conduit starts with an empty catalog on a new database. Upgrades preserve installed
+models, prices and links. Deployment, startup and Gateway billing use no public
+catalog downloads. PostgreSQL remains authoritative for billing.
+
+## First import
+
+1. In WebAdmin open **Models** and choose **Check for catalog updates**.
+2. Choose **Models and pricing**, select the providers to import and click
+   **Preview changes**. Provider selection uses the provider type and exact
+   case-sensitive identifier. Different providers can charge different amounts for
+   the same model.
+3. Review each selection and the USD rates and units. Use **Apply selected changes**.
+   For a new identifier, selecting its price requires also selecting the model.
+4. Configure provider credentials and mappings separately. Check the effective
+   price for each route before sending traffic. You can also add models and prices
+   manually, including on networks without outbound HTTPS.
+
+For later updates, **Model Costs → Check for pricing updates** defaults to prices
+for existing identifiers only. **Models only** leaves prices untouched. Model
+updates preserve manual capabilities. The importer never deletes a model or
+price just because a later release omits it.
+
+## Which prices change?
+
+New prices and changes to previously imported, unmodified rates are selected
+by default. All existing prices on upgrade are local until an administrator
+explicitly adopts a catalog price. An edit to a managed price also makes it local.
+Bulk selection cannot replace a local or shared price. Selecting one individually
+links only that identifier to a separate catalog price. The original cost record,
+including schedules, discounts, rules and any other links, stays intact.
+
+Only entries with a supported positive rate supply billable pricing. Free,
+dynamic and unavailable entries create no cost record and leave existing prices
+active. Review those cases manually. Token rates are per million, embedding rates
+are per million embedding tokens, and audio rates use minutes or thousands of
+characters. Verify vendor terms before relying on a snapshot.
+
+## Admin API
+
+All three operations use the Admin master key policy. The Admin service needs
+outbound HTTPS access to [oss.conduit.im](https://oss.conduit.im/catalog/v1/manifest.json)
+when the administrator uses this workflow. It sends no credentials, local prices
+or model identifiers to the public site. The site receives requests for the
+manifest and selected provider files.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /v1/admin/model-catalogs/manifest` | List supported providers and catalog version |
+| `POST /v1/admin/model-catalogs/preview` | Compare the selected files with local records without writing |
+| `POST /v1/admin/model-catalogs/apply` | Recheck the preview and commit the selected changes atomically |
+
+These operations replace the former one-step bundled import. For example,
+preview a provider using the following JSON body. Modes are `all`, `models`
+and `pricing`.
+
+```json
+{"providers":["groq"],"mode":"all"}
+```
+
+Send the same providers and mode, the returned token, and only the reviewed
+selections to apply. Substitute values from the preview for the placeholders.
+
+```json
+{
+  "providers": ["groq"],
+  "mode": "all",
+  "token": "<preview token>",
+  "selections": [
+    {"provider":"groq","identifier":"<exact identifier>","model":true,"price":true}
+  ]
+}
+```
+
+A 400 response indicates an invalid selection, 409 requires a new preview,
+and 502 indicates that the server could not download or verify the catalog.
+No changes commit on these failures. Applying a preview refetches the selected
+documents and verifies their SHA-256 hashes. Price changes invalidate Gateway
+caches through the existing event transport.
+
+## Maintaining the catalog
+
+Sources, schemas, refresh adapters, and the PowerShell publisher live in
+[oss.conduit.im](https://github.com/nickna/oss.conduit.im). Catalog releases
+can ship independently of Conduit within the v1 schema. To test a local website
+checkout, set `CONDUIT_TEST_CATALOG_ROOT` to its `dist/catalog/v1` directory
+and run the model catalog tests. The database tests require a disposable
+PostgreSQL server with database creation privileges via `DATABASE_URL`.
+Without a website checkout the tests use a small offline fixture.

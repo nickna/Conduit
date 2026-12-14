@@ -46,7 +46,7 @@ public static class ResourceMutationGuard
             db, id, precondition, mutation, project, cancellationToken));
 
     // An ambiguous commit must not replay a non-idempotent operation such as an insert.
-    internal static Task<TResult> ExecuteOnceAsync<TResult>(DbContext db, Func<Task<TResult>> action)
+    public static Task<TResult> ExecuteOnceAsync<TResult>(DbContext db, Func<Task<TResult>> action)
         => new ConditionalExecutionStrategy(db).ExecuteAsync(action);
 
     private sealed class ConditionalExecutionStrategy(DbContext db) : ExecutionStrategy(db, 0, TimeSpan.Zero)

@@ -20,7 +20,7 @@ public sealed class AdminApiDocumentTransformer : ApiDocumentTransformer
             ["SystemInfo"] = "Deployment information, health, and discovery cache management.",
             ["Metrics"] = "Prometheus and OpenMetrics scrapes for monitoring the deployment.",
             ["Configuration"] = "Routing defaults and per-alias provider selection policies.",
-            ["BundledModelCatalog"] = "Import of the model catalog bundled with Conduit.",
+            ["ModelCatalog"] = "Review and import provider models and prices from the public Conduit catalog.",
             ["FunctionExecutions"] = "Function execution history, leases, retries, and retention.",
             ["FunctionCosts"] = "Pricing for configured function calls and their cache.",
             ["FunctionCredentials"] = "Credentials used by external function providers; returned API keys are masked.",

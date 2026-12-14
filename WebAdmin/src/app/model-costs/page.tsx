@@ -10,6 +10,7 @@ import { ImportModelCostsModal } from './components/ImportModelCostsModal';
 import { useExportModelCosts } from './hooks/useModelCostsApi';
 import { useProviders } from '@/hooks/useProviderApi';
 import { useModelMappings } from '@/hooks/useModelMappingsApi';
+import { CatalogUpdateButton } from '@/components/models/CatalogUpdateButton';
 
 export default function ModelCostsPage() {
   const router = useRouter();
@@ -39,6 +40,7 @@ export default function ModelCostsPage() {
             </Text>
           </div>
           <Group>
+            <CatalogUpdateButton initialMode="pricing" />
             <Button
               leftSection={<IconFileExport size={16} />}
               variant="light"

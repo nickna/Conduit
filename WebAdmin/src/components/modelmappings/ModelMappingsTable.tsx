@@ -1,5 +1,6 @@
 import {
   Table,
+  Anchor,
   Group,
   Text,
   ActionIcon,
@@ -19,6 +20,7 @@ import {
   IconAlertCircle,
 } from '@tabler/icons-react';
 import { modals } from '@mantine/modals';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
   useModelMappings, 
@@ -149,7 +151,8 @@ export function ModelMappingsTable() {
     return (
       <Box p="md" pos="relative">
         <Text c="dimmed" ta="center">
-          No model mappings found. Create your first mapping to get started.
+          No mappings yet. Import models and prices from the catalog or add a model manually in{' '}
+          <Anchor component={Link} href="/models">Models</Anchor>, then create a mapping here.
         </Text>
       </Box>
     );

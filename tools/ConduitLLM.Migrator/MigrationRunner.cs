@@ -2,7 +2,6 @@ using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Data;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Configuration.Messaging.Wolverine;
-using ConduitLLM.Configuration.ModelCatalogs;
 
 using JasperFx.Resources;
 
@@ -46,15 +45,10 @@ public static class MigrationRunner
                     .UseNpgsql(connectionString)
                     .Options;
                 var contextFactory = new FixedOptionsDbContextFactory(contextOptions);
-                var catalogImporter = new BundledModelCatalogImporter(
-                    contextFactory,
-                    new BundledModelCatalog(),
-                    loggerFactory.CreateLogger<BundledModelCatalogImporter>());
                 var migrationService = new SimpleMigrationService(
                     contextFactory,
                     options,
-                    loggerFactory.CreateLogger<SimpleMigrationService>(),
-                    catalogImporter);
+                    loggerFactory.CreateLogger<SimpleMigrationService>());
 
                 await migrationService.MigrateAsync(cancellationToken);
                 await ProvisionWolverineStorageAsync(connectionString, logger, cancellationToken);

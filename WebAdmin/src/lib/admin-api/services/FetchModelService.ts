@@ -30,9 +30,11 @@ type ModelIdentifierDto = components['schemas']['ModelIdentifierDto'];
 type ModelProviderAvailabilityDto = components['schemas']['ModelProviderAvailabilityDto'];
 type ModelIdentifierRequestDto = components['schemas']['ModelIdentifierRequestDto'];
 
-export type CatalogImportCounts = components['schemas']['CatalogImportCounts'];
-export type ProviderCatalogImportResult = components['schemas']['ProviderCatalogImportResult'];
-export type BundledModelCatalogImportResult = components['schemas']['BundledModelCatalogImportResult'];
+type CatalogManifest = components['schemas']['CatalogManifest'];
+type CatalogPreviewRequest = components['schemas']['CatalogPreviewRequest'];
+type CatalogPreview = components['schemas']['CatalogPreview'];
+type CatalogApplyRequest = components['schemas']['CatalogApplyRequest'];
+type CatalogApplyResult = components['schemas']['CatalogApplyResult'];
 
 /**
  * Type-safe Model service using native fetch
@@ -52,13 +54,31 @@ export class FetchModelService {
     return result.data;
   }
 
-  /** Merge every provider model catalog bundled with the running Admin release. */
-  async importBundledCatalog(config?: RequestConfig): Promise<BundledModelCatalogImportResult> {
-    return this.client.executeContractOperation<BundledModelCatalogImportResult>(
-      '/v1/admin/model-catalogs/import',
-      HttpMethod.POST,
-      (contractClient, options) => contractClient.POST('/v1/admin/model-catalogs/import', options),
+  async getCatalogManifest(config?: RequestConfig): Promise<CatalogManifest> {
+    return this.client.executeContractRead(
+      '/v1/admin/model-catalogs/manifest',
+      (client, options) => client.GET('/v1/admin/model-catalogs/manifest', options),
       config,
+    );
+  }
+
+  async previewCatalog(body: CatalogPreviewRequest, config?: RequestConfig): Promise<CatalogPreview> {
+    return this.client.executeContractOperation<CatalogPreview, CatalogPreviewRequest>(
+      '/v1/admin/model-catalogs/preview',
+      HttpMethod.POST,
+      (client, options) => client.POST('/v1/admin/model-catalogs/preview', { ...options, body }),
+      config,
+      body,
+    );
+  }
+
+  async applyCatalog(body: CatalogApplyRequest, config?: RequestConfig): Promise<CatalogApplyResult> {
+    return this.client.executeContractOperation<CatalogApplyResult, CatalogApplyRequest>(
+      '/v1/admin/model-catalogs/apply',
+      HttpMethod.POST,
+      (client, options) => client.POST('/v1/admin/model-catalogs/apply', { ...options, body }),
+      config,
+      body,
     );
   }
 

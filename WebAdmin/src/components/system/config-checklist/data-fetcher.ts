@@ -1,19 +1,19 @@
 import { withAdminClient } from '@/lib/client/adminClient';
+import { fetchAllModelCosts } from '@/app/model-costs/hooks/useModelCostsApi';
 import type { ProviderKeyCredentialDto } from '@/lib/admin-api';
 import type { ConfigData } from './types';
 
 // Standalone data fetch function
 export async function fetchConfigData(): Promise<ConfigData> {
   // Fetch all required data in parallel
-  const [providersResponse, modelMappings, modelCostsResponse, settingsResponse] = await Promise.all([
+  const [providersResponse, modelMappings, modelCosts, settingsResponse] = await Promise.all([
     withAdminClient(client => client.providers.list(1, 100)),
     withAdminClient(client => client.modelMappings.list()),
-    withAdminClient(client => client.modelCosts.list()),
+    fetchAllModelCosts(),
     withAdminClient(client => client.settings.getGlobalSettings())
   ]);
 
   const providers = providersResponse.data ?? [];
-  const modelCosts = modelCostsResponse.items || [];
   const settings = settingsResponse.settings;
 
   // Get all provider keys
