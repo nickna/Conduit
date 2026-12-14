@@ -110,10 +110,10 @@
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="11.0.1" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
-    <PackageVersion Include="WolverineFx" Version="6.68.4" />
-    <PackageVersion Include="WolverineFx.Postgresql" Version="6.68.4" />
+    <PackageVersion Include="WolverineFx" Version="7.1.1" />
+    <PackageVersion Include="WolverineFx.Postgresql" Version="7.1.1" />
     <!-- Generation/test-only; production service restores exclude this package. -->
-    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.68.4" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.1.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <!-- Runtime skips for tests that need external infrastructure (Redis). xUnit v2 has no
