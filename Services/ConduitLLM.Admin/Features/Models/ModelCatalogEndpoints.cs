@@ -58,7 +58,8 @@ public static class ModelCatalogEndpoints
         IResult Error(int status, string code, string message) => Results.Json(new AdminProblemDetails
         {
             Title = message, Detail = message, Code = code, Status = status, TraceId = context.HttpContext.TraceIdentifier
-        }, statusCode: status, contentType: "application/problem+json");
+        }, AdminHttpResponseJsonContext.Default.AdminProblemDetails,
+            statusCode: status, contentType: "application/problem+json");
 
         try { return await next(context); }
         catch (ArgumentException ex) { return Error(400, "invalid_catalog_request", ex.Message); }
