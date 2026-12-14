@@ -56,19 +56,11 @@ describe('contract-native model-family mutations', () => {
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
   };
-  const catalogResult = {
-    providersProcessed: 1,
-    modelsDiscovered: 2,
-    created: { authors: 1, series: 1, models: 1, costs: 1, identifiers: 1 },
-    skippedExistingIdentifiers: 1,
-    conflicts: [],
-    providers: [{
-      provider: 'Groq',
-      modelsDiscovered: 2,
-      created: { authors: 1, series: 1, models: 1, costs: 1, identifiers: 1 },
-      skippedExistingIdentifiers: 1,
-      conflicts: 0,
-    }],
+  const preview = { providers: ['groq'], mode: 'all' };
+  const apply = {
+    ...preview,
+    token: 'review-token',
+    selections: [{ provider: 'groq', identifier: 'provider/nova-chat', model: true, price: false }],
   };
 
   const cases: Array<{
@@ -156,9 +148,19 @@ describe('contract-native model-family mutations', () => {
       invoke: client => client.models.deleteIdentifier(41, 17),
     },
     {
-      name: 'models.importBundledCatalog', method: 'POST', path: '/v1/admin/model-catalogs/import',
-      payload: catalogResult, status: 200,
-      invoke: client => client.models.importBundledCatalog(),
+      name: 'models.getCatalogManifest', method: 'GET', path: '/v1/admin/model-catalogs/manifest',
+      payload: { schemaVersion: 1, catalogVersion: 'v1', providers: [] }, status: 200,
+      invoke: client => client.models.getCatalogManifest(),
+    },
+    {
+      name: 'models.previewCatalog', method: 'POST', path: '/v1/admin/model-catalogs/preview',
+      body: preview, payload: { catalogVersion: 'v1', token: 'review-token', items: [] }, status: 200,
+      invoke: client => client.models.previewCatalog(preview),
+    },
+    {
+      name: 'models.applyCatalog', method: 'POST', path: '/v1/admin/model-catalogs/apply',
+      body: apply, payload: { modelsCreated: 1, modelsUpdated: 0, pricesCreated: 0, pricesUpdated: 0, skipped: 1 }, status: 200,
+      invoke: client => client.models.applyCatalog(apply),
     },
   ];
 
@@ -305,7 +307,7 @@ describe('contract-native model-family mutations', () => {
     const client = createClient({
       baseUrl: 'https://admin.test', masterKey: 'master-key', timeout: 5, retries: 0,
     });
-    await expect(client.models.importBundledCatalog()).rejects.toEqual(
+    await expect(client.models.previewCatalog(preview)).rejects.toEqual(
       expect.objectContaining({ name: 'AbortError' }),
     );
     expect(requestSignal?.aborted).toBe(true);

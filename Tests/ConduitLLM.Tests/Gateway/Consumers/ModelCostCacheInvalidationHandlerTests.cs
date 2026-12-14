@@ -1,6 +1,8 @@
+using System.Text.Json;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Serialization;
 using ConduitLLM.Gateway.Consumers;
 using ConduitLLM.Tests.Messaging;
 
@@ -13,6 +15,49 @@ namespace ConduitLLM.Tests.Gateway.Consumers;
 [Trait("Category", "Unit")]
 public class ModelCostCacheInvalidationHandlerTests
 {
+    [Fact]
+    public void ModelCostChanged_RoundTripsBatchAndPreservesSinglePriceWireFormat()
+    {
+        var type = CoreMessagingJsonContext.Default.ModelCostChanged;
+        var single = JsonSerializer.Serialize(CreateEvent(), type);
+        Assert.DoesNotContain("AdditionalModelCostIds", single);
+        Assert.Null(JsonSerializer.Deserialize(single, type)!.AdditionalModelCostIds);
+
+        var batch = CreateEvent() with { AdditionalModelCostIds = [7, 9] };
+        var restored = JsonSerializer.Deserialize(JsonSerializer.Serialize(batch, type), type)!;
+        Assert.Equal(42, restored.ModelCostId);
+        Assert.Equal(new[] { 7, 9 }, restored.AdditionalModelCostIds);
+    }
+
+    [Fact]
+    public async Task HandleAsync_BatchExpiresRegionsOnceAndQueuesDistinctPositiveIds()
+    {
+        var prices = new Mock<IModelCostCacheInvalidator>();
+        var rules = new Mock<ICachedPricingRulesService>();
+        var mappings = new Mock<IModelMappingCacheInvalidator>();
+        var discovery = new Mock<IDiscoveryCacheService>();
+        var legacy = new Mock<ILegacyModelCostInvalidationQueue>();
+        var handler = new ModelCostCacheInvalidationHandler(
+            prices.Object, rules.Object, discovery.Object, Mock.Of<ILogger<ModelCostCacheInvalidationHandler>>(),
+            mappings.Object, legacy.Object);
+        var context = new TestEventContext();
+        var batch = CreateEvent() with { AdditionalModelCostIds = [7, 0, 42, -1, 7, 9] };
+
+        await handler.HandleAsync(batch, context);
+
+        prices.Verify(service => service.ClearCacheAsync(context.CancellationToken), Times.Once);
+        mappings.Verify(service => service.InvalidateAsync(context.CancellationToken), Times.Once);
+        discovery.Verify(service => service.InvalidateAllDiscoveryAsync(context.CancellationToken), Times.Once);
+        rules.Verify(service => service.InvalidateAllAsync(context.CancellationToken), Times.Once);
+        rules.VerifyNoOtherCalls();
+        foreach (var id in new[] { 42, 7, 9 })
+        {
+            var single = batch with { ModelCostId = id, AdditionalModelCostIds = null };
+            legacy.Verify(queue => queue.QueueLegacyModelCostAsync(single), Times.Once);
+        }
+        legacy.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task HandleAsync_ClearsBillingCacheAndPricingRulesCache()
     {

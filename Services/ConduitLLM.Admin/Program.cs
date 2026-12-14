@@ -159,7 +159,7 @@ public partial class Program
         app.MapSystemInfoEndpoints();
         app.MapAdminMetricsEndpoints();
         app.MapConfigurationEndpoints();
-        app.MapBundledModelCatalogEndpoints();
+        app.MapModelCatalogEndpoints();
         app.MapAdminFunctionOperations();
         app.MapBatchSpendingEndpoints();
         app.MapPromptCachingEndpoints();

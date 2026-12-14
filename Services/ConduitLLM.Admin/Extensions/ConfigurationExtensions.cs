@@ -1,6 +1,7 @@
 using ConduitLLM.Configuration.Data;
 using ConduitLLM.Configuration.Extensions;
 using ConduitLLM.Configuration.ModelCatalogs;
+using ConduitLLM.Admin.Services;
 using ConduitLLM.Core.Extensions;
 #if CONDUIT_NATIVE_AOT
 using ConduitLLM.Configuration.Interfaces;
@@ -40,10 +41,16 @@ namespace ConduitLLM.Admin.Extensions
             // Add read-only database migration readiness handling.
             services.AddDatabaseMigration();
 
-            // The Admin import endpoint can explicitly merge the embedded catalog at
-            // runtime. This is application behavior, not schema migration.
-            services.AddSingleton<BundledModelCatalog>();
-            services.AddScoped<IBundledModelCatalogImporter, BundledModelCatalogImporter>();
+            services.AddHttpClient<IModelCatalogClient, ModelCatalogClient>(http =>
+            {
+                http.BaseAddress = new Uri("https://oss.conduit.im/catalog/v1/");
+                http.Timeout = TimeSpan.FromSeconds(20);
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false
+            });
+            services.AddScoped<IModelCatalogService, ModelCatalogService>();
 
             // Customer error mode (CONDUIT_CUSTOMER_MODE) — Admin reports it on System Info;
             // its own error middleware stays operator-facing and does not use the translator.

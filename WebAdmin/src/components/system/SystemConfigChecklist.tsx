@@ -29,10 +29,10 @@ import {
   checkModelMappings,
   checkModelCosts,
   checkModelCategoriesMapping,
-  checkCheapModelCosts,
   checkS3Configuration
 } from './config-checklist/check-functions';
 import { CheckItem } from './config-checklist/CheckItem';
+import { CatalogUpdateButton } from '@/components/models/CatalogUpdateButton';
 
 // Main component - simplified with no complex dependencies
 export function SystemConfigChecklist() {
@@ -63,7 +63,6 @@ export function SystemConfigChecklist() {
         checkModelMappings(configData),
         checkModelCosts(configData),
         checkModelCategoriesMapping(configData),
-        checkCheapModelCosts(configData),
         await checkS3Configuration()
       ];
       
@@ -207,6 +206,11 @@ export function SystemConfigChecklist() {
 
         <Collapse expanded={expanded}>
           <Stack gap="sm">
+            {checks.some(check => check.id === 'model-costs' && check.status === 'error') && (
+              <Group>
+                <CatalogUpdateButton initialMode="all" onApplied={() => void performChecks()} />
+              </Group>
+            )}
             {checks.map((check) => (
               <CheckItem 
                 key={check.id} 

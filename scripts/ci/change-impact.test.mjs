@@ -36,7 +36,7 @@ for (const path of [
   'Shared/ConduitLLM.Functions/Providers/FunctionClientBase.cs',
   'Shared/ConduitLLM.Functions/Providers/Exa/ExaClient.Search.cs',
   'Shared/ConduitLLM.Functions/Providers/Tavily/TavilyClient.Search.cs',
-  'Tests/Directory.Build.props', 'scripts/db/providers/provider-config.json',
+  'Tests/Directory.Build.props', 'Shared/ConduitLLM.Configuration/Entities/ModelCostCatalogSource.cs',
   'scripts/ci/change-impact.mjs', 'scripts/ci/required-jobs.json', 'scripts/ci/coverage-baseline.json',
   'tools/openapi/package-lock.json', 'tools/ci/browser-smoke.mjs', 'tools/ConduitLLM.HealthProbe/Program.cs',
   '.github/workflows/ci.yml', '.github/actions/run-tests/action.yml', '.dockerignore', 'NuGet.Config',

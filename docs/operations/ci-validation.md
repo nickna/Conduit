@@ -101,7 +101,7 @@ The migration validation lane runs the pinned `dotnet-ef` 11 tool. See
 Native linking and both image builds run on master pushes, weekly/manual runs, and
 PRs changing backend/shared code, native Dockerfiles, SDK/build policy, native
 scripts, or that workflow. The native path inventory also covers HealthProbe,
-integration test/build inputs, linked descriptors, embedded provider catalogs,
+integration test/build inputs, linked descriptors, the catalog importer,
 Docker context policy, promotion policy, and the shared test/evidence harness. Analyzer checks remain
 required whenever the full CI plan is selected. Native images remain canaries.
 

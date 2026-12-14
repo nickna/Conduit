@@ -14,6 +14,32 @@ namespace ConduitLLM.Tests.Http.Billing;
 public class ChatSpendEstimatorTests
 {
     [Fact]
+    public async Task UnpricedProviderIdentifierCannotBorrowAnotherProvidersAliasPrice()
+    {
+        var mappings = new Mock<IModelProviderMappingReader>();
+        mappings.Setup(x => x.GetMappingByModelAliasAsync("shared-id"))
+            .ReturnsAsync(new ModelProviderMapping
+            {
+                ModelAlias = "shared-id",
+                ModelProviderTypeAssociation = new ModelProviderTypeAssociation
+                {
+                    Provider = ConduitLLM.Configuration.ProviderType.Groq, Identifier = "shared-id"
+                }
+            });
+        var costs = new Mock<ICostCalculationService>(MockBehavior.Strict);
+        var estimator = new ChatSpendEstimator(mappings.Object, Mock.Of<ITokenCounter>(), costs.Object,
+            Options.Create(new BillingAdmissionOptions()));
+        var result = await estimator.EstimateMaximumCostAsync(new ChatCompletionRequest
+        {
+            Model = "shared-id", Messages = [new Message { Role = "user", Content = "hello" }]
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("No price", result.FailureReason);
+        costs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task EstimateUsesPromptTokensAndBoundedModelOutputMaximum()
     {
         var mappingService = new Mock<IModelProviderMappingReader>();

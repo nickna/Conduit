@@ -1,8 +1,7 @@
 'use client';
 
-import { Stack, Text, Button, Group, Card, Alert, ThemeIcon } from '@mantine/core';
-import { IconAlertCircle, IconPlus, IconSettings } from '@tabler/icons-react';
-import { useRouter } from 'next/navigation';
+import { Alert, Button, Group, Text } from '@mantine/core';
+import Link from 'next/link';
 
 interface CallToActionEmptyProps {
   hasProviders: boolean;
@@ -10,96 +9,19 @@ interface CallToActionEmptyProps {
 }
 
 export function CallToActionEmpty({ hasProviders, hasModelMappings }: CallToActionEmptyProps) {
-  const router = useRouter();
-
-  if (hasProviders && hasModelMappings) {
-    return null;
-  }
-
-  const getTitle = () => {
-    if (!hasProviders && !hasModelMappings) {
-      return 'Setup Required: Add Providers and Model Mappings';
-    }
-    if (!hasProviders) {
-      return 'Setup Required: Add Providers';
-    }
-    return 'Setup Required: Add Model Mappings';
-  };
-
-  const getDescription = () => {
-    if (!hasProviders && !hasModelMappings) {
-      return 'Before configuring model pricing, you need to set up providers and create model mappings. This ensures your models are properly connected and ready for cost tracking.';
-    }
-    if (!hasProviders) {
-      return 'You need to add at least one provider before configuring model pricing. Providers connect Conduit to LLM services like OpenAI, Anthropic, etc.';
-    }
-    return 'You need to create model mappings before configuring pricing. Model mappings define which models are available and how they map to your providers.';
-  };
-
-  const getSteps = () => {
-    if (!hasProviders && !hasModelMappings) {
-      return [
-        { number: 1, text: 'Add one or more LLM providers (OpenAI, Anthropic, etc.)', action: 'Add Provider', route: '/llm-providers' },
-        { number: 2, text: 'Create model mappings to define available models', action: 'Add Model Mappings', route: '/model-mappings' },
-        { number: 3, text: 'Return here to configure pricing for your models', action: null, route: null }
-      ];
-    }
-    if (!hasProviders) {
-      return [
-        { number: 1, text: 'Add one or more LLM providers (OpenAI, Anthropic, etc.)', action: 'Add Provider', route: '/llm-providers' },
-        { number: 2, text: 'Return here to configure pricing for your models', action: null, route: null }
-      ];
-    }
-    return [
-      { number: 1, text: 'Create model mappings to define available models', action: 'Add Model Mappings', route: '/model-mappings' },
-      { number: 2, text: 'Return here to configure pricing for your models', action: null, route: null }
-    ];
-  };
+  if (hasProviders && hasModelMappings) return null;
 
   return (
-    <Card>
-      <Alert 
-        icon={<IconAlertCircle size={16} />} 
-        title={getTitle()}
-        color="blue"
-        variant="light"
-      >
-        <Stack gap="md" mt="sm">
-          <Text size="sm">
-            {getDescription()}
-          </Text>
-          
-          <Stack gap="xs">
-            {getSteps().map((step) => (
-              <Group key={step.number} gap="sm" align="flex-start">
-                <ThemeIcon 
-                  size="sm" 
-                  variant="light" 
-                  color="blue"
-                  style={{ minWidth: 24, marginTop: 2 }}
-                >
-                  {step.number}
-                </ThemeIcon>
-                <Stack gap={4} style={{ flex: 1 }}>
-                  <Text size="sm">{step.text}</Text>
-                  {step.action && step.route && (
-                    <div>
-                      <Button
-                        size="xs"
-                        variant="light"
-                        leftSection={step.route.includes('provider') ? <IconSettings size={14} /> : <IconPlus size={14} />}
-                        onClick={() => router.push(step.route)}
-                      >
-                        {step.action}
-                      </Button>
-                    </div>
-                  )}
-                </Stack>
-              </Group>
-            ))}
-          </Stack>
-        </Stack>
-      </Alert>
-    </Card>
+    <Alert title="Set up models and pricing" color="blue">
+      <Text size="sm">
+        Choose “Check for pricing updates” and select “Models and pricing” for your first import.
+        You can also add models and prices manually. Configure a provider and map the models you want to serve.
+      </Text>
+      <Group mt="sm" gap="xs">
+        <Button component={Link} href="/models" size="xs" variant="light">Manage models</Button>
+        {!hasProviders && <Button component={Link} href="/llm-providers" size="xs" variant="light">Add provider</Button>}
+        {!hasModelMappings && <Button component={Link} href="/model-mappings" size="xs" variant="light">Add mappings</Button>}
+      </Group>
+    </Alert>
   );
 }

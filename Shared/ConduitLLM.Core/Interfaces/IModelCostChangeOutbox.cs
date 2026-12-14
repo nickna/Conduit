@@ -13,3 +13,10 @@ public interface IModelCostChangeOutbox
     /// </summary>
     Task<Func<Task>> EnlistAsync(DbTransaction transaction, ModelCostChanged change);
 }
+
+/// <summary>Stages either price or metadata invalidation in the catalog import transaction.</summary>
+public interface IModelCatalogOutbox : IModelCostChangeOutbox
+{
+    /// <summary>Persist a discovery event for a model-only import. Invoke the returned dispatch after commit.</summary>
+    Task<Func<Task>> EnlistAsync(DbTransaction transaction, DiscoveryCacheInvalidationRequested change);
+}

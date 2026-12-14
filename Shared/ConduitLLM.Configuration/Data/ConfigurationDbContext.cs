@@ -95,6 +95,7 @@ namespace ConduitLLM.Configuration
         /// Database set for model costs
         /// </summary>
         public virtual DbSet<ModelCost> ModelCosts { get; set; } = null!;
+        public virtual DbSet<ModelCostCatalogSource> ModelCostCatalogSources { get; set; } = null!;
 
         /// <summary>
         /// Database set for model provider mappings
@@ -311,6 +312,19 @@ namespace ConduitLLM.Configuration
                       .WithOne(e => e.ModelCost)
                       .HasForeignKey(e => e.ModelCostId)
                       .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<ModelCostCatalogSource>(entity =>
+            {
+                entity.HasKey(e => e.AssociationId);
+                entity.Property(e => e.AssociationId).ValueGeneratedNever();
+                entity.Property(e => e.Fingerprint).HasMaxLength(64);
+                entity.HasOne<ModelProviderTypeAssociation>().WithOne()
+                      .HasForeignKey<ModelCostCatalogSource>(e => e.AssociationId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne<ModelCost>().WithMany()
+                      .HasForeignKey(e => e.ModelCostId)
+                      .OnDelete(DeleteBehavior.Cascade);
             });
 
             // ModelProviderTypeAssociation configuration is handled by ModelProviderTypeAssociationEntityConfiguration

@@ -7,7 +7,9 @@ import {
 } from '@tabler/icons-react';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { formatters } from '@/lib/utils/formatters';
-import { COST_THRESHOLDS, type CheckResult, type ConfigData } from './types';
+import { isChatPriceType } from '@/app/model-costs/utils/batchTokenRate';
+import { PricingModel } from '@/lib/admin-api/models/modelCost';
+import type { CheckResult, ConfigData } from './types';
 
 // Pure functions for checks - no side effects
 export function checkEnabledProviders(data: ConfigData): CheckResult {
@@ -97,16 +99,22 @@ export function checkModelCosts(data: ConfigData): CheckResult {
       title: 'Model Cost Configuration',
       status: 'error',
       message: 'No model costs configured',
-      details: ['All models must have cost records for proper billing tracking'],
+      details: ['In Models, check for catalog updates to import models and prices. You can also add pricing manually in Model Costs.'],
       icon: IconCurrencyDollar
     };
   }
 
+  // Provider rates vary widely. A single token price floor also flags audio and embedding rates.
+  const missing = data.modelCosts.filter(cost => cost.isActive && cost.pricingModel === PricingModel.Standard &&
+    isChatPriceType(cost.modelType) && cost.inputCostPerMillionTokens <= 0 && cost.outputCostPerMillionTokens <= 0);
   return {
     id: 'model-costs',
     title: 'Model Cost Configuration',
-    status: 'success',
-    message: `${data.modelCosts.length} cost configuration(s) defined`,
+    status: missing.length ? 'warning' : 'success',
+    message: missing.length
+      ? `${missing.length} active chat prices have no positive input or output rate`
+      : `${data.modelCosts.length} cost configuration(s) defined`,
+    details: missing.length ? missing.map(cost => cost.costName) : undefined,
     icon: IconCurrencyDollar
   };
 }
@@ -163,38 +171,6 @@ export function checkModelCategoriesMapping(data: ConfigData): CheckResult {
       `Video: ${categories.video.length} model(s)`
     ],
     icon: IconRobot
-  };
-}
-
-export function checkCheapModelCosts(data: ConfigData): CheckResult {
-  const cheapCosts = data.modelCosts.filter(cost => 
-    cost.inputCostPerMillionTokens < COST_THRESHOLDS.INPUT_FLOOR ||
-    cost.outputCostPerMillionTokens < COST_THRESHOLDS.OUTPUT_FLOOR
-  );
-
-  if (cheapCosts.length > 0) {
-    return {
-      id: 'cheap-costs',
-      title: 'Model Cost Validation',
-      status: 'warning',
-      message: `${cheapCosts.length} model(s) have unusually low costs`,
-      details: [
-        `Expected minimums: $${COST_THRESHOLDS.INPUT_FLOOR}/1M input, $${COST_THRESHOLDS.OUTPUT_FLOOR}/1M output`,
-        'Please verify these costs are accurate:',
-        ...cheapCosts.map(cost => 
-          `• ${cost.costName}: $${cost.inputCostPerMillionTokens}/1M input, $${cost.outputCostPerMillionTokens}/1M output`
-        )
-      ],
-      icon: IconCurrencyDollar
-    };
-  }
-
-  return {
-    id: 'cheap-costs',
-    title: 'Model Cost Validation',
-    status: 'success',
-    message: 'All model costs appear reasonable',
-    icon: IconCurrencyDollar
   };
 }
 

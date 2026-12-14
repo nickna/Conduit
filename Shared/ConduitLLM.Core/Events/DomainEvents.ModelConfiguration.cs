@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ConduitLLM.Core.Events
 {
 
@@ -15,6 +17,10 @@ namespace ConduitLLM.Core.Events
         /// Model cost database ID
         /// </summary>
         public int ModelCostId { get; init; }
+
+        /// <summary>Other prices changed in the same transaction, sharing one cache invalidation.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? AdditionalModelCostIds { get; init; }
         
         /// <summary>
         /// Cost name that was affected

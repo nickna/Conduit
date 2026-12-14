@@ -89,18 +89,25 @@ namespace ConduitLLM.Gateway.Consumers
             await _discoveryCacheService.InvalidateAllDiscoveryAsync(context.CancellationToken);
             _logger.LogInformation("Discovery cache invalidated for ModelCostId: {ModelCostId}", @event.ModelCostId);
 
-            // Invalidate pricing rules cache if available
-            if (_pricingRulesCache != null && @event.ModelCostId > 0)
+            var ids = (@event.AdditionalModelCostIds ?? []).Prepend(@event.ModelCostId)
+                .Where(id => id > 0).Distinct().ToArray();
+            if (_pricingRulesCache is not null && ids.Length > 0)
             {
-                await _pricingRulesCache.InvalidateCacheAsync(@event.ModelCostId, context.CancellationToken);
+                // Fusion expires the whole generation even for a single rule. Expire it once per batch.
+                if (ids.Length == 1)
+                    await _pricingRulesCache.InvalidateCacheAsync(ids[0], context.CancellationToken);
+                else
+                    await _pricingRulesCache.InvalidateAllAsync(context.CancellationToken);
                 _logger.LogInformation(
-                    "Pricing rules cache invalidated for ModelCostId: {ModelCostId}",
-                    @event.ModelCostId);
+                    "Pricing rules cache invalidated for {PriceCount} prices", ids.Length);
             }
 
             // Keep Redis scans out of required billing expiration and coalesce repricing bursts.
-            if (_legacyCosts is not null && @event.ModelCostId > 0)
-                await _legacyCosts.QueueLegacyModelCostAsync(@event);
+            if (_legacyCosts is not null)
+            {
+                foreach (var id in ids)
+                    await _legacyCosts.QueueLegacyModelCostAsync(@event with { ModelCostId = id, AdditionalModelCostIds = null });
+            }
         }
     }
 }
