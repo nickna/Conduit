@@ -25,8 +25,8 @@ internal sealed class CatalogImportPlan(ConduitDbContext db, CatalogSnapshot sna
         // share a cost with a selected provider and must never be repriced implicitly.
         var links = await db.ModelProviderTypeAssociations.AsTracking().Include(x => x.ModelCost)
             .Include(x => x.Model).ToListAsync(ct);
-        foreach (var link in links)
-            if (link.Provider is { } provider) _links.Add((provider, link.Identifier), link);
+        foreach (var link in links.Where(x => x.Provider.HasValue))
+            _links.Add((link.Provider!.Value, link.Identifier), link);
 
         if (mode != "pricing")
         {

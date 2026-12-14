@@ -211,15 +211,19 @@ public sealed class ModelCatalogClientTests
 
         public HttpClient CreateClient() => new(this) { BaseAddress = new Uri(Root) };
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Assert.Equal(HttpMethod.Get, request.Method);
             var uri = request.RequestUri!.AbsoluteUri;
             Assert.StartsWith(Root, uri);
             var path = uri[Root.Length..];
             Requests.Add(path);
-            var content = LocalRoot is null ? Encoding.UTF8.GetBytes(Files[path]) : File.ReadAllBytes(Path.Combine(LocalRoot, path));
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) });
+            if (Path.IsPathRooted(path) || path.Split('/', '\\').Contains(".."))
+                throw new InvalidDataException("Expected a relative catalog path.");
+            var content = LocalRoot is null
+                ? Encoding.UTF8.GetBytes(Files[path])
+                : await File.ReadAllBytesAsync(Path.Join(LocalRoot, path), cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
         }
 
         private static string Hash(string json) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));

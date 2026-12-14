@@ -184,6 +184,54 @@ public sealed class ModelCatalogServiceTests
     }
 
     [SkippableFact]
+    public async Task InvalidSelectionsLeaveThePreviewAndDatabaseUnchanged()
+    {
+        await using var database = await ReleaseMigrationCommandTests.TemporaryDatabase.CreateAsync();
+        var factory = new Factory(database.ConnectionString);
+        var service = await ServiceAsync(factory);
+        var request = new CatalogPreviewRequest(_providers, "all");
+        var preview = await service.PreviewAsync(request, default);
+        var apply = SelectDefaults(preview);
+        var first = apply.Selections[0];
+        CatalogSelection[][] invalid =
+        [
+            [null!],
+            [first with { Model = false, Price = false }],
+            [first with { Identifier = "unknown" }],
+            [first, first],
+            [first with { Model = false }]
+        ];
+        foreach (var selections in invalid)
+            await Assert.ThrowsAsync<ArgumentException>(() => service.ApplyAsync(apply with { Selections = selections }, default));
+
+        Assert.Equal(preview.Token, (await service.PreviewAsync(request, default)).Token);
+        _events.VerifyNoOtherCalls();
+        await service.ApplyAsync(apply, default);
+        var unchanged = await service.PreviewAsync(request, default);
+        var repeat = apply with { Token = unchanged.Token };
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ApplyAsync(repeat, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ApplyAsync(
+            repeat with { Selections = [first with { Model = false }] }, default));
+    }
+
+    [SkippableFact]
+    public async Task FailedImmediateDispatchDoesNotReportACommittedImportAsFailed()
+    {
+        await using var database = await ReleaseMigrationCommandTests.TemporaryDatabase.CreateAsync();
+        var factory = new Factory(database.ConnectionString);
+        var outbox = new Mock<IModelCostChangeOutbox>();
+        outbox.Setup(x => x.EnlistAsync(It.IsAny<DbTransaction>(), It.IsAny<ModelCostChanged>()))
+            .ReturnsAsync(() => Task.FromException(new TimeoutException("transport unavailable")));
+        var service = await ServiceAsync(factory, outbox.Object);
+        var request = new CatalogPreviewRequest(_providers, "all");
+        var selection = SelectDefaults(await service.PreviewAsync(request, default));
+
+        Assert.Equal(new CatalogApplyResult(2, 0, 2, 0, 0), await service.ApplyAsync(selection, default));
+        Assert.Empty(SelectDefaults(await service.PreviewAsync(request, default)).Selections);
+        outbox.Verify(x => x.EnlistAsync(It.IsAny<DbTransaction>(), It.IsAny<ModelCostChanged>()), Times.Once);
+    }
+
+    [SkippableFact]
     public async Task OutboxFailureRollsBackModelsPricesAndProvenance()
     {
         await using var database = await ReleaseMigrationCommandTests.TemporaryDatabase.CreateAsync();

@@ -61,12 +61,16 @@ public sealed class ModelCatalogService(
             int created = 0, updated = 0, newPrices = 0, revisedPrices = 0;
             foreach (var selection in request.Selections)
             {
-                if (selection is null || !(selection.Model || selection.Price) ||
-                    !items.Remove((selection.Provider, selection.Identifier), out var item) ||
-                    selection.Model && item.ModelAction is not ("create" or "update") ||
-                    selection.Price && item.PriceAction is not ("create" or "update" or "local" or "shared") ||
-                    selection.Price && !selection.Model && item.ModelAction == "create")
-                    throw new ArgumentException("Select each change once and include the model when importing its first price.");
+                if (selection is null or { Model: false, Price: false })
+                    throw new ArgumentException("Select a model or a price for each change.");
+                if (!items.Remove((selection.Provider, selection.Identifier), out var item))
+                    throw new ArgumentException("Select each identifier from the preview at most once.");
+                if (selection.Model && item.ModelAction is not ("create" or "update"))
+                    throw new ArgumentException("The selected model has no available change.");
+                if (selection.Price && item.PriceAction is not ("create" or "update" or "local" or "shared"))
+                    throw new ArgumentException("The selected price has no available change.");
+                if (!selection.Model && item.ModelAction == "create")
+                    throw new ArgumentException("Include the model when importing its first price.");
 
                 var link = plan.ResolveLink(selection);
                 if (selection.Model)
@@ -120,7 +124,10 @@ public sealed class ModelCatalogService(
         foreach (var dispatch in pending)
         {
             try { await dispatch(); }
-            catch (Exception ex) { logger.LogWarning(ex, "Immediate catalog cache invalidation failed for {Token}", request.Token); }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
+            {
+                logger.LogWarning(ex, "Immediate catalog cache invalidation failed for {Token}", request.Token);
+            }
         }
         return result;
     }
