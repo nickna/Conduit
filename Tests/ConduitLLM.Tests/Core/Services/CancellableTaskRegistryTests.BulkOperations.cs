@@ -199,8 +199,8 @@ namespace ConduitLLM.Tests.Core.Services
             var shortGracePeriod = TimeSpan.FromMilliseconds(50);
             using var registry = new CancellableTaskRegistry(_loggerMock.Object, shortGracePeriod);
             
-            var activeCts = new CancellationTokenSource();
-            var cancelledCts = new CancellationTokenSource();
+            using var activeCts = new CancellationTokenSource();
+            using var cancelledCts = new CancellationTokenSource();
             
             registry.RegisterTask("active-task", activeCts);
             if (workerOwned)
@@ -221,10 +221,6 @@ namespace ConduitLLM.Tests.Core.Services
                 Assert.True(cancelledCts.Token.IsCancellationRequested);
             else
                 Assert.Throws<ObjectDisposedException>(() => cancelledCts.Token);
-            
-            // Cleanup
-            activeCts.Dispose();
-            cancelledCts.Dispose();
         }
     }
 }
