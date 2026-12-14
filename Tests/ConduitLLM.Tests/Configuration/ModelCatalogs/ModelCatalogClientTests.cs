@@ -170,6 +170,7 @@ public sealed class ModelCatalogClientTests
     [InlineData("Curated", "Manual")]
     [InlineData("\"Curated\"", "2")]
     [InlineData("https:", "http:")]
+    [InlineData("https://groq.com/models", "https://user@groq.com/models")]
     [InlineData("\"text\"", "\"invalid\"")]
     [InlineData("\"supportsChat\":true,", "")]
     [InlineData("\"Example/Q\":", "\"Example/Q\":null,\"Example/Q\":")]
@@ -178,6 +179,47 @@ public sealed class ModelCatalogClientTests
         var server = new CatalogServer(models: Models.Replace(find, replacement));
         using var http = server.CreateClient();
         await Assert.ThrowsAsync<InvalidDataException>(() => new ModelCatalogClient(http).LoadAsync(["groq"], "models", default));
+    }
+
+    [Theory]
+    [InlineData("all")]
+    [InlineData("models")]
+    [InlineData("pricing")]
+    public async Task RejectsIdentifierOverStorageLimitInEveryMode(string mode)
+    {
+        var id = new string('x', 201);
+        var server = new CatalogServer(Models.Replace("Example/Q", id), Pricing.Replace("Example/Q", id));
+        using var http = server.CreateClient();
+        await Assert.ThrowsAsync<InvalidDataException>(() => new ModelCatalogClient(http).LoadAsync(["groq"], mode, default));
+    }
+
+    [Theory]
+    [InlineData("Example", 101)]
+    [InlineData("https://groq.com", 501)]
+    public async Task RejectsOversizedAuthorFields(string original, int length)
+    {
+        var oversized = (original + "/").PadRight(length, 'a');
+        var models = Models.Replace($"\"{original}\"", $"\"{oversized}\"");
+        using var http = new CatalogServer(models).CreateClient();
+        await Assert.ThrowsAsync<InvalidDataException>(() => new ModelCatalogClient(http).LoadAsync(["groq"], "models", default));
+    }
+
+    [Fact]
+    public async Task AcceptsStorageLimitsAndPreservesLongModelCardUrl()
+    {
+        var id = new string('x', 200);
+        var owner = new string('a', 100);
+        var website = "https://groq.com/".PadRight(500, 'a');
+        var card = "https://groq.com/models/".PadRight(600, 'b');
+        var models = Models.Replace("Example/Q", id).Replace("\"Example\"", $"\"{owner}\"")
+            .Replace("\"https://groq.com\"", $"\"{website}\"").Replace("https://groq.com/models", card);
+        using var http = new CatalogServer(models, Pricing.Replace("Example/Q", id)).CreateClient();
+        var snapshot = await new ModelCatalogClient(http).LoadAsync(["groq"], "all", default);
+        var provider = Assert.Single(snapshot.Providers);
+        Assert.Equal(owner, provider.Models[id].Owner);
+        Assert.Contains(id, provider.Prices.Keys);
+        Assert.Equal(website, provider.Configuration.WebsiteUrl);
+        Assert.Equal(card, provider.Configuration.ModelCardUrl);
     }
 
     [Fact]

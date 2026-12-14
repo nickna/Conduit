@@ -60,7 +60,8 @@ public sealed class ModelCatalogClient(HttpClient client) : IModelCatalogClient
                 var file = provider.Models;
                 var data = await ReadAsync(file.Path, file.Sha256, Json.ProviderModelsDocument, cancellationToken);
                 ValidateEntries(provider, data.SchemaVersion, data.Provider, data.Models, ValidModel);
-                if (!ValidUrl(data.WebsiteUrl) || !ValidUrl(data.ModelCardUrl))
+                // ModelAuthors.WebsiteUrl is varchar(500), while Models.ModelCardUrl is text.
+                if (!ValidText(data.WebsiteUrl, 500) || !ValidUrl(data.WebsiteUrl) || !ValidUrl(data.ModelCardUrl))
                     throw new InvalidDataException($"Invalid website or model card URL for {provider.Id}.");
                 configuration.WebsiteUrl = data.WebsiteUrl;
                 configuration.ModelCardUrl = data.ModelCardUrl;
@@ -129,13 +130,13 @@ public sealed class ModelCatalogClient(HttpClient client) : IModelCatalogClient
         if (version != 1 || id != provider.Id || entries.Count != provider.ModelCount)
             throw new InvalidDataException($"Invalid version, provider or model count for {provider.Id}.");
         foreach (var (key, entry) in entries)
-            if (!ValidText(key, 512) || key.Any(char.IsWhiteSpace) || entry is null || !validate(entry))
+            if (!ValidText(key, 200) || key.Any(char.IsWhiteSpace) || entry is null || !validate(entry))
                 throw new InvalidDataException($"Invalid model or pricing entry for {provider.Id}.");
     }
 
     private static bool ValidModel(ProviderCatalogModel model) =>
         ValidText(model.Name, 512) && ValidText(model.Family, 512) && ValidText(model.Series, 512) &&
-        ValidText(model.Owner, 512) && model.MaxInputTokens >= 0 && model.MaxOutputTokens >= 0 &&
+        ValidText(model.Owner, 100) && model.MaxInputTokens >= 0 && model.MaxOutputTokens >= 0 &&
         model.SpeedTokensPerSec is not < 0 && model.Notes?.Contains('\0') != true &&
         model.CapabilitiesLastVerifiedAt is null or { Kind: DateTimeKind.Utc } &&
         ValidModalities(model.InputModalities) && ValidModalities(model.OutputModalities);

@@ -59,8 +59,20 @@ and `pricing`.
 {"providers":["groq"],"mode":"all"}
 ```
 
-Send the same providers and mode, the returned token, and only the reviewed
-selections to apply. Substitute values from the preview for the placeholders.
+Send the same providers and mode, the returned token and at least one reviewed
+selection to apply. Include each provider and identifier pair at most once.
+Set at least one flag to `true` per selection.
+
+| Flag | When you can set it to `true` |
+| --- | --- |
+| `model` | `modelAction` is `create` or `update`. |
+| `price` | `priceAction` is `create`, `update`, `local` or `shared`. For `local` or `shared`, this explicitly approves switching that identifier to a separate catalog price. |
+
+Leave `model` false for unchanged models and `price` false for free, dynamic or
+unavailable prices. If `modelAction` is `create`, importing the first price requires both flags.
+An existing identifier can receive its first price with `"model":false`.
+To apply only a model change and leave pricing untouched, use the following
+body with the token and exact identifier from the preview.
 
 ```json
 {
@@ -68,7 +80,7 @@ selections to apply. Substitute values from the preview for the placeholders.
   "mode": "all",
   "token": "<preview token>",
   "selections": [
-    {"provider":"groq","identifier":"<exact identifier>","model":true,"price":true}
+    {"provider":"groq","identifier":"<exact identifier>","model":true,"price":false}
   ]
 }
 ```
@@ -76,8 +88,9 @@ selections to apply. Substitute values from the preview for the placeholders.
 A 400 response indicates an invalid selection, 409 requires a new preview,
 and 502 indicates that the server could not download or verify the catalog.
 No changes commit on these failures. Applying a preview refetches the selected
-documents and verifies their SHA-256 hashes. Price changes invalidate Gateway
-caches through the existing event transport.
+documents and verifies their SHA-256 hashes. With the PostgreSQL transport,
+the import saves a Gateway cache invalidation event in the same transaction.
+Model-only changes invalidate discovery. Price changes also invalidate billing.
 
 ## Maintaining the catalog
 

@@ -65,7 +65,7 @@ public sealed class ModelCatalogServiceTests
             .UseNpgsql(connectionString, pg => pg.EnableRetryOnFailure()).Options);
     }
 
-    private async Task<ModelCatalogService> ServiceAsync(Factory factory, IModelCostChangeOutbox? outbox = null)
+    private async Task<ModelCatalogService> ServiceAsync(Factory factory, IModelCatalogOutbox? outbox = null)
     {
         await using var db = factory.CreateDbContext();
         await db.Database.MigrateAsync();
@@ -219,7 +219,7 @@ public sealed class ModelCatalogServiceTests
     {
         await using var database = await ReleaseMigrationCommandTests.TemporaryDatabase.CreateAsync();
         var factory = new Factory(database.ConnectionString);
-        var outbox = new Mock<IModelCostChangeOutbox>();
+        var outbox = new Mock<IModelCatalogOutbox>(MockBehavior.Strict);
         outbox.Setup(x => x.EnlistAsync(It.IsAny<DbTransaction>(), It.IsAny<ModelCostChanged>()))
             .ReturnsAsync(() => Task.FromException(new TimeoutException("transport unavailable")));
         var service = await ServiceAsync(factory, outbox.Object);
@@ -229,6 +229,41 @@ public sealed class ModelCatalogServiceTests
         Assert.Equal(new CatalogApplyResult(2, 0, 2, 0, 0), await service.ApplyAsync(selection, default));
         Assert.Empty(SelectDefaults(await service.PreviewAsync(request, default)).Selections);
         outbox.Verify(x => x.EnlistAsync(It.IsAny<DbTransaction>(), It.IsAny<ModelCostChanged>()), Times.Once);
+        outbox.VerifyNoOtherCalls();
+    }
+
+    [SkippableFact]
+    public async Task ModelOnlyImportEnlistsDiscoveryBeforeCommitAndDispatchesAfterCommit()
+    {
+        await using var database = await ReleaseMigrationCommandTests.TemporaryDatabase.CreateAsync();
+        var factory = new Factory(database.ConnectionString);
+        var outbox = new Mock<IModelCatalogOutbox>(MockBehavior.Strict);
+        var service = await ServiceAsync(factory, outbox.Object);
+        var preview = await service.PreviewAsync(new(_providers, "all"), default);
+        var selection = new CatalogApplyRequest(_providers, "all", preview.Token, [new("groq", Identifier, true, false)]);
+        var dispatched = false;
+        outbox.Setup(x => x.EnlistAsync(It.IsAny<DbTransaction>(),
+                It.Is<DiscoveryCacheInvalidationRequested>(e => e.CorrelationId == preview.Token)))
+            .ThrowsAsync(new IOException("discovery outbox unavailable"));
+        await Assert.ThrowsAsync<IOException>(() => service.ApplyAsync(selection, default));
+        await using var db = factory.CreateDbContext();
+        Assert.False(await db.Models.AnyAsync());
+
+        outbox.Setup(x => x.EnlistAsync(It.IsAny<DbTransaction>(),
+                It.Is<DiscoveryCacheInvalidationRequested>(e => e.CorrelationId == preview.Token)))
+            .Returns(async (DbTransaction transaction, DiscoveryCacheInvalidationRequested _) =>
+            {
+                await using var command = transaction.Connection!.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """SELECT COUNT(*) FROM "ModelIdentifiers" """;
+                Assert.Equal(1L, await command.ExecuteScalarAsync());
+                Assert.False(await db.Models.AnyAsync());
+                return async () => dispatched = await db.Models.AnyAsync();
+            });
+        Assert.Equal(new CatalogApplyResult(1, 0, 0, 0, 1), await service.ApplyAsync(selection, default));
+        Assert.True(dispatched);
+        Assert.False(await db.ModelCosts.AnyAsync());
+        _events.VerifyNoOtherCalls();
     }
 
     [SkippableFact]
@@ -236,7 +271,7 @@ public sealed class ModelCatalogServiceTests
     {
         await using var database = await ReleaseMigrationCommandTests.TemporaryDatabase.CreateAsync();
         var factory = new Factory(database.ConnectionString);
-        var outbox = new Mock<IModelCostChangeOutbox>();
+        var outbox = new Mock<IModelCatalogOutbox>();
         outbox.Setup(x => x.EnlistAsync(It.IsAny<DbTransaction>(), It.IsAny<ModelCostChanged>()))
             .ThrowsAsync(new InvalidOperationException("outbox offline"));
         var service = await ServiceAsync(factory, outbox.Object);
@@ -306,6 +341,8 @@ public sealed class ModelCatalogServiceTests
         Assert.Equal("skip", Assert.Single(models.Items).PriceAction);
         var create = SelectDefaults(models) with { Mode = "models" };
         await service.ApplyAsync(create, default);
+        _events.Verify(e => e.PublishAsync(It.IsAny<DiscoveryCacheInvalidationRequested>(),
+            It.IsAny<CancellationToken>()), Times.Once);
         Assert.False(await db.ModelCosts.AnyAsync());
         var rates = await service.PreviewAsync(pricing, default);
         Assert.Equal("create", Assert.Single(rates.Items).PriceAction);

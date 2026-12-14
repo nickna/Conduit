@@ -24,7 +24,8 @@ public partial class Program
             .GetProviderAndConnectionString("AdminAPI", msg => startupLogger.LogInformation("{Message}", msg));
         if (postgresTransport)
         {
-            builder.Services.AddScoped<IModelCostChangeOutbox, ModelCostChangeOutbox>();
+            builder.Services.AddScoped<IModelCostChangeOutbox, ModelCatalogOutbox>();
+            builder.Services.AddScoped<IModelCatalogOutbox, ModelCatalogOutbox>();
             builder.Services.AddSingleton(sp => new WebhookErrorStore(
                 sp.GetRequiredService<Wolverine.Runtime.IWolverineRuntime>(), connectionString,
                 builder.Configuration["Webhooks:GatewayDurabilitySchema"] ?? "wolverine_conduit_gateway"));

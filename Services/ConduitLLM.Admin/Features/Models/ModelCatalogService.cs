@@ -22,7 +22,7 @@ public sealed class ModelCatalogService(
     IDbContextFactory<ConduitDbContext> factory,
     IEventBus events,
     ILogger<ModelCatalogService> logger,
-    IModelCostChangeOutbox? outbox = null) : IModelCatalogService
+    IModelCatalogOutbox? outbox = null) : IModelCatalogService
 {
     public async Task<CatalogPreview> PreviewAsync(CatalogPreviewRequest request, CancellationToken ct)
     {
@@ -39,7 +39,7 @@ public sealed class ModelCatalogService(
         // Never accept URLs or rates supplied by the browser. Download before taking locks.
         var snapshot = await client.LoadAsync(request.Providers, request.Mode, ct);
         await using var db = await factory.CreateDbContextAsync(ct);
-        var pending = new List<Func<Task>>();
+        Func<Task>? dispatch = null;
         var result = await ResourceMutationGuard.ExecuteOnceAsync(db, async () =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -102,26 +102,30 @@ public sealed class ModelCatalogService(
                     ChangedProperties = ["Cost", nameof(ModelCost.ModelProviderTypeAssociations)],
                     CorrelationId = request.Token
                 };
-                if (outbox is not null)
-                    pending.Add(await outbox.EnlistAsync(transaction.GetDbTransaction(), change));
-                else
-                    pending.Add(() => events.PublishAsync(change));
+                dispatch = outbox is null
+                    ? () => events.PublishAsync(change)
+                    : await outbox.EnlistAsync(transaction.GetDbTransaction(), change);
+            }
+            else if (created + updated > 0)
+            {
+                // Price changes also invalidate discovery. Metadata-only imports need
+                // their own durable event in the same transaction as the model writes.
+                var change = new DiscoveryCacheInvalidationRequested
+                {
+                    Reason = "Provider catalog metadata imported", RequestedBy = "Admin User", CorrelationId = request.Token
+                };
+                dispatch = outbox is null
+                    ? () => events.PublishAsync(change)
+                    : await outbox.EnlistAsync(transaction.GetDbTransaction(), change);
             }
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return new CatalogApplyResult(created, updated, newPrices, revisedPrices, items.Count);
         });
 
-        // Price events already invalidate discovery and the routing cache.
-        if (result.PricesCreated + result.PricesUpdated == 0 && result.ModelsCreated + result.ModelsUpdated > 0)
-            pending.Add(() => events.PublishAsync(new DiscoveryCacheInvalidationRequested
-            {
-                Reason = "Provider catalog metadata imported", RequestedBy = "Admin User", CorrelationId = request.Token
-            }));
-
         // Durable deliveries are already committed. Never replay a successful import
         // because an immediate notification failed.
-        foreach (var dispatch in pending)
+        if (dispatch is not null)
         {
             try { await dispatch(); }
             catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
