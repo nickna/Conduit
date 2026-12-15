@@ -1,66 +1,89 @@
 # Conduit documentation
 
-ConduitLLM is an **LLM gateway**: one OpenAI-compatible API in front of many upstream providers,
-with central access control, prepaid billing, and routing and failover. If you are new here, start
-with **[Core concepts](./concepts.md)**.
+Conduit gives applications one OpenAI-compatible Gateway for multiple providers.
+Operators use WebAdmin or the Admin API to manage credentials, routes, prices
+and prepaid balances.
 
-## The docs
+## Get started
 
-These four cover the system end to end:
+1. [Run the local stack](../README.md#quick-start) and check [service readiness](monitoring.md#health-endpoints).
+2. Learn how [providers, model aliases, virtual keys and billing groups](concepts.md)
+   fit together. Check [which settings require a restart](configuration.md).
+3. [Configure a billable chat route](configuration.md#configure-your-first-chat-route)
+   in WebAdmin, from importing prices to funding a key group.
+4. [List model aliases and send a chat request](api-guides/openapi-maintenance.md#using-the-api).
+   Use [model routing](routing.md) to understand which provider served it.
 
-- **[Core concepts](./concepts.md)** — the mental model: the objects Conduit is built from and what
-  happens when a request comes in. Read this first.
-- **[Configuration](./configuration.md)** — where settings live (deploy-time environment vs. runtime
-  Admin UI) and the shape of each area.
-- **[Model routing](./routing.md)** — how a chat request's provider is chosen, and how failover,
-  session affinity, and the kill switch behave.
-- **[Multimodal chat](./api-guides/multimodal-chat.md)** — the ordered image, PDF, audio, and video
-  request contract, PDF parsing, limits, and capability discovery.
-- **[API contracts and documentation](./api-guides/openapi-maintenance.md)** — authoritative contracts,
-  authentication, error handling, request examples, and regeneration/validation.
-- **[Gateway and Admin ownership](./architecture/README.md)** — feature entry points, writes, events, readers and tests.
-- **[Monitoring](./monitoring.md)** — health checks, metrics, real-time streams, and alerting.
+## Use the APIs
 
-Deeper operational runbooks stand on their own and are linked from Monitoring:
+The [Gateway contract](../Services/ConduitLLM.Gateway/openapi-gateway.json)
+and [Admin contract](../Services/ConduitLLM.Admin/openapi-admin.json) define
+the endpoints and schemas. The [API guide](api-guides/openapi-maintenance.md)
+covers authentication, streaming, stateless Responses, conditional updates
+and error handling.
 
-- **[Billing correctness alerting](./billing-alerting.md)** — the cost canary, alert rules, and
-  incident response.
-- **[Provider key auto-disable](./operations/provider-key-auto-disable.md)** — investigating fatal
-  credential/account errors and restoring keys safely.
-- **[Rate limiting](./operations/rate-limiting.md)** — what can be limited and at which scope, what
-  a throttled client sees, and what happens when the limit store is unreachable.
-- **[Messaging throughput](./operations/messaging-throughput.md)** — what caps the event bus, which
-  queue binds first, why latency is the wrong alarm, and what to tune before anything drastic.
+- [Multimodal chat](api-guides/multimodal-chat.md) covers ordered content parts, file limits and capability checks.
+- [Function execution](api-guides/function-resources.md) explains discovery, idempotent retries and uncertain outcomes.
+- The [batch chat guide](api-guides/batch-jobs.md) walks through uploading a file, submitting a job and retrieving results.
+- [Webhook delivery](operations/webhook-delivery.md) explains callback identity, retries and receiver behavior.
 
-**[Versioning](./Versioning.md)** documents the release and version scheme.
+## Deploy and operate
 
-## What belongs in `docs/` (and what doesn't)
+| Task | Guides |
+| --- | --- |
+| Connect the backing services | [PostgreSQL and pool sizing](operations/postgresql-connection-configuration.md) · [Redis](operations/redis-connection-configuration.md) |
+| Deploy a release | [Versions and image tags](Versioning.md) · [Database migrations](operations/deployment/migration-deployment-strategy.md) · [Managed rollout and rollback](operations/dotnet11-managed-qualification.md#managed-rollout-and-rollback-procedure) |
+| Control traffic | [Routing and failover](routing.md) · [Rate limits](operations/rate-limiting.md) |
+| Monitor the system | [Health, metrics and logs](monitoring.md) · [Billing alerts](billing-alerting.md) · [Messaging throughput](operations/messaging-throughput.md) |
+| Operate batch jobs | [Private storage, routing and monitoring](operations/batch-rollout.md) · [Billing and reconciliation](api-guides/batch-billing.md) |
+| Manage generated media | [Durable task dispatch](operations/durable-media-dispatch.md) · [Storage cleanup and retention](operations/deployment/media-cleanup-configuration.md) |
 
-This folder is deliberately small. It holds **durable, steady-state reference** for people who
-operate or build against Conduit — and nothing else. That constraint is the point: this directory
-has been allowed to fill with throwaway documents and been wiped clean more than once, and the only
-thing that keeps it useful is being strict about what lands here.
+### Troubleshoot an incident
 
-**A document belongs here only if it:**
+| Symptom | Start here |
+| --- | --- |
+| A provider key was disabled | [Inspect errors and restore credentials](operations/provider-key-auto-disable.md) |
+| Prices or settings look stale | [Check cache invalidation](operations/application-cache.md) · [Check settings reloads](configuration.md#global-settings-reload-requests) |
+| A scheduled job stalls or skips a run | [Inspect PostgreSQL locks](operations/distributed-locks.md) |
+| A media task has an unknown provider outcome | [Reconcile the original operation](operations/indeterminate-media-tasks.md) |
+| A callback never arrived | [Inspect receipts and replay a delivery](operations/webhook-delivery.md#recovery-and-retention) |
+| A request has missing usage or an open hold | [Reconcile usage and pricing](operations/indeterminate-streaming-usage.md) · [Resolve a batch job](api-guides/batch-billing.md#operator-recovery) |
+| A historical debit conflicts with a pending claim | [Verify the original ledger amount](operations/legacy-ledger-replay-recovery.md) |
+| A migration reports conflicting function parents | [Resolve the conflicting records](operations/function-inverse-relationship-migration.md) |
+| Image promotion stopped partway through | [Recover a release](operations/ci-validation.md#release-recovery) |
 
-- describes how the system *is*, not a change in flight or a moment in time;
-- has exactly **one home** — one topic, one file, not the same fact restated in three places;
-- explains concepts and **points to the source of truth** for specifics, rather than copying them.
+## Develop and maintain Conduit
 
-**These do _not_ belong here — and where they go instead:**
+- **Find the code** with the [feature ownership map](architecture/README.md),
+  [dependency rules](operations/aot-dependency-boundaries.md) and
+  [persistence design](architecture/persistence.md).
+- **Change an API or event** using the [OpenAPI generation steps](api-guides/openapi-maintenance.md#maintaining-documentation),
+  [JSON serialization rules](decisions/0004-json-source-generation-contract-inventory.md),
+  [Wolverine generator](operations/wolverine-static-code-generation.md) and
+  [exception logging policy](decisions/0005-exception-logging-ownership.md).
+- **Change pricing** with the [pricing rules](architecture/pricing-rules.md),
+  [duration precision policy](architecture/billing-duration-precision.md) and
+  [pricing object ownership decision](decisions/0010-gateway-pricing-ownership.md).
+- **Validate a change** with [CI checks](operations/ci-validation.md),
+  [dependency reviews](operations/dependency-updates.md) and
+  [npm override checks](operations/npm-lockfile-overrides.md).
 
-| Not this | Put it here |
-|---|---|
-| Implementation plans, phase/rollout/migration plans | The PR description, or the tracking issue / epic |
-| Status, progress, or "summary of work done" reports | The PR or issue it describes |
-| Audits, investigations, incident write-ups | The issue, or an incident tracker |
-| Point-in-time decision records (ADRs) | A separate, dated ADR log — never mixed into reference docs |
-| Enumerations that mirror code (env-var tables, provider lists, hub/event catalogs) | Link to the source (`.env.example`, the Admin UI, the code) |
+### Qualify a runtime
 
-Keep evidence that supports ongoing work in [`evidence/`](../evidence/). For archived
-evidence, link to the original file at a full Git commit SHA.
+- **Managed .NET 11** — [Release checks](operations/dotnet11-managed-qualification.md),
+  [PostgreSQL compatibility](operations/dotnet11-database-compatibility.md)
+  and [streaming measurements](operations/dotnet11-streaming-qualification.md).
+- **NativeAOT canaries** — Check the [Gateway](operations/gateway-native-aot-feature-matrix.md)
+  and [Admin](operations/native-aot-admin-feature-matrix.md) feature limits.
+  Follow the [build verification](operations/native-publish-evidence.md) and
+  [canary procedure](operations/native-aot-canary.md). Use the
+  [EF query collector](operations/ef-semantic-query-inventory.md) to investigate persistence changes.
 
-**The one rule that prevents the rot:** if the code, the Admin UI, or `.env.example` already
-declares something, *describe the concept and link to it* — never re-tabulate it here. Copied lists
-are what go stale first (the last wipe cleared docs that still named a message broker the system had
-already replaced). When in doubt, write less and link more.
+## Maintaining these docs
+
+Give each topic one home and link it here. Keep instructions for repeatable
+tasks and explain decisions that still constrain changes. Link to the
+[environment template](../.env.example), contracts or code for details that
+change with the implementation. Put plans, progress updates and investigations
+in the relevant issue or PR. Keep active measurements in [evidence](../evidence/)
+and cite archived material by full Git commit SHA.

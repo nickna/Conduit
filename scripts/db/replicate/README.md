@@ -529,10 +529,8 @@ This script populates the following Conduit database tables:
 - **Models**: Individual model versions with capabilities
 - **ModelIdentifiers**: Provider-specific identifiers (Replicate IDs)
 
-See [docs/architecture/provider-system/](../../docs/architecture/provider-system/) for complete architecture details.
-
 ## Related Documentation
 
-- [Provider Architecture](../../docs/architecture/provider-system/provider-architecture.md)
-- [Model and Cost Mapping](../../docs/architecture/provider-system/model-and-cost-mapping.md)
-- [Repository and Data Access](../../docs/architecture/patterns/repository-and-data-access.md)
+- [Providers and model mappings](../../../docs/concepts.md#the-core-objects)
+- [Model catalog and pricing](../../../docs/api-guides/model-catalog.md)
+- [Persistence and schema ownership](../../../docs/architecture/persistence.md)

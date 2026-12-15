@@ -6,17 +6,13 @@ rounded amount does not uniquely identify the original adjustment. Batch ledger
 descriptions record contributing key IDs or counts, not the original amount;
 current aggregate balances also cannot establish that amount.
 
-The additive `AddExactOriginalBalanceAdjustmentEvidence` migration leaves old
+The `AddExactOriginalBalanceAdjustmentEvidence` migration leaves old
 rows unverified. New idempotent writes atomically retain their unsigned exact
 `OriginalAmount` in `numeric(20,8)`, preserving twelve integral digits. Inputs
 with more than eight decimal places are rejected before the debit. The replay
 validator compares the exact original amount and all existing group, direction,
 reference and billing-window identity fields. Without original evidence it
 continues to require exact equality to the recorded ledger amount.
-
-This migration works with both the historical six-decimal ledger and the
-expanded eight-decimal reporting schema from #1574. Apply the release migration
-before deploying the new stores. It does not restore old reporting precision.
 
 ## Verify the original operation
 

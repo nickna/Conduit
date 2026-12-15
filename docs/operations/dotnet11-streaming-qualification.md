@@ -1,10 +1,9 @@
 # Managed .NET 11 performance qualification
 
-This procedure supplements the [original qualification](dotnet11-managed-qualification.md)
-for [#1766](https://github.com/nickna/Conduit/issues/1766). The
-[fixture instructions](../../scripts/qualification/README.md#focused-standard-streaming-checks)
-show how to reproduce the focused runs. See the [current decision by target](../../evidence/dotnet11-qualification/managed-release.md)
-and the [earlier stream results](../../evidence/dotnet11-qualification/dotnet11-streaming-results.md).
+Use the [fixture instructions](../../scripts/qualification/README.md#focused-standard-streaming-checks)
+to run the workload and the [managed release guide](dotnet11-managed-qualification.md)
+for acceptance limits and staging. The [release record](../../evidence/dotnet11-qualification/managed-release.md)
+summarizes outcomes by target.
 
 ## Decision rule
 

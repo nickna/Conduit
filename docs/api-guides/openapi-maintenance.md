@@ -7,12 +7,11 @@ Conduit publishes two OpenAPI 3.1.1 contracts:
 | Admin | [openapi-admin.json](../../Services/ConduitLLM.Admin/openapi-admin.json) | `X-Master-Key` header |
 | Gateway | [openapi-gateway.json](../../Services/ConduitLLM.Gateway/openapi-gateway.json) | `Authorization: Bearer <virtual-key>` |
 
-The contracts describe endpoint definitions and middleware behavior. They also generate WebAdmin's TypeScript clients. Change endpoint metadata, DTO documentation, or OpenAPI transformers, then regenerate the JSON and TypeScript together. Editing generated files alone fails the CI drift check.
-
-The .NET 11 registrations and offline exporters explicitly select
-`OpenApiSpecVersion.OpenApi3_1`. Keep that selection when changing ASP.NET or
-OpenAPI.NET packages; a package upgrade must not silently change these contracts
-to OpenAPI 3.2.
+Use the Gateway's `/v1` base URL with OpenAI SDKs. Conduit extensions live under
+`/v1/conduit` and management resources under `/v1/admin`. The contracts above
+define the available routes and generate WebAdmin's TypeScript clients.
+In development, open `/scalar/v1` on either service or load `/openapi/v1.json`.
+When using a local contract, set the deployment base URL explicitly.
 
 ## Using the API
 
@@ -31,7 +30,55 @@ curl 'http://localhost:5002/v1/admin/virtual-keys' \
   -H 'X-Master-Key: YOUR_MASTER_KEY'
 ```
 
-For chat or Responses streaming, set `stream` to `true` and consume `text/event-stream`.
+### Gateway streaming
+
+Set `stream` to `true` and consume `text/event-stream`. Choose a route that
+matches the events your client understands.
+
+| Route | What the client receives |
+| --- | --- |
+| `/v1/chat/completions` | OpenAI chat chunks followed by `data: [DONE]`. With `stream_options.include_usage=true`, provider-reported usage appears in a final chunk with empty `choices` when available. |
+| `/v1/conduit/chat/completions` | Additional named `metrics`, `metrics-final`, `reasoning` and tool progress events. WebAdmin handles these events. Use the standard route for OpenAI chat SDKs. |
+| `/v1/responses` | Named events with increasing `sequence_number`. Read `response.output_text.delta` and check the terminal event, including `response.completed` or `response.incomplete`. There is no chat `[DONE]` sentinel. |
+
+Both chat routes use the same virtual-key checks, rate limits and billing.
+A stream without a usage chunk can still incur a charge.
+See [multimodal inputs](multimodal-chat.md) for content differences.
+
+### Stateless Responses
+
+`POST /v1/responses` translates text input into routed chat messages.
+Set `store` explicitly to `false` and send the context again on each request.
+
+```json
+{"model":"YOUR_MODEL_ALIAS","input":"What causes a solar eclipse?","store":false}
+```
+
+Input can be a string or a list of text messages. Instructions become a
+developer message. The Gateway rejects stored conversations, tool requests,
+non-text input and unknown fields with HTTP 400. See the
+[request translator](../../Services/ConduitLLM.Gateway/Features/Responses/ResponseTranslation.cs)
+and the rationale in [ADR 0001](https://github.com/nickna/Conduit/blob/6ca3387d949b1f0c4f9233ff5f77819f65d54b3a/docs/decisions/0001-stateless-responses-api.md).
+
+### Admin updates and paging
+
+For a versioned resource, read its `ETag` and send it in `If-Match` when
+updating or deleting it. Send partial changes with `PATCH` and
+`Content-Type: application/merge-patch+json`. Omitted members keep their
+values, nested objects merge, and arrays and scalars replace existing
+values. Use `null` to clear a nullable member. Unknown fields and attempts
+to clear required members fail validation.
+
+Both `GET /v1/admin/models` and `GET /v1/admin/models/paged` return
+`data` and `pagination`. Page numbering starts at 1. The default page size
+is 50 and the maximum is 100. The `/paged` route rejects non-integer
+page parameters with HTTP 400. The original list uses defaults.
+
+### Media and embeddings
+
+File imports and media uploads use `multipart/form-data` with a required
+`file` part. Media uploads also accept an optional `media_type`.
+
 For asynchronous image and video generation, poll the returned `check_status_url`.
 Image links are absolute. Video links are relative to the Gateway origin. Both
 include the application path base, so clients can follow the link as returned.
@@ -54,19 +101,29 @@ default behavior. Speech `voice` accepts a voice ID string or a custom voice
 reference such as `{ "id": "voice_1234" }`. The Gateway forwards these typed shapes
 to compatible providers; availability depends on the selected provider and model.
 
+### Access and errors
+
 All published Admin operations require a master key, including routes whose endpoint metadata says `AllowAnonymous`: the Admin security middleware still validates the key. Gateway media GET/HEAD routes permit anonymous retrieval by storage key, but IP bans, filtering, and rate limits can still deny access.
 
 Admin endpoint and exception errors use `application/problem+json` with `AdminProblemDetails`. Security middleware uses `application/json` with a string `error` and numeric `code` for authentication/IP failures. Rate-limit errors use the OpenAI-compatible object `error` envelope. Gateway endpoint errors also use that envelope; IP security failures can use the simple string envelope, and authentication/authorization or parameter binding can return an empty body. Check status and Content-Type before parsing errors. HTTP HEAD responses have no body, including failures.
 
 Use `x-request-id` to correlate failures with server logs. On 429, honor `Retry-After` when present; the documented `X-RateLimit-*` headers describe the applicable window and scope. A 503 can also include `Retry-After`. Headers are optional because they depend on the component that rejected the request.
 
-File imports and media uploads use `multipart/form-data` with a required `file` part. Media uploads additionally accept optional `media_type`. Binary response bodies, SSE streams, and Prometheus scrapes retain their specific content types.
+For a model alias, HTTP 404 can indicate either an unknown model or disabled
+mappings. Check the catalog and access configuration. HTTP 503 can indicate
+a configured route with no healthy credentials or an open circuit. Check
+[provider health](../monitoring.md#provider-health) before retrying.
+Gateway handlers leave exception translation to the
+[shared mapper](../../Shared/ConduitLLM.Core/Exceptions/ExceptionToResponseMapper.cs).
 
 Admin `/metrics` serves a Prometheus/OpenMetrics scrape through middleware. The trailing-slash `/metrics/` route retains the legacy JSON metrics handler. Both require the Admin master key; use the canonical `/metrics` path for monitoring.
 
-In development, each service exposes `/openapi/v1.json` and its Scalar reference at `/scalar/v1`. Production consumers can use the committed contracts without enabling development documentation routes. The relative server `/` resolves against the target deployment; configure your client's base URL explicitly when loading a local contract.
-
 ## Maintaining documentation
+
+Change endpoint metadata, DTO documentation or OpenAPI transformers, then
+regenerate the JSON and TypeScript together. The .NET registrations and
+offline exporters both select `OpenApiSpecVersion.OpenApi3_1`. Keep them
+aligned when changing packages. CI rejects drift in either generated artifact.
 
 Every published operation needs a stable unique name, a useful summary, a defined tag, explicit security, and accurate success/failure schemas. Supply descriptions for path/query/header parameters, including units and defaults. Add longer descriptions where streaming, asynchronous completion, side effects, or limitations need explanation.
 
@@ -106,23 +163,9 @@ npm run validate:openapi
 npm run verify:offline
 ```
 
-Generation requires the .NET 11 SDK selected by `global.json` and Node.js/npm, but does not require Docker, PostgreSQL, Redis, or provider services. The offline commands above replace the retired `tools/openapi/docker-compose.codegen.yml` stack and its `generate:docker`, `generate:admin:docker`, and `generate:gateway:docker` npm commands. To migrate an existing Docker codegen invocation, run these commands from the repository root:
-
-```bash
-dotnet restore Conduit.slnx
-npm --prefix tools/openapi ci
-npm --prefix tools/openapi run generate:offline
-```
-
-The Node and .NET exporters resolve each built host through MSBuild's `TargetPath`,
-using the project's current framework and output settings. For a manual host-path
-check, use the same configuration as the build:
-
-```bash
-dotnet msbuild Services/ConduitLLM.Gateway/ConduitLLM.Gateway.csproj -nologo -getProperty:TargetPath -property:Configuration=Debug
-```
-
-The legacy `bash tools/openapi/generate-openapi-from-build.sh` entry point now delegates to `generate:offline` and returns its exit status. It uses the same restore/install prerequisites above; it no longer starts a development stack, fetches running hosts, or installs Swashbuckle tooling.
+Generation requires the SDK selected by [global.json](../../global.json) and
+Node.js/npm. The offline workflow runs without Docker, PostgreSQL, Redis
+or provider services.
 
 ### Generating types from running hosts or saved contracts
 

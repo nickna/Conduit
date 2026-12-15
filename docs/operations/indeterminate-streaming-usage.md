@@ -6,6 +6,8 @@ retained before their SSE notification is attempted, including failed notificati
 writes and cancellation. A notification does not determine whether an invocation
 incurred a cost.
 
+## When usage is incomplete
+
 Streaming records actual provider starts before the first stream advance, and raw
 usage before yielding chunks to client transport. Repeated usage and hosted-tool
 snapshots replace the current invocation's cumulative evidence. Each invocation
@@ -47,6 +49,8 @@ functions of 0.05 accept 0.13 once and retain 0.12 of a 0.25 reservation when an
 provider call or hosted tool cannot be priced. No unresolved price is substituted
 with the reservation bound or a different call's reported price.
 
+## Inspect a hold
+
 The atomic transition persists a reconciliation record in the Redis hash
 `spend_reservations_indeterminate:group:{groupId}`, indexed by the billing request
 ID returned in `x-request-id`. Records include the Virtual Key identity, known
@@ -75,6 +79,8 @@ owner and the same original maximum, even when known spend has reduced the held
 amount or the request has settled. Decimal values with equivalent numeric values
 match. A changed maximum is rejected without changing the hold or accepting a new
 invocation bound. Bound metadata follows owner retention and pre-invocation cleanup.
+
+## Verify ownership of legacy holds
 
 Legacy numeric holds and settled hashes remain readable without a data-format
 migration, but ordinary lifecycle operations reject records with no owner. They
@@ -108,6 +114,8 @@ writers do not maintain ownership metadata and old code does not reject sibling
 keys. Inventory existing holds and recover verified legacy records before normal
 settlement or release. Unverified started holds remain held for investigation;
 unstarted legacy holds may expire through the ordinary reservation cleanup.
+
+## Resolve the outstanding amount
 
 - With authoritative provider evidence, calculate only the unresolved provider
   portion using the request's applicable pricing and call reconciliation with

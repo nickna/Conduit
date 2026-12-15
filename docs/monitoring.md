@@ -132,15 +132,10 @@ SignalR security-event stream or in-memory security-event history to subscribe t
 
 ## Streaming in production
 
-Server-Sent Events streaming has its own deployment requirements — proxy buffering must be off,
-idle timeouts long enough for the longest stream, and drain/termination handled so in-flight spend
-settles. The ingress settings, a validation matrix, and a soak test are in
-**[SSE production validation](./sse-production-validation.md)**.
-
-## Where to go next
-
-- **[Configuration](./configuration.md)** — the health key, observability, and security settings.
-- **[Core concepts](./concepts.md)** — the request lifecycle these signals observe.
-- **[Provider key auto-disable operations](./operations/provider-key-auto-disable.md)** — fatal
-  credential/account errors, notifications, and recovery.
-- **[Billing correctness alerting](./billing-alerting.md)** · **[SSE production validation](./sse-production-validation.md)** — the two deep operational runbooks.
+Disable proxy buffering and set idle timeouts long enough for pauses between
+events. See the [nginx example](../nginx/gateway-sse.conf) for the standard
+chat route. Apply the same streaming settings to other SSE routes you expose. Test through the deployed ingress and confirm that clients receive
+incremental output and the expected [stream ending](api-guides/openapi-maintenance.md#gateway-streaming).
+Drain in-flight requests during shutdown and verify billing separately.
+If usage is missing, follow [unresolved provider usage and pricing](operations/indeterminate-streaming-usage.md).
+For load and slow-reader tests, see [streaming qualification](operations/dotnet11-streaming-qualification.md).

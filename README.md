@@ -147,13 +147,13 @@ single origin.
    - **Admin API**: `http://localhost:5002` (interactive docs at `/scalar/v1`)
    - **WebAdmin**: `http://localhost:3000` (embedded Grafana at `/grafana/`)
 
-5. **Import models and prices**
-   - New installations start with an empty model catalog. In WebAdmin, open **Models**
-     and choose **Check for catalog updates**. Select providers, preview the changes,
-     and apply the entries you want. You can also configure them manually.
-   - Configure provider credentials and model mappings separately. Before enabling
-     a route, check that it has the intended price. See [catalog updates](docs/api-guides/model-catalog.md)
-     for how to refresh pricing and protect local overrides.
+5. **Configure and test a chat route**
+
+   New installations start with an empty model catalog. Follow the
+   [WebAdmin setup steps](docs/configuration.md#configure-your-first-chat-route)
+   to import a model and price, map a provider, fund a key group and issue a
+   virtual key. See [catalog updates](docs/api-guides/model-catalog.md) to
+   refresh prices while preserving local overrides.
 
 Production deployments should terminate HTTPS in front of the stack and set
 `CONDUIT_API_BASE_URL` / `CONDUIT_GRAFANA_ROOT_URL` to the public-facing URLs.
@@ -213,12 +213,9 @@ check the [decision for each target](evidence/dotnet11-qualification/managed-rel
 and [PostgreSQL compatibility](docs/operations/dotnet11-database-compatibility.md)
 and follow the [qualification and rollback runbook](docs/operations/dotnet11-managed-qualification.md).
 
-The obsolete combined .NET WebAdmin/SQLite root `Dockerfile` has been removed.
-Use the service Dockerfiles above instead of `docker build .` or `docker build -f Dockerfile .`.
-WebAdmin is a Node application, and the APIs require PostgreSQL. To build and start the
-complete stack, follow the environment setup under [Run with Docker Compose](#run-with-docker-compose)
-and run `docker compose up --build -d` from the repository root. Compose also runs the
-required schema migration before starting the APIs.
+To build and start the complete stack, follow the environment setup under
+[Run with Docker Compose](#run-with-docker-compose) and run
+`docker compose up --build -d` from the repository root.
 
 ## Configuration
 
@@ -297,28 +294,14 @@ extensions documented in the Gateway contract; standard OpenAI clients are unaff
 
 ## Documentation
 
-The **[documentation](docs/README.md)** is deliberately small — durable reference that covers the
-system end to end:
-
-| Doc | What it covers |
-|-----|----------------|
-| **[Core concepts](docs/concepts.md)** | The mental model: the objects Conduit is built from and what happens when a request comes in. Read this first. |
-| **[Configuration](docs/configuration.md)** | Where settings live (deploy-time env vs. runtime Admin UI) and the shape of each area |
-| **[Model routing](docs/routing.md)** | How a provider is chosen; failover, session affinity, and the kill switch |
-| **[Monitoring](docs/monitoring.md)** | Health checks, metrics, real-time streams, and alerting |
-| **[Billing correctness alerting](docs/billing-alerting.md)** | The cost canary, alert rules, and incident response |
-| **[Versioning](docs/Versioning.md)** | Semantic versioning, release channels, and version checking |
+Find [API guides, operator runbooks and contributor references](docs/README.md). Start with
+[core concepts](docs/concepts.md) or [configuration](docs/configuration.md).
 
 ## 📦 Versioning & Releases
 
-Conduit uses Semantic Versioning, with two release channels cut from `master` via git tags:
-
-- **Stable** (`v3.0.0`) → Docker `:3.0.0` + `:latest`
-- **Beta** (`v3.0.0-beta.1`, or any pre-release suffix) → Docker `:3.0.0-beta.1` + `:beta`; a
-  beta never moves `:latest`
-
-The WebAdmin displays the current version and can check for updates automatically. See the
-[Versioning Guide](docs/Versioning.md) for details.
+See [Versions and releases](docs/Versioning.md) for stable and beta tags,
+how to identify a running build in WebAdmin, and how to deploy a matching
+set of images.
 
 ## Contributing
 

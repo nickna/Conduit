@@ -21,7 +21,7 @@ and notification policy. When it is unset or empty, outbound webhook notificatio
 firing alerts remain visible in Grafana.
 
 The supplied Grafana rule treats a canary older than 15 minutes as stale. If the interval is increased,
-update the stale threshold in `grafana/provisioning/alerting/billing-alerting-rules.yml` as well.
+update the stale threshold in the [Grafana rules](../grafana/provisioning/alerting/billing-alerting-rules.yml) as well.
 
 ## Alerts
 
@@ -60,7 +60,8 @@ vision-heavy traffic raises this tier's share. That is expected behaviour, not a
 4. Wait for the next canary run and confirm `conduit_billing_cost_canary_status` returns to `1` and the
    Grafana alert resolves.
 5. For production revenue-loss events, reconcile affected request logs and ledger entries before
-   closing the incident.
+   closing the incident. For missing usage or unresolved charges, follow the
+   [reconciliation procedure](operations/indeterminate-streaming-usage.md#inspect-a-hold).
 
 ## Financial precision and historical reconciliation
 
@@ -82,7 +83,8 @@ should use a separate, audited ledger entry. Existing reconciliation thresholds 
 
 Replaying an old idempotent debit can also conflict when its ledger amount was rounded before the
 upgrade. Retain the pending claim and its original idempotency key until the committed debit is
-verified against independent evidence. Giving the same claim a new key can debit the customer twice.
+verified against independent evidence. Follow the [legacy ledger recovery procedure](operations/legacy-ledger-replay-recovery.md).
+Giving the same claim a new key can debit the customer twice.
 
 An application rollback can keep these wider columns. Reverting this migration's schema rounds
 new eight-decimal rows to six digits again; preserve the wider schema when rolling back code.

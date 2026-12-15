@@ -1,42 +1,11 @@
 # Refreshing scoped npm overrides
 
-Issue [#1486](https://github.com/nickna/Conduit/issues/1486) tracks a successful
-`npm install --package-lock-only` that leaves a newly overridden nested dependency
-unchanged. Reproduced on Windows with Node 22.23.2 and both npm 10.9.8 and npm 12.2.0
-on 2026-10-07. Updating npm alone does not fix this reproduction.
-
-## Reduced upstream reproduction
-
-From the repository root:
-
-```powershell
-pwsh scripts/test/reproduce-npm-scoped-override.ps1
-```
-
-The script creates a fresh ignored directory under `artifacts/npm-override-repro`,
-with only these development dependencies:
-
-```json
-{
-  "@istanbuljs/load-nyc-config": "1.1.0",
-  "js-yaml": "4.3.2"
-}
-```
-
-It generates a lockfile without installing packages, then adds
-`"overrides": { "@istanbuljs/load-nyc-config": { "js-yaml": "4.3.2" } }`
-and repeats the successful lockfile-only command. The existing hoisted js-yaml 4
-is necessary to reproduce the stale nested branch; a loader-only example refreshes
-correctly with npm 10.9.8. No node_modules or hidden lockfile is present.
-
-Expected: the loader resolves js-yaml 4.3.2 and its obsolete branch is pruned.
-Actual: the nested js-yaml 3.15.2 and sprintf-js 1.0.3 remain despite exit code zero.
-`reproduction.json` records the runtime versions, retained versions and whether
-the bug reproduced; both command logs and the original lockfile are retained.
-The files and commands are suitable for an upstream report without application
-code or credentials. To test another locally downloaded npm CLI, pass
-`-NpmCli <absolute-path-to-npm/bin/npm-cli.js>`; the script leaves the global npm
-installation unchanged. A future fixed npm produces `reproduced: false`.
+A successful `npm install --package-lock-only` can leave a stale nested
+dependency in place. Check the version resolved by the consumer using the
+[override check](../../WebAdmin/scripts/check-dependency-overrides.mjs).
+To reproduce the issue in an isolated fixture, run
+[`pwsh scripts/test/reproduce-npm-scoped-override.ps1`](../../scripts/test/reproduce-npm-scoped-override.ps1)
+from the repository root.
 
 ## Verified refresh for WebAdmin's coverage parser
 
@@ -69,11 +38,6 @@ locked coverage loader's own ancestors, so a correct hoisted copy cannot conceal
 a stale nested one. It also rejects leftover sprintf-js records. The installed
 check resolves the actual parser from the loader after clean `npm ci`; the loader
 fixtures exercise YAML and JSON configuration behavior.
-
-Validation against WebAdmin's historical pre-override lockfile at `25e0d72b`
-removed exactly the nested js-yaml and argparse records plus sprintf-js and
-esprima. Every retained package record was unchanged, and the result matched the
-current checked-in package graph exactly.
 
 Run WebAdmin lint, type checks, API boundary checks, hygiene and full Jest coverage,
 then all three npm audits (`WebAdmin`, `tools/openapi`, `tools/ci`) before committing.

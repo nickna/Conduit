@@ -2,17 +2,15 @@
 
 Gateway and Admin share the application cache composition. Discovery, Functions, Mappings,
 Costs and PricingRules use FusionCache directly; Admin's discovery service remains optional.
-See [the design and validation record](../decisions/0007-fusion-cache.md)
-and [why the managed Gateway returns owned pricing graphs](../decisions/0010-gateway-pricing-ownership.md).
+See [why the managed Gateway returns owned pricing graphs](../decisions/0010-gateway-pricing-ownership.md).
 Authentication, tasks, spending, provider credentials, Data Protection and other Redis
 stores retain their existing registrations and namespaces.
 
 ## Configuration and upgrade
 
-Both hosts resolve Redis through the existing RedisUrlParser: REDIS_URL, then
-CONDUIT_REDIS_CONNECTION_STRING. Without Redis, FusionCache uses its dedicated L1.
-This cache behavior supports Admin and isolated cache tests; the normal Gateway runtime requires
-Redis for its rate limits and spending services, including in single-node deployments.
+Follow the [Redis connection guide](redis-connection-configuration.md) for host
+configuration. Without Redis, FusionCache uses its dedicated L1 on Admin
+and in isolated tests. The normal Gateway runtime requires Redis.
 Each warmed Redis cache owns three multiplexers: payload storage, backplane and generation
 metadata. These do not reuse the host multiplexer or replace its IDistributedCache.
 DI disposes the storage, backplane, metadata connection and dedicated L1.
@@ -222,15 +220,10 @@ automatic scans without changing current billing invalidation.
 
 ## Rollout and rollback
 
-The serial isolated gates and the two-legacy-process bypass/clear/re-enable reproducer are
-preserved at commit e7057ce5. They used real Redis, PostgreSQL durable transport, Admin
-repricing, Gateway restarts and missed backplane delivery. They establish fixture evidence;
-no production deployment or operator observation window was performed by this change.
-
-This final version has no implementation selector. To bypass a domain, set its Enabled
-to false on every serving process and restart. To return to the old engine, deploy the old
-binary with its old configuration. Drain or suspend affected requests while clearing caches:
-a binary switch alone can expose stale legacy prefixes left behind before the upgrade.
+To bypass a domain, set its `Enabled` to false on every serving process and
+restart. To roll back to a legacy engine, deploy the matching binary and
+configuration. Drain affected requests first. Older Redis entries may still
+contain stale prices or mappings.
 
 Before legacy reads resume, inventory every serving legacy process and its complete old
 application-domain keyspace. Bypass legacy reads where supported (for discovery,
@@ -240,8 +233,6 @@ affected legacy application domain on every instance and its verified distribute
 restart those processes to discard old L1, and only then resume reads. Cover all variants,
 not sampled keys. Never flush shared Redis or remove a generic host prefix containing auth,
 tasks or other stores. Drain/replay pending durable invalidations against the selected binary.
-The archived fixture proves discovery rollback on its complete known legacy keyspace;
-operators must validate their actual topology and all domains being rolled back.
 
 ## Monitoring and reproduction
 
@@ -250,12 +241,9 @@ Watch hits/misses, factory business errors, Redis/serialization errors, invalida
 and durable retries. These count cache operations, not HTTP requests or exact resident entries;
 the statistics contract does not enumerate L1 or scan Redis.
 
-A warmed node adds three multiplexers/six sockets. The matched five-payload fixture occupied
-6768 Redis bytes including five generation keys versus 4128 legacy bytes (1.64×). Old
-generation payloads and tag markers expire naturally; repeated invalidation can temporarily
-increase resident memory across the maximum payload TTL. Monitor memory and connection
-counts under deployment load. L1 allocation remains 2.6–4.2KB per fixture call and exceeds
-the original allocation target; the design record documents this explicit review tradeoff.
+Monitor memory and connection counts under deployment load. Old payloads and
+tag markers expire naturally, so repeated invalidation can temporarily increase
+resident memory across the maximum payload TTL.
 
 Follow [the probe README](../../tools/ConduitLLM.CacheProbe/README.md) for local, Redis,
 NativeAOT and independent-process probes. Set CONDUIT_CACHE_TEST_REDIS and

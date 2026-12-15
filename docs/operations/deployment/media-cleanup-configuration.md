@@ -1,166 +1,113 @@
-# Media cleanup production configuration
+# Media cleanup
 
-The Admin API is the only owner of scheduled media cleanup. Configure it before enabling
-deletions; otherwise generated objects can outlive their database owner and storage usage can
-grow without an operational limit.
+Gateway writes generated media. The managed Admin service owns scheduled cleanup
+and uses a [PostgreSQL lock](../distributed-locks.md) to run one cycle at a
+time across replicas. Check WebAdmin's **Media cleanup status** page or
+`GET /v1/admin/media-cleanup-jobs/status` before allowing deletions.
 
-## Storage contract
+## Configure storage and scheduling
 
-Gateway writes media and Admin deletes it, so both services must resolve the same storage backend,
-endpoint, bucket, region, and credentials. For S3-compatible storage, set:
+- Set `CONDUIT_MEDIA_STORAGE_TYPE=S3` on **both APIs**. Check that the endpoint,
+  region, bucket and access credentials resolve to the same storage. Use a
+  dedicated bucket. Reconciliation can delete unrelated objects in it. The
+  storage guard blocks cleanup when Admin uses in-memory storage with persisted
+  media, but it cannot detect two different S3 buckets.
+- Configure [Redis](../redis-connection-configuration.md) on Admin for a
+  shared, persistent monthly deletion counter. The in-memory counter belongs
+  to one process and resets on restart.
+- [Service defaults](../../../Shared/ConduitLLM.Persistence.Abstractions/Configuration/Options/MediaLifecycleOptions.cs)
+  leave scheduling disabled and dry-run mode enabled. See
+  [`.env.example`](../../../.env.example) for storage examples and the
+  `MediaLifecycle__` settings.
 
-```dotenv
-CONDUIT_MEDIA_STORAGE_TYPE=S3
-CONDUIT_S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com
-CONDUIT_S3_ACCESS_KEY_ID=<access-key>
-CONDUIT_S3_SECRET_ACCESS_KEY=<secret-key>
-CONDUIT_S3_BUCKET_NAME=conduit-media
-CONDUIT_S3_REGION=auto
-# Optional public origin/CDN:
-# CONDUIT_S3_PUBLIC_BASE_URL=https://media.example.com
-```
+**Root Compose overrides those defaults.** The
+[Admin service](../../../docker-compose.yml) enables a dry run every five
+minutes for virtual key group `1`. Change the Admin environment map or use a
+Compose override for these literal settings. Changing them only in `.env`
+has no effect. Both Compose services forward `CONDUIT_S3_ACCESS_KEY` and
+`CONDUIT_S3_SECRET_KEY`. The longer names in `.env.example` also work when
+[passed directly to the services](../../../Shared/ConduitLLM.Media/MediaServiceCollectionExtensions.cs).
 
-Do not give Admin a different bucket from Gateway. The storage configuration guard blocks
-destructive operations when Admin resolves the in-memory backend while persisted media rows
-exist. The cleanup status page shows the resolved backend so operators can detect other
-cross-service configuration mistakes before enabling deletion.
+## Check what can be deleted
 
-Direct CDN requests do not pass through the media API and therefore do not update
-`MediaRecord.LastAccessedAt`. See [configuration.md](../../configuration.md) for the
-recent-access retention decision and warning behavior.
+The [scheduler](../../../Services/ConduitLLM.Admin/Features/MediaLifecycle/MediaCleanupService.cs)
+processes these phases in order.
 
-## Scheduler environment variables
+1. **Purge** permanently removes soft-deleted objects after the assigned
+   policy's grace period. Without an assigned policy, Admin uses the active
+   default policy, then `MediaLifecycle__SoftDeleteGracePeriodDays`.
+2. **Expiration** acts on explicit expiry timestamps. With soft delete enabled,
+   expiration and retention hide records from normal lists, statistics and
+   serving. Admins can restore them during the grace period. Storage charges
+   continue until permanent deletion.
+3. **Reconciliation** finds objects without a matching media record. It
+   preserves objects younger than `MediaLifecycle__ReconciliationMinimumAgeHours`
+   (48 hours by default) and objects with soft-deleted records.
+4. **Quota eviction** permanently removes the oldest eligible objects until
+   a group meets its byte and file limits. It counts active and soft-deleted
+   files and can evict soft-deleted files during the grace period. A group's
+   policy can reject uploads over quota with HTTP 429 or allow them pending
+   eviction. Check the group's quota usage in WebAdmin. The overall storage
+   breakdown lists only the 100 largest virtual keys.
+5. **Retention** uses the group's balance and policy unless a global override
+   is active. Check `GET /v1/admin/media-cleanup-jobs/simple-retention`.
+   A `MediaCleanup.SimpleRetentionDays` value from 1 through 365 overrides
+   both balance and recent-access protection for this phase. Invalid values
+   are ignored. Replacing one with 365 activates a deletion policy. To clear
+   it, send `{"retentionDays":null}` to the same endpoint with `POST`.
 
-ASP.NET configuration uses double underscores as section separators:
+**Recent access** protects eligible active files only when the policy enables
+it. Direct requests to a CDN or public bucket bypass the media API and leave
+`MediaRecord.LastAccessedAt` unchanged. Review `RecentAccessWindowDays`
+before enabling retention, quota eviction or manual pruning.
 
-| Variable | Default | Purpose |
-| --- | ---: | --- |
-| `MediaLifecycle__Enabled` | `false` | Starts the Admin cleanup scheduler |
-| `MediaLifecycle__DryRunMode` | `true` | Reports candidates without mutating rows or storage |
-| `MediaLifecycle__ScheduleIntervalMinutes` | `60` | Delay between scheduled cycles |
-| `MediaLifecycle__EnableExpirationCleanup` | `true` | Processes explicit expiration timestamps |
-| `MediaLifecycle__EnableReconciliation` | `true` | Finds storage objects without database rows |
-| `MediaLifecycle__EnableQuotaCleanup` | `true` | Enforces per-group storage quotas |
-| `MediaLifecycle__EnableRetentionCleanup` | `true` | Applies group retention policies |
-| `MediaLifecycle__EnableSoftDelete` | `true` | Tombstones tracked media before permanent purge |
-| `MediaLifecycle__SoftDeleteGracePeriodDays` | `7` | Fallback recovery window |
-| `MediaLifecycle__TestVirtualKeyGroups__N` | unset | Restricts progressive rollout to listed group IDs |
-| `MediaLifecycle__CleanupPageSize` | `1000` | Maximum database candidates loaded per page |
-| `MediaLifecycle__MaxRecordsPerRun` | `10000` | Shared candidate ceiling per scheduled cycle |
-| `MediaLifecycle__MaxBatchSize` | `1000` | Maximum candidates grouped for deletion |
-| `MediaLifecycle__BudgetReservationStride` | `10` | Maximum permanent deletes reserved per provider call |
-| `MediaLifecycle__MonthlyDeleteBudget` | `500000` | Monthly permanent-delete safety ceiling |
-| `MediaLifecycle__BudgetFailureMode` | `FailClosed` | Behavior when the shared counter is unavailable |
-| `MediaLifecycle__BudgetAlertThresholdPercent` | `90` | Health-alert threshold for budget utilization |
-| `MediaLifecycle__R2OperationTimeoutSeconds` | `30` | Per-provider-call timeout |
-| `MediaLifecycle__DeleteThrottleMaxRetries` | `5` | Retry limit for throttling and timeouts |
-| `MediaLifecycle__DeleteThrottleInitialBackoffMs` | `1000` | Initial exponential-backoff delay |
+**Virtual-key deletion** requires permanent removal of all the key's media,
+including soft-deleted objects. If dry-run mode, budget exhaustion or a
+storage failure prevents cleanup, key deletion stops.
 
-`FailClosed` is the production-safe budget mode. `FailOpen` permits deletion when the budget
-backend fails and should be used only after explicitly accepting that accounting risk.
+## Enable scheduled deletion safely
 
-## Check the retention override before rollout
+1. Set `MediaLifecycle__Enabled=true` and `MediaLifecycle__DryRunMode=true`.
+   The runtime toggle can pause an enabled scheduler. It cannot start one
+   disabled at deployment. Avoid forced manual cleanup and individual deletes
+   during review. [Individual deletes](../../../Services/ConduitLLM.Admin/Features/MediaLifecycle/AdminMediaService.cs)
+   can permanently remove objects even in dry-run mode if soft delete is off.
+2. Confirm the S3 and Redis backends in the status page. Check each phase's
+   outcome, dry-run file and byte totals, and records marked for soft deletion.
+   Resolve storage, budget and database errors before proceeding.
+3. Set `MediaLifecycle__TestVirtualKeyGroups__0` to a test group ID, adding
+   `__1`, `__2` and so on as needed. Verify the exact group list in WebAdmin.
+   This scopes the scheduled phases. Reconciliation skips the entire bucket
+   because untracked objects have no known group.
+4. For additional review, set `MediaLifecycle__RequireManualApprovalForLargeBatches=true`.
+   Examine scopes above `LargeBatchThreshold` in WebAdmin or
+   `GET /v1/admin/media-cleanup-jobs/approvals`. The worker checks eligibility
+   again under the lock and excludes objects newer than the approval cutoff.
+   Unused approvals expire after `LargeBatchApprovalExpirationHours`.
+5. Set `MediaLifecycle__DryRunMode=false` for the test groups and observe a
+   full cycle. Before expanding, restore dry-run mode, remove **every** test
+   group entry and review the full scope, including reconciliation. Confirm
+   the test warning disappears before enabling deletions for all groups.
 
-The scheduled retention phase reads `MediaCleanup.SimpleRetentionDays` once per run.
-A whole number from 1 through 365 replaces balance-based retention and recent-access
-protection for that phase. Without a valid override, cleanup uses group policies.
-Expiration and quota cleanup remain independent.
+## Control volume and investigate failures
 
-Earlier Admin versions accepted values up to 3,650 through global settings. Cleanup
-ignored values above 365 and continues to ignore them. New writes reject those values.
-Run this read-only PostgreSQL query on each installation to review the exact stored
-value, including any malformed text. No row means no override.
+Size `MonthlyDeleteBudget` for permanent purges, evictions, reconciliation and
+emergency work. Soft deletion consumes no budget. The
+[deletion engine](../../../Services/ConduitLLM.Admin/Features/MediaLifecycle/MediaDeletionEngine.cs)
+reserves up to `BudgetReservationStride` objects per storage call. Keep
+`BudgetFailureMode=FailClosed` to stop permanent deletes on counter failure.
+`FailOpen` permits unaccounted deletes during an outage. Check provider
+[pricing](https://developers.cloudflare.com/r2/pricing/) separately for R2
+listing and other storage operations.
 
-```sql
-SELECT "Id", "Value", "UpdatedAt"
-FROM "GlobalSettings"
-WHERE "Key" = 'MediaCleanup.SimpleRetentionDays';
-```
+`CleanupPageSize` limits each database query. Purge, expiration, quota and
+retention share `MaxRecordsPerRun`. A `Partial: record cap reached` result
+leaves work for the next cycle. `MaxBatchSize` and `DelayBetweenBatchesMs`
+control pacing. Admin retries throttling and timeouts with exponential
+backoff and removes records only for confirmed storage deletions.
 
-Compare the result with `GET /v1/admin/media-cleanup-jobs/simple-retention`.
-An ignored value returns `isOverrideActive: false`. The upgrade leaves stored values
-untouched. Changing an ignored value to 365 activates a deletion policy, so review
-dry-run candidates before setting any replacement. To remove a stale setting, use
-`POST /v1/admin/media-cleanup-jobs/simple-retention` with `{"retentionDays":null}`.
-
-## Safe rollout runbook
-
-1. Deploy with `MediaLifecycle__Enabled=true` and `MediaLifecycle__DryRunMode=true`.
-2. Confirm the cleanup status page reports the expected S3 backend and a persistent Redis budget
-   backend. Investigate any storage guard, database, or budget-store error.
-3. Review dry-run candidates in logs and the
-   `conduit_admin_media_cleanup_dry_run_files_total`,
-   `conduit_admin_media_cleanup_dry_run_bytes_total`, and
-   `conduit_admin_media_cleanup_dry_run_records_total` metrics. Dry runs never increment the
-   actual files-deleted or bytes-freed counters.
-4. Set one or more `MediaLifecycle__TestVirtualKeyGroups__N` values for a progressive rollout.
-   The status page must show the orange test-scope warning and the exact group list.
-5. Set `MediaLifecycle__DryRunMode=false`, then observe at least one full cycle. Test scope limits
-   purge, expiration, quota, and retention. Reconciliation is intentionally skipped because an
-   untracked object no longer has group ownership.
-6. Remove every test-group setting to expand cleanup to all groups. Confirm the status warning
-   disappears.
-
-Use large-batch approval for additional production control:
-
-```dotenv
-MediaLifecycle__RequireManualApprovalForLargeBatches=true
-MediaLifecycle__LargeBatchThreshold=100
-MediaLifecycle__LargeBatchApprovalExpirationHours=24
-```
-
-## Budget sizing and Cloudflare R2
-
-`MonthlyDeleteBudget` is a Conduit safety ceiling, not a provider invoice forecast. Cloudflare's
-current [R2 pricing documentation](https://developers.cloudflare.com/r2/pricing/) classifies
-`DeleteObject` as a free operation; `ListObjects`, used by reconciliation, is a Class A operation
-with its own monthly allowance. Provider pricing can change, so verify the linked pricing page
-when setting a production limit.
-
-Choose a ceiling from expected lifecycle volume:
-
-```text
-monthly delete budget >=
-  expected expirations
-  + expected retention purges
-  + expected quota evictions
-  + reconciliation contingency
-```
-
-Keep enough contingency for retries and emergency cleanup, but low enough to cap an accidental
-policy expansion. Conduit reserves budget before each permanent-delete stride, reports utilization
-in the status page, and emits a health-monitoring alert at
-`BudgetAlertThresholdPercent` (90% by default).
-
-## Status and alert reference
-
-The WebAdmin media cleanup status page reports:
-
-- scheduler, dry-run, soft-delete, and progressive test-scope state;
-- resolved storage backend and public-base-URL warning;
-- Redis or in-memory budget backend, failure mode, utilization, and last backend failure;
-- last overall run and per-phase outcomes;
-- pending large-batch approvals and reconciliation drift.
-
-Failed operations and budget-threshold events are published from Admin through the durable
-Conduit event bus. Gateway converts them to health alerts, making them available to the
-health-monitoring SignalR hub and configured external notification channels. The cleanup status
-page also shows the same conditions through its normal polling path.
-
-Key Prometheus series:
-
-- `conduit_admin_media_cleanup_runs_total{cleanup_type,triggered_by,status}`
-- `conduit_admin_media_cleanup_last_run_succeeded{cleanup_type}`
-- `conduit_admin_media_cleanup_files_deleted_total{cleanup_type}`
-- `conduit_admin_media_cleanup_bytes_freed_total{cleanup_type}`
-- `conduit_admin_media_cleanup_records_tombstoned_total{cleanup_type}`
-- `conduit_admin_media_cleanup_dry_run_files_total{cleanup_type}`
-- `conduit_admin_media_cleanup_dry_run_bytes_total{cleanup_type}`
-- `conduit_admin_media_cleanup_dry_run_records_total{cleanup_type}`
-- `conduit_admin_media_cleanup_errors_total{cleanup_type,error_type}`
-- `conduit_admin_media_cleanup_pending_approvals`
-- `conduit_admin_media_cleanup_untracked_objects`
-- `conduit_admin_media_cleanup_untracked_bytes`
-
-Alert on repeated `last_run_succeeded == 0`, any sustained cleanup errors, an active
-test scope that was not planned, and budget utilization at or above the configured threshold.
+Monitor [cleanup metrics](../../../Services/ConduitLLM.Admin/Metrics/AdminMediaCleanupMetrics.cs)
+for repeated failures, rising untracked bytes and pending approvals.
+Admin publishes failure and budget threshold events to Gateway for
+[health alerts](../../monitoring.md). Check the status page for the last
+budget error and utilization against `BudgetAlertThresholdPercent`.

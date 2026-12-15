@@ -9,12 +9,9 @@ alias is served by more than one [mapping](./concepts.md#the-core-objects), Cond
 make: which provider should handle this request, and what should happen if that provider fails.
 Routing is how it decides.
 
-Two things are worth stating up front:
-
-- **Only chat completions are routed.** Embeddings, images, audio, and every other request type
-  resolve deterministically to a single mapping — see [Other request types](#other-request-types).
-- **Routing only matters when an alias fans out.** An alias with one mapping always resolves to that
-  one target; scoring and failover simply have nothing to choose between.
+Chat completions and stateless Responses share this routing path.
+An alias with one eligible mapping always resolves to that target.
+See [other request types](#other-request-types) for batch and media requests.
 
 ## When routing applies
 
@@ -111,18 +108,18 @@ models; some providers cache automatically with nothing to configure.
 - **Per-alias policies** — any alias can override the defaults with its own weights and affinity
   settings.
 
-All three are managed through the Admin routing endpoints (and the WebAdmin UI). Because they are
-[runtime configuration](./configuration.md#runtime-configuration-in-the-admin-ui), they change live —
-no redeploy required.
+Read or update the policy and switch together with `GET` or `PUT` on
+`/v1/admin/routing-configurations/routing/defaults`. To disable routing alone,
+send `{"key":"Routing.Chat.Enabled","value":"false"}` to
+`PUT /v1/admin/global-settings/by-key`. Changing `Routing.Defaults` alone leaves
+the switch unchanged. These are [runtime settings](configuration.md#runtime-configuration-in-the-admin-ui).
 
 ## Other request types
 
-Everything that is not a chat completion — embeddings, image generation, audio, rerank, and so on —
-uses **deterministic resolution**: the alias resolves to a single mapping, which is used directly.
-There is no scoring or cross-provider failover for these request types. The selected provider may
-still retry another one of its enabled credentials after a fatal credential/account error. If you
-need redundancy across providers for a non-chat model, that is a configuration choice (which
-mapping the alias points at), not something routing decides per request.
+For [batch chat jobs](operations/batch-rollout.md#routing-and-pricing),
+Conduit selects one upstream account for the whole file and pins it at admission.
+Embeddings, images, audio and reranking resolve an alias to a single mapping.
+These requests can still retry eligible credentials on the same provider.
 
 ## Where to go next
 
