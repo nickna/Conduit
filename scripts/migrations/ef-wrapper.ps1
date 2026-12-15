@@ -5,20 +5,20 @@
     Wrapper for EF Core commands with enhanced error handling and debugging.
 
 .DESCRIPTION
-    Ensures consistent environment setup and provides better error messages
-    for Entity Framework Core migration commands.
+    Run from Shared/ConduitLLM.Configuration after dotnet tool restore.
+    Each element of the command array becomes one argument to dotnet ef.
 
 .PARAMETER Command
-    The EF Core command to run (e.g., "migrations list", "migrations add Name").
+    The EF Core command and its arguments.
 
 .EXAMPLE
-    ./scripts/migrations/ef-wrapper.ps1 migrations list
+    ../../scripts/migrations/ef-wrapper.ps1 -Command @('migrations', 'list', '--no-build', '--no-connect')
 
 .EXAMPLE
-    ./scripts/migrations/ef-wrapper.ps1 migrations add MigrationName
+    ../../scripts/migrations/ef-wrapper.ps1 -Command @('migrations', 'add', 'MigrationName')
 
 .EXAMPLE
-    ./scripts/migrations/ef-wrapper.ps1 -Command @('migrations', 'script', '-o', 'output.sql')
+    ../../scripts/migrations/ef-wrapper.ps1 -Command @('migrations', 'script', '-o', 'output.sql')
 #>
 
 [CmdletBinding()]
@@ -29,13 +29,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-
-# Import common utilities
-$scriptDir = $PSScriptRoot
-$devLibPath = Join-Path $scriptDir '..' 'dev' 'lib' 'Common.psm1'
-if (Test-Path $devLibPath) {
-    Import-Module $devLibPath -Force
-}
 
 # Helper functions for colored output
 function Write-EfStatus {
@@ -87,6 +80,8 @@ function Test-Environment {
         Write-EfStatus 'success' "In correct project directory"
     }
 
+    if ($hasError) { return $false }
+
     # Check if EF Core tools are installed
     try {
         $efVersion = dotnet ef --version 2>&1
@@ -96,7 +91,7 @@ function Test-Environment {
         Write-EfStatus 'success' "EF Core tools installed (version: $efVersion)"
     } catch {
         Write-EfStatus 'error' "EF Core tools not installed"
-        Write-Host "  Install with: dotnet tool install --global dotnet-ef"
+        Write-Host "  Restore the pinned version with: dotnet tool restore"
         $hasError = $true
     }
 
@@ -210,6 +205,7 @@ function Invoke-EfCommand {
 
 # Dot-sourcing exposes helpers for the offline regression suite without running EF.
 if ($MyInvocation.InvocationName -eq '.') { return }
+if (-not $Command) { throw "Pass an EF command with -Command @('migrations', 'list', '--no-connect')." }
 
 # Main execution
 Write-Host "==============================================" -ForegroundColor Cyan
@@ -223,8 +219,9 @@ if (-not (Test-Environment)) {
     exit 1
 }
 
-# Test database connection
-if (-not (Test-DatabaseConnection)) {
+# Respect offline commands even when DATABASE_URL points to a real server.
+$offline = '--no-connect' -in $Command -or ($Command[0] -eq 'migrations' -and $Command[1] -eq 'script')
+if (-not $offline -and -not (Test-DatabaseConnection)) {
     Write-Host ""
     Write-EfStatus 'warning' "Database connection test failed"
     Write-Host "  Continuing anyway - some commands may work without a live database"

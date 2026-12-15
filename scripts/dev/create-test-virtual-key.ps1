@@ -2,90 +2,56 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    Create a test virtual key for SignalR connections.
-
+    Issue a one-day key in an existing local virtual key group.
 .DESCRIPTION
-    This script creates a virtual key for testing purposes, particularly for
-    SignalR connections. Requires CONDUIT_MASTER_KEY environment variable.
-
-.PARAMETER KeyName
-    The name for the virtual key. Default is "SignalR Test Key".
-
-.PARAMETER Description
-    Description for the virtual key. Default is "Test key for SignalR connections".
-
+    Uses CONDUIT_API_TO_API_BACKEND_AUTH_KEY from the shell or local Compose
+    configuration. Capture the returned value to keep it out of the terminal.
 .EXAMPLE
-    ./scripts/dev/create-test-virtual-key.ps1
-
-.EXAMPLE
-    ./scripts/dev/create-test-virtual-key.ps1 -KeyName "My Test Key" -Description "Custom test key"
+    $env:CONDUIT_API_KEY = ./scripts/dev/create-test-virtual-key.ps1 -GroupId 1
 #>
-
 [CmdletBinding()]
 param(
-    [Parameter(Position = 0)]
-    [string]$KeyName = "SignalR Test Key",
+    [Parameter(Mandatory)]
+    [ValidateRange(1, [int]::MaxValue)]
+    [int]$GroupId,
 
-    [Parameter(Position = 1)]
-    [string]$Description = "Test key for SignalR connections"
+    [ValidateLength(1, 100)]
+    [string]$KeyName = 'Local test key'
 )
 
 $ErrorActionPreference = 'Stop'
-
-# Import common utilities
-$scriptDir = $PSScriptRoot
-Import-Module (Join-Path $scriptDir 'lib' 'Common.psm1') -Force
-
-# Get master key from environment
-$masterKey = [Environment]::GetEnvironmentVariable('CONDUIT_MASTER_KEY')
-
+$masterKey = $env:CONDUIT_API_TO_API_BACKEND_AUTH_KEY
 if ([string]::IsNullOrWhiteSpace($masterKey)) {
-    Write-Host "Error: CONDUIT_MASTER_KEY environment variable is not set" -ForegroundColor Red
-    Write-Host "Please set CONDUIT_MASTER_KEY in your .env file or environment" -ForegroundColor Red
-    exit 1
-}
-
-Write-Host "Creating virtual key: $KeyName" -ForegroundColor Yellow
-
-# Create the virtual key
-$uri = "http://localhost:5002/api/virtualkeys"
-$headers = @{
-    'X-Master-Key' = $masterKey
-    'Content-Type' = 'application/json'
-}
-
-$body = @{
-    keyName = $KeyName
-    description = $Description
-    isEnabled = $true
-} | ConvertTo-Json
-
-try {
-    $response = Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body $body -ContentType 'application/json'
-}
-catch {
-    $errorMessage = $_.Exception.Message
-    if ($_.ErrorDetails.Message) {
-        $errorMessage = $_.ErrorDetails.Message
+    # Let Compose resolve .env quoting and interpolation. Never log the resolved document.
+    Push-Location (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+    try {
+        $config = docker compose -f docker-compose.yml -f docker-compose.dev.yml config --format json
+        if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the local Compose configuration.' }
+        $masterKey = ($config | ConvertFrom-Json).services.admin.environment.CONDUIT_API_TO_API_BACKEND_AUTH_KEY
+    } finally {
+        Pop-Location
     }
-    Write-Host "Error: Failed to create virtual key" -ForegroundColor Red
-    Write-Host "API Error: $errorMessage" -ForegroundColor Red
-    exit 1
+}
+if ([string]::IsNullOrWhiteSpace($masterKey)) {
+    throw 'Set CONDUIT_API_TO_API_BACKEND_AUTH_KEY for the local Admin API.'
 }
 
-# Extract the key
-$virtualKey = $response.virtualKey
-
-if ([string]::IsNullOrWhiteSpace($virtualKey)) {
-    Write-Host "Error: Failed to extract key from response" -ForegroundColor Red
-    Write-Host "Response: $($response | ConvertTo-Json -Depth 5)" -ForegroundColor Red
-    exit 1
+$request = @{
+    Uri = 'http://localhost:5002/v1/admin/virtual-keys'
+    Method = 'Post'
+    Headers = @{ 'X-Master-Key' = $masterKey }
+    MaximumRedirection = 0
+    NoProxy = $true
+    TimeoutSec = 15
+    ContentType = 'application/json'
+    Body = @{
+        keyName = $KeyName
+        virtualKeyGroupId = $GroupId
+        expiresAt = [DateTime]::UtcNow.AddDays(1).ToString('o')
+    } | ConvertTo-Json
 }
-
-Write-Host "Created virtual key successfully!" -ForegroundColor Green
-Write-Host "Key Name: $KeyName" -ForegroundColor Cyan
-Write-Host "Key Value: $virtualKey" -ForegroundColor Cyan
-Write-Host ""
-
-# Output just the key for piping
-Write-Output $virtualKey
+$response = Invoke-RestMethod @request
+if ([string]::IsNullOrWhiteSpace($response.virtualKey)) {
+    throw 'The Admin API did not return a virtual key.'
+}
+$response.virtualKey

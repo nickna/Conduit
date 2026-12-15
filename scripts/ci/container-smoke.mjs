@@ -59,8 +59,8 @@ try {
   start('redis', 'redis:7-alpine');
   await until('PostgreSQL ready', () => docker(['exec', `${run}-postgres`, 'pg_isready', '-U', 'ci', '-d', 'ci']).includes('accepting connections'));
   const stub = start('provider', 'node:22-alpine', 9099, {},
-    ['--mount', `type=bind,src=${resolve('scripts/test/parity-gate/mock-provider.js')},dst=/app/mock-provider.js,readonly`],
-    ['node', '/app/mock-provider.js', '9099']);
+    ['--mount', `type=bind,src=${resolve('scripts/test/mock-provider.js')},dst=/app/mock-provider.js,readonly`],
+    ['node', '/app/mock-provider.js', '9099', '0.0.0.0']);
   const env = { DATABASE_URL: 'postgresql://ci:ci@postgres:5432/ci', REDIS_URL: 'redis://redis:6379',
     CONDUIT_API_TO_API_BACKEND_AUTH_KEY: master, CONDUIT_MIGRATION_MODE: 'Skip', CONDUIT_ENABLE_HTTPS_REDIRECTION: 'false',
     BatchSpending__FlushIntervalSeconds: '1',
