@@ -14,6 +14,8 @@ namespace ConduitLLM.Admin.Serialization;
     PropertyNameCaseInsensitive = true,
     UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AdminProblemDetails))]
+[JsonSerializable(typeof(global::ConduitLLM.Admin.Endpoints.CatalogPreviewRequest))]
+[JsonSerializable(typeof(global::ConduitLLM.Admin.Endpoints.CatalogApplyRequest))]
 [JsonSerializable(typeof(AdminRuntimeCapabilitiesResponse))]
 [JsonSerializable(typeof(ConduitLLM.Core.Interfaces.WebhookReplayRequest))]
 [JsonSerializable(typeof(PagedResult<MetricKeyCountDto>))]

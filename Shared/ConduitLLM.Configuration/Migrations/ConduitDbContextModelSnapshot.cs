@@ -16,7 +16,7 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207000000_AddVirtualKeyFunctionEntitlements";
+    public override string LastMigrationId => "20261214025428_AddModelCostCatalogSources";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1251,6 +1251,38 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CostName");
 
                 b.ToTable("ModelCosts");
+            });
+
+        modelBuilder.Entity("ConduitLLM.Configuration.Entities.ModelCostCatalogSource", b =>
+            {
+                b.Property<int>("AssociationId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("CatalogVersion")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Fingerprint")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<string>("Identifier")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("ModelCostId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Provider")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("AssociationId");
+
+                b.HasIndex("ModelCostId");
+
+                b.ToTable("ModelCostCatalogSources");
             });
 
         modelBuilder.Entity("ConduitLLM.Configuration.Entities.ModelProviderMapping", b =>
@@ -3008,6 +3040,21 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Series");
+            });
+
+        modelBuilder.Entity("ConduitLLM.Configuration.Entities.ModelCostCatalogSource", b =>
+            {
+                b.HasOne("ConduitLLM.Configuration.Entities.ModelProviderTypeAssociation", null)
+                    .WithOne()
+                    .HasForeignKey("ConduitLLM.Configuration.Entities.ModelCostCatalogSource", "AssociationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("ConduitLLM.Configuration.Entities.ModelCost", null)
+                    .WithMany()
+                    .HasForeignKey("ModelCostId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("ConduitLLM.Configuration.Entities.ModelProviderMapping", b =>

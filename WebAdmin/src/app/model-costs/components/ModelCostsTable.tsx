@@ -296,7 +296,7 @@ export function ModelCostsTable({ hasProviders, hasModelMappings }: ModelCostsTa
                 <CallToActionEmpty hasProviders={hasProviders} hasModelMappings={hasModelMappings} />
               ) : (
                 <Center py="xl">
-                  <Text c="dimmed">No model pricing configurations found</Text>
+                  <Text c="dimmed">No prices found. Check for pricing updates or add pricing manually.</Text>
                 </Center>
               )}
             </>

@@ -3,10 +3,12 @@ using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Repositories;
+using ConduitLLM.Core.Events;
 using ConduitLLM.IntegrationTests.Infrastructure;
 using ConduitLLM.Messaging.Wolverine;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -21,6 +23,34 @@ namespace ConduitLLM.IntegrationTests.Tests;
 public sealed class ModelCostOutboxTests(MediaDispatchFixture fixture)
 {
     [Fact]
+    [Trait("Component", "MediaDispatch")]
+    public async Task ModelOnlyNotificationSurvivesCommitWithoutImmediateDispatch()
+    {
+        await fixture.ResetAsync();
+        await using var db = fixture.Db();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        using var host = fixture.Host(worker: false);
+        await host.StartAsync();
+        try
+        {
+            var outbox = new ModelCatalogOutbox(host.Services.GetRequiredService<IWolverineRuntime>());
+            // Abandon the dispatch callback. Stop the publisher before the envelope
+            // becomes visible so its background delivery loop cannot race the assertion.
+            _ = await outbox.EnlistAsync(transaction.GetDbTransaction(), new DiscoveryCacheInvalidationRequested());
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+
+        await transaction.CommitAsync();
+        await using var reader = fixture.Db();
+        var pending = await reader.Database.SqlQueryRaw<int>(
+            """SELECT COUNT(*)::int AS "Value" FROM wolverine_media_test.wolverine_outgoing_envelopes""").SingleAsync();
+        Assert.Equal(1, pending);
+    }
+
+    [Fact]
     public async Task RejectedWolverineEnvelopeRollsBackThePrice()
     {
         await fixture.ResetAsync();
@@ -33,7 +63,7 @@ public sealed class ModelCostOutboxTests(MediaDispatchFixture fixture)
             var repository = new ModelCostRepository(factory.Object, NullLogger<ModelCostRepository>.Instance);
             var service = new AdminModelCostService(repository, Mock.Of<IRequestLogRepository>(),
                 NullLogger<AdminModelCostService>.Instance,
-                outbox: new ModelCostChangeOutbox(host.Services.GetRequiredService<IWolverineRuntime>()));
+                outbox: new ModelCatalogOutbox(host.Services.GetRequiredService<IWolverineRuntime>()));
             var price = new CreateModelCostDto { CostName = $"outbox-{Guid.NewGuid():N}", InputCostPerMillionTokens = 2m };
 
             await fixture.SqlAsync("""

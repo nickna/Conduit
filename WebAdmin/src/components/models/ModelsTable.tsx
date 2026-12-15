@@ -373,7 +373,11 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
               return (
                 <Table.Tr>
                   <Table.Td colSpan={7}>
-                    <Text ta="center" c="dimmed">No models found</Text>
+                    <Text ta="center" c="dimmed">
+                      {debouncedSearch || capabilityFilter || providerFilter
+                        ? 'No models match these filters.'
+                        : 'No models yet. Check for catalog updates to import models and prices, or add a model manually.'}
+                    </Text>
                   </Table.Td>
                 </Table.Tr>
               );
