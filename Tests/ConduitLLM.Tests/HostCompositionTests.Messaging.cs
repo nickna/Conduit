@@ -32,7 +32,8 @@ public sealed partial class HostCompositionTests
         CheckScoped<IWebhookDeliveryStore, WebhookDeliveryStore>(gateway);
         CheckScoped<IMediaTaskSubmission, MediaTaskSubmission>(gateway);
         CheckScoped<IMediaTaskRecovery, MediaTaskRecovery>(gateway);
-        CheckScoped<IModelCostChangeOutbox, ModelCostChangeOutbox>(!gateway && transport == "Postgresql");
+        CheckScoped<IModelCostChangeOutbox, ModelCatalogOutbox>(!gateway && transport == "Postgresql");
+        CheckScoped<IModelCatalogOutbox, ModelCatalogOutbox>(!gateway && transport == "Postgresql");
 
         // Shared events fan out once per service. No host should consume an event on two queues.
         Assert.Equal(26, Topology.GatewayCacheInvalidationEvents.Count);

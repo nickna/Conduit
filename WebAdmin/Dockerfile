@@ -38,7 +38,11 @@ CMD ["npm", "run", "dev"]
 FROM webadmin-deps AS builder
 COPY --chown=node:node WebAdmin /app/WebAdmin
 WORKDIR /app/WebAdmin
-RUN mkdir -p public && npm run build
+# Keep the server's chunk references and hashed assets in one cached output.
+# A partial cache restore must never pair a previous server with a fresh build.
+RUN mkdir -p public && npm run build && \
+    cp -R .next/static .next/standalone/.next/ && \
+    cp -R public .next/standalone/
 
 # Production stage - minimal image using Next.js standalone output.
 FROM node:22.23.5-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS runner
@@ -51,8 +55,6 @@ ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=builder --chown=nextjs:nodejs /app/WebAdmin/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/WebAdmin/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/WebAdmin/public ./public
 USER nextjs
 # Enforce #1467's development-only exception against the final shipped tree.
 RUN --mount=type=bind,source=WebAdmin/scripts/check-runtime-dependencies.mjs,target=/tmp/check-runtime-dependencies.mjs \

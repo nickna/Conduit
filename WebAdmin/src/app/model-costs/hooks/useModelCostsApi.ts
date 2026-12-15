@@ -172,7 +172,7 @@ export function useImportModelCostsWithAliases() {
   });
 }
 
-async function fetchAllModelCosts(): Promise<ModelCost[]> {
+export async function fetchAllModelCosts(): Promise<ModelCost[]> {
   const pageSize = 250;
   const firstPage = await fetchModelCosts(1, pageSize);
   const costs = [...firstPage.items];

@@ -444,7 +444,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/v1/admin/model-catalogs/import": {
+  "/v1/admin/model-catalogs/manifest": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Check the public catalog for available providers */
+    get: operations["ModelCatalog_Manifest"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/model-catalogs/preview": {
     parameters: {
       query?: never;
       header?: never;
@@ -453,8 +470,25 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Import the bundled model catalog */
-    post: operations["BundledModelCatalog_Import"];
+    /** Compare provider models and pricing with local records */
+    post: operations["ModelCatalog_Preview"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/model-catalogs/apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Apply the selected changes from a current catalog preview */
+    post: operations["ModelCatalog_Apply"];
     delete?: never;
     options?: never;
     head?: never;
@@ -3906,17 +3940,6 @@ export interface components {
        */
       failureCount: number;
     };
-    BundledModelCatalogImportResult: {
-      /** Format: int32 */
-      providersProcessed: number;
-      /** Format: int32 */
-      modelsDiscovered: number;
-      created: components["schemas"]["CatalogImportCounts"];
-      /** Format: int32 */
-      skippedExistingIdentifiers: number;
-      conflicts: string[];
-      providers: components["schemas"]["ProviderCatalogImportResult"][];
-    };
     CacheInjectionPoint: {
       role?: null | string;
       /** Format: int32 */
@@ -3949,17 +3972,83 @@ export interface components {
       isEnabled: boolean;
       cachedKeys: string[];
     };
-    CatalogImportCounts: {
+    CatalogApplyRequest: {
+      providers: string[];
+      mode: string;
+      token: string;
+      selections: components["schemas"]["CatalogSelection"][];
+    };
+    CatalogApplyResult: {
       /** Format: int32 */
-      authors: number;
+      modelsCreated: number;
       /** Format: int32 */
-      series: number;
+      modelsUpdated: number;
       /** Format: int32 */
-      models: number;
+      pricesCreated: number;
       /** Format: int32 */
-      costs: number;
+      pricesUpdated: number;
       /** Format: int32 */
-      identifiers: number;
+      skipped: number;
+    };
+    CatalogFile: {
+      path: string;
+      sha256: string;
+    };
+    CatalogManifest: {
+      /** Format: int32 */
+      schemaVersion: number;
+      catalogVersion: string;
+      /** Format: date-time */
+      publishedAt: string;
+      providers: components["schemas"]["CatalogManifestProvider"][];
+    };
+    CatalogManifestProvider: {
+      id: string;
+      name: string;
+      /** Format: int32 */
+      providerType: number;
+      /** Format: int32 */
+      modelCount: number;
+      models: components["schemas"]["CatalogFile"];
+      pricing: components["schemas"]["CatalogFile"];
+    };
+    CatalogPreview: {
+      catalogVersion: string;
+      token: string;
+      items: components["schemas"]["CatalogPreviewItem"][];
+    };
+    CatalogPreviewItem: {
+      provider: string;
+      identifier: string;
+      modelAction: string;
+      priceAction: string;
+      current: null | components["schemas"]["CatalogRates"];
+      proposed: null | components["schemas"]["CatalogRates"];
+      detail: null | string;
+    };
+    CatalogPreviewRequest: {
+      providers: string[];
+      mode: string;
+    };
+    CatalogRates: {
+      /** Format: double */
+      inputPerMillionTokens?: null | number;
+      /** Format: double */
+      outputPerMillionTokens?: null | number;
+      /** Format: double */
+      cachedInputPerMillionTokens?: null | number;
+      /** Format: double */
+      embeddingPerMillionTokens?: null | number;
+      /** Format: double */
+      audioPerMinute?: null | number;
+      /** Format: double */
+      audioPerThousandCharacters?: null | number;
+    };
+    CatalogSelection: {
+      provider: string;
+      identifier: string;
+      model: boolean;
+      price: boolean;
     };
     /** @description Request DTO for clearing errors and re-enabling a key */
     ClearErrorsRequest: {
@@ -6575,16 +6664,6 @@ export interface components {
     /** @enum {unknown} */
     PromptCachingStrategy:
       "Automatic" | "OpenRouterAutomatic" | "Explicit" | "OpenRouterExplicit";
-    ProviderCatalogImportResult: {
-      provider: string;
-      /** Format: int32 */
-      modelsDiscovered: number;
-      created: components["schemas"]["CatalogImportCounts"];
-      /** Format: int32 */
-      skippedExistingIdentifiers: number;
-      /** Format: int32 */
-      conflicts: number;
-    };
     /** @description Request distribution statistics for a single model. */
     ProviderDistributionDto: {
       /** @description The model name the requests were routed for. */
@@ -11701,7 +11780,7 @@ export interface operations {
       };
     };
   };
-  BundledModelCatalog_Import: {
+  ModelCatalog_Manifest: {
     parameters: {
       query?: never;
       header?: never;
@@ -11718,7 +11797,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["BundledModelCatalogImportResult"];
+          "application/json": components["schemas"]["CatalogManifest"];
         };
       };
       /** @description The master key is missing, invalid, or expired. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
@@ -11769,6 +11848,260 @@ export interface operations {
       };
       /** @description Internal Server Error */
       500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Bad Gateway */
+      502: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+    };
+  };
+  ModelCatalog_Preview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CatalogPreviewRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogPreview"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The master key is missing, invalid, or expired. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description The request Content-Type is not supported. */
+      415: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The request exceeded an applicable rate limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Minimum delay in seconds before retrying. */
+          "Retry-After"?: number;
+          /** @description Maximum requests in the applicable rate-limit window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (for example ip). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Bad Gateway */
+      502: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+    };
+  };
+  ModelCatalog_Apply: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CatalogApplyRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogApplyResult"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The master key is missing, invalid, or expired. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The request Content-Type is not supported. */
+      415: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The request exceeded an applicable rate limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Minimum delay in seconds before retrying. */
+          "Retry-After"?: number;
+          /** @description Maximum requests in the applicable rate-limit window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (for example ip). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Bad Gateway */
+      502: {
         headers: {
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;

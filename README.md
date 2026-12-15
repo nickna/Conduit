@@ -147,6 +147,14 @@ single origin.
    - **Admin API**: `http://localhost:5002` (interactive docs at `/scalar/v1`)
    - **WebAdmin**: `http://localhost:3000` (embedded Grafana at `/grafana/`)
 
+5. **Import models and prices**
+   - New installations start with an empty model catalog. In WebAdmin, open **Models**
+     and choose **Check for catalog updates**. Select providers, preview the changes,
+     and apply the entries you want. You can also configure them manually.
+   - Configure provider credentials and model mappings separately. Before enabling
+     a route, check that it has the intended price. See [catalog updates](docs/api-guides/model-catalog.md)
+     for how to refresh pricing and protect local overrides.
+
 Production deployments should terminate HTTPS in front of the stack and set
 `CONDUIT_API_BASE_URL` / `CONDUIT_GRAFANA_ROOT_URL` to the public-facing URLs.
 

@@ -49,8 +49,7 @@ public class CreateProviderKeyResponse
 
 // =====================================================
 // Model Catalog Resolution DTOs
-// Mappings/costs reference a ModelProviderTypeAssociation from the
-// bundled model catalog, resolved via bulk mapping preview.
+// The bulk mapping preview resolves any existing provider identifier.
 // =====================================================
 
 public class BulkMappingPreviewRequest

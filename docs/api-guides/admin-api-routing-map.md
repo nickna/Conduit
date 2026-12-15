@@ -16,7 +16,7 @@ error bodies, examples, and contract maintenance.
 | `/api/admin/auth` | `/v1/admin/auth-tokens` |
 | `/api/Analytics` | `/v1/admin/analytics` |
 | `/api/batch-spending` | `/v1/admin/batch-spending-jobs` |
-| `/api/Model/bundled-catalog` | `/v1/admin/model-catalogs` |
+| `/api/Model/bundled-catalog` | [`/v1/admin/model-catalogs`](model-catalog.md) (manifest, preview and apply) |
 | `/api/config` | `/v1/admin/routing-configurations` |
 | `/api/FunctionConfigurations` | `/v1/admin/function-configurations` |
 | `/api/FunctionCosts` | `/v1/admin/function-costs` |

@@ -22,7 +22,7 @@ public sealed class StorageEntityShapeCompatibilityTests
         Type[] entities = [typeof(AsyncTask), typeof(RequestLog), typeof(BatchOperationHistory),
             typeof(BillingAuditEvent), typeof(RefundIdempotencyRecord),
             typeof(WebhookDeliveryRecord), typeof(WebhookReplayAudit), typeof(MediaRecord),
-            typeof(MediaRetentionPolicy), typeof(ModelAuthor), typeof(ModelCost),
+            typeof(MediaRetentionPolicy), typeof(ModelAuthor), typeof(ModelCost), typeof(ModelCostCatalogSource),
             typeof(ModelProviderMapping), typeof(ModelProviderTypeAssociation), typeof(ModelRoutePolicy),
             typeof(Notification), typeof(PricingAuditEvent), typeof(ProviderMetadataDriftItem),
             typeof(ProviderMetadataSyncRun), typeof(ProviderTool), typeof(VirtualKey),
