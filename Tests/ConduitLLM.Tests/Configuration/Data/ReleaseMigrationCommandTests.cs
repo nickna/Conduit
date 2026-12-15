@@ -1,12 +1,10 @@
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Data;
-using ConduitLLM.Configuration.ModelCatalogs;
+using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Migrator;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using Npgsql;
 
@@ -35,10 +33,16 @@ public sealed class ReleaseMigrationCommandTests
         Assert.True(await SchemaExistsAsync(database.ConnectionString, "wolverine_conduit_gateway"));
         Assert.True(await SchemaExistsAsync(database.ConnectionString, "wolverine_conduit_admin"));
         Assert.True(await SchemaExistsAsync(database.ConnectionString, "wolverine_queues"));
+
+        await using var context = CreateContext(database.ConnectionString);
+        Assert.False(await context.ModelProviderTypeAssociations.AnyAsync());
+        Assert.False(await context.ModelCosts.AnyAsync());
+        Assert.False(await context.ModelCostCatalogSources.AnyAsync());
+        Assert.True(await context.MediaRetentionPolicies.AnyAsync(policy => policy.IsDefault));
     }
 
     [SkippableFact]
-    public async Task PreviousSchema_UpgradesToCurrent()
+    public async Task PreviousSchema_UpgradesWithoutClaimingLocalPrices()
     {
         await using var database = await TemporaryDatabase.CreateAsync();
         using var environment = database.UseAsMigrationTarget();
@@ -46,11 +50,17 @@ public sealed class ReleaseMigrationCommandTests
         var migrations = context.Database.GetMigrations().ToArray();
         Skip.If(migrations.Length < 2, "At least two migrations are required to test an upgrade.");
         await context.GetService<IMigrator>().MigrateAsync(migrations[^2]);
+        var localPrice = new ModelCost { CostName = "local", InputCostPerMillionTokens = 0.123456789m };
+        context.ModelCosts.Add(localPrice);
+        await context.SaveChangesAsync();
 
         var exitCode = await MigrationRunner.RunAsync();
 
         Assert.Equal(0, exitCode);
         await AssertSchemaCurrentAsync(database.ConnectionString);
+        Assert.Equal(localPrice.InputCostPerMillionTokens,
+            (await context.ModelCosts.AsNoTracking().SingleAsync(price => price.Id == localPrice.Id)).InputCostPerMillionTokens);
+        Assert.False(await context.ModelCostCatalogSources.AnyAsync());
     }
 
     [SkippableFact]
@@ -141,76 +151,6 @@ public sealed class ReleaseMigrationCommandTests
         Assert.Equal(1, exitCode);
     }
 
-    [SkippableFact]
-    public async Task BundledCatalog_ProductionRetryStrategy_ImportsAndRepeatsIdempotently()
-    {
-        await using var database = await TemporaryDatabase.CreateAsync();
-        await using var context = CreateContext(database.ConnectionString);
-        await context.Database.MigrateAsync();
-        var importer = new BundledModelCatalogImporter(
-            new RetryingCatalogContextFactory(database.ConnectionString),
-            new BundledModelCatalog(), NullLogger<BundledModelCatalogImporter>.Instance);
-
-        var imported = await importer.ImportAsync(onlyWhenIdentifierCatalogIsEmpty: true);
-        Assert.NotNull(imported);
-        Assert.True(imported.Created.Identifiers > 0);
-        Assert.Null(await importer.ImportAsync(onlyWhenIdentifierCatalogIsEmpty: true));
-        var repeated = await importer.ImportAsync(onlyWhenIdentifierCatalogIsEmpty: false);
-        Assert.NotNull(repeated);
-        Assert.Equal(0, repeated.Created.Identifiers);
-        Assert.Equal(imported.Created.Identifiers, repeated.SkippedExistingIdentifiers);
-        Assert.Equal(imported.Created.Identifiers, await context.ModelProviderTypeAssociations.CountAsync());
-    }
-
-    [SkippableFact]
-    public async Task BundledCatalog_FailureAfterSave_RetriesWholeTransactionWithFreshContext()
-    {
-        await using var database = await TemporaryDatabase.CreateAsync();
-        await using var context = CreateContext(database.ConnectionString);
-        await context.Database.MigrateAsync();
-        var failure = new FailFirstCatalogSave();
-        var factory = new RetryingCatalogContextFactory(database.ConnectionString, failure);
-        var importer = new BundledModelCatalogImporter(factory,
-            new BundledModelCatalog(), NullLogger<BundledModelCatalogImporter>.Instance);
-
-        var imported = await importer.ImportAsync(onlyWhenIdentifierCatalogIsEmpty: true);
-
-        Assert.NotNull(imported);
-        Assert.Equal(2, failure.Saves);
-        Assert.Equal(3, factory.ContextsCreated); // Strategy plus one context per attempt.
-        Assert.Equal(imported.Created.Identifiers, await context.ModelProviderTypeAssociations.CountAsync());
-        Assert.Equal(imported.Created.Models, await context.Models.CountAsync());
-    }
-
-    private sealed class RetryingCatalogContextFactory(string connectionString, SaveChangesInterceptor? interceptor = null)
-        : IDbContextFactory<ConduitDbContext>
-    {
-        public int ContextsCreated { get; private set; }
-
-        public ConduitDbContext CreateDbContext()
-        {
-            ContextsCreated++;
-            var options = new DbContextOptionsBuilder<ConduitDbContext>()
-                .UseNpgsql(connectionString, postgres => postgres.EnableRetryOnFailure(
-                    maxRetryCount: 2, maxRetryDelay: TimeSpan.Zero, errorCodesToAdd: null));
-            if (interceptor is not null) options.AddInterceptors(interceptor);
-            return new ConduitDbContext(options.Options);
-        }
-    }
-
-    private sealed class FailFirstCatalogSave : SaveChangesInterceptor
-    {
-        public int Saves { get; private set; }
-
-        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData,
-            int result, CancellationToken cancellationToken = default)
-        {
-            if (++Saves == 1)
-                throw new PostgresException("Injected serialization failure after save", "ERROR", "ERROR", "40001");
-            return ValueTask.FromResult(result);
-        }
-    }
-
     private static ConduitDbContext CreateContext(string connectionString)
     {
         var options = new DbContextOptionsBuilder<ConduitDbContext>()
@@ -248,7 +188,7 @@ public sealed class ReleaseMigrationCommandTests
         return (bool)(await command.ExecuteScalarAsync())!;
     }
 
-    private sealed class TemporaryDatabase : IAsyncDisposable
+    internal sealed class TemporaryDatabase : IAsyncDisposable
     {
         private readonly string _adminConnectionString;
         private readonly string _databaseName;
@@ -339,7 +279,7 @@ public sealed class ReleaseMigrationCommandTests
         }
     }
 
-    private sealed class EnvironmentScope : IDisposable
+    internal sealed class EnvironmentScope : IDisposable
     {
         private readonly IReadOnlyList<(string Name, string? Value)> _saved;
 

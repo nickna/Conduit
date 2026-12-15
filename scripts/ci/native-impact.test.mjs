@@ -57,8 +57,7 @@ test('native artifact, tool, test, and policy inputs trigger NativeAOT validatio
     'scripts/architecture/dependency_graph.py',
     'scripts/architecture/project-edges.json',
     'scripts/aot/linker-warning-baseline.json',
-    'scripts/db/providers/provider-config.json',
-    'scripts/db/providers/openrouter-models.json',
+    'Shared/ConduitLLM.Configuration/Entities/ModelCostCatalogSource.cs',
     'scripts/ci/run-tests.ps1',
     'scripts/ci/test-evidence.py',
     'scripts/test/wolverine-two-host-smoke.ps1',
@@ -81,5 +80,5 @@ test('native glob matching handles nested source paths and root-only inputs', ()
   assert.ok(matches('Services/**/*.cs', 'Services/ConduitLLM.Admin/Endpoints/HealthEndpoints.cs'));
   assert.ok(matches('Services/**/*.cs', 'Services/Program.cs'));
   assert.equal(matches('Directory.*', 'WebAdmin/Directory.Build.props'), false);
-  assert.equal(matches('scripts/db/providers/*.json', 'scripts/db/providers/nested/catalog.json'), false);
+  assert.equal(matches('Services/**/*.csproj', 'Services/Example/Example.cs'), false);
 });

@@ -192,7 +192,7 @@ public sealed class DistributedDiscoveryCacheTests
                 services.AddScoped<IRequestLogRepository, RequestLogRepository>();
                 services.AddScoped<AdminModelCostService>();
                 if (role == "admin")
-                    services.AddScoped<IModelCostChangeOutbox, ConduitLLM.Messaging.Wolverine.ModelCostChangeOutbox>();
+                    services.AddScoped<IModelCostChangeOutbox, ConduitLLM.Messaging.Wolverine.ModelCatalogOutbox>();
                 services.AddWolverineEventBus();
                 services.AddConduitApplicationCache(configuration, role, redis);
                 services.AddDiscoveryCache(configuration);

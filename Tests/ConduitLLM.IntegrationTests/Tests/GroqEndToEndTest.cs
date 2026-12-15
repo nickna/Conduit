@@ -88,8 +88,9 @@ public class GroqEndToEndTest : IClassFixture<TestFixture>
             context.ModelProviderTypeAssociationId = await ModelCatalogSetup.ResolveAssociationAsync(
                 _apiClient,
                 context.ProviderId!.Value,
+                _providerConfig.Provider.Type,
                 $"{modelConfig.Alias}_{context.TestRunId}",
-                modelConfig.Actual,
+                modelConfig,
                 _logger);
 
             // ========================================

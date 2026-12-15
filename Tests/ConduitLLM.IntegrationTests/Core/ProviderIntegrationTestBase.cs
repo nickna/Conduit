@@ -123,8 +123,9 @@ public abstract class ProviderIntegrationTestBase : IClassFixture<TestFixture>
         _context.ModelProviderTypeAssociationId = await ModelCatalogSetup.ResolveAssociationAsync(
             _apiClient,
             _context.ProviderId!.Value,
+            _providerConfig.Provider.Type,
             $"{modelConfig.Alias}_{_context.TestRunId}",
-            modelConfig.Actual,
+            modelConfig,
             _logger);
     }
 

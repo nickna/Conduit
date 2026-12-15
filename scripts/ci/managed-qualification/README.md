@@ -14,9 +14,9 @@ same patched WebAdmin. Restart it on the same origin at each swap.
 On each PostgreSQL major the [runner](rollback.mjs) creates a private fixture
 with fresh Redis and PostgreSQL storage and a synthetic provider. The previous
 standalone migrator initializes the 54 migrations from `624c18312`. The
-packaged candidate migrator must add exactly the four [listed migrations](schema.json).
+packaged candidate migrator must add exactly the [listed migrations](schema.json).
 Then run fallback, candidate and fallback again, all on .NET 11. On each leg
-the packaged migrator must preserve all 58 entries and the APIs must start
+the packaged migrator must preserve the complete history and the APIs must start
 in Wait mode. The older .NET 10 images expect a different last migration and
 cannot serve as fallback here. Never downgrade the database to make them start.
 

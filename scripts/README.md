@@ -10,7 +10,6 @@ repository root unless a command says otherwise.
 | Start local development | `./scripts/dev.ps1` |
 | Rebuild local containers | `./scripts/dev.ps1 -Build` |
 | Reset local volumes (destructive) | `./scripts/dev.ps1 -Clean` |
-| Re-import checked-in provider model catalogs | `./scripts/dev.ps1 -SeedModelCatalog` |
 | Work in the WebAdmin container | `./scripts/dev/dev-workflow.ps1 <command>` |
 | Check TypeScript projects | `./scripts/test/check-typescript.ps1` |
 | Check ESLint (also used by pre-push) | `./scripts/test/validate-eslint-strict.ps1` |
@@ -29,10 +28,9 @@ repository root unless a command says otherwise.
 `dev.ps1` is the canonical development entry point. It always combines
 `docker-compose.yml` with `docker-compose.dev.yml`; do not invoke the
 development override file by itself. Its one-shot `migrate` service applies EF
-and Wolverine schema changes before either API starts. When its database has no
-model identifiers, the release's embedded provider catalogs are seeded by that
-migrator. Use `-SeedModelCatalog` to ask the running Admin API to merge
-the embedded snapshot again after rebuilding with catalog changes.
+and Wolverine schema changes before either API starts. On a new database, use
+WebAdmin to import the model catalog and pricing or configure models and costs
+manually. Startup works offline and leaves existing pricing untouched.
 
 ## Optional maintenance tools
 
@@ -52,11 +50,9 @@ the embedded snapshot again after rebuilding with catalog changes.
 
 ## Database catalog tools
 
-`db/functions`, `db/providers`, and `db/replicate` contain SQL/catalog
-generators and their input data. Provider JSON files are embedded into the shared
-Configuration assembly at build time; `dev/seed-model-catalog.ps1` invokes the
-same preserve-only Admin API importer used by WebAdmin. OpenRouter's runtime
-metadata sync remains the preferred ongoing source for OpenRouter updates.
+`db/functions` and `db/replicate` contain SQL generators and their input data.
+The [static catalog site](https://oss.conduit.im/) supplies model data and pricing.
+OpenRouter's runtime metadata sync remains available separately.
 
 ## Removed legacy helpers
 

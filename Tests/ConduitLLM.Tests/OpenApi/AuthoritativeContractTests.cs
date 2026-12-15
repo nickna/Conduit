@@ -566,7 +566,9 @@ public sealed class AuthoritativeContractTests : IDisposable
     [InlineData("/v1/admin/models/{id}/provider-mappings", "post", "ModelProviderMappingDto", "201", "ModelProviderMappingDto")]
     [InlineData("/v1/admin/models/{id}/provider-mappings/{mappingId}", "patch", "UpdateModelProviderMappingDto", "200", "ModelProviderMappingDto")]
     [InlineData("/v1/admin/models/{id}/provider-mappings/{mappingId}", "delete", null, "204", null)]
-    [InlineData("/v1/admin/model-catalogs/import", "post", null, "200", "BundledModelCatalogImportResult")]
+    [InlineData("/v1/admin/model-catalogs/manifest", "get", null, "200", "CatalogManifest")]
+    [InlineData("/v1/admin/model-catalogs/preview", "post", "CatalogPreviewRequest", "200", "CatalogPreview")]
+    [InlineData("/v1/admin/model-catalogs/apply", "post", "CatalogApplyRequest", "200", "CatalogApplyResult")]
     public void Admin_ModelFamilyMutationsPublishConcreteContracts(
         string path,
         string method,

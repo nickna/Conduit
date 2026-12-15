@@ -17,7 +17,7 @@ namespace ConduitLLM.Configuration.Data.CompiledModels;
 public partial class ConduitDbContextModel
 {
     private ConduitDbContextModel()
-        : base(skipDetectChanges: false, modelId: new Guid("15341593-21b7-4e9a-8374-949b69211416"), entityTypeCount: 44)
+        : base(skipDetectChanges: false, modelId: new Guid("70aab08c-d723-4590-9bc2-ea737d93c124"), entityTypeCount: 45)
     {
     }
 
@@ -41,6 +41,7 @@ public partial class ConduitDbContextModel
         var model = ModelEntityType.Create(this);
         var modelAuthor = ModelAuthorEntityType.Create(this);
         var modelCost = ModelCostEntityType.Create(this);
+        var modelCostCatalogSource = ModelCostCatalogSourceEntityType.Create(this);
         var modelProviderMapping = ModelProviderMappingEntityType.Create(this);
         var modelProviderTypeAssociation = ModelProviderTypeAssociationEntityType.Create(this);
         var modelRoutePolicy = ModelRoutePolicyEntityType.Create(this);
@@ -81,6 +82,8 @@ public partial class ConduitDbContextModel
         IpFilterEntityEntityType.CreateForeignKey1(ipFilterEntity, virtualKey);
         MediaRecordEntityType.CreateForeignKey1(mediaRecord, virtualKey);
         ModelEntityType.CreateForeignKey1(model, modelSeries);
+        ModelCostCatalogSourceEntityType.CreateForeignKey1(modelCostCatalogSource, modelProviderTypeAssociation);
+        ModelCostCatalogSourceEntityType.CreateForeignKey2(modelCostCatalogSource, modelCost);
         ModelProviderMappingEntityType.CreateForeignKey1(modelProviderMapping, modelProviderTypeAssociation);
         ModelProviderMappingEntityType.CreateForeignKey2(modelProviderMapping, provider);
         ModelProviderTypeAssociationEntityType.CreateForeignKey1(modelProviderTypeAssociation, modelCost);
@@ -124,6 +127,7 @@ public partial class ConduitDbContextModel
         ModelEntityType.CreateAnnotations(model);
         ModelAuthorEntityType.CreateAnnotations(modelAuthor);
         ModelCostEntityType.CreateAnnotations(modelCost);
+        ModelCostCatalogSourceEntityType.CreateAnnotations(modelCostCatalogSource);
         ModelProviderMappingEntityType.CreateAnnotations(modelProviderMapping);
         ModelProviderTypeAssociationEntityType.CreateAnnotations(modelProviderTypeAssociation);
         ModelRoutePolicyEntityType.CreateAnnotations(modelRoutePolicy);
@@ -3004,10 +3008,70 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping(supportsBatchProcessingColumn, modelCost.FindProperty("SupportsBatchProcessing")!, modelCostsTableMapping);
         RelationalModel.CreateColumnMapping(updatedAtColumn5, modelCost.FindProperty("UpdatedAt")!, modelCostsTableMapping);
 
-        var modelProviderMapping = FindEntityType("ConduitLLM.Configuration.Entities.ModelProviderMapping")!;
+        var modelCostCatalogSource = FindEntityType("ConduitLLM.Configuration.Entities.ModelCostCatalogSource")!;
 
         var defaultTableMappings17 = new List<TableMappingBase<ColumnMappingBase>>();
-        modelProviderMapping.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings17);
+        modelCostCatalogSource.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings17);
+        var conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase = new TableBase("ConduitLLM.Configuration.Entities.ModelCostCatalogSource", null, relationalModel);
+        var associationIdColumnBase = new ColumnBase<ColumnMappingBase>("AssociationId", "integer", conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase);
+        conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase.Columns.Add("AssociationId", associationIdColumnBase);
+        var catalogVersionColumnBase = new ColumnBase<ColumnMappingBase>("CatalogVersion", "text", conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase);
+        conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase.Columns.Add("CatalogVersion", catalogVersionColumnBase);
+        var fingerprintColumnBase0 = new ColumnBase<ColumnMappingBase>("Fingerprint", "character varying(64)", conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase);
+        conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase.Columns.Add("Fingerprint", fingerprintColumnBase0);
+        var identifierColumnBase = new ColumnBase<ColumnMappingBase>("Identifier", "text", conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase);
+        conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase.Columns.Add("Identifier", identifierColumnBase);
+        var modelCostIdColumnBase = new ColumnBase<ColumnMappingBase>("ModelCostId", "integer", conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase);
+        conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase.Columns.Add("ModelCostId", modelCostIdColumnBase);
+        var providerColumnBase0 = new ColumnBase<ColumnMappingBase>("Provider", "text", conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase);
+        conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase.Columns.Add("Provider", providerColumnBase0);
+        relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.ModelCostCatalogSource", conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase);
+        var conduitLLMConfigurationEntitiesModelCostCatalogSourceMappingBase = new TableMappingBase<ColumnMappingBase>(modelCostCatalogSource, conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase, null);
+        conduitLLMConfigurationEntitiesModelCostCatalogSourceTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesModelCostCatalogSourceMappingBase, false);
+        defaultTableMappings17.Add(conduitLLMConfigurationEntitiesModelCostCatalogSourceMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)associationIdColumnBase, modelCostCatalogSource.FindProperty("AssociationId")!, conduitLLMConfigurationEntitiesModelCostCatalogSourceMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)catalogVersionColumnBase, modelCostCatalogSource.FindProperty("CatalogVersion")!, conduitLLMConfigurationEntitiesModelCostCatalogSourceMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)fingerprintColumnBase0, modelCostCatalogSource.FindProperty("Fingerprint")!, conduitLLMConfigurationEntitiesModelCostCatalogSourceMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)identifierColumnBase, modelCostCatalogSource.FindProperty("Identifier")!, conduitLLMConfigurationEntitiesModelCostCatalogSourceMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelCostIdColumnBase, modelCostCatalogSource.FindProperty("ModelCostId")!, conduitLLMConfigurationEntitiesModelCostCatalogSourceMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)providerColumnBase0, modelCostCatalogSource.FindProperty("Provider")!, conduitLLMConfigurationEntitiesModelCostCatalogSourceMappingBase);
+
+        var tableMappings17 = new List<TableMapping>();
+        modelCostCatalogSource.SetRuntimeAnnotation("Relational:TableMappings", tableMappings17);
+        var modelCostCatalogSourcesTable = new Table("ModelCostCatalogSources", null, relationalModel);
+        var associationIdColumn = new Column("AssociationId", "integer", modelCostCatalogSourcesTable);
+        modelCostCatalogSourcesTable.Columns.Add("AssociationId", associationIdColumn);
+        associationIdColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(associationIdColumn);
+        var catalogVersionColumn = new Column("CatalogVersion", "text", modelCostCatalogSourcesTable);
+        modelCostCatalogSourcesTable.Columns.Add("CatalogVersion", catalogVersionColumn);
+        catalogVersionColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(catalogVersionColumn);
+        var fingerprintColumn0 = new Column("Fingerprint", "character varying(64)", modelCostCatalogSourcesTable);
+        modelCostCatalogSourcesTable.Columns.Add("Fingerprint", fingerprintColumn0);
+        fingerprintColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(fingerprintColumn0);
+        var identifierColumn = new Column("Identifier", "text", modelCostCatalogSourcesTable);
+        modelCostCatalogSourcesTable.Columns.Add("Identifier", identifierColumn);
+        identifierColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(identifierColumn);
+        var modelCostIdColumn = new Column("ModelCostId", "integer", modelCostCatalogSourcesTable);
+        modelCostCatalogSourcesTable.Columns.Add("ModelCostId", modelCostIdColumn);
+        modelCostIdColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(modelCostIdColumn);
+        var providerColumn0 = new Column("Provider", "text", modelCostCatalogSourcesTable);
+        modelCostCatalogSourcesTable.Columns.Add("Provider", providerColumn0);
+        providerColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(providerColumn0);
+        relationalModel.Tables.Add(("ModelCostCatalogSources", null), modelCostCatalogSourcesTable);
+        var modelCostCatalogSourcesTableMapping = new TableMapping(modelCostCatalogSource, modelCostCatalogSourcesTable, null);
+        modelCostCatalogSourcesTable.AddTypeMapping(modelCostCatalogSourcesTableMapping, false);
+        tableMappings17.Add(modelCostCatalogSourcesTableMapping);
+        RelationalModel.CreateColumnMapping(associationIdColumn, modelCostCatalogSource.FindProperty("AssociationId")!, modelCostCatalogSourcesTableMapping);
+        RelationalModel.CreateColumnMapping(catalogVersionColumn, modelCostCatalogSource.FindProperty("CatalogVersion")!, modelCostCatalogSourcesTableMapping);
+        RelationalModel.CreateColumnMapping(fingerprintColumn0, modelCostCatalogSource.FindProperty("Fingerprint")!, modelCostCatalogSourcesTableMapping);
+        RelationalModel.CreateColumnMapping(identifierColumn, modelCostCatalogSource.FindProperty("Identifier")!, modelCostCatalogSourcesTableMapping);
+        RelationalModel.CreateColumnMapping(modelCostIdColumn, modelCostCatalogSource.FindProperty("ModelCostId")!, modelCostCatalogSourcesTableMapping);
+        RelationalModel.CreateColumnMapping(providerColumn0, modelCostCatalogSource.FindProperty("Provider")!, modelCostCatalogSourcesTableMapping);
+
+        var modelProviderMapping = FindEntityType("ConduitLLM.Configuration.Entities.ModelProviderMapping")!;
+
+        var defaultTableMappings18 = new List<TableMappingBase<ColumnMappingBase>>();
+        modelProviderMapping.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings18);
         var conduitLLMConfigurationEntitiesModelProviderMappingTableBase = new TableBase("ConduitLLM.Configuration.Entities.ModelProviderMapping", null, relationalModel);
         var createdAtColumnBase8 = new ColumnBase<ColumnMappingBase>("CreatedAt", "timestamp with time zone", conduitLLMConfigurationEntitiesModelProviderMappingTableBase);
         conduitLLMConfigurationEntitiesModelProviderMappingTableBase.Columns.Add("CreatedAt", createdAtColumnBase8);
@@ -3037,7 +3101,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.ModelProviderMapping", conduitLLMConfigurationEntitiesModelProviderMappingTableBase);
         var conduitLLMConfigurationEntitiesModelProviderMappingMappingBase = new TableMappingBase<ColumnMappingBase>(modelProviderMapping, conduitLLMConfigurationEntitiesModelProviderMappingTableBase, null);
         conduitLLMConfigurationEntitiesModelProviderMappingTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesModelProviderMappingMappingBase, false);
-        defaultTableMappings17.Add(conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
+        defaultTableMappings18.Add(conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase12, modelProviderMapping.FindProperty("Id")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)createdAtColumnBase8, modelProviderMapping.FindProperty("CreatedAt")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)isEnabledColumnBase0, modelProviderMapping.FindProperty("IsEnabled")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
@@ -3050,8 +3114,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)routingWeightColumnBase, modelProviderMapping.FindProperty("RoutingWeight")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase6, modelProviderMapping.FindProperty("UpdatedAt")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
 
-        var tableMappings17 = new List<TableMapping>();
-        modelProviderMapping.SetRuntimeAnnotation("Relational:TableMappings", tableMappings17);
+        var tableMappings18 = new List<TableMapping>();
+        modelProviderMapping.SetRuntimeAnnotation("Relational:TableMappings", tableMappings18);
         var modelProviderMappingsTable = new Table("ModelProviderMappings", null, relationalModel);
         var idColumn12 = new Column("Id", "integer", modelProviderMappingsTable);
         modelProviderMappingsTable.Columns.Add("Id", idColumn12);
@@ -3093,7 +3157,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("ModelProviderMappings", null), modelProviderMappingsTable);
         var modelProviderMappingsTableMapping = new TableMapping(modelProviderMapping, modelProviderMappingsTable, null);
         modelProviderMappingsTable.AddTypeMapping(modelProviderMappingsTableMapping, false);
-        tableMappings17.Add(modelProviderMappingsTableMapping);
+        tableMappings18.Add(modelProviderMappingsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn12, modelProviderMapping.FindProperty("Id")!, modelProviderMappingsTableMapping);
         RelationalModel.CreateColumnMapping(createdAtColumn8, modelProviderMapping.FindProperty("CreatedAt")!, modelProviderMappingsTableMapping);
         RelationalModel.CreateColumnMapping(isEnabledColumn0, modelProviderMapping.FindProperty("IsEnabled")!, modelProviderMappingsTableMapping);
@@ -3108,8 +3172,8 @@ public partial class ConduitDbContextModel
 
         var modelProviderTypeAssociation = FindEntityType("ConduitLLM.Configuration.Entities.ModelProviderTypeAssociation")!;
 
-        var defaultTableMappings18 = new List<TableMappingBase<ColumnMappingBase>>();
-        modelProviderTypeAssociation.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings18);
+        var defaultTableMappings19 = new List<TableMappingBase<ColumnMappingBase>>();
+        modelProviderTypeAssociation.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings19);
         var conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase = new TableBase("ConduitLLM.Configuration.Entities.ModelProviderTypeAssociation", null, relationalModel);
         var capabilitiesLastVerifiedAtColumnBase0 = new ColumnBase<ColumnMappingBase>("CapabilitiesLastVerifiedAt", "timestamp with time zone", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase)
         {
@@ -3123,8 +3187,8 @@ public partial class ConduitDbContextModel
         conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("CapabilitySource", capabilitySourceColumnBase0);
         var idColumnBase13 = new ColumnBase<ColumnMappingBase>("Id", "integer", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase);
         conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("Id", idColumnBase13);
-        var identifierColumnBase = new ColumnBase<ColumnMappingBase>("Identifier", "character varying(200)", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase);
-        conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("Identifier", identifierColumnBase);
+        var identifierColumnBase0 = new ColumnBase<ColumnMappingBase>("Identifier", "character varying(200)", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase);
+        conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("Identifier", identifierColumnBase0);
         var inputModalitiesColumnBase0 = new ColumnBase<ColumnMappingBase>("InputModalities", "jsonb", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase)
         {
             IsNullable = true
@@ -3149,11 +3213,11 @@ public partial class ConduitDbContextModel
             IsNullable = true
         };
         conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("Metadata", metadataColumnBase1);
-        var modelCostIdColumnBase = new ColumnBase<ColumnMappingBase>("ModelCostId", "integer", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase)
+        var modelCostIdColumnBase0 = new ColumnBase<ColumnMappingBase>("ModelCostId", "integer", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase)
         {
             IsNullable = true
         };
-        conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("ModelCostId", modelCostIdColumnBase);
+        conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("ModelCostId", modelCostIdColumnBase0);
         var modelIdColumnBase = new ColumnBase<ColumnMappingBase>("ModelId", "integer", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase);
         conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("ModelId", modelIdColumnBase);
         var operationalCapabilitiesColumnBase = new ColumnBase<ColumnMappingBase>("OperationalCapabilities", "jsonb", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase)
@@ -3166,11 +3230,11 @@ public partial class ConduitDbContextModel
             IsNullable = true
         };
         conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("OutputModalities", outputModalitiesColumnBase0);
-        var providerColumnBase0 = new ColumnBase<ColumnMappingBase>("Provider", "integer", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase)
+        var providerColumnBase1 = new ColumnBase<ColumnMappingBase>("Provider", "integer", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase)
         {
             IsNullable = true
         };
-        conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("Provider", providerColumnBase0);
+        conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.Columns.Add("Provider", providerColumnBase1);
         var providerVariationColumnBase = new ColumnBase<ColumnMappingBase>("ProviderVariation", "text", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase)
         {
             IsNullable = true
@@ -3189,28 +3253,28 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.ModelProviderTypeAssociation", conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase);
         var conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase = new TableMappingBase<ColumnMappingBase>(modelProviderTypeAssociation, conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase, null);
         conduitLLMConfigurationEntitiesModelProviderTypeAssociationTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase, false);
-        defaultTableMappings18.Add(conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
+        defaultTableMappings19.Add(conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase13, modelProviderTypeAssociation.FindProperty("Id")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)capabilitiesLastVerifiedAtColumnBase0, modelProviderTypeAssociation.FindProperty("CapabilitiesLastVerifiedAt")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)capabilitySourceColumnBase0, modelProviderTypeAssociation.FindProperty("CapabilitySource")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)identifierColumnBase, modelProviderTypeAssociation.FindProperty("Identifier")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)identifierColumnBase0, modelProviderTypeAssociation.FindProperty("Identifier")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)inputModalitiesColumnBase0, modelProviderTypeAssociation.FindProperty("InputModalitiesJson")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)isEnabledColumnBase1, modelProviderTypeAssociation.FindProperty("IsEnabled")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)isPrimaryColumnBase, modelProviderTypeAssociation.FindProperty("IsPrimary")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)maxInputTokensColumnBase0, modelProviderTypeAssociation.FindProperty("MaxInputTokens")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)maxOutputTokensColumnBase0, modelProviderTypeAssociation.FindProperty("MaxOutputTokens")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)metadataColumnBase1, modelProviderTypeAssociation.FindProperty("Metadata")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelCostIdColumnBase, modelProviderTypeAssociation.FindProperty("ModelCostId")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelCostIdColumnBase0, modelProviderTypeAssociation.FindProperty("ModelCostId")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelIdColumnBase, modelProviderTypeAssociation.FindProperty("ModelId")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)operationalCapabilitiesColumnBase, modelProviderTypeAssociation.FindProperty("OperationalCapabilitiesJson")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)outputModalitiesColumnBase0, modelProviderTypeAssociation.FindProperty("OutputModalitiesJson")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)providerColumnBase0, modelProviderTypeAssociation.FindProperty("Provider")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)providerColumnBase1, modelProviderTypeAssociation.FindProperty("Provider")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)providerVariationColumnBase, modelProviderTypeAssociation.FindProperty("ProviderVariation")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)qualityScoreColumnBase, modelProviderTypeAssociation.FindProperty("QualityScore")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)speedScoreColumnBase, modelProviderTypeAssociation.FindProperty("SpeedScore")!, conduitLLMConfigurationEntitiesModelProviderTypeAssociationMappingBase);
 
-        var tableMappings18 = new List<TableMapping>();
-        modelProviderTypeAssociation.SetRuntimeAnnotation("Relational:TableMappings", tableMappings18);
+        var tableMappings19 = new List<TableMapping>();
+        modelProviderTypeAssociation.SetRuntimeAnnotation("Relational:TableMappings", tableMappings19);
         var modelIdentifiersTable = new Table("ModelIdentifiers", null, relationalModel);
         var idColumn13 = new Column("Id", "integer", modelIdentifiersTable);
         modelIdentifiersTable.Columns.Add("Id", idColumn13);
@@ -3228,9 +3292,9 @@ public partial class ConduitDbContextModel
         };
         modelIdentifiersTable.Columns.Add("CapabilitySource", capabilitySourceColumn0);
         capabilitySourceColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(capabilitySourceColumn0);
-        var identifierColumn = new Column("Identifier", "character varying(200)", modelIdentifiersTable);
-        modelIdentifiersTable.Columns.Add("Identifier", identifierColumn);
-        identifierColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(identifierColumn);
+        var identifierColumn0 = new Column("Identifier", "character varying(200)", modelIdentifiersTable);
+        modelIdentifiersTable.Columns.Add("Identifier", identifierColumn0);
+        identifierColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(identifierColumn0);
         var inputModalitiesColumn0 = new Column("InputModalities", "jsonb", modelIdentifiersTable)
         {
             IsNullable = true
@@ -3261,12 +3325,12 @@ public partial class ConduitDbContextModel
         };
         modelIdentifiersTable.Columns.Add("Metadata", metadataColumn1);
         metadataColumn1.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(metadataColumn1);
-        var modelCostIdColumn = new Column("ModelCostId", "integer", modelIdentifiersTable)
+        var modelCostIdColumn0 = new Column("ModelCostId", "integer", modelIdentifiersTable)
         {
             IsNullable = true
         };
-        modelIdentifiersTable.Columns.Add("ModelCostId", modelCostIdColumn);
-        modelCostIdColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(modelCostIdColumn);
+        modelIdentifiersTable.Columns.Add("ModelCostId", modelCostIdColumn0);
+        modelCostIdColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(modelCostIdColumn0);
         var modelIdColumn = new Column("ModelId", "integer", modelIdentifiersTable);
         modelIdentifiersTable.Columns.Add("ModelId", modelIdColumn);
         modelIdColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(modelIdColumn);
@@ -3282,12 +3346,12 @@ public partial class ConduitDbContextModel
         };
         modelIdentifiersTable.Columns.Add("OutputModalities", outputModalitiesColumn0);
         outputModalitiesColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(outputModalitiesColumn0);
-        var providerColumn0 = new Column("Provider", "integer", modelIdentifiersTable)
+        var providerColumn1 = new Column("Provider", "integer", modelIdentifiersTable)
         {
             IsNullable = true
         };
-        modelIdentifiersTable.Columns.Add("Provider", providerColumn0);
-        providerColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(providerColumn0);
+        modelIdentifiersTable.Columns.Add("Provider", providerColumn1);
+        providerColumn1.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(providerColumn1);
         var providerVariationColumn = new Column("ProviderVariation", "text", modelIdentifiersTable)
         {
             IsNullable = true
@@ -3309,30 +3373,30 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("ModelIdentifiers", null), modelIdentifiersTable);
         var modelIdentifiersTableMapping = new TableMapping(modelProviderTypeAssociation, modelIdentifiersTable, null);
         modelIdentifiersTable.AddTypeMapping(modelIdentifiersTableMapping, false);
-        tableMappings18.Add(modelIdentifiersTableMapping);
+        tableMappings19.Add(modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(idColumn13, modelProviderTypeAssociation.FindProperty("Id")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(capabilitiesLastVerifiedAtColumn0, modelProviderTypeAssociation.FindProperty("CapabilitiesLastVerifiedAt")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(capabilitySourceColumn0, modelProviderTypeAssociation.FindProperty("CapabilitySource")!, modelIdentifiersTableMapping);
-        RelationalModel.CreateColumnMapping(identifierColumn, modelProviderTypeAssociation.FindProperty("Identifier")!, modelIdentifiersTableMapping);
+        RelationalModel.CreateColumnMapping(identifierColumn0, modelProviderTypeAssociation.FindProperty("Identifier")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(inputModalitiesColumn0, modelProviderTypeAssociation.FindProperty("InputModalitiesJson")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(isEnabledColumn1, modelProviderTypeAssociation.FindProperty("IsEnabled")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(isPrimaryColumn, modelProviderTypeAssociation.FindProperty("IsPrimary")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(maxInputTokensColumn0, modelProviderTypeAssociation.FindProperty("MaxInputTokens")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(maxOutputTokensColumn0, modelProviderTypeAssociation.FindProperty("MaxOutputTokens")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(metadataColumn1, modelProviderTypeAssociation.FindProperty("Metadata")!, modelIdentifiersTableMapping);
-        RelationalModel.CreateColumnMapping(modelCostIdColumn, modelProviderTypeAssociation.FindProperty("ModelCostId")!, modelIdentifiersTableMapping);
+        RelationalModel.CreateColumnMapping(modelCostIdColumn0, modelProviderTypeAssociation.FindProperty("ModelCostId")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(modelIdColumn, modelProviderTypeAssociation.FindProperty("ModelId")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(operationalCapabilitiesColumn, modelProviderTypeAssociation.FindProperty("OperationalCapabilitiesJson")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(outputModalitiesColumn0, modelProviderTypeAssociation.FindProperty("OutputModalitiesJson")!, modelIdentifiersTableMapping);
-        RelationalModel.CreateColumnMapping(providerColumn0, modelProviderTypeAssociation.FindProperty("Provider")!, modelIdentifiersTableMapping);
+        RelationalModel.CreateColumnMapping(providerColumn1, modelProviderTypeAssociation.FindProperty("Provider")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(providerVariationColumn, modelProviderTypeAssociation.FindProperty("ProviderVariation")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(qualityScoreColumn, modelProviderTypeAssociation.FindProperty("QualityScore")!, modelIdentifiersTableMapping);
         RelationalModel.CreateColumnMapping(speedScoreColumn, modelProviderTypeAssociation.FindProperty("SpeedScore")!, modelIdentifiersTableMapping);
 
         var modelRoutePolicy = FindEntityType("ConduitLLM.Configuration.Entities.ModelRoutePolicy")!;
 
-        var defaultTableMappings19 = new List<TableMappingBase<ColumnMappingBase>>();
-        modelRoutePolicy.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings19);
+        var defaultTableMappings20 = new List<TableMappingBase<ColumnMappingBase>>();
+        modelRoutePolicy.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings20);
         var conduitLLMConfigurationEntitiesModelRoutePolicyTableBase = new TableBase("ConduitLLM.Configuration.Entities.ModelRoutePolicy", null, relationalModel);
         var affinityTtlSecondsColumnBase = new ColumnBase<ColumnMappingBase>("AffinityTtlSeconds", "integer", conduitLLMConfigurationEntitiesModelRoutePolicyTableBase);
         conduitLLMConfigurationEntitiesModelRoutePolicyTableBase.Columns.Add("AffinityTtlSeconds", affinityTtlSecondsColumnBase);
@@ -3361,7 +3425,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.ModelRoutePolicy", conduitLLMConfigurationEntitiesModelRoutePolicyTableBase);
         var conduitLLMConfigurationEntitiesModelRoutePolicyMappingBase = new TableMappingBase<ColumnMappingBase>(modelRoutePolicy, conduitLLMConfigurationEntitiesModelRoutePolicyTableBase, null);
         conduitLLMConfigurationEntitiesModelRoutePolicyTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesModelRoutePolicyMappingBase, false);
-        defaultTableMappings19.Add(conduitLLMConfigurationEntitiesModelRoutePolicyMappingBase);
+        defaultTableMappings20.Add(conduitLLMConfigurationEntitiesModelRoutePolicyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase14, modelRoutePolicy.FindProperty("Id")!, conduitLLMConfigurationEntitiesModelRoutePolicyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)affinityTtlSecondsColumnBase, modelRoutePolicy.FindProperty("AffinityTtlSeconds")!, conduitLLMConfigurationEntitiesModelRoutePolicyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)cacheAffinityEnabledColumnBase, modelRoutePolicy.FindProperty("CacheAffinityEnabled")!, conduitLLMConfigurationEntitiesModelRoutePolicyMappingBase);
@@ -3375,8 +3439,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)strategyColumnBase, modelRoutePolicy.FindProperty("Strategy")!, conduitLLMConfigurationEntitiesModelRoutePolicyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase7, modelRoutePolicy.FindProperty("UpdatedAt")!, conduitLLMConfigurationEntitiesModelRoutePolicyMappingBase);
 
-        var tableMappings19 = new List<TableMapping>();
-        modelRoutePolicy.SetRuntimeAnnotation("Relational:TableMappings", tableMappings19);
+        var tableMappings20 = new List<TableMapping>();
+        modelRoutePolicy.SetRuntimeAnnotation("Relational:TableMappings", tableMappings20);
         var modelRoutePoliciesTable = new Table("ModelRoutePolicies", null, relationalModel);
         var idColumn14 = new Column("Id", "integer", modelRoutePoliciesTable);
         modelRoutePoliciesTable.Columns.Add("Id", idColumn14);
@@ -3418,7 +3482,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("ModelRoutePolicies", null), modelRoutePoliciesTable);
         var modelRoutePoliciesTableMapping = new TableMapping(modelRoutePolicy, modelRoutePoliciesTable, null);
         modelRoutePoliciesTable.AddTypeMapping(modelRoutePoliciesTableMapping, false);
-        tableMappings19.Add(modelRoutePoliciesTableMapping);
+        tableMappings20.Add(modelRoutePoliciesTableMapping);
         RelationalModel.CreateColumnMapping(idColumn14, modelRoutePolicy.FindProperty("Id")!, modelRoutePoliciesTableMapping);
         RelationalModel.CreateColumnMapping(affinityTtlSecondsColumn, modelRoutePolicy.FindProperty("AffinityTtlSeconds")!, modelRoutePoliciesTableMapping);
         RelationalModel.CreateColumnMapping(cacheAffinityEnabledColumn, modelRoutePolicy.FindProperty("CacheAffinityEnabled")!, modelRoutePoliciesTableMapping);
@@ -3434,8 +3498,8 @@ public partial class ConduitDbContextModel
 
         var modelSeries = FindEntityType("ConduitLLM.Configuration.Entities.ModelSeries")!;
 
-        var defaultTableMappings20 = new List<TableMappingBase<ColumnMappingBase>>();
-        modelSeries.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings20);
+        var defaultTableMappings21 = new List<TableMappingBase<ColumnMappingBase>>();
+        modelSeries.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings21);
         var conduitLLMConfigurationEntitiesModelSeriesTableBase = new TableBase("ConduitLLM.Configuration.Entities.ModelSeries", null, relationalModel);
         var authorIdColumnBase = new ColumnBase<ColumnMappingBase>("AuthorId", "integer", conduitLLMConfigurationEntitiesModelSeriesTableBase);
         conduitLLMConfigurationEntitiesModelSeriesTableBase.Columns.Add("AuthorId", authorIdColumnBase);
@@ -3455,7 +3519,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.ModelSeries", conduitLLMConfigurationEntitiesModelSeriesTableBase);
         var conduitLLMConfigurationEntitiesModelSeriesMappingBase = new TableMappingBase<ColumnMappingBase>(modelSeries, conduitLLMConfigurationEntitiesModelSeriesTableBase, null);
         conduitLLMConfigurationEntitiesModelSeriesTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesModelSeriesMappingBase, false);
-        defaultTableMappings20.Add(conduitLLMConfigurationEntitiesModelSeriesMappingBase);
+        defaultTableMappings21.Add(conduitLLMConfigurationEntitiesModelSeriesMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase15, modelSeries.FindProperty("Id")!, conduitLLMConfigurationEntitiesModelSeriesMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)authorIdColumnBase, modelSeries.FindProperty("AuthorId")!, conduitLLMConfigurationEntitiesModelSeriesMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)descriptionColumnBase5, modelSeries.FindProperty("Description")!, conduitLLMConfigurationEntitiesModelSeriesMappingBase);
@@ -3463,8 +3527,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)parametersColumnBase0, modelSeries.FindProperty("Parameters")!, conduitLLMConfigurationEntitiesModelSeriesMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)tokenizerTypeColumnBase0, modelSeries.FindProperty("TokenizerType")!, conduitLLMConfigurationEntitiesModelSeriesMappingBase);
 
-        var tableMappings20 = new List<TableMapping>();
-        modelSeries.SetRuntimeAnnotation("Relational:TableMappings", tableMappings20);
+        var tableMappings21 = new List<TableMapping>();
+        modelSeries.SetRuntimeAnnotation("Relational:TableMappings", tableMappings21);
         var modelSeriesTable = new Table("ModelSeries", null, relationalModel);
         var idColumn15 = new Column("Id", "integer", modelSeriesTable);
         modelSeriesTable.Columns.Add("Id", idColumn15);
@@ -3491,7 +3555,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("ModelSeries", null), modelSeriesTable);
         var modelSeriesTableMapping = new TableMapping(modelSeries, modelSeriesTable, null);
         modelSeriesTable.AddTypeMapping(modelSeriesTableMapping, false);
-        tableMappings20.Add(modelSeriesTableMapping);
+        tableMappings21.Add(modelSeriesTableMapping);
         RelationalModel.CreateColumnMapping(idColumn15, modelSeries.FindProperty("Id")!, modelSeriesTableMapping);
         RelationalModel.CreateColumnMapping(authorIdColumn, modelSeries.FindProperty("AuthorId")!, modelSeriesTableMapping);
         RelationalModel.CreateColumnMapping(descriptionColumn5, modelSeries.FindProperty("Description")!, modelSeriesTableMapping);
@@ -3501,8 +3565,8 @@ public partial class ConduitDbContextModel
 
         var notification = FindEntityType("ConduitLLM.Configuration.Entities.Notification")!;
 
-        var defaultTableMappings21 = new List<TableMappingBase<ColumnMappingBase>>();
-        notification.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings21);
+        var defaultTableMappings22 = new List<TableMappingBase<ColumnMappingBase>>();
+        notification.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings22);
         var conduitLLMConfigurationEntitiesNotificationTableBase = new TableBase("ConduitLLM.Configuration.Entities.Notification", null, relationalModel);
         var createdAtColumnBase10 = new ColumnBase<ColumnMappingBase>("CreatedAt", "timestamp with time zone", conduitLLMConfigurationEntitiesNotificationTableBase);
         conduitLLMConfigurationEntitiesNotificationTableBase.Columns.Add("CreatedAt", createdAtColumnBase10);
@@ -3534,7 +3598,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.Notification", conduitLLMConfigurationEntitiesNotificationTableBase);
         var conduitLLMConfigurationEntitiesNotificationMappingBase = new TableMappingBase<ColumnMappingBase>(notification, conduitLLMConfigurationEntitiesNotificationTableBase, null);
         conduitLLMConfigurationEntitiesNotificationTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesNotificationMappingBase, false);
-        defaultTableMappings21.Add(conduitLLMConfigurationEntitiesNotificationMappingBase);
+        defaultTableMappings22.Add(conduitLLMConfigurationEntitiesNotificationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase16, notification.FindProperty("Id")!, conduitLLMConfigurationEntitiesNotificationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)createdAtColumnBase10, notification.FindProperty("CreatedAt")!, conduitLLMConfigurationEntitiesNotificationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)isReadColumnBase, notification.FindProperty("IsRead")!, conduitLLMConfigurationEntitiesNotificationMappingBase);
@@ -3545,8 +3609,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)typeColumnBase0, notification.FindProperty("Type")!, conduitLLMConfigurationEntitiesNotificationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)virtualKeyIdColumnBase8, notification.FindProperty("VirtualKeyId")!, conduitLLMConfigurationEntitiesNotificationMappingBase);
 
-        var tableMappings21 = new List<TableMapping>();
-        notification.SetRuntimeAnnotation("Relational:TableMappings", tableMappings21);
+        var tableMappings22 = new List<TableMapping>();
+        notification.SetRuntimeAnnotation("Relational:TableMappings", tableMappings22);
         var notificationsTable = new Table("Notifications", null, relationalModel);
         var idColumn16 = new Column("Id", "integer", notificationsTable);
         notificationsTable.Columns.Add("Id", idColumn16);
@@ -3588,7 +3652,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("Notifications", null), notificationsTable);
         var notificationsTableMapping = new TableMapping(notification, notificationsTable, null);
         notificationsTable.AddTypeMapping(notificationsTableMapping, false);
-        tableMappings21.Add(notificationsTableMapping);
+        tableMappings22.Add(notificationsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn16, notification.FindProperty("Id")!, notificationsTableMapping);
         RelationalModel.CreateColumnMapping(createdAtColumn10, notification.FindProperty("CreatedAt")!, notificationsTableMapping);
         RelationalModel.CreateColumnMapping(isReadColumn, notification.FindProperty("IsRead")!, notificationsTableMapping);
@@ -3601,8 +3665,8 @@ public partial class ConduitDbContextModel
 
         var pricingAuditEvent = FindEntityType("ConduitLLM.Configuration.Entities.PricingAuditEvent")!;
 
-        var defaultTableMappings22 = new List<TableMappingBase<ColumnMappingBase>>();
-        pricingAuditEvent.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings22);
+        var defaultTableMappings23 = new List<TableMappingBase<ColumnMappingBase>>();
+        pricingAuditEvent.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings23);
         var conduitLLMConfigurationEntitiesPricingAuditEventTableBase = new TableBase("ConduitLLM.Configuration.Entities.PricingAuditEvent", null, relationalModel);
         var appliedRateColumnBase = new ColumnBase<ColumnMappingBase>("AppliedRate", "numeric(10,8)", conduitLLMConfigurationEntitiesPricingAuditEventTableBase);
         conduitLLMConfigurationEntitiesPricingAuditEventTableBase.Columns.Add("AppliedRate", appliedRateColumnBase);
@@ -3617,8 +3681,8 @@ public partial class ConduitDbContextModel
             IsNullable = true
         };
         conduitLLMConfigurationEntitiesPricingAuditEventTableBase.Columns.Add("MatchedRule", matchedRuleColumnBase);
-        var modelCostIdColumnBase0 = new ColumnBase<ColumnMappingBase>("ModelCostId", "integer", conduitLLMConfigurationEntitiesPricingAuditEventTableBase);
-        conduitLLMConfigurationEntitiesPricingAuditEventTableBase.Columns.Add("ModelCostId", modelCostIdColumnBase0);
+        var modelCostIdColumnBase1 = new ColumnBase<ColumnMappingBase>("ModelCostId", "integer", conduitLLMConfigurationEntitiesPricingAuditEventTableBase);
+        conduitLLMConfigurationEntitiesPricingAuditEventTableBase.Columns.Add("ModelCostId", modelCostIdColumnBase1);
         var modelIdColumnBase0 = new ColumnBase<ColumnMappingBase>("ModelId", "character varying(100)", conduitLLMConfigurationEntitiesPricingAuditEventTableBase);
         conduitLLMConfigurationEntitiesPricingAuditEventTableBase.Columns.Add("ModelId", modelIdColumnBase0);
         var pricingTypeColumnBase = new ColumnBase<ColumnMappingBase>("PricingType", "character varying(20)", conduitLLMConfigurationEntitiesPricingAuditEventTableBase);
@@ -3639,13 +3703,13 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.PricingAuditEvent", conduitLLMConfigurationEntitiesPricingAuditEventTableBase);
         var conduitLLMConfigurationEntitiesPricingAuditEventMappingBase = new TableMappingBase<ColumnMappingBase>(pricingAuditEvent, conduitLLMConfigurationEntitiesPricingAuditEventTableBase, null);
         conduitLLMConfigurationEntitiesPricingAuditEventTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesPricingAuditEventMappingBase, false);
-        defaultTableMappings22.Add(conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
+        defaultTableMappings23.Add(conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase17, pricingAuditEvent.FindProperty("Id")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)appliedRateColumnBase, pricingAuditEvent.FindProperty("AppliedRate")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)calculatedCostColumnBase0, pricingAuditEvent.FindProperty("CalculatedCost")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)inputParametersColumnBase, pricingAuditEvent.FindProperty("InputParameters")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)matchedRuleColumnBase, pricingAuditEvent.FindProperty("MatchedRule")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelCostIdColumnBase0, pricingAuditEvent.FindProperty("ModelCostId")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelCostIdColumnBase1, pricingAuditEvent.FindProperty("ModelCostId")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelIdColumnBase0, pricingAuditEvent.FindProperty("ModelId")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)pricingTypeColumnBase, pricingAuditEvent.FindProperty("PricingType")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)quantityColumnBase, pricingAuditEvent.FindProperty("Quantity")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
@@ -3654,8 +3718,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)usedDefaultRateColumnBase, pricingAuditEvent.FindProperty("UsedDefaultRate")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)virtualKeyIdColumnBase9, pricingAuditEvent.FindProperty("VirtualKeyId")!, conduitLLMConfigurationEntitiesPricingAuditEventMappingBase);
 
-        var tableMappings22 = new List<TableMapping>();
-        pricingAuditEvent.SetRuntimeAnnotation("Relational:TableMappings", tableMappings22);
+        var tableMappings23 = new List<TableMapping>();
+        pricingAuditEvent.SetRuntimeAnnotation("Relational:TableMappings", tableMappings23);
         var pricingAuditEventsTable = new Table("PricingAuditEvents", null, relationalModel);
         var idColumn17 = new Column("Id", "bigint", pricingAuditEventsTable);
         pricingAuditEventsTable.Columns.Add("Id", idColumn17);
@@ -3676,9 +3740,9 @@ public partial class ConduitDbContextModel
         };
         pricingAuditEventsTable.Columns.Add("MatchedRule", matchedRuleColumn);
         matchedRuleColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(matchedRuleColumn);
-        var modelCostIdColumn0 = new Column("ModelCostId", "integer", pricingAuditEventsTable);
-        pricingAuditEventsTable.Columns.Add("ModelCostId", modelCostIdColumn0);
-        modelCostIdColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(modelCostIdColumn0);
+        var modelCostIdColumn1 = new Column("ModelCostId", "integer", pricingAuditEventsTable);
+        pricingAuditEventsTable.Columns.Add("ModelCostId", modelCostIdColumn1);
+        modelCostIdColumn1.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(modelCostIdColumn1);
         var modelIdColumn0 = new Column("ModelId", "character varying(100)", pricingAuditEventsTable);
         pricingAuditEventsTable.Columns.Add("ModelId", modelIdColumn0);
         modelIdColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(modelIdColumn0);
@@ -3706,13 +3770,13 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("PricingAuditEvents", null), pricingAuditEventsTable);
         var pricingAuditEventsTableMapping = new TableMapping(pricingAuditEvent, pricingAuditEventsTable, null);
         pricingAuditEventsTable.AddTypeMapping(pricingAuditEventsTableMapping, false);
-        tableMappings22.Add(pricingAuditEventsTableMapping);
+        tableMappings23.Add(pricingAuditEventsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn17, pricingAuditEvent.FindProperty("Id")!, pricingAuditEventsTableMapping);
         RelationalModel.CreateColumnMapping(appliedRateColumn, pricingAuditEvent.FindProperty("AppliedRate")!, pricingAuditEventsTableMapping);
         RelationalModel.CreateColumnMapping(calculatedCostColumn0, pricingAuditEvent.FindProperty("CalculatedCost")!, pricingAuditEventsTableMapping);
         RelationalModel.CreateColumnMapping(inputParametersColumn, pricingAuditEvent.FindProperty("InputParameters")!, pricingAuditEventsTableMapping);
         RelationalModel.CreateColumnMapping(matchedRuleColumn, pricingAuditEvent.FindProperty("MatchedRule")!, pricingAuditEventsTableMapping);
-        RelationalModel.CreateColumnMapping(modelCostIdColumn0, pricingAuditEvent.FindProperty("ModelCostId")!, pricingAuditEventsTableMapping);
+        RelationalModel.CreateColumnMapping(modelCostIdColumn1, pricingAuditEvent.FindProperty("ModelCostId")!, pricingAuditEventsTableMapping);
         RelationalModel.CreateColumnMapping(modelIdColumn0, pricingAuditEvent.FindProperty("ModelId")!, pricingAuditEventsTableMapping);
         RelationalModel.CreateColumnMapping(pricingTypeColumn, pricingAuditEvent.FindProperty("PricingType")!, pricingAuditEventsTableMapping);
         RelationalModel.CreateColumnMapping(quantityColumn, pricingAuditEvent.FindProperty("Quantity")!, pricingAuditEventsTableMapping);
@@ -3723,8 +3787,8 @@ public partial class ConduitDbContextModel
 
         var provider = FindEntityType("ConduitLLM.Configuration.Entities.Provider")!;
 
-        var defaultTableMappings23 = new List<TableMappingBase<ColumnMappingBase>>();
-        provider.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings23);
+        var defaultTableMappings24 = new List<TableMappingBase<ColumnMappingBase>>();
+        provider.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings24);
         var conduitLLMConfigurationEntitiesProviderTableBase = new TableBase("ConduitLLM.Configuration.Entities.Provider", null, relationalModel);
         var baseUrlColumnBase = new ColumnBase<ColumnMappingBase>("BaseUrl", "text", conduitLLMConfigurationEntitiesProviderTableBase)
         {
@@ -3755,7 +3819,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.Provider", conduitLLMConfigurationEntitiesProviderTableBase);
         var conduitLLMConfigurationEntitiesProviderMappingBase = new TableMappingBase<ColumnMappingBase>(provider, conduitLLMConfigurationEntitiesProviderTableBase, null);
         conduitLLMConfigurationEntitiesProviderTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesProviderMappingBase, false);
-        defaultTableMappings23.Add(conduitLLMConfigurationEntitiesProviderMappingBase);
+        defaultTableMappings24.Add(conduitLLMConfigurationEntitiesProviderMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase18, provider.FindProperty("Id")!, conduitLLMConfigurationEntitiesProviderMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)baseUrlColumnBase, provider.FindProperty("BaseUrl")!, conduitLLMConfigurationEntitiesProviderMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)createdAtColumnBase11, provider.FindProperty("CreatedAt")!, conduitLLMConfigurationEntitiesProviderMappingBase);
@@ -3767,8 +3831,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)trustProviderReportedCostsColumnBase, provider.FindProperty("TrustProviderReportedCosts")!, conduitLLMConfigurationEntitiesProviderMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase8, provider.FindProperty("UpdatedAt")!, conduitLLMConfigurationEntitiesProviderMappingBase);
 
-        var tableMappings23 = new List<TableMapping>();
-        provider.SetRuntimeAnnotation("Relational:TableMappings", tableMappings23);
+        var tableMappings24 = new List<TableMapping>();
+        provider.SetRuntimeAnnotation("Relational:TableMappings", tableMappings24);
         var providersTable = new Table("Providers", null, relationalModel);
         var idColumn18 = new Column("Id", "integer", providersTable);
         providersTable.Columns.Add("Id", idColumn18);
@@ -3810,7 +3874,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("Providers", null), providersTable);
         var providersTableMapping = new TableMapping(provider, providersTable, null);
         providersTable.AddTypeMapping(providersTableMapping, false);
-        tableMappings23.Add(providersTableMapping);
+        tableMappings24.Add(providersTableMapping);
         RelationalModel.CreateColumnMapping(idColumn18, provider.FindProperty("Id")!, providersTableMapping);
         RelationalModel.CreateColumnMapping(baseUrlColumn, provider.FindProperty("BaseUrl")!, providersTableMapping);
         RelationalModel.CreateColumnMapping(createdAtColumn11, provider.FindProperty("CreatedAt")!, providersTableMapping);
@@ -3824,8 +3888,8 @@ public partial class ConduitDbContextModel
 
         var providerKeyCredential = FindEntityType("ConduitLLM.Configuration.Entities.ProviderKeyCredential")!;
 
-        var defaultTableMappings24 = new List<TableMappingBase<ColumnMappingBase>>();
-        providerKeyCredential.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings24);
+        var defaultTableMappings25 = new List<TableMappingBase<ColumnMappingBase>>();
+        providerKeyCredential.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings25);
         var conduitLLMConfigurationEntitiesProviderKeyCredentialTableBase = new TableBase("ConduitLLM.Configuration.Entities.ProviderKeyCredential", null, relationalModel);
         var apiKeyColumnBase = new ColumnBase<ColumnMappingBase>("ApiKey", "text", conduitLLMConfigurationEntitiesProviderKeyCredentialTableBase)
         {
@@ -3864,7 +3928,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.ProviderKeyCredential", conduitLLMConfigurationEntitiesProviderKeyCredentialTableBase);
         var conduitLLMConfigurationEntitiesProviderKeyCredentialMappingBase = new TableMappingBase<ColumnMappingBase>(providerKeyCredential, conduitLLMConfigurationEntitiesProviderKeyCredentialTableBase, null);
         conduitLLMConfigurationEntitiesProviderKeyCredentialTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesProviderKeyCredentialMappingBase, false);
-        defaultTableMappings24.Add(conduitLLMConfigurationEntitiesProviderKeyCredentialMappingBase);
+        defaultTableMappings25.Add(conduitLLMConfigurationEntitiesProviderKeyCredentialMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase19, providerKeyCredential.FindProperty("Id")!, conduitLLMConfigurationEntitiesProviderKeyCredentialMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)apiKeyColumnBase, providerKeyCredential.FindProperty("ApiKey")!, conduitLLMConfigurationEntitiesProviderKeyCredentialMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)baseUrlColumnBase0, providerKeyCredential.FindProperty("BaseUrl")!, conduitLLMConfigurationEntitiesProviderKeyCredentialMappingBase);
@@ -3877,8 +3941,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)secretSettingsColumnBase, providerKeyCredential.FindProperty("SecretSettings")!, conduitLLMConfigurationEntitiesProviderKeyCredentialMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase9, providerKeyCredential.FindProperty("UpdatedAt")!, conduitLLMConfigurationEntitiesProviderKeyCredentialMappingBase);
 
-        var tableMappings24 = new List<TableMapping>();
-        providerKeyCredential.SetRuntimeAnnotation("Relational:TableMappings", tableMappings24);
+        var tableMappings25 = new List<TableMapping>();
+        providerKeyCredential.SetRuntimeAnnotation("Relational:TableMappings", tableMappings25);
         var providerKeyCredentialsTable = new Table("ProviderKeyCredentials", null, relationalModel);
         var idColumn19 = new Column("Id", "integer", providerKeyCredentialsTable);
         providerKeyCredentialsTable.Columns.Add("Id", idColumn19);
@@ -3929,7 +3993,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("ProviderKeyCredentials", null), providerKeyCredentialsTable);
         var providerKeyCredentialsTableMapping = new TableMapping(providerKeyCredential, providerKeyCredentialsTable, null);
         providerKeyCredentialsTable.AddTypeMapping(providerKeyCredentialsTableMapping, false);
-        tableMappings24.Add(providerKeyCredentialsTableMapping);
+        tableMappings25.Add(providerKeyCredentialsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn19, providerKeyCredential.FindProperty("Id")!, providerKeyCredentialsTableMapping);
         RelationalModel.CreateColumnMapping(apiKeyColumn, providerKeyCredential.FindProperty("ApiKey")!, providerKeyCredentialsTableMapping);
         RelationalModel.CreateColumnMapping(baseUrlColumn0, providerKeyCredential.FindProperty("BaseUrl")!, providerKeyCredentialsTableMapping);
@@ -3944,8 +4008,8 @@ public partial class ConduitDbContextModel
 
         var providerMetadataDriftItem = FindEntityType("ConduitLLM.Configuration.Entities.ProviderMetadataDriftItem")!;
 
-        var defaultTableMappings25 = new List<TableMappingBase<ColumnMappingBase>>();
-        providerMetadataDriftItem.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings25);
+        var defaultTableMappings26 = new List<TableMappingBase<ColumnMappingBase>>();
+        providerMetadataDriftItem.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings26);
         var conduitLLMConfigurationEntitiesProviderMetadataDriftItemTableBase = new TableBase("ConduitLLM.Configuration.Entities.ProviderMetadataDriftItem", null, relationalModel);
         var currentValuesJsonColumnBase = new ColumnBase<ColumnMappingBase>("CurrentValuesJson", "text", conduitLLMConfigurationEntitiesProviderMetadataDriftItemTableBase);
         conduitLLMConfigurationEntitiesProviderMetadataDriftItemTableBase.Columns.Add("CurrentValuesJson", currentValuesJsonColumnBase);
@@ -3985,7 +4049,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.ProviderMetadataDriftItem", conduitLLMConfigurationEntitiesProviderMetadataDriftItemTableBase);
         var conduitLLMConfigurationEntitiesProviderMetadataDriftItemMappingBase = new TableMappingBase<ColumnMappingBase>(providerMetadataDriftItem, conduitLLMConfigurationEntitiesProviderMetadataDriftItemTableBase, null);
         conduitLLMConfigurationEntitiesProviderMetadataDriftItemTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesProviderMetadataDriftItemMappingBase, false);
-        defaultTableMappings25.Add(conduitLLMConfigurationEntitiesProviderMetadataDriftItemMappingBase);
+        defaultTableMappings26.Add(conduitLLMConfigurationEntitiesProviderMetadataDriftItemMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase20, providerMetadataDriftItem.FindProperty("Id")!, conduitLLMConfigurationEntitiesProviderMetadataDriftItemMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)currentValuesJsonColumnBase, providerMetadataDriftItem.FindProperty("CurrentValuesJson")!, conduitLLMConfigurationEntitiesProviderMetadataDriftItemMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)driftTypeColumnBase, providerMetadataDriftItem.FindProperty("DriftType")!, conduitLLMConfigurationEntitiesProviderMetadataDriftItemMappingBase);
@@ -4000,8 +4064,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)resolvedByColumnBase, providerMetadataDriftItem.FindProperty("ResolvedBy")!, conduitLLMConfigurationEntitiesProviderMetadataDriftItemMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)statusColumnBase1, providerMetadataDriftItem.FindProperty("Status")!, conduitLLMConfigurationEntitiesProviderMetadataDriftItemMappingBase);
 
-        var tableMappings25 = new List<TableMapping>();
-        providerMetadataDriftItem.SetRuntimeAnnotation("Relational:TableMappings", tableMappings25);
+        var tableMappings26 = new List<TableMapping>();
+        providerMetadataDriftItem.SetRuntimeAnnotation("Relational:TableMappings", tableMappings26);
         var providerMetadataDriftItemsTable = new Table("ProviderMetadataDriftItems", null, relationalModel);
         var idColumn20 = new Column("Id", "integer", providerMetadataDriftItemsTable);
         providerMetadataDriftItemsTable.Columns.Add("Id", idColumn20);
@@ -4055,7 +4119,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("ProviderMetadataDriftItems", null), providerMetadataDriftItemsTable);
         var providerMetadataDriftItemsTableMapping = new TableMapping(providerMetadataDriftItem, providerMetadataDriftItemsTable, null);
         providerMetadataDriftItemsTable.AddTypeMapping(providerMetadataDriftItemsTableMapping, false);
-        tableMappings25.Add(providerMetadataDriftItemsTableMapping);
+        tableMappings26.Add(providerMetadataDriftItemsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn20, providerMetadataDriftItem.FindProperty("Id")!, providerMetadataDriftItemsTableMapping);
         RelationalModel.CreateColumnMapping(currentValuesJsonColumn, providerMetadataDriftItem.FindProperty("CurrentValuesJson")!, providerMetadataDriftItemsTableMapping);
         RelationalModel.CreateColumnMapping(driftTypeColumn, providerMetadataDriftItem.FindProperty("DriftType")!, providerMetadataDriftItemsTableMapping);
@@ -4072,8 +4136,8 @@ public partial class ConduitDbContextModel
 
         var providerMetadataSyncRun = FindEntityType("ConduitLLM.Configuration.Entities.ProviderMetadataSyncRun")!;
 
-        var defaultTableMappings26 = new List<TableMappingBase<ColumnMappingBase>>();
-        providerMetadataSyncRun.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings26);
+        var defaultTableMappings27 = new List<TableMappingBase<ColumnMappingBase>>();
+        providerMetadataSyncRun.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings27);
         var conduitLLMConfigurationEntitiesProviderMetadataSyncRunTableBase = new TableBase("ConduitLLM.Configuration.Entities.ProviderMetadataSyncRun", null, relationalModel);
         var completedAtColumnBase2 = new ColumnBase<ColumnMappingBase>("CompletedAt", "timestamp with time zone", conduitLLMConfigurationEntitiesProviderMetadataSyncRunTableBase)
         {
@@ -4108,7 +4172,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.ProviderMetadataSyncRun", conduitLLMConfigurationEntitiesProviderMetadataSyncRunTableBase);
         var conduitLLMConfigurationEntitiesProviderMetadataSyncRunMappingBase = new TableMappingBase<ColumnMappingBase>(providerMetadataSyncRun, conduitLLMConfigurationEntitiesProviderMetadataSyncRunTableBase, null);
         conduitLLMConfigurationEntitiesProviderMetadataSyncRunTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesProviderMetadataSyncRunMappingBase, false);
-        defaultTableMappings26.Add(conduitLLMConfigurationEntitiesProviderMetadataSyncRunMappingBase);
+        defaultTableMappings27.Add(conduitLLMConfigurationEntitiesProviderMetadataSyncRunMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase21, providerMetadataSyncRun.FindProperty("Id")!, conduitLLMConfigurationEntitiesProviderMetadataSyncRunMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)completedAtColumnBase2, providerMetadataSyncRun.FindProperty("CompletedAt")!, conduitLLMConfigurationEntitiesProviderMetadataSyncRunMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)errorMessageColumnBase0, providerMetadataSyncRun.FindProperty("ErrorMessage")!, conduitLLMConfigurationEntitiesProviderMetadataSyncRunMappingBase);
@@ -4122,8 +4186,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)statusColumnBase2, providerMetadataSyncRun.FindProperty("Status")!, conduitLLMConfigurationEntitiesProviderMetadataSyncRunMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)triggeredByColumnBase, providerMetadataSyncRun.FindProperty("TriggeredBy")!, conduitLLMConfigurationEntitiesProviderMetadataSyncRunMappingBase);
 
-        var tableMappings26 = new List<TableMapping>();
-        providerMetadataSyncRun.SetRuntimeAnnotation("Relational:TableMappings", tableMappings26);
+        var tableMappings27 = new List<TableMapping>();
+        providerMetadataSyncRun.SetRuntimeAnnotation("Relational:TableMappings", tableMappings27);
         var providerMetadataSyncRunsTable = new Table("ProviderMetadataSyncRuns", null, relationalModel);
         var idColumn21 = new Column("Id", "integer", providerMetadataSyncRunsTable);
         providerMetadataSyncRunsTable.Columns.Add("Id", idColumn21);
@@ -4171,7 +4235,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("ProviderMetadataSyncRuns", null), providerMetadataSyncRunsTable);
         var providerMetadataSyncRunsTableMapping = new TableMapping(providerMetadataSyncRun, providerMetadataSyncRunsTable, null);
         providerMetadataSyncRunsTable.AddTypeMapping(providerMetadataSyncRunsTableMapping, false);
-        tableMappings26.Add(providerMetadataSyncRunsTableMapping);
+        tableMappings27.Add(providerMetadataSyncRunsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn21, providerMetadataSyncRun.FindProperty("Id")!, providerMetadataSyncRunsTableMapping);
         RelationalModel.CreateColumnMapping(completedAtColumn2, providerMetadataSyncRun.FindProperty("CompletedAt")!, providerMetadataSyncRunsTableMapping);
         RelationalModel.CreateColumnMapping(errorMessageColumn0, providerMetadataSyncRun.FindProperty("ErrorMessage")!, providerMetadataSyncRunsTableMapping);
@@ -4187,8 +4251,8 @@ public partial class ConduitDbContextModel
 
         var providerTool = FindEntityType("ConduitLLM.Configuration.Entities.ProviderTool")!;
 
-        var defaultTableMappings27 = new List<TableMappingBase<ColumnMappingBase>>();
-        providerTool.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings27);
+        var defaultTableMappings28 = new List<TableMappingBase<ColumnMappingBase>>();
+        providerTool.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings28);
         var conduitLLMConfigurationEntitiesProviderToolTableBase = new TableBase("ConduitLLM.Configuration.Entities.ProviderTool", null, relationalModel);
         var billingUnitColumnBase = new ColumnBase<ColumnMappingBase>("BillingUnit", "character varying(50)", conduitLLMConfigurationEntitiesProviderToolTableBase)
         {
@@ -4209,8 +4273,8 @@ public partial class ConduitDbContextModel
         conduitLLMConfigurationEntitiesProviderToolTableBase.Columns.Add("Id", idColumnBase22);
         var isActiveColumnBase2 = new ColumnBase<ColumnMappingBase>("IsActive", "boolean", conduitLLMConfigurationEntitiesProviderToolTableBase);
         conduitLLMConfigurationEntitiesProviderToolTableBase.Columns.Add("IsActive", isActiveColumnBase2);
-        var providerColumnBase1 = new ColumnBase<ColumnMappingBase>("Provider", "integer", conduitLLMConfigurationEntitiesProviderToolTableBase);
-        conduitLLMConfigurationEntitiesProviderToolTableBase.Columns.Add("Provider", providerColumnBase1);
+        var providerColumnBase2 = new ColumnBase<ColumnMappingBase>("Provider", "integer", conduitLLMConfigurationEntitiesProviderToolTableBase);
+        conduitLLMConfigurationEntitiesProviderToolTableBase.Columns.Add("Provider", providerColumnBase2);
         var toolNameColumnBase = new ColumnBase<ColumnMappingBase>("ToolName", "text", conduitLLMConfigurationEntitiesProviderToolTableBase);
         conduitLLMConfigurationEntitiesProviderToolTableBase.Columns.Add("ToolName", toolNameColumnBase);
         var toolParametersColumnBase = new ColumnBase<ColumnMappingBase>("ToolParameters", "text", conduitLLMConfigurationEntitiesProviderToolTableBase)
@@ -4223,19 +4287,19 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.ProviderTool", conduitLLMConfigurationEntitiesProviderToolTableBase);
         var conduitLLMConfigurationEntitiesProviderToolMappingBase = new TableMappingBase<ColumnMappingBase>(providerTool, conduitLLMConfigurationEntitiesProviderToolTableBase, null);
         conduitLLMConfigurationEntitiesProviderToolTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesProviderToolMappingBase, false);
-        defaultTableMappings27.Add(conduitLLMConfigurationEntitiesProviderToolMappingBase);
+        defaultTableMappings28.Add(conduitLLMConfigurationEntitiesProviderToolMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase22, providerTool.FindProperty("Id")!, conduitLLMConfigurationEntitiesProviderToolMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)billingUnitColumnBase, providerTool.FindProperty("BillingUnit")!, conduitLLMConfigurationEntitiesProviderToolMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)costDescriptionColumnBase, providerTool.FindProperty("CostDescription")!, conduitLLMConfigurationEntitiesProviderToolMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)costPerUnitColumnBase, providerTool.FindProperty("CostPerUnit")!, conduitLLMConfigurationEntitiesProviderToolMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)isActiveColumnBase2, providerTool.FindProperty("IsActive")!, conduitLLMConfigurationEntitiesProviderToolMappingBase);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)providerColumnBase1, providerTool.FindProperty("Provider")!, conduitLLMConfigurationEntitiesProviderToolMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)providerColumnBase2, providerTool.FindProperty("Provider")!, conduitLLMConfigurationEntitiesProviderToolMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)toolNameColumnBase, providerTool.FindProperty("ToolName")!, conduitLLMConfigurationEntitiesProviderToolMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)toolParametersColumnBase, providerTool.FindProperty("ToolParameters")!, conduitLLMConfigurationEntitiesProviderToolMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase10, providerTool.FindProperty("UpdatedAt")!, conduitLLMConfigurationEntitiesProviderToolMappingBase);
 
-        var tableMappings27 = new List<TableMapping>();
-        providerTool.SetRuntimeAnnotation("Relational:TableMappings", tableMappings27);
+        var tableMappings28 = new List<TableMapping>();
+        providerTool.SetRuntimeAnnotation("Relational:TableMappings", tableMappings28);
         var providerToolsTable = new Table("ProviderTools", null, relationalModel);
         var idColumn22 = new Column("Id", "integer", providerToolsTable);
         providerToolsTable.Columns.Add("Id", idColumn22);
@@ -4262,9 +4326,9 @@ public partial class ConduitDbContextModel
         var isActiveColumn2 = new Column("IsActive", "boolean", providerToolsTable);
         providerToolsTable.Columns.Add("IsActive", isActiveColumn2);
         isActiveColumn2.Accessors = ColumnAccessorsFactory.CreateGeneric<bool>(isActiveColumn2);
-        var providerColumn1 = new Column("Provider", "integer", providerToolsTable);
-        providerToolsTable.Columns.Add("Provider", providerColumn1);
-        providerColumn1.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(providerColumn1);
+        var providerColumn2 = new Column("Provider", "integer", providerToolsTable);
+        providerToolsTable.Columns.Add("Provider", providerColumn2);
+        providerColumn2.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(providerColumn2);
         var toolNameColumn = new Column("ToolName", "text", providerToolsTable);
         providerToolsTable.Columns.Add("ToolName", toolNameColumn);
         toolNameColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(toolNameColumn);
@@ -4280,21 +4344,21 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("ProviderTools", null), providerToolsTable);
         var providerToolsTableMapping = new TableMapping(providerTool, providerToolsTable, null);
         providerToolsTable.AddTypeMapping(providerToolsTableMapping, false);
-        tableMappings27.Add(providerToolsTableMapping);
+        tableMappings28.Add(providerToolsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn22, providerTool.FindProperty("Id")!, providerToolsTableMapping);
         RelationalModel.CreateColumnMapping(billingUnitColumn, providerTool.FindProperty("BillingUnit")!, providerToolsTableMapping);
         RelationalModel.CreateColumnMapping(costDescriptionColumn, providerTool.FindProperty("CostDescription")!, providerToolsTableMapping);
         RelationalModel.CreateColumnMapping(costPerUnitColumn, providerTool.FindProperty("CostPerUnit")!, providerToolsTableMapping);
         RelationalModel.CreateColumnMapping(isActiveColumn2, providerTool.FindProperty("IsActive")!, providerToolsTableMapping);
-        RelationalModel.CreateColumnMapping(providerColumn1, providerTool.FindProperty("Provider")!, providerToolsTableMapping);
+        RelationalModel.CreateColumnMapping(providerColumn2, providerTool.FindProperty("Provider")!, providerToolsTableMapping);
         RelationalModel.CreateColumnMapping(toolNameColumn, providerTool.FindProperty("ToolName")!, providerToolsTableMapping);
         RelationalModel.CreateColumnMapping(toolParametersColumn, providerTool.FindProperty("ToolParameters")!, providerToolsTableMapping);
         RelationalModel.CreateColumnMapping(updatedAtColumn10, providerTool.FindProperty("UpdatedAt")!, providerToolsTableMapping);
 
         var refundIdempotencyRecord = FindEntityType("ConduitLLM.Configuration.Entities.RefundIdempotencyRecord")!;
 
-        var defaultTableMappings28 = new List<TableMappingBase<ColumnMappingBase>>();
-        refundIdempotencyRecord.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings28);
+        var defaultTableMappings29 = new List<TableMappingBase<ColumnMappingBase>>();
+        refundIdempotencyRecord.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings29);
         var conduitLLMConfigurationEntitiesRefundIdempotencyRecordTableBase = new TableBase("ConduitLLM.Configuration.Entities.RefundIdempotencyRecord", null, relationalModel);
         var createdAtColumnBase13 = new ColumnBase<ColumnMappingBase>("CreatedAt", "timestamp with time zone", conduitLLMConfigurationEntitiesRefundIdempotencyRecordTableBase);
         conduitLLMConfigurationEntitiesRefundIdempotencyRecordTableBase.Columns.Add("CreatedAt", createdAtColumnBase13);
@@ -4313,7 +4377,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.RefundIdempotencyRecord", conduitLLMConfigurationEntitiesRefundIdempotencyRecordTableBase);
         var conduitLLMConfigurationEntitiesRefundIdempotencyRecordMappingBase = new TableMappingBase<ColumnMappingBase>(refundIdempotencyRecord, conduitLLMConfigurationEntitiesRefundIdempotencyRecordTableBase, null);
         conduitLLMConfigurationEntitiesRefundIdempotencyRecordTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesRefundIdempotencyRecordMappingBase, false);
-        defaultTableMappings28.Add(conduitLLMConfigurationEntitiesRefundIdempotencyRecordMappingBase);
+        defaultTableMappings29.Add(conduitLLMConfigurationEntitiesRefundIdempotencyRecordMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase23, refundIdempotencyRecord.FindProperty("Id")!, conduitLLMConfigurationEntitiesRefundIdempotencyRecordMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)createdAtColumnBase13, refundIdempotencyRecord.FindProperty("CreatedAt")!, conduitLLMConfigurationEntitiesRefundIdempotencyRecordMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)operationIdColumnBase0, refundIdempotencyRecord.FindProperty("OperationId")!, conduitLLMConfigurationEntitiesRefundIdempotencyRecordMappingBase);
@@ -4322,8 +4386,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)responseJsonColumnBase, refundIdempotencyRecord.FindProperty("ResponseJson")!, conduitLLMConfigurationEntitiesRefundIdempotencyRecordMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)virtualKeyGroupIdColumnBase3, refundIdempotencyRecord.FindProperty("VirtualKeyGroupId")!, conduitLLMConfigurationEntitiesRefundIdempotencyRecordMappingBase);
 
-        var tableMappings28 = new List<TableMapping>();
-        refundIdempotencyRecord.SetRuntimeAnnotation("Relational:TableMappings", tableMappings28);
+        var tableMappings29 = new List<TableMapping>();
+        refundIdempotencyRecord.SetRuntimeAnnotation("Relational:TableMappings", tableMappings29);
         var refundIdempotencyRecordsTable = new Table("RefundIdempotencyRecords", null, relationalModel);
         var idColumn23 = new Column("Id", "bigint", refundIdempotencyRecordsTable);
         refundIdempotencyRecordsTable.Columns.Add("Id", idColumn23);
@@ -4350,7 +4414,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("RefundIdempotencyRecords", null), refundIdempotencyRecordsTable);
         var refundIdempotencyRecordsTableMapping = new TableMapping(refundIdempotencyRecord, refundIdempotencyRecordsTable, null);
         refundIdempotencyRecordsTable.AddTypeMapping(refundIdempotencyRecordsTableMapping, false);
-        tableMappings28.Add(refundIdempotencyRecordsTableMapping);
+        tableMappings29.Add(refundIdempotencyRecordsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn23, refundIdempotencyRecord.FindProperty("Id")!, refundIdempotencyRecordsTableMapping);
         RelationalModel.CreateColumnMapping(createdAtColumn13, refundIdempotencyRecord.FindProperty("CreatedAt")!, refundIdempotencyRecordsTableMapping);
         RelationalModel.CreateColumnMapping(operationIdColumn0, refundIdempotencyRecord.FindProperty("OperationId")!, refundIdempotencyRecordsTableMapping);
@@ -4361,8 +4425,8 @@ public partial class ConduitDbContextModel
 
         var requestLog = FindEntityType("ConduitLLM.Configuration.Entities.RequestLog")!;
 
-        var defaultTableMappings29 = new List<TableMappingBase<ColumnMappingBase>>();
-        requestLog.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings29);
+        var defaultTableMappings30 = new List<TableMappingBase<ColumnMappingBase>>();
+        requestLog.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings30);
         var conduitLLMConfigurationEntitiesRequestLogTableBase = new TableBase("ConduitLLM.Configuration.Entities.RequestLog", null, relationalModel);
         var billedAtUtcColumnBase0 = new ColumnBase<ColumnMappingBase>("BilledAtUtc", "timestamp with time zone", conduitLLMConfigurationEntitiesRequestLogTableBase)
         {
@@ -4477,7 +4541,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.RequestLog", conduitLLMConfigurationEntitiesRequestLogTableBase);
         var conduitLLMConfigurationEntitiesRequestLogMappingBase = new TableMappingBase<ColumnMappingBase>(requestLog, conduitLLMConfigurationEntitiesRequestLogTableBase, null);
         conduitLLMConfigurationEntitiesRequestLogTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesRequestLogMappingBase, false);
-        defaultTableMappings29.Add(conduitLLMConfigurationEntitiesRequestLogMappingBase);
+        defaultTableMappings30.Add(conduitLLMConfigurationEntitiesRequestLogMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase24, requestLog.FindProperty("Id")!, conduitLLMConfigurationEntitiesRequestLogMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)billedAtUtcColumnBase0, requestLog.FindProperty("BilledAtUtc")!, conduitLLMConfigurationEntitiesRequestLogMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)billingMethodColumnBase, requestLog.FindProperty("BillingMethod")!, conduitLLMConfigurationEntitiesRequestLogMappingBase);
@@ -4510,8 +4574,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)userIdColumnBase, requestLog.FindProperty("UserId")!, conduitLLMConfigurationEntitiesRequestLogMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)virtualKeyIdColumnBase10, requestLog.FindProperty("VirtualKeyId")!, conduitLLMConfigurationEntitiesRequestLogMappingBase);
 
-        var tableMappings29 = new List<TableMapping>();
-        requestLog.SetRuntimeAnnotation("Relational:TableMappings", tableMappings29);
+        var tableMappings30 = new List<TableMapping>();
+        requestLog.SetRuntimeAnnotation("Relational:TableMappings", tableMappings30);
         var requestLogsTable = new Table("RequestLogs", null, relationalModel);
         var idColumn24 = new Column("Id", "integer", requestLogsTable);
         requestLogsTable.Columns.Add("Id", idColumn24);
@@ -4658,7 +4722,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("RequestLogs", null), requestLogsTable);
         var requestLogsTableMapping = new TableMapping(requestLog, requestLogsTable, null);
         requestLogsTable.AddTypeMapping(requestLogsTableMapping, false);
-        tableMappings29.Add(requestLogsTableMapping);
+        tableMappings30.Add(requestLogsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn24, requestLog.FindProperty("Id")!, requestLogsTableMapping);
         RelationalModel.CreateColumnMapping(billedAtUtcColumn0, requestLog.FindProperty("BilledAtUtc")!, requestLogsTableMapping);
         RelationalModel.CreateColumnMapping(billingMethodColumn, requestLog.FindProperty("BillingMethod")!, requestLogsTableMapping);
@@ -4693,19 +4757,19 @@ public partial class ConduitDbContextModel
 
         var virtualKey = FindEntityType("ConduitLLM.Configuration.Entities.VirtualKey")!;
 
-        var defaultTableMappings30 = new List<TableMappingBase<ColumnMappingBase>>();
-        virtualKey.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings30);
+        var defaultTableMappings31 = new List<TableMappingBase<ColumnMappingBase>>();
+        virtualKey.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings31);
         var conduitLLMConfigurationEntitiesVirtualKeyTableBase = new TableBase("ConduitLLM.Configuration.Entities.VirtualKey", null, relationalModel);
-        var allowedModelsColumnBase = new ColumnBase<ColumnMappingBase>("AllowedModels", "text", conduitLLMConfigurationEntitiesVirtualKeyTableBase)
-        {
-            IsNullable = true
-        };
-        conduitLLMConfigurationEntitiesVirtualKeyTableBase.Columns.Add("AllowedModels", allowedModelsColumnBase);
         var allowedFunctionConfigurationIdsColumnBase = new ColumnBase<ColumnMappingBase>("AllowedFunctionConfigurationIds", "text", conduitLLMConfigurationEntitiesVirtualKeyTableBase)
         {
             IsNullable = true
         };
         conduitLLMConfigurationEntitiesVirtualKeyTableBase.Columns.Add("AllowedFunctionConfigurationIds", allowedFunctionConfigurationIdsColumnBase);
+        var allowedModelsColumnBase = new ColumnBase<ColumnMappingBase>("AllowedModels", "text", conduitLLMConfigurationEntitiesVirtualKeyTableBase)
+        {
+            IsNullable = true
+        };
+        conduitLLMConfigurationEntitiesVirtualKeyTableBase.Columns.Add("AllowedModels", allowedModelsColumnBase);
         var createdAtColumnBase14 = new ColumnBase<ColumnMappingBase>("CreatedAt", "timestamp with time zone", conduitLLMConfigurationEntitiesVirtualKeyTableBase);
         conduitLLMConfigurationEntitiesVirtualKeyTableBase.Columns.Add("CreatedAt", createdAtColumnBase14);
         var descriptionColumnBase6 = new ColumnBase<ColumnMappingBase>("Description", "character varying(500)", conduitLLMConfigurationEntitiesVirtualKeyTableBase)
@@ -4773,10 +4837,10 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.VirtualKey", conduitLLMConfigurationEntitiesVirtualKeyTableBase);
         var conduitLLMConfigurationEntitiesVirtualKeyMappingBase = new TableMappingBase<ColumnMappingBase>(virtualKey, conduitLLMConfigurationEntitiesVirtualKeyTableBase, null);
         conduitLLMConfigurationEntitiesVirtualKeyTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesVirtualKeyMappingBase, false);
-        defaultTableMappings30.Add(conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
+        defaultTableMappings31.Add(conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase25, virtualKey.FindProperty("Id")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)allowedModelsColumnBase, virtualKey.FindProperty("AllowedModels")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)allowedFunctionConfigurationIdsColumnBase, virtualKey.FindProperty("AllowedFunctionConfigurationIds")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)allowedModelsColumnBase, virtualKey.FindProperty("AllowedModels")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)createdAtColumnBase14, virtualKey.FindProperty("CreatedAt")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)descriptionColumnBase6, virtualKey.FindProperty("Description")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)expiresAtColumnBase1, virtualKey.FindProperty("ExpiresAt")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
@@ -4794,25 +4858,25 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase11, virtualKey.FindProperty("UpdatedAt")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)virtualKeyGroupIdColumnBase4, virtualKey.FindProperty("VirtualKeyGroupId")!, conduitLLMConfigurationEntitiesVirtualKeyMappingBase);
 
-        var tableMappings30 = new List<TableMapping>();
-        virtualKey.SetRuntimeAnnotation("Relational:TableMappings", tableMappings30);
+        var tableMappings31 = new List<TableMapping>();
+        virtualKey.SetRuntimeAnnotation("Relational:TableMappings", tableMappings31);
         var virtualKeysTable = new Table("VirtualKeys", null, relationalModel);
         var idColumn25 = new Column("Id", "integer", virtualKeysTable);
         virtualKeysTable.Columns.Add("Id", idColumn25);
         idColumn25.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(idColumn25);
         idColumn25.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-        var allowedModelsColumn = new Column("AllowedModels", "text", virtualKeysTable)
-        {
-            IsNullable = true
-        };
-        virtualKeysTable.Columns.Add("AllowedModels", allowedModelsColumn);
-        allowedModelsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(allowedModelsColumn);
         var allowedFunctionConfigurationIdsColumn = new Column("AllowedFunctionConfigurationIds", "text", virtualKeysTable)
         {
             IsNullable = true
         };
         virtualKeysTable.Columns.Add("AllowedFunctionConfigurationIds", allowedFunctionConfigurationIdsColumn);
         allowedFunctionConfigurationIdsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(allowedFunctionConfigurationIdsColumn);
+        var allowedModelsColumn = new Column("AllowedModels", "text", virtualKeysTable)
+        {
+            IsNullable = true
+        };
+        virtualKeysTable.Columns.Add("AllowedModels", allowedModelsColumn);
+        allowedModelsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(allowedModelsColumn);
         var createdAtColumn14 = new Column("CreatedAt", "timestamp with time zone", virtualKeysTable);
         virtualKeysTable.Columns.Add("CreatedAt", createdAtColumn14);
         createdAtColumn14.Accessors = ColumnAccessorsFactory.CreateGeneric<DateTime>(createdAtColumn14);
@@ -4894,10 +4958,10 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("VirtualKeys", null), virtualKeysTable);
         var virtualKeysTableMapping = new TableMapping(virtualKey, virtualKeysTable, null);
         virtualKeysTable.AddTypeMapping(virtualKeysTableMapping, false);
-        tableMappings30.Add(virtualKeysTableMapping);
+        tableMappings31.Add(virtualKeysTableMapping);
         RelationalModel.CreateColumnMapping(idColumn25, virtualKey.FindProperty("Id")!, virtualKeysTableMapping);
-        RelationalModel.CreateColumnMapping(allowedModelsColumn, virtualKey.FindProperty("AllowedModels")!, virtualKeysTableMapping);
         RelationalModel.CreateColumnMapping(allowedFunctionConfigurationIdsColumn, virtualKey.FindProperty("AllowedFunctionConfigurationIds")!, virtualKeysTableMapping);
+        RelationalModel.CreateColumnMapping(allowedModelsColumn, virtualKey.FindProperty("AllowedModels")!, virtualKeysTableMapping);
         RelationalModel.CreateColumnMapping(createdAtColumn14, virtualKey.FindProperty("CreatedAt")!, virtualKeysTableMapping);
         RelationalModel.CreateColumnMapping(descriptionColumn6, virtualKey.FindProperty("Description")!, virtualKeysTableMapping);
         RelationalModel.CreateColumnMapping(expiresAtColumn1, virtualKey.FindProperty("ExpiresAt")!, virtualKeysTableMapping);
@@ -4917,8 +4981,8 @@ public partial class ConduitDbContextModel
 
         var virtualKeyGroup = FindEntityType("ConduitLLM.Configuration.Entities.VirtualKeyGroup")!;
 
-        var defaultTableMappings31 = new List<TableMappingBase<ColumnMappingBase>>();
-        virtualKeyGroup.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings31);
+        var defaultTableMappings32 = new List<TableMappingBase<ColumnMappingBase>>();
+        virtualKeyGroup.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings32);
         var conduitLLMConfigurationEntitiesVirtualKeyGroupTableBase = new TableBase("ConduitLLM.Configuration.Entities.VirtualKeyGroup", null, relationalModel);
         var balanceColumnBase = new ColumnBase<ColumnMappingBase>("Balance", "numeric(19,8)", conduitLLMConfigurationEntitiesVirtualKeyGroupTableBase);
         conduitLLMConfigurationEntitiesVirtualKeyGroupTableBase.Columns.Add("Balance", balanceColumnBase);
@@ -4972,7 +5036,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.VirtualKeyGroup", conduitLLMConfigurationEntitiesVirtualKeyGroupTableBase);
         var conduitLLMConfigurationEntitiesVirtualKeyGroupMappingBase = new TableMappingBase<ColumnMappingBase>(virtualKeyGroup, conduitLLMConfigurationEntitiesVirtualKeyGroupTableBase, null);
         conduitLLMConfigurationEntitiesVirtualKeyGroupTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesVirtualKeyGroupMappingBase, false);
-        defaultTableMappings31.Add(conduitLLMConfigurationEntitiesVirtualKeyGroupMappingBase);
+        defaultTableMappings32.Add(conduitLLMConfigurationEntitiesVirtualKeyGroupMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase26, virtualKeyGroup.FindProperty("Id")!, conduitLLMConfigurationEntitiesVirtualKeyGroupMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)balanceColumnBase, virtualKeyGroup.FindProperty("Balance")!, conduitLLMConfigurationEntitiesVirtualKeyGroupMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)createdAtColumnBase15, virtualKeyGroup.FindProperty("CreatedAt")!, conduitLLMConfigurationEntitiesVirtualKeyGroupMappingBase);
@@ -4988,8 +5052,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)rowVersionColumnBase1, virtualKeyGroup.FindProperty("RowVersion")!, conduitLLMConfigurationEntitiesVirtualKeyGroupMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase12, virtualKeyGroup.FindProperty("UpdatedAt")!, conduitLLMConfigurationEntitiesVirtualKeyGroupMappingBase);
 
-        var tableMappings31 = new List<TableMapping>();
-        virtualKeyGroup.SetRuntimeAnnotation("Relational:TableMappings", tableMappings31);
+        var tableMappings32 = new List<TableMapping>();
+        virtualKeyGroup.SetRuntimeAnnotation("Relational:TableMappings", tableMappings32);
         var virtualKeyGroupsTable = new Table("VirtualKeyGroups", null, relationalModel);
         var idColumn26 = new Column("Id", "integer", virtualKeyGroupsTable);
         virtualKeyGroupsTable.Columns.Add("Id", idColumn26);
@@ -5058,7 +5122,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("VirtualKeyGroups", null), virtualKeyGroupsTable);
         var virtualKeyGroupsTableMapping = new TableMapping(virtualKeyGroup, virtualKeyGroupsTable, null);
         virtualKeyGroupsTable.AddTypeMapping(virtualKeyGroupsTableMapping, false);
-        tableMappings31.Add(virtualKeyGroupsTableMapping);
+        tableMappings32.Add(virtualKeyGroupsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn26, virtualKeyGroup.FindProperty("Id")!, virtualKeyGroupsTableMapping);
         RelationalModel.CreateColumnMapping(balanceColumn, virtualKeyGroup.FindProperty("Balance")!, virtualKeyGroupsTableMapping);
         RelationalModel.CreateColumnMapping(createdAtColumn15, virtualKeyGroup.FindProperty("CreatedAt")!, virtualKeyGroupsTableMapping);
@@ -5076,8 +5140,8 @@ public partial class ConduitDbContextModel
 
         var virtualKeyGroupTransaction = FindEntityType("ConduitLLM.Configuration.Entities.VirtualKeyGroupTransaction")!;
 
-        var defaultTableMappings32 = new List<TableMappingBase<ColumnMappingBase>>();
-        virtualKeyGroupTransaction.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings32);
+        var defaultTableMappings33 = new List<TableMappingBase<ColumnMappingBase>>();
+        virtualKeyGroupTransaction.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings33);
         var conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionTableBase = new TableBase("ConduitLLM.Configuration.Entities.VirtualKeyGroupTransaction", null, relationalModel);
         var amountColumnBase = new ColumnBase<ColumnMappingBase>("Amount", "numeric(20,8)", conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionTableBase);
         conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionTableBase.Columns.Add("Amount", amountColumnBase);
@@ -5150,7 +5214,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.VirtualKeyGroupTransaction", conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionTableBase);
         var conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionMappingBase = new TableMappingBase<ColumnMappingBase>(virtualKeyGroupTransaction, conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionTableBase, null);
         conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionMappingBase, false);
-        defaultTableMappings32.Add(conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionMappingBase);
+        defaultTableMappings33.Add(conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase27, virtualKeyGroupTransaction.FindProperty("Id")!, conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)amountColumnBase, virtualKeyGroupTransaction.FindProperty("Amount")!, conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)balanceAfterColumnBase, virtualKeyGroupTransaction.FindProperty("BalanceAfter")!, conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionMappingBase);
@@ -5171,8 +5235,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)transactionTypeColumnBase, virtualKeyGroupTransaction.FindProperty("TransactionType")!, conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)virtualKeyGroupIdColumnBase5, virtualKeyGroupTransaction.FindProperty("VirtualKeyGroupId")!, conduitLLMConfigurationEntitiesVirtualKeyGroupTransactionMappingBase);
 
-        var tableMappings32 = new List<TableMapping>();
-        virtualKeyGroupTransaction.SetRuntimeAnnotation("Relational:TableMappings", tableMappings32);
+        var tableMappings33 = new List<TableMapping>();
+        virtualKeyGroupTransaction.SetRuntimeAnnotation("Relational:TableMappings", tableMappings33);
         var virtualKeyGroupTransactionsTable = new Table("VirtualKeyGroupTransactions", null, relationalModel);
         var idColumn27 = new Column("Id", "bigint", virtualKeyGroupTransactionsTable);
         virtualKeyGroupTransactionsTable.Columns.Add("Id", idColumn27);
@@ -5265,7 +5329,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("VirtualKeyGroupTransactions", null), virtualKeyGroupTransactionsTable);
         var virtualKeyGroupTransactionsTableMapping = new TableMapping(virtualKeyGroupTransaction, virtualKeyGroupTransactionsTable, null);
         virtualKeyGroupTransactionsTable.AddTypeMapping(virtualKeyGroupTransactionsTableMapping, false);
-        tableMappings32.Add(virtualKeyGroupTransactionsTableMapping);
+        tableMappings33.Add(virtualKeyGroupTransactionsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn27, virtualKeyGroupTransaction.FindProperty("Id")!, virtualKeyGroupTransactionsTableMapping);
         RelationalModel.CreateColumnMapping(amountColumn, virtualKeyGroupTransaction.FindProperty("Amount")!, virtualKeyGroupTransactionsTableMapping);
         RelationalModel.CreateColumnMapping(balanceAfterColumn, virtualKeyGroupTransaction.FindProperty("BalanceAfter")!, virtualKeyGroupTransactionsTableMapping);
@@ -5288,8 +5352,8 @@ public partial class ConduitDbContextModel
 
         var virtualKeySpendHistory = FindEntityType("ConduitLLM.Configuration.Entities.VirtualKeySpendHistory")!;
 
-        var defaultTableMappings33 = new List<TableMappingBase<ColumnMappingBase>>();
-        virtualKeySpendHistory.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings33);
+        var defaultTableMappings34 = new List<TableMappingBase<ColumnMappingBase>>();
+        virtualKeySpendHistory.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings34);
         var conduitLLMConfigurationEntitiesVirtualKeySpendHistoryTableBase = new TableBase("ConduitLLM.Configuration.Entities.VirtualKeySpendHistory", null, relationalModel);
         var amountColumnBase0 = new ColumnBase<ColumnMappingBase>("Amount", "numeric(12,8)", conduitLLMConfigurationEntitiesVirtualKeySpendHistoryTableBase);
         conduitLLMConfigurationEntitiesVirtualKeySpendHistoryTableBase.Columns.Add("Amount", amountColumnBase0);
@@ -5304,15 +5368,15 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.VirtualKeySpendHistory", conduitLLMConfigurationEntitiesVirtualKeySpendHistoryTableBase);
         var conduitLLMConfigurationEntitiesVirtualKeySpendHistoryMappingBase = new TableMappingBase<ColumnMappingBase>(virtualKeySpendHistory, conduitLLMConfigurationEntitiesVirtualKeySpendHistoryTableBase, null);
         conduitLLMConfigurationEntitiesVirtualKeySpendHistoryTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesVirtualKeySpendHistoryMappingBase, false);
-        defaultTableMappings33.Add(conduitLLMConfigurationEntitiesVirtualKeySpendHistoryMappingBase);
+        defaultTableMappings34.Add(conduitLLMConfigurationEntitiesVirtualKeySpendHistoryMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase28, virtualKeySpendHistory.FindProperty("Id")!, conduitLLMConfigurationEntitiesVirtualKeySpendHistoryMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)amountColumnBase0, virtualKeySpendHistory.FindProperty("Amount")!, conduitLLMConfigurationEntitiesVirtualKeySpendHistoryMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)dateColumnBase, virtualKeySpendHistory.FindProperty("Date")!, conduitLLMConfigurationEntitiesVirtualKeySpendHistoryMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)timestampColumnBase2, virtualKeySpendHistory.FindProperty("Timestamp")!, conduitLLMConfigurationEntitiesVirtualKeySpendHistoryMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)virtualKeyIdColumnBase11, virtualKeySpendHistory.FindProperty("VirtualKeyId")!, conduitLLMConfigurationEntitiesVirtualKeySpendHistoryMappingBase);
 
-        var tableMappings33 = new List<TableMapping>();
-        virtualKeySpendHistory.SetRuntimeAnnotation("Relational:TableMappings", tableMappings33);
+        var tableMappings34 = new List<TableMapping>();
+        virtualKeySpendHistory.SetRuntimeAnnotation("Relational:TableMappings", tableMappings34);
         var virtualKeySpendHistoryTable = new Table("VirtualKeySpendHistory", null, relationalModel);
         var idColumn28 = new Column("Id", "integer", virtualKeySpendHistoryTable);
         virtualKeySpendHistoryTable.Columns.Add("Id", idColumn28);
@@ -5333,7 +5397,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("VirtualKeySpendHistory", null), virtualKeySpendHistoryTable);
         var virtualKeySpendHistoryTableMapping = new TableMapping(virtualKeySpendHistory, virtualKeySpendHistoryTable, null);
         virtualKeySpendHistoryTable.AddTypeMapping(virtualKeySpendHistoryTableMapping, false);
-        tableMappings33.Add(virtualKeySpendHistoryTableMapping);
+        tableMappings34.Add(virtualKeySpendHistoryTableMapping);
         RelationalModel.CreateColumnMapping(idColumn28, virtualKeySpendHistory.FindProperty("Id")!, virtualKeySpendHistoryTableMapping);
         RelationalModel.CreateColumnMapping(amountColumn0, virtualKeySpendHistory.FindProperty("Amount")!, virtualKeySpendHistoryTableMapping);
         RelationalModel.CreateColumnMapping(dateColumn, virtualKeySpendHistory.FindProperty("Date")!, virtualKeySpendHistoryTableMapping);
@@ -5342,8 +5406,8 @@ public partial class ConduitDbContextModel
 
         var webhookDeliveryRecord = FindEntityType("ConduitLLM.Configuration.Entities.WebhookDeliveryRecord")!;
 
-        var defaultTableMappings34 = new List<TableMappingBase<ColumnMappingBase>>();
-        webhookDeliveryRecord.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings34);
+        var defaultTableMappings35 = new List<TableMappingBase<ColumnMappingBase>>();
+        webhookDeliveryRecord.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings35);
         var conduitLLMConfigurationEntitiesWebhookDeliveryRecordTableBase = new TableBase("ConduitLLM.Configuration.Entities.WebhookDeliveryRecord", null, relationalModel);
         var attemptsColumnBase = new ColumnBase<ColumnMappingBase>("Attempts", "integer", conduitLLMConfigurationEntitiesWebhookDeliveryRecordTableBase);
         conduitLLMConfigurationEntitiesWebhookDeliveryRecordTableBase.Columns.Add("Attempts", attemptsColumnBase);
@@ -5394,7 +5458,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.WebhookDeliveryRecord", conduitLLMConfigurationEntitiesWebhookDeliveryRecordTableBase);
         var conduitLLMConfigurationEntitiesWebhookDeliveryRecordMappingBase = new TableMappingBase<ColumnMappingBase>(webhookDeliveryRecord, conduitLLMConfigurationEntitiesWebhookDeliveryRecordTableBase, null);
         conduitLLMConfigurationEntitiesWebhookDeliveryRecordTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesWebhookDeliveryRecordMappingBase, false);
-        defaultTableMappings34.Add(conduitLLMConfigurationEntitiesWebhookDeliveryRecordMappingBase);
+        defaultTableMappings35.Add(conduitLLMConfigurationEntitiesWebhookDeliveryRecordMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase29, webhookDeliveryRecord.FindProperty("Id")!, conduitLLMConfigurationEntitiesWebhookDeliveryRecordMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)attemptsColumnBase, webhookDeliveryRecord.FindProperty("Attempts")!, conduitLLMConfigurationEntitiesWebhookDeliveryRecordMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)claimExpiresAtColumnBase, webhookDeliveryRecord.FindProperty("ClaimExpiresAt")!, conduitLLMConfigurationEntitiesWebhookDeliveryRecordMappingBase);
@@ -5413,8 +5477,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase13, webhookDeliveryRecord.FindProperty("UpdatedAt")!, conduitLLMConfigurationEntitiesWebhookDeliveryRecordMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)virtualKeyIdColumnBase12, webhookDeliveryRecord.FindProperty("VirtualKeyId")!, conduitLLMConfigurationEntitiesWebhookDeliveryRecordMappingBase);
 
-        var tableMappings34 = new List<TableMapping>();
-        webhookDeliveryRecord.SetRuntimeAnnotation("Relational:TableMappings", tableMappings34);
+        var tableMappings35 = new List<TableMapping>();
+        webhookDeliveryRecord.SetRuntimeAnnotation("Relational:TableMappings", tableMappings35);
         var webhookDeliveriesTable = new Table("WebhookDeliveries", null, relationalModel);
         var idColumn29 = new Column("Id", "character varying(64)", webhookDeliveriesTable);
         webhookDeliveriesTable.Columns.Add("Id", idColumn29);
@@ -5482,7 +5546,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("WebhookDeliveries", null), webhookDeliveriesTable);
         var webhookDeliveriesTableMapping = new TableMapping(webhookDeliveryRecord, webhookDeliveriesTable, null);
         webhookDeliveriesTable.AddTypeMapping(webhookDeliveriesTableMapping, false);
-        tableMappings34.Add(webhookDeliveriesTableMapping);
+        tableMappings35.Add(webhookDeliveriesTableMapping);
         RelationalModel.CreateColumnMapping(idColumn29, webhookDeliveryRecord.FindProperty("Id")!, webhookDeliveriesTableMapping);
         RelationalModel.CreateColumnMapping(attemptsColumn, webhookDeliveryRecord.FindProperty("Attempts")!, webhookDeliveriesTableMapping);
         RelationalModel.CreateColumnMapping(claimExpiresAtColumn, webhookDeliveryRecord.FindProperty("ClaimExpiresAt")!, webhookDeliveriesTableMapping);
@@ -5503,8 +5567,8 @@ public partial class ConduitDbContextModel
 
         var webhookReplayAudit = FindEntityType("ConduitLLM.Configuration.Entities.WebhookReplayAudit")!;
 
-        var defaultTableMappings35 = new List<TableMappingBase<ColumnMappingBase>>();
-        webhookReplayAudit.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings35);
+        var defaultTableMappings36 = new List<TableMappingBase<ColumnMappingBase>>();
+        webhookReplayAudit.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings36);
         var conduitLLMConfigurationEntitiesWebhookReplayAuditTableBase = new TableBase("ConduitLLM.Configuration.Entities.WebhookReplayAudit", null, relationalModel);
         var actorColumnBase = new ColumnBase<ColumnMappingBase>("Actor", "character varying(128)", conduitLLMConfigurationEntitiesWebhookReplayAuditTableBase);
         conduitLLMConfigurationEntitiesWebhookReplayAuditTableBase.Columns.Add("Actor", actorColumnBase);
@@ -5528,7 +5592,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Configuration.Entities.WebhookReplayAudit", conduitLLMConfigurationEntitiesWebhookReplayAuditTableBase);
         var conduitLLMConfigurationEntitiesWebhookReplayAuditMappingBase = new TableMappingBase<ColumnMappingBase>(webhookReplayAudit, conduitLLMConfigurationEntitiesWebhookReplayAuditTableBase, null);
         conduitLLMConfigurationEntitiesWebhookReplayAuditTableBase.AddTypeMapping(conduitLLMConfigurationEntitiesWebhookReplayAuditMappingBase, false);
-        defaultTableMappings35.Add(conduitLLMConfigurationEntitiesWebhookReplayAuditMappingBase);
+        defaultTableMappings36.Add(conduitLLMConfigurationEntitiesWebhookReplayAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)operationIdColumnBase1, webhookReplayAudit.FindProperty("OperationId")!, conduitLLMConfigurationEntitiesWebhookReplayAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)actorColumnBase, webhookReplayAudit.FindProperty("Actor")!, conduitLLMConfigurationEntitiesWebhookReplayAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)cycleColumnBase0, webhookReplayAudit.FindProperty("Cycle")!, conduitLLMConfigurationEntitiesWebhookReplayAuditMappingBase);
@@ -5538,8 +5602,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)requestedAtColumnBase, webhookReplayAudit.FindProperty("RequestedAt")!, conduitLLMConfigurationEntitiesWebhookReplayAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)retainUntilColumnBase0, webhookReplayAudit.FindProperty("RetainUntil")!, conduitLLMConfigurationEntitiesWebhookReplayAuditMappingBase);
 
-        var tableMappings35 = new List<TableMapping>();
-        webhookReplayAudit.SetRuntimeAnnotation("Relational:TableMappings", tableMappings35);
+        var tableMappings36 = new List<TableMapping>();
+        webhookReplayAudit.SetRuntimeAnnotation("Relational:TableMappings", tableMappings36);
         var webhookReplayAuditsTable = new Table("WebhookReplayAudits", null, relationalModel);
         var operationIdColumn1 = new Column("OperationId", "uuid", webhookReplayAuditsTable);
         webhookReplayAuditsTable.Columns.Add("OperationId", operationIdColumn1);
@@ -5571,7 +5635,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("WebhookReplayAudits", null), webhookReplayAuditsTable);
         var webhookReplayAuditsTableMapping = new TableMapping(webhookReplayAudit, webhookReplayAuditsTable, null);
         webhookReplayAuditsTable.AddTypeMapping(webhookReplayAuditsTableMapping, false);
-        tableMappings35.Add(webhookReplayAuditsTableMapping);
+        tableMappings36.Add(webhookReplayAuditsTableMapping);
         RelationalModel.CreateColumnMapping(operationIdColumn1, webhookReplayAudit.FindProperty("OperationId")!, webhookReplayAuditsTableMapping);
         RelationalModel.CreateColumnMapping(actorColumn, webhookReplayAudit.FindProperty("Actor")!, webhookReplayAuditsTableMapping);
         RelationalModel.CreateColumnMapping(cycleColumn0, webhookReplayAudit.FindProperty("Cycle")!, webhookReplayAuditsTableMapping);
@@ -5583,8 +5647,8 @@ public partial class ConduitDbContextModel
 
         var functionCallAudit = FindEntityType("ConduitLLM.Functions.Entities.FunctionCallAudit")!;
 
-        var defaultTableMappings36 = new List<TableMappingBase<ColumnMappingBase>>();
-        functionCallAudit.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings36);
+        var defaultTableMappings37 = new List<TableMappingBase<ColumnMappingBase>>();
+        functionCallAudit.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings37);
         var conduitLLMFunctionsEntitiesFunctionCallAuditTableBase = new TableBase("ConduitLLM.Functions.Entities.FunctionCallAudit", null, relationalModel);
         var chatCompletionIdColumnBase = new ColumnBase<ColumnMappingBase>("ChatCompletionId", "uuid", conduitLLMFunctionsEntitiesFunctionCallAuditTableBase)
         {
@@ -5649,7 +5713,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Functions.Entities.FunctionCallAudit", conduitLLMFunctionsEntitiesFunctionCallAuditTableBase);
         var conduitLLMFunctionsEntitiesFunctionCallAuditMappingBase = new TableMappingBase<ColumnMappingBase>(functionCallAudit, conduitLLMFunctionsEntitiesFunctionCallAuditTableBase, null);
         conduitLLMFunctionsEntitiesFunctionCallAuditTableBase.AddTypeMapping(conduitLLMFunctionsEntitiesFunctionCallAuditMappingBase, false);
-        defaultTableMappings36.Add(conduitLLMFunctionsEntitiesFunctionCallAuditMappingBase);
+        defaultTableMappings37.Add(conduitLLMFunctionsEntitiesFunctionCallAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase30, functionCallAudit.FindProperty("Id")!, conduitLLMFunctionsEntitiesFunctionCallAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)chatCompletionIdColumnBase, functionCallAudit.FindProperty("ChatCompletionId")!, conduitLLMFunctionsEntitiesFunctionCallAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)costColumnBase1, functionCallAudit.FindProperty("Cost")!, conduitLLMFunctionsEntitiesFunctionCallAuditMappingBase);
@@ -5666,8 +5730,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)timestampColumnBase3, functionCallAudit.FindProperty("Timestamp")!, conduitLLMFunctionsEntitiesFunctionCallAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)virtualKeyIdColumnBase13, functionCallAudit.FindProperty("VirtualKeyId")!, conduitLLMFunctionsEntitiesFunctionCallAuditMappingBase);
 
-        var tableMappings36 = new List<TableMapping>();
-        functionCallAudit.SetRuntimeAnnotation("Relational:TableMappings", tableMappings36);
+        var tableMappings37 = new List<TableMapping>();
+        functionCallAudit.SetRuntimeAnnotation("Relational:TableMappings", tableMappings37);
         var functionCallAuditsTable = new Table("FunctionCallAudits", null, relationalModel);
         var idColumn30 = new Column("Id", "uuid", functionCallAuditsTable);
         functionCallAuditsTable.Columns.Add("Id", idColumn30);
@@ -5747,7 +5811,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("FunctionCallAudits", null), functionCallAuditsTable);
         var functionCallAuditsTableMapping = new TableMapping(functionCallAudit, functionCallAuditsTable, null);
         functionCallAuditsTable.AddTypeMapping(functionCallAuditsTableMapping, false);
-        tableMappings36.Add(functionCallAuditsTableMapping);
+        tableMappings37.Add(functionCallAuditsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn30, functionCallAudit.FindProperty("Id")!, functionCallAuditsTableMapping);
         RelationalModel.CreateColumnMapping(chatCompletionIdColumn, functionCallAudit.FindProperty("ChatCompletionId")!, functionCallAuditsTableMapping);
         RelationalModel.CreateColumnMapping(costColumn1, functionCallAudit.FindProperty("Cost")!, functionCallAuditsTableMapping);
@@ -5766,8 +5830,8 @@ public partial class ConduitDbContextModel
 
         var functionConfiguration = FindEntityType("ConduitLLM.Functions.Entities.FunctionConfiguration")!;
 
-        var defaultTableMappings37 = new List<TableMappingBase<ColumnMappingBase>>();
-        functionConfiguration.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings37);
+        var defaultTableMappings38 = new List<TableMappingBase<ColumnMappingBase>>();
+        functionConfiguration.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings38);
         var conduitLLMFunctionsEntitiesFunctionConfigurationTableBase = new TableBase("ConduitLLM.Functions.Entities.FunctionConfiguration", null, relationalModel);
         var baseUrlColumnBase1 = new ColumnBase<ColumnMappingBase>("BaseUrl", "character varying(500)", conduitLLMFunctionsEntitiesFunctionConfigurationTableBase)
         {
@@ -5823,7 +5887,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Functions.Entities.FunctionConfiguration", conduitLLMFunctionsEntitiesFunctionConfigurationTableBase);
         var conduitLLMFunctionsEntitiesFunctionConfigurationMappingBase = new TableMappingBase<ColumnMappingBase>(functionConfiguration, conduitLLMFunctionsEntitiesFunctionConfigurationTableBase, null);
         conduitLLMFunctionsEntitiesFunctionConfigurationTableBase.AddTypeMapping(conduitLLMFunctionsEntitiesFunctionConfigurationMappingBase, false);
-        defaultTableMappings37.Add(conduitLLMFunctionsEntitiesFunctionConfigurationMappingBase);
+        defaultTableMappings38.Add(conduitLLMFunctionsEntitiesFunctionConfigurationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase31, functionConfiguration.FindProperty("Id")!, conduitLLMFunctionsEntitiesFunctionConfigurationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)baseUrlColumnBase1, functionConfiguration.FindProperty("BaseUrl")!, conduitLLMFunctionsEntitiesFunctionConfigurationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)cacheTtlMinutesColumnBase, functionConfiguration.FindProperty("CacheTtlMinutes")!, conduitLLMFunctionsEntitiesFunctionConfigurationMappingBase);
@@ -5840,8 +5904,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)timeoutSecondsColumnBase, functionConfiguration.FindProperty("TimeoutSeconds")!, conduitLLMFunctionsEntitiesFunctionConfigurationMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase14, functionConfiguration.FindProperty("UpdatedAt")!, conduitLLMFunctionsEntitiesFunctionConfigurationMappingBase);
 
-        var tableMappings37 = new List<TableMapping>();
-        functionConfiguration.SetRuntimeAnnotation("Relational:TableMappings", tableMappings37);
+        var tableMappings38 = new List<TableMapping>();
+        functionConfiguration.SetRuntimeAnnotation("Relational:TableMappings", tableMappings38);
         var functionConfigurationsTable = new Table("FunctionConfigurations", null, relationalModel);
         var idColumn31 = new Column("Id", "integer", functionConfigurationsTable);
         functionConfigurationsTable.Columns.Add("Id", idColumn31);
@@ -5913,7 +5977,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("FunctionConfigurations", null), functionConfigurationsTable);
         var functionConfigurationsTableMapping = new TableMapping(functionConfiguration, functionConfigurationsTable, null);
         functionConfigurationsTable.AddTypeMapping(functionConfigurationsTableMapping, false);
-        tableMappings37.Add(functionConfigurationsTableMapping);
+        tableMappings38.Add(functionConfigurationsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn31, functionConfiguration.FindProperty("Id")!, functionConfigurationsTableMapping);
         RelationalModel.CreateColumnMapping(baseUrlColumn1, functionConfiguration.FindProperty("BaseUrl")!, functionConfigurationsTableMapping);
         RelationalModel.CreateColumnMapping(cacheTtlMinutesColumn, functionConfiguration.FindProperty("CacheTtlMinutes")!, functionConfigurationsTableMapping);
@@ -5932,8 +5996,8 @@ public partial class ConduitDbContextModel
 
         var functionCost = FindEntityType("ConduitLLM.Functions.Entities.FunctionCost")!;
 
-        var defaultTableMappings38 = new List<TableMappingBase<ColumnMappingBase>>();
-        functionCost.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings38);
+        var defaultTableMappings39 = new List<TableMappingBase<ColumnMappingBase>>();
+        functionCost.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings39);
         var conduitLLMFunctionsEntitiesFunctionCostTableBase = new TableBase("ConduitLLM.Functions.Entities.FunctionCost", null, relationalModel);
         var baseCostColumnBase = new ColumnBase<ColumnMappingBase>("BaseCost", "numeric(18,8)", conduitLLMFunctionsEntitiesFunctionCostTableBase)
         {
@@ -6006,7 +6070,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Functions.Entities.FunctionCost", conduitLLMFunctionsEntitiesFunctionCostTableBase);
         var conduitLLMFunctionsEntitiesFunctionCostMappingBase = new TableMappingBase<ColumnMappingBase>(functionCost, conduitLLMFunctionsEntitiesFunctionCostTableBase, null);
         conduitLLMFunctionsEntitiesFunctionCostTableBase.AddTypeMapping(conduitLLMFunctionsEntitiesFunctionCostMappingBase, false);
-        defaultTableMappings38.Add(conduitLLMFunctionsEntitiesFunctionCostMappingBase);
+        defaultTableMappings39.Add(conduitLLMFunctionsEntitiesFunctionCostMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase32, functionCost.FindProperty("Id")!, conduitLLMFunctionsEntitiesFunctionCostMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)baseCostColumnBase, functionCost.FindProperty("BaseCost")!, conduitLLMFunctionsEntitiesFunctionCostMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)costNameColumnBase0, functionCost.FindProperty("CostName")!, conduitLLMFunctionsEntitiesFunctionCostMappingBase);
@@ -6027,8 +6091,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)tieredPricingColumnBase, functionCost.FindProperty("TieredPricing")!, conduitLLMFunctionsEntitiesFunctionCostMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase15, functionCost.FindProperty("UpdatedAt")!, conduitLLMFunctionsEntitiesFunctionCostMappingBase);
 
-        var tableMappings38 = new List<TableMapping>();
-        functionCost.SetRuntimeAnnotation("Relational:TableMappings", tableMappings38);
+        var tableMappings39 = new List<TableMapping>();
+        functionCost.SetRuntimeAnnotation("Relational:TableMappings", tableMappings39);
         var functionCostsTable = new Table("FunctionCosts", null, relationalModel);
         var idColumn32 = new Column("Id", "integer", functionCostsTable);
         functionCostsTable.Columns.Add("Id", idColumn32);
@@ -6121,7 +6185,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("FunctionCosts", null), functionCostsTable);
         var functionCostsTableMapping = new TableMapping(functionCost, functionCostsTable, null);
         functionCostsTable.AddTypeMapping(functionCostsTableMapping, false);
-        tableMappings38.Add(functionCostsTableMapping);
+        tableMappings39.Add(functionCostsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn32, functionCost.FindProperty("Id")!, functionCostsTableMapping);
         RelationalModel.CreateColumnMapping(baseCostColumn, functionCost.FindProperty("BaseCost")!, functionCostsTableMapping);
         RelationalModel.CreateColumnMapping(costNameColumn0, functionCost.FindProperty("CostName")!, functionCostsTableMapping);
@@ -6144,8 +6208,8 @@ public partial class ConduitDbContextModel
 
         var functionCostMapping = FindEntityType("ConduitLLM.Functions.Entities.FunctionCostMapping")!;
 
-        var defaultTableMappings39 = new List<TableMappingBase<ColumnMappingBase>>();
-        functionCostMapping.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings39);
+        var defaultTableMappings40 = new List<TableMappingBase<ColumnMappingBase>>();
+        functionCostMapping.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings40);
         var conduitLLMFunctionsEntitiesFunctionCostMappingTableBase = new TableBase("ConduitLLM.Functions.Entities.FunctionCostMapping", null, relationalModel);
         var createdAtColumnBase20 = new ColumnBase<ColumnMappingBase>("CreatedAt", "timestamp with time zone", conduitLLMFunctionsEntitiesFunctionCostMappingTableBase);
         conduitLLMFunctionsEntitiesFunctionCostMappingTableBase.Columns.Add("CreatedAt", createdAtColumnBase20);
@@ -6160,15 +6224,15 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Functions.Entities.FunctionCostMapping", conduitLLMFunctionsEntitiesFunctionCostMappingTableBase);
         var conduitLLMFunctionsEntitiesFunctionCostMappingMappingBase = new TableMappingBase<ColumnMappingBase>(functionCostMapping, conduitLLMFunctionsEntitiesFunctionCostMappingTableBase, null);
         conduitLLMFunctionsEntitiesFunctionCostMappingTableBase.AddTypeMapping(conduitLLMFunctionsEntitiesFunctionCostMappingMappingBase, false);
-        defaultTableMappings39.Add(conduitLLMFunctionsEntitiesFunctionCostMappingMappingBase);
+        defaultTableMappings40.Add(conduitLLMFunctionsEntitiesFunctionCostMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase33, functionCostMapping.FindProperty("Id")!, conduitLLMFunctionsEntitiesFunctionCostMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)createdAtColumnBase20, functionCostMapping.FindProperty("CreatedAt")!, conduitLLMFunctionsEntitiesFunctionCostMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)functionConfigurationIdColumnBase0, functionCostMapping.FindProperty("FunctionConfigurationId")!, conduitLLMFunctionsEntitiesFunctionCostMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)functionCostIdColumnBase, functionCostMapping.FindProperty("FunctionCostId")!, conduitLLMFunctionsEntitiesFunctionCostMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)isActiveColumnBase4, functionCostMapping.FindProperty("IsActive")!, conduitLLMFunctionsEntitiesFunctionCostMappingMappingBase);
 
-        var tableMappings39 = new List<TableMapping>();
-        functionCostMapping.SetRuntimeAnnotation("Relational:TableMappings", tableMappings39);
+        var tableMappings40 = new List<TableMapping>();
+        functionCostMapping.SetRuntimeAnnotation("Relational:TableMappings", tableMappings40);
         var functionCostMappingsTable = new Table("FunctionCostMappings", null, relationalModel);
         var idColumn33 = new Column("Id", "integer", functionCostMappingsTable);
         functionCostMappingsTable.Columns.Add("Id", idColumn33);
@@ -6189,7 +6253,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("FunctionCostMappings", null), functionCostMappingsTable);
         var functionCostMappingsTableMapping = new TableMapping(functionCostMapping, functionCostMappingsTable, null);
         functionCostMappingsTable.AddTypeMapping(functionCostMappingsTableMapping, false);
-        tableMappings39.Add(functionCostMappingsTableMapping);
+        tableMappings40.Add(functionCostMappingsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn33, functionCostMapping.FindProperty("Id")!, functionCostMappingsTableMapping);
         RelationalModel.CreateColumnMapping(createdAtColumn20, functionCostMapping.FindProperty("CreatedAt")!, functionCostMappingsTableMapping);
         RelationalModel.CreateColumnMapping(functionConfigurationIdColumn0, functionCostMapping.FindProperty("FunctionConfigurationId")!, functionCostMappingsTableMapping);
@@ -6198,8 +6262,8 @@ public partial class ConduitDbContextModel
 
         var functionCredential = FindEntityType("ConduitLLM.Functions.Entities.FunctionCredential")!;
 
-        var defaultTableMappings40 = new List<TableMappingBase<ColumnMappingBase>>();
-        functionCredential.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings40);
+        var defaultTableMappings41 = new List<TableMappingBase<ColumnMappingBase>>();
+        functionCredential.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings41);
         var conduitLLMFunctionsEntitiesFunctionCredentialTableBase = new TableBase("ConduitLLM.Functions.Entities.FunctionCredential", null, relationalModel);
         var apiKeyColumnBase0 = new ColumnBase<ColumnMappingBase>("ApiKey", "character varying(2000)", conduitLLMFunctionsEntitiesFunctionCredentialTableBase)
         {
@@ -6243,7 +6307,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Functions.Entities.FunctionCredential", conduitLLMFunctionsEntitiesFunctionCredentialTableBase);
         var conduitLLMFunctionsEntitiesFunctionCredentialMappingBase = new TableMappingBase<ColumnMappingBase>(functionCredential, conduitLLMFunctionsEntitiesFunctionCredentialTableBase, null);
         conduitLLMFunctionsEntitiesFunctionCredentialTableBase.AddTypeMapping(conduitLLMFunctionsEntitiesFunctionCredentialMappingBase, false);
-        defaultTableMappings40.Add(conduitLLMFunctionsEntitiesFunctionCredentialMappingBase);
+        defaultTableMappings41.Add(conduitLLMFunctionsEntitiesFunctionCredentialMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase34, functionCredential.FindProperty("Id")!, conduitLLMFunctionsEntitiesFunctionCredentialMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)apiKeyColumnBase0, functionCredential.FindProperty("ApiKey")!, conduitLLMFunctionsEntitiesFunctionCredentialMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)baseUrlColumnBase2, functionCredential.FindProperty("BaseUrl")!, conduitLLMFunctionsEntitiesFunctionCredentialMappingBase);
@@ -6257,8 +6321,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)providerTypeColumnBase6, functionCredential.FindProperty("ProviderType")!, conduitLLMFunctionsEntitiesFunctionCredentialMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)updatedAtColumnBase16, functionCredential.FindProperty("UpdatedAt")!, conduitLLMFunctionsEntitiesFunctionCredentialMappingBase);
 
-        var tableMappings40 = new List<TableMapping>();
-        functionCredential.SetRuntimeAnnotation("Relational:TableMappings", tableMappings40);
+        var tableMappings41 = new List<TableMapping>();
+        functionCredential.SetRuntimeAnnotation("Relational:TableMappings", tableMappings41);
         var functionCredentialsTable = new Table("FunctionCredentials", null, relationalModel);
         var idColumn34 = new Column("Id", "integer", functionCredentialsTable);
         functionCredentialsTable.Columns.Add("Id", idColumn34);
@@ -6315,7 +6379,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("FunctionCredentials", null), functionCredentialsTable);
         var functionCredentialsTableMapping = new TableMapping(functionCredential, functionCredentialsTable, null);
         functionCredentialsTable.AddTypeMapping(functionCredentialsTableMapping, false);
-        tableMappings40.Add(functionCredentialsTableMapping);
+        tableMappings41.Add(functionCredentialsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn34, functionCredential.FindProperty("Id")!, functionCredentialsTableMapping);
         RelationalModel.CreateColumnMapping(apiKeyColumn0, functionCredential.FindProperty("ApiKey")!, functionCredentialsTableMapping);
         RelationalModel.CreateColumnMapping(baseUrlColumn2, functionCredential.FindProperty("BaseUrl")!, functionCredentialsTableMapping);
@@ -6331,8 +6395,8 @@ public partial class ConduitDbContextModel
 
         var functionExecution = FindEntityType("ConduitLLM.Functions.Entities.FunctionExecution")!;
 
-        var defaultTableMappings41 = new List<TableMappingBase<ColumnMappingBase>>();
-        functionExecution.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings41);
+        var defaultTableMappings42 = new List<TableMappingBase<ColumnMappingBase>>();
+        functionExecution.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings42);
         var conduitLLMFunctionsEntitiesFunctionExecutionTableBase = new TableBase("ConduitLLM.Functions.Entities.FunctionExecution", null, relationalModel);
         var actualCostColumnBase = new ColumnBase<ColumnMappingBase>("ActualCost", "numeric(18,8)", conduitLLMFunctionsEntitiesFunctionExecutionTableBase)
         {
@@ -6430,7 +6494,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Functions.Entities.FunctionExecution", conduitLLMFunctionsEntitiesFunctionExecutionTableBase);
         var conduitLLMFunctionsEntitiesFunctionExecutionMappingBase = new TableMappingBase<ColumnMappingBase>(functionExecution, conduitLLMFunctionsEntitiesFunctionExecutionTableBase, null);
         conduitLLMFunctionsEntitiesFunctionExecutionTableBase.AddTypeMapping(conduitLLMFunctionsEntitiesFunctionExecutionMappingBase, false);
-        defaultTableMappings41.Add(conduitLLMFunctionsEntitiesFunctionExecutionMappingBase);
+        defaultTableMappings42.Add(conduitLLMFunctionsEntitiesFunctionExecutionMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase35, functionExecution.FindProperty("Id")!, conduitLLMFunctionsEntitiesFunctionExecutionMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)actualCostColumnBase, functionExecution.FindProperty("ActualCost")!, conduitLLMFunctionsEntitiesFunctionExecutionMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)completedAtColumnBase3, functionExecution.FindProperty("CompletedAt")!, conduitLLMFunctionsEntitiesFunctionExecutionMappingBase);
@@ -6456,8 +6520,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)webhookDeliveredColumnBase, functionExecution.FindProperty("WebhookDelivered")!, conduitLLMFunctionsEntitiesFunctionExecutionMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)webhookUrlColumnBase, functionExecution.FindProperty("WebhookUrl")!, conduitLLMFunctionsEntitiesFunctionExecutionMappingBase);
 
-        var tableMappings41 = new List<TableMapping>();
-        functionExecution.SetRuntimeAnnotation("Relational:TableMappings", tableMappings41);
+        var tableMappings42 = new List<TableMapping>();
+        functionExecution.SetRuntimeAnnotation("Relational:TableMappings", tableMappings42);
         var functionExecutionsTable = new Table("FunctionExecutions", null, relationalModel);
         var idColumn35 = new Column("Id", "uuid", functionExecutionsTable);
         functionExecutionsTable.Columns.Add("Id", idColumn35);
@@ -6579,7 +6643,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("FunctionExecutions", null), functionExecutionsTable);
         var functionExecutionsTableMapping = new TableMapping(functionExecution, functionExecutionsTable, null);
         functionExecutionsTable.AddTypeMapping(functionExecutionsTableMapping, false);
-        tableMappings41.Add(functionExecutionsTableMapping);
+        tableMappings42.Add(functionExecutionsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn35, functionExecution.FindProperty("Id")!, functionExecutionsTableMapping);
         RelationalModel.CreateColumnMapping(actualCostColumn, functionExecution.FindProperty("ActualCost")!, functionExecutionsTableMapping);
         RelationalModel.CreateColumnMapping(completedAtColumn3, functionExecution.FindProperty("CompletedAt")!, functionExecutionsTableMapping);
@@ -6607,8 +6671,8 @@ public partial class ConduitDbContextModel
 
         var functionExecutionAudit = FindEntityType("ConduitLLM.Functions.Entities.FunctionExecutionAudit")!;
 
-        var defaultTableMappings42 = new List<TableMappingBase<ColumnMappingBase>>();
-        functionExecutionAudit.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings42);
+        var defaultTableMappings43 = new List<TableMappingBase<ColumnMappingBase>>();
+        functionExecutionAudit.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings43);
         var conduitLLMFunctionsEntitiesFunctionExecutionAuditTableBase = new TableBase("ConduitLLM.Functions.Entities.FunctionExecutionAudit", null, relationalModel);
         var costColumnBase2 = new ColumnBase<ColumnMappingBase>("Cost", "numeric(18,8)", conduitLLMFunctionsEntitiesFunctionExecutionAuditTableBase)
         {
@@ -6646,7 +6710,7 @@ public partial class ConduitDbContextModel
         relationalModel.DefaultTables.Add("ConduitLLM.Functions.Entities.FunctionExecutionAudit", conduitLLMFunctionsEntitiesFunctionExecutionAuditTableBase);
         var conduitLLMFunctionsEntitiesFunctionExecutionAuditMappingBase = new TableMappingBase<ColumnMappingBase>(functionExecutionAudit, conduitLLMFunctionsEntitiesFunctionExecutionAuditTableBase, null);
         conduitLLMFunctionsEntitiesFunctionExecutionAuditTableBase.AddTypeMapping(conduitLLMFunctionsEntitiesFunctionExecutionAuditMappingBase, false);
-        defaultTableMappings42.Add(conduitLLMFunctionsEntitiesFunctionExecutionAuditMappingBase);
+        defaultTableMappings43.Add(conduitLLMFunctionsEntitiesFunctionExecutionAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase36, functionExecutionAudit.FindProperty("Id")!, conduitLLMFunctionsEntitiesFunctionExecutionAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)costColumnBase2, functionExecutionAudit.FindProperty("Cost")!, conduitLLMFunctionsEntitiesFunctionExecutionAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)eventDetailsColumnBase, functionExecutionAudit.FindProperty("EventDetails")!, conduitLLMFunctionsEntitiesFunctionExecutionAuditMappingBase);
@@ -6657,8 +6721,8 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)timestampColumnBase4, functionExecutionAudit.FindProperty("Timestamp")!, conduitLLMFunctionsEntitiesFunctionExecutionAuditMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)virtualKeyIdColumnBase15, functionExecutionAudit.FindProperty("VirtualKeyId")!, conduitLLMFunctionsEntitiesFunctionExecutionAuditMappingBase);
 
-        var tableMappings42 = new List<TableMapping>();
-        functionExecutionAudit.SetRuntimeAnnotation("Relational:TableMappings", tableMappings42);
+        var tableMappings43 = new List<TableMapping>();
+        functionExecutionAudit.SetRuntimeAnnotation("Relational:TableMappings", tableMappings43);
         var functionExecutionAuditsTable = new Table("FunctionExecutionAudits", null, relationalModel);
         var idColumn36 = new Column("Id", "uuid", functionExecutionAuditsTable);
         functionExecutionAuditsTable.Columns.Add("Id", idColumn36);
@@ -6705,7 +6769,7 @@ public partial class ConduitDbContextModel
         relationalModel.Tables.Add(("FunctionExecutionAudits", null), functionExecutionAuditsTable);
         var functionExecutionAuditsTableMapping = new TableMapping(functionExecutionAudit, functionExecutionAuditsTable, null);
         functionExecutionAuditsTable.AddTypeMapping(functionExecutionAuditsTableMapping, false);
-        tableMappings42.Add(functionExecutionAuditsTableMapping);
+        tableMappings43.Add(functionExecutionAuditsTableMapping);
         RelationalModel.CreateColumnMapping(idColumn36, functionExecutionAudit.FindProperty("Id")!, functionExecutionAuditsTableMapping);
         RelationalModel.CreateColumnMapping(costColumn2, functionExecutionAudit.FindProperty("Cost")!, functionExecutionAuditsTableMapping);
         RelationalModel.CreateColumnMapping(eventDetailsColumn, functionExecutionAudit.FindProperty("EventDetails")!, functionExecutionAuditsTableMapping);
@@ -7668,6 +7732,24 @@ public partial class ConduitDbContextModel
         iX_ModelAuthor_Name_Unique.MappedIndexes.Add(iX_ModelAuthor_Name_UniqueIx);
         RelationalModel.GetOrCreateTableIndexes(iX_ModelAuthor_Name_UniqueIx).Add(iX_ModelAuthor_Name_Unique);
         modelAuthorsTable.Indexes.Add("IX_ModelAuthor_Name_Unique", iX_ModelAuthor_Name_Unique);
+        var pK_ModelCostCatalogSources = new UniqueConstraint("PK_ModelCostCatalogSources", modelCostCatalogSourcesTable, new[] { associationIdColumn });
+        modelCostCatalogSourcesTable.PrimaryKey = pK_ModelCostCatalogSources;
+        pK_ModelCostCatalogSources.SetRowKeyValueFactory(new SimpleRowKeyValueFactory<int>(pK_ModelCostCatalogSources));
+        var pK_ModelCostCatalogSourcesKey = RelationalModel.GetKey(this,
+            "ConduitLLM.Configuration.Entities.ModelCostCatalogSource",
+            new[] { "AssociationId" });
+        pK_ModelCostCatalogSources.MappedKeys.Add(pK_ModelCostCatalogSourcesKey);
+        RelationalModel.GetOrCreateUniqueConstraints(pK_ModelCostCatalogSourcesKey).Add(pK_ModelCostCatalogSources);
+        modelCostCatalogSourcesTable.UniqueConstraints.Add("PK_ModelCostCatalogSources", pK_ModelCostCatalogSources);
+        var iX_ModelCostCatalogSources_ModelCostId = new TableIndex(
+        "IX_ModelCostCatalogSources_ModelCostId", modelCostCatalogSourcesTable, new[] { modelCostIdColumn }, false);
+        iX_ModelCostCatalogSources_ModelCostId.SetRowIndexValueFactory(new SimpleRowIndexValueFactory<int>(iX_ModelCostCatalogSources_ModelCostId));
+        var iX_ModelCostCatalogSources_ModelCostIdIx = RelationalModel.GetIndex(this,
+            "ConduitLLM.Configuration.Entities.ModelCostCatalogSource",
+            new[] { "ModelCostId" });
+        iX_ModelCostCatalogSources_ModelCostId.MappedIndexes.Add(iX_ModelCostCatalogSources_ModelCostIdIx);
+        RelationalModel.GetOrCreateTableIndexes(iX_ModelCostCatalogSources_ModelCostIdIx).Add(iX_ModelCostCatalogSources_ModelCostId);
+        modelCostCatalogSourcesTable.Indexes.Add("IX_ModelCostCatalogSources_ModelCostId", iX_ModelCostCatalogSources_ModelCostId);
         var pK_ModelCosts = new UniqueConstraint("PK_ModelCosts", modelCostsTable, new[] { idColumn11 });
         modelCostsTable.PrimaryKey = pK_ModelCosts;
         pK_ModelCosts.SetRowKeyValueFactory(new SimpleRowKeyValueFactory<int>(pK_ModelCosts));
@@ -7696,7 +7778,7 @@ public partial class ConduitDbContextModel
         RelationalModel.GetOrCreateUniqueConstraints(pK_ModelIdentifiersKey).Add(pK_ModelIdentifiers);
         modelIdentifiersTable.UniqueConstraints.Add("PK_ModelIdentifiers", pK_ModelIdentifiers);
         var iX_ModelIdentifier_Identifier = new TableIndex(
-        "IX_ModelIdentifier_Identifier", modelIdentifiersTable, new[] { identifierColumn }, false);
+        "IX_ModelIdentifier_Identifier", modelIdentifiersTable, new[] { identifierColumn0 }, false);
         iX_ModelIdentifier_Identifier.SetRowIndexValueFactory(new SimpleRowIndexValueFactory<string>(iX_ModelIdentifier_Identifier));
         var iX_ModelIdentifier_IdentifierIx = RelationalModel.GetIndex(this,
             "ConduitLLM.Configuration.Entities.ModelProviderTypeAssociation",
@@ -7723,7 +7805,7 @@ public partial class ConduitDbContextModel
         RelationalModel.GetOrCreateTableIndexes(iX_ModelIdentifier_ModelIdIx).Add(iX_ModelIdentifier_ModelId);
         modelIdentifiersTable.Indexes.Add("IX_ModelIdentifier_ModelId", iX_ModelIdentifier_ModelId);
         var iX_ModelIdentifier_Provider_Identifier_Unique = new TableIndex(
-        "IX_ModelIdentifier_Provider_Identifier_Unique", modelIdentifiersTable, new[] { providerColumn0, identifierColumn }, true);
+        "IX_ModelIdentifier_Provider_Identifier_Unique", modelIdentifiersTable, new[] { providerColumn1, identifierColumn0 }, true);
         iX_ModelIdentifier_Provider_Identifier_Unique.SetRowIndexValueFactory(new CompositeRowIndexValueFactory(iX_ModelIdentifier_Provider_Identifier_Unique));
         var iX_ModelIdentifier_Provider_Identifier_UniqueIx = RelationalModel.GetIndex(this,
             "ConduitLLM.Configuration.Entities.ModelProviderTypeAssociation",
@@ -7732,7 +7814,7 @@ public partial class ConduitDbContextModel
         RelationalModel.GetOrCreateTableIndexes(iX_ModelIdentifier_Provider_Identifier_UniqueIx).Add(iX_ModelIdentifier_Provider_Identifier_Unique);
         modelIdentifiersTable.Indexes.Add("IX_ModelIdentifier_Provider_Identifier_Unique", iX_ModelIdentifier_Provider_Identifier_Unique);
         var iX_ModelIdentifiers_ModelCostId = new TableIndex(
-        "IX_ModelIdentifiers_ModelCostId", modelIdentifiersTable, new[] { modelCostIdColumn }, false);
+        "IX_ModelIdentifiers_ModelCostId", modelIdentifiersTable, new[] { modelCostIdColumn0 }, false);
         iX_ModelIdentifiers_ModelCostId.SetRowIndexValueFactory(new SimpleRowIndexValueFactory<int>(iX_ModelIdentifiers_ModelCostId));
         var iX_ModelIdentifiers_ModelCostIdIx = RelationalModel.GetIndex(this,
             "ConduitLLM.Configuration.Entities.ModelProviderTypeAssociation",
@@ -8083,7 +8165,7 @@ public partial class ConduitDbContextModel
         RelationalModel.GetOrCreateTableIndexes(iX_ProviderTool_IsActiveIx).Add(iX_ProviderTool_IsActive);
         providerToolsTable.Indexes.Add("IX_ProviderTool_IsActive", iX_ProviderTool_IsActive);
         var iX_ProviderTool_Provider_ToolName = new TableIndex(
-        "IX_ProviderTool_Provider_ToolName", providerToolsTable, new[] { providerColumn1, toolNameColumn }, true);
+        "IX_ProviderTool_Provider_ToolName", providerToolsTable, new[] { providerColumn2, toolNameColumn }, true);
         iX_ProviderTool_Provider_ToolName.SetRowIndexValueFactory(new CompositeRowIndexValueFactory(iX_ProviderTool_Provider_ToolName));
         var iX_ProviderTool_Provider_ToolNameIx = RelationalModel.GetIndex(this,
             "ConduitLLM.Configuration.Entities.ProviderTool",
@@ -8636,9 +8718,37 @@ public partial class ConduitDbContextModel
         RelationalModel.GetOrCreateForeignKeyConstraints(fK_MediaRecords_VirtualKeys_VirtualKeyIdFk).Add(fK_MediaRecords_VirtualKeys_VirtualKeyId);
         mediaRecordsTable.ForeignKeyConstraints.Add(fK_MediaRecords_VirtualKeys_VirtualKeyId);
         virtualKeysTable.ReferencingForeignKeyConstraints.Add(fK_MediaRecords_VirtualKeys_VirtualKeyId);
+        var fK_ModelCostCatalogSources_ModelCosts_ModelCostId = new ForeignKeyConstraint(
+            "FK_ModelCostCatalogSources_ModelCosts_ModelCostId", modelCostCatalogSourcesTable, modelCostsTable,
+            new[] { modelCostIdColumn },
+            modelCostsTable.FindUniqueConstraint("PK_ModelCosts")!, ReferentialAction.Cascade);
+        fK_ModelCostCatalogSources_ModelCosts_ModelCostId.SetRowForeignKeyValueFactory(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory<int, int>(fK_ModelCostCatalogSources_ModelCosts_ModelCostId));
+        var fK_ModelCostCatalogSources_ModelCosts_ModelCostIdFk = RelationalModel.GetForeignKey(this,
+            "ConduitLLM.Configuration.Entities.ModelCostCatalogSource",
+            new[] { "ModelCostId" },
+            "ConduitLLM.Configuration.Entities.ModelCost",
+            new[] { "Id" });
+        fK_ModelCostCatalogSources_ModelCosts_ModelCostId.MappedForeignKeys.Add(fK_ModelCostCatalogSources_ModelCosts_ModelCostIdFk);
+        RelationalModel.GetOrCreateForeignKeyConstraints(fK_ModelCostCatalogSources_ModelCosts_ModelCostIdFk).Add(fK_ModelCostCatalogSources_ModelCosts_ModelCostId);
+        modelCostCatalogSourcesTable.ForeignKeyConstraints.Add(fK_ModelCostCatalogSources_ModelCosts_ModelCostId);
+        modelCostsTable.ReferencingForeignKeyConstraints.Add(fK_ModelCostCatalogSources_ModelCosts_ModelCostId);
+        var fK_ModelCostCatalogSources_ModelIdentifiers_AssociationId = new ForeignKeyConstraint(
+            "FK_ModelCostCatalogSources_ModelIdentifiers_AssociationId", modelCostCatalogSourcesTable, modelIdentifiersTable,
+            new[] { associationIdColumn },
+            modelIdentifiersTable.FindUniqueConstraint("PK_ModelIdentifiers")!, ReferentialAction.Cascade);
+        fK_ModelCostCatalogSources_ModelIdentifiers_AssociationId.SetRowForeignKeyValueFactory(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory<int, int>(fK_ModelCostCatalogSources_ModelIdentifiers_AssociationId));
+        var fK_ModelCostCatalogSources_ModelIdentifiers_AssociationIdFk = RelationalModel.GetForeignKey(this,
+            "ConduitLLM.Configuration.Entities.ModelCostCatalogSource",
+            new[] { "AssociationId" },
+            "ConduitLLM.Configuration.Entities.ModelProviderTypeAssociation",
+            new[] { "Id" });
+        fK_ModelCostCatalogSources_ModelIdentifiers_AssociationId.MappedForeignKeys.Add(fK_ModelCostCatalogSources_ModelIdentifiers_AssociationIdFk);
+        RelationalModel.GetOrCreateForeignKeyConstraints(fK_ModelCostCatalogSources_ModelIdentifiers_AssociationIdFk).Add(fK_ModelCostCatalogSources_ModelIdentifiers_AssociationId);
+        modelCostCatalogSourcesTable.ForeignKeyConstraints.Add(fK_ModelCostCatalogSources_ModelIdentifiers_AssociationId);
+        modelIdentifiersTable.ReferencingForeignKeyConstraints.Add(fK_ModelCostCatalogSources_ModelIdentifiers_AssociationId);
         var fK_ModelIdentifiers_ModelCosts_ModelCostId = new ForeignKeyConstraint(
             "FK_ModelIdentifiers_ModelCosts_ModelCostId", modelIdentifiersTable, modelCostsTable,
-            new[] { modelCostIdColumn },
+            new[] { modelCostIdColumn0 },
             modelCostsTable.FindUniqueConstraint("PK_ModelCosts")!, ReferentialAction.SetNull);
         fK_ModelIdentifiers_ModelCosts_ModelCostId.SetRowForeignKeyValueFactory(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory<int, int>(fK_ModelIdentifiers_ModelCosts_ModelCostId));
         var fK_ModelIdentifiers_ModelCosts_ModelCostIdFk = RelationalModel.GetForeignKey(this,

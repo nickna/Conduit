@@ -38,7 +38,6 @@ on:
       - 'scripts/aot/**'
       - 'scripts/architecture/**'
       - 'deploy/native-canary/**'
-      - 'scripts/db/providers/*.json'
       - 'scripts/ci/run-tests.ps1'
       - 'scripts/ci/test-evidence.py'
       - 'scripts/test/wolverine-two-host-smoke.ps1'

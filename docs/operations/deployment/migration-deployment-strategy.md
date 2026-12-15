@@ -19,10 +19,16 @@ migration merely because the index contains a second architecture. See
 [CI and release validation](../ci-validation.md) for image identity and candidate
 gates. NativeAOT images remain separate x64 canaries.
 
-The migrator applies EF Core migrations, imports the bundled model catalog on an
-empty installation, and provisions Wolverine's PostgreSQL schemas. A non-zero
-exit code must stop the rollout. Existing services remain available because
-they have not been updated yet.
+The migrator applies EF Core migrations and provisions Wolverine's PostgreSQL
+schemas. It runs without downloading a catalog or changing existing model prices.
+On a fresh installation, [import models and pricing](../../api-guides/model-catalog.md)
+through WebAdmin or configure them manually before enabling billable routes.
+A non-zero exit code must stop the rollout. Existing services remain available
+because they have not been updated yet.
+
+The catalog migration adds an empty `ModelCostCatalogSources` table. Existing
+prices remain locally owned. Both API hosts require the exact migration version,
+so use a fallback image that recognizes this schema if a rollback is needed.
 
 The tag-triggered GitHub Actions release workflow implements this sequence.
 Configure the `production` GitHub Environment with a
