@@ -172,11 +172,17 @@ dotnet restore Conduit.slnx
 dotnet build Conduit.slnx -c Release --no-restore
 ```
 
-For day-to-day development use the dev script, which runs the WebAdmin with hot reloading:
+For day-to-day development, run Docker Compose through PowerShell 7. The initializer
+generates local secrets if `.env` is missing. The development stack enables
+WebAdmin hot reloading and bypasses Clerk, so keep it private.
 
 ```powershell
+./scripts/dev/init-env.ps1
 ./scripts/dev.ps1
 ```
+
+See the [scripts guide](scripts/README.md) for service management, local tests,
+coverage and workflow validation.
 
 ### Docker images
 

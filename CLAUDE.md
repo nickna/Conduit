@@ -6,194 +6,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 # ⚠️ CRITICAL: Safety First
 
-## Commands That WILL Break Development
-
-### ❌ FORBIDDEN WEBADMIN COMMANDS
-**These commands break the development container and force a 5+ minute restart:**
-- `npm run build` (anywhere in WebAdmin directory)
-- `cd WebAdmin && npm run build`
-- `./scripts/dev/dev-workflow.ps1 build-webadmin` (production testing only)
-
-**Why?** The development container uses an isolated `.next` directory. Running npm build on the host corrupts the container's build state.
-
-### ✅ SAFE WEBADMIN VERIFICATION
-Use these instead:
-- `npm run lint` - Check ESLint errors
-- `npm run type-check` - Verify TypeScript types
-- Hot reloading automatically validates code changes
-
-### ❌ FORBIDDEN DEVELOPMENT COMMANDS
-- `docker compose up` for development (always use `./scripts/dev.ps1`)
-
-**If you run forbidden commands, you will:**
-1. Break the development environment
-2. Force a restart with `--clean` (5+ minutes)
-3. Waste time and ignore explicit instructions
-
----
+Use `./scripts/dev.ps1` for local development. It merges both Compose files.
+Keep the stack private because the development WebAdmin bypasses Clerk.
+Use lint and type checks to verify WebAdmin changes. Avoid running a production
+`npm run build` in the running development container.
 
 # Quick Start Guide
 
-## Starting Development Services
+Run these commands from the repository root in PowerShell 7.
 
-**⚠️ CANONICAL DEVELOPMENT STARTUP:**
 ```powershell
-./scripts/dev.ps1
+./scripts/dev/init-env.ps1  # Keeps an existing .env
+./scripts/dev.ps1           # Start services and watch WebAdmin
 ```
-
-### Available Flags
-```powershell
-./scripts/dev.ps1              # Standard startup
-./scripts/dev.ps1 -WebAdmin    # Rebuild WebAdmin container
-./scripts/dev.ps1 -Clean       # Complete reset (removes all volumes)
-./scripts/dev.ps1 -Build       # Force rebuild (uses cache where possible)
-./scripts/dev.ps1 -Rebuild     # Full rebuild with --no-cache (nuclear option)
-./scripts/dev.ps1 -Logs -LogService webadmin  # Show container logs
-```
-
-**Flag Details:**
-- `-WebAdmin`: Restarts WebAdmin container (fixes Next.js issues)
-- `-Clean`: Removes containers, volumes, node_modules, build artifacts
-- `-Build`: Rebuilds containers (uses cache where possible)
-- `-Rebuild`: Full rebuild with `--no-cache` flag (nuclear option)
-- `-Logs [-LogService <name>]`: Show container logs for specific service
-
-## Available Services
-After startup, these services are available:
-- 🌐 **WebAdmin**: http://localhost:3000 (Next.js with hot reloading)
-- 📚 **Gateway API**: http://localhost:5000/scalar/v1
-- 🔧 **Admin API**: http://localhost:5002/scalar/v1
-
-## Quick Verification
-```bash
-docker ps                              # Check running containers
-docker compose -f docker-compose.yml -f docker-compose.dev.yml logs -f [service]
-```
-
----
 
 # Development Environment
 
-## How Development Works
+Compose Watch syncs WebAdmin source changes and rebuilds the image on dependency
+changes. The container manages its own dependencies and `.next` volume.
+Install host dependencies separately with `npm ci --prefix WebAdmin` for local checks.
 
-### Key Features
-- ✅ Node modules exist on HOST - direct npm command access
-- ✅ WebAdmin directory mounted for hot reloading
-- ✅ User ID mapping prevents permission issues (uses your UID/GID)
-- ✅ Development containers use node:22-alpine directly
-- ✅ Isolated .next directories - container manages its own build state
-
-### Development vs Production
-
-| Aspect | Development (`dev.ps1`) | Production (`docker compose up`) |
-|--------|------------------------------|----------------------------------|
-| WebAdmin Container | `node:22-alpine` with mounted source | Built Next.js app in container |
-| Hot Reloading | ✅ Enabled via volume mounts | ❌ Static build |
-| User Permissions | Maps to host UID/GID | Runs as container user |
-| Node Modules | Shared with host | Container-only |
-
-### Technical Implementation
-
-**Volume Mounting:**
-- WebAdmin source: `./WebAdmin:/app/WebAdmin`
-- Node modules accessible from both host and container
-
-**Permission Handling:**
-1. Container starts as root
-2. Installs su-exec (Alpine Linux user switching)
-3. Fixes ownership to `${DOCKER_USER_ID}:${DOCKER_GROUP_ID}`
-4. Switches to mapped user for all operations
-
-**Environment Variables:**
-```bash
-export DOCKER_USER_ID=$(id -u)
-export DOCKER_GROUP_ID=$(id -g)
-```
-
-## Helper Commands
-
-### dev-workflow.ps1
-```powershell
-# Build Commands
-./scripts/dev/dev-workflow.ps1 build-webadmin       # Build WebAdmin application
-
-# Lint/Type Commands
-./scripts/dev/dev-workflow.ps1 lint-webadmin        # Run ESLint on WebAdmin
-./scripts/dev/dev-workflow.ps1 lint-fix-webadmin    # Run ESLint with --fix
-./scripts/dev/dev-workflow.ps1 type-check-webadmin  # Run TypeScript type checking
-
-# NPM Commands
-./scripts/dev/dev-workflow.ps1 npm-install-webadmin # Install WebAdmin dependencies
-
-# Container Commands
-./scripts/dev/dev-workflow.ps1 shell                # Open bash shell in container
-./scripts/dev/dev-workflow.ps1 logs                 # Show WebAdmin container logs
-./scripts/dev/dev-workflow.ps1 restart-webadmin     # Restart WebAdmin container
-./scripts/dev/dev-workflow.ps1 status               # Show container status
-./scripts/dev/dev-workflow.ps1 exec <cmd>           # Execute command in container
-
-# Local Development
-./scripts/dev/dev-workflow.ps1 install-local        # Install all dependencies locally
-./scripts/dev/dev-workflow.ps1 build-local          # Build all TypeScript projects locally
-./scripts/dev/dev-workflow.ps1 clean                # Clean node_modules and build artifacts
-```
-
-### Other Helper Scripts
-- `scripts/dev/fix-webadmin-errors.ps1` - Automated TypeScript/ESLint fixes
-  - `-LintOnly` - Run linting and fixing only (skip build)
-  - `-BuildOnly` - Run build only (skip linting)
-  - `-CheckOnly` - Check environment and permissions only
-- `scripts/dev/create-test-virtual-key.ps1` - Create virtual keys for testing
-- `scripts/dev/setup-r2-dev.ps1` - Setup Cloudflare R2 development environment
-- `scripts/test/validate-eslint.ps1` - Validate ESLint configuration
-- `scripts/test/validate-eslint-strict.ps1` - Strict ESLint validation (CI/CD)
-- `scripts/migrations/validate-migrations.ps1` - Validate EF Core migrations
-
-## Troubleshooting
-
-### Permission Denied Errors
-```powershell
-# Symptom: npm EACCES errors, cannot write to node_modules
-./scripts/dev.ps1 -Clean
-```
-
-### After Adding New Packages
-```powershell
-./scripts/dev.ps1 -WebAdmin
-```
-
-### Container Conflicts
-```powershell
-# Symptom: Containers already exist or port conflicts
-docker compose down --volumes --remove-orphans
-./scripts/dev.ps1 -Clean
-```
-
-### Next.js Build Issues / Stale Builds
-```powershell
-./scripts/dev.ps1 -WebAdmin
-```
-
-### WebAdmin Not Starting
-```powershell
-# Check logs
-docker compose -f docker-compose.yml -f docker-compose.dev.yml logs webadmin
-
-# Common causes:
-# 1. Port 3000 already in use
-# 2. Missing environment variables in .env
-# 3. Node modules corruption (use -Clean)
-```
-
-### Hot Reload Not Working
-```powershell
-# Verify file mounting
-docker compose -f docker-compose.yml -f docker-compose.dev.yml exec webadmin ls -la /app/WebAdmin/
-
-# Clean host build artifacts (container has isolated .next)
-Remove-Item -Recurse -Force WebAdmin/.next
-./scripts/dev.ps1 -WebAdmin
-```
+Use `./scripts/dev.ps1 -Status` and `./scripts/dev.ps1 -Logs -LogService webadmin`
+to diagnose startup. Use `-WebAdmin` to rebuild the UI or `-Down` to stop the stack.
+**`-Clean` deletes this Compose project's volumes, including PostgreSQL data.**
+See the [scripts guide](scripts/README.md) for development, testing, and migration commands.
 
 ---
 
@@ -202,7 +38,6 @@ Remove-Item -Recurse -Force WebAdmin/.next
 ## ⚠️ CRITICAL: Always Verify Builds
 
 ### WebAdmin Verification (SAFE)
-**Never use `npm run build` - it breaks the container!**
 
 ```bash
 cd WebAdmin

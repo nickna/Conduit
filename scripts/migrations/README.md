@@ -1,7 +1,13 @@
 # EF Core migration tools
 
 Use the repository-pinned .NET and EF tools from PowerShell 7+. Normal service
-builds exclude EF design tooling, so prepare the Configuration project first:
+builds exclude EF design tooling, so prepare the Configuration project first.
+
+The [release migrator](../../docs/operations/deployment/migration-deployment-strategy.md)
+owns schema changes. Run `docker compose run --rm migrate` to apply them locally.
+For a disposable development stack, `./scripts/dev.ps1 -Clean` deletes the local
+Compose volumes and starts over with the committed migrations. Never mark
+migrations as applied by hand to work around a failed upgrade.
 
 `global.json` selects the .NET 11 SDK for builds, and application projects target
 `net11.0`. EF Core, the Npgsql provider and driver, and the EF health-check
@@ -53,10 +59,10 @@ before reconciling databases where operators may have applied them independently
 `-CheckPending` also requires successful pending-model verification. Its timeout
 can be configured with `-PendingTimeoutSeconds`, and diagnostics are saved to
 `artifacts/migrations/pending-model.log`. Without `-CheckPending`, an unsuccessful
-pending-model probe produces a warning. `-GenerateScript` generates a timestamped
-SQL file in the repository root and rejects a failed EF process, even if it wrote
-a partial file. The required CI workflow also generates an idempotent deployment
-script artifact.
+pending-model probe produces a warning. `-GenerateScript` writes a timestamped
+SQL file under `artifacts/migrations/` and rejects a failed EF process, even if
+it wrote a partial file. The required CI workflow also generates an idempotent
+deployment script artifact.
 
 ## Use the EF wrapper
 
@@ -74,21 +80,16 @@ cd Shared/ConduitLLM.Configuration
 
 The wrapper requires `DATABASE_URL`, validates the working directory and EF tool,
 and reports connectivity and command errors. SQL generation and `--no-connect`
-inventory do not require a running database; a failed TCP probe warns and lets EF
-handle the requested operation.
+inventory skip the TCP probe. For other commands, a failed probe warns and
+lets EF handle the requested operation.
 
 ## Regression checks
 
-These checks require PowerShell 7; the wrapper binding check also invokes the
-installed EF tool's version command, but neither applies migrations nor calls a
-paid provider:
+The migration-validation CI workflow runs these local checks. They require
+PowerShell 7 and loopback networking. They run without EF tooling or a database.
 
 ```powershell
 ./scripts/migrations/test-bounded-command.ps1
 ./scripts/migrations/test-migration-inventory.ps1
 ./scripts/migrations/test-ef-wrapper.ps1
 ```
-
-The migration-validation CI workflow runs these checks. The optional
-`test-migration-tools.ps1` exercises the local environment and wrapper diagnostics;
-it performs read-only migration listing and never creates migrations.
