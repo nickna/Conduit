@@ -115,7 +115,7 @@ single origin.
 
 ### Prerequisites
 
-- Docker Desktop (or a compatible engine) for the containerized stack
+- Docker Desktop (or a compatible engine with Compose) and PowerShell 7 for local development
 - The .NET 11 SDK selected by [`global.json`](global.json) if you want to build or run the services directly
 
 ### Run with Docker Compose
@@ -125,38 +125,35 @@ on all interfaces with Clerk disabled. Anyone who can reach it can obtain the
 backend master key. Keep it off untrusted networks. For shared access, follow
 the [WebAdmin sign-in instructions](docs/configuration.md#webadmin-sign-in).
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/nickna/Conduit.git
-   cd Conduit
-   ```
+**Start local development** from the repository root in PowerShell 7 with Docker running.
 
-2. **Configure the environment**
-   - Copy `.env.example` to `.env`.
-   - At minimum, set `CONDUIT_GRAFANA_ADMIN_PASSWORD` to a long random value and
-     `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` to a strong secret.
-   - Provider API keys are configured later through the WebAdmin/Admin API, not environment
-     variables.
+```powershell
+./scripts/dev.ps1
+```
 
-3. **Start the stack**
-   ```bash
-   docker compose up -d
-   ```
-   Compose runs the one-shot `migrate` service first. Gateway and Admin start only
-   after it exits successfully; neither API changes the schema during startup.
+The script creates a missing `.env` with random backend and Grafana secrets,
+preserves existing settings and builds the stack. Compose runs `migrate` before
+starting Gateway and Admin. Once services are healthy, the script watches WebAdmin
+for edits. Ctrl+C stops the watcher and leaves the containers running.
 
-4. **Access ConduitLLM**
-   - **Gateway API**: `http://localhost:5000` (interactive docs at `/scalar/v1`)
-   - **Admin API**: `http://localhost:5002` (interactive docs at `/scalar/v1`)
-   - **WebAdmin**: `http://localhost:3000` (embedded Grafana at `/grafana/`)
+- Open [WebAdmin](http://localhost:3000) for setup and embedded Grafana.
+- Explore the [Gateway API](http://localhost:5000/scalar/v1) and [Admin API](http://localhost:5002/scalar/v1).
+- Use `./scripts/dev.ps1 -NoWatch` to start in the background or
+  `./scripts/dev.ps1 -Down` to stop and keep your data. See the [scripts guide](scripts/README.md)
+  for logs, rebuilds and test keys.
 
-5. **Configure and test a chat route**
+New installations start with an empty model catalog. Follow the
+[WebAdmin setup steps](docs/configuration.md#configure-your-first-chat-route)
+to import a model and price, configure a provider and mapping, fund a key group
+and issue a virtual key. See [catalog updates](docs/api-guides/model-catalog.md)
+to refresh prices while preserving local overrides.
 
-   New installations start with an empty model catalog. Follow the
-   [WebAdmin setup steps](docs/configuration.md#configure-your-first-chat-route)
-   to import a model and price, map a provider, fund a key group and issue a
-   virtual key. See [catalog updates](docs/api-guides/model-catalog.md) to
-   refresh prices while preserving local overrides.
+### Base Compose stack
+
+To run without the development overrides, use `./scripts/dev.ps1 -InitOnly`
+or copy [`.env.example`](.env.example) to `.env` and set strong, distinct values
+for `CONDUIT_GRAFANA_ADMIN_PASSWORD` and `CONDUIT_API_TO_API_BACKEND_AUTH_KEY`.
+Then run `docker compose up -d`.
 
 Production deployments should terminate HTTPS in front of the stack and set
 `CONDUIT_API_BASE_URL` / `CONDUIT_GRAFANA_ROOT_URL` to the public-facing URLs.
@@ -173,15 +170,6 @@ The comparison fixtures and isolated EF 10 reproducers retain their original ver
 dotnet --version
 dotnet restore Conduit.slnx
 dotnet build Conduit.slnx -c Release --no-restore
-```
-
-For day-to-day development, run Docker Compose through PowerShell 7. The initializer
-generates local secrets if `.env` is missing. The development stack enables
-WebAdmin hot reloading and bypasses Clerk, so keep it private.
-
-```powershell
-./scripts/dev/init-env.ps1
-./scripts/dev.ps1
 ```
 
 See the [scripts guide](scripts/README.md) for service management, local tests,

@@ -1,29 +1,28 @@
 # Conduit scripts
 
-Run the examples from the repository root in PowerShell 7. The development stack
-needs Docker Compose with Watch. Host checks use the .NET SDK in
-[`global.json`](../global.json) and Node.js 22 with npm.
-
 ## Start a local stack
 
+With Docker running, open PowerShell 7 at the repository root. Keep this stack
+private because the development WebAdmin bypasses Clerk authentication.
+
 ```powershell
-./scripts/dev/init-env.ps1
 ./scripts/dev.ps1
 ```
 
-The initializer copies [`.env.example`](../.env.example) and generates separate
-backend and Grafana secrets. It leaves an existing `.env` untouched. Media storage
-defaults to `InMemory`. For R2, use the S3 settings in the template before startup.
-Keep the stack private because the development WebAdmin bypasses Clerk authentication.
+On first startup, `dev.ps1` creates `.env` from [`.env.example`](../.env.example)
+and generates separate backend and Grafana secrets. It leaves an existing `.env`
+untouched. Media storage defaults to `InMemory`. For R2, run `-InitOnly` first
+and configure the S3 settings before startup.
 
 `dev.ps1` merges both Compose files, builds the images, waits for the one-shot
-migrator and service health checks, then watches WebAdmin. Ctrl+C stops the
+migrator and service health checks, then uses Compose Watch for WebAdmin. Ctrl+C stops the
 watcher and leaves the stack running. WebAdmin is at http://localhost:3000,
 Gateway at http://localhost:5000 and Admin at http://localhost:5002.
 
 | Task | Command |
 | --- | --- |
 | Start and return once healthy | `./scripts/dev.ps1 -NoWatch` |
+| Create a missing `.env` without running Docker | `./scripts/dev.ps1 -InitOnly` |
 | Check all services, including the migrator | `./scripts/dev.ps1 -Status` |
 | Follow logs for one service or omit `-LogService` for all | `./scripts/dev.ps1 -Logs -LogService api` |
 | Rebuild WebAdmin and resume watching | `./scripts/dev.ps1 -WebAdmin` |
@@ -39,15 +38,17 @@ New databases start with an empty catalog. Use [catalog updates](../docs/api-gui
 in WebAdmin to import models and prices. Configure providers and mappings separately.
 Use the Functions pages for function configuration, credentials and costs.
 
-To issue a one-day virtual key, supply an existing local group ID. The helper
-reads `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` from the shell or Compose configuration.
-Capture its output to avoid printing the key.
+To issue a one-day virtual key, supply an existing local group ID and optionally
+`-KeyName`. This command reads `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` from the shell
+or Compose configuration. Capture its output to avoid printing the key.
 
 ```powershell
-$env:CONDUIT_API_KEY = ./scripts/dev/create-test-virtual-key.ps1 -GroupId 1
+$env:CONDUIT_API_KEY = ./scripts/dev.ps1 -NewTestKey -GroupId 1
 ```
 
 ## Run checks
+
+Host checks use the .NET SDK in [`global.json`](../global.json) and Node.js 22 with npm.
 
 | Task | Command |
 | --- | --- |
@@ -58,6 +59,7 @@ $env:CONDUIT_API_KEY = ./scripts/dev/create-test-virtual-key.ps1 -GroupId 1
 | Regenerate committed Wolverine adapters | `./scripts/generate-wolverine-code.ps1` |
 | Regenerate and fail on drift | `./scripts/generate-wolverine-code.ps1 -Verify` |
 | Exercise cross-host messaging | `./scripts/test/wolverine-two-host-smoke.ps1` |
+| Verify generated request handlers for both services | `./scripts/test/verify-rdg.ps1 -Service All` |
 | Check the NativeAOT analyzer baseline | `./scripts/aot/aot-audit.ps1` |
 
 The default filter excludes release migration tests. An explicit filter replaces
@@ -99,9 +101,10 @@ node scripts/test/sse-soak.mjs
   [ledger recovery runbook](../docs/operations/legacy-ledger-replay-recovery.md).
 - [Workflow validation](../.github/workflows/README.md) uses `scripts/ci` for job
   selection, evidence checks and release policy. `scripts/architecture` supplies
-  the dependency checks used by MSBuild.
+  the dependency checks used by MSBuild. See [manual CI maintenance](../docs/operations/ci-validation.md#manual-ci-maintenance)
+  for branch protection and browser baseline updates.
 - [NativeAOT](../docs/operations/native-publish-evidence.md#compiler-and-linker-checks), [runtime qualification](qualification/README.md)
-  and [webhook benchmarks](../docs/operations/webhook-delivery.md) have their own
+  and the [historical webhook benchmark](../docs/operations/webhook-delivery.md#historical-webhook-benchmark) have their own
   prerequisites. Some comparison fixtures are pinned by hash.
 
 Run the workflow and script checks from a checkout with Docker Compose available.
@@ -110,4 +113,5 @@ Run the workflow and script checks from a checkout with Docker Compose available
 npm ci --prefix tools/ci
 ./scripts/test/validate-workflows.ps1
 node --test scripts/ci/*.test.mjs
+python scripts/ci/test_test_evidence.py
 ```

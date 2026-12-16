@@ -38,6 +38,14 @@ export function validateWorkflows(workflows, required) {
     pricingProof[0].with?.filter?.split('|').includes('FullyQualifiedName~FunctionCostCacheRedisTests'),
     'Shared persistence parity must retain the real Redis function pricing cache regressions');
   const ci = workflows['ci.yml'];
+  const validationSteps = array(ci.jobs.validate.steps);
+  require(validationSteps.some(s => s.uses === './.github/actions/run-tests' && s.with?.suite === 'core' &&
+    s.with['core-inventories'] === 'true' && s.if === undefined && !s['continue-on-error']),
+    'The core test suite must verify the functional, timing and lock inventories');
+  const rdgCommands = ['Admin', 'Gateway'].map(service => `./scripts/test/verify-rdg.ps1 -Service ${service} -NoRestore`);
+  require(rdgCommands.every(command => validationSteps.some(s => s.shell === 'pwsh' && s.if === undefined &&
+    !s['continue-on-error'] && s.run === command)),
+    'Core validation must retain both request-delegate generation guards');
   const packagedCheckout = array(ci.jobs.docker.steps).filter(step => step.uses?.startsWith('actions/checkout@'));
   require(packagedCheckout.length === 1 && packagedCheckout[0].with?.['persist-credentials'] === false,
     'Packaged builds must not retain checkout credentials for dependency/build steps');
@@ -57,8 +65,8 @@ export function validateWorkflows(workflows, required) {
     s.with?.filter === 'FullyQualifiedName~BillingDurationCompatibilityTests' &&
     s.with?.['no-build'] === 'true' && Number(s.with?.minimum) >= 39 &&
     !s.with?.['maximum-skips']), 'Managed ARM64 must execute exact duration billing contracts without a skip allowance');
-  require(array(ci.jobs.docker.steps).some(s => s.if === "matrix.arch == 'arm64'" &&
-    s.run?.includes('verify-admin-media-rdg.ps1 -NoRestore') && s.run.includes('verify-gateway-rdg.ps1 -NoRestore')),
+  require(array(ci.jobs.docker.steps).some(s => s.if === "matrix.arch == 'arm64'" && s.shell === 'pwsh' &&
+    !s['continue-on-error'] && rdgCommands.every(command => s.run?.split(/\r?\n/).includes(command))),
     'Managed ARM64 must retain both request-delegate generation guards');
   require(array(ci.jobs.docker.steps).some(s => s.run === 'node scripts/ci/container-smoke.mjs' &&
     s.env?.CI_CONTAINER_PLATFORM === '${{ matrix.platform }}'), 'Packaged smoke must verify actual native image architecture');

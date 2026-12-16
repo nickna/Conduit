@@ -23,11 +23,11 @@ Use lint and type checks to verify WebAdmin changes. Avoid running a production
 
 # Quick Start Guide
 
-Run these commands from the repository root in PowerShell 7.
+Run from the repository root in PowerShell 7. Startup creates a missing `.env`
+and preserves existing settings. Use `-InitOnly` to prepare it without Docker.
 
 ```powershell
-./scripts/dev/init-env.ps1  # Keeps an existing .env
-./scripts/dev.ps1           # Start services and watch WebAdmin
+./scripts/dev.ps1
 ```
 
 # Development Environment

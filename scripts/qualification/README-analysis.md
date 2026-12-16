@@ -2,10 +2,13 @@
 
 These Python analysis tools use the standard library. They do not build or modify production code, execute workloads, write to infrastructure, release reservations, or approve a tradeoff.
 
-Run each performance profile separately:
+Run each performance profile separately. For the primary profile, replace `PATH`
+with the run output directory and keep the original summary for comparison.
 
 ```powershell
-python scripts/qualification/summarize.py --directory PATH/measure --configuration PATH/configuration.json --catalog PATH/catalog.json --output PATH/summary.json
+python scripts/qualification/summarize.py --directory PATH/measure `
+  --configuration PATH/configuration.json --catalog PATH/measure/catalog.source.json `
+  --output PATH/summary-replay.json
 ```
 
 `--catalog` is an explicit local path override for a catalog recorded with a Linux container path. The catalog hash is retained. Cohort configuration must include its actual compilation `sourceSdk`, exact `sourceSha`, and expected runtime. Case/configuration counts, IDs, architecture, strict client/provider observations, observer window/process/runtime identity, separate warmups, inventory and execution cleanup are checked. A profile prefix is supported. `profileDirectoryScope` identifies the directory; profiles are never pooled for latency statistics.
@@ -18,13 +21,23 @@ New collections use identical `logicalCaseId` request payloads across cohort pro
 
 First-content and provider-write-begin/client-content p50/p95/p99 are reported separately from full validation. The shared-clock provider proxy is not a socket-flush measurement. Server admission-to-first-provider-chunk and first-awaited-flush histogram deltas must exactly match standard/enhanced/cancellation request counts; missing metrics, count mismatch and resets fail collection validation. Other endpoints require absent/zero deltas and report N/A. These histograms provide means, not raw p99. Their first flush may be a role event before content. First-event comparisons remain descriptive with no invented production threshold. Per-run lifecycle rows separate readiness, known-spend drain and graceful shutdown. Window GC generation counts and post-window forced-GC/latest-GC memory snapshots retain their measurement scopes.
 
-Reconcile the snapshot against **all** measured and warmup profiles that wrote to that independently seeded cohort database:
+Reconcile the snapshot against **all** measured and warmup profiles that wrote
+to the same cohort database. For the candidate in a full `main` run, include
+both the primary and core profiles.
 
 ```powershell
-python scripts/qualification/reconcile.py --snapshot PATH/accounting/snapshot.json --directory PATH/phase0-measure --directory PATH/core-measure --expectation PATH/expectation.json --output PATH/financial.json
+python scripts/qualification/reconcile.py --snapshot PATH/accounting/candidate/snapshot.json `
+  --directory PATH/measure --directory PATH/core-measure `
+  --expectation PATH/candidate-financial-expectation.json `
+  --output PATH/candidate-financial-replay.json
 ```
 
-`expectation.example.json` documents the base schema. Add exact `sourceSha` and `profileSources` (the list of included manifest SHA256 values) for a frozen qualification. Set `knownResponsesFailure` from the cohort configuration; both identical f68 smoke controls set it true, even though one is labelled `fixed`. The known failure retains missing logs/known charges and always fails financial qualification. This flag is not a waiver.
+The [matrix runner](run-runtime-matrix.ps1) writes `<cohort>-financial-expectation.json`
+with the source SHA, profile manifest hashes and `knownResponsesFailure` flag.
+Use that file unchanged and supply the profile directories in execution order.
+The legacy cohort skips `core-measure`. Both historical f68 smoke controls set
+the flag even though one is labelled `fixed`. Missing logs or known charges still
+fail financial qualification.
 
 The schema is the preserved phase0 `snapshot.json`: PostgreSQL exact string amounts and Redis group scalars/hashes/pending/processing values. JSON duplicate keys and nonfinite numbers are rejected. Financial calculations use Decimal with80-digit precision, exact1e8 spend units, no binary float and no monetary tolerance. The checker verifies fixture pricing and database IDs, token/status/cost cohort multisets, raw log/count/token totals, positive billed rows, original ledger amounts/idempotency/continuity, balance/spend/credits, exact bounded settlements and unresolved hold arithmetic. Marker IDs are scoped by profile/provider instance; repeated billing IDs are rejected. Supplied profile order and initial cumulative log counts must agree, and any initial-count manifest hash must refer to a supplied preceding profile. Group-batch accounting intentionally has no key history rows.
 
@@ -38,7 +51,7 @@ Exit0 for summarization means collection validation, not all workload success or
 python -m unittest discover -s scripts/qualification -p test_qualification.py -v
 ```
 
-The 40 tests include corrupt framing/provider boundaries, config/architecture/payload mismatch, scoped logical marker reuse versus duplicate billing IDs, provider process/exit identity, small-sample p99 despite pooled counts, relative/absolute diagnostic-only latency thresholds, strict histogram deltas/resets, forged drain successes, exact one-unit/subunit financial mutations, token formula/bound/hold violations, known failures under a `fixed` label, source identity mismatch, pressure socket controls and adverse fast/paced contrasts.
+The tests cover framing and provider failures, configuration and source mismatches, duplicate billing IDs, tail sample sizes, latency thresholds, histogram resets, forged drain reports, exact financial reconciliation, known failures under a `fixed` label and pressure controls.
 
 The separate `Pressure` project preserves the phase0 pressure source/catalog bytes and pins SDK 10.0.404. Its actual receive-buffer values and provider application-write spans are checked, and `pressureContrasts` retains within-runtime paired fast/paced CPU/allocation/memory/duration values without inferring stable p99 or automatically declaring pressure propagation. See `Pressure/PHASE2.md` for the separate execution/financial scope.
 
