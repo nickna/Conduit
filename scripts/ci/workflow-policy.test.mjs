@@ -10,6 +10,23 @@ function workflows() { return Object.fromEntries(readdirSync('.github/workflows'
 test('real workflows and cancellable validation jobs satisfy the policy without release warnings', () => {
   assert.equal(validateWorkflows(workflows(), inventory).requiredJobs, inventory.length);
 });
+test('rejects removal of the core inventory checks', () => {
+  const w = workflows();
+  const core = w['ci.yml'].jobs.validate.steps.find(s => s.with?.suite === 'core');
+  delete core.with['core-inventories'];
+  assert.throws(() => validateWorkflows(w, inventory), /functional, timing and lock inventories/);
+});
+for (const job of ['validate', 'docker']) {
+  for (const service of ['Admin', 'Gateway']) {
+    test(`rejects a commented-out ${service} RDG guard in ${job}`, () => {
+      const w = workflows();
+      const command = `./scripts/test/verify-rdg.ps1 -Service ${service} -NoRestore`;
+      const step = w['ci.yml'].jobs[job].steps.find(s => s.run?.includes(command));
+      step.run = step.run.replace(command, `# ${command}`);
+      assert.throws(() => validateWorkflows(w, inventory), /both request-delegate generation guards/);
+    });
+  }
+}
 test('rejects removal of real Redis function pricing cache regressions from shared persistence parity', () => {
   const w = workflows();
   const proof = w['native-aot.yml'].jobs['publish-and-smoke'].steps
@@ -85,7 +102,6 @@ for (const [name, mutate] of [
   ['incomplete ARM64 duration billing discovery', w => w['ci.yml'].jobs.docker.steps.find(s => s.with?.suite === 'managed-arm64-duration-billing').with.minimum = '1'],
   ['skippable ARM64 duration billing contracts', w => w['ci.yml'].jobs.docker.steps.find(s => s.with?.suite === 'managed-arm64-duration-billing').with['maximum-skips'] = '1'],
   ['optional ARM64 duration billing failure', w => w['ci.yml'].jobs.docker.steps.find(s => s.with?.suite === 'managed-arm64-duration-billing')['continue-on-error'] = true],
-  ['missing ARM64 RDG guard', w => w['ci.yml'].jobs.docker.steps.find(s => s.run?.includes('verify-admin-media-rdg.ps1 -NoRestore')).run = './scripts/test/verify-admin-media-rdg.ps1 -NoRestore'],
   ['missing release ARM64 build', w => w['release.yml'].jobs.docker.strategy.matrix.arch.pop()],
   ['missing release child dependency', w => w['release.yml'].jobs.images.needs = ['metadata']],
   ['conditional index assembly', w => w['release.yml'].jobs.images.if = '${{ always() }}'],

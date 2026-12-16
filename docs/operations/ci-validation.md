@@ -50,8 +50,11 @@ pwsh ./scripts/ci/run-tests.ps1 -Project Tests/ConduitLLM.IntegrationTests -Suit
 ```
 
 The runner defaults to Release, one executed case and zero skips. Core uses Debug,
-`-Coverage` and `-Filter 'Component!=ReleaseMigration'`. Match its `-Minimum` and
-`-MaximumSkips` to CI. Use `-NoBuild` only after building the same configuration.
+`-Coverage`, `-CoreInventories` and `-Filter 'Component!=ReleaseMigration'`. Match
+its `-Minimum` and `-MaximumSkips` to CI. Use `-NoBuild` only after building the
+same configuration. The [evidence validator](../../scripts/ci/test-evidence.py)
+checks distinct functional methods, named timing methods and passed lock cases
+in the same run. Omit `-CoreInventories` when testing only part of the suite.
 [Migration validation](../../.github/workflows/migration-validation.yml) owns the excluded
 tests and requires the [EF tools](../../scripts/migrations/README.md) and PostgreSQL.
 
@@ -76,6 +79,47 @@ Use manual CI with `qualify_managed=true` for a [schema upgrade and rollback reh
 For scheduling experiments, run `measure_previous_scheduling=true` then `false` on the
 same commit. Compare successful runs with identical job inventories and runner classes.
 Report elapsed time separately from summed runner minutes.
+
+## Manual CI maintenance
+
+### Inspect branch protection
+
+Use an authenticated GitHub CLI with read access to the repository's protection
+settings. The [helper](../../scripts/ci/configure-protection.ps1) prints the live
+rules for `master` and `dev` in that order. Compare both with the
+[checked-in policy](../../scripts/ci/branch-protection.json).
+
+```powershell
+pwsh ./scripts/ci/configure-protection.ps1 -Repository nickna/Conduit
+```
+
+**Adding `-Apply` writes the policy to both branches.** Use it only for an
+authorized change with administration access. Save both current configurations
+first and review any settings the policy would replace. The helper updates one
+branch at a time. Read both back after a change, including after a partial failure.
+
+### Refresh the browser benchmark
+
+Download `packaged-application-evidence-amd64` from a successful, reviewed CI run
+for the x64 reference. Use `container-smoke/browser-benchmark.json` from the
+extracted artifact. The [benchmark](../../tools/ci/browser-benchmark.mjs) measures
+when all four virtual keys appear after navigation, with two warmups and seven
+timed samples. The separate `browser-performance.json` contains navigation diagnostics.
+
+Verify the run URL, commit, image IDs and samples against the run before
+updating the reference. Compare ratios only when Chromium, platform, architecture,
+CPU model and count, and runner image match. Record any change of environment
+or method and explain why a new reference is appropriate.
+
+```sh
+node scripts/ci/record-browser-baseline.mjs PATH_TO_ARTIFACT/container-smoke/browser-benchmark.json
+git diff -- scripts/ci/browser-performance-baseline.json
+node --test scripts/ci/browser-performance-policy.test.mjs
+```
+
+The [recorder](../../scripts/ci/record-browser-baseline.mjs) validates the report,
+removes the previous comparison and overwrites the [tracked baseline](../../scripts/ci/browser-performance-baseline.json).
+Keep the original artifact for review.
 
 ## Release recovery
 

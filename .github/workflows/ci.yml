@@ -399,6 +399,7 @@ jobs:
         with:
           project: Tests/ConduitLLM.Tests/ConduitLLM.Tests.csproj
           suite: core
+          core-inventories: 'true'
           configuration: Debug
           no-build: 'true'
           coverage: 'true'
@@ -427,20 +428,13 @@ jobs:
           if (-not $coverage) { throw 'Required backend coverage is missing' }
           python scripts/ci/coverage-ratchet.py dotnet $coverage.FullName
 
-      - name: Verify restored functional suite ownership
-        shell: pwsh
-        run: ./scripts/ci/verify-functional-results.ps1 -Results artifacts/tests/core/core.trx
-
-      - name: Verify main ownership of lock policy cases
-        run: python scripts/ci/verify-lock-ownership.py artifacts/tests/core/core.json
-
       - name: Admin media request-delegate generation guard
         shell: pwsh
-        run: ./scripts/test/verify-admin-media-rdg.ps1 -NoRestore
+        run: ./scripts/test/verify-rdg.ps1 -Service Admin -NoRestore
 
       - name: Gateway request-delegate generation guard
         shell: pwsh
-        run: ./scripts/test/verify-gateway-rdg.ps1 -NoRestore
+        run: ./scripts/test/verify-rdg.ps1 -Service Gateway -NoRestore
 
       - name: Exception logging ownership guard
         shell: pwsh
@@ -777,8 +771,8 @@ jobs:
         if: matrix.arch == 'arm64'
         shell: pwsh
         run: |
-          ./scripts/test/verify-admin-media-rdg.ps1 -NoRestore
-          ./scripts/test/verify-gateway-rdg.ps1 -NoRestore
+          ./scripts/test/verify-rdg.ps1 -Service Admin -NoRestore
+          ./scripts/test/verify-rdg.ps1 -Service Gateway -NoRestore
       - name: Install locked browser tooling
         working-directory: tools/ci
         run: |

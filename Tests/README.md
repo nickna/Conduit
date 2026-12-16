@@ -260,11 +260,17 @@ chmod +x Tests/ConduitLLM.Tests/*.sh
 chmod +x Tests/ConduitLLM.IntegrationTests/*.sh
 ```
 
-### Database Issues (Integration Tests)
-```bash
-# Restart development environment
-./scripts/dev.ps1 -Clean
+### Restart the development stack
+
+Run from the repository root to restart while keeping PostgreSQL data.
+
+```powershell
+./scripts/dev.ps1 -Down
+./scripts/dev.ps1 -NoWatch
 ```
+
+**Resetting the database** with `./scripts/dev.ps1 -Clean` deletes all volumes for the
+selected Compose project, including PostgreSQL data. Use it only for a disposable stack.
 
 ### Clean Test Data (Integration Tests)
 See [ConduitLLM.IntegrationTests/README.md](./ConduitLLM.IntegrationTests/README.md#test-data-persistence) for SQL cleanup scripts.
