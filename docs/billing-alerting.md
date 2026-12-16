@@ -60,8 +60,9 @@ vision-heavy traffic raises this tier's share. That is expected behaviour, not a
 4. Wait for the next canary run and confirm `conduit_billing_cost_canary_status` returns to `1` and the
    Grafana alert resolves.
 5. For production revenue-loss events, reconcile affected request logs and ledger entries before
-   closing the incident. For missing usage or unresolved charges, follow the
-   [reconciliation procedure](operations/indeterminate-streaming-usage.md#inspect-a-hold).
+   closing the incident. For missing usage or unresolved charges, [inspect the hold](operations/indeterminate-streaming-usage.md#inspect-a-hold)
+   only if the request had a parent spend reservation. Otherwise, compare provider usage
+   and billing evidence with the request log and ledger, and document any unresolved amount.
 
 ## Financial precision and historical reconciliation
 

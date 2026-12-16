@@ -129,8 +129,8 @@ Store the following credential-free metadata in the file passed as
 
 Set the image variables to the exact registry references including their
 `@sha256:` digests. The following commands assume a containerized fixture
-and the `packaging` directories from image verification. Set the appropriate
-benchmark key before running each command.
+and both `packaging` directories from [Admin and Gateway image verification](native-publish-evidence.md#packaged-image-verification).
+Set the appropriate benchmark key before running each command.
 
 ```powershell
 ./scripts/aot/measure-native-container.ps1 `

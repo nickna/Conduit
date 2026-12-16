@@ -205,9 +205,11 @@ subscribed group. Aggregate statistics are separate from destination notificatio
 3. Test an authenticated callback against a controlled receiver. Watch
    pending age, HTTP status, exhaustion and admission deferrals before
    increasing traffic.
-4. Before rollback, drain active replay cycles and preserve receipts,
-   audit records, scheduled work and queued messages. Keep the additive
-   tables. Older workers that ignore receipts can send duplicates.
+4. Before rollback, pause new callbacks and replays. Keep the current workers
+   running until active replay cycles and the callback backlog have drained,
+   including scheduled lease-recovery envelopes. Only then start older workers,
+   which can ignore receipts and send duplicates. Preserve receipts, audit
+   records, scheduled work, queued messages and the additive tables.
 
 ## Verification
 

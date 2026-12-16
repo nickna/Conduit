@@ -38,7 +38,7 @@ matches the events your client understands.
 | Route | What the client receives |
 | --- | --- |
 | `/v1/chat/completions` | OpenAI chat chunks followed by `data: [DONE]`. With `stream_options.include_usage=true`, provider-reported usage appears in a final chunk with empty `choices` when available. |
-| `/v1/conduit/chat/completions` | Additional named `metrics`, `metrics-final`, `reasoning` and tool progress events. WebAdmin handles these events. Use the standard route for OpenAI chat SDKs. |
+| `/v1/conduit/chat/completions` | Additional named `metrics`, `metrics-final`, `reasoning`, `tool-executing` and `tool-result` events. See WebAdmin's [event types](../../WebAdmin/src/lib/gateway-api/types.ts) and [streaming adapter](../../WebAdmin/src/lib/client/gatewayChatStreamingAdapter.ts). Use the standard route for OpenAI chat SDKs. |
 | `/v1/responses` | Named events with increasing `sequence_number`. Read `response.output_text.delta` and check the terminal event, including `response.completed` or `response.incomplete`. There is no chat `[DONE]` sentinel. |
 
 Both chat routes use the same virtual-key checks, rate limits and billing.

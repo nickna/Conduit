@@ -27,8 +27,11 @@ Gateway replicas leaves this listener's concurrency unchanged.
 
 ## Monitor and tune
 
-Use the [benchmark below](#reproducing-the-measurements) to set a baseline
-for each queue. Adjust these suggested thresholds to match your workload.
+Measure each queue's mean production handler duration under representative load,
+including database and network waits. Use the [benchmark](#reproducing-the-measurements)
+at that cost to set the queue's capacity and alert thresholds. For example, a
+100 ms spend handler limits a single listener to about 10 messages per second
+even when polling supports 40.
 
 | Signal | Suggested action |
 | --- | --- |
@@ -58,6 +61,8 @@ runs a real Wolverine host with the application endpoint policies. Use a
 disposable PostgreSQL server that can create the benchmark database
 (`conduit_msgbench` by default). Never use the application database. The harness
 publishes synthetic messages with the same queue names as the live services.
+It simulates handler work with a delay. Include the measured production duration
+in `--handler-cost-ms` for each queue. The zero-delay run measures only transport capacity.
 
 ```bash
 # Ceiling for one queue, sweeping simulated handler cost

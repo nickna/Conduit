@@ -89,6 +89,8 @@ Deploy the digests together from the successful release's `image-set.json`.
 1. **Preserve the evidence.** Download `production-promotion-ledger` from the failed run
    and save the registry logs. Inspect `promotion-ledger.json` for `state`, `failure`,
    `rollbackFailure`, `migrationSucceeded`, previous digests and write events.
+   If the runner stopped before upload, [reconstruct the ledger](#lost-promotion-ledger)
+   before attempting to recover a mixed channel.
 2. **Check migration first.** If preflight failed or migration success is unconfirmed,
    resolve that failure before promotion. Preflight rejects older versions, mixed or
    incomplete channels and missing version labels. Verify legacy digests against source
@@ -113,3 +115,44 @@ Deploy the digests together from the successful release's `image-set.json`.
 5. **Confirm publication.** If promotion succeeded but publication did not, rerun the
    production job to finish the GitHub Release. Verify the attached image set before
    resuming production dispatches.
+
+### Lost promotion ledger
+
+Stop production dispatches and verify that no promotion is running or queued.
+Keep the channel frozen through verification. A fresh preflight rejects a mix
+of old and new digests. To finish the interrupted release, reconstruct its
+pre-write ledger in a trusted checkout of the failed release commit.
+
+1. Save the failed run's `validated-image-set` artifact as `image-set.json`.
+   Verify its SHA, version, channel and three candidate digests against the tag
+   and run logs. Confirm that preflight and the migration step using that Admin
+   digest **both succeeded in that attempt**. Stop if evidence is missing.
+2. Use registry history and the last verified release for that channel to
+   establish the three digests immediately before the first channel write.
+   Record them in `previous.json` as an object keyed by `admin`, `http` and
+   `webadmin`. For a verified first publication, use JSON `null` for all three.
+   Never infer the old set from today's mixed tags. Stop on any intervening
+   write by another release or if a prior digest cannot be verified.
+3. From the repository root, create a new ledger with an empty event history.
+   The `migrated` command records the verified outcome. It does not run migrations.
+
+   ```sh
+   set -e
+   node --input-type=module <<'JS'
+   import { readFileSync, writeFileSync } from 'node:fs'
+   import { services } from './scripts/ci/image-promotion.mjs'
+   const read = path => JSON.parse(readFileSync(path, 'utf8'))
+   const previous = read('previous.json')
+   const values = services.map(service => previous[service])
+   if (!values.every(v => v === null) && !values.every(v => typeof v === 'string' && /^sha256:[a-f0-9]{64}$/.test(v))) {
+     throw new Error('Incomplete previous channel')
+   }
+   const ledger = { ...read('image-set.json'), previous, migrationSucceeded: false, state: 'preflight', events: [] }
+   writeFileSync('reconstructed.json', JSON.stringify(ledger, null, 2), { flag: 'wx' })
+   JS
+   node scripts/ci/release-images.mjs migrated reconstructed.json
+   ```
+
+4. Preserve the reconstructed file and supporting evidence. Follow steps 4 and 5
+   of [release recovery](#release-recovery) with a copy. The recovery command
+   checks every candidate and refuses an unexpected live digest before writing.

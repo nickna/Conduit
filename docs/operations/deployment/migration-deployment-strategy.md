@@ -2,7 +2,7 @@
 
 Run the [standalone migrator](../../../tools/ConduitLLM.Migrator/MigrationRunner.cs)
 once per release against the target [PostgreSQL database](../postgresql-connection-configuration.md).
-It applies EF Core migrations, seeds required data and provisions Wolverine
+It applies EF Core migrations, attempts to seed default data and provisions Wolverine
 storage for both APIs. Gateway and Admin only check the schema during startup.
 
 ## Release sequence
@@ -14,7 +14,14 @@ storage for both APIs. Gateway and Admin only check the schema during startup.
 2. Run the migrator from the tested Admin image. A multi-architecture release
    needs one run on the release runner's native platform.
 3. Require exit code `0` before promoting tags or deploying either API.
-   Verify `/health/ready` on both hosts. On a fresh install,
+   [Seeding failures](../../../Shared/ConduitLLM.Configuration/Data/SimpleMigrationService.cs)
+   can still return `0`. Check each run's log for `Error seeding default data`.
+4. Verify `/health/ready` on both hosts. Before [enabling scheduled cleanup](media-cleanup-configuration.md#enable-scheduled-deletion-safely),
+   check `GET /v1/admin/media-retention-policies` for a default. If missing,
+   create or select an appropriate policy and use
+   `POST /v1/admin/media-retention-policies/{id}/set-default`. Verify the default
+   again so age-based cleanup covers groups with no assigned policy or override.
+5. On a fresh install,
    [import the catalog](../../api-guides/model-catalog.md) or configure
    models and prices manually before enabling billable routes.
 

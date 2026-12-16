@@ -120,6 +120,11 @@ single origin.
 
 ### Run with Docker Compose
 
+**Use an isolated development host.** Compose publishes WebAdmin on port 3000
+on all interfaces with Clerk disabled. Anyone who can reach it can obtain the
+backend master key. Keep it off untrusted networks. For shared access, follow
+the [WebAdmin sign-in instructions](docs/configuration.md#webadmin-sign-in).
+
 1. **Clone the repository**
    ```bash
    git clone https://github.com/nickna/Conduit.git
@@ -130,8 +135,6 @@ single origin.
    - Copy `.env.example` to `.env`.
    - At minimum, set `CONDUIT_GRAFANA_ADMIN_PASSWORD` to a long random value and
      `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` to a strong secret.
-   - For production WebAdmin access, configure Clerk keys
-     (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`).
    - Provider API keys are configured later through the WebAdmin/Admin API, not environment
      variables.
 

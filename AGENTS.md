@@ -301,7 +301,9 @@ Provide functions that can recover from errors:
 ### Streaming with Real-time Feedback
 
 Use the Gateway OpenAPI contract and documented SSE event shapes for enhanced streaming progress.
-WebAdmin's repository-local Gateway client is the reference implementation.
+See WebAdmin's [tool event types](WebAdmin/src/lib/gateway-api/types.ts) and
+[Gateway streaming adapter](WebAdmin/src/lib/client/gatewayChatStreamingAdapter.ts)
+for the `tool-executing` and `tool-result` payloads and handling.
 
 ### Best Practices
 
@@ -887,7 +889,7 @@ curl http://localhost:5000/metrics | grep agent_
 ## Related Documentation
 
 - [Function resources](docs/api-guides/function-resources.md) covers execution, retries and recovery.
-- [Gateway streaming](docs/api-guides/openapi-maintenance.md#gateway-streaming) explains tool progress events.
+- [Gateway streaming](docs/api-guides/openapi-maintenance.md#gateway-streaming) compares the streaming routes and links to the tool event types.
 - [Gateway API reference](Services/ConduitLLM.Gateway/openapi-gateway.json) defines the request and response schemas.
 - [Core concepts](docs/concepts.md#the-core-objects) explains virtual keys, providers and billing groups.
 - [Model routing](docs/routing.md) covers provider selection and failover.

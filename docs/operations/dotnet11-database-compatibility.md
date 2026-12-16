@@ -80,6 +80,12 @@ connection string, `DATABASE_URL` to the same target, and
 Repeat on each version. The [two-major workflow](../../.github/workflows/distributed-lock.yml)
 also runs transaction recovery tests and retains their TRX results.
 
+For comparisons, use a separate checkout for the control build. Older revisions
+such as `729acba5` lack the [read probe](../../scripts/qualification/compare-persistence-reads.cs).
+Before running the last two commands, copy the candidate's probe to the same
+`scripts/qualification/compare-persistence-reads.cs` path in the control checkout,
+creating the directory if needed. Its project reference is relative to that path.
+
 ```powershell
 $env:CONDUIT_CI_REQUIRED_INFRASTRUCTURE = 'true'
 dotnet test Tests/ConduitLLM.Tests --filter 'Component=ReleaseMigration'
@@ -93,7 +99,6 @@ dotnet run -c Release --file scripts/qualification/compare-persistence-reads.cs
 dotnet run -c Release --no-build --file scripts/qualification/compare-persistence-reads.cs -- --measure
 ```
 
-For a comparison run the same [read probe](../../scripts/qualification/compare-persistence-reads.cs)
-on both builds against the same disposable catalog. Compare SQL, parameter types,
+Run both copies against the same disposable catalog. Compare SQL, parameter types,
 result membership and ordering where guaranteed by the contract. Alternate
 measurement order to reduce timing bias.

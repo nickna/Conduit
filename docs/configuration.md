@@ -16,8 +16,8 @@ check which settings [each service receives](../docker-compose.yml).
 
 - **Authentication and secrets** — the single backend/master key that lets WebAdmin and internal
   services reach the Admin and Gateway APIs, and a separate key that guards the health endpoints
-  (see [Monitoring](./monitoring.md#securing-the-health-endpoints)). Human admins sign in to WebAdmin
-  through Clerk, configured with its own keys.
+  (see [Monitoring](./monitoring.md#securing-the-health-endpoints)). Configure
+  [WebAdmin sign-in](#webadmin-sign-in) before allowing network access.
 - **Database** — set the [PostgreSQL connection](operations/postgresql-connection-configuration.md)
   on both hosts. Run the [standalone migrator](operations/deployment/migration-deployment-strategy.md)
   before rolling out the APIs. Each service checks the exact schema version for readiness.
@@ -115,10 +115,24 @@ exclude the managed retention workers.
 
 ## Runtime configuration (in the Admin UI)
 
+### WebAdmin sign-in
+
+**Keep the [Quick Start stack](../README.md#quick-start) on an isolated development host.**
+Compose publishes port 3000 on all interfaces and sets `NODE_ENV=development` and
+`CLERK_AUTH_ENABLED=false`. WebAdmin skips sign-in and can return the backend
+master key to anyone who can reach it. Supplying Clerk keys alone leaves this
+[development bypass](../WebAdmin/src/lib/server/site-admin-auth.ts) active.
+
+For shared access, deploy the [production WebAdmin image](../WebAdmin/Dockerfile)
+behind HTTPS with `NODE_ENV=production`, `CLERK_AUTH_ENABLED=true` and the
+[Clerk keys](../WebAdmin/README.md#environment-variables). Include the administrator's
+`siteadmin: true` public metadata in the session's `metadata` claim. Before opening
+access, verify that signed-out users must sign in and that non-admins are denied.
+
 ### Configure your first chat route
 
-After [starting the stack](../README.md#quick-start), sign in to WebAdmin
-with a Clerk account that has `siteadmin: true` in public metadata.
+Open WebAdmin locally at `http://localhost:3000` for the isolated Quick Start
+or [sign in as an administrator](#webadmin-sign-in) on a shared deployment.
 
 1. Open **Models** and [import a chat model and its price](api-guides/model-catalog.md#first-import).
    Check the rates and units under **Model Pricing**.
@@ -151,7 +165,10 @@ that every replica refreshed. Check subscription failures separately from
 database load failures. A process without Redis reloads locally. If replicas
 disagree, check each host's database and Redis connectivity, inspect
 `GET /v1/admin/global-settings/cache/stats` and request a reload through
-`POST /v1/admin/global-settings/cache/reload`.
+`POST /v1/admin/global-settings/cache/reload`. If a replica logged
+`Failed to subscribe to global settings reloads` at startup, restore Redis
+connectivity and restart that replica to subscribe again. Verify its effective
+settings after the reload against the database and the other replicas.
 
 Concurrent deliveries of the same ID share a result. Each process remembers
 up to 10,000 successful IDs for 24 hours. Failed loads can retry. After

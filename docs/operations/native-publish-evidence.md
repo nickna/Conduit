@@ -131,6 +131,7 @@ Set `-ArtifactDirectory` to a new directory to control where the evidence goes.
 
 ```powershell
 ./scripts/aot/verify-native-image.ps1 -Service admin -Image $adminImageByDigest -ArtifactDirectory artifacts/native-image/admin
+./scripts/aot/verify-native-image.ps1 -Service http -Image $gatewayImageByDigest -ArtifactDirectory artifacts/native-image/gateway
 ```
 
 Keep the entire output, including its `packaging` and `runtime` directories.

@@ -31,8 +31,10 @@ the unused hold. This path applies in every synchronous billing admission mode.
 
 Cancellation, failure and expiry can leave billable rows. Explicitly unbilled rows can settle
 at zero. Incomplete, conflicting or over-budget evidence delays the debit. The worker records
-confirmed rows and retains at least the greater of the original hold and confirmed subtotal.
-Settlement retries never restart inference.
+confirmed rows and asks Redis to raise the hold if the confirmed subtotal exceeds it.
+Only a successful update ensures the hold covers that subtotal. If the worker records
+`batch_hold_unverified`, review the error and [inspect the live Redis receipt](#inspect-the-hold).
+The previous hold may be too small. Settlement retries never restart inference.
 
 ## Monitoring in WebAdmin
 

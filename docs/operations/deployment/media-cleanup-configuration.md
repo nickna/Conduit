@@ -72,8 +72,13 @@ storage failure prevents cleanup, key deletion stops.
    disabled at deployment. Avoid forced manual cleanup and individual deletes
    during review. [Individual deletes](../../../Services/ConduitLLM.Admin/Features/MediaLifecycle/AdminMediaService.cs)
    can permanently remove objects even in dry-run mode if soft delete is off.
-2. Confirm the S3 and Redis backends in the status page. Check each phase's
-   outcome, dry-run file and byte totals, and records marked for soft deletion.
+2. Confirm the S3 and Redis backends and each phase's outcome on the status page.
+   Deleted files and freed bytes stay at zero during a dry run. For each
+   `cleanup_type`, compare these cumulative [Prometheus counters](../../../Services/ConduitLLM.Admin/Metrics/AdminMediaCleanupMetrics.cs)
+   before and after the run to see what would change. Use
+   `conduit_admin_media_cleanup_dry_run_files_total` for permanent deletions,
+   `conduit_admin_media_cleanup_dry_run_bytes_total` for bytes freed and
+   `conduit_admin_media_cleanup_dry_run_records_total` for tombstones.
    Resolve storage, budget and database errors before proceeding.
 3. Set `MediaLifecycle__TestVirtualKeyGroups__0` to a test group ID, adding
    `__1`, `__2` and so on as needed. Verify the exact group list in WebAdmin.
