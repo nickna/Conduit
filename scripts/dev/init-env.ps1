@@ -36,13 +36,19 @@ try {
 # CreateNew protects an existing file even if another setup runs concurrently.
 $file = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
 try {
-    if (!$IsWindows) {
-        chmod 600 $destination
-        if ($LASTEXITCODE -ne 0) { throw 'Failed to restrict access to .env.' }
+    try {
+        if (!$IsWindows) {
+            chmod 600 $destination
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to restrict access to .env.' }
+        }
+        $content = [Text.Encoding]::UTF8.GetBytes($template)
+        $file.Write($content, 0, $content.Length)
+    } finally {
+        $file.Dispose()
     }
-    $content = [Text.Encoding]::UTF8.GetBytes($template)
-    $file.Write($content, 0, $content.Length)
-} finally {
-    $file.Dispose()
+} catch {
+    # Dispose can fail while flushing buffered writes. Allow a clean retry.
+    Remove-Item -LiteralPath $destination -Force
+    throw
 }
 Write-Host 'Created .env for local development. Start the stack with ./scripts/dev.ps1.'

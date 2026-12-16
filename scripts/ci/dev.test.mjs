@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -34,6 +34,19 @@ test('local setup creates distinct secrets once and preserves existing settings'
   if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o077, 0);
   run('./scripts/dev/init-env.ps1', root);
   assert.ok(readFileSync(path, 'utf8') === initial);
+});
+
+test('a failed chmod leaves no partial .env and setup can retry', { skip: process.platform === 'win32' }, t => {
+  const root = fixture(t);
+  run(`
+    function chmod { $global:LASTEXITCODE = 1 }
+    try { ./scripts/dev/init-env.ps1 }
+    catch { if ($_.Exception.Message -eq 'Failed to restrict access to .env.') { exit 0 }; throw }
+    throw 'Expected setup failure'
+  `, root);
+  assert.equal(existsSync(join(root, '.env')), false);
+  run('./scripts/dev/init-env.ps1', root);
+  assert.ok(statSync(join(root, '.env')).size > 0);
 });
 
 // Exercise lifecycle commands without touching a daemon, user volumes or a live Admin API.
