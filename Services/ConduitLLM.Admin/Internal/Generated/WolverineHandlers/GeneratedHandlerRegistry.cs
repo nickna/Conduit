@@ -16,6 +16,11 @@ namespace Internal.Generated.WolverineHandlers
         {
             return System.Array.Empty<System.Type>();
         }
+
+        public override System.Type[] RootedTypes()
+        {
+            return new System.Type[] { typeof(ConduitLLM.Configuration.Messaging.Wolverine.WolverineHandlerBridge<ConduitLLM.Core.Events.FunctionConfigurationChanged>), typeof(ConduitLLM.Configuration.Messaging.Wolverine.WolverineHandlerBridge<ConduitLLM.Core.Events.FunctionDiscoveryCacheInvalidationRequested>), typeof(ConduitLLM.Configuration.Messaging.Wolverine.WolverineHandlerBridge<ConduitLLM.Core.Events.GatewayHeartbeat>), typeof(ConduitLLM.Configuration.Messaging.Wolverine.WolverineHandlerBridge<ConduitLLM.Core.Events.GlobalSettingChanged>), typeof(ConduitLLM.Configuration.Messaging.Wolverine.WolverineHandlerBridge<ConduitLLM.Core.Events.GlobalSettingsReloadRequested>), typeof(ConduitLLM.Core.Events.FunctionConfigurationChanged), typeof(ConduitLLM.Core.Events.FunctionDiscoveryCacheInvalidationRequested), typeof(ConduitLLM.Core.Events.GatewayHeartbeat), typeof(ConduitLLM.Core.Events.GlobalSettingChanged), typeof(ConduitLLM.Core.Events.GlobalSettingsReloadRequested) };
+        }
     }
 
     // END: GeneratedHandlerRegistry
