@@ -100,7 +100,7 @@ node scripts/test/sse-soak.mjs
 - [Workflow validation](../.github/workflows/README.md) uses `scripts/ci` for job
   selection, evidence checks and release policy. `scripts/architecture` supplies
   the dependency checks used by MSBuild.
-- [NativeAOT](../docs/operations/native-aot-audit.md), [runtime qualification](qualification/README.md)
+- [NativeAOT](../docs/operations/native-publish-evidence.md#compiler-and-linker-checks), [runtime qualification](qualification/README.md)
   and [webhook benchmarks](../docs/operations/webhook-delivery.md) have their own
   prerequisites. Some comparison fixtures are pinned by hash.
 

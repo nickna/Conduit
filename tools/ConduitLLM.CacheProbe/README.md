@@ -2,9 +2,9 @@
 
 This executable exercises the production FusionCache services for
 [epic #1396](https://github.com/nickna/Conduit/issues/1396), with JSON reflection disabled.
-See [the design record](../../docs/decisions/0007-fusion-cache.md) for policies,
-historical comparison and performance tradeoffs, and
-[operations](../../docs/operations/application-cache.md) for upgrade/rollback.
+See [cache operations](../../docs/operations/application-cache.md) for cache policies
+and rollback, and the [original design record](https://github.com/nickna/Conduit/blob/6ca3387d949b1f0c4f9233ff5f77819f65d54b3a/docs/decisions/0007-fusion-cache.md)
+for the historical performance comparison.
 
 ## Local and Redis execution
 

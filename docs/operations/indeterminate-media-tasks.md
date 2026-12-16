@@ -21,7 +21,7 @@ List unresolved tasks with a master key:
 
 ```bash
 curl -sS "https://CONDUIT_ADMIN/v1/admin/tasks?state=indeterminate&page=1&pageSize=50" \
-  -H "Authorization: Bearer MASTER_KEY"
+  -H "X-Master-Key: MASTER_KEY"
 ```
 
 The response intentionally excludes task payload and metadata because those fields
@@ -66,7 +66,7 @@ the private reconciliation metadata as sensitive and do not copy them into logs 
 
 ```bash
 curl -sS -X POST "https://CONDUIT_ADMIN/v1/admin/tasks/TASK_ID/resolve" \
-  -H "Authorization: Bearer MASTER_KEY" -H "Content-Type: application/json" \
+  -H "X-Master-Key: MASTER_KEY" -H "Content-Type: application/json" \
   -d '{
     "resolution": "completed_no_charge",
     "dispatchId": "7c030ad5-7767-474c-842c-f70b74e5948c",
@@ -114,7 +114,7 @@ Only retry after the provider confirms it did not perform the work:
 ```bash
 curl -sS -X POST \
   "https://CONDUIT_ADMIN/v1/admin/tasks/TASK_ID/resolve" \
-  -H "Authorization: Bearer MASTER_KEY" \
+  -H "X-Master-Key: MASTER_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "resolution": "retry",
@@ -141,7 +141,7 @@ successful media cannot be recovered after investigation:
 ```bash
 curl -i -X POST \
   "https://CONDUIT_ADMIN/v1/admin/tasks/TASK_ID/resolve" \
-  -H "Authorization: Bearer MASTER_KEY" \
+  -H "X-Master-Key: MASTER_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "resolution": "failed_no_charge",

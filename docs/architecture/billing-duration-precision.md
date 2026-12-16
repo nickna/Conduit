@@ -2,7 +2,7 @@
 
 Audio and video durations remain `double` values in public usage contracts. At the
 point where a duration becomes a decimal billable quantity,
-`BillingDurationConversion.ToDecimal` preserves the precision policy used by the
+[`BillingDurationConversion.ToDecimal`](../../Shared/ConduitLLM.Core/Services/BillingDurationConversion.cs) preserves the precision policy used by the
 .NET 10 release: format with 15 significant digits using invariant culture, then
 parse as a decimal. Token counts, decimal provider costs and decimal rates do not
 pass through this conversion.
@@ -30,16 +30,7 @@ nonfinite values and the exclusive double boundaries at positive and negative
 can round them into the decimal range. Zero and underflow results are normalized
 to the previous canonical decimal zero.
 
-An isolated paired-runtime investigation compared identical double input bits
-under .NET 10.0.15 and .NET 11.0.0. In a deliberately midpoint-focused cohort of
-822 pricing and 1,024 historical refund expressions, direct casts changed 370
-quantized charges and 15 quantized refunds, by at most one $0.00000001 unit each.
-The compatibility conversion matched all 1,846 previous raw monetary results and
-quantized results. These counts describe the selected test cohort, not production
-incident frequency. Probe source and receipts are retained under
-`artifacts/dotnet11-phase1/numerical-compat`.
-
-`BillingDurationCompatibilityTests` checks exact audio/video/rules costs through
+[BillingDurationCompatibilityTests](../../Tests/ConduitLLM.Tests/Core/Services/BillingDurationCompatibilityTests.cs) check exact audio/video/rules costs through
 the real batch-spending Redis argument conversion, historical refund midpoint
 results, nonbinary durations, decimal-range boundaries, nonfinite inputs,
 underflow, and canonical zero. Service and finite-conversion cases repeat under

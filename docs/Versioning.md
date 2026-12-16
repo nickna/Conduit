@@ -1,118 +1,37 @@
-# Versioning Guide for Conduit
+# Versions and releases
 
-This document explains the versioning system used in Conduit, how to update versions, and how the version check system works.
+Conduit uses [Semantic Versioning](https://semver.org/). Increment the major
+version for an incompatible change, the minor version for a compatible feature,
+or the patch version for a compatible fix.
 
-## Versioning Approach
+## Release channels
 
-Conduit uses [Semantic Versioning](https://semver.org/) with the format: `MAJOR.MINOR.PATCH`
+The [release workflow](../.github/workflows/release.yml) derives image tags
+from the Git tag. A push to `master` runs CI without publishing a release.
 
-- **MAJOR** version: Incremented for incompatible API changes
-- **MINOR** version: Incremented for new features in a backward-compatible manner
-- **PATCH** version: Incremented for backward-compatible bug fixes
+| Example Git tag | Immutable image tag | Moving channel |
+| --- | --- | --- |
+| `v3.1.0` | `:3.1.0` | `:latest` |
+| `v3.2.0-beta.1` | `:3.2.0-beta.1` | `:beta` |
 
-## How Version Numbers Are Managed
+Any valid prerelease suffix selects the beta channel. The
+[tag validator](../scripts/ci/release-policy.mjs) rejects build metadata
+(`+...`) because the Git version must also work as a Docker tag.
 
-### Central Version Configuration
+## Prepare a release
 
-All version numbers are centrally defined in the `Directory.Build.props` file in the root of the repository. This ensures that all projects use the same version number.
+1. Update the .NET version properties in [Directory.Build.props](../Directory.Build.props)
+   and merge the source and version changes into `master`.
+2. Wait for **CI required** to pass on the master push for the exact commit.
+   The [release check](../scripts/ci/validate-release.mjs) verifies that the
+   tagged commit is on master and has a successful run.
+3. Push the matching version tag. The workflow tests candidate images and
+   runs the [migrator](operations/deployment/migration-deployment-strategy.md)
+   before promoting the managed images. NativeAOT builds stay on the
+   [canary path](operations/native-aot-canary.md).
+4. Deploy the three digests from the successful GitHub Release's `image-set.json`
+   together. Channel tags can change at different times. If promotion stops
+   partway through, follow [release recovery](operations/ci-validation.md#release-recovery).
 
-```xml
-<Project>
-  <PropertyGroup>
-    <Version>3.0.0</Version>
-    <AssemblyVersion>3.0.0</AssemblyVersion>
-    <FileVersion>3.0.0</FileVersion>
-    <InformationalVersion>3.0.0</InformationalVersion>
-    <!-- Other properties -->
-  </PropertyGroup>
-</Project>
-```
-
-### Updating Versions
-
-The product version is defined for the .NET services via `Directory.Build.props`.
-When preparing a new release:
-
-1. Edit `Directory.Build.props` to set the new version number.
-2. Commit the change ("Update version to X.Y.Z") and merge to `master`.
-3. Cut the release by pushing a git tag — see [Release Channels](#release-channels).
-
-The version in `Directory.Build.props` flows through to:
-- Assembly version information
-- Docker image tags
-- WebAdmin version display
-
-## Automated Version Checking
-
-Conduit includes an automated version checking system that:
-
-1. Reads the current version from assembly metadata
-2. Periodically checks GitHub releases API to see if a newer version is available
-3. Displays a notification in the WebAdmin when a new version is detected
-
-### Configuration
-
-The version check system can be configured in the application settings:
-
-```json
-{
-  "VersionCheck": {
-    "Enabled": true,
-    "IntervalHours": 24
-  }
-}
-```
-
-Or via environment variables:
-
-```
-CONDUIT_VERSION_CHECK_ENABLED=true
-CONDUIT_VERSION_CHECK_INTERVAL_HOURS=24
-```
-
-### Manual Version Check
-
-Users can manually check for updates on the About page in the WebAdmin, which will show the current version and provide a button to check for updates.
-
-## Release Channels
-
-Releases are cut from `master` by pushing a version tag. The tag name selects the
-channel — a tag is a **pre-release** if (and only if) its name contains a hyphen
-(the SemVer rule):
-
-| Tag | Channel | Docker | npm |
-|---|---|---|---|
-| `v3.0.0` | stable | `:3.0.0` + `:latest` | `3.0.0` `@latest` |
-| `v3.0.0-beta.1` | beta | `:3.0.0-beta.1` + `:beta` | `3.0.0-beta.1` `@beta` |
-
-- `:latest` / `@latest` always point at the newest **stable** release; a beta never
-  moves them.
-- `:beta` / `@beta` point at the newest **pre-release**.
-- The exact `:X.Y.Z` image tag and exact npm version are immutable — pin to them for
-  reproducibility.
-
-Merges to `master` do **not** publish anything: CI builds the images only to validate
-them. All publishing happens from `v*` tags.
-
-## Docker Image Versioning
-
-Images are published only from release tags (see [Release Channels](#release-channels)):
-the exact semantic version (e.g. `:3.0.0`) plus the channel tag (`:latest` or `:beta`).
-Older versions are retained in the container registry, so users can pin to a specific
-version.
-
-## Version Display
-
-The current version is displayed in several places:
-
-1. The About page in the WebAdmin
-2. Startup logs
-3. API responses include a version header
-4. Docker image tags
-
-## Best Practices
-
-1. **Follow Semantic Versioning** principles when deciding which version component to increment
-2. **Document changes** in the GitHub release notes
-3. **Tag releases** in Git with the same version number as in `Directory.Build.props`
-4. **Update the version** before merging to master for a release
+In WebAdmin, open [System Info](../WebAdmin/src/app/system-info/page.tsx)
+to compare the running versions and commits with the release you deployed.

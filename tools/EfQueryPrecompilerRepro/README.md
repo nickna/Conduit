@@ -140,7 +140,7 @@ The same-day official review found [EF #37957](https://github.com/dotnet/efcore/
 open in Backlog, with no identified linked merged fix or supported fixed version.
 The latest stable release inspected was 10.0.13; it was not built or tested here.
 Retain this independent post-generation failure in the
-[failure ledger](../../docs/operations/ef-query-precompiler-failure-inventory.md#independent-generated-code-compilation-controls).
+[failure ledger](https://github.com/nickna/Conduit/blob/6ca3387d949b1f0c4f9233ff5f77819f65d54b3a/docs/operations/ef-query-precompiler-failure-inventory.md#independent-generated-code-compilation-controls).
 When a compatible upstream-fixed version becomes available, repeat both query
 generation and generated-code compilation in a fresh directory, retaining the
 10.0.12 baseline. Generation success alone cannot close the tracker. Do not remove
@@ -339,7 +339,7 @@ Track compatible package availability separately from merge status. When an
 upstream-fixed supported dependency becomes available, repeat generation and
 generated-code compilation in a fresh directory alongside the retained 10.0.12
 baseline. Inspect the emitted identifier and keep the original failure stage in
-the [independent ledger](../../docs/operations/ef-query-precompiler-failure-inventory.md#independent-generated-code-compilation-controls).
+the [independent ledger](https://github.com/nickna/Conduit/blob/6ca3387d949b1f0c4f9233ff5f77819f65d54b3a/docs/operations/ef-query-precompiler-failure-inventory.md#independent-generated-code-compilation-controls).
 Do not suppress compiler errors or change repository package pins to declare
 this diagnostic control, or the wider #1373 workload, qualified.
 

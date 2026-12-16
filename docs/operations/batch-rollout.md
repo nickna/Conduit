@@ -1,48 +1,148 @@
-# Qualify and roll out batch inference
+# Operate batch inference
 
-Keep each production provider's batch admission disabled until its own live evidence is reviewed. Start with OpenAI. Qualify Groq and DeepInfra independently on their respective accounts. The official SDK can exercise every adapter in CI without sending requests to a vendor. That establishes compatibility and recovery behavior. Only the live check can establish account access, actual usage and agreed charges.
+For an alert, start with [monitoring](#monitoring) and [drain and recover](#drain-and-recover).
+For a client example, see [Batch chat requests](../api-guides/batch-jobs.md).
 
-See the [qualification record](batch-qualification.md) for measured capacity, reproducible checks and outstanding deployment evidence.
+Batch admission defaults to off. Enabling a route permits real charges. Run the release
+migrator and upgrade every Gateway replica before admitting work. Use the same PostgreSQL
+database and durable Redis across replicas so ordinary spend accounts for batch holds.
+Use persistence, backups and no eviction for Redis. Restore PostgreSQL and Redis consistently.
+Investigate missing receipts or jobs missing the original account fingerprint or token
+limits before dispatch.
 
-## What this release accepts
+## Private storage
 
-All three adapters accept non-streaming `POST /v1/chat/completions` rows for one virtual-key-visible alias per file. Each provider instance has its own upstream model allowlist. Limits apply to the rewritten provider file as well as to the local upload.
+Provision a dedicated private S3-compatible bucket for all replicas. Block anonymous access
+and keep it off public media domains. The Gateway needs list, read, write and delete access.
+Admin needs read access for operator downloads. Reserve the `batch-files/` prefix for
+Conduit because the orphan collector removes unregistered objects there. Let the Gateway
+manage retention so an independent lifecycle rule cannot expire active inputs. Configure
+noncurrent version retention separately if versioning is enabled.
 
-| Provider | Eligible models in Conduit | Completion window | Maximum provider input | Default batch price relative to standard |
-| --- | --- | --- | ---: | ---: |
-| [OpenAI](https://developers.openai.com/api/docs/guides/batch) | Explicitly listed models with batch access on the pinned account | `24h` | 200,000,000 bytes | 50% |
-| [Groq](https://console.groq.com/docs/batch) | Listed and account-enabled members of `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `llama-3.3-70b-versatile`, `llama-3.1-8b-instant` | Whole hours from `24h` to `168h`, or `1d` through `7d` | 100,000,000 bytes | 50% |
-| [DeepInfra](https://docs.deepinfra.com/batch/introduction) | Explicitly listed, batch-eligible chat models on the pinned account | `24h` | 200,000,000 bytes | 80% |
+Set `BATCH_FILES_BUCKET` in Compose or `BatchFiles__BucketName` on both services.
+A blank bucket disables uploads with HTTP 503. Reusing the media bucket is rejected.
+The [batch storage client](../../Shared/ConduitLLM.Media/MediaServiceCollectionExtensions.cs)
+inherits S3 media settings. Use overrides under `BatchFiles__S3__` for separate credentials
+or when media uses in-memory storage. Use HTTPS for remote storage.
 
-The local limit is 50,000 rows and 200,000,000 bytes. Check provider terms, model access and token quotas on the intended account. Match the price settings to the agreed rates. Configured cache, reasoning, markup or provider-reported charges can affect individual rows. See [routing and price overrides](../api-guides/batch-routing.md), [private storage and retention](../api-guides/batch-files.md), [cancellation and partial results](../api-guides/batch-jobs.md) and [holds and settlement](../api-guides/batch-billing.md).
+- Review [Compose limits and retention](../../.env.example) and
+  [Gateway cleanup settings](../../Services/ConduitLLM.Gateway/Features/Batches/IBatchFileService.cs).
+  Quotas apply across replicas. Result files can finish at quota and count against later
+  uploads. Outstanding jobs include unsettled work.
+- Allow the maximum file size plus 1 MiB of multipart overhead at the proxy. Keep buffering,
+  caching and body capture off for Files. See the [nginx example](../../nginx/gateway-sse.conf).
+  Provide private temporary disk for concurrent uploads, worker rewrites and staged results.
+- After settlement the Gateway deletes known upstream files where supported. Delay deletion
+  from local completion with `BatchWorker__ProviderRetentionHours`, or leave expiry to the
+  provider with `BatchWorker__DeleteProviderFiles=false`. Provider expiry may come earlier.
+  Unresolved jobs retain local evidence. A crash before saving an upload ID can leave an
+  upstream file subject to provider retention.
 
-## Release checks
+## Routing and pricing
 
-1. Run the release migrator. Upgrade all Gateway replicas before allowing batch spend. Confirm PostgreSQL, durable no-eviction Redis and a dedicated private batch bucket are shared across replicas. Check bucket access policies on the actual deployment. Keep request/response body logging off.
-2. Run the repository's **Contracts and official SDK clients**, private storage/capacity, billing recovery, WebAdmin and NativeAOT checks for the candidate revision. The contracts job regenerates both OpenAPI specs and the corresponding WebAdmin clients twice and checks for drift. The native parity job needs a pre-created, separate private bucket in `BatchFiles__BucketName` or `-BatchBucketName`.
-3. On an isolated test deployment, enable a single provider instance and model alias at a time. Use a dedicated funded virtual key group with an appropriately small balance. Keep its mapping, account and rates unchanged while the canary runs. Confirm no other enabled mapping can serve the alias. Do not copy customer data or deployment secrets into test artifacts.
-4. Run the live check below. In WebAdmin, find the local job, confirm the instance, status, item counts, reserved amount, settled charge and comparison. Verify an authorized file download and cancellation on the dedicated fixture. Record the tested WebAdmin version and operator outcome. If standard cost is unavailable, record why. A failed, ambiguous or unreconciled canary blocks rollout of that instance.
-5. Exercise the admission drain below before opening the production allowlist. Expand only the verified instance/model pair. Review queue age, overdue polls, provider errors, holds and unsettled jobs before expanding further. The [monitoring guide](batch-monitoring.md) lists the alert thresholds and explains how to recognize stale readings.
+1. Select an enabled provider instance, credential and mapping for an active chat model.
+   Verify the account's model access, token quotas and rates. Check the
+   [adapter limits](../../Shared/ConduitLLM.Providers/Batches/BatchProviderCatalog.cs).
+   These limits apply after rewriting. In particular, Groq accepts a smaller file than
+   the Gateway upload limit and restricts eligible model IDs.
+2. Enable `SupportsBatchProcessing` on the mapping's active standard chat price. Both input
+   and output rates must be positive. Tiered prices are ineligible. Leave
+   `BatchProcessingMultiplier` empty for the
+   [provider default](../../Shared/ConduitLLM.Providers/Batches/BatchProviderRollout.cs)
+   or specify a value strictly between zero and one with up to four decimal places.
+   The override applies to every associated mapping. For an exact decimal round trip use
+   the Admin `/v1/admin/model-costs/export/{json|csv}` and matching import endpoints.
+   Browser previews can lose precision.
+3. In WebAdmin, open **LLM Providers** and edit the instance. Set **New batch submissions**
+   to **Enable listed models** and enter exact upstream IDs. Via the Admin API, preserve
+   other provider settings when updating `batch_admission` (`inherit`, `enabled` or
+   `disabled`) and `batch_models` (comma- or newline-separated IDs).
+4. If a deployment entry exists, the editor can only narrow its allowlist.
+   **Use deployment settings** relies on that entry alone. Without an entry, explicit
+   WebAdmin opt-in and its model list suffice. For example, the following Compose override
+   allows one model for provider ID 17. Restart all Gateway replicas after environment changes.
 
-## One-row live check with the official Python SDK
+```yaml
+services:
+  api:
+    environment:
+      BatchRouting__Providers__17__Enabled: "true"
+      BatchRouting__Providers__17__Models__0: "gpt-4.1-mini"
+```
 
-Use a JIT Admin host for the routing preflight. Supply service roots without a trailing `/v1` and inject `CONDUIT_URL`, `CONDUIT_ADMIN_URL`, `CONDUIT_VIRTUAL_KEY` and `CONDUIT_MASTER_KEY` through the operator's secret manager. Use HTTPS outside loopback. The script checks that exactly one enabled mapping serves the alias and verifies the actual job's provider. Supply rates from the approved account rate card, in USD per million tokens after discounts and any markup. For a canary with cached input or separately priced reasoning, supply `--cache-rate` or `--reasoning-rate` as applicable.
+Every row must fit one route's capabilities, completion window, output limits and byte
+limits. Conduit applies the [chat routing policy](../routing.md), priority and circuit
+health without session affinity. Cost scoring estimates uncached prompts and bounded outputs
+across all choices at each candidate's batch rate. This score only ranks routes. With
+`Routing.Chat.Enabled=false`, the lowest eligible mapping ID must have an available circuit.
+
+The job keeps its original account, endpoint, model, limits and prices. There is no automatic
+credential failover. **Rotate a secret in place only within the same upstream account.**
+Conduit checks the credential, account group, service URL and headers on each operation,
+but a secret for another account with identical settings can pass those checks. Create a
+separate credential for a different account and retain the original until jobs finish.
+
+## Verify an instance
+
+The [CI workflow](../../.github/workflows/ci.yml) exercises SDK compatibility, recovery,
+accounting, alerts and WebAdmin against fixtures. For large uploads, see the
+[full-size capacity test](../../Tests/ConduitLLM.IntegrationTests/Tests/BatchFileCapacityTests.cs)
+and [streaming rewrite tests](../../Tests/ConduitLLM.Tests/Gateway/Batches/BatchJsonlProcessorTests.cs).
+
+Verify account access and actual charges separately for each instance. On an isolated
+deployment use a small funded virtual key group and an alias with exactly one enabled
+mapping. Keep the mapping and rates fixed.
+
+Run the [one-row check](../../tools/batch/qualify.py) against a managed Admin host. Supply
+`CONDUIT_URL` and `CONDUIT_ADMIN_URL` as service roots without `/v1`. Use HTTPS outside
+loopback. Inject `CONDUIT_VIRTUAL_KEY` and `CONDUIT_MASTER_KEY` through a secret manager.
+Set `INSTANCE` to the provider ID and `ALIAS` to the dedicated alias. Use approved USD rates
+per million tokens after discounts and markup. Add `--cache-rate` or `--reasoning-rate`
+when applicable. Substitute `Groq` or `DeepInfra` for `OpenAI` in both commands as needed.
 
 ```sh
 python -m pip install -r tools/openapi/sdk-smoke/requirements.txt
 python tools/batch/qualify.py prepare --provider OpenAI --instance "$INSTANCE" --alias "$ALIAS"
-# Save input_file_id as INPUT_FILE_ID. Confirm upstream_model against the approved rate card.
+# Save input_file_id as INPUT_FILE_ID and verify upstream_model before setting UPSTREAM_MODEL.
 python tools/batch/qualify.py run --provider OpenAI --instance "$INSTANCE" --alias "$ALIAS" \
   --input-file-id "$INPUT_FILE_ID" --upstream-model "$UPSTREAM_MODEL" \
   --input-rate "$BATCH_INPUT_RATE" --output-rate "$BATCH_OUTPUT_RATE" \
   --allow-billable
 ```
 
-`prepare` uploads one fixed text row. `run` verifies the bytes and submits it with an output cap of 16 tokens. It polls the Gateway and Admin, correlates the result by custom ID, and compares the rounded expected cost from reported usage to both the confirmed and the settled amount. The sanitized success report contains the local batch ID, rates, usage and charges. Save it and the candidate revision with the reviewed release evidence. Use the same commands with `Groq` or `DeepInfra` and their own instance, alias, file and rates. A timeout is inconclusive. Rerun with the **same input file ID**, which replays the same idempotency key. If evidence expires or reconciliation is required, inspect the original local job and its ledger receipt. Never create a second file to retry a billable submission.
+`prepare` uploads the fixed input. **`run` submits a billable request** capped at 16 output
+tokens and compares reported usage with the confirmed and settled charge. If it times out,
+rerun `run` with the **same input file ID** to replay the original idempotency key. Never
+upload a replacement to retry. Check the job in WebAdmin, verify private download access,
+test cancellation on a separate fixture and exercise the drain below. Keep production
+admission closed for an instance with an ambiguous, failed or unsettled check.
+
+## Monitoring
+
+[Grafana's batch rules](../../grafana/provisioning/alerting/batch-alerting-rules.yml) use
+Gateway `/metrics`. Open [Batch jobs in WebAdmin](../api-guides/batch-billing.md#monitoring-in-webadmin)
+and select **Only jobs needing attention**.
+
+| Alert | First check |
+| --- | --- |
+| Stale snapshot | Check Gateway leadership, scraping, PostgreSQL and Redis. One Gateway samples jobs and funds every minute. Failed reads preserve the previous value and timestamp. Check freshness before trusting gauges. |
+| Aging queue or overdue polls | Check worker leases, scheduled actions and provider throttling. Polling backoff can be intentional. |
+| Provider failures or failed rows | Inspect failure kinds and private result files. Counters can miss events across process restarts. Use the saved manifest for exact counts. |
+| High holds or unresolved settlement | Compare active volume to the exposure threshold. Check live receipts, confirmed row charges and ledger records. Never release funds on the strength of an alert alone. |
 
 ## Drain and recover
 
-1. In WebAdmin open **LLM Providers**, edit the affected instance and set **New batch submissions** to **Stop new batches**. Save. Keep the provider, original credential, mapping, storage, workers and Redis available. With environment-only rollout, switch the instance's batch setting off consistently on every replica.
-2. With an isolated alias, a new create with a fresh operation key must return a route error. On a shared alias another eligible provider may accept it. Scope the drain to every applicable mapping if admission must stop for the whole alias. Confirm ordinary synchronous inference still succeeds.
-3. List and poll an existing job with its owner key or through **Batch jobs**. Cancellation is optional and can race completion. Expect local output/error files, one row log per confirmed outcome, one ledger settlement and release of the remaining hold. A drain alone never cancels an existing job.
-4. For stalls inspect the last durable state and the pinned account. A lost create response may represent an executed job. Preserve the hold, avoid synchronous fallback or a second create, and use the [accounting recovery procedure](../api-guides/batch-billing.md#operator-recovery) with verified provider evidence. Restore normal admission only after reconciliation and a fresh canary review. Keep the upgraded schema while jobs or holds remain.
+1. Set **New batch submissions** to **Stop new batches** and save. For environment-only
+   control, disable the instance's batch setting across replicas. Keep the provider, original
+   credential, mapping, storage, Redis and workers available.
+2. Check that a fresh operation key on an isolated alias returns a route error and ordinary
+   chat still works. A shared alias can still use other eligible providers. Stop admission
+   on all applicable instances to drain the alias.
+3. Poll an existing job. Stopping admission leaves pending work running. Check for local
+   result files, one log per confirmed row, one ledger settlement and retirement of the
+   remaining hold. Keep the upgraded schema while jobs or holds remain.
+4. If the worker lost the upstream create response, the provider may already be running
+   the job. Preserve the hold and check the original account. Avoid a second create or
+   synchronous retry. Use [operator recovery](../api-guides/batch-billing.md#operator-recovery)
+   to attach a verified upstream job or resolve the evidence. Reopen admission after
+   reconciliation and a successful check.

@@ -3,10 +3,9 @@
 Release migration and runtime readiness handling for the single EF Core context
 (`ConduitDbContext`, PostgreSQL only). Normal services are read-only with respect
 to schema; behavior is governed by `CONDUIT_MIGRATION_MODE` — the full
-operational guide is
-[docs/operations/deployment/migration-deployment-strategy.md](../../../docs/operations/deployment/migration-deployment-strategy.md),
-and the schema-compatibility rules are
-[ADR-002](../../../docs/architecture/adr-002-expand-contract-migration-policy.md).
+deployment and rollback rules are in
+[Deploy database migrations](../../../docs/operations/deployment/migration-deployment-strategy.md)
+and [Persistence and schema ownership](../../../docs/architecture/persistence.md).
 
 ## Components
 

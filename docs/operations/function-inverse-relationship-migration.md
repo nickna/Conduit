@@ -1,23 +1,14 @@
-# Function inverse relationship migration
+# Resolve conflicting function relationships
 
-`20261015050045_PairFunctionInverseRelationships` pairs the cost mapping and
-execution audit inverse collections with their existing explicit foreign keys:
+Use this procedure for PostgreSQL error `23514` from
+[`20261015050045_PairFunctionInverseRelationships`](../../Shared/ConduitLLM.Configuration/Migrations/20261015050045_PairFunctionInverseRelationships.cs).
+The migration removes two redundant foreign keys. It stops before dropping
+either column when a child row names two different parents. Null shadow
+values and references equal to the canonical parent are safe.
 
-| Child table | Canonical foreign key | Removed shadow foreign key |
-| --- | --- | --- |
-| `FunctionCostMappings` | `FunctionCostId` | `FunctionCostId1` |
-| `FunctionExecutionAudits` | `FunctionExecutionId` | `FunctionExecutionId1` |
+## Identify conflicts
 
-The canonical columns already require a valid parent and cannot be null. A null
-shadow value means the child was visible through its explicit relationship only.
-An equal shadow value names the same parent through both legacy relationships.
-Both cases migrate without changing any child row or canonical reference. The
-canonical cascade constraints and the unique configuration/cost mapping index
-remain in place.
-
-## Preflight and conflicting references
-
-Run these read-only checks before deployment:
+Run these read-only checks while the legacy columns still exist.
 
 ```sql
 SELECT "Id", "FunctionConfigurationId", "FunctionCostId", "FunctionCostId1"
@@ -31,42 +22,28 @@ WHERE "FunctionExecutionId1" IS NOT NULL
   AND "FunctionExecutionId1" IS DISTINCT FROM "FunctionExecutionId";
 ```
 
-A populated shadow value that names a different parent represents two distinct
-relationships. The migration cannot determine which one was intended. It takes
-transactional exclusive locks on both child tables, checks both relationships,
-and aborts with PostgreSQL error `23514` before removing any column if either
-check finds a conflict. The failed migration preserves the schema, row contents,
-and migration history. Locks also prevent concurrent legacy writes from
-introducing a conflict between validation and removal.
+## Reconcile and retry
 
-Reconcile each conflict with the owner of the function configuration or audit
-record. Preserve the affected records and the reconciliation decision in the
-normal operational audit process. If the canonical parent is correct, set the
-shadow reference to that canonical value or null. If the shadow parent is
-correct, update the canonical reference after checking its effects on pricing,
-audit ownership, and the unique configuration/cost mapping constraint, then make
-the shadow reference agree. If both cost associations are required, preserve them
-as separate valid mappings rather than discarding an association. Audit events
-require an explicit ownership decision; the migration does not duplicate or
-reassign them automatically.
-
-Apply only the reviewed row-specific changes in a transaction, repeat the
-preflight checks, and rerun the release migrator. Do not clear every shadow
-reference to bypass the check: that would silently discard unresolved
-relationships. Stop legacy writers during deployment so they cannot attempt to
-use removed columns after the migration completes. The exclusive locks briefly
-block access to these two tables while the migration runs.
+1. Stop legacy writers. The migration locks both tables exclusively while
+   checking and dropping columns. Older clients may still try to write the
+   removed columns afterward.
+2. Review each conflict with the configuration or audit owner. Record the
+   affected rows and the decision. The columns ending in `1` are the
+   shadow references. **Do not clear them in bulk.**
+3. Apply reviewed changes in a transaction. If the canonical parent is
+   correct, set the shadow reference to that value or null. If the shadow
+   parent is correct, check pricing, audit ownership and the unique
+   configuration/cost constraint before updating the canonical reference.
+   Keep both cost associations as separate mappings if both are required.
+   Each audit event needs an explicit ownership decision.
+4. Repeat both checks. When neither returns a row, rerun the
+   [release migrator](deployment/migration-deployment-strategy.md) and
+   verify the schema version.
 
 ## Rollback
 
-The down migration recreates the nullable shadow columns, their indexes, and the
-original foreign key constraints. It backfills every shadow reference from the
-canonical reference, including children created after the upgrade. Legacy
-inverse collection loading therefore retains every current relationship after
-rollback. The historical distinction between a null and equal shadow value is
-not reconstructed; all restored shadow references equal the canonical parent.
-
-Use the standard release migration tooling and verify the resulting schema
-version. Changes to these relationships also require regenerating the checked-in
-compiled EF model using the commands in
-[the NativeAOT feature matrix](gateway-native-aot-feature-matrix.md).
+The down migration restores the nullable columns, indexes and foreign keys.
+It copies each current canonical parent into the shadow column, including
+for children added after the upgrade. Historical null values become equal
+references. See the [EF migration tools](../../scripts/migrations/README.md)
+for schema development and validation.

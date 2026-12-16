@@ -1,8 +1,7 @@
 # Provider key auto-disable operations
 
-*Audience: operators investigating provider credential failures, restoring
-keys, or validating automatic balance recovery. The policy rationale is in
-[ADR 0003](../decisions/0003-provider-key-auto-disable-policy.md).*
+Use this guide when WebAdmin reports a disabled provider key or a provider
+has no available credentials.
 
 ## What happens when a provider key fails
 
@@ -19,8 +18,23 @@ When a fatal threshold is crossed, Conduit:
 4. emits a durable admin notification and a live system announcement; and
 5. makes balance-disabled keys eligible for a delayed recovery probe.
 
-For the exact thresholds and blast-radius rules, see
-[ADR 0003](../decisions/0003-provider-key-auto-disable-policy.md#disable-thresholds).
+### Disable thresholds
+
+The [disable policy](../../Shared/ConduitLLM.Core/Models/ProviderErrorModels.cs)
+counts each request once, even if the provider call is retried.
+
+| Classification | Distinct failures | Affected credentials |
+| --- | --- | --- |
+| Invalid API key | 2 in 60 seconds | Failing key |
+| Insufficient balance | 2 in 5 minutes | Failing key and enabled keys in the same nonzero account group on that provider |
+| Access forbidden | 3 in 10 minutes | Failing key |
+
+Group zero means the keys are independent. The [classifier](../../Shared/ConduitLLM.Core/Models/ProviderErrorClassifier.cs)
+can treat a 403 with a quota or billing message as insufficient balance.
+An eligible sibling can replace a disabled primary. [Same-request failover](../../Shared/ConduitLLM.Providers/ProviderKeyFailoverLLMClient.cs)
+tries up to two other keys. It excludes the affected nonzero account group
+after a balance failure and stops when a stream has emitted output. Check [routing](../routing.md#failover-and-circuit-breaking)
+for provider-level failover.
 
 ## Inspecting errors
 
@@ -29,8 +43,7 @@ disable/re-enable transitions also appear in the admin notification feed.
 Messages include the provider, key or account group, classified error type, and
 a bounded copy of the upstream error.
 
-The backing Admin endpoints require the master key. The examples use the
-default `X-API-Key` header:
+Use the [Admin master key](../api-guides/openapi-maintenance.md) for these calls.
 
 ```bash
 ADMIN=http://localhost:5002
@@ -38,23 +51,23 @@ KEY_ID=123
 PROVIDER_ID=45
 
 # Most recent errors; providerId, keyId, and limit are optional.
-curl -sS -H "X-API-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
+curl -sS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
   "$ADMIN/v1/admin/provider-errors/recent?providerId=$PROVIDER_ID&keyId=$KEY_ID&limit=100"
 
 # Fatal history, last status/message, disabled time, and recent warnings for one key.
-curl -sS -H "X-API-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
+curl -sS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
   "$ADMIN/v1/admin/provider-errors/keys/$KEY_ID"
 
 # Provider summaries and currently disabled key IDs.
-curl -sS -H "X-API-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
+curl -sS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
   "$ADMIN/v1/admin/provider-errors/summary"
 
 # Aggregate counts for a bounded window (1-168 hours).
-curl -sS -H "X-API-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
+curl -sS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
   "$ADMIN/v1/admin/provider-errors/stats?hours=24"
 
 # Per-key fatal counts for one provider (1-24 hours).
-curl -sS -H "X-API-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
+curl -sS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
   "$ADMIN/v1/admin/provider-errors/providers/$PROVIDER_ID/key-errors?hours=1"
 ```
 
@@ -71,7 +84,7 @@ To clear error state and re-enable the key:
 
 ```bash
 curl -sS -X POST \
-  -H "X-API-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
+  -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
   -H "Content-Type: application/json" \
   "$ADMIN/v1/admin/provider-errors/keys/$KEY_ID/clear" \
   -d '{
@@ -95,7 +108,7 @@ You can also disable a key deliberately:
 
 ```bash
 curl -sS -X POST \
-  -H "X-API-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
+  -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
   -H "Content-Type: application/json" \
   "$ADMIN/v1/admin/provider-errors/keys/$KEY_ID/disable" \
   -d '"Maintenance window"'
@@ -124,23 +137,8 @@ A probe that returns `401` changes the stored classification to
 `InvalidApiKey` and stops future automatic probes. Other failures record the
 next eligible time and stay in the backoff schedule.
 
-Override the defaults through normal .NET configuration:
-
-```json
-{
-  "ProviderKeyReprobe": {
-    "Enabled": true,
-    "ScanInterval": "00:05:00",
-    "InitialCooldown": "01:00:00",
-    "MaxCooldown": "1.00:00:00",
-    "ProbeLockTtl": "00:10:00",
-    "BatchSize": 50
-  }
-}
-```
-
-Environment variables use the same section with double underscores, for
-example `ProviderKeyReprobe__Enabled=false`.
+Use double underscores for environment overrides, for example
+`ProviderKeyReprobe__Enabled=false`.
 
 ## Notifications
 

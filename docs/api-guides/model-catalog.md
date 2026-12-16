@@ -17,7 +17,7 @@ catalog downloads. PostgreSQL remains authoritative for billing.
    price for each route before sending traffic. You can also add models and prices
    manually, including on networks without outbound HTTPS.
 
-For later updates, **Model Costs → Check for pricing updates** defaults to prices
+For later updates, **Model Pricing → Check for pricing updates** defaults to prices
 for existing identifiers only. **Models only** leaves prices untouched. Model
 updates preserve manual capabilities. The importer never deletes a model or
 price just because a later release omits it.

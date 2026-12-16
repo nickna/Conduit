@@ -69,8 +69,8 @@ when a file moves into a feature folder. Shared accounting stays in Gateway's
   See [HTTP tests](../../Tests/ConduitLLM.Tests/Gateway/Endpoints/ImageEndpointsTests.cs).
 - **Function persistence** — [Gateway registration](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionServicesExtensions.cs)
   uses EF for managed requests. [Native registration](../../Services/ConduitLLM.Gateway/Extensions/NativeRuntimePersistenceExtensions.cs)
-  selects Npgsql for the same operations. [ADR 0009](../decisions/0009-staged-native-persistence-refactor.md)
-  lists parity requirements and supported workloads.
+  selects Npgsql for the same operations. See [persistence and schema ownership](persistence.md)
+  for parity tests and release requirements.
 
 ## Shared host setup
 

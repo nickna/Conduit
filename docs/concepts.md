@@ -72,6 +72,12 @@ overrides the adapter fallback when overrides are supported. OpenAI-compatible/c
 always require that database URL. Model and provider-association records own capabilities, because
 support varies by model and must not be inferred from a provider-wide code constant.
 
+The [provider registry](../Shared/ConduitLLM.Providers/Configuration/ProviderConfigurationRegistry.cs)
+defines the [settings](../Shared/ConduitLLM.Providers/Configuration/ProviderSettingDefinition.cs)
+that WebAdmin collects and the adapter applies. Enter account IDs, organization
+names and other non-secret values on the provider. Secret settings belong on
+the encrypted key credential.
+
 **Provider key** — the API key or keys Conduit uses to call a provider. A provider can hold
 **several** keys so it can spread load and fail over between them. Keys that belong to the same
 upstream account are grouped together, so Conduit knows which keys share a rate limit and which
@@ -99,7 +105,7 @@ balance. This is a prepaid, bank-account model — not a per-key monthly budget 
 
 ## How a request flows
 
-When a client calls `POST /v1/chat/completions` (or any Gateway endpoint), the request moves
+When a client calls `POST /v1/chat/completions`, the request moves
 through a fixed sequence of stages. Each stage has one job, and a request can be turned away at
 the early ones before any provider is contacted:
 
@@ -113,10 +119,8 @@ the early ones before any provider is contacted:
    balance. This admission step can be turned off, run advisory-only, or strictly enforced.
 4. **Resolve the alias** — the alias is looked up to find its candidate mapping or mappings —
    one, or several if the alias fans out to multiple providers.
-5. **Select a provider (and prepare to fail over)** — for chat, Conduit *scores* the candidates
-   and orders them; for other request types it resolves deterministically to a single mapping.
-   If the first choice fails in a retriable way, the next candidate is tried.
-   [Model routing](./routing.md) covers the scoring and failover rules in full.
+5. **Select a provider** — [routing](routing.md) scores eligible mappings and orders
+   them for failover. A retriable failure can move the request to another candidate.
 6. **Call the provider** — Conduit calls the chosen provider with that provider's own key and
    model ID, translating the request to and from the provider's dialect.
 7. **Return or stream** — the response is returned whole, or streamed back token-by-token over
@@ -124,7 +128,8 @@ the early ones before any provider is contacted:
 8. **Record and bill** — once the response completes, Conduit calculates the cost, writes a
    request log, and **debits the key group's balance**, appending a ledger entry.
 
-The billing step runs even if the client disconnects mid-stream, so usage is never lost.
+Billing still runs when the client disconnects. If usage or pricing is incomplete,
+Conduit records known spend and can [hold the remainder for reconciliation](operations/indeterminate-streaming-usage.md).
 
 ## How spend works
 
@@ -135,9 +140,8 @@ Conduit's billing is a **prepaid ledger**, and it is worth understanding because
   request its keys make debits that shared balance.
 - **The ledger is append-only.** Each debit records the amount and the resulting balance, so you
   get an auditable history rather than a single mutable number.
-- **Debits are idempotent.** Conduit records spend through events, and each spend event carries a
-  unique identifier, so an at-least-once retry or a reconnect can never charge the same request
-  twice.
+- **Debits are idempotent.** The ledger recognizes a replay of the same spend
+  event. A new HTTP submission can start new billable work.
 - **A depleted group returns 402.** When a group's balance reaches zero, its keys start receiving
   402 at stage 2 above until the group is topped up.
 
@@ -146,17 +150,9 @@ This is why a key with plenty of "permissions" can still be refused: authorizati
 
 ## What decides which provider serves a request
 
-There are two paths, by request type:
-
-- **Chat completions can be routed.** When an alias fans out to several providers, Conduit scores
-  the eligible mappings — balancing cost, speed, and quality, adjusted for provider health and
-  prompt-cache affinity — picks the best, and fails over to the next if it stumbles. A global
-  switch can disable scored routing and collapse each alias to a single mapping.
-- **Everything else resolves deterministically.** Embeddings, images, audio, and the rest resolve
-  to a single mapping for the alias, with no scoring and no failover.
-
-The full scoring model, session affinity, and failover and circuit-breaking rules live in
-[Model routing](./routing.md).
+Chat completions and stateless Responses share the [chat router](routing.md).
+[Batch jobs](api-guides/batch-jobs.md) pin an account at admission.
+For other request types see [how aliases resolve](routing.md#other-request-types).
 
 ## Where to go next
 

@@ -1,128 +1,51 @@
 # Messaging throughput and headroom
 
-Conduit's event bus runs on Wolverine over the PostgreSQL transport. Queues are tables and
-listeners **poll** them; there is no broker pushing work. That one fact determines the
-system's throughput ceiling, how it degrades, and which alarm actually gives warning — all of
-which behave differently from a push-based broker, and none of which are obvious from the
-event rates alone.
+Wolverine listeners poll PostgreSQL queues. Watch the queue depth and delivery
+rate together. A healthy-looking latency graph can hide diminishing capacity
+because most messages wait for the next poll even when the queue is nearly idle.
 
-This page explains where the ceiling comes from, which queue binds first, and what to do
-about it. It does not restate the tuning values — those live in
-`ConduitEndpointPolicies` and are the source of truth.
+## Estimate capacity
 
-## What sets the ceiling
+A listener can claim one batch per poll. Its handlers also need enough time
+to finish each batch. Estimate the maximum messages per second from the
+smaller of these two rates, using seconds for both durations.
 
-Two independent limits apply to every listener, and the lower one wins:
-
-```
-ceiling  =  min(  receive batch ÷ poll interval  ,  handler concurrency ÷ handler latency  )
-             \_______ transport-bound _______/     \_______ handler-bound _______/
+```text
+receive rate = batch size / poll interval
+handler rate = concurrent handlers / mean handler duration
 ```
 
-**The transport-bound term is the one people miss.** A listener claims at most *receive batch*
-rows per poll and polls on a fixed interval, so a queue with a small batch has a hard rate cap
-no matter how fast its handler is or how many nodes are running. The batch comes from each
-endpoint's `PrefetchCount` in
-[`ConduitEndpointPolicies`](../../Shared/ConduitLLM.Contracts/Messaging/ConduitEndpointPolicies.cs);
-the interval is set alongside it in
-[`WolverineEndpointPolicy.ListenWithPolicy`](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineEndpointPolicy.cs).
+Check the [endpoint policy](../../Shared/ConduitLLM.Contracts/Messaging/ConduitEndpointPolicies.cs)
+for `PrefetchCount` and concurrency. The [Wolverine listener](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineEndpointPolicy.cs)
+maps prefetch to the maximum receive batch and sets the polling interval.
 
-Measurement matches the model closely — a queue delivers about 95% of `batch ÷ interval` when
-its handler is not the constraint. Reproduce with the harness (see [below](#reproducing-the-measurements)).
+For example, `spend-update-events` processes messages sequentially on one
+active listener for the whole cluster. Ten messages every 250 ms yields a
+theoretical 40 messages per second. A handler taking more than 25 ms on
+average lowers that rate. Measure with realistic database latency. Adding
+Gateway replicas leaves this listener's concurrency unchanged.
 
-> **`PrefetchCount` does not mean on this transport what it meant on the previous one.** On
-> RabbitMQ it bounded *unacknowledged messages held locally* — back-pressure, with no effect on
-> sustained rate. Translated to the Postgres transport it became the per-poll batch, which is a
-> direct throughput divisor. An endpoint whose prefetch was deliberately set *low* for safety
-> therefore inherited a low rate cap that was never intended.
+## Monitor and tune
 
-## Which queue binds first
+Measure each queue's mean production handler duration under representative load,
+including database and network waits. Use the [benchmark](#reproducing-the-measurements)
+at that cost to set the queue's capacity and alert thresholds. For example, a
+100 ms spend handler limits a single listener to about 10 messages per second
+even when polling supports 40.
 
-`spend-update-events` — by a wide margin, and it is also the least able to grow.
+| Signal | Suggested action |
+| --- | --- |
+| Sustained delivery rate divided by measured capacity | Warn at 60% and page at 80%. |
+| Pending rows in `wolverine_queues.wolverine_queue_<name>` | Page when depth exceeds ten seconds of measured capacity for five minutes. |
 
-Its policy is `ConcurrentMessageLimit = 1`, which
-[translates](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineEndpointPolicy.cs)
-to `ListenWithStrictOrdering`: exactly **one node** listens, handling messages **sequentially**.
-That is the correct semantics for ordered financial processing, but it has a consequence worth
-stating plainly:
-
-**Adding Gateway instances does not add spend throughput.** Every other queue absorbs load by
-scaling out or by running its handlers in parallel; this one cannot do either. Whatever ceiling
-it has is the ceiling, fleet-wide.
-
-Compounding that, it carries the smallest receive batch of any tuned endpoint, so it is
-transport-bound long before its handler becomes the limit. Measured on a single node against a
-local database, it sustains roughly **39 msg/s** — an order of magnitude below every other
-queue, and *unchanged* whether the handler takes 0 ms or 15 ms, because the handler is not what
-is limiting it.
-
-The crossover to handler-bound sits near **25 ms** of handler latency. `SpendUpdateProcessor`
-makes four sequential round trips per message (key read, group read, idempotent balance
-adjustment, follow-on publish), so a deployment whose database round trips are slower than
-about 6 ms each — plausible with a networked or cross-AZ database, unlike the local one these
-figures come from — will be handler-bound instead, at a *lower* rate than 39/s. **Re-measure
-against production-like database latency before trusting any specific number here.**
-
-## Latency will not warn you
-
-The natural alarm — "page when publish→handle latency crosses a threshold" — does not work on a
-poll-based transport. Latency is dominated by the poll interval (a message waits half an
-interval on average) and stays essentially **flat right up to the ceiling**, then goes vertical
-once arrivals exceed drain rate and the backlog grows without bound.
-
-Measured on `spend-update-events`: p99 held between roughly 265 and 275 ms across offered loads
-from 10/s to 35/s — that is, from 25% to 90% of capacity, with no meaningful upward drift. A
-latency alarm on this queue moves from "quiet" to "unbounded backlog" with almost no warning
-band in between.
-
-**Alarm on utilization and queue depth instead**, both of which move early and proportionally:
-
-| Signal | Where it comes from | Threshold |
-|---|---|---|
-| Sustained delivery rate ÷ measured ceiling | Wolverine metrics ([observability](../monitoring.md)) | **warn 60%**, **page 80%** |
-| Queue depth | Row count in `wolverine_queues.wolverine_queue_<name>` | **page** if above 10 s of drain (`ceiling × 10`) for 5 min |
-
-Use queue depth as the authoritative signal. Rate tells you how close you are; depth tells you
-whether you have already lost.
-
-## What to do before changing transports
-
-In increasing order of cost and risk. **Exhaust these before treating the transport as the
-problem** — a transport swap is a bootstrap change plus a full re-validation of ordering and
-financial parity, and none of the levers below require either.
-
-1. **Raise the endpoint's `PrefetchCount`.** One line in `ConduitEndpointPolicies`. The ceiling
-   moves linearly and — critically — **strict ordering is unaffected**, because the batch only
-   controls how many rows a poll claims, not how they are handed to the handler; sequential
-   dispatch on a single node is preserved. Measured on `spend-update-events`: batch 10 → ~39/s,
-   25 → ~99/s, 50 → ~200/s, 100 → ~406/s, with handler concurrency pinned at 1 throughout.
-   This is by far the cheapest lever and it is the right first response to spend-queue pressure.
-2. **Shorten the poll interval.** Also linear, but it multiplies the standing database load
-   described below, and it helps every queue whether or not they need it. Prefer lever 1.
-3. **Partition the ordered queue.** `SpendUpdateRequested` exposes a `PartitionKey` (the virtual
-   key), so the domain only requires ordering *per key* — global serialization across all keys
-   is stricter than necessary and is what caps the queue. Splitting into partition-ordered
-   listeners lifts the cap without weakening the guarantee the domain actually depends on.
-   This needs a correctness review first: balance is held per *group*, not per key, so
-   per-key partitioning must be shown safe against the group-level balance adjustment and the
-   depletion-crossing check in `SpendUpdateProcessor`.
-4. **Change transports.** Only once the above are exhausted — realistically when a queue needs
-   sustained throughput in the thousands per second, or when poll load itself has become the
-   binding constraint on the database.
-
-## Standing cost of polling
-
-Listeners poll whether or not there is traffic, so the transport has a **non-zero floor that
-scales with hosts × queues, not with load**. On an idle two-host development environment (one
-Gateway, one Admin; six queues plus their scheduled-message tables) this measures at roughly
-**216 table scans/s** and **175 transactions/s**, entirely served from Postgres's buffer cache.
-
-That is negligible at this size, and it is not negligible in shape: a Gateway scaled to ten
-instances pays roughly ten times the Gateway share of it while completely idle. Include this
-floor when sizing the database, and treat a rising idle transaction rate after a scale-out as
-expected rather than as a leak.
-
-Sample it directly:
+1. When the receive rate limits throughput, try a larger batch in the
+   benchmark before changing `PrefetchCount`. Strict ordering still applies.
+2. If the handler is slower, check database round trips and contention before
+   increasing the batch size. Preserve spend ordering and verify balance and
+   ledger behavior across keys sharing the same group.
+3. A shorter polling interval adds database work even at idle. Account for
+   the listeners on each host when sizing the database. Measure scans twice
+   over a known interval and divide the difference by elapsed seconds.
 
 ```sql
 SELECT schemaname || '.' || relname AS table, seq_scan + idx_scan AS scans
@@ -131,15 +54,15 @@ WHERE schemaname LIKE 'wolverine%'
 ORDER BY scans DESC;
 ```
 
-Take the difference between two samples over a known interval; the absolute counters are since
-statistics reset.
-
 ## Reproducing the measurements
 
-The harness lives in `Tests/ConduitLLM.Benchmarks` and drives a real Wolverine host through the
-**production** configuration path — the same `ConduitEndpointPolicies` descriptors and the same
-`WolverineEndpointPolicy` translation the services use — so retuning an endpoint changes what
-the harness reports, and no figure here can silently drift from the code that produces it.
+The [transport harness](../../Tests/ConduitLLM.Benchmarks/Messaging/TransportThroughputHarness.cs)
+runs a real Wolverine host with the application endpoint policies. Use a
+disposable PostgreSQL server that can create the benchmark database
+(`conduit_msgbench` by default). Never use the application database. The harness
+publishes synthetic messages with the same queue names as the live services.
+It simulates handler work with a delay. Include the measured production duration
+in `--handler-cost-ms` for each queue. The zero-delay run measures only transport capacity.
 
 ```bash
 # Ceiling for one queue, sweeping simulated handler cost
@@ -155,8 +78,6 @@ dotnet run -c Release --project Tests/ConduitLLM.Benchmarks -- transport-through
     --queue spend --messages 800 --receive-batch 50
 ```
 
-Queues: `spend`, `webhook`, `image`, `video`, `gateway-default`.
-
-The harness creates and uses its own database (`conduit_msgbench`). This is deliberate — the
-queue names are the production ones, so pointing it at the application database would inject
-synthetic spend and webhook events into queues a running Gateway is listening on.
+Choose `spend`, `webhook`, `image`, `video` or `gateway-default` for `--queue`.
+Omit `--rate` to measure maximum throughput. Set it below that limit when
+measuring latency so a growing backlog won't dominate the result.

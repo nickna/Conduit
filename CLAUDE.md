@@ -198,8 +198,7 @@ if (isMetricsData(event.data)) {
 - **ModelProviderMapping**: Links model aliases to Provider.Id (NOT ProviderType!)
 - **ModelCost**: Flexible cost configs via ModelCostMapping
 - **Provider key resilience**: Fatal credential/account errors disable keys, not healthy sibling
-  capacity. See [ADR 0003](docs/decisions/0003-provider-key-auto-disable-policy.md) and the
-  [operator runbook](docs/operations/provider-key-auto-disable.md).
+  capacity. See the [disable thresholds and recovery procedure](docs/operations/provider-key-auto-disable.md#disable-thresholds).
 
 > Provider types live in the `ProviderType` enum (`Shared/ConduitLLM.Configuration`) — read it for the current set.
 
@@ -293,8 +292,7 @@ under `WebAdmin/src/app/api/`
 - Observability hubs (metrics, health-monitoring, security-monitoring, usage-analytics) were removed — Prometheus/Grafana owns that surface
 - Hub sources live in `Services/ConduitLLM.Gateway/Hubs/` and the corresponding `Features/` folders.
 
-**See:** [`docs/monitoring.md`](docs/monitoring.md#real-time-event-streams) and
-[`docs/configuration.md`](docs/configuration.md#reliable-signalr-queue-delivery)
+See [real-time event streams](docs/monitoring.md#real-time-event-streams) and the [Redis connection guide](docs/operations/redis-connection-configuration.md).
 
 ## High-Throughput Configuration
 
@@ -315,7 +313,7 @@ The documentation starts at **[docs/README.md](docs/README.md)**. Current entry 
 | Configuration | [docs/configuration.md](docs/configuration.md) — Deploy-time and runtime settings |
 | Model routing | [docs/routing.md](docs/routing.md) — Selection, failover, affinity, and controls |
 | Monitoring | [docs/monitoring.md](docs/monitoring.md) — Health, metrics, streams, and alerts |
-| API route maps | [Gateway namespaces](docs/api-guides/gateway-route-namespaces.md) and [Admin routes](docs/api-guides/admin-api-routing-map.md) |
+| API contracts | [Gateway and Admin routes, authentication and client generation](docs/api-guides/openapi-maintenance.md) |
 | Operations | [Provider keys](docs/operations/provider-key-auto-disable.md), [rate limiting](docs/operations/rate-limiting.md), and [messaging](docs/operations/messaging-throughput.md) |
 | Versioning | [docs/Versioning.md](docs/Versioning.md) — Release and package version scheme |
 

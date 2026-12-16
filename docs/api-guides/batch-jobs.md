@@ -1,59 +1,108 @@
-# Batch jobs
+# Batch chat requests
 
-**Rollout status.** An explicitly enabled route can submit billable work. The worker requires a durable group reservation before it can create an upstream job. Provider instances still default to off. See [batch billing and reconciliation](batch-billing.md) before enabling a route.
+Upload a JSONL file, submit it once, then download the results with the same virtual key.
+The Gateway keeps files and jobs private to that key. A file or job ID belonging to a
+different key returns 404, even as a pagination cursor. Operators can inspect jobs through the
+[Admin API and WebAdmin](batch-billing.md#monitoring-in-webadmin).
 
-Run the release migrator through `ProtectBatchBilling`. Configure [private files](batch-files.md), [provider routing](batch-routing.md) and durable Redis consistently on all replicas.
+Replace `my-chat-alias` with an alias that has
+[batch inference enabled](../operations/batch-rollout.md). Set `CONDUIT_URL` to the Gateway
+root and `CONDUIT_VIRTUAL_KEY` to the owning key. The examples use the
+[OpenAI Python SDK](../../tools/openapi/sdk-smoke/requirements.txt).
 
-Operators can inspect jobs, compare charges and request cancellation from [Batch jobs in WebAdmin](batch-billing.md#monitoring-in-webadmin).
+## Upload a file
 
-The [rollout runbook](../operations/batch-rollout.md) lists supported model windows and provides a runnable, resumable SDK canary and a tested admission drain.
+Send one multipart `file` with `purpose=batch` to `POST /v1/files`. Upload validates and
+stores the original bytes without running inference.
 
-## API
+```python
+import json
+import os
+from openai import OpenAI
 
-Use the virtual key that owns the file. A different key cannot see the job, use it as a cursor, cancel it or download its results. A depleted balance blocks new jobs. It still permits authenticated reads, cancellation and exact replays.
+client = OpenAI(
+    base_url=os.environ["CONDUIT_URL"].rstrip("/") + "/v1",
+    api_key=os.environ["CONDUIT_VIRTUAL_KEY"],
+)
+row = {
+    "custom_id": "review-1",
+    "method": "POST",
+    "url": "/v1/chat/completions",
+    "body": {
+        "model": "my-chat-alias",
+        "messages": [{"role": "user", "content": "Summarize this review. Easy to use but slow."}],
+        "max_completion_tokens": 128,
+    },
+}
+data = (json.dumps(row) + "\n").encode("utf-8")
+file_id = client.files.create(file=("reviews.jsonl", data), purpose="batch").id
+print(file_id)
+```
 
-| Route | Behavior |
-| --- | --- |
-| `POST /v1/batches` | Validate the complete input and persist a job and manifest before acknowledging admission. |
-| `GET /v1/batches` | List newest first. Use `limit` from 1 to 100 (default 20) and pass the previous page's `last_id` as `after`. |
-| `GET /v1/batches/{id}` | Return status, timestamps, request counts, errors and available local file IDs. |
-| `POST /v1/batches/{id}/cancel` | Request cancellation. An upstream job can finish while cancellation is pending. Poll until terminal. |
+- Use one UTF-8 JSON object per line. Each `custom_id` must be a unique nonblank string
+  of at most 2,048 UTF-8 bytes after decoding. Invalid rows include a line number in the error.
+- Use one alias throughout the file and the exact method and URL shown above. Requests must
+  be non-streaming. Automatic agentic execution and configured functions are unavailable.
+  Provider file IDs are rejected. Any inline content must also qualify for batch pricing.
+- The Gateway accepts up to 50,000 rows and 200,000,000 bytes. Deployment limits can be
+  lower. The rewritten file must also fit one provider's limits. A size violation returns
+  413 and a per-key file, storage or job quota violation returns 429.
 
-The following SDK example assumes an enabled deployment and an uploaded file. Save a unique operation key before the first attempt and reuse it after timeouts.
+## Submit once and retrieve results
+
+**Save the file ID before creating the job.** The example uses that ID to build a stable
+`Idempotency-Key` for `POST /v1/batches`. After a timeout, retry the following block with
+the original ID. Uploading another copy would produce a different key and could incur
+a second charge.
 
 ```python
 import time
 
 job = client.batches.create(
-    input_file_id=file.id,
+    input_file_id=file_id,
     endpoint="/v1/chat/completions",
     completion_window="24h",
-    metadata={"run": "reviews-2026-12-04"},
-    extra_headers={"Idempotency-Key": "reviews-2026-12-04-attempt-1"},
+    extra_headers={"Idempotency-Key": "reviews-" + file_id},
 )
+print(job.id)
 while job.status in {"validating", "in_progress", "finalizing", "cancelling"}:
     if job.errors and any(e.code == "reconciliation_required" for e in job.errors.data):
-        raise RuntimeError(f"Ask the operator to reconcile {job.id} before submitting more work.")
+        raise RuntimeError(f"Ask the operator to reconcile {job.id}. Do not resubmit.")
     time.sleep(30)
     job = client.batches.retrieve(job.id)
 
-for file_id, path in [(job.output_file_id, "output.jsonl"), (job.error_file_id, "errors.jsonl")]:
-    if file_id:
-        with client.files.with_streaming_response.content(file_id) as response:
+for result_id, path in [(job.output_file_id, "output.jsonl"), (job.error_file_id, "errors.jsonl")]:
+    if result_id:
+        with client.files.with_streaming_response.content(result_id) as response:
             response.stream_to_file(path)
 print(job.status, job.request_counts, job.errors)
 ```
 
-The optional idempotency key accepts 1–255 visible ASCII characters and is scoped to the virtual key. Reusing it with different input, endpoint, window or metadata returns 409. Metadata ordering is immaterial. Without a key each accepted POST is independent. Metadata travels upstream, so omit sensitive data. Supply up to 16 string pairs with keys up to 64 characters and values up to 512.
+All supported adapters accept `24h`. Groq accepts whole hours from `24h` through `168h` and
+whole days from `1d` through `7d`. The Gateway checks the entire file, selects one account
+and saves the job and row IDs before acknowledging admission. If no route qualifies,
+no row runs synchronously. Admission checks the balance. The worker still needs to
+[reserve funds](batch-billing.md) before dispatch.
 
-Always inspect both result files, including after failure, expiry or cancellation. Match rows by `custom_id`. A successful row can incur a charge on any terminal outcome. Missing or conflicting evidence can leave accounting suspended for operator review. An unresolved upstream job stays `in_progress` or `cancelling` with a `reconciliation_required` error until an operator intervenes.
+The optional idempotency key accepts 1–255 visible ASCII characters per virtual key.
+A different file ID, endpoint, window or metadata with the same key returns 409.
+Metadata order is immaterial. Each accepted request without a key creates a separate job.
+Metadata goes upstream, so omit secrets. You may supply up to 16 string pairs with keys
+up to 64 characters and values up to 512.
 
-## Dispatch and recovery
+## Cancel, inspect and clean up
 
-PostgreSQL schedules the next action and fences each write with a renewable claim. The Gateway stages the rewritten input on private temporary disk, requests a hold and saves the uploaded file ID. Only the worker that commits the transition to `Submitting` can issue a billable create. Rate limits and provider cooldowns are shared across replicas by provider instance.
-
-If that worker disappears, the next worker resumes a known job ID. With an unknown ID it suspends dispatch and reports a reconciliation error. **Do not submit a replacement on timeout.** Check the pinned provider account for the original upload. The local [operator recovery command](batch-billing.md#operator-recovery) verifies a candidate job against the exact upstream input file and resumes polling under a new claim. There is no public attachment endpoint. An inconclusive lookup leaves the job suspended and the hold unresolved.
-
-Terminal processing scans the available files and inline errors, records replayable item evidence, then publishes private output and error references in one database checkpoint. Interrupted staging can leave private orphan objects for the Files sweeper. Allow temporary disk for the input rewrite or the staged results and both local result files. Settlement resumes separately and never restarts inference.
-
-After confirmed settlement the worker deletes known upstream files on providers that support deletion. Set Gateway `BatchWorker__ProviderRetentionHours` to delay deletion from local completion (default 0), or `BatchWorker__DeleteProviderFiles=false` to leave expiry to the provider. Provider expiry may be earlier. Unresolved jobs retain their evidence. A crash before an upload ID is saved can leave an unreferenced upstream file subject to provider retention. Local file retention is configured separately.
+- Request cancellation with `client.batches.cancel(job.id)`. Keep polling until terminal
+  because completion can race cancellation. A depleted balance blocks new jobs but allows
+  authenticated reads, cancellation and exact replays.
+- Check both result files even after failure, cancellation or expiry. Match rows by
+  `custom_id`. Completed work can incur charges on any terminal outcome. If the status
+  stays `in_progress` or `cancelling` with `reconciliation_required`, give the operator
+  the local job ID for [recovery](batch-billing.md#operator-recovery). Do not resubmit.
+- Inspect metadata with `client.files.retrieve(file_id)`. Download files before `expires_at`.
+  Expired files disappear from public reads even when an active job retains them.
+  `client.files.delete(file_id)` returns 409 while a job needs the file.
+- To resume listing jobs or files, pass the previous page's `last_id` as `after`.
+  Filter files by `purpose=batch` for inputs or `purpose=batch_output` for results and errors.
+  See the [Gateway contract](../../Services/ConduitLLM.Gateway/openapi-gateway.json)
+  for the Files and Batches routes and pagination limits.

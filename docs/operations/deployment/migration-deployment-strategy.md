@@ -1,107 +1,79 @@
-# Database migration deployment strategy
+# Deploy database migrations
 
-Conduit uses one explicit release step to own all schema changes. Gateway and
-Admin processes do not call `Database.Migrate`, `EnsureCreated`, or Wolverine
-auto-provisioning during normal startup.
+Run the [standalone migrator](../../../tools/ConduitLLM.Migrator/MigrationRunner.cs)
+once per release against the target [PostgreSQL database](../postgresql-connection-configuration.md).
+It applies EF Core migrations, attempts to seed default data and provisions Wolverine
+storage for both APIs. Gateway and Admin only check the schema during startup.
 
 ## Release sequence
 
-1. Build the Admin, Gateway, and WebAdmin candidate images.
-2. Run the standalone migrator bundled in the candidate Admin image.
-3. Only after exit code `0`, roll out Gateway and Admin (and promote any floating
-   image tags).
+1. Build and [validate the candidate images](../ci-validation.md). Plan the
+   rollout and fallback around the target schema. **Both APIs check for an
+   exact schema version on every readiness probe.** Older instances may
+   become unready when the schema advances.
+2. Run the migrator from the tested Admin image. A multi-architecture release
+   needs one run on the release runner's native platform.
+3. Require exit code `0` before promoting tags or deploying either API.
+   [Seeding failures](../../../Shared/ConduitLLM.Configuration/Data/SimpleMigrationService.cs)
+   can still return `0`. Check each run's log for `Error seeding default data`.
+4. Verify `/health/ready` on both hosts. Before [enabling scheduled cleanup](media-cleanup-configuration.md#enable-scheduled-deletion-safely),
+   check `GET /v1/admin/media-retention-policies` for a default. If missing,
+   create or select an appropriate policy and use
+   `POST /v1/admin/media-retention-policies/{id}/set-default`. Verify the default
+   again so age-based cleanup covers groups with no assigned policy or override.
+5. On a fresh install,
+   [import the catalog](../../api-guides/model-catalog.md) or configure
+   models and prices manually before enabling billable routes.
 
-For a managed amd64/ARM64 release, qualify both native architectures before this
-sequence reaches production. The immutable service indexes must contain the
-tested architecture-specific children; run migration once using the candidate
-Admin image on the release runner's native platform. Do not run a separate schema
-migration merely because the index contains a second architecture. See
-[CI and release validation](../ci-validation.md) for image identity and candidate
-gates. NativeAOT images remain separate x64 canaries.
+The [release workflow](../../../.github/workflows/release.yml) uses the
+`CONDUIT_RELEASE_DATABASE_URL` secret in the `production` GitHub environment.
+The runner needs database access. The workflow runs the tested Admin digest
+before promoting the verified image set.
 
-The migrator applies EF Core migrations and provisions Wolverine's PostgreSQL
-schemas. It runs without downloading a catalog or changing existing model prices.
-On a fresh installation, [import models and pricing](../../api-guides/model-catalog.md)
-through WebAdmin or configure them manually before enabling billable routes.
-A non-zero exit code must stop the rollout. Existing services remain available
-because they have not been updated yet.
+## Run the migrator
 
-The catalog migration adds an empty `ModelCostCatalogSources` table. Existing
-prices remain locally owned. Both API hosts require the exact migration version,
-so use a fallback image that recognizes this schema if a rollback is needed.
+[Compose](../../../docker-compose.yml) runs the one-shot service automatically
+on `docker compose up -d`. This command runs the migration step separately.
 
-The tag-triggered GitHub Actions release workflow implements this sequence.
-Configure the `production` GitHub Environment with a
-`CONDUIT_RELEASE_DATABASE_URL` secret that is reachable from its runner. Candidate
-images are pushed under a `-candidate` suffix; version and `latest`/`beta` tags
-are not changed until the migration succeeds.
-
-## Commands
-
-For the repository's Compose deployment, one command performs the migration:
-
-```bash
+```sh
 docker compose run --rm migrate
 ```
 
-`docker compose up -d` also runs the same one-shot service automatically and
-starts both APIs only after it succeeds.
+For a different container platform, supply `DATABASE_URL` through the
+environment and set `ADMIN_IMAGE` to the candidate image including its digest.
 
-For another container platform, run the release's standalone migrator as a Job or
-release hook:
-
-```bash
-docker run --rm \
-  --entrypoint dotnet \
+```sh
+docker run --rm --entrypoint dotnet \
   -e DATABASE_URL \
   -e CONDUIT_MIGRATION_LOCK_TIMEOUT_SECONDS=600 \
-  ghcr.io/nickna/conduit-admin:<version> /app/migrator/ConduitLLM.Migrator.dll
+  -e ConduitLLM__Messaging__Wolverine__AutoProvision=false \
+  "$ADMIN_IMAGE" /app/migrator/ConduitLLM.Migrator.dll
 ```
 
-For a source checkout:
+From a source checkout with `DATABASE_URL` set, run
+`dotnet run --project tools/ConduitLLM.Migrator`. For schema development, use
+the [EF migration tools](../../../scripts/migrations/README.md).
+[Migration CI](../../../.github/workflows/migration-validation.yml) validates
+the model and publishes idempotent SQL for review.
 
-```bash
-dotnet run --project tools/ConduitLLM.Migrator
-```
+## Troubleshooting and retries
 
-Source builds use the .NET 11 SDK selected by `global.json`. EF Core, Npgsql,
-and `dotnet-ef` use version 11. Run the packaged standalone migrator directly
-with its .NET 11 runtime. See
-[EF migration tools](../../../scripts/migrations/README.md) for developer setup.
-
-Both normal services should use `CONDUIT_MIGRATION_MODE=Wait` (the default) and
-`ConduitLLM__Messaging__Wolverine__AutoProvision=false` (also the default).
-`Wait` performs a read-only schema-version probe and returns `503` from
-`/health/ready` until the schema is current. The readiness message tells the
-operator to run the explicit migrator. `Skip` disables this guard for tests or a
-deliberate break-glass operation. The removed `Apply` value fails startup with an
-actionable error instead of silently mutating the database.
-
-## Retries and concurrency
-
-The command is idempotent. It checks EF's migration history on every run, so a
-retry after success is a no-op apart from idempotent seed/provisioning work.
-
-EF migration and seed work is serialized by the session-scoped PostgreSQL
-advisory lock `7891011`. A second invocation waits, then rechecks the migration
-history after the winner finishes. Wolverine resource setup is idempotent, so
-concurrent invocations are harmless. Set
-`CONDUIT_MIGRATION_LOCK_TIMEOUT_SECONDS` to bound how long a contender waits;
-`0` waits indefinitely.
-
-If the migrator fails, inspect its logs, correct the database or network problem,
-and rerun the same command. Do not start a rollout with
-`CONDUIT_MIGRATION_MODE=Skip` to bypass a failed release migration.
-
-## Validation
-
-The migration validation workflow runs the release command against:
-
-- an empty database;
-- a database at the previous migration;
-- an already-current database (safe retry);
-- two concurrent invocations; and
-- an unreachable database (non-zero release gate).
-
-It also checks for pending model changes and uploads an idempotent SQL script for
-DBA review or manual recovery.
+- **Another migrator is running.** A PostgreSQL advisory lock serializes
+  the entire job, including message storage setup. A waiting job checks
+  migration history again after acquiring the lock.
+  `CONDUIT_MIGRATION_LOCK_TIMEOUT_SECONDS` bounds the wait. Zero waits
+  indefinitely.
+- **The migrator failed.** Stop the rollout, inspect the logs and correct
+  the cause before retrying the same command. For error `23514` during
+  `PairFunctionInverseRelationships`, follow the
+  [function relationship recovery procedure](../function-inverse-relationship-migration.md).
+  Check the applied migration ID before rolling back. A tag rollback leaves
+  database changes in place.
+- **Readiness returns 503.** Keep `CONDUIT_MIGRATION_MODE=Wait` and
+  `ConduitLLM__Messaging__Wolverine__AutoProvision=false` on the APIs.
+  Compare the applied and expected versions reported by the
+  [schema check](../../../Shared/ConduitLLM.Configuration/HealthChecks/PendingMigrationsReadinessCheck.cs).
+  Check that the migrator and APIs use the same database and release.
+  `CONDUIT_MIGRATION_WAIT_TIMEOUT_SECONDS` limits startup polling before
+  shutdown (zero waits indefinitely). Do not use `Skip` to bypass a failed
+  migration.

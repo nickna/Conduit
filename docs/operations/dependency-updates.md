@@ -1,44 +1,9 @@
 # Dependency update automation
 
-`.github/dependabot.yml` schedules weekly version updates on Mondays, with every
-update PR targeting `master`, the active development branch. Each of the four
-update jobs batches all minor and patch updates into one PR, covering both runtime
-and development dependencies. When all jobs have eligible updates, this produces
-four routine batches: NuGet, WebAdmin, OpenAPI tooling and CI tooling. Each job
-permits at most two open version-update PRs (eight across the configured jobs),
-so additional major upgrades wait until capacity becomes available. Security
-update PRs have a separate policy and are not subject to this version-update limit.
-
-NuGet scans the repository root and updates the central versions in
-`Directory.Packages.props`. Major upgrades stay outside the minor/patch batch.
-Related EF Core/Npgsql, OpenTelemetry, ASP.NET Core/Extensions, tokenizer,
-Wolverine, FusionCache and test packages still travel together for major upgrades;
-other NuGet majors get individual PRs. The EF health-check integration belongs to
-the EF group. Dependabot uses the first matching group; the minor/patch batch
-appears first and every family group explicitly allows only major updates.
-
-npm monitors the active `/WebAdmin`, `/tools/openapi` and `/tools/ci` roots and their
-lockfiles. WebAdmin batches minor/patch updates together, retains Mantine,
-Next/React and SignalR family groups for major upgrades, and offers other majors
-individually. Each tooling root batches minor/patch updates and offers majors
-individually. Retired SDK packages are not monitored. Grouping does not establish
-compatibility. No updates are automatically merged or exempted from required
-validation. See [GitHub's grouping options](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#groups)
-and [version-update PR limits](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#open-pull-requests-limit).
-
-ASP.NET Core 11 uses the repository's OpenAPI.NET 3.x pin. The former
-Dependabot exclusion for 3.x would also hide compatible security and patch
-updates. Review changes against the [generated API contracts](../api-guides/openapi-maintenance.md).
-
-WebAdmin currently defers ESLint 10 (`eslint` and `@eslint/js`) because
-`eslint-plugin-react` 7.37.5 supports ESLint only through major 9. TypeScript 7
-is deferred because `ts-jest` 29.4.14 requires TypeScript `<7` and
-`typescript-eslint` 8.71.1 requires `<6.1.0`. Node API types stay on major 22
-to match the runtime used by CI and the WebAdmin Dockerfile. The WebAdmin
-Dependabot ignores encode these compatibility limits; revisit them when the
-plugins support the new majors or the Node runtime is upgraded. Other compatible
-development updates continue normally. Do not bypass peer checks to install
-these deferred upgrades.
+[Dependabot configuration](../../.github/dependabot.yml) defines the schedule,
+package groups, version exclusions and PR limits for NuGet and npm. Check
+the comments beside each exclusion before changing it. Keep related packages
+compatible and check peer dependencies against the repository's Node runtime.
 
 ## Activation and first-batch triage
 
@@ -50,12 +15,8 @@ and [target-branch behavior](https://docs.github.com/en/code-security/reference/
 This configuration does not enable the separate repository setting for Dependabot
 security updates; existing required NuGet/npm audits remain in force.
 
-All configured manifests and lockfiles are present on master. After merging the
-branch correction, confirm new update jobs and PRs target master. Any initial bot
-PRs against retired dev should be superseded by master-targeted updates, rather
-than merged into or used to revive dev.
-
-After merge:
+After changing the configuration, verify that new jobs and PRs target master.
+Supersede any updates still targeting the retired development branch.
 
 1. Open **Insights → Dependency graph → Dependabot** and check each update job's
    logs. Use **Check for updates** to request the initial batch, or wait for Monday.
@@ -64,7 +25,7 @@ After merge:
 2. List the initial PRs with
    `gh pr list --base master --author 'app/dependabot' --json number,title,url,statusCheckRollup`.
    Confirm grouped NuGet updates edit central versions and npm PRs include the
-   matching lockfile. Record the actual PR URLs and job results on issue #1063.
+   matching lockfile. Check [API contracts](../api-guides/openapi-maintenance.md) after OpenAPI package changes.
 3. Review upstream release notes, package compatibility and security/compatibility
    overrides. Keep coupled packages aligned and preserve the documented patched
    transitive floors. For WebAdmin, follow the
@@ -75,13 +36,10 @@ After merge:
    If a group fails, diagnose the dependency change, separate incompatible updates
    where necessary and record any deferred major upgrade with its reason. Do not
    weaken a validation or security gate to merge a bot update.
-5. Mark #1063 complete only after the configuration is active and the first actual
-   batch has opened and been triaged. Opening the configuration PR alone does not
-   satisfy the second acceptance criterion.
 
 ## GitHub Actions updates
 
-The optional `github-actions` ecosystem is not enabled in this initial configuration.
+GitHub Actions updates are reviewed manually.
 Dependabot edits workflow pins but does not maintain the repository's reviewed
 `scripts/ci/action-versions.json` inventory. A workflow-only SHA update fails the
 existing action-pin gate. Keep Actions updates in reviewed maintenance PRs: resolve

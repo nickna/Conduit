@@ -301,7 +301,9 @@ Provide functions that can recover from errors:
 ### Streaming with Real-time Feedback
 
 Use the Gateway OpenAPI contract and documented SSE event shapes for enhanced streaming progress.
-WebAdmin's repository-local Gateway client is the reference implementation.
+See WebAdmin's [tool event types](WebAdmin/src/lib/gateway-api/types.ts) and
+[Gateway streaming adapter](WebAdmin/src/lib/client/gatewayChatStreamingAdapter.ts)
+for the `tool-executing` and `tool-result` payloads and handling.
 
 ### Best Practices
 
@@ -886,13 +888,13 @@ curl http://localhost:5000/metrics | grep agent_
 
 ## Related Documentation
 
-- [Function Calling Guide](docs/api-guides/features/function-calling.md) - Technical details for function calling
-- [Streaming with Tools](docs/api-guides/streaming-with-tools.md) - Real-time agent progress tracking
-- [Gateway API Reference](docs/api-reference/core-api-reference.md) - Complete API documentation
-- [Virtual Keys](docs/Virtual-Keys.md) - Authentication and cost tracking
-- [Provider Integration](docs/Provider-Integration.md) - Multi-provider configuration
-- [Architecture Overview](docs/architecture/README.md) - System design and patterns
-- [Operations Documentation](docs/operations/README.md) - Deployment and monitoring
+- [Function resources](docs/api-guides/function-resources.md) covers execution, retries and recovery.
+- [Gateway streaming](docs/api-guides/openapi-maintenance.md#gateway-streaming) compares the streaming routes and links to the tool event types.
+- [Gateway API reference](Services/ConduitLLM.Gateway/openapi-gateway.json) defines the request and response schemas.
+- [Core concepts](docs/concepts.md#the-core-objects) explains virtual keys, providers and billing groups.
+- [Model routing](docs/routing.md) covers provider selection and failover.
+- [Architecture overview](docs/architecture/README.md) maps features to their implementations.
+- [Operations guides](docs/README.md#deploy-and-operate) cover deployment and monitoring.
 
 ---
 

@@ -1,58 +1,57 @@
 # PostgreSQL connection configuration
 
-The managed .NET 11 release targets PostgreSQL **16 and 17**. See the
-[database compatibility report](dotnet11-database-compatibility.md) for tested
-patches, migration and retry checks, and deployment limits. Remove `Multiplexing`
-and `Write Coalescing Buffer Threshold Bytes` from existing connection strings
-before upgrading. Npgsql 11 rejects both options even when multiplexing was disabled.
-
-Admin, Gateway, the release migrator, EF design-time tooling, and standalone
-persistence/native probes use `PostgresConnectionStringParser` for `DATABASE_URL`.
-The parser depends only on Npgsql and the base class library; standalone probes
-link the same source without referencing Entity Framework.
-
-`DATABASE_URL` accepts either a `postgres://` or `postgresql://` URI (scheme is
-case-insensitive), or an Npgsql key/value connection string. Both forms require a
-nonempty host, database, and username. Password is optional, allowing Npgsql's
-alternative authentication mechanisms; configuring those mechanisms remains the
-operator's responsibility. URI ports default to 5432 and bracketed IPv6 addresses
-are supported.
-
-For example, these forms preserve the same explicit credentials and options:
+Use a [supported PostgreSQL version](dotnet11-database-compatibility.md).
+Set `DATABASE_URL` for Gateway, Admin and the [release migrator](deployment/migration-deployment-strategy.md).
+Each process needs a host, database and username. The password is optional when
+another authentication mechanism is configured. Both PostgreSQL URIs
+(`postgres://` or `postgresql://`) and Npgsql connection strings work. These
+examples specify the same connection.
 
 ```text
 postgresql://app:p%40ss%3Bword@[::1]:5432/conduit%20test?SSL%20Mode=Require&Maximum%20Pool%20Size=80
 Host=::1;Port=5432;Database=conduit test;Username=app;Password="p@ss;word";SSL Mode=Require;Maximum Pool Size=80
 ```
 
-URI usernames, passwords, database names, and query keys/values are percent-decoded
-once. A literal plus remains a plus; use `%20` for a space. Every percent escape
-must contain two hexadecimal digits. URI fragments are rejected. Query parameters
-must use `key=value`; Npgsql validates each option and its type. Supported Npgsql
-aliases and casing work in both forms. Duplicate options, including aliases for
-the same option, use the last supplied value, matching Npgsql key/value parsing.
-Query options can explicitly override URI fields such as host, username, or
-database. A standalone loopback proxy additionally rejects endpoint query overrides
-so they cannot bypass its owned route.
+## Troubleshoot an invalid connection string
 
-Decoded values are assigned individually to `NpgsqlConnectionStringBuilder`.
-Semicolons, quotes, or equals signs inside a password remain part of the password,
-and cannot create another connection option. Invalid schemes, missing required
-fields, malformed escapes, unknown options, invalid typed values, and an effective
-minimum pool size greater than the maximum are rejected with a fixed diagnostic
-that includes neither the supplied configuration nor a provider inner exception.
+- URI ports default to 5432. Enclose IPv6 addresses in brackets. Percent-encode
+  reserved characters in each URI field. The [shared parser](../../Shared/ConduitLLM.Configuration/Utilities/PostgresConnectionStringParser.cs)
+  decodes each value once and treats `+` literally. Use `%20` for spaces.
+- Supply query options as `key=value`. The last value wins, including aliases
+  and overrides of host, username or database. Standalone loopback probes
+  restrict endpoint overrides to keep traffic on their proxy.
+- Check for fragments, incomplete percent escapes, unknown options and invalid
+  types. Remove `Multiplexing` and `Write Coalescing Buffer Threshold Bytes` when
+  upgrading to Npgsql 11, even if multiplexing was disabled.
+- Check the effective pool sizes below. Diagnostics mask `Password` and
+  `SSL Password` and omit the original input on parsing errors. Keep the
+  connection string out of logs and issue reports.
 
-Runtime hosts apply pool defaults independently to each absent option. An explicit
-value is retained even when supplied through an alias or different casing. Admin
-uses minimum/maximum pool sizes of 5/75; Gateway uses 10/150; WebAdmin uses 2/20;
-generic Core callers use 1/100. Host defaults also enable pooling and include error
-detail, set connection lifetime to 300 seconds, and idle lifetime to 60 seconds.
-`Pooling=false` remains disabled. Set both pool sizes explicitly when selecting a
-maximum below the host's default minimum. Migration and standalone tools apply
-Npgsql defaults to options not supplied by the operator.
+## Pool ownership
 
-Connection diagnostics are rebuilt from the typed configuration with `Password`
-and `SSL Password` masked. Quoted semicolons and quotes cannot escape redaction.
-Malformed input is represented by a fixed invalid-configuration marker. See
-[database pool ownership](database-pool-ownership.md) for host and connection
-lease lifetimes.
+Each API host [owns one application data source](../../Shared/ConduitLLM.Persistence.Composition/PostgresServiceCollectionExtensions.cs)
+for EF contexts, typed stores, schema checks and warmup. Admin also uses that
+pool for the raw `database_health` check. A saturated application pool can
+therefore affect health checks even when PostgreSQL itself is reachable.
+
+[Gateway](../../Services/ConduitLLM.Gateway/Extensions/DatabaseServicesExtensions.cs)
+uses the `CoreAPI` profile (10–150 connections) and
+[Admin](../../Services/ConduitLLM.Admin/Extensions/CoreExtensions.cs) uses
+`AdminAPI` (5–75). Each explicitly supplied setting overrides the corresponding
+[default](../../Shared/ConduitLLM.Core/Data/Constants/DatabaseConstants.cs).
+When setting a maximum below the profile minimum, set the minimum too.
+The migrator and EF design tools use Npgsql defaults for omitted options.
+Budget capacity across all replicas, including separate
+[distributed lock sessions](distributed-locks.md).
+
+Callers dispose each borrowed connection. Disposing an EF context or a
+[factory](../../Shared/ConduitLLM.Persistence.Composition/Data/DatabaseConnectionFactory.cs)
+connection returns the lease. The host disposes the data source at shutdown.
+
+## Persistence test fixtures
+
+Dispose each fixture-owned data source after its consumers finish, even if
+two sources use the same connection string. Never clear unrelated pools.
+The [async-task parity tests](../../Tests/ConduitLLM.IntegrationTests/Tests/AsyncTaskRuntimePersistenceParityTests.cs)
+verify that owned backend sessions and schemas disappear while an unrelated
+pooled connection remains usable.
