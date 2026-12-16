@@ -11,7 +11,7 @@
     Fail if pending model changes are detected.
 
 .PARAMETER GenerateScript
-    Generate a SQL migration script.
+    Generate a SQL migration script under artifacts/migrations.
 
 .EXAMPLE
     ./scripts/migrations/validate-migrations.ps1
@@ -40,16 +40,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Import common utilities
-$scriptDir = $PSScriptRoot
-$devLibPath = Join-Path $scriptDir '..' 'dev' 'lib' 'Common.psm1'
-if (Test-Path $devLibPath) {
-    Import-Module $devLibPath -Force
-    $projectRoot = Get-ProjectRoot -FromPath $scriptDir
-} else {
-    $projectRoot = Split-Path $scriptDir -Parent | Split-Path -Parent
-}
-
+$projectRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $configurationProject = Join-Path $projectRoot 'Shared' 'ConduitLLM.Configuration'
 . (Join-Path $PSScriptRoot 'BoundedCommand.ps1')
 . (Join-Path $PSScriptRoot 'MigrationInventory.ps1')
@@ -126,8 +117,6 @@ try {
 
     $pendingResult = Invoke-BoundedCommand -FilePath 'dotnet' -WorkingDirectory $configurationProject `
         -Arguments @('ef', 'migrations', 'has-pending-model-changes', '--no-build') -TimeoutSeconds $PendingTimeoutSeconds
-    $diagnosticDirectory = Join-Path $projectRoot 'artifacts/migrations'
-    New-Item -ItemType Directory -Force $diagnosticDirectory | Out-Null
     $pendingResult.Output | Set-Content (Join-Path $diagnosticDirectory 'pending-model.log')
     Write-Host $pendingResult.Output
     if ($CheckPending) {
@@ -142,14 +131,9 @@ try {
         Write-Host "Step 6: Generating migration script..." -ForegroundColor Yellow
 
         $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-        $outputFile = Join-Path $projectRoot "migration-script-$timestamp.sql"
+        $outputFile = Join-Path $diagnosticDirectory "migration-script-$timestamp.sql"
 
-        $efWrapperPath = Join-Path $scriptDir 'ef-wrapper.ps1'
-        if (Test-Path $efWrapperPath) {
-            & $efWrapperPath -Command @('migrations', 'script', '--no-build', '-o', $outputFile)
-        } else {
-            dotnet ef migrations script --no-build -o $outputFile
-        }
+        & (Join-Path $PSScriptRoot 'ef-wrapper.ps1') -Command @('migrations', 'script', '--no-build', '-o', $outputFile)
 
         if ($LASTEXITCODE -eq 0 -and (Test-Path $outputFile)) {
             Write-Host "[OK] Migration script generated: $outputFile" -ForegroundColor Green

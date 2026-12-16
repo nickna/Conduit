@@ -1,9 +1,17 @@
 const baseUrl = (process.env.CONDUIT_BASE_URL ?? "http://localhost:5000").replace(/\/$/, "");
 const apiKey = process.env.CONDUIT_API_KEY;
 const model = process.env.CONDUIT_MODEL;
-const concurrency = Number(process.env.CONDUIT_STREAM_CONCURRENCY ?? 20);
-const requestsPerWorker = Number(process.env.CONDUIT_STREAM_REQUESTS_PER_WORKER ?? 5);
-const maxTokens = Number(process.env.CONDUIT_STREAM_MAX_TOKENS ?? 128);
+
+function positiveInteger(name, fallback) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(`${name} must be a positive integer`);
+  return value;
+}
+
+const concurrency = positiveInteger("CONDUIT_STREAM_CONCURRENCY", 20);
+const requestsPerWorker = positiveInteger("CONDUIT_STREAM_REQUESTS_PER_WORKER", 5);
+const maxTokens = positiveInteger("CONDUIT_STREAM_MAX_TOKENS", 128);
+const timeoutMs = positiveInteger("CONDUIT_STREAM_TIMEOUT_MS", 120000);
 
 if (!apiKey || !model) {
   throw new Error("CONDUIT_API_KEY and CONDUIT_MODEL are required");
@@ -17,6 +25,7 @@ async function runRequest(worker, iteration) {
   const started = performance.now();
   const response = await fetch(`${baseUrl}/v1/chat/completions`, {
     method: "POST",
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       authorization: `Bearer ${apiKey}`,
       "content-type": "application/json",
@@ -34,32 +43,36 @@ async function runRequest(worker, iteration) {
     throw new Error(`HTTP ${response.status}: ${await response.text()}`);
   }
 
-  const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffered = "";
   let sawFirstEvent = false;
   let sawDone = false;
 
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
+  for await (const value of response.body) {
     buffered += decoder.decode(value, { stream: true });
-    const frames = buffered.split("\n\n");
+    const frames = buffered.split(/\r?\n\r?\n/);
     buffered = frames.pop() ?? "";
     for (const frame of frames) {
-      if (!frame.includes("data:")) continue;
+      const data = frame.split(/\r?\n/).filter(line => line.startsWith("data:"))
+        .map(line => line.slice(5).trim()).join("\n");
+      if (!data) continue;
+      if (data === "[DONE]") {
+        sawDone = true;
+        break;
+      }
+      if (JSON.parse(data).error) throw new Error("Provider returned a streaming error");
       if (!sawFirstEvent) {
         sawFirstEvent = true;
         firstFlushMs.push(performance.now() - started);
       }
-      if (frame.includes("data: [DONE]")) sawDone = true;
     }
+    if (sawDone) break;
   }
 
-  durationsMs.push(performance.now() - started);
   if (!sawFirstEvent || !sawDone) {
     throw new Error(`Incomplete stream: first=${sawFirstEvent}, done=${sawDone}`);
   }
+  durationsMs.push(performance.now() - started);
 }
 
 async function worker(workerId) {

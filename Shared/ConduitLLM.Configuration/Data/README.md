@@ -23,9 +23,8 @@ and [Persistence and schema ownership](../../../docs/architecture/persistence.md
 
 ## Design invariants
 
-- **Migrations only.** Never `EnsureCreated` — it bypasses `__EFMigrationsHistory` and
-  historically corrupted production databases
-  (see `scripts/migrations/fix-production-migrations.ps1`).
+- **Migrations only.** Never use `EnsureCreated`. It bypasses `__EFMigrationsHistory`
+  and historically corrupted production databases.
 - **One session for lock + migration.** The advisory lock and `MigrateAsync` share a
   dedicated `NpgsqlConnection`; if the migrator dies, the lock dies with the
   connection. The migration context deliberately has no retrying execution strategy.

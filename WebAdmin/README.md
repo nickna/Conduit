@@ -225,9 +225,9 @@ The WebAdmin maintains a queue of video generation tasks:
 
 The WebAdmin is configured to run as part of the ConduitLLM Docker stack:
 
-```bash
+```powershell
 # Start the development stack from the repository root
-./scripts/dev/start-dev.ps1 -WebAdmin
+./scripts/dev.ps1
 
 # The WebAdmin will be available at http://localhost:3000
 ```
