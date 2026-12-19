@@ -365,15 +365,14 @@ try {
     $cases++
     $invalidWrapperRoot = Join-Path $temporaryRoot 'invalid-wrapper'
     $wrapperCommand = Resolve-NativeImageVerificationCommand (Join-Path $PSScriptRoot 'verify-native-image.ps1')
-    $wrapperResults = @(Invoke-NativeImageVerificationDocker -Command $wrapperCommand -Arguments @(
-        '-Image', '-', '-Service', 'admin', '-ArtifactDirectory', $invalidWrapperRoot
-    ) -TimeoutSeconds 10)
-    $wrapperEvidence = if ([IO.Directory]::Exists($invalidWrapperRoot)) {
-        @(([IO.DirectoryInfo]::new($invalidWrapperRoot)).EnumerateFiles('evidence.json', [IO.SearchOption]::AllDirectories))
-    } else { @() }
-    Assert-RuntimeContract ($wrapperResults.Count -eq 1 -and $wrapperResults[0].exitCode -ne 0 -and
-        [string]::IsNullOrWhiteSpace($wrapperResults[0].stdout) -and $wrapperEvidence.Count -eq 0) 'Invalid outer wrapper input emitted successful runtime evidence or exited successfully.'
-    $cases++
+    foreach ($invalidImage in @('-invalid', ('x' * 4097), ('image' + [char]127), '')) {
+        $wrapperResults = @(Invoke-NativeImageVerificationDocker -Command $wrapperCommand -Arguments @(
+            '-Image', $invalidImage, '-Service', 'admin', '-ArtifactDirectory', $invalidWrapperRoot
+        ) -TimeoutSeconds 10)
+        Assert-RuntimeContract ($wrapperResults.Count -eq 1 -and $wrapperResults[0].exitCode -ne 0 -and
+            [string]::IsNullOrWhiteSpace($wrapperResults[0].stdout) -and -not [IO.Directory]::Exists($invalidWrapperRoot)) 'Invalid native image input was accepted or claimed an artifact directory.'
+        $cases++
+    }
     # Reuse only trusted, committed fixture definitions; never execute test85's main.
     $tokens = $null; $parseErrors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile($fixtureSource, [ref]$tokens, [ref]$parseErrors)

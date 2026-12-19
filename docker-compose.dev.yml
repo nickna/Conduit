@@ -1,9 +1,38 @@
 # Development Docker Compose configuration with Compose Watch hot reloading
 # Usage: ./scripts/dev.ps1
+# Requires Docker Engine 28.0.0+ for loopback isolation of all published ports.
 # Features: Compose Watch hot reload, container-owned dependencies, Swagger UI
 
 services:
+  # Replace the base ports completely. Appending a loopback binding would
+  # leave the original all-interface listener active alongside it.
+  webadmin-proxy:
+    ports: !override
+      - "127.0.0.1:3000:8080"
+
+  postgres:
+    ports: !override
+      - "127.0.0.1:5432:5432"
+
+  redis:
+    ports: !override
+      - "127.0.0.1:6379:6379"
+
+  redis-exporter:
+    ports: !override
+      - "127.0.0.1:9121:9121"
+
+  postgres-exporter:
+    ports: !override
+      - "127.0.0.1:9187:9187"
+
+  prometheus:
+    ports: !override
+      - "127.0.0.1:9090:9090"
+
   api:
+    ports: !override
+      - "127.0.0.1:5000:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       # Development defaults to Internal so provider errors are debuggable; override in .env
@@ -37,6 +66,8 @@ services:
       CONDUIT_S3_PUBLIC_BASE_URL: "${CONDUIT_S3_PUBLIC_BASE_URL}"
 
   admin:
+    ports: !override
+      - "127.0.0.1:5002:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       # Must match the api service — Admin reports this value on the System Info page
@@ -128,9 +159,9 @@ services:
     environment:
       - COLLECTOR_OTLP_ENABLED=true
     ports:
-      - "16686:16686"   # Jaeger UI
-      - "4317:4317"     # OTLP gRPC receiver
-      - "4318:4318"     # OTLP HTTP receiver
+      - "127.0.0.1:16686:16686"   # Jaeger UI
+      - "127.0.0.1:4317:4317"     # OTLP gRPC receiver
+      - "127.0.0.1:4318:4318"     # OTLP HTTP receiver
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:16686"]
       interval: 10s

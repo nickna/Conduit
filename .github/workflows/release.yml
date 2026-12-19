@@ -340,7 +340,7 @@ jobs:
       - name: Execute exact native candidate entrypoint
         run: |
           docker pull "$CI_NATIVE_IMAGE"
-          node scripts/aot/native-container-smoke.mjs "$CI_NATIVE_IMAGE" "$CI_NATIVE_SERVICE"
+          pwsh -NoProfile -File scripts/aot/verify-native-image.ps1 -Image "$CI_NATIVE_IMAGE" -Service "$CI_NATIVE_SERVICE"
         env:
           CI_NATIVE_IMAGE: ${{ env.REGISTRY }}/nickna/conduit-${{ matrix.service }}-native@${{ steps.native-build.outputs.digest }}
           CI_NATIVE_SERVICE: ${{ matrix.service }}

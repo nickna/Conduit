@@ -19,6 +19,9 @@ inputs:
   coverage:
     description: Collect configured coverage
     default: 'false'
+  core-inventories:
+    description: Check the core suite's functional, timing and lock inventories
+    default: 'false'
   minimum:
     description: Minimum executed test count
     default: '1'
@@ -34,6 +37,7 @@ runs:
         ./scripts/ci/run-tests.ps1 -Project $env:TEST_PROJECT -Suite $env:TEST_SUITE
         -Filter $env:TEST_FILTER -Configuration $env:TEST_CONFIGURATION
         -NoBuild:([bool]::Parse($env:TEST_NO_BUILD)) -Coverage:([bool]::Parse($env:TEST_COVERAGE))
+        -CoreInventories:([bool]::Parse($env:TEST_CORE_INVENTORIES))
         -Minimum ([int]$env:TEST_MINIMUM) -MaximumSkips ([int]$env:TEST_MAXIMUM_SKIPS)
       env:
         TEST_PROJECT: ${{ inputs.project }}
@@ -42,6 +46,7 @@ runs:
         TEST_CONFIGURATION: ${{ inputs.configuration }}
         TEST_NO_BUILD: ${{ inputs.no-build }}
         TEST_COVERAGE: ${{ inputs.coverage }}
+        TEST_CORE_INVENTORIES: ${{ inputs.core-inventories }}
         TEST_MINIMUM: ${{ inputs.minimum }}
         TEST_MAXIMUM_SKIPS: ${{ inputs.maximum-skips }}
     - name: Retain suite diagnostics

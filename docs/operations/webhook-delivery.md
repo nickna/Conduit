@@ -227,3 +227,37 @@ pwsh -File scripts/aot/aot-audit.ps1
 
 For NativeAOT, run the [opt-in webhook recovery tests](native-aot-admin-feature-matrix.md#opt-in-webhook-recovery-gate-qualification)
 against the packaged images.
+
+## Historical webhook benchmark
+
+The [October 2026 experiment](https://github.com/nickna/Conduit/tree/0b5dd684fd85b0445523ff7a86f10ab599a4e475/docs/operations/webhook-validation)
+compared `7b3a471d` with `0b5dd684f` on .NET 10. Its `current.json` describes
+`0b5dd684f`. The [present benchmark project](../../tools/ConduitLLM.WebhookBenchmark/Program.cs)
+uses a newer notification interface that the baseline lacks.
+
+To reproduce that comparison, use PowerShell 7, Git with both commits available,
+the .NET 10 SDK (10.0.400 or later in the 10.x series, originally 10.0.401)
+and Docker with Linux containers. From
+the repository root, export both revisions to a fresh temporary directory and
+run the [original script](https://github.com/nickna/Conduit/blob/0b5dd684fd85b0445523ff7a86f10ab599a4e475/scripts/benchmarks/webhook-delivery.ps1)
+there. It starts a disposable PostgreSQL 17 container with two CPUs and 2 GiB
+of memory. Never substitute an application database. The benchmark migrates
+the database and truncates delivery and queue tables between cases.
+
+```powershell
+$lab = Join-Path ([IO.Path]::GetTempPath()) "conduit-webhooks-$([guid]::NewGuid())"
+New-Item -ItemType Directory -Path $lab | Out-Null
+git archive -o "$lab/experiment.zip" 0b5dd684fd85b0445523ff7a86f10ab599a4e475
+if ($LASTEXITCODE) { throw 'Could not export the experiment' }
+git archive -o "$lab/baseline.zip" 7b3a471dcb9fe328f10210fcf16cb926e4b13759
+if ($LASTEXITCODE) { throw 'Could not export the baseline' }
+Expand-Archive "$lab/experiment.zip" "$lab/experiment"
+Expand-Archive "$lab/baseline.zip" "$lab/experiment/artifacts/webhook-baseline"
+pwsh -File "$lab/experiment/scripts/benchmarks/webhook-delivery.ps1"
+```
+
+Inspect `environment.json`, `baseline.json` and `current.json` in
+`$lab/experiment/artifacts/webhook-benchmark`. The four cases cover healthy
+and partially failing receivers with one or two Wolverine hosts in one
+process, without Redis. Each observes 200 events over ten seconds after
+20 warmups. Keep these results separate from current deployment measurements.

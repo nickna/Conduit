@@ -7,7 +7,8 @@ param(
     [switch]$NoBuild,
     [switch]$Coverage,
     [int]$Minimum = 1,
-    [int]$MaximumSkips = 0
+    [int]$MaximumSkips = 0,
+    [switch]$CoreInventories
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -20,5 +21,7 @@ if ($NoBuild) { $arguments += '--no-build' }
 if ($Coverage) { $arguments += @('--collect', 'XPlat Code Coverage', '--settings', (Join-Path $root '.runsettings')) }
 & dotnet @arguments 2>&1 | Tee-Object -FilePath (Join-Path $results 'execution.log')
 $testExit = $LASTEXITCODE
-python (Join-Path $PSScriptRoot 'test-evidence.py') (Join-Path $results "$Suite.trx") --minimum $Minimum --maximum-skips $MaximumSkips
+$evidenceArgs = @((Join-Path $results "$Suite.trx"), '--minimum', $Minimum, '--maximum-skips', $MaximumSkips)
+if ($CoreInventories) { $evidenceArgs += '--core-inventories' }
+python (Join-Path $PSScriptRoot 'test-evidence.py') @evidenceArgs
 if ($LASTEXITCODE -ne 0 -or $testExit -ne 0) { throw "$Suite validation failed (dotnet exit $testExit)" }
