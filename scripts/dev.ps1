@@ -105,9 +105,10 @@ function Initialize-DevEnvironment {
         $random.Dispose()
     }
 
-    # CreateNew protects an existing file even if another setup runs concurrently.
+    # Stage beside .env so an interrupted write cannot publish a partial file.
+    $temporary = Join-Path $root ".env.$([IO.Path]::GetRandomFileName())"
     if ($IsWindows) {
-        $file = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+        $file = [IO.File]::Open($temporary, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
     } else {
         if ([Environment]::Version.Major -lt 7) {
             throw 'Creating .env on Unix requires PowerShell 7.3 or later.'
@@ -118,7 +119,7 @@ function Initialize-DevEnvironment {
         $options.Access = [IO.FileAccess]::Write
         $options.Share = [IO.FileShare]::None
         $options.UnixCreateMode = [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite
-        $file = [IO.File]::Open($destination, $options)
+        $file = [IO.File]::Open($temporary, $options)
     }
     try {
         try {
@@ -127,9 +128,10 @@ function Initialize-DevEnvironment {
         } finally {
             $file.Dispose()
         }
+        # The two-argument overload never replaces a concurrently created .env.
+        [IO.File]::Move($temporary, $destination)
     } catch {
-        # Dispose can fail while flushing buffered writes. Allow a clean retry.
-        Remove-Item -LiteralPath $destination -Force
+        [IO.File]::Delete($temporary)
         throw
     }
     Write-Host 'Created .env for local development.'
@@ -199,6 +201,12 @@ try {
     }
 
     Initialize-DevEnvironment
+
+    # Older engines may expose localhost-published ports to other hosts on the LAN.
+    $engine = docker version --format '{{.Server.Version}}'
+    if ($LASTEXITCODE -ne 0 -or $engine -notmatch '^(\d+)\.\d+\.\d+' -or [int]$Matches[1] -lt 28) {
+        throw 'Local development requires Docker Engine 28.0.0 or later. Check that Docker is running and up to date.'
+    }
 
     # Validate before doing anything destructive. Compose resolves .env itself.
     Invoke-DevCompose @('config', '--quiet')

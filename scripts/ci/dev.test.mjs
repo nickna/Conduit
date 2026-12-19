@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -35,6 +35,22 @@ test('local setup creates distinct secrets once and preserves existing settings'
   assert.ok(readFileSync(path, 'utf8') === initial);
 });
 
+test('a concurrent .env wins and setup removes only its own temporary file', t => {
+  const root = fixture(t);
+  const path = join(root, '.env');
+  writeFileSync(path, 'LOCAL_VALUE=42', { flag: 'wx' });
+  const before = readdirSync(root);
+  run(`
+    # Simulate a competing setup that wins after the initial existence check.
+    function Test-Path { $false }
+    try { ./scripts/dev.ps1 -InitOnly }
+    catch [IO.IOException] { exit 0 }
+    throw 'Expected a no-overwrite move failure'
+  `, root);
+  assert.equal(readFileSync(path, 'utf8'), 'LOCAL_VALUE=42');
+  assert.deepEqual(readdirSync(root), before);
+});
+
 test('Unix setup creates a private .env without a separate chmod', { skip: process.platform === 'win32' }, t => {
   const root = fixture(t);
   run(`
@@ -47,6 +63,7 @@ test('Unix setup creates a private .env without a separate chmod', { skip: proce
 // Exercise lifecycle commands without touching a daemon, user volumes or a live Admin API.
 const compose = `
 function docker {
+    if ($args[0] -eq 'version') { $global:LASTEXITCODE = 0; return '28.0.0' }
     if (($args[0..4] -join ' ') -ne 'compose -f docker-compose.yml -f docker-compose.dev.yml') {
         throw 'Unexpected Docker command'
     }
@@ -118,9 +135,26 @@ test('development startup resets volumes only for an explicit clean after a succ
   assert.doesNotMatch(reset, /watch/);
 });
 
+test('startup requires a known Docker Engine 28+ before building or resetting', t => {
+  run(`
+    function docker {
+        if (($args -join ' ') -ne 'version --format {{.Server.Version}}') { throw 'Unexpected Compose call' }
+        $global:LASTEXITCODE = 0
+        return $server
+    }
+    foreach ($server in '27.5.1', 'unknown', '') {
+        try { ./scripts/dev.ps1 -Clean -NoWatch }
+        catch { if ($_.Exception.Message -like '*Docker Engine 28.0.0*') { continue }; throw }
+        throw 'Expected version check failure'
+    }
+    exit 0
+  `, fixture(t));
+});
+
 test('a build error stops a reset before volumes are removed', t => {
   const output = run(`
     function docker {
+        if ($args[0] -eq 'version') { $global:LASTEXITCODE = 0; return '29.1.0' }
         Write-Host $args[5]
         $global:LASTEXITCODE = if ($args[5] -eq 'build') { 1 } else { 0 }
     }

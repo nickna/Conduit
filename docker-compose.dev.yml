@@ -1,5 +1,6 @@
 # Development Docker Compose configuration with Compose Watch hot reloading
 # Usage: ./scripts/dev.ps1
+# Requires Docker Engine 28.0.0+ for loopback isolation of all published ports.
 # Features: Compose Watch hot reload, container-owned dependencies, Swagger UI
 
 services:

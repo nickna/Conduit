@@ -118,6 +118,7 @@ exclude the managed retention workers.
 ### WebAdmin sign-in
 
 **Keep the [Quick Start stack](../README.md#quick-start) on an isolated development host.**
+Use Docker Engine 28.0.0 or later to isolate all published development ports.
 The [development overlay](../docker-compose.dev.yml) selects the WebAdmin dev
 image. It binds port 3000 to `127.0.0.1` and sets `NODE_ENV=development` and
 `CLERK_AUTH_ENABLED=false`. WebAdmin skips sign-in and can return the backend

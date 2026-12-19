@@ -125,8 +125,8 @@ ports to `127.0.0.1`. WebAdmin skips Clerk sign-in, so anyone who can reach
 port 3000 can obtain the backend master key. For shared access, follow
 the [WebAdmin sign-in instructions](docs/configuration.md#webadmin-sign-in).
 
-**Start local development** from the repository root with Docker Compose 2.24.4+
-and PowerShell 7 (7.3+ on Linux and macOS).
+**Start local development** from the repository root with Docker Engine 28.0.0+,
+Docker Compose 2.24.4+ and PowerShell 7 (7.3+ on Linux and macOS).
 
 ```powershell
 ./scripts/dev.ps1
