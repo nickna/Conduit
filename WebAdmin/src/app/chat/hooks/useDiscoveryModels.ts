@@ -28,7 +28,7 @@ export function useDiscoveryModels(capability?: ModelCapability | string) {
           : await client.discovery.getModels();
         
         // The SDK response matches our interface, just return it
-        return response as DiscoveryResponse;
+        return response;
       } catch (error) {
         console.error('Discovery API error:', error);
         // Pass through the original error message instead of wrapping it
@@ -39,7 +39,6 @@ export function useDiscoveryModels(capability?: ModelCapability | string) {
       }
     },
     staleTime: 30 * 1000, // 30 seconds - short cache to quickly reflect model mapping changes
-    retry: 3,
-    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
+    retry: false, // The Gateway transport already retries transient reads.
   });
 }

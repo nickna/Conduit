@@ -12,6 +12,15 @@ export interface RateLimitFormValues {
 
 export type RateLimitField = keyof RateLimitFormValues;
 
+/** JSON Merge Patch distinguishes an omitted limit from a cleared one. */
+export function rateLimitPatch(values: RateLimitFormValues, isDirty: (field: RateLimitField) => boolean) {
+  const patch: Partial<Record<RateLimitField, number | null>> = {};
+  for (const field of ['rateLimitRpm', 'rateLimitRpd', 'rateLimitTpm', 'maxParallelRequests'] as const) {
+    if (isDirty(field)) patch[field] = values[field] ?? null;
+  }
+  return patch;
+}
+
 interface RateLimitFieldsProps {
   values: RateLimitFormValues;
   onChange: (field: RateLimitField, value: number | undefined) => void;

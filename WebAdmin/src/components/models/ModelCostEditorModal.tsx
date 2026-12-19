@@ -21,6 +21,7 @@ import { extractCapabilities } from '@/utils/typeGuards';
 interface ModelCostEditorModalProps {
   isOpen: boolean;
   model: ModelDto;
+  associationId: number;
   existingCost?: ModelCostDto | null;
   onClose: () => void;
   onSuccess?: () => void;
@@ -37,6 +38,7 @@ function getModelType(model: ModelDto): ModelType {
 export function ModelCostEditorModal({
   isOpen,
   model,
+  associationId,
   existingCost,
   onClose,
   onSuccess,
@@ -58,12 +60,13 @@ export function ModelCostEditorModal({
           ...createModelCostFormValues(),
           costName: `${model.name ?? 'Model'} Pricing`,
           modelType: inferredModelType,
+          modelProviderTypeAssociationIds: [associationId],
         };
     form.setValues(values);
     form.resetDirty(values);
   // Form helpers are stable; reinitializing on their object identity would reset user edits.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [existingCost, inferredModelType, isOpen, model.name]);
+  }, [associationId, existingCost, inferredModelType, isOpen, model.name]);
 
   const complete = async () => {
     await queryClient.invalidateQueries({ queryKey: ['models'] });

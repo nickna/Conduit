@@ -28,7 +28,6 @@ export enum ModelCapability {
   TextToSpeech = "text_to_speech",
   Rerank = "rerank",
   ToolUse = "tool_use",
-  JsonMode = "json_mode",
 }
 
 export interface DiscoveredModel {
@@ -44,6 +43,13 @@ export interface DiscoveredModel {
 export interface DiscoveryResponse {
   data: DiscoveredModel[];
   count: number;
+}
+
+export interface DiscoveredFunction {
+  id: number;
+  configurationName: string;
+  providerType: string;
+  isEnabled: boolean;
 }
 
 export interface ImageAttachment {
@@ -169,6 +175,7 @@ export type ChatStreamEvent =
   | ToolResultEvent;
 
 export interface StreamingError extends Error {
+  retryAfter?: number;
   status?: number;
   code?: string;
   context?: string;
@@ -184,7 +191,7 @@ export interface RetryInfo {
 
 export interface StreamMessageOptions {
   model: string;
-  stream: true;
+  stream: boolean;
   messages?: Array<{
     role: "system" | "user" | "assistant";
     content: string;
@@ -250,6 +257,8 @@ export interface VideoProgressCallbacks {
   onStarted?: (taskId: string, estimatedSeconds: number) => void;
   onProgress?: (progress: VideoProgress) => void;
   onCompleted?: (result: VideoGenerationResponse) => void;
+  onCancelled?: () => void;
+  onIndeterminate?: (message: string) => void;
   onFailed?: (error: string, isRetryable?: boolean) => void;
 }
 
@@ -287,6 +296,8 @@ export interface MediaUploadResponse {
 
 export interface GatewayClientConfig {
   apiKey: string;
+  /** Only used for a rejected, read-only task status request. */
+  refreshApiKey?: (rejectedKey: string) => Promise<string>;
   baseURL: string;
   timeout?: number;
   retries?: number;

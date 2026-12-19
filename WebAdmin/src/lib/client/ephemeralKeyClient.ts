@@ -17,17 +17,6 @@ class EphemeralKeyClient {
   private refreshPromise: Promise<EphemeralKeyCache> | null = null;
 
   /**
-   * Get the Gateway API URL from environment or use default
-   */
-  private getGatewayApiUrl(): string {
-    // In production, this would be your actual Gateway API URL
-    // For development, the Gateway API is exposed on localhost:5000
-    return typeof window !== 'undefined'
-      ? (process.env.NEXT_PUBLIC_GATEWAY_API_URL ?? process.env.NEXT_PUBLIC_CORE_API_URL ?? 'http://localhost:5000')
-      : 'http://localhost:5000';
-  }
-
-  /**
    * Request a new ephemeral key from the WebAdmin backend
    */
   private async requestNewKey(purpose?: string): Promise<EphemeralKeyCache> {
@@ -40,7 +29,9 @@ class EphemeralKeyClient {
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to get ephemeral key: ${response.statusText}`);
+      if (response.status === 402) throw new Error('The WebAdmin key group needs funds.');
+      if (response.status === 409) throw new Error('Check the configured WebAdmin key in Virtual Keys.');
+      throw new Error(`Failed to obtain Gateway access (HTTP ${response.status}).`);
     }
 
     const data = parseCriticalResponse(
@@ -88,6 +79,12 @@ class EphemeralKeyClient {
     }
   }
 
+  /** Concurrent tasks rejecting the same token must share its replacement. */
+  refreshRejectedKey(rejectedKey: string) {
+    if (this.cache?.key === rejectedKey) this.cache = null;
+    return this.getKey('video-generation');
+  }
+
   /**
    * Clear the cached key (useful after errors)
    */
@@ -98,7 +95,7 @@ class EphemeralKeyClient {
 
   /**
    * Make a direct request to the Gateway API using an ephemeral key
-   * Automatically handles key refresh on 401 errors
+   * Only safe reads may be repeated after refreshing a rejected key.
    */
   async makeDirectRequest(
     endpoint: string,
@@ -117,12 +114,10 @@ class EphemeralKeyClient {
 
     const response = await fetch(`${gatewayApiUrl}${endpoint}`, requestOptions);
 
-    // If we get a 401 and retry is enabled, clear cache and try once more with a new key
-    if (response.status === 401 && options.retryOnAuth !== false) {
-      console.warn('Ephemeral key rejected, requesting new key and retrying...');
-      this.clearCache();
-
-      const { key: newKey, gatewayApiUrl: newGatewayApiUrl } = await this.getKey();
+    const method = options.method?.toUpperCase() ?? 'GET';
+    if (response.status === 401 && (method === 'GET' || method === 'HEAD') &&
+        options.retryOnAuth !== false && !options.signal?.aborted) {
+      const { key: newKey, gatewayApiUrl: newGatewayApiUrl } = await this.refreshRejectedKey(key);
       const newHeaders = new Headers(requestOptions.headers);
       newHeaders.set('Authorization', `Bearer ${newKey}`);
       requestOptions.headers = newHeaders;

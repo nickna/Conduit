@@ -1,4 +1,5 @@
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
+import { readAllPages } from '../client/pagination';
 import type { RequestConfig } from '../client/types';
 import { HttpMethod } from '../client/HttpMethod';
 import type {
@@ -32,19 +33,14 @@ export class FetchSettingsService {
    * Get all global settings
    */
   async getGlobalSettings(config?: RequestConfig): Promise<SettingsDto> {
-    const readPage = (page: number) => this.client.executeContractRead(
+    const settings = await readAllPages(({ page = 1, pageSize = 100 }) => this.client.executeContractRead(
       '/v1/admin/global-settings',
       (contractClient, options) => contractClient.GET('/v1/admin/global-settings', {
         ...options,
-        params: { query: { page, pageSize: 100 } },
+        params: { query: { page, pageSize } },
       }),
       config,
-    );
-    const firstPage = await readPage(1);
-    const settings = [...firstPage.data];
-    for (let page = 2; page <= firstPage.pagination.totalPages; page++) {
-      settings.push(...(await readPage(page)).data);
-    }
+    ), config?.signal);
 
     // The API does not return category metadata, so no categories can be derived.
     const categories: string[] = [];
@@ -63,15 +59,15 @@ export class FetchSettingsService {
 
   /** Gets the server-owned registry used to render and validate typed settings. */
   async getDefinitions(config?: RequestConfig): Promise<GlobalSettingDefinitionDto[]> {
-    const result = await this.client.executeContractRead(
+    const definitions = await readAllPages(({ page = 1, pageSize = 100 }) => this.client.executeContractRead(
       '/v1/admin/global-settings/definitions',
       (contractClient, options) => contractClient.GET('/v1/admin/global-settings/definitions', {
         ...options,
-        params: { query: { page: 1, pageSize: 100 } },
+        params: { query: { page, pageSize } },
       }),
       config,
-    );
-    return result.data as GlobalSettingDefinitionDto[];
+    ), config?.signal);
+    return definitions as GlobalSettingDefinitionDto[];
   }
 
   /**

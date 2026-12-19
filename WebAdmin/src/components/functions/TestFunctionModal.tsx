@@ -18,6 +18,8 @@ import {
   Loader,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
+import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import {
   IconAlertCircle,
   IconCheck,
@@ -26,6 +28,8 @@ import {
 } from '@tabler/icons-react';
 import { notify } from '@/lib/notifications';
 import { getBrowserGatewayClient } from '@/lib/client/browserGatewayClient';
+import { useDiscoveredFunctions } from '@/hooks/useDiscoveredFunctions';
+import { getErrorStatusCode, isConduitError } from '@/lib/conduit-common';
 import {
   FunctionConfigurationDto,
   getExecutionStateBadgeColor,
@@ -78,7 +82,18 @@ export function TestFunctionModal({ opened, onClose, configuration }: TestFuncti
   const [isLoading, setIsLoading] = useState(false);
   const [testResult, setTestResult] = useState<FunctionExecutionResponse | null>(null);
   const [activeTab, setActiveTab] = useState<string>('parameters');
-  const [, setLoadingSchema] = useState(false);
+  const grants = useDiscoveredFunctions(opened && configuration.isEnabled);
+  const granted = configuration.isEnabled && grants.isSuccess && grants.data.some(item => item.id === configuration.id);
+  const schema = useQuery({
+    queryKey: ['gateway-function-parameters', configuration.id],
+    queryFn: async () => (await getBrowserGatewayClient()).discovery.getFunctionParameters(configuration.id),
+    enabled: opened && granted,
+    retry: false,
+    gcTime: 0,
+  });
+  const denied = (grants.isSuccess && !granted) || [403, 404].includes(getErrorStatusCode(schema.error) ?? 0);
+  const checking = grants.isFetching || (granted && schema.isFetching);
+  const canTest = granted && schema.isSuccess && !checking;
 
   const form = useForm({
     initialValues: {
@@ -92,35 +107,15 @@ export function TestFunctionModal({ opened, onClose, configuration }: TestFuncti
     },
   });
 
-  // Fetch parameter schema when modal opens
+  const { setFieldValue, isDirty } = form;
   useEffect(() => {
-    if (opened && configuration) {
-      setLoadingSchema(true);
-      getBrowserGatewayClient()
-        .then((client) => client.discovery.getFunctionParameters(configuration.id))
-        .then((schema) => {
-          // Use example request if available, otherwise use empty object
-          if (schema.exampleRequest) {
-            form.setFieldValue('parameters', JSON.stringify(schema.exampleRequest, null, 2));
-          } else if (schema.parameterSchema && typeof schema.parameterSchema === 'object') {
-            // Try to build a default request from the schema
-            const schemaObj = schema.parameterSchema as { example?: Record<string, unknown> };
-            if (schemaObj.example) {
-              form.setFieldValue('parameters', JSON.stringify(schemaObj.example, null, 2));
-            }
-          }
-        })
-        .catch((error) => {
-          // Silently fail - just keep the default empty object
-          console.warn('Failed to fetch parameter schema:', error);
-        })
-        .finally(() => {
-          setLoadingSchema(false);
-        });
-    }
-  }, [opened, configuration, form]);
+    if (!opened || !canTest || isDirty('parameters')) return;
+    const example = schema.data.exampleRequest ?? schema.data.parameterSchema?.example;
+    if (example) setFieldValue('parameters', JSON.stringify(example, null, 2));
+  }, [opened, canTest, schema.data, isDirty, setFieldValue]);
 
   const handleTest = async (values: typeof form.values) => {
+    if (!canTest || isLoading || testResult) return;
     setIsLoading(true);
     setTestResult(null);
 
@@ -137,7 +132,7 @@ export function TestFunctionModal({ opened, onClose, configuration }: TestFuncti
         function_configuration_id: configuration.id,
         parameters,
         metadata,
-      }, values.idempotencyKey || undefined);
+      }, values.idempotencyKey.trim() || undefined);
 
       setTestResult(response);
 
@@ -151,14 +146,14 @@ export function TestFunctionModal({ opened, onClose, configuration }: TestFuncti
         notify.warning(`Execution completed in ${formatDuration(response.durationMs ?? 0)}`, 'Function executed');
       }
     } catch (error) {
-      console.warn('Error executing function:', error);
-
-      // Show error in result
       const errorMessage = error instanceof Error ? error.message : 'Failed to execute function';
+      const status = getErrorStatusCode(error);
+      const executionId = isConduitError(error) ? error.context?.executionId : undefined;
+      if (status === 403 || status === 404) void grants.refetch();
       setTestResult({
-        id: '',
+        id: typeof executionId === 'string' ? executionId : '',
         functionId: configuration.id,
-        status: 'failed',
+        status: status === 409 ? 'conflict' : 'failed',
         error: errorMessage,
         createdAt: new Date().toISOString(),
         cost: { currency: 'USD' },
@@ -167,13 +162,15 @@ export function TestFunctionModal({ opened, onClose, configuration }: TestFuncti
       // Auto-switch to result tab
       setActiveTab('result');
 
-      notify.error(new Error(errorMessage));
+      if (status !== 409) notify.error(new Error(errorMessage));
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleTestAgain = () => {
+    // A new test must not silently replay the previous execution.
+    form.setFieldValue('idempotencyKey', '');
     setTestResult(null);
     setActiveTab('parameters');
   };
@@ -182,8 +179,29 @@ export function TestFunctionModal({ opened, onClose, configuration }: TestFuncti
     form.reset();
     setTestResult(null);
     setActiveTab('parameters');
-    setLoadingSchema(false);
     onClose();
+  };
+
+  const accessMessage = () => {
+    if (!configuration.isEnabled) return <Alert color="yellow">This function is disabled. Enable it before testing.</Alert>;
+    if (checking) return <Text size="sm">Checking function access…</Text>;
+    if (denied) {
+      return (
+        <Alert color="yellow">
+          The WebAdmin key cannot use this configuration. Grant access to this function in{' '}
+          <Link href="/virtualkeys">Virtual Keys</Link> and confirm it is enabled.
+        </Alert>
+      );
+    }
+    if (grants.isError || schema.isError) {
+      return (
+        <Alert color="red">
+          Could not verify function access or load the parameter schema.{' '}
+          <Button variant="subtle" onClick={() => void (grants.isError ? grants.refetch() : schema.refetch())}>Retry</Button>
+        </Alert>
+      );
+    }
+    return null;
   };
 
   return (
@@ -194,6 +212,7 @@ export function TestFunctionModal({ opened, onClose, configuration }: TestFuncti
       size="xl"
     >
       <form onSubmit={form.onSubmit(handleTest)}>
+        {accessMessage()}
         <Tabs value={activeTab} onChange={(value) => setActiveTab(value ?? 'parameters')}>
           <Tabs.List>
             <Tabs.Tab value="parameters">Parameters</Tabs.Tab>
@@ -277,9 +296,9 @@ export function TestFunctionModal({ opened, onClose, configuration }: TestFuncti
                 </Group>
 
                 {testResult.error && (
-                  <Alert icon={<IconAlertCircle size={16} />} color="red" variant="filled">
+                  <Alert icon={<IconAlertCircle size={16} />} color={testResult.status === 'conflict' ? 'orange' : 'red'} variant="filled">
                     <Text size="sm" fw={500}>
-                      Error
+                      {testResult.status === 'conflict' ? 'Check the existing execution before submitting another test.' : 'Error'}
                     </Text>
                     <Text size="sm">{testResult.error}</Text>
                   </Alert>
@@ -387,7 +406,7 @@ export function TestFunctionModal({ opened, onClose, configuration }: TestFuncti
               <Button variant="default" onClick={handleClose}>
                 Cancel
               </Button>
-              <Button type="submit" loading={isLoading}>
+              <Button type="submit" loading={isLoading} disabled={!canTest}>
                 Test Function
               </Button>
             </>

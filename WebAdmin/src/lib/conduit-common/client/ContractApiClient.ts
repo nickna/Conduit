@@ -124,6 +124,7 @@ export abstract class ContractApiClient<
 
       const requestInfo = {
         method,
+        signal: controller.signal,
         url: fullUrl,
         headers: this.buildContractHeaders(
           options.headers,
@@ -132,8 +133,10 @@ export abstract class ContractApiClient<
         ),
         data: options.body,
       };
+      controller.signal.throwIfAborted();
       if (this.onRequest) {
         await this.onRequest(requestInfo);
+        controller.signal.throwIfAborted();
       }
       this.log("debug", `API Request: ${method} ${fullUrl}`);
 
@@ -170,6 +173,11 @@ export abstract class ContractApiClient<
 
   protected normalizeContractError(error: unknown): unknown {
     return error;
+  }
+
+  /** Subclasses may opt in a specific server-deduplicated operation. */
+  protected canReplay(method: HttpMethod, _url: string, _headers: Record<string, string>): boolean {
+    return method === HttpMethod.GET || method === HttpMethod.HEAD;
   }
 
   private async executeContractWithRetry<TResponse>(
@@ -216,13 +224,15 @@ export abstract class ContractApiClient<
       }
       return result.data as TResponse;
     } catch (error) {
-      if (this.shouldRetry(error, attempt)) {
+      const { signal, headers } = operationOptions;
+      if (!signal.aborted && this.canReplay(method, fullUrl, headers) && this.shouldRetry(error, attempt)) {
         const delay = this.getRetryDelay(error, attempt);
         this.log(
           "debug",
           `Retrying request (attempt ${attempt + 1}) after ${delay}ms`,
         );
-        await this.sleep(delay);
+        await this.sleep(delay, signal);
+        signal.throwIfAborted();
         return this.executeContractWithRetry(
           fullUrl,
           method,

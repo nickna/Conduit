@@ -50,10 +50,10 @@ export function MessageErrorCard({ message, isExpanded, onToggleDetails, onRetry
           <Group gap="sm">
             <Icon size={20} color={`var(--mantine-color-${errorConfig.color}-6)`} />
             <Badge color={errorConfig.color} variant="light">
-              {errorConfig.label}
+              {error.statusCode === 403 ? 'Access Denied' : errorConfig.label}
             </Badge>
           </Group>
-          {error.retryAfter && (
+          {error.retryAfter !== undefined && (
             <Badge size="sm" variant="light" color="gray">
               Retry after {error.retryAfter}s
             </Badge>

@@ -16,12 +16,11 @@ import {
 import { useForm } from '@mantine/form';
 import { IconAlertCircle } from '@tabler/icons-react';
 import { validators } from '@/lib/utils/form-validators';
-import { useEffect, useRef } from 'react';
-
-import type { VirtualKeyDto } from '@/lib/admin-api';
+import type { UpdateVirtualKeyRequest, VirtualKeyDto } from '@/lib/admin-api';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { useFormModal } from '@/hooks/useFormModal';
-import { RateLimitFields } from './RateLimitFields';
+import { RateLimitFields, rateLimitPatch } from './RateLimitFields';
+import { FunctionGrants } from './FunctionGrants';
 
 interface EditVirtualKeyModalProps {
   opened: boolean;
@@ -35,29 +34,32 @@ interface EditVirtualKeyForm {
   metadata: string;
   virtualKeyGroupId?: number;
   isEnabled: boolean;
-  allowedModels: string[];
+  functionConfigurationIds: number[];
   rateLimitRpm?: number;
   rateLimitRpd?: number;
   rateLimitTpm?: number;
   maxParallelRequests?: number;
 }
 
-export function EditVirtualKeyModal({ opened, onClose, virtualKey, onSuccess }: EditVirtualKeyModalProps) {
-  const initialFormValues: EditVirtualKeyForm = {
-    keyName: '',
-    metadata: '',
-    virtualKeyGroupId: undefined,
-    isEnabled: true,
-    allowedModels: [],
-    rateLimitRpm: undefined,
-    rateLimitRpd: undefined,
-    rateLimitTpm: undefined,
-    maxParallelRequests: undefined,
-  };
-  const lastVirtualKeyId = useRef<number | undefined>(undefined);
+export function EditVirtualKeyModal(props: EditVirtualKeyModalProps) {
+  return props.opened && props.virtualKey
+    ? <EditKeyForm key={props.virtualKey.id} {...props} virtualKey={props.virtualKey} />
+    : null;
+}
 
+function EditKeyForm({ opened, onClose, virtualKey, onSuccess }: EditVirtualKeyModalProps & { virtualKey: VirtualKeyDto }) {
   const form = useForm<EditVirtualKeyForm>({
-    initialValues: initialFormValues,
+    initialValues: {
+      keyName: virtualKey.keyName,
+      metadata: virtualKey.metadata ? JSON.stringify(virtualKey.metadata, null, 2) : '',
+      virtualKeyGroupId: virtualKey.virtualKeyGroupId,
+      isEnabled: virtualKey.isEnabled,
+      functionConfigurationIds: virtualKey.functionConfigurationIds ?? [],
+      rateLimitRpm: virtualKey.rateLimitRpm ?? undefined,
+      rateLimitRpd: virtualKey.rateLimitRpd ?? undefined,
+      rateLimitTpm: virtualKey.rateLimitTpm ?? undefined,
+      maxParallelRequests: virtualKey.maxParallelRequests ?? undefined,
+    },
     validate: {
       keyName: (value) => {
         const requiredError = validators.required('Key name')(value);
@@ -85,21 +87,12 @@ export function EditVirtualKeyModal({ opened, onClose, virtualKey, onSuccess }: 
     onClose,
     onSuccess,
     submitAction: (values) => {
-      if (!virtualKey) return Promise.resolve();
-
-      const payload = {
-        keyName: values.keyName.trim(),
-        virtualKeyGroupId: values.virtualKeyGroupId ?? undefined,
-        isEnabled: values.isEnabled,
-        allowedModels: values.allowedModels.length > 0 ? values.allowedModels : undefined,
-        rateLimitRpm: values.rateLimitRpm ?? undefined,
-        rateLimitRpd: values.rateLimitRpd ?? undefined,
-        rateLimitTpm: values.rateLimitTpm ?? undefined,
-        maxParallelRequests: values.maxParallelRequests ?? undefined,
-        metadata: values.metadata.trim()
-          ? JSON.parse(values.metadata) as Record<string, unknown>
-          : undefined,
-      };
+      const payload: UpdateVirtualKeyRequest = rateLimitPatch(values, form.isDirty);
+      if (form.isDirty('keyName')) payload.keyName = values.keyName.trim();
+      if (form.isDirty('virtualKeyGroupId')) payload.virtualKeyGroupId = values.virtualKeyGroupId;
+      if (form.isDirty('isEnabled')) payload.isEnabled = values.isEnabled;
+      if (form.isDirty('functionConfigurationIds')) payload.functionConfigurationIds = values.functionConfigurationIds;
+      if (form.isDirty('metadata')) payload.metadata = JSON.parse(values.metadata.trim() || '{}') as Record<string, unknown>;
 
       return withAdminClient(client =>
         client.virtualKeys.update(virtualKey.id.toString(), payload)
@@ -108,48 +101,11 @@ export function EditVirtualKeyModal({ opened, onClose, virtualKey, onSuccess }: 
     successMessage: 'Virtual key updated successfully',
   });
 
-  // Reset tracking when modal closes
-  useEffect(() => {
-    if (!opened) {
-      lastVirtualKeyId.current = undefined;
-    }
-  }, [opened]);
-
-  // Update form when virtualKey changes
-  useEffect(() => {
-    if (!virtualKey) return;
-
-    // Only update if this is a different virtualKey than last time
-    if (lastVirtualKeyId.current === virtualKey.id) return;
-    lastVirtualKeyId.current = virtualKey.id;
-
-    const models = virtualKey.allowedModels?.filter((model) => model.trim()) ?? ['*'];
-
-    const newFormValues: EditVirtualKeyForm = {
-      keyName: virtualKey.keyName,
-      metadata: virtualKey.metadata ? JSON.stringify(virtualKey.metadata, null, 2) : '',
-      virtualKeyGroupId: virtualKey.virtualKeyGroupId ?? undefined,
-      isEnabled: virtualKey.isEnabled,
-      allowedModels: models,
-      rateLimitRpm: virtualKey.rateLimitRpm ?? undefined,
-      rateLimitRpd: virtualKey.rateLimitRpd ?? undefined,
-      rateLimitTpm: virtualKey.rateLimitTpm ?? undefined,
-      maxParallelRequests: virtualKey.maxParallelRequests ?? undefined,
-    };
-
-    form.setValues(newFormValues);
-    form.resetDirty();
-  }, [virtualKey, form]);
-
-  if (!virtualKey) {
-    return null;
-  }
-
   return (
     <Modal
       opened={opened}
       onClose={handleClose}
-      title="Edit Virtual Key"
+      title={`Edit Virtual Key #${virtualKey.id}`}
       size="lg"
     >
       <form onSubmit={form.onSubmit(handleSubmit)}>
@@ -166,6 +122,11 @@ export function EditVirtualKeyModal({ opened, onClose, virtualKey, onSuccess }: 
           placeholder="Enter a unique name for this key"
           required
           {...form.getInputProps('keyName')}
+        />
+
+        <FunctionGrants
+          value={form.values.functionConfigurationIds}
+          onChange={ids => form.setFieldValue('functionConfigurationIds', ids)}
         />
 
         <JsonInput
@@ -215,7 +176,7 @@ export function EditVirtualKeyModal({ opened, onClose, virtualKey, onSuccess }: 
           <Button variant="subtle" onClick={handleClose}>
             Cancel
           </Button>
-          <Button type="submit" loading={loading}>
+          <Button type="submit" loading={loading} disabled={!form.isDirty()}>
             Save Changes
           </Button>
         </Group>

@@ -147,7 +147,7 @@ export abstract class BaseApiClient {
    */
   protected shouldRetry(error: unknown, attempt: number): boolean {
     const maxRetries = getMaxRetries(this.retryStrategy);
-    if (attempt > maxRetries) return false;
+    if (attempt > maxRetries || (error instanceof Error && error.name === "AbortError")) return false;
 
     // Check custom retry condition if provided
     if (this.retryStrategy.retryCondition) {
@@ -157,13 +157,12 @@ export abstract class BaseApiClient {
     // Default retry logic
     if (error instanceof ConduitError) {
       // Retry rate limits and server errors
-      return error.statusCode === 429 || error.statusCode >= 500;
+      return [429, 500, 502, 503, 504].includes(error.statusCode);
     }
 
     if (error instanceof Error) {
       // Network errors are retryable
       return (
-        error.name === "AbortError" ||
         error.message.includes("network") ||
         error.message.includes("fetch")
       );
@@ -357,14 +356,15 @@ export abstract class BaseApiClient {
 
       return await ResponseParser.parse<TResponse>(response, init.responseType);
     } catch (error) {
-      if (this.shouldRetry(error, attempt)) {
+      if ((!init.method || init.method === 'GET' || init.method === 'HEAD') &&
+          !init.signal?.aborted && this.shouldRetry(error, attempt)) {
         const delay = this.getRetryDelay(error, attempt);
         this.log(
           "debug",
           `Retrying request (attempt ${attempt + 1}) after ${delay}ms`,
         );
 
-        await this.sleep(delay);
+        await this.sleep(delay, init.signal);
         return this.executeWithRetry<TResponse>(url, init, attempt + 1);
       }
 
@@ -422,8 +422,19 @@ export abstract class BaseApiClient {
   /**
    * Sleep for a specified duration
    */
-  protected sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+  protected sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
+    return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
+      const cancel = () => {
+        clearTimeout(timer);
+        reject(new DOMException("Request aborted", "AbortError"));
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", cancel);
+        resolve();
+      }, ms);
+      signal?.addEventListener("abort", cancel, { once: true });
+    });
   }
 
   // ============================================================================

@@ -17,6 +17,7 @@ export const GATEWAY_CONTRACT_ROUTES = {
   ephemeralKey: '/v1/conduit/auth/ephemeral-key',
   chatCompletions: '/v1/conduit/chat/completions',
   discoveryModels: '/v1/conduit/discovery/models',
+  discoveryFunctions: '/v1/conduit/discovery/functions',
   functionParameters: '/v1/conduit/discovery/functions/{functionConfigurationId}/parameters',
   executeFunction: '/v1/conduit/functions/execute',
   imageGenerations: '/v1/images/generations',

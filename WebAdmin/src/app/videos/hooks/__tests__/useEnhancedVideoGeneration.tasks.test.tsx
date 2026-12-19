@@ -115,96 +115,35 @@ describe('useEnhancedVideoGeneration - Task Management', () => {
       expect(firstTaskCall?.id).not.toBe(secondTaskCall?.id);
     });
 
-    it('should handle cancellation', async () => {
-      const hook = renderHook(() =>
-        useEnhancedVideoGeneration()
-      );
-
-      await act(async () => {
-        await hook.result.current.cancelGeneration('task_cancel_123');
-      });
-
-      expect(storeMocks.mockUpdateTask).toHaveBeenCalledWith(
-        'task_cancel_123',
-        expect.objectContaining({
-          status: MediaGenerationStatus.Cancelled,
-        }) as Partial<VideoTask>
-      );
-
+    it('leaves cancellation to the owned task status', async () => {
+      const hook = renderHook(() => useEnhancedVideoGeneration());
+      await act(async () => { await hook.result.current.cancelGeneration('task_cancel_123'); });
       expect(mockCancelTask).toHaveBeenCalledWith('task_cancel_123');
+      expect(storeMocks.mockUpdateTask).not.toHaveBeenCalled();
+      expect(mockGenerateWithProgress).not.toHaveBeenCalled();
     });
 
-    it('should handle retry functionality', async () => {
-      // Setup initial failed task
-      const failedTask: VideoTask = {
-        id: 'task_retry_789',
-        prompt: 'Retry test video',
-        status: MediaGenerationStatus.Failed,
-        progress: 0,
-        error: 'Previous failure',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        settings: {
-          model: 'minimax-video',
-        },
-        retryCount: 1,
-        retryHistory: [{
-          attemptNumber: 1,
-          timestamp: new Date().toISOString(),
-          error: 'Initial failure',
-        }],
-      };
-
-      mockGenerateWithProgress.mockImplementation((request: unknown, callbacks?: VideoProgressCallbacks) => {
-        if (callbacks?.onStarted) {
-          callbacks.onStarted('task_retry_new', 30);
-        }
-        return Promise.resolve({
-          taskId: 'task_retry_new',
-          result: Promise.resolve({
-            created: Date.now(),
-            data: [{
-              url: 'https://example.com/retry-video.mp4',
-            }],
-            model: 'minimax-video',
-          }),
+    it.each([MediaGenerationStatus.Cancelled, MediaGenerationStatus.Indeterminate])(
+      'preserves a confirmed %s outcome without generating another video',
+      async status => {
+        mockGenerateWithProgress.mockImplementation((request: unknown, callbacks: VideoProgressCallbacks) => {
+          expect(request).toMatchObject({ model: 'test' });
+          callbacks.onStarted?.('task_finished', 30);
+          if (status === MediaGenerationStatus.Cancelled) callbacks.onCancelled?.();
+          else callbacks.onIndeterminate?.('Provider outcome unknown');
+          return Promise.resolve({ taskId: 'task_finished', result: Promise.resolve() });
         });
-      });
-
-      const hook = renderHook(() =>
-        useEnhancedVideoGeneration()
-      );
-
-      await act(async () => {
-        await hook.result.current.retryGeneration(failedTask);
-      });
-
-      // Verify retry history was updated
-      expect(storeMocks.mockUpdateTask).toHaveBeenCalledWith(
-        'task_retry_789',
-        expect.objectContaining({
-          status: MediaGenerationStatus.Pending,
-          retryCount: 2,
-          retryHistory: expect.arrayContaining([
-            expect.objectContaining({
-              attemptNumber: 1,
-            }) as object,
-            expect.objectContaining({
-              attemptNumber: 2,
-            }) as object,
-          ]) as unknown[],
-        })
-      );
-
-      // Verify new generation was triggered
-      expect(mockGenerateWithProgress).toHaveBeenCalledWith(
-        expect.objectContaining({
-          prompt: 'Retry test video',
-          model: 'minimax-video',
-        }),
-        expect.any(Object)
-      );
-    });
+        const hook = renderHook(() => useEnhancedVideoGeneration());
+        await act(async () => {
+          await hook.result.current.generateVideo({ prompt: 'Test', settings: { model: 'test' } });
+        });
+        expect(storeMocks.mockUpdateTask).toHaveBeenLastCalledWith(
+          'task_finished', expect.objectContaining({ status }),
+        );
+        expect(mockGenerateWithProgress).toHaveBeenCalledTimes(1);
+        expect(hook.result.current.isGenerating).toBe(false);
+      },
+    );
 
     it('should track multiple concurrent tasks', async () => {
       let taskCounter = 0;

@@ -13,7 +13,7 @@ namespace ConduitLLM.Tests.Admin;
 [Trait("Component", "Admin")]
 public sealed class AdminConfigurationTests : IDisposable
 {
-    private const string EnvironmentOrigin = "https://environment.example";
+    private const string EnvironmentOrigin = "https://admin.example.com";
     private readonly string _contentRoot = Path.Combine(Path.GetTempPath(), $"conduit-admin-config-{Guid.NewGuid():N}");
     private readonly Dictionary<string, string> _originalEnvironment = new();
 
@@ -92,11 +92,14 @@ public sealed class AdminConfigurationTests : IDisposable
         Assert.NotNull(policy);
         Assert.Equal(expectedOrigins, policy.Origins);
         Assert.True(policy.IsOriginAllowed(EnvironmentOrigin));
+        Assert.True(policy.SupportsCredentials);
+        Assert.Equivalent(new[] { "ETag", "Retry-After", "X-RateLimit-Scope", "X-Request-Id" },
+            policy.ExposedHeaders, strict: true);
         if (configureEnvironment)
         {
             foreach (var origin in new[]
             {
-                "https://json.example", "https://json-extra.example",
+                "https://unknown.example.com", "https://json.example", "https://json-extra.example",
                 "https://testing-json.example", "https://testing-json-extra.example", "https://testing-json-only.example",
                 "https://command-line.example", "https://command-line-only.example"
             })

@@ -69,6 +69,11 @@ export function ViewVirtualKeyModal({
             )}
 
             <Group justify="space-between">
+              <Text size="sm" c="dimmed">Key ID</Text>
+              <Text size="sm">{virtualKey.id}</Text>
+            </Group>
+
+            <Group justify="space-between">
               <Text size="sm" c="dimmed">Key Prefix</Text>
               <Text size="sm" ff="monospace">{virtualKey.keyPrefix ?? 'N/A'}</Text>
             </Group>
@@ -152,12 +157,21 @@ export function ViewVirtualKeyModal({
           </Card>
         )}
 
+        <Card withBorder>
+          <Text size="sm" fw={500}>Allowed functions</Text>
+          <Text size="sm" c="dimmed">
+            {virtualKey.functionConfigurationIds?.length
+              ? virtualKey.functionConfigurationIds.map(id => `#${id}`).join(', ')
+              : 'No functions granted'}
+          </Text>
+        </Card>
+
         {/* Allowed Models */}
         {virtualKey.allowedModels && (
           <Card withBorder>
             <Stack gap="sm">
               <Text size="sm" fw={500}>Allowed Models</Text>
-              <Text size="sm" c="dimmed">{virtualKey.allowedModels}</Text>
+              <Text size="sm" c="dimmed">{virtualKey.allowedModels.join(', ')}</Text>
             </Stack>
           </Card>
         )}

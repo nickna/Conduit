@@ -1,5 +1,6 @@
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import { FetchSystemService } from './FetchSystemService';
+import { NotFoundError } from '@/lib/conduit-common';
 
 const mockGetGlobalSetting = jest.fn();
 const mockUpdateGlobalSetting = jest.fn();
@@ -27,7 +28,7 @@ jest.mock('./FetchVirtualKeyService', () => ({
 
 jest.mock('./FetchVirtualKeyGroupService', () => ({
   FetchVirtualKeyGroupService: jest.fn(() => ({
-    list: mockListGroups,
+    listAll: mockListGroups,
     create: mockCreateGroup,
     delete: mockDeleteGroup,
   })),
@@ -36,17 +37,50 @@ jest.mock('./FetchVirtualKeyGroupService', () => ({
 describe('FetchSystemService.getWebAdminVirtualKey', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetGlobalSetting.mockRejectedValue(new Error('not found'));
-    mockListGroups.mockResolvedValue({
-      data: [],
-      pagination: { page: 1, pageSize: 100, totalItems: 0, totalPages: 0 },
-    });
+    mockGetGlobalSetting.mockRejectedValue(new NotFoundError('not found', { code: 'not_found' }));
+    mockListGroups.mockResolvedValue([]);
     mockCreateGroup.mockResolvedValue({ id: 7, externalGroupId: 'webadmin-internal' });
     mockCreateVirtualKey.mockResolvedValue({
       virtualKey: 'vk_webadmin',
       keyInfo: { id: 11 },
     });
     mockUpdateGlobalSetting.mockResolvedValue(undefined);
+  });
+
+  it.each(['Budget depleted', 'Key is disabled', 'Key has expired', 'Key not found', 'Internal error'])(
+    'preserves the configured key after negative validation (%s)', async errorMessage => {
+      mockGetGlobalSetting.mockResolvedValueOnce({ value: 'existing' });
+      mockValidateVirtualKey.mockResolvedValueOnce({ isValid: false, errorMessage });
+      const service = new FetchSystemService({} as FetchBaseApiClient);
+      await expect(service.getWebAdminVirtualKey()).rejects.toThrow();
+      expect(mockListGroups).not.toHaveBeenCalled();
+      expect(mockCreateVirtualKey).not.toHaveBeenCalled();
+      expect(mockUpdateGlobalSetting).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['setting', 'validation', 'groups'])('does not provision when %s lookup fails', async failure => {
+    const unavailable = new Error('unavailable');
+    if (failure === 'setting') mockGetGlobalSetting.mockRejectedValueOnce(unavailable);
+    if (failure === 'validation') {
+      mockGetGlobalSetting.mockResolvedValueOnce({ value: 'existing' });
+      mockValidateVirtualKey.mockRejectedValueOnce(unavailable);
+    }
+    if (failure === 'groups') mockListGroups.mockRejectedValueOnce(unavailable);
+    const service = new FetchSystemService({} as FetchBaseApiClient);
+    await expect(service.getWebAdminVirtualKey()).rejects.toBe(unavailable);
+    expect(mockCreateGroup).not.toHaveBeenCalled();
+    expect(mockCreateVirtualKey).not.toHaveBeenCalled();
+    expect(mockUpdateGlobalSetting).not.toHaveBeenCalled();
+  });
+
+  it.each([null, {}, { value: '  ' }])('does not bootstrap on malformed successful lookup %j', async setting => {
+    mockGetGlobalSetting.mockResolvedValueOnce(setting);
+    const service = new FetchSystemService({} as FetchBaseApiClient);
+    await expect(service.getWebAdminVirtualKey()).rejects.toMatchObject({ statusCode: 409 });
+    expect(mockListGroups).not.toHaveBeenCalled();
+    expect(mockCreateVirtualKey).not.toHaveBeenCalled();
+    expect(mockUpdateGlobalSetting).not.toHaveBeenCalled();
   });
 
   it('shares one cold-start bootstrap across concurrent service instances', async () => {
@@ -67,10 +101,7 @@ describe('FetchSystemService.getWebAdminVirtualKey', () => {
   });
 
   it('reuses an existing internal group instead of funding another one', async () => {
-    mockListGroups.mockResolvedValue({
-      data: [{ id: 42, externalGroupId: 'webadmin-internal' }],
-      pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
-    });
+    mockListGroups.mockResolvedValue([{ id: 42, externalGroupId: 'webadmin-internal' }]);
     const service = new FetchSystemService({} as FetchBaseApiClient);
 
     await service.getWebAdminVirtualKey();
@@ -82,9 +113,30 @@ describe('FetchSystemService.getWebAdminVirtualKey', () => {
     );
   });
 
+  it('looks up the parent ID without bootstrapping an absent key', async () => {
+    const service = new FetchSystemService({} as FetchBaseApiClient);
+    await expect(service.getWebAdminVirtualKeyId()).resolves.toBeNull();
+    mockGetGlobalSetting.mockResolvedValueOnce({ value: 'configured' });
+    mockValidateVirtualKey.mockResolvedValueOnce({ isValid: true, virtualKeyId: 42 });
+    await expect(service.getWebAdminVirtualKeyId()).resolves.toBe(42);
+    expect(mockCreateGroup).not.toHaveBeenCalled();
+    expect(mockCreateVirtualKey).not.toHaveBeenCalled();
+    expect(mockUpdateGlobalSetting).not.toHaveBeenCalled();
+  });
+
+  it('keeps a successfully persisted key after a lost acknowledgement', async () => {
+    mockGetGlobalSetting.mockRejectedValueOnce(new NotFoundError('not found', { code: 'not_found' }))
+      .mockResolvedValueOnce({ value: 'vk_webadmin' });
+    mockUpdateGlobalSetting.mockRejectedValueOnce(new Error('connection reset'));
+    const service = new FetchSystemService({} as FetchBaseApiClient);
+    await expect(service.getWebAdminVirtualKey()).resolves.toBe('vk_webadmin');
+    expect(mockDeleteVirtualKey).not.toHaveBeenCalled();
+    expect(mockDeleteGroup).not.toHaveBeenCalled();
+  });
+
   it('loads the winning key and cleans up resources after a settings race', async () => {
     mockGetGlobalSetting
-      .mockRejectedValueOnce(new Error('not found'))
+      .mockRejectedValueOnce(new NotFoundError('not found', { code: 'not_found' }))
       .mockResolvedValueOnce({ value: 'vk_winner' });
     mockUpdateGlobalSetting.mockRejectedValueOnce(new Error('setting already exists'));
     mockValidateVirtualKey.mockResolvedValueOnce({ isValid: true });

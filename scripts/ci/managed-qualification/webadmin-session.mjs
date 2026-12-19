@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { chromium } from '../../../tools/ci/node_modules/playwright/index.mjs';
 import { observeNavigation } from './browser-progress.mjs';
+import { runSyntheticWorkflows } from './webadmin-workflows.mjs';
 
 export function createWebAdminQualification({ output, report }) {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -307,6 +308,13 @@ export function createWebAdminQualification({ output, report }) {
           'Actual headless browser renders real key, opens creation flow, exercises BFF single-use credential and auth-header-removal rejection',
         );
         await browserPage.screenshot({ path: join(output, `${stageName}-webadmin.png`), fullPage: true });
+
+        // Keep fixture requests out of the real preflight, session and Admin evidence.
+        // Closing this page also prevents a focus-triggered refetch after Fetch.disable.
+        await browserPage.close();
+        await runSyntheticWorkflows(context, origin, `Bearer ${session}`);
+        stage.checks.push('Synthetic paged key search, WebAdmin function grant and revocation, CSV pricing import');
+        stage.checks.push('Synthetic video cancellation preserves indeterminate provider outcome after reload');
       } finally {
         if (!stage.browser) stage.incompleteNavigations = navigation.visits;
         console.log('Admin browser network', JSON.stringify(stage.adminNetwork));

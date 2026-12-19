@@ -231,14 +231,14 @@ describe('contract-native model-family mutations', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('preserves mutation callbacks, request data, headers, logging, and retries', async () => {
+  it('preserves mutation callbacks, request data, headers and logging without replay', async () => {
     const onRequest = jest.fn<void, [RequestConfigInfo]>();
     const onResponse = jest.fn<void, [ResponseInfo]>();
     const onError = jest.fn<void, [Error]>();
     const logger = { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
     const body = { name: 'Acme Labs' };
     const updated = { id: 17, name: 'Acme Labs' };
-    mockFetch.mockRejectedValueOnce(new Error('network failed')).mockResolvedValueOnce(response(updated, 200));
+    mockFetch.mockResolvedValueOnce(response(updated, 200));
 
     const client = createClient({
       baseUrl: 'https://admin.test', masterKey: 'master-key',
@@ -249,14 +249,18 @@ describe('contract-native model-family mutations', () => {
       headers: { [TRACE_HEADER]: 'trace-1' },
     })).resolves.toEqual(updated);
 
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(onRequest).toHaveBeenCalledWith(expect.objectContaining({
       method: 'PATCH', url: 'https://admin.test/v1/admin/model-authors/17', data: body,
     }));
     expect(onRequest.mock.calls[0]?.[0].headers[TRACE_HEADER]).toBe('trace-1');
     expect(onResponse).toHaveBeenCalledWith(expect.objectContaining({ status: 200 }));
     expect(onError).not.toHaveBeenCalled();
-    expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('Retrying request'));
+    expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('API Response'));
+    mockFetch.mockRejectedValueOnce(new Error('network failed'));
+    await expect(client.modelAuthors.update(17, body)).rejects.toThrow('network failed');
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
   it('normalizes structured mutation errors', async () => {

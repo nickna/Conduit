@@ -39,13 +39,13 @@ import { DynamicParameters } from '@/components/parameters/DynamicParameters';
 import { useParameterState } from '@/components/parameters/hooks/useParameterState';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useAdminClient } from '@/lib/client/adminClient';
-import type { FunctionConfigurationDto } from '@/lib/admin-api';
+import { useDiscoveredFunctions } from '@/hooks/useDiscoveredFunctions';
 import { useChatLayout } from '../hooks/useChatLayout';
 
 export function ChatInterface() {
   const router = useRouter();
-  const { data: discoveryData, isLoading: modelsLoading } = useDiscoveryModels(ModelCapability.Chat); // Filter for chat-capable models only
+  const { data: discoveryData, isLoading: modelsLoading, error: discoveryError, refetch: retryDiscovery } =
+    useDiscoveryModels(ModelCapability.Chat);
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -58,7 +58,6 @@ export function ChatInterface() {
   const [currentInputImages, setCurrentInputImages] = useState(0);
   const [sendHistoryEnabled, setSendHistoryEnabled] = useState(true); // Default to sending history
   const [selectedFunctionIds, setSelectedFunctionIds] = useState<number[]>([]);
-  const [availableFunctions, setAvailableFunctions] = useState<FunctionConfigurationDto[]>([]);
 
   // Layout state management
   const chatLayout = useChatLayout();
@@ -68,33 +67,15 @@ export function ChatInterface() {
   const [parametersModalOpen, setParametersModalOpen] = useState(false);
 
   const performanceSettings = usePerformanceSettings();
-  const { executeWithAdmin } = useAdminClient();
   const { 
     getActiveSession, 
     createSession,
     activeSessionId 
   } = useChatStore();
 
-  // Load available functions on mount
-  useEffect(() => {
-    const loadFunctions = async () => {
-      try {
-        const functions = await executeWithAdmin(client =>
-          client.functionConfigurations.list()
-        );
-        // Filter to only enabled functions
-        setAvailableFunctions(functions.filter(f => f.isEnabled));
-      } catch (err) {
-        console.warn('Failed to load functions:', err);
-        // Don't show error to user - function calling is optional
-      }
-    };
-    void loadFunctions();
-  }, [executeWithAdmin]);
-
   // Set initial model when data loads
   useEffect(() => {
-    if (discoveryData?.data && discoveryData.data.length > 0 && !selectedModel) {
+    if (discoveryData?.data?.length && !discoveryData.data.some(model => model.id === selectedModel)) {
       setSelectedModel(discoveryData.data[0].id);
     }
   }, [discoveryData, selectedModel]);
@@ -120,9 +101,19 @@ export function ChatInterface() {
 
   // Only pass function IDs if the model supports function calling
   const modelSupportsFunctionCalling = currentDiscoveryModel?.capabilities?.function_calling === true;
-  const effectiveFunctionIds = modelSupportsFunctionCalling && selectedFunctionIds.length > 0
-    ? selectedFunctionIds
-    : undefined;
+  const supportsStreaming = currentDiscoveryModel?.capabilities?.chat_stream !== false;
+  const grants = useDiscoveredFunctions(modelSupportsFunctionCalling);
+  const availableFunctions = modelSupportsFunctionCalling && grants.isSuccess ? grants.data : [];
+  const effectiveFunctionIds = selectedFunctionIds.filter(id => availableFunctions.some(item => item.id === id));
+
+  // Filter immediately for requests and discard revoked selections permanently.
+  useEffect(() => {
+    if (!modelSupportsFunctionCalling || grants.isError) {
+      setSelectedFunctionIds([]);
+    } else if (grants.data) {
+      setSelectedFunctionIds(ids => ids.filter(id => grants.data.some(item => item.id === id)));
+    }
+  }, [modelSupportsFunctionCalling, grants.data, grants.isError]);
 
   // Use streaming logic hook
   const { sendMessage, abortControllerRef } = useChatStreamingLogic({
@@ -139,8 +130,13 @@ export function ChatInterface() {
     performanceSettings,
     dynamicParameters: parameterState.getSubmitValues(),
     sendHistoryEnabled,
-    functionConfigurationIds: effectiveFunctionIds,
+    functionConfigurationIds: effectiveFunctionIds.length ? effectiveFunctionIds : undefined,
+    onFunctionDenied: () => {
+      setSelectedFunctionIds([]);
+      void grants.refetch();
+    },
     availableFunctions,
+    supportsStreaming,
   });
 
   // Handle retry for error messages
@@ -181,6 +177,20 @@ export function ChatInterface() {
     );
   }
 
+  if (discoveryError) {
+    return (
+      <Container size="sm" mt="xl">
+        <ErrorDisplay
+          title="Could not load chat models"
+          error={discoveryError}
+          variant="card"
+          showDetails
+          onRetry={() => void retryDiscovery()}
+        />
+      </Container>
+    );
+  }
+
   if (error) {
     return (
       <Container size="sm" mt="xl">
@@ -209,8 +219,8 @@ export function ChatInterface() {
     return (
       <Container size="sm" mt="xl">
         <Alert icon={<IconAlertCircle size={16} />} color="yellow" title="No models available">
-          No models are currently configured. Please add model mappings first.<br />
-          <Link href="/model-mappings">Add model mappings</Link>
+          No chat models are available to the WebAdmin key.{' '}
+          <Link href="/model-mappings">Check model mappings</Link>
         </Alert>
       </Container>
     );
@@ -271,7 +281,10 @@ export function ChatInterface() {
                     <ActionIcon
                       size="lg"
                       variant="light"
-                      onClick={() => setSettingsModalOpen(true)}
+                      onClick={() => {
+                        if (modelSupportsFunctionCalling) void grants.refetch();
+                        setSettingsModalOpen(true);
+                      }}
                       aria-label="Open chat settings"
                     >
                       <IconSettings size={20} />
@@ -319,7 +332,7 @@ export function ChatInterface() {
             }}
             isStreaming={isLoading}
             onStopStreaming={() => {}}
-            disabled={!selectedModel}
+            disabled={!selectedModel || (selectedFunctionIds.length > 0 && grants.isFetching)}
             model={currentDiscoveryModel ? {
               id: currentDiscoveryModel.id,
               providerId: '',
@@ -361,11 +374,21 @@ export function ChatInterface() {
           size="lg"
         >
           <Stack gap="md">
+            {modelSupportsFunctionCalling && !availableFunctions.length && (
+              <Alert color={grants.isError ? 'yellow' : 'blue'}>
+                {grants.isFetching && 'Checking function access…'}
+                {grants.isError && 'Function discovery failed. You can still chat without functions.'}
+                {grants.isSuccess && !grants.isFetching && (
+                  <>No functions are available. <Link href="/virtualkeys">Edit the WebAdmin key</Link> to grant access.</>
+                )}
+              </Alert>
+            )}
             <ChatSettings
+              supportsStreaming={supportsStreaming}
               reasoningExpanded={reasoningExpanded}
               onReasoningExpandedChange={setReasoningExpanded}
               availableFunctions={availableFunctions}
-              selectedFunctionIds={selectedFunctionIds}
+              selectedFunctionIds={effectiveFunctionIds}
               onFunctionIdsChange={setSelectedFunctionIds}
             />
 

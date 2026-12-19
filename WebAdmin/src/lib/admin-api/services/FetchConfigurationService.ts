@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { components } from '@/generated/admin-api';
 import type { RequestConfig } from '../client/types';
@@ -97,12 +98,12 @@ export class FetchConfigurationService {
   }
 
   async getPromptCachingCapabilities(config?: RequestConfig): Promise<PromptCachingCapabilityDto[]> {
-    const result = await this.client.executeContractRead(
+    const rows = await readAllPages(query => this.client.executeContractRead(
       '/v1/admin/prompt-cache-settings/capabilities',
-      (client, options) => client.GET('/v1/admin/prompt-cache-settings/capabilities', options),
+      (client, options) => client.GET('/v1/admin/prompt-cache-settings/capabilities', { ...options, params: { query } }),
       config,
-    );
-    return result.data as PromptCachingCapabilityDto[];
+    ), config?.signal);
+    return rows as PromptCachingCapabilityDto[];
   }
 
   async getPromptCachingAnalytics(

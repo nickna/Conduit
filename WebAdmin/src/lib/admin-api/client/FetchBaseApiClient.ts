@@ -109,7 +109,8 @@ export abstract class FetchBaseApiClient extends ContractApiClient<paths> {
     const headers = Object.fromEntries(response.headers.entries());
     let data: unknown;
     try {
-      data = response.headers.get("content-type")?.includes("application/json")
+      const mediaType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+      data = mediaType === "application/json" || mediaType?.endsWith("+json")
         ? await response.json()
         : await response.text();
     } catch {

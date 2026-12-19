@@ -6,7 +6,9 @@ const isPublicRoute = createRouteMatcher([
   '/access-denied',
   '/api/auth/grafana', // Returns explicit status codes for the Nginx auth subrequest
 ]);
-const isBatchApi = createRouteMatcher(['/api/batches', '/api/batches/(.*)']);
+const requiresApiStatus = createRouteMatcher([
+  '/api/batches', '/api/batches/(.*)', '/api/auth/ephemeral-key', '/api/auth/ephemeral-master-key',
+]);
 
 const authenticatedProxy = clerkMiddleware(async (auth, req) => {
   if (!isPublicRoute(req)) {
@@ -15,7 +17,7 @@ const authenticatedProxy = clerkMiddleware(async (auth, req) => {
     
     // If not authenticated, redirect to sign-in
     if (!userId) {
-      if (isBatchApi(req)) return new NextResponse(null, { status: 401 });
+      if (requiresApiStatus(req)) return new NextResponse(null, { status: 401 });
       return redirectToSignIn();
     }
     
@@ -25,7 +27,7 @@ const authenticatedProxy = clerkMiddleware(async (auth, req) => {
     
     // If not admin, redirect to access-denied
     if (!isAdmin) {
-      if (isBatchApi(req)) return new NextResponse(null, { status: 403 });
+      if (requiresApiStatus(req)) return new NextResponse(null, { status: 403 });
       return NextResponse.redirect(new URL('/access-denied', req.url));
     }
   }

@@ -109,12 +109,13 @@ export class FetchModelCostService {
     const result: ContractPagedModelCosts = await this.client.executeContractRead(
       `/v1/admin/model-costs${queryString ? `?${queryString}` : ''}`,
       (contractClient, options) => contractClient.GET('/v1/admin/model-costs', { ...options, params: { query } }), config);
+    if (!result.pagination) throw new Error('Missing pagination for model costs. Please refresh.');
     return {
       items: result.data.map(modelCostFromWire),
-      totalCount: result.pagination?.totalItems ?? result.data.length,
-      page: result.pagination?.page ?? params?.page ?? 1,
-      pageSize: result.pagination?.pageSize ?? params?.pageSize ?? 50,
-      totalPages: result.pagination?.totalPages ?? 1,
+      totalCount: result.pagination.totalItems,
+      page: result.pagination.page,
+      pageSize: result.pagination.pageSize,
+      totalPages: result.pagination.totalPages,
     };
   }
 

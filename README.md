@@ -120,8 +120,8 @@ single origin.
 
 ### Run with Docker Compose
 
-**Use an isolated development host.** Compose publishes WebAdmin on port 3000
-on all interfaces with Clerk disabled. Anyone who can reach it can obtain the
+**Use an isolated development host.** The development overlay publishes WebAdmin
+on port 3000 with Clerk disabled. Anyone who can reach it can obtain the
 backend master key. Keep it off untrusted networks. For shared access, follow
 the [WebAdmin sign-in instructions](docs/configuration.md#webadmin-sign-in).
 
@@ -132,8 +132,8 @@ the [WebAdmin sign-in instructions](docs/configuration.md#webadmin-sign-in).
 ```
 
 The script creates a missing `.env` with random backend and Grafana secrets,
-preserves existing settings and builds the stack. Compose runs `migrate` before
-starting Gateway and Admin. Once services are healthy, the script watches WebAdmin
+preserves existing settings and builds the stack. Compose starts Gateway and Admin
+only after `migrate` succeeds. Once services are healthy, the script watches WebAdmin
 for edits. Ctrl+C stops the watcher and leaves the containers running.
 
 - Open [WebAdmin](http://localhost:3000) for setup and embedded Grafana.
@@ -153,7 +153,8 @@ to refresh prices while preserving local overrides.
 To run without the development overrides, use `./scripts/dev.ps1 -InitOnly`
 or copy [`.env.example`](.env.example) to `.env` and set strong, distinct values
 for `CONDUIT_GRAFANA_ADMIN_PASSWORD` and `CONDUIT_API_TO_API_BACKEND_AUTH_KEY`.
-Then run `docker compose up -d`.
+Configure [Clerk sign-in for WebAdmin](docs/configuration.md#webadmin-sign-in),
+then run `docker compose up -d`.
 
 Production deployments should terminate HTTPS in front of the stack and set
 `CONDUIT_API_BASE_URL` / `CONDUIT_GRAFANA_ROOT_URL` to the public-facing URLs.

@@ -28,6 +28,9 @@ Maintenance rules for the completed generated-contract transport.
 ### 🔌 [Gateway API Boundary](./GATEWAY_API_BOUNDARY.md)
 The focused local Gateway transport, streaming behavior, and generated wire types.
 
+### [Admin and Gateway compatibility plan](./SERVICE_COMPATIBILITY_PLAN.md)
+Implemented corrections, validation results, browser test instructions and the original service compatibility review.
+
 ### 🔧 [Troubleshooting](./TROUBLESHOOTING.md)
 Solutions to common issues:
 - Authentication problems

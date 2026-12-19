@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { RequestConfig } from '../client/types';
 import { HttpMethod } from '../client/HttpMethod';
@@ -15,12 +16,12 @@ export class FetchMediaService {
 
   async getMediaByVirtualKey(id: number, includeDeleted = false, config?: RequestConfig): Promise<MediaRecord[]> {
     const suffix = includeDeleted ? '?includeDeleted=true' : '';
-    const result = await this.client.executeContractRead(`/v1/admin/media-assets/virtual-key/${id}${suffix}`,
+    const rows = await readAllPages(paging => this.client.executeContractRead(`/v1/admin/media-assets/virtual-key/${id}${suffix}`,
       (c, o) => c.GET('/v1/admin/media-assets/virtual-key/{virtualKeyId}', {
         ...o,
-        params: { path: { virtualKeyId: id }, query: { includeDeleted } },
-      }), config);
-    return result.data as MediaRecord[];
+        params: { path: { virtualKeyId: id }, query: { includeDeleted, ...paging } },
+      }), config), config?.signal);
+    return rows as MediaRecord[];
   }
 
   async getMediaStats(type: 'overall', virtualKeyId?: never, groupId?: number, config?: RequestConfig): Promise<OverallMediaStorageStats>;
@@ -40,9 +41,9 @@ export class FetchMediaService {
   }
 
   async searchMedia(pattern: string, config?: RequestConfig): Promise<MediaRecord[]> {
-    const result = await this.client.executeContractRead(`/v1/admin/media-assets/search?pattern=${encodeURIComponent(pattern)}`,
-      (c, o) => c.GET('/v1/admin/media-assets/search', { ...o, params: { query: { pattern } } }), config);
-    return result.data as MediaRecord[];
+    const rows = await readAllPages(paging => this.client.executeContractRead(`/v1/admin/media-assets/search?pattern=${encodeURIComponent(pattern)}`,
+      (c, o) => c.GET('/v1/admin/media-assets/search', { ...o, params: { query: { pattern, ...paging } } }), config), config?.signal);
+    return rows as MediaRecord[];
   }
 
   async deleteMedia(id: string, config?: RequestConfig): Promise<MediaDeleteResponse> {
@@ -101,8 +102,8 @@ export class FetchMediaService {
       (c, o) => c.POST('/v1/admin/media-cleanup-jobs/simple-retention', { ...o, body }), config, body) as Promise<SimpleRetentionResponse>;
   }
   async getRetentionPolicies(config?: RequestConfig): Promise<MediaRetentionPolicy[]> {
-    const result = await this.client.executeContractRead('/v1/admin/media-retention-policies', (c, o) => c.GET('/v1/admin/media-retention-policies', o), config);
-    return result.data as MediaRetentionPolicy[];
+    const rows = await readAllPages(paging => this.client.executeContractRead('/v1/admin/media-retention-policies', (c, o) => c.GET('/v1/admin/media-retention-policies', { ...o, params: { query: paging } }), config), config?.signal);
+    return rows as MediaRetentionPolicy[];
   }
   async getRetentionPolicy(id: number, config?: RequestConfig): Promise<MediaRetentionPolicy> {
     return this.client.executeContractRead(`/v1/admin/media-retention-policies/${id}`,

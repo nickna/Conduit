@@ -15,7 +15,8 @@ const videoStoreConfig = createMediaStore<VideoTask, VideoSettings>({
   partializeState: (state) => ({
     settings: state.settings,
     taskHistory: state.taskHistory.filter(
-      (task) => task.status === MediaGenerationStatus.Completed || task.status === MediaGenerationStatus.Failed
+      (task) => task.status === MediaGenerationStatus.Completed ||
+        task.status === MediaGenerationStatus.Failed || task.status === MediaGenerationStatus.Indeterminate
     ),
   }),
 });
