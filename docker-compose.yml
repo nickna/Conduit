@@ -169,6 +169,7 @@ services:
       CONDUIT_CUSTOMER_MODE: "${CONDUIT_CUSTOMER_MODE:-External}"
       # Canonical numeric settings take precedence over supported legacy names.
       CONDUIT_ADMIN_RATE_LIMITING_ENABLED: "${CONDUIT_ADMIN_RATE_LIMITING_ENABLED:-true}"
+      AdminApi__MetricsKey: "${CONDUIT_ADMIN_METRICS_KEY:-}"
       CONDUIT_ADMIN_RATE_LIMIT_MAX_REQUESTS: "${CONDUIT_ADMIN_RATE_LIMIT_MAX_REQUESTS:-${CONDUIT_ADMIN_RATE_LIMITING_MAX_REQUESTS:-100}}"
       CONDUIT_ADMIN_RATE_LIMIT_WINDOW_SECONDS: "${CONDUIT_ADMIN_RATE_LIMIT_WINDOW_SECONDS:-${CONDUIT_ADMIN_RATE_LIMITING_WINDOW_SECONDS:-60}}"
       CONDUIT_ADMIN_IP_FILTERING_ENABLED: "${CONDUIT_ADMIN_IP_FILTERING_ENABLED:-false}"
@@ -325,6 +326,9 @@ services:
     restart: always
     ports:
       - "9090:9090"
+    configs:
+      - source: admin_metrics_key
+        target: /etc/prometheus/admin-metrics-key
     volumes:
       - ./grafana/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./grafana/rules:/etc/prometheus/rules:ro
@@ -407,6 +411,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+configs:
+  admin_metrics_key:
+    content: "${CONDUIT_ADMIN_METRICS_KEY:-disabled}"
 
 volumes:
   pgdata:

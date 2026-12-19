@@ -91,39 +91,9 @@ namespace ConduitLLM.Gateway.EventHandlers
                 error: null,
                 cancellationToken: context.CancellationToken);
 
-            // Update the RequestLog with the actual cost and metadata
-            // The middleware logs async submissions at $0 and defers balance billing to the orchestrator.
-            try
-            {
-                var updated = await _requestLogRepository.UpdateCostByTaskIdAsync(
-                    taskId: message.RequestId,
-                    cost: message.Cost,
-                    modelName: message.Model,
-                    durationSeconds: message.Duration,
-                    resolution: message.Resolution,
-                    billedAtUtc: message.CompletedAt,
-                    cancellationToken: context.CancellationToken);
-
-                if (updated)
-                {
-                    _logger.LogInformation(
-                        "Updated RequestLog for task {TaskId} with actual cost ${Cost} (duration: {Duration}s)",
-                        message.RequestId, message.Cost, message.Duration);
-                }
-                else
-                {
-                    _logger.LogWarning(
-                        "Could not find RequestLog for task {TaskId} to update cost - log may not exist or taskId not stored in metadata",
-                        message.RequestId);
-                }
-            }
-            catch (Exception ex)
-            {
-                // Log but don't fail the handler - the video was generated successfully
-                _logger.LogError(ex,
-                    "Failed to update RequestLog cost for task {TaskId}, actual cost ${Cost} may not be reflected in logs",
-                    message.RequestId, message.Cost);
-            }
+            await MediaGenerationHandlerHelper.RecordCompletedCostAsync(
+                _requestLogRepository, _logger, message.RequestId, message.Cost, message.Model,
+                message.CompletedAt, context.CancellationToken, message.Duration, message.Resolution);
 
             // Clear progress cache for this task
             var progressCacheKey = CacheKeys.MediaProgress.VideoProgress(message.RequestId);

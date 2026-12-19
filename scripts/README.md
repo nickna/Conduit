@@ -13,9 +13,14 @@ bypasses Clerk authentication. Startup checks the server version because
 ```
 
 On first startup, `dev.ps1` creates `.env` from [`.env.example`](../.env.example)
-and generates separate backend and Grafana secrets. It leaves an existing `.env`
+and generates separate backend, Prometheus and Grafana secrets. It leaves an existing `.env`
 untouched. Media storage defaults to `InMemory`. For R2, run `-InitOnly` first
 and configure the S3 settings before startup.
+
+For an older checkout, add `CONDUIT_ADMIN_METRICS_KEY` to `.env` with a new
+random value of at least 32 characters to enable Admin scrapes. Keep it distinct
+from the backend key. See [local models and storage](../tools/local-media/README.md)
+for the optional Docker profiles.
 
 `dev.ps1` merges both Compose files, builds the images, waits for the one-shot
 migrator and service health checks, then uses Compose Watch for WebAdmin. Ctrl+C stops the

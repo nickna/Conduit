@@ -1,4 +1,5 @@
 using ConduitLLM.Configuration.Constants;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Extensions;
@@ -15,6 +16,7 @@ namespace ConduitLLM.Gateway.EventHandlers
     public class ImageGenerationCompletedHandler : IEventHandler<ImageGenerationCompleted>
     {
         private readonly IAsyncTaskService _asyncTaskService;
+        private readonly IRequestLogRepository _requestLogRepository;
         private readonly IMemoryCache _progressCache;
         private readonly IImageGenerationNotificationService _notificationService;
         private readonly ILogger<ImageGenerationCompletedHandler> _logger;
@@ -22,11 +24,13 @@ namespace ConduitLLM.Gateway.EventHandlers
 
         public ImageGenerationCompletedHandler(
             IAsyncTaskService asyncTaskService,
+            IRequestLogRepository requestLogRepository,
             IMemoryCache progressCache,
             IImageGenerationNotificationService notificationService,
             ILogger<ImageGenerationCompletedHandler> logger)
         {
             _asyncTaskService = asyncTaskService;
+            _requestLogRepository = requestLogRepository;
             _progressCache = progressCache;
             _notificationService = notificationService;
             _logger = logger;
@@ -70,6 +74,10 @@ namespace ConduitLLM.Gateway.EventHandlers
                     error: null,
                     cancellationToken: context.CancellationToken);
             }
+
+            await MediaGenerationHandlerHelper.RecordCompletedCostAsync(
+                _requestLogRepository, _logger, message.TaskId, message.Cost, message.Model,
+                message.Timestamp, context.CancellationToken);
 
             // Clear progress cache for this task
             var progressCacheKey = CacheKeys.MediaProgress.ImageProgress(message.TaskId);

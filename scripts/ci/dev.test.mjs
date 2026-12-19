@@ -26,9 +26,9 @@ test('local setup creates distinct secrets once and preserves existing settings'
   const output = run("function docker { throw 'Unexpected Docker call' }\n./scripts/dev.ps1 -InitOnly", root);
   const path = join(root, '.env');
   const initial = readFileSync(path, 'utf8');
-  const secrets = [...initial.matchAll(/^CONDUIT_(?:API_TO_API_BACKEND_AUTH_KEY|GRAFANA_ADMIN_PASSWORD)=(.+)$/gm)]
+  const secrets = [...initial.matchAll(/^CONDUIT_(?:API_TO_API_BACKEND_AUTH_KEY|GRAFANA_ADMIN_PASSWORD|ADMIN_METRICS_KEY)=(.+)$/gm)]
     .map(match => match[1]);
-  assert.equal(new Set(secrets).size, 2);
+  assert.equal(new Set(secrets).size, 3);
   assert.ok(secrets.every(value => Buffer.from(value, 'base64').length === 32 && !output.includes(value)));
   if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o077, 0);
   run('./scripts/dev.ps1 -InitOnly', root);

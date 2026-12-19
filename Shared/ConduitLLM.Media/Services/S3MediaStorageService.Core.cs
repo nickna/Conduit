@@ -25,6 +25,8 @@ namespace ConduitLLM.Core.Services
         private static readonly TimeSpan MultipartSessionLifetime = TimeSpan.FromHours(24);
         private static readonly TimeSpan MultipartCleanupInterval = TimeSpan.FromHours(1);
         private readonly IAmazonS3 _s3Client;
+        private readonly IAmazonS3? _browserSigner;
+        private readonly Protocol? _browserProtocol;
         private readonly S3StorageOptions _options;
         private readonly ILogger<S3MediaStorageService> _logger;
         private readonly IMediaQuotaGuard? _quotaGuard;
@@ -105,6 +107,26 @@ namespace ConduitLLM.Core.Services
 
             _s3Client = s3Client ??
                 new AmazonS3Client(_options.AccessKey, _options.SecretKey, config);
+            // The host is part of an S3 signature. Sign for the browser-facing
+            // endpoint directly while keeping object operations on the Docker network.
+            if (!string.IsNullOrWhiteSpace(_options.PresignServiceUrl))
+            {
+                var endpoint = new Uri(_options.PresignServiceUrl, UriKind.Absolute);
+                _browserProtocol = endpoint.Scheme switch
+                {
+                    "https" => Protocol.HTTPS,
+                    "http" when endpoint.IsLoopback => Protocol.HTTP,
+                    _ => throw new InvalidOperationException("Signed S3 links require HTTPS or a loopback URL.")
+                };
+                _browserSigner = new AmazonS3Client(_options.AccessKey, _options.SecretKey,
+                    new AmazonS3Config
+                    {
+                        ServiceURL = endpoint.AbsoluteUri,
+                        ForcePathStyle = _options.ForcePathStyle,
+                        UseHttp = _browserProtocol == Protocol.HTTP,
+                        AuthenticationRegion = _options.Region == "auto" ? null : _options.Region
+                    });
+            }
             _transferUtility = new TransferUtility(_s3Client);
             _multipartCleanupTimer = new Timer(
                 _ => _ = CleanupExpiredMultipartUploadsAsync(),
@@ -128,6 +150,7 @@ namespace ConduitLLM.Core.Services
 
             _disposed = true;
             _multipartCleanupTimer.Dispose();
+            _browserSigner?.Dispose();
             _multipartUploads.Clear();
             GC.SuppressFinalize(this);
         }
@@ -640,10 +663,10 @@ namespace ConduitLLM.Core.Services
                 Key = storageKey,
                 Verb = HttpVerb.GET,
                 Expires = DateTime.UtcNow.Add(expiration ?? _options.DefaultUrlExpiration),
-                Protocol = Protocol.HTTP
+                Protocol = _browserProtocol ?? Protocol.HTTP
             };
 
-            return await _s3Client.GetPreSignedURLAsync(urlRequest);
+            return await (_browserSigner ?? _s3Client).GetPreSignedURLAsync(urlRequest);
         }
 
         /// <inheritdoc/>

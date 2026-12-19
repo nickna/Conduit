@@ -71,7 +71,7 @@ export function checkModelMappings(data: ConfigData): CheckResult {
     };
   }
 
-  const enabledMappings = data.modelMappings.filter(m => m.isEnabled);
+  const enabledMappings = enabledRoutes(data);
   if (enabledMappings.length === 0) {
     return {
       id: 'model-mappings',
@@ -104,107 +104,82 @@ export function checkModelCosts(data: ConfigData): CheckResult {
     };
   }
 
-  // Provider rates vary widely. A single token price floor also flags audio and embedding rates.
-  const missing = data.modelCosts.filter(cost => cost.isActive && cost.pricingModel === PricingModel.Standard &&
-    isChatPriceType(cost.modelType) && cost.inputCostPerMillionTokens <= 0 && cost.outputCostPerMillionTokens <= 0);
+  // Imported catalog entries can be inactive, unpriced or unrelated to a configured route.
+  const enabled = enabledRoutes(data);
+  const now = Date.now();
+  const current = data.modelCosts.filter(cost => cost.isActive &&
+    Date.parse(cost.effectiveDate) <= now && (!cost.expiryDate || Date.parse(cost.expiryDate) > now));
+  const issues = new Set<string>();
+  for (const mapping of enabled) {
+    const price = current.find(cost =>
+      cost.modelProviderTypeAssociationIds.includes(mapping.modelProviderTypeAssociationId));
+    if (!price) {
+      issues.add(`${mapping.modelAlias} has no current price`);
+    } else if (price.pricingModel === PricingModel.Standard && isChatPriceType(price.modelType) &&
+      price.inputCostPerMillionTokens <= 0 && price.outputCostPerMillionTokens <= 0) {
+      issues.add(`${mapping.modelAlias} has no positive input or output rate`);
+    }
+  }
+
   return {
     id: 'model-costs',
     title: 'Model Cost Configuration',
-    status: missing.length ? 'warning' : 'success',
-    message: missing.length
-      ? `${missing.length} active chat prices have no positive input or output rate`
-      : `${data.modelCosts.length} cost configuration(s) defined`,
-    details: missing.length ? missing.map(cost => cost.costName) : undefined,
+    status: issues.size ? 'warning' : 'success',
+    message: issues.size
+      ? `${issues.size} pricing issue(s) on enabled routes`
+      : `${enabled.length} enabled route(s) priced`,
+    details: issues.size ? [...issues] : undefined,
     icon: IconCurrencyDollar
   };
 }
 
+function enabledRoutes(data: ConfigData) {
+  return data.modelMappings.filter(mapping => mapping.isEnabled && mapping.provider?.isEnabled !== false);
+}
+
 export function checkModelCategoriesMapping(data: ConfigData): CheckResult {
-  const enabledMappings = data.modelMappings.filter(m => m.isEnabled);
-  
-  const categories = {
-    chat: enabledMappings.filter(m => 
-      m.modelAlias.toLowerCase().includes('chat') || 
-      m.modelAlias.toLowerCase().includes('gpt') ||
-      m.modelAlias.toLowerCase().includes('claude') ||
-      m.modelAlias.toLowerCase().includes('llama')
-    ),
-    image: enabledMappings.filter(m => 
-      m.modelAlias.toLowerCase().includes('dall') ||
-      m.modelAlias.toLowerCase().includes('image') ||
-      m.modelAlias.toLowerCase().includes('midjourney') ||
-      m.modelAlias.toLowerCase().includes('stable')
-    ),
-    video: enabledMappings.filter(m => 
-      m.modelAlias.toLowerCase().includes('video') ||
-      m.modelAlias.toLowerCase().includes('sora')
-    )
-  };
-
-  const missingCategories = [];
-  if (categories.chat.length === 0) missingCategories.push('Chat');
-  if (categories.image.length === 0) missingCategories.push('Image');
-  if (categories.video.length === 0) missingCategories.push('Video');
-
-  if (missingCategories.length > 0) {
-    return {
-      id: 'model-categories',
-      title: 'Model Category Coverage',
-      status: 'warning',
-      message: `Missing models for: ${missingCategories.join(', ')}`,
-      details: [
-        'Consider adding models for each category to provide full service coverage',
-        ...missingCategories.map(cat => `• No ${cat.toLowerCase()} models configured`)
-      ],
-      icon: IconRobot
-    };
-  }
+  const routes = enabledRoutes(data);
+  const missing: string[] = [];
+  if (!routes.some(m => m.capabilities?.supportsChat)) missing.push('Chat');
+  if (!routes.some(m => m.capabilities?.supportsImageGeneration)) missing.push('Image');
+  if (!routes.some(m => m.capabilities?.supportsVideoGeneration)) missing.push('Video');
 
   return {
     id: 'model-categories',
     title: 'Model Category Coverage',
-    status: 'success',
-    message: 'All major model categories covered',
-    details: [
-      `Chat: ${categories.chat.length} model(s)`,
-      `Image: ${categories.image.length} model(s)`,
-      `Video: ${categories.video.length} model(s)`
-    ],
+    status: missing.length ? 'warning' : 'success',
+    message: missing.length ? `Missing models for: ${missing.join(', ')}` : 'All major model categories covered',
+    details: missing.map(category => `Enable a mapping with ${category.toLowerCase()} support`),
     icon: IconRobot
   };
 }
 
-// Standalone async function for S3 check
 export async function checkS3Configuration(): Promise<CheckResult> {
   try {
-    const stats = await withAdminClient(async (client) => {
-      return client.media.getMediaStats('overall');
-    });
-
+    const [stats, cleanup] = await withAdminClient(client => Promise.all([
+      client.media.getMediaStats('overall'),
+      client.media.getCleanupServiceStatus()
+    ]));
+    const blocked = cleanup.storageBackend === 'InMemory' && stats.totalFiles > 0;
+    const mode = cleanup.isDryRunMode ? 'dry run' : 'enabled';
     return {
       id: 's3-config',
-      title: 'S3 Storage Configuration',
-      status: 'success',
-      message: 'S3 storage is working',
+      title: 'Media Storage',
+      status: blocked ? 'warning' : 'success',
+      message: blocked ? 'Configure persistent storage before media cleanup' : `Storage backend: ${cleanup.storageBackend}`,
       details: [
-        'Successfully connected to media storage service',
         `Total files: ${stats.totalFiles}`,
-        `Total size: ${formatters.fileSize(stats.totalSizeBytes, { binary: true })}`
+        `Total size: ${formatters.fileSize(stats.totalSizeBytes, { binary: true })}`,
+        `Cleanup: ${cleanup.isEnabled ? mode : 'disabled'}`
       ],
       icon: IconDatabase
     };
-  } catch (error) {
+  } catch {
     return {
       id: 's3-config',
-      title: 'S3 Storage Configuration', 
+      title: 'Media Storage',
       status: 'warning',
-      message: 'Unable to verify S3 storage status',
-      details: [
-        'Could not test media storage connectivity',
-        'S3 may be configured but not accessible',
-        'Check S3 credentials and bucket permissions',
-        `Error: ${error instanceof Error ? error.message : 'Unknown error'}`
-      ],
+      message: 'Unable to verify media storage configuration',
       icon: IconDatabase
     };
   }
