@@ -236,7 +236,8 @@ compared `7b3a471d` with `0b5dd684f` on .NET 10. Its `current.json` describes
 uses a newer notification interface that the baseline lacks.
 
 To reproduce that comparison, use PowerShell 7, Git with both commits available,
-the .NET 10 SDK (originally 10.0.401) and Docker with Linux containers. From
+the .NET 10 SDK (10.0.400 or later in the 10.x series, originally 10.0.401)
+and Docker with Linux containers. From
 the repository root, export both revisions to a fresh temporary directory and
 run the [original script](https://github.com/nickna/Conduit/blob/0b5dd684fd85b0445523ff7a86f10ab599a4e475/scripts/benchmarks/webhook-delivery.ps1)
 there. It starts a disposable PostgreSQL 17 container with two CPUs and 2 GiB

@@ -120,12 +120,13 @@ single origin.
 
 ### Run with Docker Compose
 
-**Use an isolated development host.** The development overlay publishes WebAdmin
-on port 3000 with Clerk disabled. Anyone who can reach it can obtain the
-backend master key. Keep it off untrusted networks. For shared access, follow
+**Use an isolated development host.** The development overlay binds published
+ports to `127.0.0.1`. WebAdmin skips Clerk sign-in, so anyone who can reach
+port 3000 can obtain the backend master key. For shared access, follow
 the [WebAdmin sign-in instructions](docs/configuration.md#webadmin-sign-in).
 
-**Start local development** from the repository root in PowerShell 7 with Docker running.
+**Start local development** from the repository root with Docker Compose 2.24.4+
+and PowerShell 7 (7.3+ on Linux and macOS).
 
 ```powershell
 ./scripts/dev.ps1

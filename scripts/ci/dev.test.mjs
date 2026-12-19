@@ -35,17 +35,13 @@ test('local setup creates distinct secrets once and preserves existing settings'
   assert.ok(readFileSync(path, 'utf8') === initial);
 });
 
-test('a failed chmod leaves no partial .env and setup can retry', { skip: process.platform === 'win32' }, t => {
+test('Unix setup creates a private .env without a separate chmod', { skip: process.platform === 'win32' }, t => {
   const root = fixture(t);
   run(`
-    function chmod { $global:LASTEXITCODE = 1 }
-    try { ./scripts/dev.ps1 -InitOnly }
-    catch { if ($_.Exception.Message -eq 'Failed to restrict access to .env.') { exit 0 }; throw }
-    throw 'Expected setup failure'
+    function chmod { throw 'Expected permissions to be set at creation' }
+    ./scripts/dev.ps1 -InitOnly
   `, root);
-  assert.equal(existsSync(join(root, '.env')), false);
-  run('./scripts/dev.ps1 -InitOnly', root);
-  assert.ok(statSync(join(root, '.env')).size > 0);
+  assert.equal(statSync(join(root, '.env')).mode & 0o777, 0o600);
 });
 
 // Exercise lifecycle commands without touching a daemon, user volumes or a live Admin API.
@@ -62,7 +58,7 @@ function docker {
 }
 `;
 
-test('WebAdmin startup can retry after invalid setup and preserves customized settings', t => {
+test('WebAdmin startup can retry after invalid setup', t => {
   const root = fixture(t);
   const template = join(root, '.env.example');
   writeFileSync(template, 'MISSING_SECRETS=1');
@@ -73,11 +69,17 @@ test('WebAdmin startup can retry after invalid setup and preserves customized se
     throw 'Expected setup failure'
   `, root);
   const env = join(root, '.env');
-  assert.equal(existsSync(env), false);
+  assert.throws(() => readFileSync(env), { code: 'ENOENT' });
   copyFileSync('.env.example', template);
   assert.match(run(compose + './scripts/dev.ps1 -WebAdmin -NoWatch', root), /build webadmin/);
-  const custom = readFileSync(env, 'utf8') + '\r\n# local settings\r\nLOCAL_VALUE=42';
-  writeFileSync(env, custom);
+  assert.ok(readFileSync(env, 'utf8').length > 0);
+});
+
+test('startup preserves customized settings byte for byte', t => {
+  const root = fixture(t);
+  const env = join(root, '.env');
+  const custom = '# local settings\r\nLOCAL_VALUE=42';
+  writeFileSync(env, custom, { flag: 'wx' });
   run(compose + './scripts/dev.ps1 -NoWatch', root);
   assert.equal(readFileSync(env, 'utf8'), custom);
 });

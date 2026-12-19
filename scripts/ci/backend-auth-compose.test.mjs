@@ -82,6 +82,13 @@ for (const development of [false, true]) {
           `${mode}: ${name} must not receive the backend secret`);
       }
       if (development) {
+        const proxyPorts = document.services['webadmin-proxy'].ports;
+        assert.ok(proxyPorts?.length === 1 && String(proxyPorts[0].published) === '3000'
+          && proxyPorts[0].target === 8080, 'development: publish WebAdmin only on port 3000');
+        for (const [name, service] of Object.entries(document.services)) {
+          assert.ok((service.ports ?? []).every(port => port.host_ip === '127.0.0.1'),
+            `development: ${name} must publish only on loopback`);
+        }
         const sync = document.services.webadmin.develop?.watch?.find(trigger => trigger.action === 'sync');
         assert.ok(sync?.initial_sync === true || sync?.['x-initialSync'] === true,
           'development: Compose Watch must retain initial synchronization');

@@ -106,13 +106,22 @@ function Initialize-DevEnvironment {
     }
 
     # CreateNew protects an existing file even if another setup runs concurrently.
-    $file = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+    if ($IsWindows) {
+        $file = [IO.File]::Open($destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+    } else {
+        if ([Environment]::Version.Major -lt 7) {
+            throw 'Creating .env on Unix requires PowerShell 7.3 or later.'
+        }
+        # Restrict access at creation so no other user can open the file before we write.
+        $options = [IO.FileStreamOptions]::new()
+        $options.Mode = [IO.FileMode]::CreateNew
+        $options.Access = [IO.FileAccess]::Write
+        $options.Share = [IO.FileShare]::None
+        $options.UnixCreateMode = [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite
+        $file = [IO.File]::Open($destination, $options)
+    }
     try {
         try {
-            if (!$IsWindows) {
-                chmod 600 $destination
-                if ($LASTEXITCODE -ne 0) { throw 'Failed to restrict access to .env.' }
-            }
             $content = [Text.Encoding]::UTF8.GetBytes($template)
             $file.Write($content, 0, $content.Length)
         } finally {

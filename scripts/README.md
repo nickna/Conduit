@@ -2,8 +2,10 @@
 
 ## Start a local stack
 
-With Docker running, open PowerShell 7 at the repository root. Keep this stack
-private because the development WebAdmin bypasses Clerk authentication.
+Use Docker Compose 2.24.4+ and open PowerShell 7 at the repository root.
+Creating `.env` on Linux or macOS requires PowerShell 7.3+. The development
+stack binds published ports to `127.0.0.1`. Keep them private because WebAdmin
+bypasses Clerk authentication.
 
 ```powershell
 ./scripts/dev.ps1
