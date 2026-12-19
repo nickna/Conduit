@@ -19,10 +19,9 @@ import { notify } from '@/lib/notifications';
 import { EditModelModal } from './EditModelModal';
 import { ViewModelModal } from './ViewModelModal';
 import { DeleteConfirmationModal } from '@/components/common/DeleteConfirmationModal';
-import { ModelCostPreviewModal } from './ModelCostPreviewModal';
-import { ModelCostEditorModal } from './ModelCostEditorModal';
+import { ModelPricingDialog } from './ModelPricingDialog';
 import { useModelMappings } from '@/hooks/useModelMappingsApi';
-import type { ModelCostDto, ModelDto } from '@/lib/admin-api';
+import type { ModelDto } from '@/lib/admin-api';
 import { extractCapabilities, getErrorMessage } from '@/utils/typeGuards';
 import { CapabilityIcons } from '@/components/common/CapabilityIcons';
 import { getTokenizerDisplayName } from '@/lib/utils/tokenizerTypes';
@@ -58,9 +57,7 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [viewModalOpen, setViewModalOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [costPreviewModalOpen, setCostPreviewModalOpen] = useState(false);
-  const [costEditorModalOpen, setCostEditorModalOpen] = useState(false);
-  const [existingModelCost, setExistingModelCost] = useState<ModelCostDto | null>(null);
+  const [pricingMode, setPricingMode] = useState<'preview' | 'edit' | null>(null);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -72,18 +69,12 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
   const [seriesNames, setSeriesNames] = useState<Record<number, string>>({});
   const { mappings: modelMappings } = useModelMappings();
 
-  // Build Set of model aliases for O(1) lookup
-  const mappedModelAliases = useMemo(() => {
-    return new Set(
-      modelMappings.map(m => m.modelAlias?.toLowerCase() ?? '')
-    );
-  }, [modelMappings]);
+  const mappedAssociations = useMemo(() => new Set(
+    modelMappings.map(mapping => mapping.modelProviderTypeAssociationId)
+  ), [modelMappings]);
 
-  // Check if a model has a routing mapping configured
-  const hasModelMapping = (modelName: string | null | undefined): boolean => {
-    if (!modelName) return false;
-    return mappedModelAliases.has(modelName.toLowerCase());
-  };
+  const hasModelMapping = (model: ModelDto) =>
+    model.identifiers?.some(link => mappedAssociations.has(link.id)) ?? false;
 
   // Convert providerFilter to hasProviders boolean for the API
   const getHasProviders = (filter: string | null): boolean | undefined => {
@@ -166,41 +157,9 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
     setDeleteModalOpen(true);
   };
 
-  const handleViewCost = (model: ModelDto) => {
+  const openPricing = (model: ModelDto, mode: 'edit' | 'preview') => {
     setSelectedModel(model);
-    setCostPreviewModalOpen(true);
-  };
-
-  const handleEditCost = async (model: ModelDto) => {
-    setSelectedModel(model);
-
-    // Fetch existing cost for this model
-    try {
-      const result = await executeWithAdmin(client =>
-        client.modelCosts.list({ pageSize: 200 })
-      );
-
-      const items: ModelCostDto[] = Array.isArray(result)
-        ? result as ModelCostDto[]
-        : (result?.items ?? []);
-
-      // Find a cost that has this model's name in its associated aliases
-      const modelNameLower = model.name?.toLowerCase() ?? '';
-      const matchingCost = items.find((cost: ModelCostDto) =>
-        cost.associatedModelAliases?.some((alias: string) => {
-          const aliasLower = alias.toLowerCase();
-          return aliasLower === modelNameLower ||
-                 aliasLower.endsWith(`/${modelNameLower}`);
-        })
-      );
-
-      setExistingModelCost(matchingCost ?? null);
-    } catch (err) {
-      console.warn('Failed to fetch existing model cost:', err);
-      setExistingModelCost(null);
-    }
-
-    setCostEditorModalOpen(true);
+    setPricingMode(mode);
   };
 
   const handleDeleteSuccess = () => {
@@ -388,11 +347,11 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
                   <Group gap="xs">
                     <Text
                       fw={500}
-                      c={hasModelMapping(model.name) ? 'blue' : undefined}
+                      c={hasModelMapping(model) ? 'blue' : undefined}
                     >
                       {model.name ?? 'Unnamed'}
                     </Text>
-                    {hasModelMapping(model.name) && (
+                    {hasModelMapping(model) && (
                       <Tooltip label="Has routing mapping configured">
                         <Badge size="xs" color="blue" variant="dot">Mapped</Badge>
                       </Tooltip>
@@ -429,7 +388,7 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
                       <ActionIcon
                         variant="subtle"
                         color="green"
-                        onClick={() => handleViewCost(model)}
+                        onClick={() => openPricing(model, 'preview')}
                       >
                         <IconCurrencyDollar size={16} />
                       </ActionIcon>
@@ -438,7 +397,7 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
                       <ActionIcon
                         variant="subtle"
                         color="teal"
-                        onClick={() => void handleEditCost(model)}
+                        onClick={() => openPricing(model, 'edit')}
                       >
                         <IconReceiptDollar size={16} />
                       </ActionIcon>
@@ -531,32 +490,20 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
             onSuccess={handleDeleteSuccess}
           />
 
-          <ModelCostPreviewModal
-            isOpen={costPreviewModalOpen}
-            model={selectedModel}
-            onClose={() => {
-              setCostPreviewModalOpen(false);
-              setSelectedModel(null);
-            }}
-          />
-
-          <ModelCostEditorModal
-            isOpen={costEditorModalOpen}
-            model={selectedModel}
-            existingCost={existingModelCost}
-            onClose={() => {
-              setCostEditorModalOpen(false);
-              setExistingModelCost(null);
-              setSelectedModel(null);
-            }}
-            onSuccess={() => {
-              setCostEditorModalOpen(false);
-              setExistingModelCost(null);
-              setSelectedModel(null);
-              void loadModels(currentPage);
-              onRefresh?.();
-            }}
-          />
+          {pricingMode && (
+            <ModelPricingDialog
+              mode={pricingMode}
+              model={selectedModel}
+              onClose={() => {
+                setPricingMode(null);
+                setSelectedModel(null);
+              }}
+              onSuccess={() => {
+                void loadModels(currentPage);
+                onRefresh?.();
+              }}
+            />
+          )}
         </>
       )}
     </Stack>

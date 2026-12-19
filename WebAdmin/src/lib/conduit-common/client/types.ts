@@ -64,6 +64,7 @@ export interface RetryConfig {
  * Request configuration information
  */
 export interface RequestConfigInfo {
+  signal?: AbortSignal;
   method: string;
   url: string;
   headers: Record<string, string>;

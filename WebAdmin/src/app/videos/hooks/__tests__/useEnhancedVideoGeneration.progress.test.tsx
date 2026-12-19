@@ -238,6 +238,7 @@ describe('useEnhancedVideoGeneration - Progress Tracking', () => {
         'test-task-123',
         expect.objectContaining({
           progress: 75,
+          status: MediaGenerationStatus.Generating,
           message: 'Rendering video...',
         })
       );

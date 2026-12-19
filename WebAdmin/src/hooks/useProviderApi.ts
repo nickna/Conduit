@@ -8,12 +8,7 @@ import { withAdminClient } from '@/lib/client/adminClient';
 export function useProviders() {
   const { data: providers, isLoading, error, refetch } = useQuery({
     queryKey: ['providers'],
-    queryFn: async () => {
-      const result = await withAdminClient(client =>
-        client.providers.list(1, 1000)
-      );
-      return result.data ?? [];
-    },
+    queryFn: ({ signal }) => withAdminClient(client => client.providers.listAll({ signal })),
   });
 
   return {

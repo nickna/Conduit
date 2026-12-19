@@ -2,6 +2,7 @@ import { ConduitAdminClient } from '..';
 
 const mockFetch: jest.MockedFunction<typeof fetch> = jest.fn();
 global.fetch = mockFetch;
+const emptyPage = { data: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } };
 
 function response(body: unknown = {}, status = 200): Response {
   return { ok: status < 400, status, statusText: 'OK', url: 'https://admin.test',
@@ -28,7 +29,7 @@ describe('Configuration and prompt-caching generated operations', () => {
   ];
   test.each(cases)('%s', async (...args) => {
     const [, method, path, invoke, expectedBody] = args;
-    mockFetch.mockResolvedValueOnce(response(method === 'GET' && path.endsWith('capabilities') ? [] : {}));
+    mockFetch.mockResolvedValueOnce(response(method === 'GET' && path.endsWith('capabilities') ? emptyPage : {}));
     await invoke(client());
     const request = lastRequest();
     expect(request.method).toBe(method); expect(request.url).toBe(`https://admin.test${path}`);
@@ -39,13 +40,13 @@ describe('Configuration and prompt-caching generated operations', () => {
 
 describe('Media and retention generated operations', () => {
   const cases: Array<[string, string, string, (api: ReturnType<typeof client>) => Promise<unknown>, unknown?, unknown?]> = [
-    ['list', 'GET', '/v1/admin/media-assets/virtual-key/7?includeDeleted=false', a => a.media.getMediaByVirtualKey(7), undefined, []],
-    ['list deleted', 'GET', '/v1/admin/media-assets/virtual-key/7?includeDeleted=true', a => a.media.getMediaByVirtualKey(7, true), undefined, []],
+    ['list', 'GET', '/v1/admin/media-assets/virtual-key/7?includeDeleted=false', a => a.media.getMediaByVirtualKey(7), undefined, emptyPage],
+    ['list deleted', 'GET', '/v1/admin/media-assets/virtual-key/7?includeDeleted=true', a => a.media.getMediaByVirtualKey(7, true), undefined, emptyPage],
     ['overall stats', 'GET', '/v1/admin/media-assets/stats?virtualKeyGroupId=3', a => a.media.getMediaStats('overall', undefined, 3)],
     ['key stats', 'GET', '/v1/admin/media-assets/stats/virtual-key/7', a => a.media.getMediaStats('virtual-key', 7)],
     ['provider stats', 'GET', '/v1/admin/media-assets/stats/by-provider', a => a.media.getMediaStats('by-provider')],
     ['type stats', 'GET', '/v1/admin/media-assets/stats/by-type', a => a.media.getMediaStats('by-type')],
-    ['search encoding', 'GET', '/v1/admin/media-assets/search?pattern=a%2Fb%20c', a => a.media.searchMedia('a/b c'), undefined, []],
+    ['search encoding', 'GET', '/v1/admin/media-assets/search?pattern=a%2Fb%20c', a => a.media.searchMedia('a/b c'), undefined, emptyPage],
     ['delete encoding', 'DELETE', '/v1/admin/media-assets/m%2F1', a => a.media.deleteMedia('m/1')],
     ['restore encoding', 'POST', '/v1/admin/media-assets/restore/m%2F1', a => a.media.restoreMedia('m/1')],
     ['expired', 'POST', '/v1/admin/media-assets/cleanup/expired?force=false', a => a.media.cleanupMedia({ type: 'expired' })],

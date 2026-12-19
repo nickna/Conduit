@@ -15,11 +15,16 @@ generated path and query parameters, through a shared executor that retains the 
 lifecycle. The boundary check prevents services from returning to generic URL calls or protected-method
 bracket access.
 
-Browser operations still obtain a fresh ephemeral master key from
-`/api/auth/ephemeral-master-key`, create a zero-retry Admin client, and call the externally reachable
-Admin URL. Server operations use `CONDUIT_API_TO_API_BACKEND_AUTH_KEY`. Both paths send
-`X-Master-Key`. Browser clients retain zero retries because each ephemeral key is single-use. Binary
-analytics exports use the same transport with `arrayBuffer` parsing rather than a separate fetch path.
+In production, each outgoing browser request obtains a fresh single-use master key from
+`/api/auth/ephemeral-master-key`, including each page and parallel call inside a single
+`withAdminClient` callback. Browser clients disable transport retries. Server operations use
+`CONDUIT_API_TO_API_BACKEND_AUTH_KEY`. Both paths send `X-Master-Key`. Binary analytics
+exports use the same transport with `arrayBuffer` parsing.
+
+For a paged table, retain the server's pagination metadata. For an export, local filter or
+selector that requires every record, use [readAllPages](../src/lib/admin-api/client/pagination.ts)
+with the caller's abort signal. It loads pages sequentially and rejects incomplete results,
+changing totals or more than 1,000 pages.
 
 Credential issuance, virtual-key issuance and validation, and virtual-key-group state mutations are
 validated with Zod before reaching application code. Routine read DTOs rely on generated compile-time

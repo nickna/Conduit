@@ -1,6 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { usePaginatedData } from '@/hooks/usePaginatedData';
+import { TablePagination } from '@/components/common/TablePagination';
 import {
   Container,
   Title,
@@ -97,8 +100,10 @@ const PRICING_TEMPLATES: Record<FunctionPricingModel, string> = {
 
 export default function FunctionCostsPage() {
   const { executeWithAdmin } = useAdminClient();
-  const [costs, setCosts] = useState<FunctionCostDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: costs = [], error: loadError, isLoading: loading, refetch: loadCosts } = useQuery({
+    queryKey: ['function-costs'],
+    queryFn: ({ signal }) => executeWithAdmin(client => client.functionCosts.list({ signal })),
+  });
   const [showModal, setShowModal] = useState(false);
   const [editingCost, setEditingCost] = useState<FunctionCostDto | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -118,24 +123,6 @@ export default function FunctionCostsPage() {
     description: '',
   });
 
-  const loadCosts = useCallback(async () => {
-    try {
-      setLoading(true);
-      const response = await executeWithAdmin(client =>
-        client.functionCosts.list()
-      );
-      setCosts(response);
-    } catch (err) {
-      console.warn('Error loading costs:', err);
-      notify.error(err, 'Failed to load costs');
-    } finally {
-      setLoading(false);
-    }
-  }, [executeWithAdmin]);
-
-  useEffect(() => {
-    void loadCosts();
-  }, [loadCosts]);
 
   const handleCreate = async () => {
     try {
@@ -294,6 +281,7 @@ export default function FunctionCostsPage() {
     cost.costName.toLowerCase().includes(searchTerm.toLowerCase()) ||
     (cost.description ?? '').toLowerCase().includes(searchTerm.toLowerCase())
   );
+  const paging = usePaginatedData(filteredCosts);
 
   return (
     <Container size="xl">
@@ -333,12 +321,13 @@ export default function FunctionCostsPage() {
         <TextInput
           placeholder="Search costs..."
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => { setSearchTerm(e.target.value); paging.handlePageChange(1); }}
           leftSection={<IconSearch size={16} />}
         />
 
         <Card withBorder>
           <LoadingOverlay visible={loading} />
+          {loadError && <Text c="red">Failed to load function costs. {loadError.message}</Text>}
           <Table striped highlightOnHover>
             <Table.Thead>
               <Table.Tr>
@@ -362,7 +351,7 @@ export default function FunctionCostsPage() {
                   </Table.Td>
                 </Table.Tr>
               ) : (
-                filteredCosts.map((cost) => (
+                paging.paginatedData.map((cost) => (
                   <Table.Tr key={cost.id}>
                     <Table.Td>
                       <div>
@@ -422,6 +411,10 @@ export default function FunctionCostsPage() {
               )}
             </Table.Tbody>
           </Table>
+          {paging.totalItems > 0 && (
+            <TablePagination total={paging.totalItems} page={paging.page} pageSize={paging.pageSize}
+              onPageChange={paging.handlePageChange} onPageSizeChange={paging.handlePageSizeChange} />
+          )}
         </Card>
       </Stack>
 

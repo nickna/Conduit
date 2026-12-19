@@ -208,8 +208,9 @@ export class ServerError extends ConduitError {
   constructor(
     message = "Internal server error",
     context?: Record<string, unknown>,
+    statusCode = 500,
   ) {
-    super(message, 500, "SERVER_ERROR", context);
+    super(message, statusCode, "SERVER_ERROR", context);
   }
 }
 
@@ -479,6 +480,7 @@ export function throwApiError(
       message?: string;
       details?: unknown;
       // ProblemDetails fields
+      code?: string | number;
       title?: string;
       detail?: string;
       traceId?: string;
@@ -491,12 +493,8 @@ export function throwApiError(
       typeof errorData?.error === "string"
         ? errorData.error
         : errorData?.error?.message;
-    const baseMessage =
-      errorData?.detail ||
-      nestedErrorMessage ||
-      errorData?.message ||
-      errorData?.title ||
-      error.message;
+    const baseMessage = [errorData?.detail, nestedErrorMessage, errorData?.message, errorData?.title]
+      .find(value => typeof value === "string" && value.trim().length > 0) ?? error.message;
 
     // Enhanced error messages with endpoint information
     const endpointInfo =
@@ -505,6 +503,10 @@ export function throwApiError(
 
     // Add details to context, including ProblemDetails extensions
     context.details = errorData?.details || data;
+    const code = typeof errorData?.error === "object" ? errorData.error?.code : errorData?.code;
+    if (code !== undefined && code !== null) context.code = code;
+    const executionId = error.response.headers["function-execution-id"];
+    if (executionId) context.executionId = executionId;
     if (errorData?.traceId) context.traceId = errorData.traceId;
     if (errorData?.errorType) context.errorType = errorData.errorType;
     if (errorData?.extensions) context.extensions = errorData.extensions;
@@ -525,7 +527,7 @@ export function throwApiError(
       case 429: {
         const retryAfterHeader = error.response.headers["retry-after"];
         const retryAfter =
-          typeof retryAfterHeader === "string"
+          typeof retryAfterHeader === "string" && /^\d+$/.test(retryAfterHeader)
             ? parseInt(retryAfterHeader, 10)
             : undefined;
         const scopeHeader = error.response.headers["x-ratelimit-scope"];
@@ -536,7 +538,7 @@ export function throwApiError(
       case 502:
       case 503:
       case 504:
-        throw new ServerError(enhancedMessage, context);
+        throw new ServerError(enhancedMessage, context, status);
       default:
         throw new ConduitError(
           enhancedMessage,

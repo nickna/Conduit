@@ -3,11 +3,11 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   createToastErrorHandler,
   type ChatAttachment,
+  type DiscoveredFunction,
   type StreamingCallbacks,
   type StreamMessageOptions,
   type RetryInfo
 } from '@/lib/gateway-api';
-import type { FunctionConfigurationDto } from '@/lib/admin-api';
 import { GatewayChatStreamingAdapter } from '@/lib/client/gatewayChatStreamingAdapter';
 import {
   ChatParameters,
@@ -38,7 +38,9 @@ interface ChatStreamingLogicParams {
   dynamicParameters?: Record<string, unknown>;
   sendHistoryEnabled?: boolean;
   functionConfigurationIds?: number[];
-  availableFunctions?: FunctionConfigurationDto[];
+  availableFunctions?: DiscoveredFunction[];
+  onFunctionDenied?: () => void;
+  supportsStreaming?: boolean;
 }
 
 export function useChatStreamingLogic({
@@ -57,6 +59,8 @@ export function useChatStreamingLogic({
   sendHistoryEnabled = true,
   functionConfigurationIds,
   availableFunctions = [],
+  onFunctionDenied,
+  supportsStreaming = true,
 }: ChatStreamingLogicParams) {
   const streamingAdapterRef = useRef<GatewayChatStreamingAdapter | null>(null);
   
@@ -89,7 +93,8 @@ export function useChatStreamingLogic({
 
     // Get session parameters early (needed for both metadata and streaming options)
     const activeSession = getActiveSession();
-    const sessionParams = activeSession?.parameters ?? {} as Partial<ChatParameters>;
+    const sessionParams = activeSession?.parameters ?? {};
+    const stream = supportsStreaming && (sessionParams.stream ?? true);
 
     // Build conversation history for API request metadata
     const allMessages = [...messages, {
@@ -100,7 +105,7 @@ export function useChatStreamingLogic({
       timestamp: new Date()
     }];
     const conversationHistory = allMessages
-      .filter(m => m.role !== 'function') // Filter out function messages for API
+      .filter(m => m.role !== 'function' && !m.error)
       .map(m => ({
         role: m.role as 'user' | 'assistant',
         content: m.content,
@@ -127,9 +132,9 @@ export function useChatStreamingLogic({
       seed: sessionParams.seed,
       stop: sessionParams.stop && sessionParams.stop.length > 0 ? sessionParams.stop : undefined,
       response_format: sessionParams.responseFormat === 'json_object' ? { type: 'json_object' } : undefined,
-      stream: true,
+      ...dynamicParameters,
+      stream,
       function_configuration_ids: functionConfigurationIds,
-      ...dynamicParameters
     };
 
     // Build function metadata if functions are selected
@@ -175,7 +180,7 @@ export function useChatStreamingLogic({
       // Prepare streaming options
       const streamingOptions: StreamMessageOptions = {
         model: selectedModel,
-        stream: true,
+        stream,
         messages: sendHistoryEnabled ? conversationHistory.slice(0, -1) : [], // Include history or send empty array
         attachments,
         systemPrompt: sessionParams.systemPrompt,
@@ -307,9 +312,9 @@ export function useChatStreamingLogic({
           setIsLoading(false);
         },
         onError: (error) => {
-          console.error('Streaming error:', error);
-          handleError(error, 'chat streaming');
-          setError(error);
+          handleError(error.cause ?? error, 'chat');
+          // Leave the conversation and its error card visible, including Retry-After.
+          if (error.code === 'function_not_allowed') onFunctionDenied?.();
 
           // Map StreamingError to ChatErrorType
           let errorType: ChatErrorType = 'server_error';
@@ -317,21 +322,22 @@ export function useChatStreamingLogic({
             errorType = 'rate_limit';
           } else if (error.status === 401 || error.status === 403) {
             errorType = 'auth_error';
-          } else if (error.status !== undefined && error.status >= 400 && error.status < 500) {
+          } else if (error.status === 404) {
             errorType = 'model_not_found';
-          } else if (error.code === 'ECONNREFUSED' || error.code === 'ETIMEDOUT') {
+          } else if (error.status === 0 || error.code === 'ECONNREFUSED' || error.code === 'ETIMEDOUT') {
             errorType = 'network_error';
           }
 
           const errorMessage: ChatMessage = {
             id: uuidv4(),
             role: 'assistant',
-            content: error.context ?? 'An error occurred during streaming.',
+            content: error.context ?? error.message,
             timestamp: new Date(),
             error: {
               type: errorType,
               code: error.code,
               statusCode: error.status,
+              retryAfter: error.retryAfter,
               technical: error.message,
               recoverable: error.retryable ?? false
             }
@@ -383,7 +389,7 @@ export function useChatStreamingLogic({
       // Cleanup handled in callbacks
       setTokensPerSecond(null);
     }
-  }, [selectedModel, messages, isLoading, getActiveSession, performanceSettings, handleError, setMessages, setIsLoading, setStreamingContent, setStreamingChannel, setTokensPerSecond, setError, dynamicParameters, streamingAdapter, sendHistoryEnabled, functionConfigurationIds, availableFunctions]);
+  }, [selectedModel, messages, isLoading, getActiveSession, performanceSettings, handleError, setMessages, setIsLoading, setStreamingContent, setStreamingChannel, setTokensPerSecond, setError, dynamicParameters, streamingAdapter, sendHistoryEnabled, functionConfigurationIds, availableFunctions, supportsStreaming, onFunctionDenied]);
 
   const abortMessage = useCallback(() => {
     if (streamingAdapterRef.current) {

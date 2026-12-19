@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@/app/test-utils';
+import { render, screen, fireEvent } from '@/app/test-utils';
 import '@testing-library/jest-dom';
 import VideoQueue from '../VideoQueue';
 import { useVideoStore } from '../../hooks/useVideoStore';
@@ -294,8 +294,7 @@ const mockUseVideoStore = useVideoStore as jest.MockedFunction<typeof useVideoSt
 const mockUseEnhancedVideoGeneration = useEnhancedVideoGeneration as jest.MockedFunction<typeof useEnhancedVideoGeneration>;
 
 describe('VideoQueue', () => {
-  const mockCancelGeneration = jest.fn();
-  const mockRetryGeneration = jest.fn().mockResolvedValue(undefined);
+  const mockCancelGeneration = jest.fn().mockResolvedValue(undefined);
 
   const createMockTask = (overrides?: Partial<VideoTask>): VideoTask => ({
     id: 'task-1',
@@ -327,7 +326,6 @@ describe('VideoQueue', () => {
 
     mockUseEnhancedVideoGeneration.mockReturnValue({
       cancelGeneration: mockCancelGeneration,
-      retryGeneration: mockRetryGeneration,
       generateVideo: jest.fn(),
       isGenerating: false
     });
@@ -441,70 +439,27 @@ describe('VideoQueue', () => {
       expect(screen.getByText('API error: Generation failed')).toBeInTheDocument();
     });
 
-    it('should show retry button for failed tasks', () => {
-      const task = createMockTask({
-        status: MediaGenerationStatus.Failed,
-        retryCount: 1
-      });
+    it('offers no resubmission for failed tasks', () => {
       mockUseVideoStore.mockReturnValue({
-        currentTask: task,
+        currentTask: createMockTask({ status: MediaGenerationStatus.Failed }),
         taskHistory: [],
-        removeTask: jest.fn(),
-        clearHistory: jest.fn(),
-        addTask: jest.fn(),
-        updateTask: jest.fn(),
-        setCurrentTask: jest.fn()
       });
-
       render(<VideoQueue />);
-      
-      const retryButton = screen.getByText(/Retry \(2 left\)/);
-      expect(retryButton).toBeInTheDocument();
-    });
-
-    it('should not show retry button when max retries reached', () => {
-      const task = createMockTask({
-        status: MediaGenerationStatus.Failed,
-        retryCount: 3
-      });
-      mockUseVideoStore.mockReturnValue({
-        currentTask: task,
-        taskHistory: [],
-        removeTask: jest.fn(),
-        clearHistory: jest.fn(),
-        addTask: jest.fn(),
-        updateTask: jest.fn(),
-        setCurrentTask: jest.fn()
-      });
-
-      render(<VideoQueue />);
-      
       expect(screen.queryByText(/Retry/)).not.toBeInTheDocument();
     });
 
-    it('should handle retry button click', async () => {
+    it('shows an indeterminate task ID after the active queue has cleared', () => {
       const task = createMockTask({
-        status: MediaGenerationStatus.Failed,
-        retryCount: 0
+        id: 'task_unknown',
+        status: MediaGenerationStatus.Indeterminate,
+        error: 'Provider outcome unknown',
       });
-      mockUseVideoStore.mockReturnValue({
-        currentTask: task,
-        taskHistory: [],
-        removeTask: jest.fn(),
-        clearHistory: jest.fn(),
-        addTask: jest.fn(),
-        updateTask: jest.fn(),
-        setCurrentTask: jest.fn()
-      });
-
+      mockUseVideoStore.mockReturnValue({ currentTask: null, taskHistory: [task] });
       render(<VideoQueue />);
-      
-      const retryButton = screen.getByText(/Retry \(3 left\)/);
-      fireEvent.click(retryButton);
-      
-      await waitFor(() => {
-        expect(mockRetryGeneration).toHaveBeenCalledWith(task);
-      });
+      expect(screen.getByText(/task_unknown/)).toBeInTheDocument();
+      expect(screen.getByText(/Provider outcome unknown/)).toBeInTheDocument();
+      expect(screen.queryByText(/Retry/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Cancel')).not.toBeInTheDocument();
     });
   });
 

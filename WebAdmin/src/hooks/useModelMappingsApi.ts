@@ -19,7 +19,7 @@ export function useModelMappings() {
 
   const { data: mappings = [], isLoading, error, refetch } = useQuery({
     queryKey: [QUERY_KEY],
-    queryFn: () => withAdminClient(client => client.modelMappings.list()),
+    queryFn: ({ signal }) => withAdminClient(client => client.modelMappings.list({ signal })),
   });
 
   return {

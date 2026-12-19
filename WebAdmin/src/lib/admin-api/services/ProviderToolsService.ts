@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { components } from '@/generated/admin-api';
 import type { RequestConfig } from '../client/types';
@@ -28,8 +29,8 @@ export class ProviderToolsService {
     if (provider !== undefined) params.set('provider', String(provider));
     if (isActive !== undefined) params.set('isActive', String(isActive));
     const resolvedPath = params.size ? `/v1/admin/provider-tools?${params}` : '/v1/admin/provider-tools';
-    const result = await this.client.executeContractRead(resolvedPath, (client, options) => client.GET('/v1/admin/provider-tools', { ...options, params: { query } }), config);
-    return result.data.map(tool => tool as ProviderTool);
+    const rows = await readAllPages(paging => this.client.executeContractRead(resolvedPath, (client, options) => client.GET('/v1/admin/provider-tools', { ...options, params: { query: { ...query, ...paging } } }), config), config?.signal);
+    return rows.map(tool => tool as ProviderTool);
   }
 
   /**
@@ -61,16 +62,16 @@ export class ProviderToolsService {
    * Gets available provider types that support tools
    */
   async getToolProviders(config?: RequestConfig): Promise<ToolProviderOption[]> {
-    const result = await this.client.executeContractRead('/v1/admin/provider-tools/providers', (client, options) => client.GET('/v1/admin/provider-tools/providers', options), config);
-    return result.data.map(provider => provider as ToolProviderOption);
+    const rows = await readAllPages(paging => this.client.executeContractRead('/v1/admin/provider-tools/providers', (client, options) => client.GET('/v1/admin/provider-tools/providers', { ...options, params: { query: paging } }), config), config?.signal);
+    return rows.map(provider => provider as ToolProviderOption);
   }
 
   /**
    * Gets available billing units
    */
   async getBillingUnits(config?: RequestConfig): Promise<string[]> {
-    const result = await this.client.executeContractRead('/v1/admin/provider-tools/billing-units', (client, options) => client.GET('/v1/admin/provider-tools/billing-units', options), config);
-    return result.data;
+    const rows = await readAllPages(paging => this.client.executeContractRead('/v1/admin/provider-tools/billing-units', (client, options) => client.GET('/v1/admin/provider-tools/billing-units', { ...options, params: { query: paging } }), config), config?.signal);
+    return rows;
   }
 
   /**
@@ -85,7 +86,7 @@ export class ProviderToolsService {
    * Exports all provider tools as JSON
    */
   async exportProviderTools(config?: RequestConfig): Promise<ProviderTool[]> {
-    const result = await this.client.executeContractRead('/v1/admin/provider-tools/export', (client, options) => client.GET('/v1/admin/provider-tools/export', options), config);
-    return result.data.map(tool => tool as ProviderTool);
+    const rows = await readAllPages(paging => this.client.executeContractRead('/v1/admin/provider-tools/export', (client, options) => client.GET('/v1/admin/provider-tools/export', { ...options, params: { query: paging } }), config), config?.signal);
+    return rows.map(tool => tool as ProviderTool);
   }
 }

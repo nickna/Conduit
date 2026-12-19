@@ -60,8 +60,6 @@ export const API_CLIENT_CONFIG = {
 
 // Singleton instances
 let adminClient: ConduitAdminClient | null = null;
-let gatewayClient: InstanceType<typeof ConduitGatewayClient> | null = null;
-let webAdminVirtualKey: string | null = null;
 
 export function getServerAdminClient(): ConduitAdminClient {
   if (!adminClient) {
@@ -78,29 +76,10 @@ export function getServerAdminClient(): ConduitAdminClient {
   return adminClient;
 }
 
-export async function getServerGatewayClient(): Promise<InstanceType<typeof ConduitGatewayClient>> {
-  if (!gatewayClient || !webAdminVirtualKey) {
-    // Validate environment at runtime
-    validateApiClientEnvironment();
-
-    // Get the WebAdmin's virtual key - this will auto-create it with $1000 if it doesn't exist
-    if (!webAdminVirtualKey) {
-      try {
-        console.warn('[API] Getting or creating WebAdmin virtual key...');
-        const adminClient = getServerAdminClient();
-        // Use the SystemService's getWebAdminVirtualKey method which auto-creates with $1000
-        webAdminVirtualKey = await adminClient.system.getWebAdminVirtualKey();
-        console.warn('[API] WebAdmin virtual key obtained successfully');
-      } catch (error) {
-        console.error('[API] Failed to get or create WebAdmin virtual key:', error);
-        throw new Error('Failed to retrieve or create WebAdmin virtual key. Ensure the database is accessible and the Admin API is running.');
-      }
-    }
-
-    gatewayClient = new ConduitGatewayClient({
-      apiKey: webAdminVirtualKey,
-      baseURL: API_CLIENT_CONFIG.coreBaseURL,
-    });
-  }
-  return gatewayClient;
+export function getServerGatewayClient(virtualKey: string): InstanceType<typeof ConduitGatewayClient> {
+  validateApiClientEnvironment();
+  return new ConduitGatewayClient({
+    apiKey: virtualKey,
+    baseURL: API_CLIENT_CONFIG.coreBaseURL,
+  });
 }

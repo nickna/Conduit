@@ -25,7 +25,8 @@ import {
   IconSearch,
 } from '@tabler/icons-react';
 import { StatCardGrid } from '@/components/common/StatCardGrid';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useProviders } from '@/hooks/useProviderApi';
 import { ProvidersTable } from '@/components/providers/ProvidersTable';
 import { notify } from '@/lib/notifications';
 import { useRouter } from 'next/navigation';
@@ -39,52 +40,8 @@ import { getProviderDisplayName } from '@/lib/utils/providerTypeUtils';
 export default function ProvidersPage() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
-  const [providers, setProviders] = useState<ProviderDto[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const { providers, isLoading, error, refetch: fetchProviders } = useProviders();
   const [testingProviders, setTestingProviders] = useState<Set<number>>(new Set());
-
-  // Fetch providers on mount
-  useEffect(() => {
-    void fetchProviders();
-  }, []);
-
-  const fetchProviders = async () => {
-    try {
-      setIsLoading(true);
-      const result = await withAdminClient(client => 
-        client.providers.list(1, 1000)
-      );
-      
-      const providersList = result.data ?? [];
-      
-      // Fetch key counts for each provider
-      const providersWithKeyCount = await Promise.all(
-        providersList.map(async (provider: ProviderDto) => {
-          let keyCount = 0;
-          if (provider.id) {
-            try {
-              const keys = await withAdminClient(client => 
-                client.providers.listKeys(provider.id)
-              );
-              keyCount = Array.isArray(keys) ? keys.length : 0;
-            } catch (error) {
-              // keyCount remains 0; log so a failing key lookup isn't mistaken for "no keys"
-              console.warn(`Failed to list keys for provider ${provider.id}:`, error);
-            }
-          }
-          
-          return { ...provider, keyCount };
-        })
-      );
-      
-      setProviders(providersWithKeyCount);
-    } catch (error) {
-      setError(error instanceof Error ? error : new Error('Unknown error'));
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleTestProvider = async (providerId: number) => {
     setTestingProviders(prev => new Set(prev).add(providerId));

@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { components } from '@/generated/admin-api';
 import type { RequestConfig } from '../client/types';
@@ -19,12 +20,11 @@ export class FetchModelSeriesService {
    * Get all model series
    */
   async list(config?: RequestConfig): Promise<ModelSeriesDto[]> {
-    const result = await this.client.executeContractRead(
+    return readAllPages(paging => this.client.executeContractRead(
       '/v1/admin/model-series',
-      (contractClient, options) => contractClient.GET('/v1/admin/model-series', options),
+      (contractClient, options) => contractClient.GET('/v1/admin/model-series', { ...options, params: { query: paging } }),
       config,
-    );
-    return result.data;
+    ), config?.signal);
   }
 
   /**
@@ -45,15 +45,14 @@ export class FetchModelSeriesService {
    * Get models in a series
    */
   async getModels(id: number, config?: RequestConfig): Promise<SeriesSimpleModelDto[]> {
-    const result = await this.client.executeContractRead(
+    return readAllPages(paging => this.client.executeContractRead(
       `/v1/admin/model-series/${id}/models`,
       (contractClient, options) => contractClient.GET('/v1/admin/model-series/{id}/models', {
         ...options,
-        params: { path: { id } },
+        params: { path: { id }, query: paging },
       }),
       config,
-    );
-    return result.data;
+    ), config?.signal);
   }
 
   /**

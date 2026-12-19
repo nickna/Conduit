@@ -120,8 +120,8 @@ single origin.
 
 ### Run with Docker Compose
 
-**Use an isolated development host.** Compose publishes WebAdmin on port 3000
-on all interfaces with Clerk disabled. Anyone who can reach it can obtain the
+**Use an isolated development host.** The development overlay publishes WebAdmin
+on port 3000 with Clerk disabled. Anyone who can reach it can obtain the
 backend master key. Keep it off untrusted networks. For shared access, follow
 the [WebAdmin sign-in instructions](docs/configuration.md#webadmin-sign-in).
 
@@ -140,7 +140,7 @@ the [WebAdmin sign-in instructions](docs/configuration.md#webadmin-sign-in).
 
 3. **Start the stack**
    ```bash
-   docker compose up -d
+   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
    ```
    Compose runs the one-shot `migrate` service first. Gateway and Admin start only
    after it exits successfully; neither API changes the schema during startup.

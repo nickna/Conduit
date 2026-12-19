@@ -13,15 +13,17 @@ import {
   Group,
   Select,
   Anchor,
+  CopyButton,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { IconInfoCircle } from '@tabler/icons-react';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { validators } from '@/lib/utils/form-validators';
 import { notify } from '@/lib/notifications';
-import type { VirtualKeyGroupDto } from '@/lib/admin-api';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { RateLimitFields } from './RateLimitFields';
+import { FunctionGrants } from './FunctionGrants';
 
 interface CreateVirtualKeyModalProps {
   opened: boolean;
@@ -37,55 +39,36 @@ interface CreateVirtualKeyForm {
   rateLimitTpm?: number;
   maxParallelRequests?: number;
   allowedModels: string[];
+  functionConfigurationIds: number[];
   metadata?: string;
 }
 
-export function CreateVirtualKeyModal({ opened, onClose, onSuccess }: CreateVirtualKeyModalProps) {
+export function CreateVirtualKeyModal(props: CreateVirtualKeyModalProps) {
+  // Unmount the one-time secret even if the parent closes the dialog externally.
+  return props.opened ? <CreateKeyForm {...props} /> : null;
+}
+
+function CreateKeyForm({ opened, onClose, onSuccess }: CreateVirtualKeyModalProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [groups, setGroups] = useState<VirtualKeyGroupDto[]>([]);
-  const [isLoadingGroups, setIsLoadingGroups] = useState(false);
-  const [modelOptions, setModelOptions] = useState<{ value: string; label: string }[]>([
+  const [issuedKey, setIssuedKey] = useState<string | null>(null);
+  const groupsQuery = useQuery({
+    queryKey: ['virtual-key-group-options'],
+    queryFn: ({ signal }) => withAdminClient(client => client.virtualKeyGroups.listAll({ signal })),
+    retry: false,
+  });
+  const groups = groupsQuery.data ?? [];
+  const isLoadingGroups = groupsQuery.isPending;
+  const mappingsQuery = useQuery({
+    queryKey: ['virtual-key-model-options'],
+    queryFn: ({ signal }) => withAdminClient(client => client.modelMappings.list({ signal })),
+    retry: false,
+  });
+  const aliases = [...new Set(mappingsQuery.data?.map(m => m.modelAlias))].sort();
+  const modelOptions = [
     { value: '*', label: 'All Models' },
-  ]);
-
-  // Fetch groups and the deployment's actual model aliases when the modal opens
-  useEffect(() => {
-    const fetchGroups = async () => {
-      if (!opened) return;
-
-      try {
-        setIsLoadingGroups(true);
-        const data = await withAdminClient(client =>
-          client.virtualKeyGroups.list()
-        );
-        setGroups(data.data ?? []);
-      } catch (error) {
-        console.warn('Failed to fetch virtual key groups:', error);
-      } finally {
-        setIsLoadingGroups(false);
-      }
-    };
-
-    const fetchModels = async () => {
-      if (!opened) return;
-
-      try {
-        const mappings = await withAdminClient(client => client.modelMappings.list());
-        const aliases = [...new Set(mappings.map(m => m.modelAlias))].sort();
-        setModelOptions([
-          { value: '*', label: 'All Models' },
-          ...aliases.map(alias => ({ value: alias, label: alias })),
-        ]);
-      } catch (error) {
-        // Leave only the "All Models" wildcard rather than offering a made-up list
-        console.warn('Failed to fetch model mappings:', error);
-      }
-    };
-
-    void fetchGroups();
-    void fetchModels();
-  }, [opened]);
+    ...aliases.filter(alias => alias !== '*').map(alias => ({ value: alias, label: alias })),
+  ];
 
   const form = useForm<CreateVirtualKeyForm>({
     initialValues: {
@@ -96,6 +79,7 @@ export function CreateVirtualKeyModal({ opened, onClose, onSuccess }: CreateVirt
       rateLimitTpm: undefined,
       maxParallelRequests: undefined,
       allowedModels: ['*'], // Default to all models
+      functionConfigurationIds: [],
       metadata: '',
     },
     validate: {
@@ -125,6 +109,7 @@ export function CreateVirtualKeyModal({ opened, onClose, onSuccess }: CreateVirt
   });
 
   const handleSubmit = async (values: CreateVirtualKeyForm) => {
+    if (isSubmitting || issuedKey || groupsQuery.isError) return;
     setIsSubmitting(true);
     try {
       // Ensure required fields are properly validated
@@ -141,19 +126,14 @@ export function CreateVirtualKeyModal({ opened, onClose, onSuccess }: CreateVirt
         rateLimitTpm: values.rateLimitTpm ?? undefined,
         maxParallelRequests: values.maxParallelRequests ?? undefined,
         allowedModels: values.allowedModels.length > 0 ? values.allowedModels : undefined,
+        functionConfigurationIds: values.functionConfigurationIds,
         metadata: values.metadata?.trim() ? JSON.parse(values.metadata) as Record<string, unknown> : undefined,
       };
 
-      await withAdminClient(client => 
+      const response = await withAdminClient(client =>
         client.virtualKeys.create(payload)
       );
-
-      notify.success('Virtual key created successfully');
-      
-      handleClose();
-      if (onSuccess) {
-        onSuccess();
-      }
+      setIssuedKey(response.virtualKey);
     } catch (error) {
       notify.error(error, 'Failed to create virtual key');
     } finally {
@@ -162,10 +142,31 @@ export function CreateVirtualKeyModal({ opened, onClose, onSuccess }: CreateVirt
   };
 
   const handleClose = () => {
+    if (isSubmitting) return;
+    setIssuedKey(null);
     setShowAdvanced(false);
     form.reset();
     onClose();
+    // A failed page refresh must never unmount the only copy before the operator saves it.
+    if (issuedKey) onSuccess?.();
   };
+
+  if (issuedKey) {
+    return (
+      <Modal opened onClose={handleClose} title="Virtual key created" size="lg" closeOnClickOutside={false}>
+        <Stack>
+          <Alert color="yellow">Save this key now. After you close this dialog, only its prefix will be available.</Alert>
+          <TextInput label="Virtual key" value={issuedKey} readOnly onFocus={event => event.target.select()} />
+          <Group justify="flex-end">
+            <CopyButton value={issuedKey}>
+              {({ copied, copy }) => <Button variant="light" onClick={copy}>{copied ? 'Copied' : 'Copy key'}</Button>}
+            </CopyButton>
+            <Button onClick={handleClose}>Done</Button>
+          </Group>
+        </Stack>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
@@ -183,7 +184,13 @@ export function CreateVirtualKeyModal({ opened, onClose, onSuccess }: CreateVirt
         {...form.getInputProps('keyName')}
       />
 
-      {groups.length === 0 && !isLoadingGroups ? (
+      {groupsQuery.isError && (
+        <Alert color="red">
+          Could not load virtual key groups.{' '}
+          <Button variant="subtle" size="xs" onClick={() => void groupsQuery.refetch()}>Retry</Button>
+        </Alert>
+      )}
+      {groups.length === 0 && groupsQuery.isSuccess ? (
         <Alert icon={<IconInfoCircle size={16} />} color="yellow">
           <Text size="sm">
             No Virtual Key Groups found.{' '}
@@ -199,7 +206,7 @@ export function CreateVirtualKeyModal({ opened, onClose, onSuccess }: CreateVirt
           description="Select the group this key belongs to"
           placeholder={isLoadingGroups ? "Loading groups..." : "Select a group"}
           required
-          disabled={isLoadingGroups}
+          disabled={isLoadingGroups || groupsQuery.isError}
           data={groups.map(group => ({
             value: group.id.toString(),
             label: `${group.groupName} (Balance: $${group.balance.toFixed(2)})`
@@ -208,6 +215,18 @@ export function CreateVirtualKeyModal({ opened, onClose, onSuccess }: CreateVirt
           onChange={(value) => form.setFieldValue('virtualKeyGroupId', value ? parseInt(value, 10) : undefined)}
           error={form.errors.virtualKeyGroupId}
         />
+      )}
+
+      <FunctionGrants
+        value={form.values.functionConfigurationIds}
+        onChange={ids => form.setFieldValue('functionConfigurationIds', ids)}
+      />
+
+      {mappingsQuery.isError && (
+        <Alert color="yellow">
+          Model aliases could not be loaded. The default grants access to all models.{' '}
+          <Button variant="subtle" size="xs" onClick={() => void mappingsQuery.refetch()}>Retry</Button>
+        </Alert>
       )}
 
       <Button
@@ -269,7 +288,7 @@ export function CreateVirtualKeyModal({ opened, onClose, onSuccess }: CreateVirt
         <Button 
           type="submit" 
           loading={isSubmitting}
-          disabled={groups.length === 0 && !isLoadingGroups}
+          disabled={groups.length === 0 || groupsQuery.isError}
         >
           Create Key
         </Button>

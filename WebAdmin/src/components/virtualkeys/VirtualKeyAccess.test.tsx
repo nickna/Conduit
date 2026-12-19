@@ -1,0 +1,104 @@
+import { MantineProvider } from '@mantine/core';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { QueryProvider } from '@/lib/providers/QueryProvider';
+import { CreateVirtualKeyModal } from './CreateVirtualKeyModal';
+import { EditVirtualKeyModal } from './EditVirtualKeyModal';
+import { EditVirtualKeyGroupModal } from './EditVirtualKeyGroupModal';
+import { ViewVirtualKeyModal } from './ViewVirtualKeyModal';
+import { WebAdminKeyAccess } from './WebAdminKeyAccess';
+
+const mockAdmin = {
+  virtualKeys: { get: jest.fn(), create: jest.fn(), update: jest.fn() },
+  virtualKeyGroups: { listAll: jest.fn(), update: jest.fn() },
+  modelMappings: { list: jest.fn() },
+  functionConfigurations: { list: jest.fn() },
+};
+jest.mock('@/lib/client/adminClient', () => ({
+  withAdminClient: (action: (client: typeof mockAdmin) => unknown) => action(mockAdmin),
+}));
+jest.mock('@/lib/notifications', () => ({ notify: { success: jest.fn(), error: jest.fn() } }));
+
+const dates = { createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' };
+const key = {
+  id: 8, keyName: 'Test key', keyPrefix: 'prefix', virtualKeyGroupId: 7, isEnabled: true,
+  functionConfigurationIds: [1, 2], rateLimitRpm: 50, rateLimitRpd: 3000, ...dates,
+};
+const group = {
+  id: 7, groupName: 'Test group', balance: 10, lifetimeCreditsAdded: 10, lifetimeSpent: 0,
+  rateLimitTpm: 100, maxParallelRequests: 5, virtualKeyCount: 1, ...dates,
+};
+function Wrapper({ children }: {children: ReactNode}) {
+  return <MantineProvider env="test"><QueryProvider>{children}</QueryProvider></MantineProvider>;
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockAdmin.virtualKeys.get.mockResolvedValue(key);
+  mockAdmin.virtualKeyGroups.listAll.mockResolvedValue([group]);
+  mockAdmin.modelMappings.list.mockResolvedValue([]);
+  mockAdmin.functionConfigurations.list.mockResolvedValue([
+    { id: 1, configurationName: 'Search', isEnabled: true },
+    { id: 2, configurationName: 'Legacy', isEnabled: false },
+    { id: 3, configurationName: 'Index', isEnabled: true },
+  ]);
+});
+
+it('opens the verified WebAdmin parent by ID without provisioning a key', async () => {
+  (fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ virtualKeyId: 8 }) });
+  const edit = jest.fn();
+  render(<WebAdminKeyAccess onEdit={edit} />, { wrapper: Wrapper });
+  fireEvent.click(screen.getByRole('button', { name: 'Edit WebAdmin key' }));
+  await waitFor(() => expect(edit).toHaveBeenCalledWith(key));
+  expect(mockAdmin.virtualKeys.get).toHaveBeenCalledWith('8');
+  expect(mockAdmin.virtualKeys.create).not.toHaveBeenCalled();
+});
+
+it('sends only the explicitly cleared limit and preserves existing grants', async () => {
+  render(<EditVirtualKeyModal opened virtualKey={key} onClose={jest.fn()} />, { wrapper: Wrapper });
+  fireEvent.change(screen.getByLabelText('Requests per minute'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await waitFor(() => expect(mockAdmin.virtualKeys.update).toHaveBeenCalledWith('8', { rateLimitRpm: null }));
+});
+
+it('sends null for each deliberately cleared group limit', async () => {
+  render(<EditVirtualKeyGroupModal opened group={group} onClose={jest.fn()} />, { wrapper: Wrapper });
+  fireEvent.change(screen.getByLabelText('Tokens per minute'), { target: { value: '' } });
+  fireEvent.change(screen.getByLabelText('Max parallel requests'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await waitFor(() => expect(mockAdmin.virtualKeyGroups.update).toHaveBeenCalledWith(7, {
+    rateLimitTpm: null, maxParallelRequests: null,
+  }));
+});
+
+it('can revoke all grants, including disabled configurations', async () => {
+  render(<EditVirtualKeyModal opened virtualKey={key} onClose={jest.fn()} />, { wrapper: Wrapper });
+  expect((await screen.findAllByText(/Legacy.*disabled/i)).length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Revoke all functions' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await waitFor(() => expect(mockAdmin.virtualKeys.update).toHaveBeenCalledWith('8', { functionConfigurationIds: [] }));
+});
+
+it('shows the new secret once, then only the prefix and grants on the saved key', async () => {
+  mockAdmin.virtualKeys.create.mockResolvedValue({ virtualKey: 'only-visible-once', keyInfo: key });
+  const close = jest.fn();
+  const { rerender } = render(<CreateVirtualKeyModal opened onClose={close} />, { wrapper: Wrapper });
+  fireEvent.change(screen.getByLabelText(/Key Name/), { target: { value: key.keyName } });
+  fireEvent.click(await screen.findByPlaceholderText('Select a group'));
+  fireEvent.click(await screen.findByRole('option', { name: /Test group/ }));
+  fireEvent.click(screen.getByPlaceholderText('No functions granted'));
+  expect(screen.queryByRole('option', { name: /Legacy/ })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('option', { name: /Index/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create Key' }));
+  expect(await screen.findByDisplayValue('only-visible-once')).toBeInTheDocument();
+  expect(mockAdmin.virtualKeys.create).toHaveBeenCalledWith(expect.objectContaining({ functionConfigurationIds: [3] }));
+  expect(close).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Copy key' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(close).toHaveBeenCalled();
+  expect(screen.queryByDisplayValue('only-visible-once')).not.toBeInTheDocument();
+  rerender(<ViewVirtualKeyModal opened virtualKey={key} onClose={close} />);
+  expect(screen.getByText('prefix')).toBeInTheDocument();
+  expect(screen.getByText('#1, #2')).toBeInTheDocument();
+  expect(screen.queryByDisplayValue('only-visible-once')).not.toBeInTheDocument();
+});

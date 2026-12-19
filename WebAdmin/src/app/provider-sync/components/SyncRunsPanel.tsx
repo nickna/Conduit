@@ -1,6 +1,7 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useAdminPage } from '@/hooks/useAdminPage';
+import { TablePagination } from '@/components/common/TablePagination';
 import {
   Table,
   ScrollArea,
@@ -29,12 +30,8 @@ function runStatusColor(status: string): string {
 }
 
 export function SyncRunsPanel() {
-  const { data, isLoading, error } = useQuery({
-    queryKey: [RUNS_QUERY_KEY],
-    queryFn: () => fetchSyncRuns(1, 25),
-  });
-
-  const runs = data ?? [];
+  const { data, isLoading, error, pagination } = useAdminPage([RUNS_QUERY_KEY], fetchSyncRuns, 25);
+  const runs = data?.data ?? [];
 
   return (
     <Card withBorder padding={0}>
@@ -111,6 +108,9 @@ export function SyncRunsPanel() {
                 </Table.Tbody>
               </Table>
             </ScrollArea>
+          )}
+          {pagination.total > 0 && (
+            <TablePagination {...pagination} pageSizeOptions={['25', '50', '100']} />
           )}
         </Box>
       </Card.Section>

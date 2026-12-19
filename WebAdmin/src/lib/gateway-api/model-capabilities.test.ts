@@ -20,7 +20,6 @@ describe("ModelCapability", () => {
       "text_to_speech",
       "rerank",
       "tool_use",
-      "json_mode",
     ]);
   });
 

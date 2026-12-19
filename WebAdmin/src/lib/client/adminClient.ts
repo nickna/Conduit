@@ -5,14 +5,10 @@ import {
   webAdminEphemeralMasterKeySchema,
 } from '@/lib/api-transport/critical-response-validation';
 
-/**
- * Creates a fresh local Admin API client with ephemeral master-key authentication.
- * Each call generates a new single-use ephemeral key for maximum security
- */
-export async function createAdminClient(): Promise<ConduitAdminClient> {
-  // Generate fresh ephemeral master key from WebAdmin backend
+async function issueCredential(signal?: AbortSignal) {
   const response = await fetch('/api/auth/ephemeral-master-key', {
     method: 'POST',
+    signal,
     headers: {
       'Content-Type': 'application/json',
     },
@@ -26,20 +22,33 @@ export async function createAdminClient(): Promise<ConduitAdminClient> {
     throw new Error(`Failed to generate ephemeral master key: ${response.status} ${errorText}`);
   }
 
-  const keyData = parseCriticalResponse(
+  return parseCriticalResponse(
     webAdminEphemeralMasterKeySchema,
     await response.json(),
     'WebAdmin ephemeral master-key issuance',
   );
+}
 
-  // Create the local Admin client with an ephemeral key.
-  // IMPORTANT: No retries because ephemeral master keys are single-use!
-  // If a request fails, a new ephemeral key must be generated
+export async function createAdminClient(): Promise<ConduitAdminClient> {
+  // The first issuance also supplies the browser-facing Admin URL. Claim its
+  // credential synchronously so concurrent calls cannot share it.
+  const first = await issueCredential();
+  let firstAvailable = true;
   return new ConduitAdminClient({
-    baseUrl: keyData.adminApiUrl,
-    masterKey: keyData.ephemeralMasterKey,
-    timeout: 60000, // 60 second timeout
-    retries: 0, // Disabled - ephemeral keys are single-use
+    baseUrl: first.adminApiUrl,
+    masterKey: first.ephemeralMasterKey,
+    timeout: 60000,
+    retries: 0,
+    onRequest: async request => {
+      if (firstAvailable) {
+        firstAvailable = false;
+        request.headers['X-Master-Key'] = first.ephemeralMasterKey;
+        return;
+      }
+      const next = await issueCredential(request.signal);
+      if (next.adminApiUrl !== first.adminApiUrl) throw new Error('Admin API URL changed. Reload WebAdmin.');
+      request.headers['X-Master-Key'] = next.ephemeralMasterKey;
+    },
   });
 }
 

@@ -1,12 +1,7 @@
 import { useState, useCallback } from 'react';
 import { useVideoStore } from './useVideoStore';
-import { disconnectVideoSignalRClient } from '@/lib/client/videoSignalRClient';
 import { getBrowserGatewayClient } from '@/lib/client/browserGatewayClient';
-import type { 
-  VideoSettings, 
-  VideoTask, 
-  VideoGenerationResult
-} from '../types';
+import type { VideoSettings, VideoTask } from '../types';
 import { MediaGenerationStatus, mapGenerationStatus } from '@/app/types/media';
 import {
   createToastErrorHandler, 
@@ -31,14 +26,14 @@ interface GenerateVideoParams {
  * fallback behavior, to the SDK's generateWithProgress implementation.
  */
 export function useEnhancedVideoGeneration() {
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [activeCount, setActiveCount] = useState(0);
   const { addTask, updateTask, setError } = useVideoStore();
   
   // Create error handler with toast notifications
   const handleError = createToastErrorHandler(notifications.show);
 
   const generateVideo = useCallback(async ({ prompt, settings, dynamicParameters }: GenerateVideoParams) => {
-    setIsGenerating(true);
+    setActiveCount(count => count + 1);
     setError(null);
 
     try {
@@ -59,7 +54,6 @@ export function useEnhancedVideoGeneration() {
       // Define progress callbacks for the SDK
       const progressCallbacks: VideoProgressCallbacks = {
         onStarted: (taskId, estimatedSeconds) => {
-          console.warn(`Video generation started: ${taskId}, estimated time: ${estimatedSeconds}s`);
           currentTaskId = taskId;
           
           const task: VideoTask = {
@@ -77,9 +71,6 @@ export function useEnhancedVideoGeneration() {
           addTask(task);
         },
         onProgress: (progress) => {
-          console.warn(`Video generation progress: ${progress.percentage}%`);
-          // Map SDK status to VideoTask status
-          // Map SDK status to MediaGenerationStatus
           const taskStatus = mapGenerationStatus(progress.status);
           
           updateTask(currentTaskId, {
@@ -90,47 +81,34 @@ export function useEnhancedVideoGeneration() {
           });
         },
         onCompleted: (result) => {
-          console.warn('Video generation completed:', result);
-          
-          // The SDK returns VideoGenerationResponse, convert to local VideoGenerationResult
           updateTask(currentTaskId, {
             status: MediaGenerationStatus.Completed,
             progress: 100,
-            result: result as VideoGenerationResult,
+            result,
             updatedAt: new Date().toISOString(),
           });
           
           // Show success notification
           notify.success('Your video has been generated successfully!', 'Video Generated');
         },
-        onFailed: (error) => {
-          console.error('Video generation failed:', error);
-
-          // Use SDK error handler for consistent error extraction and toast display
-          const errorMessage = handleError(error, 'video generation');
-          setError(new ConduitError(
-            errorMessage,
-            500,
-            'VIDEO_GENERATION_ERROR',
-          ));
-
-          // Update task status
-          updateTask(currentTaskId, {
-            status: MediaGenerationStatus.Failed,
-            error: errorMessage,
-            updatedAt: new Date().toISOString(),
-          });
+        onCancelled: () => {
+          updateTask(currentTaskId, { status: MediaGenerationStatus.Cancelled });
+          notify.info(`Task ${currentTaskId} was cancelled.`, 'Video cancelled');
+        },
+        onIndeterminate: message => {
+          updateTask(currentTaskId, { status: MediaGenerationStatus.Indeterminate, error: message });
+        },
+        onFailed: error => {
+          updateTask(currentTaskId, { status: MediaGenerationStatus.Failed, error });
         },
       };
 
       // Use SDK's generateWithProgress method which handles SignalR + polling
-      const { taskId, result } = await client.videos.generateWithProgress(
+      const { result } = await client.videos.generateWithProgress(
         request,
         progressCallbacks
       );
 
-      console.warn('Video generation initiated with task ID:', taskId);
-      
       // Wait for the result (this promise is already being tracked by callbacks)
       await result;
       
@@ -142,7 +120,6 @@ export function useEnhancedVideoGeneration() {
           ? error
           : new ConduitError(errorMessage, 500, 'VIDEO_GENERATION_ERROR'),
       );
-      setIsGenerating(false);
       
       // Special handling for balance errors
       if (shouldShowBalanceWarning(error)) {
@@ -151,7 +128,7 @@ export function useEnhancedVideoGeneration() {
         ));
       }
     } finally {
-      setIsGenerating(false);
+      setActiveCount(count => count - 1);
     }
   }, [
     addTask,
@@ -165,15 +142,8 @@ export function useEnhancedVideoGeneration() {
       // Get the SDK client with ephemeral key
       const client = await getBrowserGatewayClient();
       
-      // Use SDK to cancel the task
+      // The task's status read owns the final transition, including cancellation.
       await client.videos.cancelTask(taskId);
-
-      updateTask(taskId, { status: MediaGenerationStatus.Cancelled });
-      
-      // Disconnect only this task's SignalR connection.
-      await disconnectVideoSignalRClient(taskId);
-      
-      setIsGenerating(false);
     } catch (error) {
       console.error('Error cancelling task:', error);
       setError(
@@ -186,57 +156,11 @@ export function useEnhancedVideoGeneration() {
             ),
       );
     }
-  }, [updateTask, setError]);
-
-  const retryGeneration = useCallback(async (task: VideoTask) => {
-    try {
-      // Add to retry history
-      const retryHistoryEntry = {
-        attemptNumber: task.retryCount + 1,
-        timestamp: new Date().toISOString(),
-        error: task.error ?? 'Unknown error',
-      };
-
-      // Update task with retry status
-      updateTask(task.id, {
-        status: MediaGenerationStatus.Pending,
-        retryCount: task.retryCount + 1,
-        lastRetryAt: new Date().toISOString(),
-        retryHistory: [...task.retryHistory, retryHistoryEntry],
-        error: undefined,
-        progress: 0,
-        message: `Retrying (attempt ${task.retryCount + 2})...`,
-        updatedAt: new Date().toISOString(),
-      });
-
-      // Retry the generation with the same settings
-      await generateVideo({
-        prompt: task.prompt,
-        settings: task.settings,
-      });
-    } catch (error) {
-      console.error('Error retrying video generation:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Failed to retry generation';
-      
-      updateTask(task.id, {
-        status: MediaGenerationStatus.Failed,
-        error: errorMessage,
-        message: 'Retry failed',
-        updatedAt: new Date().toISOString(),
-      });
-      
-      setError(
-        error instanceof Error
-          ? error
-          : new ConduitError(errorMessage, 500, 'VIDEO_RETRY_ERROR'),
-      );
-    }
-  }, [generateVideo, updateTask, setError]);
+  }, [setError]);
 
   return {
     generateVideo,
     cancelGeneration,
-    retryGeneration,
-    isGenerating,
+    isGenerating: activeCount > 0,
   };
 }

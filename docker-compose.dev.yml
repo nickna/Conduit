@@ -82,8 +82,6 @@ services:
       CONDUIT_API_TO_API_BACKEND_AUTH_KEY: "${CONDUIT_API_TO_API_BACKEND_AUTH_KEY:?Set CONDUIT_API_TO_API_BACKEND_AUTH_KEY to a strong shared backend secret in .env}"
       CONDUIT_API_BASE_URL: http://api:8080
       CONDUIT_ADMIN_API_BASE_URL: http://admin:8080
-      CONDUIT_API_EXTERNAL_URL: http://localhost:5000
-      CONDUIT_ADMIN_API_EXTERNAL_URL: http://localhost:5002
       # Clerk authentication (using the test keys from docker-compose.yml)
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}"
       CLERK_SECRET_KEY: "${CLERK_SECRET_KEY:-}"

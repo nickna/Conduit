@@ -18,7 +18,9 @@ export enum MediaGenerationStatus {
   /** Task failed with an error */
   Failed = 'failed',
   /** Task was cancelled by user */
-  Cancelled = 'cancelled'
+  Cancelled = 'cancelled',
+  /** Work may have reached a provider. Confirm the outcome before any new submission. */
+  Indeterminate = 'indeterminate'
 }
 
 /**
@@ -29,17 +31,17 @@ export const isActiveStatus = (status: MediaGenerationStatus): boolean => {
 };
 
 /**
- * Helper to check if a status is terminal (no more changes expected)
- */
-/**
  * Map Gateway task status values to the UI's unified generation status.
  */
 export const mapGenerationStatus = (status: string): MediaGenerationStatus => {
-  switch (status) {
+  switch (status.toLowerCase()) {
     case 'idle':
       return MediaGenerationStatus.Idle;
+    case 'queued':
     case 'pending':
       return MediaGenerationStatus.Pending;
+    case 'started':
+    case 'processing':
     case 'running':
     case 'generating':
       return MediaGenerationStatus.Generating;
@@ -47,10 +49,13 @@ export const mapGenerationStatus = (status: string): MediaGenerationStatus => {
       return MediaGenerationStatus.Completed;
     case 'failed':
     case 'error':
+    case 'timed_out':
     case 'timedout':
       return MediaGenerationStatus.Failed;
     case 'cancelled':
       return MediaGenerationStatus.Cancelled;
+    case 'indeterminate':
+      return MediaGenerationStatus.Indeterminate;
     default:
       return MediaGenerationStatus.Idle;
   }

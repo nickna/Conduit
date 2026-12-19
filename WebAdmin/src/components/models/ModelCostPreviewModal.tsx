@@ -2,7 +2,6 @@
 
 import { isChatPriceType } from '@/app/model-costs/utils/batchTokenRate';
 import { BatchPricePreview } from '@/components/models/BatchPricePreview';
-import { useEffect, useState } from 'react';
 import {
   Modal,
   Stack,
@@ -14,8 +13,6 @@ import {
   Code,
   SimpleGrid,
   ThemeIcon,
-  Center,
-  Loader,
   Alert,
 } from '@mantine/core';
 import {
@@ -37,12 +34,12 @@ import {
   type PricingRulesConfig,
 } from '@/lib/admin-api';
 import { formatters } from '@/lib/utils/formatters';
-import { useAdminClient } from '@/lib/client/adminClient';
 import { extractCapabilities } from '@/utils/typeGuards';
 
 interface ModelCostPreviewModalProps {
   isOpen: boolean;
   model: ModelDto;
+  modelCost?: ModelCostDto;
   onClose: () => void;
 }
 
@@ -264,63 +261,7 @@ function getModelTypeFromCapabilities(model: ModelDto): string {
   return 'chat';
 }
 
-export function ModelCostPreviewModal({ isOpen, model, onClose }: ModelCostPreviewModalProps) {
-  const [loading, setLoading] = useState(false);
-  const [modelCost, setModelCost] = useState<ModelCostDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const { executeWithAdmin } = useAdminClient();
-
-  useEffect(() => {
-    if (!isOpen || !model.name) {
-      setModelCost(null);
-      setError(null);
-      return;
-    }
-
-    const fetchModelCost = async () => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        // Fetch all model costs and find the one associated with this model
-        const result = await executeWithAdmin(client =>
-          client.modelCosts.list({ pageSize: 200 })
-        );
-
-        // Debug: log the response structure
-        console.warn('Model costs API response:', result);
-
-        // Safely access items - handle both array and paginated response formats
-        const items: ModelCostDto[] = Array.isArray(result)
-          ? result as ModelCostDto[]
-          : (result?.items ?? []);
-
-        // Find a cost that has this model's name in its associated aliases
-        // The alias format is typically "provider/model-name", so we check both:
-        // 1. Exact match
-        // 2. Alias ends with the model name (e.g., "minimax/hailuo-2.3" matches "hailuo-2.3")
-        const modelNameLower = model.name?.toLowerCase() ?? '';
-        const matchingCost = items.find((cost: ModelCostDto) =>
-          cost.associatedModelAliases?.some((alias: string) => {
-            const aliasLower = alias.toLowerCase();
-            return aliasLower === modelNameLower ||
-                   aliasLower.endsWith(`/${modelNameLower}`);
-          })
-        );
-
-        setModelCost(matchingCost ?? null);
-      } catch (err) {
-        console.error('Failed to fetch model cost:', err);
-        const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-        setError(`Failed to load pricing information: ${errorMessage}`);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void fetchModelCost();
-  }, [isOpen, model.name, executeWithAdmin]);
-
+export function ModelCostPreviewModal({ isOpen, model, modelCost, onClose }: ModelCostPreviewModalProps) {
   const inferredModelType = getModelTypeFromCapabilities(model);
   const typeConfig = MODEL_TYPE_CONFIG[modelCost?.modelType ?? inferredModelType] ?? {
     label: modelCost?.modelType ?? inferredModelType,
@@ -329,29 +270,13 @@ export function ModelCostPreviewModal({ isOpen, model, onClose }: ModelCostPrevi
   };
 
   const renderPricingContent = () => {
-    if (loading) {
-      return (
-        <Center py="xl">
-          <Loader size="md" />
-        </Center>
-      );
-    }
-
-    if (error) {
-      return (
-        <Alert color="red" variant="light" icon={<IconInfoCircle size={16} />}>
-          {error}
-        </Alert>
-      );
-    }
-
     if (!modelCost) {
       return (
         <Alert color="yellow" variant="light" icon={<IconInfoCircle size={16} />}>
           <Stack gap="xs">
             <Text size="sm" fw={500}>No pricing configured</Text>
             <Text size="xs" c="dimmed">
-              This model does not have an associated pricing configuration.
+              This provider identifier has no pricing configuration.
               You can add one in the Model Costs section.
             </Text>
           </Stack>

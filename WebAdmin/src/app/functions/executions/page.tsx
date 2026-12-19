@@ -1,6 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useAdminPage } from '@/hooks/useAdminPage';
+import { usePaginatedData } from '@/hooks/usePaginatedData';
+import { TablePagination } from '@/components/common/TablePagination';
 import {
   Container,
   Title,
@@ -29,7 +33,6 @@ import { modals } from '@mantine/modals';
 import { useAdminClient } from '@/lib/client/adminClient';
 import {
   FunctionExecutionDto,
-  FunctionConfigurationDto,
   ExecutionState,
   getExecutionStateName,
   getExecutionStateBadgeColor,
@@ -38,9 +41,6 @@ import { formatCost, formatDuration } from '@/lib/utils/formatters';
 
 export default function FunctionExecutionsPage() {
   const { executeWithAdmin } = useAdminClient();
-  const [executions, setExecutions] = useState<FunctionExecutionDto[]>([]);
-  const [configurations, setConfigurations] = useState<FunctionConfigurationDto[]>([]);
-  const [loading, setLoading] = useState(true);
   const [selectedExecution, setSelectedExecution] = useState<FunctionExecutionDto | null>(null);
 
   // Filters
@@ -48,73 +48,45 @@ export default function FunctionExecutionsPage() {
   const [filterConfigId, setFilterConfigId] = useState<string>('all');
   const [autoRefresh, setAutoRefresh] = useState(false);
 
-  const loadConfigurations = useCallback(async () => {
-    try {
-      const response = await executeWithAdmin(client =>
-        client.functionConfigurations.list()
-      );
-      setConfigurations(response);
-    } catch (err) {
-      console.warn('Error loading configurations:', err);
-    }
-  }, [executeWithAdmin]);
-
-  const loadExecutions = useCallback(async () => {
-    try {
-      setLoading(true);
-      let response;
-      if (filterState !== 'all') {
-        response = await executeWithAdmin(client =>
-          client.functionExecutions.getByState(filterState as ExecutionState)
-        );
-      } else if (filterConfigId !== 'all') {
-        response = await executeWithAdmin(client =>
-          client.functionExecutions.getByConfiguration(Number(filterConfigId))
-        );
-      } else {
-        // "All States" means all states: the Admin API has no unfiltered list
-        // endpoint, so fetch every state and merge. Silently showing only
-        // Completed here hid failed/running executions behind an "All States"
-        // filter label.
-        const allStates = Object.values(ExecutionState);
-        const byState = await Promise.all(
-          allStates.map(state =>
-            executeWithAdmin(client => client.functionExecutions.getByState(state))
-          )
-        );
-        response = byState
-          .flat()
-          .sort((a, b) =>
-            new Date(b.startedAt ?? 0).getTime() - new Date(a.startedAt ?? 0).getTime()
-          );
-      }
-
-      setExecutions(response);
-    } catch (err) {
-      console.warn('Error loading executions:', err);
-      notify.error(err, 'Failed to load executions');
-    } finally {
-      setLoading(false);
-    }
-  }, [filterState, filterConfigId, executeWithAdmin]);
-
-  const loadData = useCallback(async () => {
-    await Promise.all([loadConfigurations(), loadExecutions()]);
-  }, [loadConfigurations, loadExecutions]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  const { data: configurations = [], error: configError } = useQuery({
+    queryKey: ['function-configurations'],
+    queryFn: ({ signal }) => executeWithAdmin(client => client.functionConfigurations.list({ signal })),
+  });
+  const filtered = filterState !== 'all' || filterConfigId !== 'all';
+  const history = useAdminPage(
+    ['function-executions', filterState, filterConfigId],
+    (page, pageSize, signal) => executeWithAdmin(client => filterState !== 'all'
+      ? client.functionExecutions.getByStatePage(filterState as ExecutionState, { page, pageSize }, { signal })
+      : client.functionExecutions.getByConfigurationPage(Number(filterConfigId), { page, pageSize }, { signal })),
+    50, filtered,
+  );
+  // There is no unfiltered route. Merge the state histories only for this view.
+  const allStates = useQuery({
+    queryKey: ['function-executions', 'all'],
+    enabled: !filtered,
+    queryFn: async ({ signal }) => {
+      const results = await Promise.all(Object.values(ExecutionState).map(state =>
+        executeWithAdmin(client => client.functionExecutions.getByState(state, { signal }))));
+      return results.flat().sort((a, b) => Date.parse(b.startedAt ?? b.createdAt) - Date.parse(a.startedAt ?? a.createdAt));
+    },
+  });
+  const local = usePaginatedData(allStates.data, { defaultPageSize: 50 });
+  const executions = filtered ? history.data?.data ?? [] : local.paginatedData;
+  const pagination = filtered ? history.pagination : {
+    total: local.totalItems, page: local.page, pageSize: local.pageSize,
+    onPageChange: local.handlePageChange, onPageSizeChange: local.handlePageSizeChange,
+  };
+  const { refetch: loadExecutions, error, isLoading: loading } = filtered ? history : allStates;
+  const resetPage = () => {
+    history.pagination.onPageChange(1);
+    local.handlePageChange(1);
+  };
 
   useEffect(() => {
     if (!autoRefresh) return;
-
-    const interval = setInterval(() => {
-      void loadExecutions();
-    }, 5000); // Refresh every 5 seconds
-
+    const interval = setInterval(() => { void loadExecutions({ cancelRefetch: false }); }, 5000);
     return () => clearInterval(interval);
-  }, [autoRefresh, filterState, filterConfigId, loadExecutions]);
+  }, [autoRefresh, loadExecutions]);
 
   const handleCleanup = () => {
     modals.openConfirmModal({
@@ -196,7 +168,7 @@ export default function FunctionExecutionsPage() {
                 onChange={(value) => {
                   setFilterState(value ?? 'all');
                   setFilterConfigId('all');
-                  void loadExecutions();
+                  resetPage();
                 }}
                 data={[
                   { value: 'all', label: 'All States' },
@@ -205,6 +177,7 @@ export default function FunctionExecutionsPage() {
                   { value: ExecutionState.Completed.toString(), label: 'Completed' },
                   { value: ExecutionState.Failed.toString(), label: 'Failed' },
                   { value: ExecutionState.Cancelled.toString(), label: 'Cancelled' },
+                  { value: ExecutionState.TimedOut, label: 'Timed out' },
                 ]}
                 style={{ flex: 1 }}
               />
@@ -215,7 +188,7 @@ export default function FunctionExecutionsPage() {
                 onChange={(value) => {
                   setFilterConfigId(value ?? 'all');
                   setFilterState('all');
-                  void loadExecutions();
+                  resetPage();
                 }}
                 data={[
                   { value: 'all', label: 'All Configurations' },
@@ -232,6 +205,7 @@ export default function FunctionExecutionsPage() {
 
         <Card withBorder>
           <LoadingOverlay visible={loading} />
+          {(error || configError) && <Text c="red">Failed to load execution history or configuration names.</Text>}
           <Table striped highlightOnHover>
             <Table.Thead>
               <Table.Tr>
@@ -300,6 +274,7 @@ export default function FunctionExecutionsPage() {
               )}
             </Table.Tbody>
           </Table>
+          {pagination.total > 0 && <TablePagination {...pagination} />}
         </Card>
       </Stack>
 

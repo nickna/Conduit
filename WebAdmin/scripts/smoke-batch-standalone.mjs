@@ -4,12 +4,24 @@ import { randomBytes, generateKeyPairSync, sign } from 'node:crypto';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access } from 'node:fs/promises';
+import { access, cp, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const serverPath = fileURLToPath(new URL('../.next/standalone/server.js', import.meta.url));
 await access(serverPath);
+const browserMode = process.argv.includes('--browser');
+if (browserMode) {
+  // Match the production image's standalone layout, including builds without public assets.
+  const copy = (source, target) => cp(new URL(source, import.meta.url), new URL(target, import.meta.url), { recursive: true });
+  await copy('../.next/static', '../.next/standalone/.next/static');
+  await mkdir(new URL('../.next/standalone/public', import.meta.url), { recursive: true });
+  try {
+    await copy('../public', '../.next/standalone/public');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
 const bind = async server => {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -83,9 +95,17 @@ try {
   }
   assert.ok(ready, 'Standalone server failed to start');
   const headers = { authorization: auth(true, web) }, batch = '/api/batches/' + batchId;
-  assert.equal((await get('/api/batches')).status, 401, 'anonymous request');
-  const denied = await get('/api/batches', { authorization: auth(false, web) });
-  assert.equal(denied.status, 403, 'non-siteadmin request (' + (denied.headers.get('x-clerk-auth-reason') ?? 'no auth reason') + ')');
+  const viewer = { authorization: auth(false, web) };
+  for (const [method, path] of [
+    ['GET', '/api/batches'],
+    ['GET', '/api/auth/ephemeral-key'],
+    ['POST', '/api/auth/ephemeral-key'],
+    ['POST', '/api/auth/ephemeral-master-key'],
+  ]) {
+    assert.equal((await get(path, {}, method)).status, 401, 'anonymous ' + method + ' ' + path);
+    const denied = await get(path, viewer, method);
+    assert.equal(denied.status, 403, 'non-siteadmin ' + method + ' ' + path + ' (' + (denied.headers.get('x-clerk-auth-reason') ?? 'no auth reason') + ')');
+  }
   assert.equal(calls.length, 0, 'denied requests reached the backend');
 
   let res = await get('/api/batches?needsAttention=true&providerId=1&page=1', headers);
@@ -125,6 +145,26 @@ try {
     assert.ok(!html.includes(master), 'server credential in HTML');
   }
   console.log('Standalone WebAdmin passed production authorization, batch HTML, list/detail, file download/error, and cancel checks.');
+  if (browserMode) {
+    const { chromium } = await import('../../tools/ci/node_modules/playwright/index.mjs');
+    const { runSyntheticWorkflows } = await import('../../scripts/ci/managed-qualification/webadmin-workflows.mjs');
+    const browser = await chromium.launch({
+      headless: true,
+      channel: process.env.QUALIFICATION_BROWSER_CHANNEL,
+      args: ['--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'],
+    });
+    try {
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 }, locale: 'en-US', timezoneId: 'UTC', serviceWorkers: 'block',
+      });
+      const beforeWorkflows = calls.length;
+      await runSyntheticWorkflows(context, web, headers.authorization);
+      assert.equal(calls.length, beforeWorkflows, 'Synthetic workflows reached the backend');
+    } finally {
+      await browser.close();
+    }
+    console.log('Standalone Chromium passed paged key search, function grant and revocation, CSV pricing import and video cancellation.');
+  }
 } catch (error) {
   console.error('Requests received by the local Admin fixture:', calls.map(c => c[0] + ' ' + c[1]));
   throw error;

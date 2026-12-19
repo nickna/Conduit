@@ -2,8 +2,7 @@ import {
   MediaData,
   MediaMetadata,
   MediaUsage,
-  ResponseFormat,
-  MediaGenerationStatus
+  ResponseFormat
 } from '@/app/types/media';
 import type { MediaTask, MediaSettings } from '@/app/hooks/createMediaStore';
 import {
@@ -107,11 +106,6 @@ export const VideoDefaults = {
   MIN_RETRY_DELAY_MS: MEDIA_RETRY_CONFIG.MIN_DELAY_MS,
   MAX_RETRY_DELAY_MS: MEDIA_RETRY_CONFIG.MAX_DELAY_MS
 } as const;
-
-export const canRetry = (task: VideoTask): boolean => {
-  return task.retryCount < MEDIA_RETRY_CONFIG.MAX_COUNT &&
-         task.status === MediaGenerationStatus.Failed;
-};
 
 // Re-export the live store type so consumers (and test mocks) stay in sync
 // with the real store shape defined next to the store itself.

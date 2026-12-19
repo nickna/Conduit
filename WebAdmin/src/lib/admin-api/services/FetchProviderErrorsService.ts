@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { RequestConfig } from '../client/types';
 import { HttpMethod } from '../client/HttpMethod';
@@ -21,9 +22,9 @@ export class FetchProviderErrorsService {
   }
 
   async getSummary(config?: RequestConfig): Promise<ProviderErrorSummaryDto[]> {
-    const result = await this.client.executeContractRead('/v1/admin/provider-errors/summary',
-      (contractClient, options) => contractClient.GET('/v1/admin/provider-errors/summary', options), config);
-    return result.data;
+    const rows = await readAllPages(paging => this.client.executeContractRead('/v1/admin/provider-errors/summary',
+      (contractClient, options) => contractClient.GET('/v1/admin/provider-errors/summary', { ...options, params: { query: paging } }), config), config?.signal);
+    return rows;
   }
 
   async getStatistics(hours = 24, config?: RequestConfig): Promise<ErrorStatisticsDto> {

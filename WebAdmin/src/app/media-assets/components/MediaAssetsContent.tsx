@@ -49,13 +49,15 @@ export default function MediaAssetsContent() {
 
   // Fetch key groups
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchKeyGroups = async () => {
       try {
         setLoadingKeyGroups(true);
         const result = await withAdminClient(client =>
-          client.virtualKeyGroups.list()
+          client.virtualKeyGroups.listAll({ signal })
         );
-        const groups = (result.data ?? []).map((group) => ({
+        const groups = result.map((group) => ({
           id: group.id,
           name: group.groupName
         }));
@@ -64,28 +66,22 @@ export default function MediaAssetsContent() {
         console.error('Failed to fetch key groups:', error);
         notify.error('Failed to load key groups');
       } finally {
-        setLoadingKeyGroups(false);
+        if (!signal.aborted) setLoadingKeyGroups(false);
       }
     };
 
     void fetchKeyGroups();
+    return () => controller.abort();
   }, []);
 
   // Fetch virtual keys based on selected group
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     const fetchVirtualKeys = async () => {
       try {
         setLoadingVirtualKeys(true);
-        const result = await withAdminClient(client => {
-          // If selectedKeyGroup is defined, we need to filter after getting all keys
-          // The SDK list method doesn't support virtualKeyGroupId directly
-          return client.virtualKeys.list(1, 1000);
-        });
-        
-        // Filter by key group if one is selected
-        const items = selectedKeyGroup 
-          ? result.items.filter(item => item.virtualKeyGroupId === selectedKeyGroup)
-          : result.items;
+        const items = await withAdminClient(client => client.virtualKeys.listAll({ signal }, selectedKeyGroup));
           
         const virtualKeysData: VirtualKeyInfo[] = items.map(item => ({
           id: item.id ?? 0,
@@ -105,11 +101,12 @@ export default function MediaAssetsContent() {
         console.error('Failed to fetch virtual keys:', error);
         notify.error('Failed to load virtual keys');
       } finally {
-        setLoadingVirtualKeys(false);
+        if (!signal.aborted) setLoadingVirtualKeys(false);
       }
     };
 
     void fetchVirtualKeys();
+    return () => controller.abort();
   }, [selectedKeyGroup]);
 
   const handleDeleteMedia = async (id: string) => {

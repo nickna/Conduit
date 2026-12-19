@@ -14,8 +14,12 @@ long-lived WebAdmin virtual key stays behind the Next.js server boundary.
 5. The browser's local Gateway client sends the ephemeral key as an opaque Bearer token.
 
 The browser cache refreshes a key 30 seconds before expiration. Clearing the browser client also
-clears the ephemeral-key cache. A direct request that receives `401` obtains one fresh key and
-retries once.
+clears the ephemeral-key cache. Video status reads can refresh a rejected credential once.
+
+Only a confirmed missing Admin setting triggers first-use provisioning. A disabled or expired
+key, an empty balance or a service error leaves the saved key unchanged. Check the key status
+and group balance before retrying. WebAdmin shares concurrent provisioning within one server
+process. When starting several replicas for the first time, initialize one before adding others.
 
 ## Usage
 
@@ -36,6 +40,13 @@ New and existing virtual keys start with an empty function allowlist after the e
 migration. Assign the required configuration IDs to keys used for function discovery, direct
 execution, or agentic tool calls. Browser keys inherit access from their parent virtual key.
 
+Open **Virtual Keys → Edit WebAdmin key** to grant or revoke access for Chat and Test Function.
+This reads the configured key ID without creating a key. If it has never been configured, open
+Chat once to initialize it. Chat also requires a model with function calling enabled.
+
+When creating an operator-managed key, copy the plaintext before closing the dialog.
+Subsequent views display only the prefix. Clearing a rate limit removes it on save.
+
 To grant access, set `functionConfigurationIds` on key creation or send a JSON Merge Patch to
 `/v1/admin/virtual-keys/{id}` with the key's current ETag in `If-Match`. For example,
 `{"functionConfigurationIds":[12,34]}` replaces the allowlist with those two configurations.
@@ -44,9 +55,10 @@ An empty array or `null` clears the list. Omitting the field preserves it.
 ## Security properties
 
 - The persistent WebAdmin virtual key is handled server-side.
-- Browser-visible keys are short-lived and limited to Gateway operations.
+- In production, the browser uses short-lived Gateway tokens and one-use Admin credentials.
 - Gateway authentication uses `Authorization: Bearer <opaque-key>`.
-- Admin operations use a separate ephemeral master-key flow and `X-Master-Key`.
+- The [development bypass](../../docs/configuration.md#webadmin-sign-in) returns the backend master
+  key to the browser and must only be used on an isolated host.
 - Browser-visible credentials should still be treated as sensitive and never logged.
 
 See [Gateway API Boundary](./GATEWAY_API_BOUNDARY.md) and
