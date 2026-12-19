@@ -74,36 +74,18 @@ export default function RequestLogsPage() {
 
   // Fetch virtual keys for filters and request-log identity context.
   useEffect(() => {
-    const fetchVirtualKeys = async () => {
-      try {
-        const result = await withAdminClient((client) => client.virtualKeys.list(1, Number.MAX_SAFE_INTEGER));
-        const validKeys = result.items.filter(
-          (key): key is VirtualKeyDto => key.id !== undefined && key.id !== null
-        );
-        setVirtualKeys(validKeys);
-      } catch (err) {
-        console.warn('Error fetching virtual keys:', err);
-      }
-    };
-
-    const fetchVirtualKeyGroups = async () => {
-      try {
-        const groups = await withAdminClient(async (client) => {
-          const firstPage = await client.virtualKeyGroups.list({ page: 1, pageSize: 100 });
-          const allGroups = [...(firstPage.data ?? [])];
-          for (let groupPage = 2; groupPage <= (firstPage.pagination?.totalPages ?? 1); groupPage += 1) {
-            const result = await client.virtualKeyGroups.list({ page: groupPage, pageSize: 100 });
-            allGroups.push(...(result.data ?? []));
-          }
-          return allGroups;
-        });
-        setVirtualKeyGroups(groups);
-      } catch (err) {
-        console.warn('Error fetching virtual key groups:', err);
-      }
-    };
-
-    void Promise.all([fetchVirtualKeys(), fetchVirtualKeyGroups()]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    void Promise.all([
+      withAdminClient(client => client.virtualKeys.listAll({ signal })),
+      withAdminClient(client => client.virtualKeyGroups.listAll({ signal })),
+    ]).then(([keys, groups]) => {
+      setVirtualKeys(keys);
+      setVirtualKeyGroups(groups);
+    }).catch((error: unknown) => {
+      if (!signal.aborted) notify.error(error, 'Failed to load the virtual key and group filters');
+    });
+    return () => controller.abort();
   }, []);
 
   const exportData = useMemo(() => {

@@ -1,3 +1,4 @@
+import { readAllPages, type PageQuery } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { RequestConfig } from '../client/types';
 import { HttpMethod } from '../client/HttpMethod';
@@ -22,17 +23,19 @@ export class FetchModelMappingsService {
 
   /**
    * Get all model mappings
-   * Note: The backend currently returns a plain array, not a paginated response
    */
   async list(
     config?: RequestConfig
   ): Promise<ModelProviderMappingDto[]> {
-    const result = await this.client.executeContractRead(
+    return readAllPages(query => this.listPage(query, config), config?.signal);
+  }
+
+  async listPage(query: PageQuery, config?: RequestConfig) {
+    return this.client.executeContractRead(
       '/v1/admin/model-provider-mappings',
-      (contractClient, options) => contractClient.GET('/v1/admin/model-provider-mappings', options),
+      (contractClient, options) => contractClient.GET('/v1/admin/model-provider-mappings', { ...options, params: { query } }),
       config,
     );
-    return result.data;
   }
 
   /**

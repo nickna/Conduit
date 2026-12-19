@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { RequestConfig } from '../client/types';
 import { HttpMethod } from '../client/HttpMethod';
@@ -41,6 +42,13 @@ export class FetchVirtualKeyService {
       pageSize: result.pagination.pageSize,
       totalPages: result.pagination.totalPages,
     };
+  }
+
+  async listAll(config?: RequestConfig, virtualKeyGroupId?: number): Promise<VirtualKeyDto[]> {
+    return readAllPages(async ({ page = 1, pageSize = 100 }) => {
+      const { items: data, totalCount: totalItems, ...meta } = await this.list(page, pageSize, virtualKeyGroupId, config);
+      return { data, pagination: { ...meta, totalItems } };
+    }, config?.signal);
   }
 
   async get(id: string, config?: RequestConfig): Promise<VirtualKeyDto> {

@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { RequestConfig } from '../client/types';
 import { HttpMethod } from '../client/HttpMethod';
@@ -28,9 +29,8 @@ export class FetchProvidersServiceKeys {
     providerId: number,
     config?: RequestConfig
   ): Promise<ProviderKeyCredentialDto[]> {
-    const result = await this.client.executeContractRead(`/v1/admin/providers/${providerId}/keys`,
-      (contractClient, options) => contractClient.GET('/v1/admin/providers/{providerId}/keys', { ...options, params: { path: { providerId } } }), config);
-    return result.data;
+    return readAllPages(query => this.client.executeContractRead(`/v1/admin/providers/${providerId}/keys`,
+      (contractClient, options) => contractClient.GET('/v1/admin/providers/{providerId}/keys', { ...options, params: { path: { providerId }, query } }), config), config?.signal);
   }
 
   /**

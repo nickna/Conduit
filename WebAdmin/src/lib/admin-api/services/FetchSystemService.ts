@@ -1,3 +1,4 @@
+import { ConduitError, isNotFoundError } from '@/lib/conduit-common';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { components } from '@/generated/admin-api';
 import type { RequestConfig } from '../client/types';
@@ -92,63 +93,59 @@ export class FetchSystemService {
     }
   }
 
+  /** Read-only lookup for the operator UI. Never mint or disclose a credential. */
+  async getWebAdminVirtualKeyId(config?: RequestConfig): Promise<number | null> {
+    const existing = await this.readConfiguredKey(config);
+    return existing?.id ?? null;
+  }
+
+  private async readConfiguredKey(config?: RequestConfig) {
+    const { FetchSettingsService } = await import('./FetchSettingsService');
+    const { FetchVirtualKeyService } = await import('./FetchVirtualKeyService');
+    const settings = new FetchSettingsService(this.client);
+    let setting;
+    try {
+      setting = await settings.getGlobalSetting(WEBADMIN_SETTING_KEY, config);
+    } catch (error) {
+      // A proxy or a wrong Admin base URL can also produce a bare HTTP 404.
+      if (isNotFoundError(error) && error.context?.code === 'not_found') return null;
+      throw error;
+    }
+    if (typeof setting?.value !== 'string' || !setting.value.trim()) {
+      throw new ConduitError('The WebAdmin key setting is empty or malformed. Repair it before continuing.', 409);
+    }
+
+    const validation = await new FetchVirtualKeyService(this.client).validate(setting.value, config);
+    if (!validation.isValid) {
+      switch (validation.errorMessage) {
+        case 'Budget depleted':
+          throw new ConduitError('The WebAdmin key group needs funds.', 402, 'WEBADMIN_BALANCE');
+        case 'Key is disabled':
+        case 'Key has expired':
+        case 'Key not found':
+          throw new ConduitError('The configured WebAdmin key is unavailable. Check its status in Virtual Keys.', 409, 'WEBADMIN_KEY');
+        default:
+          throw new ConduitError('Admin could not validate the configured WebAdmin key.', 503, 'WEBADMIN_VALIDATION');
+      }
+    }
+    return { value: setting.value, id: validation.virtualKeyId };
+  }
+
   private async getOrCreateWebAdminVirtualKey(config?: RequestConfig): Promise<string> {
-    // Import services we need
+    const existing = await this.readConfiguredKey(config);
+    if (existing) return existing.value;
+
     const { FetchSettingsService } = await import('./FetchSettingsService');
     const { FetchVirtualKeyService } = await import('./FetchVirtualKeyService');
     const { FetchVirtualKeyGroupService } = await import('./FetchVirtualKeyGroupService');
-
     const settingsService = new FetchSettingsService(this.client);
     const virtualKeyService = new FetchVirtualKeyService(this.client);
-
-    let existingKey: string | null = null;
-
-    try {
-      // First try to get existing key from GlobalSettings
-      const setting = await settingsService.getGlobalSetting(WEBADMIN_SETTING_KEY, config);
-      if (setting?.value) {
-        existingKey = setting.value;
-        console.warn('[API] Found WebAdmin virtual key in GlobalSettings, validating...');
-
-        // Validate that the key exists in VirtualKeys table
-        try {
-          // Try to validate the key by checking if it works
-          const validationResult = await virtualKeyService.validate(existingKey, config);
-
-          if (!validationResult?.isValid) {
-            console.warn('[API] WebAdmin virtual key from GlobalSettings is not valid');
-            existingKey = null;
-          } else {
-            console.warn('[API] WebAdmin virtual key validated successfully');
-            return existingKey;
-          }
-        } catch (validationError) {
-          console.error('[API] Failed to validate WebAdmin virtual key', validationError);
-          existingKey = null;
-        }
-      }
-    } catch {
-      // Key doesn't exist in GlobalSettings
-      console.warn('[API] WebAdmin virtual key not found in GlobalSettings');
-    }
-
-    // If we don't have a valid key, create a new one
-    console.warn('[API] Creating new WebAdmin virtual key with group and $1000 balance');
-
     const virtualKeyGroupService = new FetchVirtualKeyGroupService(this.client);
-    let group: components['schemas']['VirtualKeyGroupDto'] | undefined;
-    let createdGroup = false;
 
-    try {
-      const firstPage = await virtualKeyGroupService.list({ page: 1, pageSize: 100 }, config);
-      group = firstPage.data?.find(item => item.externalGroupId === WEBADMIN_GROUP_EXTERNAL_ID);
-      for (let page = 2; !group && page <= (firstPage.pagination?.totalPages ?? 1); page++) {
-        const nextPage = await virtualKeyGroupService.list({ page, pageSize: 100 }, config);
-        group = nextPage.data?.find(item => item.externalGroupId === WEBADMIN_GROUP_EXTERNAL_ID);
-      }
-    } catch (error) {
-      console.warn('[API] Failed to search for an existing WebAdmin virtual key group', error);
-    }
+    // A failed or incomplete search must never trigger funding a replacement group.
+    const groups = await virtualKeyGroupService.listAll(config);
+    let group = groups.find(item => item.externalGroupId === WEBADMIN_GROUP_EXTERNAL_ID);
+    let createdGroup = false;
 
     if (!group) {
       group = await virtualKeyGroupService.create({
@@ -194,6 +191,8 @@ export class FetchSystemService {
     } catch (persistError) {
       try {
         const winner = await settingsService.getGlobalSetting(WEBADMIN_SETTING_KEY, config);
+        // A lost response can mean our own write was committed.
+        if (winner?.value === response.virtualKey) return response.virtualKey;
         if (winner?.value) {
           const validation = await virtualKeyService.validate(winner.value, config);
           if (validation?.isValid) {

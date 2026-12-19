@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import { HttpMethod } from '../client/HttpMethod';
 import type { components, paths } from '@/generated/admin-api';
@@ -68,19 +69,13 @@ export class FetchIpFilterService {
   async list(): Promise<IpFilterDto[]> {
     const cacheKey = this.client.getCacheKey('ip-filters');
     return this.client.withCache(cacheKey, async () => {
-      const pageSize = 100;
-      const readPage = (page: number) => this.client.executeContractRead(
+      const filters = await readAllPages(({ page = 1, pageSize = 100 }) => this.client.executeContractRead(
         `/v1/admin/ip-filters?page=${page}&pageSize=${pageSize}`,
         (client, options) => client.GET('/v1/admin/ip-filters', {
           ...options,
           params: { query: { page, pageSize } },
         }),
-      );
-      const firstPage = await readPage(1);
-      const filters = [...firstPage.data];
-      for (let page = 2; page <= firstPage.pagination.totalPages; page += 1) {
-        filters.push(...(await readPage(page)).data);
-      }
+      ));
       return filters.map(toIpFilterDto);
     }, CACHE_TTL_SECONDS);
   }
@@ -93,20 +88,20 @@ export class FetchIpFilterService {
 
   async getEnabled(): Promise<IpFilterDto[]> {
     return this.client.withCache('ip-filters-enabled', async () => {
-      const result = await this.client.executeContractRead('/v1/admin/ip-filters/enabled',
-        (client, options) => client.GET('/v1/admin/ip-filters/enabled', options));
-      return result.data.map(toIpFilterDto);
+      const rows = await readAllPages(query => this.client.executeContractRead('/v1/admin/ip-filters/enabled',
+        (client, options) => client.GET('/v1/admin/ip-filters/enabled', { ...options, params: { query } })));
+      return rows.map(toIpFilterDto);
     }, CACHE_TTL_SECONDS);
   }
 
   async listByVirtualKey(virtualKeyId: number): Promise<IpFilterDto[]> {
     const cacheKey = this.client.getCacheKey('ip-filters-by-vkey', virtualKeyId);
     return this.client.withCache(cacheKey, async () => {
-      const result = await this.client.executeContractRead(`/v1/admin/ip-filters/by-virtual-key/${virtualKeyId}`,
+      const rows = await readAllPages(query => this.client.executeContractRead(`/v1/admin/ip-filters/by-virtual-key/${virtualKeyId}`,
       (client, options) => client.GET('/v1/admin/ip-filters/by-virtual-key/{virtualKeyId}', {
-        ...options, params: { path: { virtualKeyId } },
-      }));
-      return result.data.map(toIpFilterDto);
+        ...options, params: { path: { virtualKeyId }, query },
+      })));
+      return rows.map(toIpFilterDto);
     }, CACHE_TTL_SECONDS);
   }
 

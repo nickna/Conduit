@@ -28,8 +28,11 @@ import {
   IconHistory,
   IconPencil,
 } from '@tabler/icons-react';
+import { TablePagination } from '@/components/common/TablePagination';
+import { usePaginatedData } from '@/hooks/usePaginatedData';
 import { StatCardGrid } from '@/components/common/StatCardGrid';
 import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useDisclosure } from '@mantine/hooks';
 import { useSearchParams } from 'next/navigation';
 import { formatters } from '@/lib/utils/formatters';
@@ -47,9 +50,10 @@ import {
 } from '@/components/lazy/LazyModals';
 
 export default function VirtualKeyGroupsPage() {
-  const [groups, setGroups] = useState<VirtualKeyGroupDto[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const { data: groups, isLoading, error, refetch: fetchGroups } = useQuery({
+    queryKey: ['virtual-key-groups', 'all'],
+    queryFn: ({ signal }) => withAdminClient(client => client.virtualKeyGroups.listAll({ signal })),
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<VirtualKeyGroupDto | null>(null);
   const searchParams = useSearchParams();
@@ -61,15 +65,10 @@ export default function VirtualKeyGroupsPage() {
   const [creditsModalOpened, { open: openCreditsModal, close: closeCreditsModal }] = useDisclosure(false);
   const [transactionHistoryOpened, { open: openTransactionHistory, close: closeTransactionHistory }] = useDisclosure(false);
 
-  // Fetch groups on mount
-  useEffect(() => {
-    void fetchGroups();
-  }, []);
-
   // Handle groupId parameter to auto-open modal
   useEffect(() => {
     const groupIdParam = searchParams.get('groupId');
-    if (groupIdParam && groups.length > 0) {
+    if (groupIdParam && groups?.length) {
       const groupId = parseInt(groupIdParam, 10);
       const group = groups.find(g => g.id === groupId);
       if (group) {
@@ -79,24 +78,8 @@ export default function VirtualKeyGroupsPage() {
     }
   }, [searchParams, groups, openViewModal]);
 
-  const fetchGroups = async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      
-      const data = await withAdminClient(client =>
-        client.virtualKeyGroups.list()
-      );
-      setGroups(data.data ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   // Filter groups based on search
-  const filteredGroups = groups.filter((group) => {
+  const filteredGroups = (groups ?? []).filter((group) => {
     if (!searchQuery) return true;
     
     const query = searchQuery.toLowerCase();
@@ -106,6 +89,8 @@ export default function VirtualKeyGroupsPage() {
       (group.externalGroupId?.toLowerCase().includes(query) ?? false)
     );
   });
+
+  const paging = usePaginatedData(filteredGroups);
 
   // Calculate statistics
   const stats = {
@@ -197,7 +182,7 @@ export default function VirtualKeyGroupsPage() {
               placeholder="Search by name or ID..."
               leftSection={<IconSearch size={16} />}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.currentTarget.value)}
+              onChange={(e) => { setSearchQuery(e.currentTarget.value); paging.handlePageChange(1); }}
               w={300}
             />
           </Group>
@@ -220,7 +205,7 @@ export default function VirtualKeyGroupsPage() {
             </Table.Thead>
             <Table.Tbody>
               {filteredGroups.length > 0 ? (
-                filteredGroups.map((group) => (
+                paging.paginatedData.map((group) => (
                   <Table.Tr key={group.id}>
                     <Table.Td fw={500}>{group.groupName}</Table.Td>
                     <Table.Td>
@@ -302,6 +287,10 @@ export default function VirtualKeyGroupsPage() {
               )}
             </Table.Tbody>
           </Table>
+          {paging.totalItems > 0 && (
+            <TablePagination total={paging.totalItems} page={paging.page} pageSize={paging.pageSize}
+              onPageChange={paging.handlePageChange} onPageSizeChange={paging.handlePageSizeChange} />
+          )}
         </Card.Section>
       </Card>
 

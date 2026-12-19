@@ -101,14 +101,15 @@ describe('contract-native top-level model mappings', () => {
     expect(body(request)).toEqual(requestBody);
   });
 
-  it('preserves headers, callbacks, request payloads, and retries', async () => {
+  it('preserves headers, callbacks and request payloads without retrying a failed patch', async () => {
     const onRequest = jest.fn<void, [RequestConfigInfo]>();
     const onResponse = jest.fn<void, [ResponseInfo]>();
-    mockFetch.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(response(mapping));
+    mockFetch.mockResolvedValueOnce(response(mapping)).mockRejectedValueOnce(new Error('network'));
     const api = client({
       retries: { maxRetries: 1, retryDelay: 0, retryCondition: () => true }, onRequest, onResponse,
     });
     await api.modelMappings.update(7, updateRequest, { headers: { [TRACE_HEADER]: 'mapping' } });
+    await expect(api.modelMappings.update(7, updateRequest)).rejects.toThrow('network');
     expect(mockFetch).toHaveBeenCalledTimes(2);
     expect(onRequest).toHaveBeenCalledWith(expect.objectContaining({
       method: 'PATCH', url: 'https://admin.test/v1/admin/model-provider-mappings/7', data: updateRequest,

@@ -44,7 +44,7 @@ export function useAdminMutation<TData, TVariables>(options: {
   /** SDK operation — receives variables and returns a function that takes the admin client. */
   mutationFn: (variables: TVariables) => (client: ConduitAdminClient) => Promise<TData>;
   /** Static string or function that derives a message from the mutation result. */
-  successMessage: string | ((data: TData) => string);
+  successMessage?: string | ((data: TData) => string);
   /** Query keys to invalidate on success. */
   invalidateKeys?: string[];
   /** Additional callback after success notification. */
@@ -67,7 +67,7 @@ export function useAdminMutation<TData, TVariables>(options: {
         }
       }
 
-      if (!options.silent) {
+      if (!options.silent && options.successMessage) {
         const message =
           typeof options.successMessage === 'function'
             ? options.successMessage(data)

@@ -1,5 +1,7 @@
 import { getBrowserGatewayClient } from './browserGatewayClient';
 import {
+  isConduitError,
+  isRateLimitError,
   isChatCompletionChunk,
   isStreamingMetrics,
   isFinalMetrics,
@@ -15,7 +17,7 @@ import {
 
 
 /**
- * Adapter for the Gateway's custom SSE chat transport.
+ * Delivers Gateway JSON responses and enhanced SSE streams to the same chat callbacks.
  */
 export class GatewayChatStreamingAdapter {
   private abortController: AbortController | null = null;
@@ -54,13 +56,12 @@ export class GatewayChatStreamingAdapter {
     let completionTriggered = false;
     let lastFinishReason: string | null = null;
 
+    const controller = new AbortController();
+    this.abortController = controller;
     try {
-      // Get the Gateway client with an ephemeral key.
       const client = await getBrowserGatewayClient();
-      
-      // Create abort controller for cancellation
-      this.abortController = new AbortController();
-      
+      controller.signal.throwIfAborted();
+
       // Prepare the chat request
       const attachments = options.attachments ?? options.images;
       const historyAttachments = (options.messages ?? []).flatMap(
@@ -94,10 +95,9 @@ export class GatewayChatStreamingAdapter {
         seed: options.seed,
         stop: options.stop,
         response_format: options.responseFormat ? { type: options.responseFormat } : undefined,
-        stream: true as const,
-        function_configuration_ids: options.functionConfigurationIds,
-        // Include dynamic parameters
         ...dynamicParameters,
+        stream: options.stream,
+        function_configuration_ids: options.functionConfigurationIds,
         ...(parser && !('plugins' in dynamicParameters)
           ? { plugins: [{ id: 'file-parser', pdf: { engine: parser } }] }
           : {})
@@ -108,11 +108,36 @@ export class GatewayChatStreamingAdapter {
         callbacks.onStart();
       }
 
-      // Start the custom SSE request.
-      const stream = await client.chat.create(chatRequest, {
-        signal: this.abortController.signal
-      });
+      const request = { signal: controller.signal, timeout: this.config.timeoutMs ?? 300_000 };
+      if (!options.stream) {
+        const response = await client.chat.complete(chatRequest, request);
+        const choice = response.choices?.[0];
+        if (!choice?.message) throw new Error('Gateway returned no chat choices.');
+        const { content, reasoning, tool_calls: calls } = choice.message;
+        const text = Array.isArray(content)
+          ? content.map(part => {
+              if (part.type === 'text') return part.text;
+              if (part.type === 'refusal') return part.refusal;
+              return '';
+            }).join('')
+          : content;
+        if (reasoning) callbacks.onReasoning?.(reasoning, reasoning);
+        callbacks.onComplete?.({
+          content: text ? text : reasoning ?? '',
+          metadata: {
+            model: response.model ?? options.model,
+            finishReason: choice.finish_reason,
+            tokensUsed: response.usage?.total_tokens ?? undefined,
+            promptTokens: response.usage?.prompt_tokens ?? undefined,
+            completionTokens: response.usage?.completion_tokens ?? undefined,
+            streaming: false,
+            toolCalls: calls?.map(call => ({ ...call, type: 'function' as const })),
+          },
+        });
+        return;
+      }
 
+      const stream = await client.chat.create(chatRequest, request);
       // Process the stream
       for await (const data of stream) {
         // Handle different event types from the stream
@@ -127,7 +152,7 @@ export class GatewayChatStreamingAdapter {
                 finish_reason: choice.finish_reason ?? undefined
               })) ?? []
             };
-            callbacks.onChunk(transformedChunk as Parameters<typeof callbacks.onChunk>[0]);
+            callbacks.onChunk(transformedChunk);
           }
 
           // Handle content updates
@@ -233,7 +258,7 @@ export class GatewayChatStreamingAdapter {
           // The backend calculates accurate timing using Stopwatch from request start to completion
           const metadata = {
             model: finalMetrics.model ?? options.model,
-            finishReason: 'stop' as const, // FinalMetrics indicate completion
+            finishReason: lastFinishReason ?? 'stop',
             tokensUsed: finalMetrics.total_tokens ?? undefined,
             completionTokens: finalMetrics.completion_tokens ?? undefined,
             promptTokens: finalMetrics.prompt_tokens ?? undefined,
@@ -344,34 +369,24 @@ export class GatewayChatStreamingAdapter {
         });
       }
     } catch (error) {
-      // Handle abort separately
-      if (error instanceof Error && error.name === 'AbortError') {
-        if (callbacks.onAbort) {
-          callbacks.onAbort();
-        }
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        callbacks.onAbort?.();
       } else {
-        if (callbacks.onError) {
-          // Convert error to StreamingError
-          let streamingError: StreamingError;
-
-          if (error && typeof error === 'object' && 'status' in error && 'code' in error) {
-            // Already a normalized streaming error.
-            streamingError = error as StreamingError;
-          } else {
-            // Create StreamingError from generic error
-            const baseError = error instanceof Error ? error : new Error(String(error));
-            const partialContent = totalContent.length > 0 ? totalContent : totalReasoning;
-            streamingError = Object.assign(baseError, {
-              context: partialContent.length > 0 ? `Partial content: ${partialContent.slice(0, 100)}...` : undefined,
-              retryable: false
-            } as Partial<StreamingError>);
-          }
-
-          callbacks.onError(streamingError);
-        }
+        const message = error instanceof Error ? error.message : 'Gateway chat request failed.';
+        const gatewayError = isConduitError(error) ? error : undefined;
+        const status = gatewayError?.statusCode;
+        const wireCode = gatewayError?.context?.code;
+        const code = typeof wireCode === 'string' ? wireCode : gatewayError?.code;
+        const retryAfter = isRateLimitError(error) ? error.retryAfter : undefined;
+        const context = code === 'function_not_allowed'
+          ? 'Function access changed. Refresh the selected functions and check the WebAdmin key grants.'
+          : message;
+        callbacks.onError?.(Object.assign(new Error(message, { cause: error }), {
+          status, code, context, retryAfter, retryable: status === 429,
+        }));
       }
     } finally {
-      this.abortController = null;
+      if (this.abortController === controller) this.abortController = null;
     }
   }
 

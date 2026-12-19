@@ -14,15 +14,15 @@ import {
 } from '@mantine/core';
 import { IconRefresh } from '@tabler/icons-react';
 import { useChatStore } from '../hooks/useChatStore';
-import { CHAT_PRESETS, findMatchingPreset } from '@/lib/gateway-api';
+import { CHAT_PRESETS, findMatchingPreset, type DiscoveredFunction } from '@/lib/gateway-api';
 import { getPresetIcon } from '../utils/presets';
 import { ChatParameters } from '../types';
-import type { FunctionConfigurationDto } from '@/lib/admin-api';
 
 interface ChatSettingsProps {
   reasoningExpanded?: boolean;
   onReasoningExpandedChange?: (expanded: boolean) => void;
-  availableFunctions?: FunctionConfigurationDto[];
+  availableFunctions?: DiscoveredFunction[];
+  supportsStreaming?: boolean;
   selectedFunctionIds?: number[];
   onFunctionIdsChange?: (ids: number[]) => void;
 }
@@ -31,6 +31,7 @@ export function ChatSettings({
   reasoningExpanded = true,
   onReasoningExpandedChange,
   availableFunctions = [],
+  supportsStreaming = true,
   selectedFunctionIds = [],
   onFunctionIdsChange
 }: ChatSettingsProps) {
@@ -262,9 +263,10 @@ export function ChatSettings({
           
           <Switch
             label="Streaming"
-            checked={parameters.stream ?? true}
+            checked={supportsStreaming && (parameters.stream ?? true)}
+            disabled={!supportsStreaming}
             onChange={(event) => handleParameterChange({ stream: event.currentTarget.checked })}
-            description="Stream responses as they are generated"
+            description={supportsStreaming ? 'Stream responses as they are generated' : 'This model returns complete responses.'}
           />
           
           <Switch

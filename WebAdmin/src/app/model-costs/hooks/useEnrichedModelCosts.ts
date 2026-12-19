@@ -24,23 +24,17 @@ export function useEnrichedModelCosts(modelCosts: ModelCostDto[] | undefined) {
     }
 
     return modelCosts.map(cost => {
-      // Find all unique providers for this cost's model aliases
       const providersMap = new Map<number, ProviderInfo>();
-      
-      cost.associatedModelAliases.forEach(alias => {
-        const mapping = mappings.find(m => m.modelAlias === alias || m.providerModelId === alias);
-        
-        if (mapping) {
-          const providerId = mapping.providerId;
-          if (!providersMap.has(providerId)) {
-            providersMap.set(providerId, {
-              providerId,
-              providerName: mapping.provider?.displayName ?? `Provider ${providerId}`,
-              providerType: mapping.provider?.providerType ?? 'Unknown'
-            });
-          }
-        }
-      });
+      const links = new Set(cost.modelProviderTypeAssociationIds);
+      for (const mapping of mappings) {
+        if (!links.has(mapping.modelProviderTypeAssociationId)) continue;
+        const providerId = mapping.providerId;
+        providersMap.set(providerId, {
+          providerId,
+          providerName: mapping.provider?.displayName ?? `Provider ${providerId}`,
+          providerType: mapping.provider?.providerType ?? 'Unknown',
+        });
+      }
 
       return {
         ...cost,

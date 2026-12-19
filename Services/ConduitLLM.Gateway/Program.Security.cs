@@ -18,13 +18,17 @@ public partial class Program
         {
             options.AddDefaultPolicy(policy =>
             {
-                policy.WithOrigins(
-                        "http://localhost:3000",  // WebAdmin development server
-                        "http://localhost:5001",  // WebAdmin access
-                        "http://webadmin:8080",      // Docker internal
-                        "http://localhost:8080",  // Alternative local access
-                        "http://127.0.0.1:5001"   // Alternative localhost format
-                    )
+                var origins = builder.Configuration.GetSection("GatewayApi:AllowedOrigins")
+                    .GetChildren().Select(item => item.Value).OfType<string>()
+                    .Where(origin => !string.IsNullOrWhiteSpace(origin)).ToArray();
+                if (origins.Length == 0)
+                {
+                    origins = ["http://localhost:3000", "http://localhost:5001", "http://webadmin:8080",
+                        "http://localhost:8080", "http://127.0.0.1:5001"];
+                }
+
+                policy.WithOrigins(origins)
+                    .WithExposedHeaders("Retry-After", "X-RateLimit-Scope", "Function-Execution-Id", "X-Request-Id")
                     .AllowAnyMethod()
                     .AllowAnyHeader()
                     .AllowCredentials();  // Enable credentials for auth headers

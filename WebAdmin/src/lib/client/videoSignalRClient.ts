@@ -49,7 +49,7 @@ interface VideoProgressUpdate {
 
 export class VideoSignalRClient {
   private connection: signalR.HubConnection | null = null;
-  private connectionPromise: Promise<void> | null = null;
+  private generation = 0;
   
   /**
    * Connect to the public video generation SignalR hub using an ephemeral key
@@ -67,6 +67,7 @@ export class VideoSignalRClient {
     if (this.connection) {
       await this.disconnect();
     }
+    const generation = ++this.generation;
 
     // Get ephemeral key if not provided
     let keyToUse = ephemeralKey;
@@ -100,7 +101,10 @@ export class VideoSignalRClient {
       }
     }
 
-    this.connection = builder.build();
+    // A terminal HTTP result can arrive while the token or protocol loads.
+    if (generation !== this.generation) return;
+    const connection = builder.build();
+    this.connection = connection;
 
     // Set up event handlers (only if callbacks provided)
     if (callbacks) {
@@ -113,16 +117,12 @@ export class VideoSignalRClient {
       this.connection.on('taskCompleted', (data: { taskId: string; videoUrl: string }) => {
         if (data.taskId === taskId && callbacks.onCompleted) {
           callbacks.onCompleted(data.videoUrl);
-          // Auto-disconnect after completion
-          void this.disconnect();
         }
       });
 
       this.connection.on('taskFailed', (data: { taskId: string; error: string }) => {
         if (data.taskId === taskId && callbacks.onFailed) {
           callbacks.onFailed(data.error);
-          // Auto-disconnect after failure
-          void this.disconnect();
         }
       });
     }
@@ -136,12 +136,32 @@ export class VideoSignalRClient {
       console.warn('SignalR connection lost, reconnecting...', error);
     });
 
-    this.connection.onreconnected((connectionId) => {
-      console.warn('SignalR reconnected', connectionId);
-      // Re-subscribe to the task after reconnection with ephemeral key
-      if (this.connection) {
-        void this.connection.invoke('SubscribeToTask', taskId, keyToUse);
+    const subscribe = async (reconnecting: boolean) => {
+      if (reconnecting && !ephemeralKey) {
+        const renewed = await ephemeralKeyClient.getKey('video-generation');
+        if (renewed.gatewayApiUrl !== gatewayApiUrl) throw new Error('Gateway changed during reconnect');
+        keyToUse = renewed.key;
       }
+      if (this.connection !== connection || !keyToUse) return;
+      try {
+        await connection.invoke('SubscribeToTask', taskId, keyToUse);
+      } catch (error) {
+        if (ephemeralKey || !(error instanceof Error) || !/expired ephemeral key|ephemeral key has expired/i.test(error.message)) {
+          throw error;
+        }
+        const renewed = await ephemeralKeyClient.refreshRejectedKey(keyToUse);
+        if (renewed.gatewayApiUrl !== gatewayApiUrl) throw new Error('Gateway changed during reconnect');
+        if (this.connection !== connection) return;
+        keyToUse = renewed.key;
+        await connection.invoke('SubscribeToTask', taskId, keyToUse);
+      }
+    };
+
+    connection.onreconnected(() => {
+      void subscribe(true).catch(() => {
+        // An unauthorized subscription cannot deliver updates. Polling continues.
+        if (this.connection === connection) void this.disconnect();
+      });
     });
 
     this.connection.onclose((error) => {
@@ -150,23 +170,15 @@ export class VideoSignalRClient {
       } else {
         console.warn('SignalR connection closed');
       }
-      this.connection = null;
-      this.connectionPromise = null;
+      if (this.connection === connection) this.connection = null;
     });
 
     // Start the connection
     try {
-      this.connectionPromise = this.connection.start();
-      await this.connectionPromise;
-      console.warn('SignalR connected successfully');
-
-      // Subscribe to the task with the ephemeral key
-      await this.connection.invoke('SubscribeToTask', taskId, keyToUse);
-      console.warn(`Subscribed to task ${taskId}`);
+      await connection.start();
+      await subscribe(false);
     } catch (error) {
-      console.error('Failed to connect to SignalR:', error);
-      this.connection = null;
-      this.connectionPromise = null;
+      if (this.connection === connection) await this.disconnect();
       throw error;
     }
   }
@@ -175,14 +187,14 @@ export class VideoSignalRClient {
    * Disconnect from SignalR
    */
   async disconnect(): Promise<void> {
-    if (this.connection) {
+    this.generation++;
+    const connection = this.connection;
+    this.connection = null;
+    if (connection) {
       try {
-        await this.connection.stop();
+        await connection.stop();
       } catch (error) {
         console.error('Error stopping SignalR connection:', error);
-      } finally {
-        this.connection = null;
-        this.connectionPromise = null;
       }
     }
   }

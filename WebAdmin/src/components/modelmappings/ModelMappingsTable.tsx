@@ -23,20 +23,26 @@ import { modals } from '@mantine/modals';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
-  useModelMappings, 
   useDeleteModelMapping,
   useBulkDeleteModelMappings,
   useBulkEnableModelMappings,
   useBulkDisableModelMappings,
 } from '@/hooks/useModelMappingsApi';
 import type { ModelProviderMappingDto } from '@/lib/admin-api';
+import { useAdminPage } from '@/hooks/useAdminPage';
+import { withAdminClient } from '@/lib/client/adminClient';
+import { TablePagination } from '@/components/common/TablePagination';
 import { useBulkSelection } from '@/hooks/useBulkSelection';
 import { BulkActionsBar } from './BulkActionsBar';
 
 const getMappingId = (mapping: ModelProviderMappingDto) => mapping.id;
 
 export function ModelMappingsTable() {
-  const { mappings, isLoading, error } = useModelMappings();
+  const { data, isLoading, error, pagination } = useAdminPage(
+    ['model-mappings', 'page'],
+    (page, pageSize, signal) => withAdminClient(client => client.modelMappings.listPage({ page, pageSize }, { signal })),
+  );
+  const mappings = data?.data ?? [];
   const deleteMapping = useDeleteModelMapping();
   const bulkDelete = useBulkDeleteModelMappings();
   const bulkEnable = useBulkEnableModelMappings();
@@ -240,6 +246,7 @@ export function ModelMappingsTable() {
               <Table.Tr>
                 <Table.Th style={{ width: 60 }}>
                   <Checkbox
+                    aria-label="Select all mappings on this page"
                     checked={isAllSelected}
                     indeterminate={isIndeterminate}
                     onChange={handleSelectAll}
@@ -258,6 +265,7 @@ export function ModelMappingsTable() {
         </Table.ScrollContainer>
       </Box>
       
+      {pagination.total > 0 && <TablePagination {...pagination} />}
       <BulkActionsBar
         selectedCount={selectedIds.size}
         onDelete={handleBulkDelete}

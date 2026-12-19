@@ -21,6 +21,13 @@ export async function getBrowserGatewayClient(): Promise<InstanceType<typeof Con
   browserClient ??= new ConduitGatewayClient({
     apiKey: key,
     baseURL: gatewayApiUrl,
+    refreshApiKey: async rejectedKey => {
+      const refreshed = await ephemeralKeyClient.refreshRejectedKey(rejectedKey);
+      if (refreshed.gatewayApiUrl !== gatewayApiUrl) {
+        throw new Error('Gateway changed while tracking a video task.');
+      }
+      return refreshed.key;
+    },
   });
 
   return browserClient;

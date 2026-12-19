@@ -1,6 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useAdminPage } from '@/hooks/useAdminPage';
+import { TablePagination } from '@/components/common/TablePagination';
 import {
   Container,
   Title,
@@ -38,7 +41,6 @@ import {
   FunctionCredentialDto,
   CreateFunctionCredentialDto,
   UpdateFunctionCredentialDto,
-  FunctionConfigurationDto,
   FunctionProviderType,
   getProviderTypeName,
   getAvailableFunctionProviders,
@@ -70,32 +72,21 @@ const emptyForm: CredentialFormState = {
 
 export default function FunctionCredentialsPage() {
   const { executeWithAdmin } = useAdminClient();
-  const [credentials, setCredentials] = useState<FunctionCredentialDto[]>([]);
-  const [configurations, setConfigurations] = useState<FunctionConfigurationDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const page = useAdminPage(['function-credentials'], (page, pageSize, signal) =>
+    executeWithAdmin(client => client.functionCredentials.listPage({ page, pageSize }, { signal })));
+  const configs = useQuery({
+    queryKey: ['function-configurations'],
+    queryFn: ({ signal }) => executeWithAdmin(client => client.functionConfigurations.list({ signal })),
+  });
+  const credentials = page.data?.data ?? [];
+  const configurations = configs.data ?? [];
+  const loading = page.isLoading || configs.isLoading;
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<FunctionCredentialDto | null>(null);
   const [form, setForm] = useState<CredentialFormState>(emptyForm);
   const [testingId, setTestingId] = useState<number | null>(null);
 
-  const loadData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const creds = await executeWithAdmin(client => client.functionCredentials.list());
-      const configs = await executeWithAdmin(client => client.functionConfigurations.list());
-      setCredentials(creds);
-      setConfigurations(configs);
-    } catch (err) {
-      console.warn('Error loading credentials:', err);
-      notify.error(err, 'Failed to load credentials');
-    } finally {
-      setLoading(false);
-    }
-  }, [executeWithAdmin]);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  const loadData = () => Promise.all([page.refetch(), configs.refetch()]);
 
   const configName = (id?: number | null): string => {
     if (id === null || id === undefined) return '';
@@ -277,6 +268,7 @@ export default function FunctionCredentialsPage() {
 
         <Card withBorder>
           <LoadingOverlay visible={loading} />
+          {(page.error || configs.error) && <Alert color="red">Unable to load all credentials or configurations.</Alert>}
           <Table striped highlightOnHover>
             <Table.Thead>
               <Table.Tr>
@@ -349,6 +341,7 @@ export default function FunctionCredentialsPage() {
               )}
             </Table.Tbody>
           </Table>
+          {page.pagination.total > 0 && <TablePagination {...page.pagination} />}
         </Card>
       </Stack>
 

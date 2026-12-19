@@ -12,13 +12,14 @@ import type {
   ModelCostListResponse,
   ModelCostFilters,
 } from '../types/modelCost';
-import { ModelType } from '@/lib/admin-api';
+import { ModelType, type ModelProviderMappingDto } from '@/lib/admin-api';
+import { readAllPages } from '@/lib/admin-api/client/pagination';
 
 /**
  * Fetch model costs with pagination and filters.
  * This is a standalone async function (not a hook) for use inside useQuery.
  */
-export async function fetchModelCosts(page = 1, pageSize = 50, filters?: ModelCostFilters): Promise<ModelCostListResponse> {
+export async function fetchModelCosts(page = 1, pageSize = 50, filters?: ModelCostFilters, signal?: AbortSignal): Promise<ModelCostListResponse> {
   const result = await withAdminClient(client =>
     client.modelCosts.list({
       page,
@@ -26,7 +27,7 @@ export async function fetchModelCosts(page = 1, pageSize = 50, filters?: ModelCo
       provider: filters?.providerId,
       isActive: filters?.isActive,
       modelType: filters?.modelType,
-    })
+    }, { signal })
   );
 
   return {
@@ -42,9 +43,6 @@ export async function fetchModelCostById(id: number): Promise<ModelCost> {
   return withAdminClient(client => client.modelCosts.getById(id));
 }
 
-/**
- * Find a model cost by pattern matching on name or aliases.
- */
 // --- Mutation hooks using useAdminMutation ---
 
 export function useCreateModelCost() {
@@ -95,28 +93,44 @@ export interface ModelCostImportSummary {
   errors: Array<{ costName: string; error: string }>;
 }
 
+export function indexPricingAliases(mappings: Pick<ModelProviderMappingDto,
+  'modelAlias' | 'providerModelId' | 'modelProviderTypeAssociationId'>[]) {
+  const byAlias = new Map<string, number | null>();
+  for (const mapping of mappings) {
+    const id = mapping.modelProviderTypeAssociationId;
+    if (!id) continue;
+    for (const name of [mapping.modelAlias, mapping.providerModelId]) {
+      const alias = name.trim().toLowerCase();
+      if (alias) byAlias.set(alias, byAlias.has(alias) && byAlias.get(alias) !== id ? null : id);
+    }
+  }
+  return byAlias;
+}
+
 export function useImportModelCostsWithAliases() {
   return useMutation<ModelCostImportSummary, Error, ModelCostImportInput[]>({
     mutationFn: async items => withAdminClient(async client => {
       const mappings = await client.modelMappings.list();
-      const associationIdByAlias = new Map<string, number>();
-      for (const mapping of mappings) {
-        const associationId = mapping.modelProviderTypeAssociationId;
-        if (!associationId) continue;
-        associationIdByAlias.set(mapping.modelAlias.toLowerCase(), associationId);
-        associationIdByAlias.set(mapping.providerModelId.toLowerCase(), associationId);
-      }
+      const associationIdByAlias = indexPricingAliases(mappings);
 
       const preflightErrors: ModelCostImportSummary['errors'] = [];
       const importable: CreateModelCostDto[] = [];
       for (const item of items) {
+        const ambiguous = item.modelAliases.filter(alias => associationIdByAlias.get(alias.trim().toLowerCase()) === null);
+        if (ambiguous.length) {
+          preflightErrors.push({
+            costName: item.costName,
+            error: `Multiple model associations match ${ambiguous.join(', ')}. Use a unique alias.`,
+          });
+          continue;
+        }
         const associationIds = [...new Set(
           item.modelAliases
-            .map(alias => associationIdByAlias.get(alias.toLowerCase()))
-            .filter((id): id is number => id !== undefined),
+            .map(alias => associationIdByAlias.get(alias.trim().toLowerCase()))
+            .filter((id): id is number => typeof id === 'number'),
         )];
         const unresolvedAliases = item.modelAliases.filter(
-          alias => !associationIdByAlias.has(alias.toLowerCase()),
+          alias => !associationIdByAlias.has(alias.trim().toLowerCase()),
         );
         if (associationIds.length === 0 || unresolvedAliases.length > 0) {
           preflightErrors.push({
@@ -172,14 +186,11 @@ export function useImportModelCostsWithAliases() {
   });
 }
 
-export async function fetchAllModelCosts(): Promise<ModelCost[]> {
-  const pageSize = 250;
-  const firstPage = await fetchModelCosts(1, pageSize);
-  const costs = [...firstPage.items];
-  for (let page = 2; page <= firstPage.totalPages; page += 1) {
-    costs.push(...(await fetchModelCosts(page, pageSize)).items);
-  }
-  return costs;
+export async function fetchAllModelCosts(signal?: AbortSignal): Promise<ModelCost[]> {
+  return readAllPages(async ({ page = 1, pageSize = 100 }) => {
+    const { items: data, totalCount: totalItems, ...meta } = await fetchModelCosts(page, pageSize, undefined, signal);
+    return { data, pagination: { ...meta, totalItems } };
+  }, signal);
 }
 
 export function useExportModelCosts() {

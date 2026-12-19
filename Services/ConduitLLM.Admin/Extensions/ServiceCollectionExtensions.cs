@@ -117,6 +117,7 @@ public static class ServiceCollectionExtensions
         {
             options.AddPolicy("AdminCorsPolicy", policy =>
             {
+                policy.WithExposedHeaders("ETag", "Retry-After", "X-RateLimit-Scope", "X-Request-Id");
                 var allowedOrigins = configuration.GetSection("AdminApi:AllowedOrigins").Get<string[]>();
                 if (allowedOrigins != null && allowedOrigins.Length > 0)
                 {

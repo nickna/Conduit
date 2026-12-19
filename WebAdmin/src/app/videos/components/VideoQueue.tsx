@@ -19,7 +19,6 @@ import {
 import { 
   IconVideo, 
   IconX, 
-  IconRefresh,
   IconAlertCircle,
   IconChevronDown,
   IconChevronUp,
@@ -31,43 +30,29 @@ import {
 } from '@tabler/icons-react';
 import { useVideoStore } from '../hooks/useVideoStore';
 import { useEnhancedVideoGeneration } from '../hooks/useEnhancedVideoGeneration';
-import { canRetry, type VideoTask } from '../types';
 import { MediaGenerationStatus, isActiveStatus } from '@/app/types/media';
 import { TimeDisplay } from '@/components/common/TimeDisplay';
 
-// Retry button component
-function RetryButton({ task, onRetry }: { task: VideoTask; onRetry: (task: VideoTask) => Promise<void> }) {
-  const [isRetrying, setIsRetrying] = useState(false);
-  
-  if (!canRetry(task)) return null;
-  
-  const handleRetry = () => {
-    setIsRetrying(true);
-    void onRetry(task).finally(() => {
-      setIsRetrying(false);
-    });
-  };
-  
-  return (
-    <Button
-      onClick={handleRetry}
-      disabled={isRetrying}
-      variant="light"
-      size="sm"
-      leftSection={<IconRefresh size={16} />}
-    >
-      {isRetrying ? 'Retrying...' : `Retry (${3 - task.retryCount} left)`}
-    </Button>
-  );
-}
-
 export default function VideoQueue() {
-  const { currentTask } = useVideoStore();
-  const { cancelGeneration, retryGeneration } = useEnhancedVideoGeneration();
+  const { currentTask, taskHistory, removeTask } = useVideoStore();
+  const { cancelGeneration } = useEnhancedVideoGeneration();
   const [retryHistoryOpen, setRetryHistoryOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   if (!currentTask) {
-    return null;
+    return taskHistory.filter(task => task.status === MediaGenerationStatus.Indeterminate).map(task => (
+      <Alert
+        key={task.id}
+        color="orange"
+        title="Video outcome unknown"
+        withCloseButton
+        onClose={() => removeTask(task.id)}
+      >
+        <Text size="sm">Task {task.id}</Text>
+        <Text size="sm">{task.error}</Text>
+        <Text size="sm">Check this task before submitting again. Your provider may have accepted the request.</Text>
+      </Alert>
+    ));
   }
 
   const isActive = isActiveStatus(currentTask.status);
@@ -120,7 +105,11 @@ export default function VideoQueue() {
           <Group gap="xs">
             {isActive && (
               <Button
-                onClick={() => void cancelGeneration(currentTask.id)}
+                loading={cancelling}
+                onClick={() => {
+                  setCancelling(true);
+                  void cancelGeneration(currentTask.id).finally(() => setCancelling(false));
+                }}
                 variant="light"
                 color="red"
                 size="sm"
@@ -128,10 +117,6 @@ export default function VideoQueue() {
               >
                 Cancel
               </Button>
-            )}
-            
-            {currentTask.status === MediaGenerationStatus.Failed && (
-              <RetryButton task={currentTask} onRetry={(task: VideoTask) => retryGeneration(task)} />
             )}
           </Group>
           

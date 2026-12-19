@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { RequestConfig } from '../client/types';
 import { HttpMethod } from '../client/HttpMethod';
@@ -24,6 +25,10 @@ export class FetchVirtualKeyGroupService {
     const qs = new URLSearchParams(Object.entries(params ?? {}).map(([k, v]) => [k, String(v)])).toString();
     return this.client.executeContractRead(`/v1/admin/virtual-key-groups${qs ? `?${qs}` : ''}`,
       (client, options) => client.GET('/v1/admin/virtual-key-groups', { ...options, params: { query } }), config);
+  }
+
+  async listAll(config?: RequestConfig): Promise<VirtualKeyGroupDto[]> {
+    return readAllPages(({ page = 1, pageSize = 100 }) => this.list({ page, pageSize }, config), config?.signal);
   }
 
   async get(id: number, config?: RequestConfig): Promise<VirtualKeyGroupDto> {
@@ -59,9 +64,8 @@ export class FetchVirtualKeyGroupService {
   }
 
   async getKeys(id: number, config?: RequestConfig): Promise<VirtualKeyDto[]> {
-    const result = await this.client.executeContractRead(`/v1/admin/virtual-key-groups/${id}/keys`,
-      (client, options) => client.GET('/v1/admin/virtual-key-groups/{id}/keys', { ...options, params: { path: { id } } }), config);
-    return result.data;
+    return readAllPages(query => this.client.executeContractRead(`/v1/admin/virtual-key-groups/${id}/keys`,
+      (client, options) => client.GET('/v1/admin/virtual-key-groups/{id}/keys', { ...options, params: { path: { id }, query } }), config), config?.signal);
   }
 
   async getTransactionHistory(id: number, params?: TransactionHistoryParams, config?: RequestConfig): Promise<PagedTransactions> {

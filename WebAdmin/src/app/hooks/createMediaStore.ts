@@ -189,8 +189,8 @@ export function createMediaStore<
           ? { ...state.currentTask, ...updates, updatedAt: new Date().toISOString() } as TTask
           : state.currentTask;
         
-        // Clear currentTask if it's completed, failed, or cancelled
-        if (updatedCurrent && ['completed', 'failed', 'cancelled', 'error'].includes(updatedCurrent.status)) {
+        // Terminal outcomes remain in history, no longer in the active queue.
+        if (updatedCurrent && ['completed', 'failed', 'cancelled', 'error', 'indeterminate'].includes(updatedCurrent.status)) {
           updatedCurrent = null;
         }
 

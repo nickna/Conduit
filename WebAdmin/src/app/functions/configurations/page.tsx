@@ -1,6 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { usePaginatedData } from '@/hooks/usePaginatedData';
+import { TablePagination } from '@/components/common/TablePagination';
 import {
   Container,
   Title,
@@ -50,8 +53,10 @@ import { TestFunctionModal } from '@/components/functions/TestFunctionModal';
 
 export default function FunctionConfigurationsPage() {
   const { executeWithAdmin } = useAdminClient();
-  const [configurations, setConfigurations] = useState<FunctionConfigurationDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: configurations = [], error: loadError, isLoading: loading, refetch: loadConfigurations } = useQuery({
+    queryKey: ['function-configurations'],
+    queryFn: ({ signal }) => executeWithAdmin(client => client.functionConfigurations.list({ signal })),
+  });
   const [showModal, setShowModal] = useState(false);
   const [editingConfig, setEditingConfig] = useState<FunctionConfigurationDto | null>(null);
   const [filterProvider, setFilterProvider] = useState<string>('all');
@@ -76,24 +81,6 @@ export default function FunctionConfigurationsPage() {
 
   const isMcp = formData.providerType === FunctionProviderType.Mcp;
 
-  const loadConfigurations = useCallback(async () => {
-    try {
-      setLoading(true);
-      const response = await executeWithAdmin(client =>
-        client.functionConfigurations.list()
-      );
-      setConfigurations(response);
-    } catch (err) {
-      console.warn('Error loading configurations:', err);
-      notify.error(err, 'Failed to load configurations');
-    } finally {
-      setLoading(false);
-    }
-  }, [executeWithAdmin]);
-
-  useEffect(() => {
-    void loadConfigurations();
-  }, [loadConfigurations]);
 
   const handleCreate = async () => {
     try {
@@ -220,6 +207,7 @@ export default function FunctionConfigurationsPage() {
     if (filterPurpose !== 'all' && config.purpose.toString() !== filterPurpose) return false;
     return true;
   });
+  const paging = usePaginatedData(filteredConfigurations);
 
   const confirmFunctionCacheInvalidation = () => {
     modals.openConfirmModal({
@@ -297,7 +285,7 @@ export default function FunctionConfigurationsPage() {
                 label="Provider"
                 placeholder="All Providers"
                 value={filterProvider}
-                onChange={(value) => setFilterProvider(value ?? 'all')}
+                onChange={(value) => { setFilterProvider(value ?? 'all'); paging.handlePageChange(1); }}
                 data={[
                   { value: 'all', label: 'All Providers' },
                   ...getAvailableFunctionProviders().map(p => ({
@@ -311,7 +299,7 @@ export default function FunctionConfigurationsPage() {
                 label="Purpose"
                 placeholder="All Purposes"
                 value={filterPurpose}
-                onChange={(value) => setFilterPurpose(value ?? 'all')}
+                onChange={(value) => { setFilterPurpose(value ?? 'all'); paging.handlePageChange(1); }}
                 data={[
                   { value: 'all', label: 'All Purposes' },
                   { value: FunctionPurpose.Search.toString(), label: 'Search' },
@@ -327,6 +315,7 @@ export default function FunctionConfigurationsPage() {
 
         <Card withBorder>
           <LoadingOverlay visible={loading} />
+          {loadError && <Text c="red">Failed to load function configurations. {loadError.message}</Text>}
           <Table striped highlightOnHover>
             <Table.Thead>
               <Table.Tr>
@@ -350,7 +339,7 @@ export default function FunctionConfigurationsPage() {
                   </Table.Td>
                 </Table.Tr>
               ) : (
-                filteredConfigurations.map((config) => (
+                paging.paginatedData.map((config) => (
                   <Table.Tr key={config.id}>
                     <Table.Td>
                       <div>
@@ -414,6 +403,10 @@ export default function FunctionConfigurationsPage() {
               )}
             </Table.Tbody>
           </Table>
+          {paging.totalItems > 0 && (
+            <TablePagination total={paging.totalItems} page={paging.page} pageSize={paging.pageSize}
+              onPageChange={paging.handlePageChange} onPageSizeChange={paging.handlePageSizeChange} />
+          )}
         </Card>
       </Stack>
 

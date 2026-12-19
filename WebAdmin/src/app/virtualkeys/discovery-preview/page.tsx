@@ -35,6 +35,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { notify } from '@/lib/notifications';
 import type { components, VirtualKeyDto } from '@/lib/admin-api';
 import { withAdminClient } from '@/lib/client/adminClient';
+import { ModelCapability } from '@/lib/gateway-api/types';
 import { useClipboard } from '@mantine/hooks';
 
 type DiscoveryPreviewResponse = components['schemas']['DiscoveryModelsResponse'];
@@ -43,17 +44,12 @@ type DiscoveryCapabilityValue =
 
 const CAPABILITY_FILTERS = [
   { value: '', label: 'All capabilities' },
-  { value: 'chat', label: 'Chat' },
-  { value: 'vision', label: 'Vision' },
-  { value: 'audio_transcription', label: 'Audio Transcription' },
-  { value: 'text_to_speech', label: 'Text to Speech' },
-  { value: 'realtime_audio', label: 'Realtime Audio' },
-  { value: 'video_generation', label: 'Video Generation' },
-  { value: 'image_generation', label: 'Image Generation' },
-  { value: 'embeddings', label: 'Embeddings' },
-  { value: 'function_calling', label: 'Function Calling' },
-  { value: 'tool_use', label: 'Tool Use' },
-  { value: 'json_mode', label: 'JSON Mode' },
+  ...Object.values(ModelCapability)
+    .filter(capability => capability !== ModelCapability.ToolUse)
+    .map(value => ({
+      value,
+      label: value.split('_').map(part => part === 'pdf' ? 'PDF' : part[0].toUpperCase() + part.slice(1)).join(' '),
+    })),
 ];
 
 export default function VirtualKeyDiscoveryPreviewPage() {
@@ -69,31 +65,25 @@ export default function VirtualKeyDiscoveryPreviewPage() {
 
   // Fetch virtual keys on mount
   useEffect(() => {
-    void fetchVirtualKeys();
+    const controller = new AbortController();
+    void fetchVirtualKeys(controller.signal);
+    return () => controller.abort();
   }, []);
 
-  const fetchVirtualKeys = async () => {
+  const fetchVirtualKeys = async (signal?: AbortSignal) => {
     try {
       setIsLoadingKeys(true);
       setError(null);
       
-      const result = await withAdminClient(client => 
-        client.virtualKeys.list(1, 1000)
-      );
-      
-      const data = result.items;
-      
-      // Filter out items without valid IDs and ensure they match VirtualKeyDto type
-      const validKeys = data.filter((key): key is VirtualKeyDto => 
-        key.id !== undefined && key.id !== null
-      );
-      setVirtualKeys(validKeys);
+      const keys = await withAdminClient(client => client.virtualKeys.listAll({ signal }));
+      setVirtualKeys(keys);
     } catch (err) {
+      if (signal?.aborted) return;
       console.error('Error fetching virtual keys:', err);
       setError(err as Error);
       notify.error(new Error('Failed to load virtual keys'));
     } finally {
-      setIsLoadingKeys(false);
+      if (!signal?.aborted) setIsLoadingKeys(false);
     }
   };
 

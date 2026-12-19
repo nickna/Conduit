@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { components } from '@/generated/admin-api';
 import type { RequestConfig } from '../client/types';
@@ -19,12 +20,11 @@ export class FetchModelAuthorService {
    * Get all model authors
    */
   async list(config?: RequestConfig): Promise<ModelAuthorDto[]> {
-    const result = await this.client.executeContractRead(
+    return readAllPages(paging => this.client.executeContractRead(
       '/v1/admin/model-authors',
-      (contractClient, options) => contractClient.GET('/v1/admin/model-authors', options),
+      (contractClient, options) => contractClient.GET('/v1/admin/model-authors', { ...options, params: { query: paging } }),
       config,
-    );
-    return result.data;
+    ), config?.signal);
   }
 
   /**
@@ -45,15 +45,14 @@ export class FetchModelAuthorService {
    * Get series by author
    */
   async getSeries(id: number, config?: RequestConfig): Promise<SimpleModelSeriesDto[]> {
-    const result = await this.client.executeContractRead(
+    return readAllPages(paging => this.client.executeContractRead(
       `/v1/admin/model-authors/${id}/series`,
       (contractClient, options) => contractClient.GET('/v1/admin/model-authors/{id}/series', {
         ...options,
-        params: { path: { id } },
+        params: { path: { id }, query: paging },
       }),
       config,
-    );
-    return result.data;
+    ), config?.signal);
   }
 
   // Author-management views fetch authors, series, and models once each and derive counts locally.

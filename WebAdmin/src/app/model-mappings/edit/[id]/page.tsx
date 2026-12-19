@@ -26,12 +26,11 @@ import { withAdminClient } from '@/lib/client/adminClient';
 import { formatScore, formatTokenLimit } from '@/utils/modelHelpers';
 import type { 
   ModelProviderMappingDto, 
-  UpdateModelProviderMappingDto,
   ConduitAdminClient,
   ModelProviderAvailabilityDto,
 } from '@/lib/admin-api';
 
-type AvailableProvider = ModelProviderAvailabilityDto;
+import { findMappingAssociation, mappingChanges } from '../mappingEdit';
 
 interface AssociationDetails extends ModelProviderAvailabilityDto {
   modelId: number;
@@ -63,80 +62,53 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
   const [modelAliasError, setModelAliasError] = useState<string>('');
 
   useEffect(() => {
-    if (isValidId) {
-      void fetchData();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!isValidId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const fetchData = async () => {
+      try {
+        setIsLoading(true);
+        setError('');
 
-  const fetchData = async () => {
-    try {
-      setIsLoading(true);
-      setError('');
-
-      // Fetch the current mapping
-      const mappingData = await withAdminClient((client: ConduitAdminClient) => 
-        client.modelMappings.getById(mappingId)
-      );
-      setCurrentMapping(mappingData);
-      
-      // Fetch all mappings for validation
-      const mappingsData = await withAdminClient((client: ConduitAdminClient) => 
-        client.modelMappings.list()
-      );
-      setExistingMappings(mappingsData);
-
-      // Get the model ID from the association
-      // First, we need to get all models and find which one has this association
-      const models = await withAdminClient((client: ConduitAdminClient) => 
-        client.models.list()
-      );
-      
-      // Find the model that contains this association
-      let foundAssociation: AssociationDetails | null = null;
-      
-      for (const model of models) {
-        const modelId = model.id;
-        if (modelId === undefined) continue;
-        
-        const availableProviders = await withAdminClient(async (client: ConduitAdminClient) => 
-          client.models.getModelProviders(modelId)
+        // Fetch the current mapping
+        const mappingData = await withAdminClient((client: ConduitAdminClient) =>
+          client.modelMappings.getById(mappingId, { signal })
         );
-        
-        const association = availableProviders.find(
-          (a: AvailableProvider) => a.associationId === mappingData.modelProviderTypeAssociationId
+        setCurrentMapping(mappingData);
+
+        // Fetch all mappings for validation
+        const mappingsData = await withAdminClient((client: ConduitAdminClient) =>
+          client.modelMappings.list({ signal })
         );
-        
-        if (association) {
-          foundAssociation = {
-            ...association,
-            modelId: modelId,
-            modelName: model.name ?? 'Unknown Model'
-          };
-          break;
+        setExistingMappings(mappingsData);
+
+        const foundAssociation = await withAdminClient(client =>
+          findMappingAssociation(client, mappingData.modelProviderTypeAssociationId, signal)
+        );
+        if (!foundAssociation) {
+          setError('Could not find the ModelProviderTypeAssociation for this mapping. The association may have been deleted.');
+        } else {
+          setAssociationDetails(foundAssociation);
         }
-      }
-      
-      if (!foundAssociation) {
-        setError('Could not find the ModelProviderTypeAssociation for this mapping. The association may have been deleted.');
-      } else {
-        setAssociationDetails(foundAssociation);
-      }
 
-      // Set form values
-      setModelAlias(mappingData.modelAlias);
-      setProviderId(mappingData.providerId.toString());
-      setPriority(mappingData.priority ?? 100);
-      setWeight(mappingData.weight ?? 1);
-      setIsEnabled(mappingData.isEnabled);
+        // Set form values
+        setModelAlias(mappingData.modelAlias);
+        setProviderId(mappingData.providerId.toString());
+        setPriority(mappingData.priority ?? 100);
+        setWeight(mappingData.weight ?? 1);
+        setIsEnabled(mappingData.isEnabled);
 
-    } catch (err) {
-      console.error('Error fetching data:', err);
-      setError('Failed to load model mapping data');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+      } catch (err) {
+        if (signal.aborted) return;
+        console.error('Error fetching data:', err);
+        setError('Failed to load model mapping data');
+      } finally {
+        if (!signal.aborted) setIsLoading(false);
+      }
+    };
+    void fetchData();
+    return () => controller.abort();
+  }, [isValidId, mappingId]);
 
   const validateModelAlias = (value: string): boolean => {
     if (!value?.trim()) {
@@ -187,15 +159,13 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
     try {
       setIsSaving(true);
 
-      const updateData: UpdateModelProviderMappingDto = {
-        modelAlias,
-        providerId: parseInt(providerId, 10),
-        providerModelId: associationDetails?.identifier ?? currentMapping.providerModelId,
-        modelProviderTypeAssociationId: currentMapping.modelProviderTypeAssociationId,
-        priority,
-        weight,
-        isEnabled,
-      };
+      const updateData = mappingChanges(currentMapping, {
+        modelAlias, providerId: Number(providerId), priority, weight, isEnabled,
+      });
+      if (Object.keys(updateData).length === 0) {
+        router.push('/model-mappings');
+        return;
+      }
 
       await withAdminClient((client: ConduitAdminClient) => 
         client.modelMappings.update(mappingId, updateData)
@@ -206,7 +176,7 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
       router.push('/model-mappings');
     } catch (err) {
       console.error('Error updating mapping:', err);
-      notify.error('Failed to update model mapping');
+      notify.error(err, 'Failed to update model mapping');
     } finally {
       setIsSaving(false);
     }

@@ -6,9 +6,9 @@ import {
   type RetryStrategy,
 } from "@/lib/conduit-common";
 import {
-  createVideoSignalRClient,
-  disconnectVideoSignalRClient,
-} from "@/lib/client/videoSignalRClient";
+  getVideoReconciler,
+  trackVideoTask,
+} from "./video-tracking";
 import type { paths } from "@/generated/gateway-api";
 import {
   gatewayEphemeralKeySchema,
@@ -21,12 +21,14 @@ import {
   GATEWAY_CONTRACT_ROUTES,
   materializeContractPath,
 } from "@/lib/api-transport/contract-routes";
-import { createGatewayError } from "./errors";
+import { createGatewayError, isAuthError, isConflictError } from "./errors";
 import { parseGatewaySse } from "./streaming";
 import { HttpMethod } from "@/lib/conduit-common/http";
 import type {
   ChatStreamEvent,
   DiscoveryResponse,
+  DiscoveredFunction,
+  GatewaySchemas,
   FunctionExecutionResponse,
   GatewayClientConfig,
   ChatAttachment,
@@ -80,7 +82,8 @@ function normalizeVideoTask(raw: JsonRecord): VideoTaskResponse {
 
 export class GatewayClient extends ContractApiClient<paths> {
   private readonly baseURL: string;
-  private readonly apiKey: string;
+  private apiKey: string;
+  private readonly refreshApiKey?: GatewayClientConfig["refreshApiKey"];
 
   constructor(config: GatewayClientConfig) {
     const baseURL = config.baseURL.replace(/\/$/, "");
@@ -95,6 +98,7 @@ export class GatewayClient extends ContractApiClient<paths> {
     });
     this.baseURL = baseURL;
     this.apiKey = config.apiKey;
+    this.refreshApiKey = config.refreshApiKey;
   }
 
   protected getAuthHeaders(): Record<string, string> {
@@ -103,6 +107,14 @@ export class GatewayClient extends ContractApiClient<paths> {
 
   protected getDefaultRetryStrategy(): RetryStrategy {
     return DEFAULT_RETRY_STRATEGIES.gateway;
+  }
+
+  protected override canReplay(method: HttpMethod, url: string, headers: Record<string, string>): boolean {
+    if (super.canReplay(method, url, headers)) return true;
+    const key = headers["idempotency-key"]?.trim();
+    return method === HttpMethod.POST &&
+      url === this.buildUrl(GATEWAY_CONTRACT_ROUTES.executeFunction) &&
+      !!key && key.length <= 200;
   }
 
   protected override handleErrorResponse(
@@ -149,7 +161,7 @@ export class GatewayClient extends ContractApiClient<paths> {
   readonly auth = {
     generateEphemeralKey: async (
       virtualKey: string,
-      options?: { metadata?: JsonRecord },
+      options?: { metadata?: { sourceIP?: string; userAgent?: string; purpose?: string; requestId?: string } },
     ) => {
       const response = await this.gatewayRequest<{
         ephemeral_key: string;
@@ -159,7 +171,12 @@ export class GatewayClient extends ContractApiClient<paths> {
         method: "POST",
         headers: { Authorization: `Bearer ${virtualKey}` },
         body: JSON.stringify({
-          metadata: { requestId: randomRequestId(), ...options?.metadata },
+          metadata: {
+            request_id: options?.metadata?.requestId ?? randomRequestId(),
+            source_ip: options?.metadata?.sourceIP,
+            user_agent: options?.metadata?.userAgent,
+            purpose: options?.metadata?.purpose,
+          } satisfies GatewaySchemas["EphemeralKeyMetadata"],
         }),
       });
       return parseCriticalResponse(
@@ -177,6 +194,20 @@ export class GatewayClient extends ContractApiClient<paths> {
       return this.gatewayRequest<DiscoveryResponse>(
         `${GATEWAY_CONTRACT_ROUTES.discoveryModels}?capability=${encodeURIComponent(capability)}`,
       );
+    },
+    getFunctions: async (): Promise<DiscoveredFunction[]> => {
+      const response = await this.gatewayRequest<GatewaySchemas["FunctionDiscoveryResponse"]>(
+        GATEWAY_CONTRACT_ROUTES.discoveryFunctions,
+      );
+      return (response.functions ?? []).flatMap((item) => {
+        if (!item.is_enabled || !item.id || item.id < 1) return [];
+        return [{
+          id: item.id,
+          configurationName: item.configuration_name ?? `Function ${item.id}`,
+          providerType: item.provider_type ?? "",
+          isEnabled: item.is_enabled,
+        }];
+      });
     },
     getFunctionParameters: async (id: number) => {
       if (id < 1) throw new Error("Function configuration ID must be positive");
@@ -218,6 +249,12 @@ export class GatewayClient extends ContractApiClient<paths> {
   };
 
   readonly chat = {
+    complete: (body: JsonRecord, options: RequestOptions = {}) =>
+      this.gatewayRequest<GatewaySchemas["ChatCompletionResponse"]>(
+        GATEWAY_CONTRACT_ROUTES.chatCompletions,
+        { method: "POST", body: JSON.stringify({ ...body, stream: false }) },
+        { timeout: 300_000, ...options },
+      ),
     create: async (
       body: JsonRecord,
       options: RequestOptions = {},
@@ -228,6 +265,7 @@ export class GatewayClient extends ContractApiClient<paths> {
         options.timeout ?? 300_000,
       );
       const abort = () => controller.abort();
+      if (options.signal?.aborted) controller.abort();
       options.signal?.addEventListener("abort", abort, { once: true });
       try {
         const response = await fetch(`${this.baseURL}${GATEWAY_CONTRACT_ROUTES.chatCompletions}`, {
@@ -260,30 +298,44 @@ export class GatewayClient extends ContractApiClient<paths> {
 
   readonly videos = {
     getTaskStatus: async (taskId: string, options: RequestOptions = {}) => {
-      const raw = await this.gatewayRequest<JsonRecord>(
-        materializeContractPath(GATEWAY_CONTRACT_ROUTES.videoTaskStatus, { taskId }),
-        {},
-        options,
-      );
-      return normalizeVideoTask(parseCriticalResponse(
+      const path = materializeContractPath(GATEWAY_CONTRACT_ROUTES.videoTaskStatus, { taskId });
+      const key = this.apiKey;
+      const read = () => this.gatewayRequest<JsonRecord>(path, {}, options);
+      const raw = await read().catch(async (error: unknown) => {
+        if (!isAuthError(error) || !this.refreshApiKey || options.signal?.aborted) throw error;
+        if (this.apiKey === key) this.apiKey = await this.refreshApiKey(key);
+        return read();
+      });
+      const task = normalizeVideoTask(parseCriticalResponse(
         gatewayVideoTaskSchema,
         raw,
         "Gateway video task status",
       ));
+      if (task.task_id !== taskId) throw new Error("Unexpected video task ID");
+      return task;
     },
-    cancelTask: (taskId: string, options: RequestOptions = {}) =>
-      this.gatewayRequest<void>(
-        materializeContractPath(GATEWAY_CONTRACT_ROUTES.cancelVideoTask, { taskId }),
-        { method: "DELETE" },
-        options,
-      ),
+    cancelTask: async (taskId: string, options: RequestOptions = {}) => {
+      const reconcile = getVideoReconciler(this.baseURL, taskId);
+      try {
+        await this.gatewayRequest<void>(
+          materializeContractPath(GATEWAY_CONTRACT_ROUTES.cancelVideoTask, { taskId }),
+          { method: "DELETE" },
+          options,
+        );
+      } catch (error) {
+        if (!isConflictError(error)) throw error;
+      }
+      // The worker can win a race with DELETE, or the provider outcome can be unknown.
+      if (reconcile) await reconcile();
+      else await this.videos.getTaskStatus(taskId, options);
+    },
     generateWithProgress: async (
       body: JsonRecord,
       callbacks: VideoProgressCallbacks = {},
       options: RequestOptions = {},
     ): Promise<{
       taskId: string;
-      result: Promise<VideoGenerationResponse>;
+      result: Promise<VideoGenerationResponse | undefined>;
     }> => {
       const raw = await this.gatewayRequest<JsonRecord>(
         GATEWAY_CONTRACT_ROUTES.createVideoTask,
@@ -300,97 +352,11 @@ export class GatewayClient extends ContractApiClient<paths> {
       ));
       const taskId = initial.task_id;
       callbacks.onStarted?.(taskId, initial.estimated_time_to_completion);
-      const signalRClient = createVideoSignalRClient(taskId);
-
-      const result = new Promise<VideoGenerationResponse>((resolve, reject) => {
-        let settled = false;
-        const finish = (callback: () => void) => {
-          if (settled) return;
-          settled = true;
-          void disconnectVideoSignalRClient(taskId, signalRClient);
-          callback();
-        };
-
-        void signalRClient
-          .connect(taskId, undefined, {
-            onProgress: (update) =>
-              callbacks.onProgress?.({
-                percentage: update.progress ?? 0,
-                status: update.status,
-                message: update.message,
-              }),
-            onCompleted: () => {
-              void this.videos
-                .getTaskStatus(taskId, options)
-                .then((status) => {
-                  const completed = status.result;
-                  if (completed)
-                    finish(() => {
-                      callbacks.onCompleted?.(completed);
-                      resolve(completed);
-                    });
-                })
-                .catch(() => undefined);
-            },
-            onFailed: (message) =>
-              finish(() => {
-                callbacks.onFailed?.(message, false);
-                reject(new Error(message));
-              }),
-          })
-          .catch(() => {
-            void disconnectVideoSignalRClient(taskId, signalRClient);
-          });
-
-        const started = Date.now();
-        const poll = async (delay = 1_000): Promise<void> => {
-          if (settled) return;
-          if (options.signal?.aborted)
-            return finish(() =>
-              reject(new DOMException("Aborted", "AbortError")),
-            );
-          if (Date.now() - started > 600_000)
-            return finish(() =>
-              reject(new Error("Video generation timed out")),
-            );
-          try {
-            const status = await this.videos.getTaskStatus(taskId, options);
-            callbacks.onProgress?.({
-              percentage: status.progress,
-              status: status.status,
-              message: status.message,
-            });
-            const normalized = status.status.toLowerCase();
-            if (normalized === "completed" && status.result) {
-              const completed = status.result;
-              return finish(() => {
-                callbacks.onCompleted?.(completed);
-                resolve(completed);
-              });
-            }
-            if (
-              ["failed", "cancelled", "timedout", "timed_out"].includes(
-                normalized,
-              )
-            ) {
-              const message = status.error ?? `Video task ${normalized}`;
-              return finish(() => {
-                callbacks.onFailed?.(message, normalized.includes("timed"));
-                reject(new Error(message));
-              });
-            }
-          } catch (error) {
-            if (options.signal?.aborted) {
-              const rejection =
-                error instanceof Error ? error : new Error(String(error));
-              return finish(() => reject(rejection));
-            }
-          }
-          setTimeout(() => void poll(Math.min(delay * 2, 10_000)), delay);
-        };
-        void poll();
-      });
-
+      const result = trackVideoTask(
+        this.baseURL, taskId,
+        (signal) => this.videos.getTaskStatus(taskId, { ...options, signal }),
+        callbacks, options.signal,
+      );
       return { taskId, result };
     },
   };
@@ -431,7 +397,7 @@ export class GatewayClient extends ContractApiClient<paths> {
       throw new Error("File is required and cannot be empty");
     const form = new FormData();
     form.append("file", file, file instanceof File ? file.name : "upload.bin");
-    if (options.mediaType) form.append("mediaType", options.mediaType);
+    if (options.mediaType) form.append("media_type", options.mediaType);
 
     if (typeof XMLHttpRequest === "undefined" || !options.onProgress) {
       const result = await this.gatewayRequest<MediaUploadResponse>(

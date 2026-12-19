@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { RequestConfig } from '../client/types';
 import type { components } from '@/generated/admin-api';
@@ -75,6 +76,10 @@ export class FetchProvidersService {
     const query = { page, pageSize };
     return this.client.executeContractRead(`/v1/admin/providers?page=${page}&pageSize=${pageSize}`,
       (contractClient, options) => contractClient.GET('/v1/admin/providers', { ...options, params: { query } }), config);
+  }
+
+  async listAll(config?: RequestConfig): Promise<ProviderDto[]> {
+    return readAllPages(({ page = 1, pageSize = 100 }) => this.list(page, pageSize, config), config?.signal);
   }
 
   /**

@@ -41,18 +41,28 @@ export function ModelMappingSelector({
   const { mappings, isLoading, error: loadError } = useModelMappings();
   const [searchValue, setSearchValue] = useState('');
 
-  // Convert mappings to select items
-  const selectItems: SelectItem[] = mappings.map((mapping) => {
-    return {
-      value: String(mapping.modelProviderTypeAssociationId),
+  // Multiple routing aliases can share one pricing association. Catalog links
+  // can also be priced before the first alias is configured.
+  const choices = new Map<string, SelectItem>();
+  for (const mapping of mappings) {
+    const id = String(mapping.modelProviderTypeAssociationId);
+    const existing = choices.get(id);
+    if (existing) {
+      existing.label += `, ${mapping.modelAlias}`;
+      continue;
+    }
+    choices.set(id, {
+      value: id,
       label: mapping.modelAlias,
       provider: mapping.provider?.displayName,
       providerType: mapping.provider?.providerType,
       modelId: mapping.providerModelId,
-    };
-  });
-
-  // Group items by provider - removed as unused
+    });
+  }
+  for (const id of value) {
+    if (!choices.has(String(id))) choices.set(String(id), { value: String(id), label: `Provider identifier #${id}` });
+  }
+  const selectItems = [...choices.values()];
 
   // Filter items based on search
   const filteredItems = selectItems.filter(item => {
@@ -100,7 +110,7 @@ export function ModelMappingSelector({
     );
   }
 
-  if (mappings.length === 0) {
+  if (selectItems.length === 0) {
     return (
       <Alert icon={<IconInfoCircle size={16} />} color="yellow">
         No model mappings available. Please configure model mappings first.

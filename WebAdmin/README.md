@@ -16,7 +16,9 @@ remain stable.
 1. Admin logs in through Clerk authentication
 2. WebAdmin verifies user has `siteadmin: true` in Clerk metadata
 3. Server uses `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` for backend API calls
-4. All admin operations use master key authentication server-side
+4. In production, each direct browser request to Admin uses its own single-use master key.
+   Browser requests to Gateway use a short-lived token for the WebAdmin virtual key.
+   See [Virtual Key Management](docs/VIRTUAL-KEY-MANAGEMENT.md) for function access and first use.
 
 ### Key Benefits
 - 🚀 **Focused API clients**: No general-purpose package dependency in the application
@@ -74,9 +76,11 @@ obsolete nested dependency (#1486).
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `NEXT_PUBLIC_CONDUIT_ADMIN_API_URL` | Admin API endpoint | `http://localhost:5002` |
-| `NEXT_PUBLIC_CONDUIT_CORE_API_URL` | Gateway API endpoint | `http://localhost:5000` |
-| `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` | Backend service authentication key | `alpha` |
+| `CONDUIT_ADMIN_API_EXTERNAL_URL` | Browser-facing Admin endpoint | `http://localhost:5002` |
+| `CONDUIT_API_EXTERNAL_URL` | Browser-facing Gateway endpoint | `http://localhost:5000` |
+| `CONDUIT_ADMIN_API_BASE_URL` | Server-facing Admin endpoint | `http://admin:8080` in Compose |
+| `CONDUIT_API_BASE_URL` | Server-facing Gateway endpoint | `http://api:8080` in Compose |
+| `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` | Backend service authentication key | Required |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key for authentication | Required |
 | `CLERK_SECRET_KEY` | Clerk secret key for authentication | Required |
 | `NEXT_PUBLIC_ENABLE_REAL_TIME_UPDATES` | Enable SignalR features | `true` |

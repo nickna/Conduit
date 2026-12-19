@@ -78,6 +78,7 @@ services:
       # Shared backend credential used by Gateway, Admin, and server-side WebAdmin calls.
       CONDUIT_API_TO_API_BACKEND_AUTH_KEY: "${CONDUIT_API_TO_API_BACKEND_AUTH_KEY:?Set CONDUIT_API_TO_API_BACKEND_AUTH_KEY to a strong shared backend secret in .env}"
       # Forward the published Gateway security settings explicitly.
+      GatewayApi__AllowedOrigins__0: "${GatewayApi__AllowedOrigins__0:-http://localhost:3000}"
       CONDUIT_CORE_RATE_LIMITING_ENABLED: "${CONDUIT_CORE_RATE_LIMITING_ENABLED:-true}"
       CONDUIT_CORE_RATE_LIMIT_MAX_REQUESTS: "${CONDUIT_CORE_RATE_LIMIT_MAX_REQUESTS:-1000}"
       CONDUIT_CORE_RATE_LIMIT_WINDOW_SECONDS: "${CONDUIT_CORE_RATE_LIMIT_WINDOW_SECONDS:-60}"
@@ -179,7 +180,7 @@ services:
       CONDUIT_API_TO_API_BACKEND_AUTH_KEY: "${CONDUIT_API_TO_API_BACKEND_AUTH_KEY:?Set CONDUIT_API_TO_API_BACKEND_AUTH_KEY to a strong shared backend secret in .env}"
       # Redis cache configuration - using new REDIS_URL format
       REDIS_URL: "redis://redis:6379"
-      AdminApi__AllowedOrigins__0: http://localhost:3000
+      AdminApi__AllowedOrigins__0: "${AdminApi__AllowedOrigins__0:-http://localhost:3000}"
       # Batch Cache Invalidation configuration
       CacheInvalidation__BatchingEnabled: "true"
       CacheInvalidation__BatchWindow: "00:00:00.100"  # 100ms
@@ -253,15 +254,15 @@ services:
         condition: service_healthy
     environment:
       # Next.js specific environment variables
-      NODE_ENV: development
+      NODE_ENV: production
       PORT: 3000
       # Server-side environment variables
       CONDUIT_API_TO_API_BACKEND_AUTH_KEY: "${CONDUIT_API_TO_API_BACKEND_AUTH_KEY:?Set CONDUIT_API_TO_API_BACKEND_AUTH_KEY to a strong shared backend secret in .env}"
       CONDUIT_API_BASE_URL: http://api:8080
       CONDUIT_ADMIN_API_BASE_URL: http://admin:8080
-      # External URLs for SignalR connections from browser
-      CONDUIT_API_EXTERNAL_URL: http://localhost:5000
-      CONDUIT_ADMIN_API_EXTERNAL_URL: http://localhost:5002
+      # Browser-facing URLs for API calls and SignalR
+      CONDUIT_API_EXTERNAL_URL: "${CONDUIT_API_EXTERNAL_URL:-http://localhost:5000}"
+      CONDUIT_ADMIN_API_EXTERNAL_URL: "${CONDUIT_ADMIN_API_EXTERNAL_URL:-http://localhost:5002}"
       # Clerk authentication for WebAdmin access (Required)
       # Get these values from your Clerk dashboard at https://dashboard.clerk.com
       # Users must have siteadmin: true in their public metadata to access the WebAdmin
@@ -278,8 +279,8 @@ services:
       ERROR_REPORTING_SAMPLE_RATE: "${ERROR_REPORTING_SAMPLE_RATE:-1}"
       ERROR_REPORTING_RELEASE: "${ERROR_REPORTING_RELEASE:-unknown}"
       ERROR_REPORTING_ENVIRONMENT: "${ERROR_REPORTING_ENVIRONMENT:-development}"
-      # Disable Clerk authentication for development
-      CLERK_AUTH_ENABLED: "false"
+      # Only the explicit development overlay enables local access.
+      CLERK_AUTH_ENABLED: "true"
     expose:
       - "3000"
     restart: on-failure

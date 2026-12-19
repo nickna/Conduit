@@ -40,7 +40,7 @@ describe('provider sync generated operations', () => {
       ? { data: payload, pagination: { page: 2, pageSize: name === 'runs' ? 25 : 50, totalItems: 1, totalPages: 1 } }
       : payload;
     mockFetch.mockResolvedValueOnce(response(wirePayload));
-    await expect(invoke(client())).resolves.toEqual(payload);
+    await expect(invoke(client())).resolves.toEqual(wirePayload);
     const request = mockFetch.mock.calls[0]?.[0] as Request;
     expect(request.method).toBe(method);
     expect(request.url).toBe(`https://admin.test${path}`);

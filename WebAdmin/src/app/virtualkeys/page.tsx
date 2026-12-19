@@ -25,7 +25,9 @@ import {
   IconLayersLinked,
 } from '@tabler/icons-react';
 import { StatCardGrid } from '@/components/common/StatCardGrid';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { WebAdminKeyAccess } from '@/components/virtualkeys/WebAdminKeyAccess';
 import { useDisclosure } from '@mantine/hooks';
 import { VirtualKeysTable } from '@/components/virtualkeys/VirtualKeysTable';
 import { 
@@ -37,7 +39,7 @@ import { exportToCSV, exportToJSON, formatDateForExport } from '@/lib/utils/expo
 import { notify } from '@/lib/notifications';
 import { TablePagination } from '@/components/common/TablePagination';
 import { usePaginatedData } from '@/hooks/usePaginatedData';
-import type { VirtualKeyDto, VirtualKeyGroupDto } from '@/lib/admin-api';
+import type { VirtualKeyDto } from '@/lib/admin-api';
 import { withAdminClient } from '@/lib/client/adminClient';
 
 export default function VirtualKeysPage() {
@@ -46,61 +48,19 @@ export default function VirtualKeysPage() {
   const [viewModalOpened, { open: openViewModal, close: closeViewModal }] = useDisclosure(false);
   const [selectedKey, setSelectedKey] = useState<VirtualKeyDto | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [virtualKeys, setVirtualKeys] = useState<VirtualKeyDto[]>([]);
-  const [virtualKeyGroups, setVirtualKeyGroups] = useState<VirtualKeyGroupDto[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchVirtualKeys = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      
-      const result = await withAdminClient(client => 
-        client.virtualKeys.list(1, 1000)
-      );
-      
-      // Filter out items without valid IDs and ensure they match VirtualKeyDto type
-      const validKeys = result.items.filter((key): key is VirtualKeyDto => 
-        key.id !== undefined && key.id !== null
-      );
-      setVirtualKeys(validKeys);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const fetchVirtualKeyGroups = useCallback(async () => {
-    try {
-      const groupsResult = await withAdminClient(client =>
-        client.virtualKeyGroups.list()
-      );
-      setVirtualKeyGroups(groupsResult.data ?? []);
-    } catch (err) {
-      console.warn('Error fetching virtual key groups:', err);
-    }
-  }, []);
-
-  // Fetch virtual keys and groups on mount
-  useEffect(() => {
-    let cancelled = false;
-    
-    const loadData = async () => {
-      if (cancelled) return;
-      await Promise.all([
-        fetchVirtualKeys(),
-        fetchVirtualKeyGroups()
-      ]);
-    };
-    
-    void loadData();
-    
-    return () => {
-      cancelled = true;
-    };
-  }, [fetchVirtualKeys, fetchVirtualKeyGroups]);
+  // Search, aggregate counts and exports operate on the entire collection.
+  const keys = useQuery({
+    queryKey: ['virtual-keys', 'all'],
+    queryFn: ({ signal }) => withAdminClient(client => client.virtualKeys.listAll({ signal })),
+  });
+  const groups = useQuery({
+    queryKey: ['virtual-key-groups', 'all'],
+    queryFn: ({ signal }) => withAdminClient(client => client.virtualKeyGroups.listAll({ signal })),
+  });
+  const { data: virtualKeys = [], refetch: fetchVirtualKeys } = keys;
+  const { data: virtualKeyGroups = [], refetch: fetchVirtualKeyGroups } = groups;
+  const isLoading = keys.isLoading || groups.isLoading;
+  const error = keys.error ?? groups.error;
 
   // Filter virtual keys based on search query
   const filteredKeys = virtualKeys.filter((key) => {
@@ -173,7 +133,7 @@ export default function VirtualKeysPage() {
       name: key.keyName,
       keyPrefix: key.keyPrefix ?? 'N/A',
       virtualKeyGroupId: key.virtualKeyGroupId,
-      currentBalance: groupBalanceMap.get(key.virtualKeyGroupId) ?? 0,
+      currentBalance: groupBalanceMap.get(key.virtualKeyGroupId) ?? null,
       status: key.isEnabled ? 'Active' : 'Disabled',
       createdAt: formatDateForExport(key.createdAt),
       allowedModels: key.allowedModels?.join(',') ?? '',
@@ -217,7 +177,7 @@ export default function VirtualKeysPage() {
     // Enrich the keys data with balance information
     const enrichedKeys = filteredKeys.map(key => ({
       ...key,
-      currentBalance: groupBalanceMap.get(key.virtualKeyGroupId) ?? 0
+      currentBalance: groupBalanceMap.get(key.virtualKeyGroupId) ?? null
     }));
 
     exportToJSON(
@@ -279,7 +239,7 @@ export default function VirtualKeysPage() {
         <Group>
           <Menu shadow="md" width={200}>
             <Menu.Target>
-              <Button variant="light" leftSection={<IconDownload size={16} />}>
+              <Button disabled={isLoading} variant="light" leftSection={<IconDownload size={16} />}>
                 Export
               </Button>
             </Menu.Target>
@@ -311,6 +271,8 @@ export default function VirtualKeysPage() {
 
       {/* Statistics Cards */}
       <StatCardGrid items={statCards} />
+
+      <WebAdminKeyAccess onEdit={handleEdit} />
 
       {/* Virtual Keys Table */}
       <Card>

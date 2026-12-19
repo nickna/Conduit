@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useAdminPage } from '@/hooks/useAdminPage';
+import { TablePagination } from '@/components/common/TablePagination';
 import {
   Table,
   ScrollArea,
@@ -22,7 +23,7 @@ import {
 } from '@mantine/core';
 import { IconDots, IconEye, IconCheck, IconX } from '@tabler/icons-react';
 import { modals } from '@mantine/modals';
-import type { DriftItemDto, DriftItemFilter } from '@/lib/admin-api';
+import type { DriftItemDto, BulkDriftActionResponse } from '@/lib/admin-api';
 import { formatters } from '@/lib/utils/formatters';
 import {
   fetchDrift,
@@ -50,21 +51,13 @@ export function DriftTable() {
   const [driftType, setDriftType] = useState<string | null>(null);
   const [viewingItem, setViewingItem] = useState<DriftItemDto | null>(null);
 
-  const filter: DriftItemFilter = useMemo(
-    () => ({
-      status: status ?? undefined,
-      driftType: driftType ?? undefined,
-      pageSize: 200,
-    }),
-    [status, driftType]
+  const { data, isLoading, error, pagination } = useAdminPage(
+    [DRIFT_QUERY_KEY, status, driftType],
+    (page, pageSize, signal) => fetchDrift({
+      status: status ?? undefined, driftType: driftType ?? undefined, page, pageSize,
+    }, signal),
   );
-
-  const { data, isLoading, error } = useQuery({
-    queryKey: [DRIFT_QUERY_KEY, status, driftType],
-    queryFn: () => fetchDrift(filter),
-  });
-
-  const items = useMemo(() => data ?? [], [data]);
+  const items = useMemo(() => data?.data ?? [], [data]);
 
   const applyMutation = useApplyDrift();
   const dismissMutation = useDismissDrift();
@@ -98,8 +91,8 @@ export function DriftTable() {
     const warnings = driftWarnings(item);
     const run = () =>
       applyMutation.mutate(item.id, {
-        onSuccess: () => {
-          deselect(item.id);
+        onSuccess: result => {
+          if (result.success && !result.stale) deselect(item.id);
           setViewingItem(null);
         },
       });
@@ -126,11 +119,17 @@ export function DriftTable() {
 
   const dismissItem = (item: DriftItemDto) => {
     dismissMutation.mutate(item.id, {
-      onSuccess: () => {
-        deselect(item.id);
+      onSuccess: result => {
+        if (result.success && !result.stale) deselect(item.id);
         setViewingItem(null);
       },
     });
+  };
+
+  const deselectSuccessful = (result: BulkDriftActionResponse) => {
+    for (const item of result.results) {
+      if (item.success && !item.stale) deselect(item.id);
+    }
   };
 
   const handleBulkApply = () => {
@@ -150,7 +149,7 @@ export function DriftTable() {
       ),
       labels: { confirm: 'Apply', cancel: 'Cancel' },
       confirmProps: { color: hasWarnings ? 'orange' : undefined },
-      onConfirm: () => bulkApplyMutation.mutate(ids, { onSuccess: clearSelection }),
+      onConfirm: () => bulkApplyMutation.mutate(ids, { onSuccess: deselectSuccessful }),
     });
   };
 
@@ -164,7 +163,7 @@ export function DriftTable() {
         </Text>
       ),
       labels: { confirm: 'Dismiss', cancel: 'Cancel' },
-      onConfirm: () => bulkDismissMutation.mutate(ids, { onSuccess: clearSelection }),
+      onConfirm: () => bulkDismissMutation.mutate(ids, { onSuccess: deselectSuccessful }),
     });
   };
 
@@ -174,8 +173,8 @@ export function DriftTable() {
         <DriftFilters
           status={status}
           driftType={driftType}
-          onStatusChange={setStatus}
-          onDriftTypeChange={setDriftType}
+          onStatusChange={value => { setStatus(value); pagination.onPageChange(1); clearSelection(); }}
+          onDriftTypeChange={value => { setDriftType(value); pagination.onPageChange(1); clearSelection(); }}
         />
       </Card.Section>
 
@@ -243,7 +242,7 @@ export function DriftTable() {
                         indeterminate={someSelected}
                         onChange={toggleAll}
                         disabled={actionableItems.length === 0}
-                        aria-label="Select all"
+                        aria-label="Select pending items on this page"
                       />
                     </Table.Th>
                     <Table.Th>Model</Table.Th>
@@ -344,6 +343,9 @@ export function DriftTable() {
                 </Table.Tbody>
               </Table>
             </ScrollArea>
+          )}
+          {pagination.total > 0 && (
+            <TablePagination {...pagination} pageSizeOptions={['25', '50', '100', '200']} />
           )}
         </Box>
       </Card.Section>

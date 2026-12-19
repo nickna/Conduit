@@ -1,3 +1,4 @@
+import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { components } from '@/generated/admin-api';
 import type { RequestConfig } from '../client/types';
@@ -46,12 +47,11 @@ export class FetchModelService {
    * Get all models with their capabilities
    */
   async list(config?: RequestConfig): Promise<ModelDto[]> {
-    const result = await this.client.executeContractRead(
+    return readAllPages(paging => this.client.executeContractRead(
       '/v1/admin/models',
-      (contractClient, options) => contractClient.GET('/v1/admin/models', options),
+      (contractClient, options) => contractClient.GET('/v1/admin/models', { ...options, params: { query: paging } }),
       config,
-    );
-    return result.data;
+    ), config?.signal);
   }
 
   async getCatalogManifest(config?: RequestConfig): Promise<CatalogManifest> {
@@ -100,15 +100,14 @@ export class FetchModelService {
    * Get model identifiers for a specific model with normalized provider types
    */
   async getIdentifiers(id: number, config?: RequestConfig): Promise<NormalizedProviderTypeAssociation[]> {
-    const result = await this.client.executeContractRead(
+    const identifiers: ModelIdentifierDto[] = await readAllPages(paging => this.client.executeContractRead(
       `/v1/admin/models/${id}/identifiers`,
       (contractClient, options) => contractClient.GET('/v1/admin/models/{id}/identifiers', {
         ...options,
-        params: { path: { id } },
+        params: { path: { id }, query: paging },
       }),
       config,
-    );
-    const identifiers: ModelIdentifierDto[] = result.data;
+    ), config?.signal);
 
     // Normalize provider types in the response
     return identifiers.map(identifier => {
@@ -128,30 +127,28 @@ export class FetchModelService {
    * Get available providers for a model - returns associations with matching providers
    */
   async getModelProviders(id: number, config?: RequestConfig): Promise<ModelProviderAvailabilityDto[]> {
-    const result = await this.client.executeContractRead(
+    return readAllPages(paging => this.client.executeContractRead(
       `/v1/admin/models/${id}/available-providers`,
       (contractClient, options) => contractClient.GET('/v1/admin/models/{id}/available-providers', {
         ...options,
-        params: { path: { id } },
+        params: { path: { id }, query: paging },
       }),
       config,
-    );
-    return result.data;
+    ), config?.signal);
   }
 
   /**
    * Get models by provider
    */
   async getByProvider(provider: string, config?: RequestConfig): Promise<ModelDto[]> {
-    const result = await this.client.executeContractRead(
+    return readAllPages(paging => this.client.executeContractRead(
       `/v1/admin/models/provider/models/${encodeURIComponent(provider)}`,
       (contractClient, options) => contractClient.GET('/v1/admin/models/provider/models/{provider}', {
         ...options,
-        params: { path: { provider } },
+        params: { path: { provider }, query: paging },
       }),
       config,
-    );
-    return result.data;
+    ), config?.signal);
   }
 
   /**
@@ -159,15 +156,14 @@ export class FetchModelService {
    */
   async search(query: string, config?: RequestConfig): Promise<ModelDto[]> {
     const params = new URLSearchParams({ query });
-    const result = await this.client.executeContractRead(
+    return readAllPages(paging => this.client.executeContractRead(
       `/v1/admin/models/search?${params.toString()}`,
       (contractClient, options) => contractClient.GET('/v1/admin/models/search', {
         ...options,
-        params: { query: { query } },
+        params: { query: { query, ...paging } },
       }),
       config,
-    );
-    return result.data;
+    ), config?.signal);
   }
 
   /**
@@ -351,15 +347,14 @@ export class FetchModelService {
    * Get all provider mappings for a specific model
    */
   async getProviderMappings(id: number, config?: RequestConfig): Promise<ModelProviderMappingDto[]> {
-    const result = await this.client.executeContractRead(
+    return readAllPages(paging => this.client.executeContractRead(
       `/v1/admin/models/${id}/provider-mappings`,
       (contractClient, options) => contractClient.GET('/v1/admin/models/{id}/provider-mappings', {
         ...options,
-        params: { path: { id } },
+        params: { path: { id }, query: paging },
       }),
       config,
-    );
-    return result.data;
+    ), config?.signal);
   }
 
   /**

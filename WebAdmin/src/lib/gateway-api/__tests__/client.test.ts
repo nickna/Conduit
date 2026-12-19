@@ -58,13 +58,59 @@ describe("GatewayClient", () => {
     });
 
     await client.auth.generateEphemeralKey("webadmin-key", {
-      metadata: { purpose: "test" },
+      metadata: { purpose: "test", sourceIP: "127.0.0.1", userAgent: "web-test" },
     });
 
     const [request] = fetchMock.mock.calls[0];
     expect((request as Request).url).toBe("https://gateway.test/v1/conduit/auth/ephemeral-key");
     expect((request as Request).method).toBe("POST");
     expect((request as Request).headers.get("Authorization")).toBe("Bearer webadmin-key");
+    expect(JSON.parse((request as Request).body as unknown as string)).toEqual({
+      metadata: {
+        purpose: "test",
+        source_ip: "127.0.0.1",
+        user_agent: "web-test",
+        request_id: expect.any(String) as string,
+      },
+    });
+  });
+
+  it("returns enabled functions in the current key's discovery response", async () => {
+    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(jsonResponse({
+      functions: [
+        { id: 3, configuration_name: "Find", provider_type: "Exa", is_enabled: true },
+        { id: 9, configuration_name: "Old", provider_type: "Exa", is_enabled: false },
+      ],
+    }));
+    const client = new GatewayClient({ apiKey: "key", baseURL: "https://gateway.test" });
+    await expect(client.discovery.getFunctions()).resolves.toEqual([
+      { id: 3, configurationName: "Find", providerType: "Exa", isEnabled: true },
+    ]);
+    const [request] = fetchMock.mock.calls[0] as [Request];
+    expect(request.url).toBe("https://gateway.test/v1/conduit/discovery/functions");
+    expect(request.headers.get("Authorization")).toBe("Bearer key");
+  });
+
+  it.each([true, false])("sets media_type for an extensionless upload (progress %s)", async (progress) => {
+    const client = new GatewayClient({ apiKey: "key", baseURL: "https://gateway.test" });
+    const response = { success: true, url: "https://gateway.test/video" };
+    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(jsonResponse(response));
+    const send = jest.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
+      Object.defineProperties(this, {
+        status: { value: 200 },
+        responseText: { value: JSON.stringify(response) },
+      });
+      this.dispatchEvent(new Event("load"));
+    });
+
+    await expect(client.media.upload(new File(["video"], "capture"), {
+      mediaType: "Video",
+      onProgress: progress ? jest.fn() : undefined,
+    })).resolves.toEqual(response);
+    const body = progress ? send.mock.calls[0][0] : (fetchMock.mock.calls[0][0] as Request).body;
+    expect(body).toBeInstanceOf(FormData);
+    expect((body as FormData).get("media_type")).toBe("Video");
+    expect((body as FormData).has("mediaType")).toBe(false);
   });
 
   it("uses the Conduit chat route and preserves enhanced streaming events", async () => {

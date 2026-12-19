@@ -18,7 +18,6 @@ export default function VideoInterface() {
     settings,
     updateSettings,
     setError,
-    currentTask,
   } = useVideoStore();
 
   // Use shared media interface hook for model discovery and parameter management
@@ -108,7 +107,6 @@ export default function VideoInterface() {
           error={error}
           variant="inline"
           showDetails={true}
-          onRetry={() => setError(null)}
           actions={[
             {
               label: 'Configure Providers',
@@ -162,9 +160,7 @@ export default function VideoInterface() {
       )}
 
       {/* Generation Queue */}
-      {currentTask && (
-        <VideoQueue />
-      )}
+      <VideoQueue />
 
       {/* Prompt Input */}
       <EnhancedVideoPromptInput 

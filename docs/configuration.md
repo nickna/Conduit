@@ -118,16 +118,25 @@ exclude the managed retention workers.
 ### WebAdmin sign-in
 
 **Keep the [Quick Start stack](../README.md#quick-start) on an isolated development host.**
-Compose publishes port 3000 on all interfaces and sets `NODE_ENV=development` and
+The [development overlay](../docker-compose.dev.yml) selects the WebAdmin dev
+image. It publishes port 3000 on all interfaces and sets `NODE_ENV=development` and
 `CLERK_AUTH_ENABLED=false`. WebAdmin skips sign-in and can return the backend
 master key to anyone who can reach it. Supplying Clerk keys alone leaves this
 [development bypass](../WebAdmin/src/lib/server/site-admin-auth.ts) active.
 
-For shared access, deploy the [production WebAdmin image](../WebAdmin/Dockerfile)
+Base Compose uses the [production WebAdmin image](../WebAdmin/Dockerfile).
+For shared access, deploy it
 behind HTTPS with `NODE_ENV=production`, `CLERK_AUTH_ENABLED=true` and the
 [Clerk keys](../WebAdmin/README.md#environment-variables). Include the administrator's
 `siteadmin: true` public metadata in the session's `metadata` claim. Before opening
 access, verify that signed-out users must sign in and that non-admins are denied.
+
+Set `CONDUIT_API_EXTERNAL_URL` and `CONDUIT_ADMIN_API_EXTERNAL_URL` to the
+HTTPS Gateway and Admin URLs the browser can reach. Keep the internal base URLs
+for server calls. Set both `GatewayApi__AllowedOrigins__0` and
+`AdminApi__AllowedOrigins__0` to the WebAdmin origin, for example
+`https://admin.example.com`, without a trailing slash. Check that the reverse
+proxy preserves CORS headers, including `Retry-After` and `Function-Execution-Id`.
 
 ### Configure your first chat route
 
