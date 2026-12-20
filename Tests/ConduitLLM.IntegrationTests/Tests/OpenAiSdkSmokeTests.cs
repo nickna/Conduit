@@ -684,7 +684,7 @@ internal sealed class SmokeProviderClient(
         var path = httpContextAccessor.HttpContext?.Request.Path.Value;
         var responses = string.Equals(path, "/v1/responses", StringComparison.Ordinal);
         counters.Increment($"{(responses ? "responses" : "chat")}.{(streaming ? "stream" : "create")}");
-        if (!responses && !streaming && request.Prediction is not null)
+        if (!responses && !streaming && request.Prediction is { } prediction)
         {
             // The full smoke suite requires this counter. Beta probes use plain chat.
             counters.Increment("chat.modernOptions");
@@ -692,8 +692,8 @@ internal sealed class SmokeProviderClient(
             Assert.Equal("low", request.ReasoningEffort);
             Assert.False(request.ParallelToolCalls);
             Assert.Equal(new[] { "text" }, request.Modalities);
-            Assert.Equal("content", request.Prediction?.Type);
-            Assert.Equal("ok", request.Prediction?.Content.GetString());
+            Assert.Equal("content", prediction.Type);
+            Assert.Equal("ok", prediction.Content.GetString());
             Assert.True(request.Logprobs);
             Assert.Equal(1, request.TopLogprobs);
             Assert.Equal("default", request.ServiceTier);
