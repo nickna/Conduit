@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 
 // Only use a dedicated, disabled test key. See docs/api-guides/admin-contract-migration.md.
 const { ADMIN_ORIGIN, ADMIN_KEY, FIXTURE_ID } = process.env;
@@ -36,19 +37,46 @@ assert.equal(page.pagination.pageSize, 1);
 assert.ok(Number.isInteger(page.pagination.totalItems) && page.pagination.totalItems >= 1);
 assert.equal(page.pagination.totalPages, page.pagination.totalItems);
 
-const { data: key, etag } = await check(item, 200);
-assert.ok(String(key.id) === FIXTURE_ID && key.keyName === 'contract-soak-1903' &&
-  key.isEnabled === false && Object.keys(key.metadata ?? {}).length === 0,
-  'Expected the disabled contract-soak-1903 fixture with empty metadata. No PATCH sent.');
-assert.match(etag, /^".+"$/);
-await check(item, 428, {});
-const saved = await check(item, 200, { metadata: { contractProbe: true } }, etag);
-assert.match(saved.etag, /^".+"$/);
-assert.notEqual(saved.etag, etag);
-try {
-  assert.equal(saved.data.metadata.contractProbe, true);
-  await check(item, 412, { metadata: { contractProbe: false } }, etag);
-} finally {
-  const restored = await check(item, 200, { metadata: { contractProbe: null } }, saved.etag);
+function isFixture(key) {
+  return String(key?.id) === FIXTURE_ID && key.keyName === 'contract-soak-1903' && key.isEnabled === false;
+}
+
+// A competing run may have won the initial PATCH. Only remove our own marker.
+const marker = randomUUID();
+const strongTag = /^"[^",\s]+"$/;
+async function restore(tag) {
+  if (!tag) {
+    const current = await check(item, 200);
+    assert.ok(isFixture(current.data), 'The fixture has changed.');
+    if (current.data.metadata?.contractProbe === undefined) return;
+    assert.ok(current.data.metadata.contractProbe === marker, 'The probe belongs to another run.');
+    assert.match(current.etag, strongTag);
+    tag = current.etag;
+  }
+  const restored = await check(item, 200, { metadata: { contractProbe: null } }, tag);
   assert.equal(Object.keys(restored.data.metadata ?? {}).length, 0);
+}
+
+const { data: key, etag } = await check(item, 200);
+assert.ok(isFixture(key) && Object.keys(key.metadata ?? {}).length === 0,
+  'Expected the disabled contract-soak-1903 fixture with empty metadata. No PATCH sent.');
+assert.match(etag, strongTag);
+await check(item, 428, {});
+let cleanupTag;
+let passed = false;
+try {
+  const saved = await check(item, 200, { metadata: { contractProbe: marker } }, etag);
+  assert.ok(strongTag.test(saved.etag), 'Missing or invalid PATCH ETag.');
+  assert.notEqual(saved.etag, etag, 'PATCH returned the previous ETag.');
+  assert.ok(isFixture(saved.data) && saved.data.metadata?.contractProbe === marker);
+  cleanupTag = saved.etag;
+  await check(item, 412, { metadata: { contractProbe: false } }, etag);
+  passed = true;
+} finally {
+  try {
+    await restore(cleanupTag);
+  } catch (error) {
+    if (passed) throw error;
+    console.error('Could not confirm probe cleanup. Inspect the disposable fixture before reuse.');
+  }
 }
