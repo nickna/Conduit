@@ -5,6 +5,7 @@ using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Core.Models;
 using Microsoft.AspNetCore.Http;
 using Moq;
+using static ConduitLLM.IntegrationTests.Tests.SmokeGatewayFixture;
 
 namespace ConduitLLM.IntegrationTests.Tests;
 
@@ -223,21 +224,5 @@ public sealed class AudioTranscriptionStreamingTests(SmokeGatewayFixture gateway
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "smoke-key");
         return request;
-    }
-
-    private static async Task<JsonElement> ReadEventAsync(StreamReader reader, CancellationToken cancellationToken)
-    {
-        string? data = null;
-        while (await reader.ReadLineAsync(cancellationToken) is { } line)
-        {
-            if (line.Length == 0 && data is not null)
-            {
-                using var document = JsonDocument.Parse(data);
-                return document.RootElement.Clone();
-            }
-            if (line.StartsWith("data:", StringComparison.Ordinal))
-                data = line[5..];
-        }
-        throw new EndOfStreamException("The transcription stream ended before a complete SSE event arrived.");
     }
 }

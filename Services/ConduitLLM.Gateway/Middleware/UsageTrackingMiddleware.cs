@@ -64,9 +64,9 @@ public partial class UsageTrackingMiddleware
             }
             finally
             {
-                // Transcription events publish the same audio usage and media metadata as a JSON transcription.
+                // Streamed media uses the same typed usage and pricing as JSON media responses.
                 if (context.Response.ContentType?.Contains("text/event-stream") == true &&
-                    context.GetUsageContext() is not AudioUsageContext)
+                    context.GetUsageContext() is not (AudioUsageContext or ImageUsageContext))
                 {
                     await TrackStreamingUsageAsync(
                         context,

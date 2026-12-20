@@ -81,6 +81,7 @@ namespace ConduitLLM.Core.Utilities
             if (ex is LLMCommunicationException or
                 ConfigurationException or
                 ModelNotFoundException or
+                InvalidRequestException or
                 ValidationException)
             {
                 // Provider-specific translations are already safe for the caller.

@@ -1,11 +1,15 @@
+using System.Text.Json;
+using ConduitLLM.Core.Configuration;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Services.Strategies;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Models;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Gateway.Constants;
+using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.UsageTracking;
 
 namespace ConduitLLM.Gateway.Endpoints
@@ -23,6 +27,8 @@ namespace ConduitLLM.Gateway.Endpoints
         private readonly LinkGenerator _links;
         private readonly ConduitLLM.Core.Interfaces.IVirtualKeyRuntimeService _virtualKeyService;
         private readonly IProviderErrorTrackingService _errorTrackingService;
+        private readonly JsonSerializerOptions _jsonOptions;
+        private readonly IProviderErrorTranslator _providerErrorTranslator;
 
         public ImagesEndpoints(
             ILLMClientFactory clientFactory,
@@ -38,7 +44,9 @@ namespace ConduitLLM.Gateway.Endpoints
             UrlMediaProcessor urlMediaProcessor,
             IHttpContextAccessor httpContextAccessor,
             IMediaTaskSubmission mediaTaskSubmission,
-            LinkGenerator links)
+            LinkGenerator links,
+            JsonSerializerOptions? jsonOptions = null,
+            IProviderErrorTranslator? providerErrorTranslator = null)
             : base(null, httpContextAccessor, logger)
         {
             _cancellation = cancellation;
@@ -50,16 +58,18 @@ namespace ConduitLLM.Gateway.Endpoints
             _links = links;
             _virtualKeyService = virtualKeyService;
             _errorTrackingService = errorTrackingService;
+            _jsonOptions = jsonOptions ?? GatewayJsonOptions.Create();
+            _providerErrorTranslator = providerErrorTranslator ?? new ProviderErrorTranslator(new CustomerErrorOptions());
         }
 
-        private async Task<ModelProviderMapping?> ResolveImageMappingAsync(string alias)
+        private async Task<(ModelProviderMapping? Mapping, bool SupportsStreaming)> ResolveImageMappingAsync(string alias)
         {
             var mapping = await _modelMappingService.GetMappingByModelAliasAsync(alias);
             if (mapping is null)
             {
                 _logger.LogWarning("No mapping found for model {Model}. Model must be configured in model mappings.",
                     LoggingSanitizer.S(alias));
-                return null;
+                return (null, false);
             }
 
             HttpContext.Items["ProviderId"] = mapping.ProviderId;
@@ -67,10 +77,13 @@ namespace ConduitLLM.Gateway.Endpoints
             if (mapping.ModelProviderTypeAssociation?.ModelCostId is int modelCostId)
                 HttpContext.Items[HttpContextKeys.ModelCostId] = modelCostId;
 
-            var supported = mapping.ModelProviderTypeAssociation?.Model?.SupportsImageGeneration == true;
+            var association = mapping.ModelProviderTypeAssociation;
+            var capabilities = association?.Model is { } model ? ModelCapabilityResolver.Resolve(model, association) : null;
             _logger.LogInformation("Model {Model} mapping found, supports image generation: {Supports}",
-                LoggingSanitizer.S(alias), supported);
-            return supported ? mapping : null;
+                LoggingSanitizer.S(alias), capabilities?.SupportsImageGeneration == true);
+            return capabilities?.SupportsImageGeneration == true
+                ? (mapping, capabilities.SupportsStreaming)
+                : (null, false);
         }
 
         private IRequestAccountingContext StartAccounting(ImageGenerationRequest request, int? virtualKeyId, string alias)

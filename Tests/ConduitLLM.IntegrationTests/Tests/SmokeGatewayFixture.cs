@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Text.Json;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Interfaces;
 using Microsoft.AspNetCore.Builder;
@@ -21,8 +22,9 @@ public sealed class SmokeGatewayFixture : IAsyncLifetime
     internal HttpClient Client { get; private set; } = null!;
     internal IRequestLogService RequestLogs => _factory!.Services.GetRequiredService<IRequestLogService>();
     internal ICostCalculationService Costs => _factory!.Services.GetRequiredService<ICostCalculationService>();
-    // Tests in this collection run serially. Each transcription test supplies its upstream response.
+    // Tests in this collection run serially. Each test supplies its own upstream response.
     internal RequestDelegate Transcribe { get; set; } = _ => throw new InvalidOperationException("Unexpected transcription request.");
+    internal RequestDelegate GenerateImage { get; set; } = _ => throw new InvalidOperationException("Unexpected image request.");
 
     public async Task InitializeAsync()
     {
@@ -54,6 +56,7 @@ public sealed class SmokeGatewayFixture : IAsyncLifetime
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         _upstream = builder.Build();
         _upstream.MapPost("/v1/audio/transcriptions", (HttpContext context) => Transcribe(context));
+        _upstream.MapPost("/v1/images/generations", (HttpContext context) => GenerateImage(context));
         await _upstream.StartAsync();
 
         _factory = new SmokeGatewayFactory(Counters, _upstream.Urls.Single() + "/v1");
@@ -89,4 +92,54 @@ public sealed class SmokeGatewayFixture : IAsyncLifetime
         context.Response.WriteAsync(
             """data: {"type":"transcript.text.done","text":"hello","usage":{"type":"tokens","input_tokens":2,"output_tokens":1,"total_tokens":3}}""" + "\n\n",
             context.RequestAborted);
+
+    internal const string PngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    internal const string PreviewBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aYQAAAAASUVORK5CYII=";
+
+    internal static async Task WritePartialImageAsync(HttpContext context)
+    {
+        var request = await context.Request.ReadFromJsonAsync<JsonElement>(context.RequestAborted);
+        Assert.Equal("gpt-image-1", request.GetProperty("model").GetString());
+        Assert.True(request.GetProperty("stream").GetBoolean());
+        Assert.Equal(1, request.GetProperty("partial_images").GetInt32());
+        var data = JsonSerializer.Serialize(new
+        {
+            type = "image_generation.partial_image", partial_image_index = 0, b64_json = PreviewBase64,
+            created_at = 1700000000, background = "opaque", output_format = "png", quality = "low", size = "1024x1024"
+        });
+        context.Response.ContentType = "text/event-stream";
+        await context.Response.WriteAsync($"event: image_generation.partial_image\ndata: {data}\n\n", context.RequestAborted);
+        await context.Response.Body.FlushAsync(context.RequestAborted);
+    }
+
+    internal static Task WriteCompletedImageAsync(HttpContext context)
+    {
+        var data = JsonSerializer.Serialize(new
+        {
+            type = "image_generation.completed", b64_json = PngBase64, created_at = 1700000001,
+            background = "opaque", output_format = "png", quality = "low", size = "1024x1024",
+            usage = new
+            {
+                input_tokens = 2, input_tokens_details = new { image_tokens = 0, text_tokens = 2 },
+                output_tokens = 5, total_tokens = 7, cost = 0.025m
+            }
+        });
+        return context.Response.WriteAsync($"event: image_generation.completed\ndata: {data}\n\n", context.RequestAborted);
+    }
+
+    internal static async Task<JsonElement> ReadEventAsync(StreamReader reader, CancellationToken cancellationToken)
+    {
+        string? data = null;
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        {
+            if (line.Length == 0 && data is not null)
+            {
+                using var document = JsonDocument.Parse(data);
+                return document.RootElement.Clone();
+            }
+            if (line.StartsWith("data:", StringComparison.Ordinal))
+                data = line[5..];
+        }
+        throw new EndOfStreamException("The stream ended before a complete SSE event arrived.");
+    }
 }

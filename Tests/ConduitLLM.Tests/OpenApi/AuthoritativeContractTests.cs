@@ -226,6 +226,13 @@ public sealed class AuthoritativeContractTests : IDisposable
             .GetProperty("responses").GetProperty("200").GetProperty("content")
             .GetProperty("text/event-stream").GetProperty("schema");
         streamSchema.GetProperty("type").GetString().Should().Be("string");
+
+        var images = Operation(_gateway, "/v1/images/generations", "post")
+            .GetProperty("responses").GetProperty("200").GetProperty("content");
+        images.GetProperty("application/json").GetProperty("schema").GetProperty("$ref")
+            .GetString().Should().Be("#/components/schemas/ImageGenerationResponse");
+        images.GetProperty("text/event-stream").GetProperty("schema").GetProperty("type")
+            .GetString().Should().Be("string");
     }
 
     [Fact]

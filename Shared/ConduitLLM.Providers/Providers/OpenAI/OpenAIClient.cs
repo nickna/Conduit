@@ -1,6 +1,8 @@
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Exceptions;
+using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Models;
 using ConduitLLM.Providers.Authentication;
 using ConduitLLM.Providers.Configuration;
 
@@ -18,8 +20,13 @@ namespace ConduitLLM.Providers.OpenAI
     /// It supports both OpenAI's standard API endpoint structure and Azure OpenAI's deployment-based
     /// endpoints, with automatic URL and authentication format selection based on the provider name.
     /// </remarks>
-    public partial class OpenAIClient : ConduitLLM.Providers.OpenAICompatible.OpenAICompatibleClient
+    public partial class OpenAIClient : ConduitLLM.Providers.OpenAICompatible.OpenAICompatibleClient, IStreamingImageGenerationClient
     {
+        /// <inheritdoc />
+        public IAsyncEnumerable<ImageGenerationStreamEvent> StreamImageGenerationAsync(
+            ImageGenerationRequest request, string? apiKey = null, CancellationToken cancellationToken = default) =>
+            StreamOpenAIImagesAsync(request, apiKey, cancellationToken);
+
         // API configuration constants
         private static class Constants
         {

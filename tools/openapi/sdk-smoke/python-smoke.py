@@ -172,6 +172,18 @@ check(image.created == 1 and image.data and len(image.data) == 1, "Image respons
 check(base64.b64decode(image.data[0].b64_json, validate=True).startswith(b"\x89PNG\r\n\x1a\n"), "Image data was not a PNG.")
 check(not image.data[0].url, "Base64 image response also exposed a URL.")
 
+with client.images.generate(
+    model="image-stream-model", prompt="A small blue square", stream=True, partial_images=1
+) as image_stream:
+    image_events = list(image_stream)
+check([event.type for event in image_events] == ["image_generation.partial_image", "image_generation.completed"],
+      "Unexpected image generation events.")
+check(image_events[0].b64_json.startswith("iVBORw0KGgo"), "Missing PNG image preview.")
+check(image_events[0].partial_image_index == 0 and image_events[0].b64_json != image_events[1].b64_json,
+      "Image preview was incorrect.")
+check(image_events[1].b64_json == image.data[0].b64_json, "Completed image data was incorrect.")
+check(image_events[1].usage.total_tokens == 7, "Image generation usage was incorrect.")
+
 speech = client.audio.speech.create(model=speech_model, input="SDK smoke test", voice="alloy", response_format="mp3")
 check(speech.response.headers.get("content-type") == "audio/mpeg", "Speech content type was incorrect.")
 check(speech.read() == b"ID3\x04\x00\x00", "Speech audio bytes were incorrect.")

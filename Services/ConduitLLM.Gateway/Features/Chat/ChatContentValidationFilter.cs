@@ -12,6 +12,10 @@ public sealed class ChatContentValidationFilter : IEndpointFilter
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var request = context.Arguments.OfType<ChatCompletionRequest>().Single();
+        if (request.ExtensionData?.ContainsKey("system_fingerprint") == true)
+            throw new InvalidRequestException("system_fingerprint is a response-only field.",
+                "unsupported_parameter", "system_fingerprint");
+
         Validate(request, EnhancedChatMetadata.IsEnabled(context.HttpContext));
         return next(context);
     }

@@ -186,6 +186,21 @@ assert.equal(image.data?.length, 1);
 assert.deepEqual(Buffer.from(image.data[0].b64_json, 'base64').subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
 assert.ok(!image.data[0].url, 'Base64 image response also exposed a URL.');
 
+const imageEvents = [];
+const imageStream = await client.images.generate({
+  model: 'image-stream-model',
+  prompt: 'A small blue square',
+  stream: true,
+  partial_images: 1,
+});
+for await (const event of imageStream) imageEvents.push(event);
+assert.deepEqual(imageEvents.map(event => event.type), ['image_generation.partial_image', 'image_generation.completed']);
+assert.equal(imageEvents[0].partial_image_index, 0);
+assert.ok(imageEvents[0].b64_json.startsWith('iVBORw0KGgo'), 'Missing PNG image preview.');
+assert.notEqual(imageEvents[0].b64_json, imageEvents[1].b64_json);
+assert.equal(imageEvents[1].b64_json, image.data[0].b64_json);
+assert.equal(imageEvents[1].usage.total_tokens, 7);
+
 const speech = await client.audio.speech.create({
   model: speechModel,
   input: 'SDK smoke test',

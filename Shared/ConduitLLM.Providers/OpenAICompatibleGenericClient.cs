@@ -1,6 +1,8 @@
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Exceptions;
+using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Models;
 
 using Microsoft.Extensions.Logging;
 
@@ -15,8 +17,13 @@ namespace ConduitLLM.Providers
     /// self-hosted models with OpenAI-compatible interfaces, etc.).
     /// Unlike the standard OpenAI client, this requires an API base URL to be specified.
     /// </remarks>
-    public class OpenAICompatibleGenericClient : ConduitLLM.Providers.OpenAICompatible.OpenAICompatibleClient
+    public class OpenAICompatibleGenericClient : ConduitLLM.Providers.OpenAICompatible.OpenAICompatibleClient, IStreamingImageGenerationClient
     {
+        /// <inheritdoc />
+        public IAsyncEnumerable<ImageGenerationStreamEvent> StreamImageGenerationAsync(
+            ImageGenerationRequest request, string? apiKey = null, CancellationToken cancellationToken = default) =>
+            StreamOpenAIImagesAsync(request, apiKey, cancellationToken);
+
         /// <summary>
         /// Initializes a new instance of the OpenAICompatibleGenericClient class.
         /// </summary>
