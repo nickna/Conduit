@@ -8,6 +8,7 @@ using ConduitLLM.Configuration;
 using ConduitLLM.BatchTestFixtures;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Models.Audio;
@@ -36,7 +37,7 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
     private static readonly string[] ExpectedOperations =
     [
         "models.list", "models.retrieve", "chat.create", "chat.stream",
-        "responses.create", "responses.stream", "embeddings", "images", "speech", "transcriptions.stream",
+        "responses.create", "responses.stream", "embeddings", "images", "images.stream", "speech", "transcriptions.stream",
         "files.create", "files.list", "files.content", "files.delete",
         "batches.create", "batches.list", "batches.retrieve", "batches.cancel"
     ];
@@ -45,6 +46,12 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
     [Trait("Component", "OpenAiSdkSmoke")]
     public async Task Official_sdks_complete_against_the_real_gateway()
     {
+        gateway.GenerateImage = async context =>
+        {
+            gateway.Counters.Increment("images.stream");
+            await SmokeGatewayFixture.WritePartialImageAsync(context);
+            await SmokeGatewayFixture.WriteCompletedImageAsync(context);
+        };
         gateway.Transcribe = async context =>
         {
             gateway.Counters.Increment("transcriptions.stream");
@@ -228,7 +235,7 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
     }
 }
 
-internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, string? transcriptionBaseUrl,
+internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, string? upstreamBaseUrl,
     Action<IServiceCollection>? configureBatch = null, VirtualKey? owner = null, VirtualKey? other = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -241,13 +248,13 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, st
         });
         builder.ConfigureTestServices(services =>
         {
-            ConfigureSmokeServices(services, counters, transcriptionBaseUrl, configureBatch == null, owner, other);
+            ConfigureSmokeServices(services, counters, upstreamBaseUrl, configureBatch == null, owner, other);
             configureBatch?.Invoke(services);
         });
     }
 
     private static void ConfigureSmokeServices(IServiceCollection services, GatewayInvocationCounters counters,
-        string? transcriptionBaseUrl, bool simulateBatch, VirtualKey? owner, VirtualKey? other)
+        string? upstreamBaseUrl, bool simulateBatch, VirtualKey? owner, VirtualKey? other)
     {
         services.RemoveAll<IHostedService>();
         services.AddHealthChecks();
@@ -322,14 +329,18 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, st
 
         services.RemoveAll<ILLMClientFactory>();
         services.AddSingleton<ILLMClientFactory>(provider =>
-            new SmokeClientFactory(
+        {
+            OpenAIClient? UpstreamClient(string model) => upstreamBaseUrl == null ? null : new OpenAIClient(
+                mappings[0].Provider!,
+                new ProviderKeyCredential { ApiKey = "upstream-smoke-key", BaseUrl = upstreamBaseUrl },
+                model,
+                provider.GetRequiredService<ILogger<OpenAIClient>>(),
+                provider.GetRequiredService<IHttpClientFactory>());
+
+            return new SmokeClientFactory(
                 new SmokeProviderClient(counters, provider.GetRequiredService<IHttpContextAccessor>()),
-                transcriptionBaseUrl == null ? null : new OpenAIClient(
-                    mappings[0].Provider!,
-                    new ProviderKeyCredential { ApiKey = "upstream-smoke-key", BaseUrl = transcriptionBaseUrl },
-                    "gpt-4o-transcribe",
-                    provider.GetRequiredService<ILogger<OpenAIClient>>(),
-                    provider.GetRequiredService<IHttpClientFactory>())));
+                UpstreamClient("gpt-4o-transcribe"), UpstreamClient("gpt-image-1"));
+        });
 
         var settings = new Mock<IGlobalSettingsCacheService>();
         settings.Setup(service => service.GetMaxAgenticIterationsAsync()).ReturnsAsync(1);
@@ -393,10 +404,14 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, st
         eventPublisher.SetupGet(publisher => publisher.IsEnabled).Returns(false);
         services.RemoveAll<IEventPublisher>();
         services.AddSingleton(eventPublisher.Object);
+        // The test host removes hosted services, including the Wolverine message transport.
+        services.RemoveAll<IEventBus>();
+        services.AddSingleton(Mock.Of<IEventBus>());
 
         var mediaLifecycle = new Mock<IMediaLifecycleService>();
         mediaLifecycle.Setup(service => service.TrackMediaAsync(
                 It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<MediaLifecycleMetadata>()))
+            .Callback(() => counters.Increment("media.tracked"))
             .ReturnsAsync(new MediaRecord());
         services.RemoveAll<IMediaLifecycleService>();
         services.AddSingleton(mediaLifecycle.Object);
@@ -418,13 +433,14 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, st
             IsEnabled = true
         };
 
-        return new[] { "chat-model", "embedding-model", "image-model", "speech-model", "transcription-model", "whisper-alias" }
+        return new[] { "chat-model", "embedding-model", "image-model", "speech-model", "transcription-model", "whisper-alias", "image-stream-model" }
         .Select((alias, index) =>
         {
             var providerModelId = alias switch
             {
                 "transcription-model" => "gpt-4o-transcribe",
                 "whisper-alias" => "whisper-1",
+                "image-stream-model" => "gpt-image-1",
                 _ => alias
             };
             var model = new Model
@@ -432,9 +448,9 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, st
                 Id = index + 1,
                 Name = alias,
                 SupportsChat = alias == "chat-model",
-                SupportsStreaming = alias is "chat-model" or "transcription-model",
+                SupportsStreaming = alias is "chat-model" or "transcription-model" or "image-stream-model",
                 SupportsEmbeddings = alias == "embedding-model",
-                SupportsImageGeneration = alias == "image-model",
+                SupportsImageGeneration = alias is "image-model" or "image-stream-model",
                 SupportsTextToSpeech = alias == "speech-model",
                 SupportsSpeechToText = alias is "transcription-model" or "whisper-alias"
             };
@@ -477,12 +493,15 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, st
 [CollectionDefinition("OpenAiSdkSmoke", DisableParallelization = true)]
 public sealed class OpenAiSdkSmokeCollection : ICollectionFixture<SmokeGatewayFixture>;
 
-internal sealed class SmokeClientFactory(ILLMClient client, OpenAIClient? transcriptionClient) : ILLMClientFactory
+internal sealed class SmokeClientFactory(ILLMClient client, OpenAIClient? transcriptionClient, OpenAIClient? imageClient) : ILLMClientFactory
 {
     public Task<ILLMClient> GetClientAsync(string modelAlias, CancellationToken cancellationToken = default) =>
-        Task.FromResult(modelAlias is "transcription-model" or "whisper-alias"
-            ? transcriptionClient ?? throw new InvalidOperationException("No transcription fixture was configured.")
-            : client);
+        Task.FromResult<ILLMClient>(modelAlias switch
+        {
+            "transcription-model" or "whisper-alias" => transcriptionClient ?? throw new InvalidOperationException("No transcription fixture was configured."),
+            "image-stream-model" => imageClient ?? throw new InvalidOperationException("No image fixture was configured."),
+            _ => client
+        });
 
     public Task<ILLMClient> GetClientForChatAsync(ChatCompletionRequest request, CancellationToken cancellationToken = default) =>
         Task.FromResult(client);
@@ -616,7 +635,7 @@ internal sealed class SmokeProviderClient(
         return Task.FromResult(new ImageGenerationResponse
         {
             Created = 1,
-            Data = [new ImageData { B64Json = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" }],
+            Data = [new ImageData { B64Json = SmokeGatewayFixture.PngBase64 }],
             Usage = new Usage { ImageCount = 1 }
         });
     }

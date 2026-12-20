@@ -24,14 +24,19 @@ namespace ConduitLLM.Gateway.Endpoints
             {
                 if (string.IsNullOrWhiteSpace(request.Prompt))
                     return MissingPrompt();
+                if (ValidateStreamOptions(request) is { } invalid)
+                    return invalid;
 
                 // Capture the alias before the provider replaces it with its model identifier.
                 var alias = request.Model ??= "dall-e-2";
-                var accounting = StartAccounting(request, CurrentVirtualKeyId, alias);
-                mapping = await ResolveImageMappingAsync(alias);
+                (mapping, var supportsStreaming) = await ResolveImageMappingAsync(alias);
                 if (mapping is null)
                     return UnsupportedImageModel(alias);
 
+                if (request.Stream == true)
+                    return await StreamImageAsync(request, alias, mapping, supportsStreaming, sw, cancellationToken);
+
+                var accounting = StartAccounting(request, CurrentVirtualKeyId, alias);
                 var response = await _generation.GenerateAsync(request, alias, mapping, CurrentVirtualKeyId,
                     HttpContext.TraceIdentifier, accounting, cancellationToken);
                 GatewayOpsMetrics.RecordMediaOperation("generate", "image", "success", sw.Elapsed.TotalSeconds, request.Model);

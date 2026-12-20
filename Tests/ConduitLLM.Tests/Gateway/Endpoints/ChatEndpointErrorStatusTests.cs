@@ -1,7 +1,9 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Messaging;
@@ -10,10 +12,12 @@ using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Gateway.Options;
+using ConduitLLM.Providers.OpenAI;
 
 using AwesomeAssertions;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Moq;
 
@@ -159,6 +163,65 @@ public sealed class ChatEndpointErrorStatusTests
         error.Code.Should().Be("invalid_request_body");
         error.Type.Should().Be("invalid_request_error");
         error.Message.Should().NotContain("ConduitLLM.Core.Models");
+    }
+
+    [Theory]
+    [InlineData("/v1/chat/completions", false, "fp-client")]
+    [InlineData("/v1/chat/completions", true, "fp-client")]
+    [InlineData("/v1/chat/completions", false, null)]
+    [InlineData("/v1/conduit/chat/completions", false, "fp-client")]
+    public async Task RequestFingerprint_ReturnsOpenAI400WithoutDispatch(string route, bool stream, string? fingerprint)
+    {
+        using var provider = new RecordingChatProvider();
+        await using var host = await StartHostAsync(provider);
+
+        using var response = await host.Client.PostAsJsonAsync(route, new
+        {
+            model = "test-model",
+            messages = new[] { new { role = "user", content = "Hello" } },
+            stream,
+            system_fingerprint = fingerprint
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Content.Headers.ContentType.MediaType.Should().Be("application/json");
+        var error = await ReadErrorAsync(response);
+        error.Type.Should().Be("invalid_request_error");
+        error.Code.Should().Be("unsupported_parameter");
+        error.Param.Should().Be("system_fingerprint");
+        provider.Requests.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProviderExtension_IsForwardedAndResponseFingerprintIsPreserved(bool stream)
+    {
+        using var provider = new RecordingChatProvider();
+        await using var host = await StartHostAsync(provider);
+
+        using var response = await host.Client.PostAsJsonAsync("/v1/chat/completions", new
+        {
+            model = "test-model",
+            messages = new[] { new { role = "user", content = "Hello" } },
+            stream,
+            min_p = 0.25
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var sent = Assert.Single(provider.Requests);
+        sent.GetProperty("min_p").GetDouble().Should().Be(0.25);
+        sent.TryGetProperty("system_fingerprint", out _).Should().BeFalse();
+
+        var payload = await response.Content.ReadAsStringAsync();
+        if (stream)
+        {
+            response.Content.Headers.ContentType.MediaType.Should().Be("text/event-stream");
+            var frame = payload.Split('\n').First(line => line.StartsWith("data: {", StringComparison.Ordinal));
+            payload = frame["data: ".Length..];
+        }
+        using var result = JsonDocument.Parse(payload);
+        result.RootElement.GetProperty("system_fingerprint").GetString().Should().Be("fp-provider");
     }
 
     [Theory]
@@ -322,6 +385,54 @@ public sealed class ChatEndpointErrorStatusTests
             .Setup(factory => factory.GetClientAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(routingFailure);
 
+        return StartHostAsync(clientFactory.Object);
+    }
+
+    private static Task<GatewayEndpointTestHost> StartHostAsync(RecordingChatProvider upstream)
+    {
+        var client = new OpenAIClient(
+            new Provider { Id = 1, ProviderType = ProviderType.OpenAI, ProviderName = "OpenAI", BaseUrl = "https://provider.invalid/v1" },
+            new ProviderKeyCredential { Id = 1, ProviderId = 1, ApiKey = "test" },
+            "provider-model", NullLogger<OpenAIClient>.Instance, upstream);
+        var clientFactory = new Mock<ILLMClientFactory>();
+        clientFactory.Setup(factory => factory.GetClientForChatAsync(
+            It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(client);
+        return StartHostAsync(clientFactory.Object);
+    }
+
+    private sealed class RecordingChatProvider : HttpMessageHandler, IHttpClientFactory
+    {
+        public List<JsonElement> Requests { get; } = [];
+
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var body = await request.Content.ReadFromJsonAsync<JsonElement>(token);
+            Requests.Add(body);
+            const string completion = """
+                {"id":"chatcmpl-test","object":"chat.completion","model":"provider-model","created":1760000000,
+                 "system_fingerprint":"fp-provider","choices":[{"index":0,"message":{"role":"assistant","content":"Hi"},"finish_reason":"stop"}],
+                 "usage":{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3}}
+                """;
+            const string frames = """
+                data: {"id":"chatcmpl-test","object":"chat.completion.chunk","model":"provider-model","created":1760000000,"system_fingerprint":"fp-provider","choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3}}
+
+                data: [DONE]
+
+
+                """;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = body.GetProperty("stream").GetBoolean()
+                    ? new StringContent(frames, Encoding.UTF8, "text/event-stream")
+                    : new StringContent(completion, Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
+    private static Task<GatewayEndpointTestHost> StartHostAsync(ILLMClientFactory clientFactory)
+    {
         var mappingService = new Mock<IModelProviderMappingReader>();
         mappingService
             .Setup(service => service.GetMappingByModelAliasAsync(It.IsAny<string>()))
@@ -345,7 +456,7 @@ public sealed class ChatEndpointErrorStatusTests
                 options.SerializerOptions.TypeInfoResolverChain.Clear();
                 GatewayJsonOptions.Configure(options.SerializerOptions);
             });
-            services.AddSingleton(clientFactory.Object);
+            services.AddSingleton(clientFactory);
             services.AddSingleton(mappingService.Object);
             services.AddSingleton(GatewayJsonOptions.Create());
             services.AddSingleton(Mock.Of<IEventBus>());

@@ -31,67 +31,14 @@ namespace ConduitLLM.Providers.OpenAICompatible
             CancellationToken cancellationToken = default)
         {
             ValidateRequest(request, "CreateImage");
+            if (request.Stream == true || request.PartialImages.HasValue)
+                throw new NotSupportedException("Streaming image options require StreamImageGenerationAsync.");
 
             return await ExecuteApiRequestAsync(async () =>
             {
                 using var client = CreateHttpClient(apiKey);
 
-                // Create the request as a dictionary to support extension data
-                var openAiRequest = new Dictionary<string, object?>
-                {
-                    ["prompt"] = request.Prompt,
-                    ["model"] = request.Model ?? ProviderModelId,
-                    ["n"] = request.N
-                };
-
-                // Add optional standard parameters
-                if (!string.IsNullOrEmpty(request.Size))
-                    openAiRequest["size"] = request.Size;
-                if (!string.IsNullOrEmpty(request.ResponseFormat))
-                    openAiRequest["response_format"] = request.ResponseFormat;
-                if (!string.IsNullOrEmpty(request.User))
-                    openAiRequest["user"] = request.User;
-                if (!string.IsNullOrEmpty(request.Background))
-                    openAiRequest["background"] = request.Background;
-                if (!string.IsNullOrEmpty(request.Moderation))
-                    openAiRequest["moderation"] = request.Moderation;
-                if (request.OutputCompression.HasValue)
-                    openAiRequest["output_compression"] = request.OutputCompression.Value;
-                if (!string.IsNullOrEmpty(request.OutputFormat))
-                    openAiRequest["output_format"] = request.OutputFormat;
-                if (request.PartialImages.HasValue)
-                    openAiRequest["partial_images"] = request.PartialImages.Value;
-                if (request.Stream.HasValue)
-                    openAiRequest["stream"] = request.Stream.Value;
-
-                // Only include quality and style for DALL-E 3
-                var modelName = request.Model ?? ProviderModelId;
-                if (modelName?.Contains("dall-e-3", StringComparison.OrdinalIgnoreCase) == true)
-                {
-                    if (!string.IsNullOrEmpty(request.Quality))
-                        openAiRequest["quality"] = request.Quality;
-                    if (!string.IsNullOrEmpty(request.Style))
-                        openAiRequest["style"] = request.Style;
-                }
-
-                // Handle edit/variation operations
-                if (!string.IsNullOrEmpty(request.Image))
-                    openAiRequest["image"] = request.Image;
-                if (!string.IsNullOrEmpty(request.Mask))
-                    openAiRequest["mask"] = request.Mask;
-
-                // Pass through any extension data (model-specific parameters)
-                if (request.ExtensionData != null)
-                {
-                    foreach (var kvp in request.ExtensionData)
-                    {
-                        // Don't override standard parameters
-                        if (!openAiRequest.ContainsKey(kvp.Key))
-                        {
-                            openAiRequest[kvp.Key] = kvp.Value;
-                        }
-                    }
-                }
+                var openAiRequest = MapImageRequest(request);
 
                 var endpoint = GetImageGenerationEndpoint();
 
@@ -122,6 +69,67 @@ namespace ConduitLLM.Providers.OpenAICompatible
                     }).ToList() ?? new List<CoreModels.ImageData>()
                 };
             }, "CreateImage", cancellationToken);
+        }
+
+        private Dictionary<string, object?> MapImageRequest(CoreModels.ImageGenerationRequest request)
+        {
+            // Create the request as a dictionary to support extension data
+            var openAiRequest = new Dictionary<string, object?>
+            {
+                ["prompt"] = request.Prompt,
+                ["model"] = request.Model ?? ProviderModelId,
+                ["n"] = request.N
+            };
+
+            // Add optional standard parameters
+            if (!string.IsNullOrEmpty(request.Size))
+                openAiRequest["size"] = request.Size;
+            // Streaming GPT Image models always emit base64 and do not accept response_format.
+            if (request.Stream != true && !string.IsNullOrEmpty(request.ResponseFormat))
+                openAiRequest["response_format"] = request.ResponseFormat;
+            if (!string.IsNullOrEmpty(request.User))
+                openAiRequest["user"] = request.User;
+            if (!string.IsNullOrEmpty(request.Background))
+                openAiRequest["background"] = request.Background;
+            if (!string.IsNullOrEmpty(request.Moderation))
+                openAiRequest["moderation"] = request.Moderation;
+            if (request.OutputCompression.HasValue)
+                openAiRequest["output_compression"] = request.OutputCompression.Value;
+            if (!string.IsNullOrEmpty(request.OutputFormat))
+                openAiRequest["output_format"] = request.OutputFormat;
+            if (request.PartialImages.HasValue)
+                openAiRequest["partial_images"] = request.PartialImages.Value;
+            if (request.Stream.HasValue)
+                openAiRequest["stream"] = request.Stream.Value;
+
+            if (request.Stream == true || (request.Model ?? ProviderModelId).Contains("dall-e-3", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrEmpty(request.Quality))
+                    openAiRequest["quality"] = request.Quality;
+                if (!string.IsNullOrEmpty(request.Style))
+                    openAiRequest["style"] = request.Style;
+            }
+
+            // Handle edit/variation operations
+            if (!string.IsNullOrEmpty(request.Image))
+                openAiRequest["image"] = request.Image;
+            if (!string.IsNullOrEmpty(request.Mask))
+                openAiRequest["mask"] = request.Mask;
+
+            // Pass through any extension data (model-specific parameters)
+            if (request.ExtensionData != null)
+            {
+                foreach (var kvp in request.ExtensionData)
+                {
+                    // Don't override standard parameters
+                    if (kvp.Key is not ("stream" or "partial_images" or "response_format") && !openAiRequest.ContainsKey(kvp.Key))
+                    {
+                        openAiRequest[kvp.Key] = kvp.Value;
+                    }
+                }
+            }
+
+            return openAiRequest;
         }
     }
 }

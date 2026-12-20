@@ -621,7 +621,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Creates one or more images given a prompt. */
+    /**
+     * Creates one or more images given a prompt.
+     * @description Returns JSON by default. For a streaming image model and provider, set stream=true to receive text/event-stream with image_generation.partial_image previews and a final image_generation.completed event. Set partial_images to 0–3 only when streaming. Streaming supports one text-to-image result (n=1) with base64 data. Unsupported streaming requests return HTTP 400.
+     */
     post: operations["Images_Create"];
     delete?: never;
     options?: never;
@@ -640,7 +643,7 @@ export interface paths {
     put?: never;
     /**
      * Creates an async image generation task.
-     * @description Accepts an image generation job and returns a task ID. Poll the task status endpoint for completion; acceptance is not the final generation result.
+     * @description Accepts an image generation job and returns a task ID. Poll the task status endpoint for completion. For streaming, use POST /v1/images/generations instead.
      */
     post: operations["Images_CreateImageAsync"];
     delete?: never;
@@ -7060,6 +7063,7 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ImageGenerationResponse"];
+          "text/event-stream": string;
         };
       };
       /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
@@ -7165,6 +7169,19 @@ export interface operations {
       /** @description An unexpected error occurred. */
       500: {
         headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description The image provider returned an unusable response before the first event. */
+      502: {
+        headers: {
+          /** @description False when the provider accepted a streaming request but returned a non-streaming response. Retrying may duplicate billable work. */
+          "x-should-retry"?: boolean;
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
           [name: string]: unknown;

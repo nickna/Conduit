@@ -27,9 +27,11 @@ namespace ConduitLLM.Gateway.Endpoints
             {
                 if (string.IsNullOrWhiteSpace(request.Prompt))
                     return MissingPrompt();
+                if (ValidateStreamOptions(request, queued: true) is { } invalid)
+                    return invalid;
 
                 var modelName = request.Model ??= "dall-e-2";
-                if (await ResolveImageMappingAsync(modelName) is null)
+                if ((await ResolveImageMappingAsync(modelName)).Mapping is null)
                     return UnsupportedImageModel(modelName);
 
                 if (CurrentVirtualKeyId is not int virtualKeyId)

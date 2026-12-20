@@ -1,5 +1,5 @@
 using ConduitLLM.Configuration.Entities;
-using ConduitLLM.Core.Events;
+using ImageGenerationRequested = ConduitLLM.Core.Events.ImageGenerationRequested;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Serialization;
@@ -19,6 +19,13 @@ internal sealed class ImageGeneration(
     IMediaTaskSubmission submission,
     ILogger<ImagesEndpoints> logger)
 {
+    public async Task<IStreamingImageGenerationClient?> GetStreamingClientAsync(
+        string alias, CancellationToken cancellationToken)
+    {
+        var client = await clients.GetClientAsync(alias, cancellationToken);
+        return client.FindInChain<IStreamingImageGenerationClient>();
+    }
+
     public async Task<ImageGenerationResponse> GenerateAsync(
         ImageGenerationRequest request, string alias, ModelProviderMapping mapping,
         int? virtualKeyId, string requestId, IRequestAccountingContext accounting,
@@ -40,7 +47,7 @@ internal sealed class ImageGeneration(
         accounting.RecordProviderUsage(usage, alias,
             response.Usage is null ? UsageEvidenceSource.Estimated : UsageEvidenceSource.Provider);
 
-        await StoreGeneratedImagesAsync(response, request, mapping, virtualKeyId, requestId, cancellationToken);
+        await StoreGeneratedImagesAsync(response.Data, request, mapping, virtualKeyId, requestId, cancellationToken);
         return response;
     }
 
@@ -71,8 +78,8 @@ internal sealed class ImageGeneration(
         return submission.SubmitAsync(command, metadata, cancellationToken);
     }
 
-    private async Task StoreGeneratedImagesAsync(
-        ImageGenerationResponse response,
+    public async Task StoreGeneratedImagesAsync(
+        IReadOnlyList<ImageData> images,
         ImageGenerationRequest request,
         ModelProviderMapping mapping,
         int? virtualKeyId,
@@ -88,9 +95,9 @@ internal sealed class ImageGeneration(
             ModelCostId = mapping.ModelProviderTypeAssociation?.ModelCostId
         };
 
-        for (var index = 0; index < response.Data.Count; index++)
+        for (var index = 0; index < images.Count; index++)
         {
-            var imageData = response.Data[index];
+            var imageData = images[index];
             if (string.IsNullOrEmpty(imageData.B64Json) && string.IsNullOrEmpty(imageData.Url))
             {
                 logger.LogWarning("Image data has neither URL nor base64 content at index {Index}", index);
@@ -131,6 +138,10 @@ internal sealed class ImageGeneration(
             {
                 await TrackStoredImageAsync(processed, request, mapping, virtualKeyId);
             }
+
+            // A streamed completion already carries the provider's base64 payload.
+            if (request.Stream == true)
+                continue;
 
             if (request.ResponseFormat == "b64_json" && !string.IsNullOrEmpty(processed.StorageKey))
             {

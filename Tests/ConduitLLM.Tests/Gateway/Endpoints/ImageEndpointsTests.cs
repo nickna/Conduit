@@ -5,6 +5,7 @@ using System.Text.Json;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Messaging;
+using ConduitLLM.Configuration.Models;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
@@ -131,6 +132,40 @@ public sealed class ImageEndpointsTests
         Assert.Equal(HttpStatusCode.BadRequest, completed.StatusCode);
         _tasks.Verify(service => service.CancelTaskAsync(TaskId, It.IsAny<CancellationToken>()), Times.Exactly(2));
         _events.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task StreamingRequiresEffectiveModelSupportAndAnAdapter(bool supportsStreaming, bool? providerOverride)
+    {
+        _mappings.Setup(reader => reader.GetMappingByModelAliasAsync("image"))
+            .ReturnsAsync(new ModelProviderMapping
+            {
+                ModelAlias = "image",
+                ProviderModelId = "provider-image",
+                ModelProviderTypeAssociation = new ModelProviderTypeAssociation
+                {
+                    Model = new Model { SupportsImageGeneration = true, SupportsStreaming = supportsStreaming },
+                    OperationalCapabilitiesJson = ModelCapabilityResolver.SerializeOverrides(
+                        new ProviderOperationalCapabilities { SupportsStreaming = providerOverride })
+                }
+            });
+        var client = new Mock<ILLMClient>(MockBehavior.Strict);
+        _clients.Setup(factory => factory.GetClientAsync("image", It.IsAny<CancellationToken>())).ReturnsAsync(client.Object);
+        await using var host = await StartAsync();
+
+        using var response = await host.Client.PostAsJsonAsync(SyncPath, new { model = "image", prompt = "test", stream = true });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error");
+        Assert.Equal("stream", error.GetProperty("param").GetString());
+        Assert.Equal("unsupported_parameter", error.GetProperty("code").GetString());
+        Assert.Contains("stream=false", error.GetProperty("message").GetString());
+        _clients.Verify(factory => factory.GetClientAsync("image", It.IsAny<CancellationToken>()),
+            (providerOverride ?? supportsStreaming) ? Times.Once() : Times.Never());
+        client.VerifyNoOtherCalls();
     }
 
     [Fact]

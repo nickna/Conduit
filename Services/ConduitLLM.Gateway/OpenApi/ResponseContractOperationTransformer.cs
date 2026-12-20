@@ -207,6 +207,19 @@ public sealed class ResponseContractOperationTransformer : IOpenApiOperationTran
         operation.Responses.TryAdd("429", new OpenApiResponse { Description = "The request exceeded an applicable request, token, or concurrency limit." });
         operation.Responses.TryAdd("503", new OpenApiResponse { Description = "Required infrastructure is temporarily unavailable." });
         operation.Responses.TryAdd("500", new OpenApiResponse { Description = "An unexpected error occurred." });
+        if (operation.OperationId == "Images_Create")
+            operation.Responses.TryAdd("502", new OpenApiResponse
+            {
+                Description = "The image provider returned an unusable response before the first event.",
+                Headers = new Dictionary<string, IOpenApiHeader>
+                {
+                    ["x-should-retry"] = new OpenApiHeader
+                    {
+                        Description = "False when the provider accepted a streaming request but returned a non-streaming response. Retrying may duplicate billable work.",
+                        Schema = new OpenApiSchema { Type = JsonSchemaType.Boolean }
+                    }
+                }
+            });
         if (operation.RequestBody is not null || operation.Parameters?.Count > 0)
             operation.Responses.TryAdd("400", new OpenApiResponse { Description = "Invalid request parameters or body. Parameter binding may return an empty body." });
         if (operation.RequestBody is not null)
@@ -340,7 +353,7 @@ public sealed class ResponseContractOperationTransformer : IOpenApiOperationTran
             }
 
             if (responseEntry.Key == "200" &&
-                operation.OperationId is "Chat_CreateCompletion" or "Chat_CreateEnhancedCompletion" or "Responses_Create" or "Audio_CreateTranscription")
+                operation.OperationId is "Chat_CreateCompletion" or "Chat_CreateEnhancedCompletion" or "Responses_Create" or "Audio_CreateTranscription" or "Images_Create")
             {
                 response.Content!["text/event-stream"] = new OpenApiMediaType
                 {

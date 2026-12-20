@@ -139,5 +139,24 @@ namespace ConduitLLM.Core.Models
         /// </remarks>
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+
+        /// <summary>Checks streaming parameters before provider dispatch or queued submission.</summary>
+        public (string Parameter, string Message)? GetStreamingError()
+        {
+            if (Stream != true)
+                return PartialImages.HasValue ? ("partial_images", "partial_images requires stream=true.") : null;
+
+            if (PartialImages is < 0 or > 3)
+                return ("partial_images", "partial_images must be between 0 and 3.");
+            if (N != 1)
+                return ("n", "Streaming image generation supports one image per request. Set n=1.");
+            if (ResponseFormat is not (null or "b64_json"))
+                return ("response_format", "Streaming images are returned as base64. Omit response_format or use b64_json.");
+            if (Operation != "generate")
+                return ("operation", "Image streaming supports text-to-image generation only.");
+            if (Image != null || Mask != null)
+                return (Image != null ? "image" : "mask", "Streaming does not support image or mask inputs.");
+            return null;
+        }
     }
 }

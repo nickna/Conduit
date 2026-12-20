@@ -40,10 +40,39 @@ matches the events your client understands.
 | `/v1/chat/completions` | OpenAI chat chunks followed by `data: [DONE]`. With `stream_options.include_usage=true`, provider-reported usage appears in a final chunk with empty `choices` when available. |
 | `/v1/conduit/chat/completions` | Additional named `metrics`, `metrics-final`, `reasoning`, `tool-executing` and `tool-result` events. See WebAdmin's [event types](../../WebAdmin/src/lib/gateway-api/types.ts) and [streaming adapter](../../WebAdmin/src/lib/client/gatewayChatStreamingAdapter.ts). Use the standard route for OpenAI chat SDKs. |
 | `/v1/responses` | Named events with increasing `sequence_number`. Read `response.output_text.delta` and check the terminal event, including `response.completed` or `response.incomplete`. There is no chat `[DONE]` sentinel. |
+| `/v1/images/generations` | Zero or more `image_generation.partial_image` events followed by `image_generation.completed`. Each carries a base64 image in `b64_json`. Only the completed image is stored and counted as an image. |
 
 Both chat routes use the same virtual-key checks, rate limits and billing.
 A stream without a usage chunk can still incur a charge.
 See [multimodal inputs](multimodal-chat.md) for content differences.
+Both chat routes reject a top-level `system_fingerprint` request field with HTTP 400. A provider
+can still include this field in chat responses and chunks.
+
+### Streaming image generation
+
+Choose a model with image generation and streaming enabled on an OpenAI, Azure OpenAI
+or generic OpenAI-compatible provider that supports [image streaming](https://developers.openai.com/api/docs/guides/image-generation/#streaming).
+Use the model's alias in the request.
+
+```bash
+curl -N http://localhost:5000/v1/images/generations \
+  -H 'Authorization: Bearer YOUR_VIRTUAL_KEY' \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"YOUR_IMAGE_ALIAS","prompt":"A lighthouse at sunrise","stream":true,"partial_images":2}'
+```
+
+The Gateway streams one text-to-image result per request. Omit `n` or use `1`, and omit
+`response_format` or use `b64_json`. Set `partial_images` to 0–3 for the desired number of
+previews. The final image may arrive early. Treat an error event or a connection closed
+without a completed image as a failure.
+
+If the configured model or provider lacks streaming support, the Gateway returns HTTP 400
+with `error.param` set to `stream` before dispatch. For a regular JSON response or a queued
+image job, omit both `stream` and `partial_images`.
+
+If a provider accepts a streaming request but returns a regular response, the Gateway
+returns HTTP 502 with `x-should-retry: false`. Check the provider configuration before
+resubmitting, since the first request may already have incurred a charge.
 
 ### Stateless Responses
 
