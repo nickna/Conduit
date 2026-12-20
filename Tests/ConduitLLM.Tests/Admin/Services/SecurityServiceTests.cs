@@ -87,6 +87,22 @@ namespace ConduitLLM.Tests.Admin.Services
         }
 
         [Fact]
+        public async Task FailedAuthentication_LogsRequestFieldsOnOneLine()
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Method = "GET\r\nforged";
+            context.Request.Path = "/metrics\u2028extra";
+            context.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+
+            Assert.False((await _securityService.IsRequestAllowedAsync(context)).IsAllowed);
+
+            _loggerMock.Verify(logger => logger.Log(LogLevel.Warning, It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, _) => state.ToString()!.Contains(
+                    "Authentication failed for GET  forged /metrics extra from")),
+                It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
+        }
+
+        [Fact]
         public async Task PrivateScrape_RejectsMissingOrIncorrectMetricsCredentials()
         {
             var context = new DefaultHttpContext();

@@ -8,6 +8,7 @@ using ConduitLLM.Security.Services;
 using ConduitLLM.Security.Cryptography;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Security;
+using ConduitLLM.Configuration.Utilities;
 
 using StackExchange.Redis;
 
@@ -100,7 +101,7 @@ namespace ConduitLLM.Admin.Services
 
                 Logger.LogWarning(
                     "Authentication failed for {Method} {Path} from {ClientIp}",
-                    context.Request.Method, path, clientIp);
+                    LoggingSanitizer.S(context.Request.Method), LoggingSanitizer.S(path), LoggingSanitizer.S(clientIp));
 
                 return SecurityCheckResult.Denied("Invalid or missing API key", 401);
             }
@@ -110,7 +111,7 @@ namespace ConduitLLM.Admin.Services
             {
                 Logger.LogWarning(
                     "Banned IP {ClientIp} attempted access to {Method} {Path}",
-                    clientIp, context.Request.Method, path);
+                    LoggingSanitizer.S(clientIp), LoggingSanitizer.S(context.Request.Method), LoggingSanitizer.S(path));
 
                 return SecurityCheckResult.Denied("IP is banned due to excessive failed authentication attempts");
             }
@@ -137,7 +138,7 @@ namespace ConduitLLM.Admin.Services
 
             Logger.LogDebug(
                 "Request authorized: {Method} {Path} from {ClientIp}",
-                context.Request.Method, path, clientIp);
+                LoggingSanitizer.S(context.Request.Method), LoggingSanitizer.S(path), LoggingSanitizer.S(clientIp));
 
             return SecurityCheckResult.Allowed();
         }
