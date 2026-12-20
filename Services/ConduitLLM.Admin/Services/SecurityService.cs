@@ -93,18 +93,16 @@ namespace ConduitLLM.Admin.Services
 
             // Check API key authentication (unless excluded path)
             if (!IsPathExcluded(path, new List<string> { "/health", "/swagger", "/scalar", "/openapi" }) &&
-                !MetricsScrapeAuthorization.IsAuthorized(context, _configuration))
+                !MetricsScrapeAuthorization.IsAuthorized(context, _configuration) &&
+                !await IsApiKeyValidAsync(context))
             {
-                if (!await IsApiKeyValidAsync(context))
-                {
-                    await RecordFailedAuthAsync(clientIp);
+                await RecordFailedAuthAsync(clientIp);
 
-                    Logger.LogWarning(
-                        "Authentication failed for {Method} {Path} from {ClientIp}",
-                        context.Request.Method, path, clientIp);
+                Logger.LogWarning(
+                    "Authentication failed for {Method} {Path} from {ClientIp}",
+                    context.Request.Method, path, clientIp);
 
-                    return SecurityCheckResult.Denied("Invalid or missing API key", 401);
-                }
+                return SecurityCheckResult.Denied("Invalid or missing API key", 401);
             }
 
             // Check if IP is banned

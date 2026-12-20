@@ -13,13 +13,14 @@ public sealed class UrlMediaProcessorTests
     private const string PrivateUrl = "http://local-media-models:8000/output/test.png";
     private readonly Mock<IMediaStorageService> _storage = new();
 
-    private Task<ProcessedMediaItem> Process(string url, HttpStatusCode status = HttpStatusCode.OK)
+    private async Task<ProcessedMediaItem> Process(string url, HttpStatusCode status = HttpStatusCode.OK)
     {
+        using var response = new HttpResponseMessage(status) { Content = new ByteArrayContent([1, 2]) };
         var factory = new Mock<IHttpClientFactory>();
-        factory.Setup(f => f.CreateClient("ImageDownload")).Returns(() => new HttpClient(new Download(status)));
+        factory.Setup(f => f.CreateClient("ImageDownload")).Returns(() => new HttpClient(new Download(response)));
         var processor = new UrlMediaProcessor(factory.Object, _storage.Object, Mock.Of<IEventBus>(),
             NullLogger<UrlMediaProcessor>.Instance);
-        return processor.ProcessAsync(new ImageData { Url = url },
+        return await processor.ProcessAsync(new ImageData { Url = url },
             new MediaProcessingContext { MediaType = MediaType.Image }, CancellationToken.None);
     }
 
@@ -47,6 +48,14 @@ public sealed class UrlMediaProcessorTests
     }
 
     [Fact]
+    public async Task StoredResult_DoesNotExposeInternalStorageService()
+    {
+        _storage.Setup(s => s.StoreAsync(It.IsAny<Stream>(), It.IsAny<MediaMetadata>(), null))
+            .ReturnsAsync(new MediaStorageResult { Url = "http://local-storage:9000/test.png", StorageKey = "test.png" });
+        await Assert.ThrowsAsync<MediaDeliveryException>(() => Process(PrivateUrl));
+    }
+
+    [Fact]
     public async Task StoredResult_ExposesOnlyBrowserUrl()
     {
         const string link = "http://127.0.0.1:19000/images/test.png";
@@ -57,9 +66,9 @@ public sealed class UrlMediaProcessorTests
         Assert.DoesNotContain("originalUrl", result.Metadata.Keys);
     }
 
-    private sealed class Download(HttpStatusCode status) : HttpMessageHandler
+    private sealed class Download(HttpResponseMessage response) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
-            => Task.FromResult(new HttpResponseMessage(status) { Content = new ByteArrayContent([1, 2]) });
+            => Task.FromResult(response);
     }
 }

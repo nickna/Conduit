@@ -237,12 +237,13 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             var taskId = GetRequestId(request);
             var response = CreateTestResponse();
             if (response is ImageGenerationResponse images)
-                images.Data.ForEach(item => item.Url = "http://local-media-models:8000/output/test.png");
+                images.Data = [new() { Url = "http://local-media-models:8000/output/test.png" }];
             else if (response is VideoGenerationResponse video)
-                video.Data.ForEach(item => item.Url = "http://local-media-models:8000/output/test.mp4");
+                video.Data = [new() { Url = "http://local-media-models:8000/output/test.mp4" }];
             SetupSuccessfulGeneration(response);
+            using var missing = new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
             HttpClientFactoryMock.Setup(x => x.CreateClient(It.IsAny<string>()))
-                .Returns(() => new HttpClient(new MissingOutput()));
+                .Returns(() => new HttpClient(new MissingOutput(missing)));
 
             await Orchestrator.HandleAsync(request, CreateEventContext());
 
@@ -255,10 +256,10 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 It.IsAny<CancellationToken>()), Times.Once);
         }
 
-        private sealed class MissingOutput : HttpMessageHandler
+        private sealed class MissingOutput(HttpResponseMessage response) : HttpMessageHandler
         {
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
-                => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+                => Task.FromResult(response);
         }
 
         [Fact]

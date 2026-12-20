@@ -138,10 +138,7 @@ namespace ConduitLLM.Core.Services.Strategies
                 var storageResult = context.MediaType == MediaType.Video
                     ? await _storageService.StoreVideoAsync(verifiedStream ?? mediaStream, metadata as VideoMediaMetadata ?? new VideoMediaMetadata(), progressCallback)
                     : await _storageService.StoreAsync(verifiedStream ?? mediaStream, metadata);
-                if (!allowFallback && (string.IsNullOrWhiteSpace(storageResult.StorageKey) ||
-                    !Uri.TryCreate(storageResult.Url, UriKind.Absolute, out var storedUri) ||
-                    storedUri.Scheme is not ("https" or "http") ||
-                    (privateSource && (storedUri == source || (IsServiceName(storedUri) && !storedUri.IsLoopback)))))
+                if (!allowFallback && !CanDeliver(storageResult, privateSource ? source : null))
                     throw new InvalidOperationException("Storage did not return a usable result.");
 
                 storageStopwatch.Stop();
@@ -213,6 +210,18 @@ namespace ConduitLLM.Core.Services.Strategies
 
         private static bool IsServiceName(Uri uri) =>
             uri.HostNameType == UriHostNameType.Dns && !uri.Host.TrimEnd('.').Contains('.');
+
+        private static bool CanDeliver(MediaStorageResult result, Uri? privateSource)
+        {
+            if (string.IsNullOrWhiteSpace(result.StorageKey) ||
+                !Uri.TryCreate(result.Url, UriKind.Absolute, out var stored) ||
+                stored.Scheme is not ("https" or "http"))
+                return false;
+
+            if (privateSource == null) return true;
+            // A browser can use a loopback presigned link, but cannot resolve a Docker service.
+            return stored != privateSource && (stored.IsLoopback || !IsServiceName(stored));
+        }
 
         private HttpClient CreateHttpClient(MediaType mediaType)
         {
