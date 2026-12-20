@@ -15,6 +15,9 @@ namespace ConduitLLM.Core.Options
         /// </summary>
         public string? ServiceUrl { get; set; }
 
+        /// <summary>Optional S3 endpoint reachable by browsers for signed requests.</summary>
+        public string? PresignServiceUrl { get; set; }
+
         /// <summary>
         /// Gets or sets the access key ID.
         /// </summary>

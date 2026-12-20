@@ -137,7 +137,7 @@ namespace ConduitLLM.Core.Services
                 Key = storageKey,
                 Verb = HttpVerb.PUT,
                 Expires = DateTime.UtcNow.Add(expiration),
-                Protocol = Protocol.HTTPS,
+                Protocol = _browserProtocol ?? Protocol.HTTPS,
                 ContentType = metadata.ContentType
             };
 
@@ -152,7 +152,7 @@ namespace ConduitLLM.Core.Services
             if (!string.IsNullOrEmpty(metadata.GeneratedByModel))
                 presignRequest.Headers["x-amz-meta-generated-by-model"] = metadata.GeneratedByModel;
 
-            var url = await _s3Client.GetPreSignedURLAsync(presignRequest);
+            var url = await (_browserSigner ?? _s3Client).GetPreSignedURLAsync(presignRequest);
 
             return new PresignedUploadUrl
             {

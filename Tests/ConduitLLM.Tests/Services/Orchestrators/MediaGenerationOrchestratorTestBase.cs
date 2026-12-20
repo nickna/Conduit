@@ -231,6 +231,38 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         }
 
         [Fact]
+        public async Task PrivateDownloadFailure_ReportsSettledCostOnceAndFailsDelivery()
+        {
+            var request = CreateTestEventRequest();
+            var taskId = GetRequestId(request);
+            var response = CreateTestResponse();
+            if (response is ImageGenerationResponse images)
+                images.Data = [new() { Url = "http://local-media-models:8000/output/test.png" }];
+            else if (response is VideoGenerationResponse video)
+                video.Data = [new() { Url = "http://local-media-models:8000/output/test.mp4" }];
+            SetupSuccessfulGeneration(response);
+            using var missing = new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+            HttpClientFactoryMock.Setup(x => x.CreateClient(It.IsAny<string>()))
+                .Returns(() => new HttpClient(new MissingOutput(missing)));
+
+            await Orchestrator.HandleAsync(request, CreateEventContext());
+
+            TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(taskId, TaskState.Failed,
+                It.IsAny<int?>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(x => x.PublishAsync(It.Is<SpendUpdateRequested>(e =>
+                e.RequestId == taskId && e.Amount == 0.01m), It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(x => x.PublishAsync(It.Is<MediaRequestCostRequested>(e =>
+                e.TaskId == taskId && e.Cost == 0.01m && e.Model == "provider-model-id"),
+                It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        private sealed class MissingOutput(HttpResponseMessage response) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+                => Task.FromResult(response);
+        }
+
+        [Fact]
         public async Task HandleAsync_RevalidatesPersistedOwnerWithoutPlaintextCredential()
         {
             var request = CreateTestEventRequest();

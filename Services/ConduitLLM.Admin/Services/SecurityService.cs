@@ -8,6 +8,7 @@ using ConduitLLM.Security.Services;
 using ConduitLLM.Security.Cryptography;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Security;
+using ConduitLLM.Configuration.Utilities;
 
 using StackExchange.Redis;
 
@@ -92,18 +93,17 @@ namespace ConduitLLM.Admin.Services
             var clientIp = GetClientIpAddress(context);
 
             // Check API key authentication (unless excluded path)
-            if (!IsPathExcluded(path, new List<string> { "/health", "/swagger", "/scalar", "/openapi" }))
+            if (!IsPathExcluded(path, new List<string> { "/health", "/swagger", "/scalar", "/openapi" }) &&
+                !MetricsScrapeAuthorization.IsAuthorized(context, _configuration) &&
+                !await IsApiKeyValidAsync(context))
             {
-                if (!await IsApiKeyValidAsync(context))
-                {
-                    await RecordFailedAuthAsync(clientIp);
+                await RecordFailedAuthAsync(clientIp);
 
-                    Logger.LogWarning(
-                        "Authentication failed for {Method} {Path} from {ClientIp}",
-                        context.Request.Method, path, clientIp);
+                Logger.LogWarning(
+                    "Authentication failed for {Method} {Path} from {ClientIp}",
+                    LoggingSanitizer.S(context.Request.Method), LoggingSanitizer.S(path), LoggingSanitizer.S(clientIp));
 
-                    return SecurityCheckResult.Denied("Invalid or missing API key", 401);
-                }
+                return SecurityCheckResult.Denied("Invalid or missing API key", 401);
             }
 
             // Check if IP is banned
@@ -111,7 +111,7 @@ namespace ConduitLLM.Admin.Services
             {
                 Logger.LogWarning(
                     "Banned IP {ClientIp} attempted access to {Method} {Path}",
-                    clientIp, context.Request.Method, path);
+                    LoggingSanitizer.S(clientIp), LoggingSanitizer.S(context.Request.Method), LoggingSanitizer.S(path));
 
                 return SecurityCheckResult.Denied("IP is banned due to excessive failed authentication attempts");
             }
@@ -138,7 +138,7 @@ namespace ConduitLLM.Admin.Services
 
             Logger.LogDebug(
                 "Request authorized: {Method} {Path} from {ClientIp}",
-                context.Request.Method, path, clientIp);
+                LoggingSanitizer.S(context.Request.Method), LoggingSanitizer.S(path), LoggingSanitizer.S(clientIp));
 
             return SecurityCheckResult.Allowed();
         }
@@ -146,8 +146,7 @@ namespace ConduitLLM.Admin.Services
         /// <inheritdoc/>
         public bool ValidateApiKey(string providedKey)
         {
-            var masterKey = Environment.GetEnvironmentVariable("CONDUIT_API_TO_API_BACKEND_AUTH_KEY")
-                           ?? _configuration["AdminApi:MasterKey"];
+            var masterKey = MasterKeyCredentialReader.GetConfiguredKey(_configuration);
 
             return !string.IsNullOrEmpty(masterKey) &&
                    ConstantTimeComparer.Equals(providedKey, masterKey);

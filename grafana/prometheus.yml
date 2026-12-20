@@ -30,6 +30,10 @@ scrape_configs:
 
   # Scrape Admin API metrics - DNS SD discovers all instances
   - job_name: 'conduit-admin'
+    http_headers:
+      X-Conduit-Metrics-Key:
+        files:
+          - /etc/prometheus/admin-metrics-key
     dns_sd_configs:
       - names:
           - 'admin'

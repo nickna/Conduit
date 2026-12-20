@@ -1,5 +1,9 @@
 import { ModelType, PricingModel, type ModelCostDto } from '@/lib/admin-api';
-import { checkModelCosts } from './check-functions';
+import { withAdminClient } from '@/lib/client/adminClient';
+import { checkModelCategoriesMapping, checkModelCosts, checkS3Configuration } from './check-functions';
+import type { ConfigData } from './types';
+
+jest.mock('@/lib/client/adminClient', () => ({ withAdminClient: jest.fn() }));
 
 const cost: ModelCostDto = {
   id: 1,
@@ -9,7 +13,7 @@ const cost: ModelCostDto = {
   inputCostPerMillionTokens: 0,
   outputCostPerMillionTokens: 0,
   associatedModelAliases: [],
-  modelProviderTypeAssociationIds: [],
+  modelProviderTypeAssociationIds: [11],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
   effectiveDate: '2026-01-01T00:00:00Z',
@@ -18,21 +22,66 @@ const cost: ModelCostDto = {
   supportsBatchProcessing: false,
 };
 
+const route = {
+  id: 1, providerId: 1, modelAlias: 'sample', providerModelId: 'test',
+  modelProviderTypeAssociationId: 11, isEnabled: true, priority: 0, weight: 1,
+  createdAt: cost.createdAt, updatedAt: cost.updatedAt,
+  capabilities: {
+    supportsChat: true, supportsImageGeneration: false, supportsVideoGeneration: false,
+    supportsImageInput: false, supportsVideoInput: false, supportsAudioInput: false,
+    supportsFileInput: false, supportsVideoUnderstanding: false, supportsVision: false,
+    supportsEmbeddings: false, supportsSpeechToText: false, supportsTextToSpeech: false,
+    supportsRerank: false, supportsFunctionCalling: false, supportsStreaming: true,
+    maxInputTokens: null, maxOutputTokens: null,
+  }
+};
+const config: ConfigData = {
+  providers: [], allProviderKeys: [], modelMappings: [route], settings: [], modelCosts: [],
+};
+
 function check(...modelCosts: ModelCostDto[]) {
-  return checkModelCosts({ providers: [], allProviderKeys: [], modelMappings: [], settings: [], modelCosts });
+  return checkModelCosts({ ...config, modelCosts });
 }
 
 it('guides new installations to the catalog and flags active chat prices without rates', () => {
   expect(check()).toMatchObject({ status: 'error', details: [expect.stringContaining('catalog')] });
-  expect(check(cost)).toMatchObject({ status: 'warning', details: ['chat'] });
+  expect(check(cost)).toMatchObject({ status: 'warning', details: [expect.stringContaining('sample')] });
 });
 
 it('accepts low token prices and prices expressed in different units', () => {
-  expect(check(
+  for (const price of [
     { ...cost, inputCostPerMillionTokens: 0.001, outputCostPerMillionTokens: 0.003 },
     { ...cost, modelType: ModelType.Audio, audioCostPerMinute: 0.001 },
     { ...cost, modelType: ModelType.Embedding, embeddingCostPerMillionTokens: 0.01 },
     { ...cost, pricingModel: PricingModel.RulesBased },
-    { ...cost, isActive: false },
-  ).status).toBe('success');
+  ]) expect(check(price).status).toBe('success');
+});
+
+it('matches only current prices on the enabled provider identifier', () => {
+  const unrelated = { ...cost, modelProviderTypeAssociationIds: [17] };
+  expect(check(unrelated, { ...cost, inputCostPerMillionTokens: 1 }).status).toBe('success');
+  for (const price of [unrelated, { ...cost, isActive: false },
+    { ...cost, expiryDate: '2000-01-01' }, { ...cost, effectiveDate: '2099-01-01' }]) {
+    expect(check(price).details).toEqual(['sample has no current price']);
+  }
+});
+
+it('uses generation capabilities rather than aliases, vision input or disabled routes', () => {
+  const media = { ...route, capabilities: {
+    ...route.capabilities, supportsChat: false, supportsImageGeneration: true, supportsVideoGeneration: true,
+  } };
+  const chat = { ...route, modelAlias: 'image-video', capabilities: { ...route.capabilities, supportsVision: true } };
+  expect(checkModelCategoriesMapping({ ...config, modelMappings: [chat, { ...media, isEnabled: false }] })
+    .message).toBe('Missing models for: Image, Video');
+  expect(checkModelCategoriesMapping({ ...config, modelMappings: [chat, media] }).status).toBe('success');
+});
+
+it('checks the actual storage backend even when media statistics are available', async () => {
+  const stats = { totalFiles: 1, totalSizeBytes: 68 };
+  const cleanup = { isEnabled: true, isDryRunMode: true };
+  const fetch = jest.mocked(withAdminClient);
+  fetch.mockResolvedValueOnce([stats, { ...cleanup, storageBackend: 'InMemory' }]);
+  expect(await checkS3Configuration()).toMatchObject({ status: 'warning' });
+  fetch.mockResolvedValueOnce([stats, { ...cleanup, storageBackend: 'S3' }]);
+  expect(await checkS3Configuration()).toMatchObject({ status: 'success', message: 'Storage backend: S3' });
 });

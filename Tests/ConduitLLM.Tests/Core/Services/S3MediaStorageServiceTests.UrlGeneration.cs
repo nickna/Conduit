@@ -16,6 +16,25 @@ namespace ConduitLLM.Tests.Core.Services
         #region GenerateUrlAsync Tests
 
         [Fact]
+        public async Task GenerateUrlAsync_SignsForBrowserWithoutChangingStorageEndpoint()
+        {
+            var options = new S3StorageOptions
+            {
+                AccessKey = "test-access-key", SecretKey = "test-secret-key",
+                BucketName = "local-media", Region = "us-east-1",
+                ServiceUrl = "http://local-storage:9000",
+                PresignServiceUrl = "http://127.0.0.1:19000"
+            };
+            using var storage = new S3MediaStorageService(
+                Microsoft.Extensions.Options.Options.Create(options), _mockLogger.Object,
+                s3Client: _mockS3Client.Object);
+            var uri = new Uri(await storage.GenerateUrlAsync("image/test.png"));
+            Assert.Equal("http://127.0.0.1:19000/local-media/image/test.png", uri.GetLeftPart(UriPartial.Path));
+            Assert.Contains("Signature=", uri.Query);
+            Assert.Equal("http://local-storage:9000", options.ServiceUrl);
+        }
+
+        [Fact]
         public async Task GenerateUrlAsync_WithPublicBaseUrl_ShouldReturnPublicUrl()
         {
             // Arrange

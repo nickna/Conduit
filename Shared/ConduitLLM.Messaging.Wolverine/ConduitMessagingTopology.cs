@@ -108,6 +108,7 @@ namespace ConduitLLM.Core.Messaging
             typeof(IndeterminateMediaTaskRecoveryRequested),
             typeof(ImageGenerationProgress),
             typeof(ImageGenerationCompleted),
+            typeof(MediaRequestCostRequested),
             typeof(ImageGenerationFailed),
             typeof(VideoGenerationProgress),
             typeof(VideoGenerationCompleted),

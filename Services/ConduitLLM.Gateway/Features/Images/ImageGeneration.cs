@@ -120,7 +120,7 @@ internal sealed class ImageGeneration(
             {
                 throw;
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not MediaDeliveryException)
             {
                 logger.LogWarning(exception, "Failed to store generated image at index {Index}", index);
                 continue;

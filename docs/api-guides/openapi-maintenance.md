@@ -116,7 +116,12 @@ a configured route with no healthy credentials or an open circuit. Check
 Gateway handlers leave exception translation to the
 [shared mapper](../../Shared/ConduitLLM.Core/Exceptions/ExceptionToResponseMapper.cs).
 
-Admin `/metrics` serves a Prometheus/OpenMetrics scrape through middleware. The trailing-slash `/metrics/` route retains the legacy JSON metrics handler. Both require the Admin master key; use the canonical `/metrics` path for monitoring.
+Admin `GET /metrics` serves a Prometheus/OpenMetrics scrape through middleware.
+Private-network scrapers may use the dedicated `X-Conduit-Metrics-Key` header
+when `AdminApi:MetricsKey` is configured with at least 32 characters. Compose
+sets this from `CONDUIT_ADMIN_METRICS_KEY` and mounts the value as a file for
+Prometheus. The Admin master key remains valid for scrapes and is required for
+the separate legacy JSON handler at `/metrics/`.
 
 ## Maintaining documentation
 

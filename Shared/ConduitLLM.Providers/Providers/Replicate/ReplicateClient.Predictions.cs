@@ -25,7 +25,13 @@ namespace ConduitLLM.Providers.Replicate
                 
                 if (response.IsSuccessStatusCode)
                 {
-                    Logger.LogInformation("Successfully cancelled Replicate prediction {Id}", predictionId);
+                    var prediction = await response.Content.ReadFromJsonAsync(
+                        ProvidersJsonContext.Default.ReplicatePredictionResponse);
+                    if (prediction?.Id == predictionId &&
+                        string.Equals(prediction.Status, "canceled", StringComparison.OrdinalIgnoreCase))
+                        Logger.LogInformation("Successfully cancelled Replicate prediction {Id}", predictionId);
+                    else
+                        Logger.LogWarning("Cancellation of Replicate prediction {Id} was not confirmed", predictionId);
                 }
                 else
                 {

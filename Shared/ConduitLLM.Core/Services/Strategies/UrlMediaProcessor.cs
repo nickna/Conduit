@@ -14,6 +14,10 @@ using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Core.Services.Strategies
 {
+    /// <summary>The provider completed, but its private result cannot be delivered directly.</summary>
+    public sealed class MediaDeliveryException(Exception cause)
+        : Exception("Generated media could not be saved for delivery.", cause);
+
     /// <summary>
     /// Processes media from external URLs by downloading and storing.
     /// </summary>
@@ -50,7 +54,13 @@ namespace ConduitLLM.Core.Services.Strategies
 
             if (context.RequireStoredMedia && !MediaRecoveryDestination.IsValidUrl(url))
                 throw new InvalidOperationException("Invalid recovery media destination.");
-            if (!context.RequireStoredMedia)
+            // Docker service names and private provider addresses are only usable by the
+            // worker. Do not publish them to the caller, even as result metadata.
+            var source = new Uri(url);
+            var privateSource = source.IsLoopback || IsServiceName(source) ||
+                IpAddressHelper.IsPrivateIp(source.DnsSafeHost);
+            var allowFallback = !context.RequireStoredMedia && !privateSource;
+            if (allowFallback)
                 _logger.LogInformation("Downloading {MediaType} from {Url} for task {RequestId}",
                     context.MediaType, url, context.RequestId);
 
@@ -73,6 +83,8 @@ namespace ConduitLLM.Core.Services.Strategies
                 {
                     if (context.RequireStoredMedia)
                         throw new InvalidOperationException("Recovered media is unavailable; no result was committed.");
+                    if (privateSource)
+                        throw new InvalidOperationException("The provider output could not be downloaded.");
                     _logger.LogWarning("Failed to download {MediaType} from {Url}: {StatusCode}",
                         context.MediaType, url, response.StatusCode);
 
@@ -103,7 +115,7 @@ namespace ConduitLLM.Core.Services.Strategies
                     contentLength = verifiedStream.Length;
                     contentType = verified.ContentType;
                 }
-                var metadata = CreateMediaMetadata(context, contentType, contentLength, url);
+                var metadata = CreateMediaMetadata(context, contentType, contentLength, allowFallback ? url : null);
 
                 var storageStopwatch = Stopwatch.StartNew();
 
@@ -126,14 +138,12 @@ namespace ConduitLLM.Core.Services.Strategies
                 var storageResult = context.MediaType == MediaType.Video
                     ? await _storageService.StoreVideoAsync(verifiedStream ?? mediaStream, metadata as VideoMediaMetadata ?? new VideoMediaMetadata(), progressCallback)
                     : await _storageService.StoreAsync(verifiedStream ?? mediaStream, metadata);
-                if (context.RequireStoredMedia && (string.IsNullOrWhiteSpace(storageResult.StorageKey) ||
-                    !Uri.TryCreate(storageResult.Url, UriKind.Absolute, out var storedUri) ||
-                    storedUri.Scheme is not ("https" or "http")))
-                    throw new InvalidOperationException("Recovery storage did not return a usable result.");
+                if (!allowFallback && !CanDeliver(storageResult, privateSource ? source : null))
+                    throw new InvalidOperationException("Storage did not return a usable result.");
 
                 storageStopwatch.Stop();
 
-                if (!context.RequireStoredMedia) _logger.LogInformation("Downloaded and stored {MediaType} from {OriginalUrl} to {StorageUrl} (Download: {DownloadMs}ms, Storage: {StorageMs}ms)",
+                if (allowFallback) _logger.LogInformation("Downloaded and stored {MediaType} from {OriginalUrl} to {StorageUrl} (Download: {DownloadMs}ms, Storage: {StorageMs}ms)",
                     context.MediaType, url, storageResult.Url,
                     downloadStopwatch.ElapsedMilliseconds,
                     storageStopwatch.ElapsedMilliseconds);
@@ -152,7 +162,7 @@ namespace ConduitLLM.Core.Services.Strategies
                     ["contentType"] = contentType,
                     ["fileSizeBytes"] = contentLength
                 };
-                if (!context.RequireStoredMedia) processedMetadata["originalUrl"] = url;
+                if (allowFallback) processedMetadata["originalUrl"] = url;
                 return new ProcessedMediaItem
                 {
                     Url = storageResult.Url,
@@ -162,9 +172,17 @@ namespace ConduitLLM.Core.Services.Strategies
                 };
             }
 
-            catch (TaskCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 // Cancellation is not a recoverable media-download failure.
+                throw;
+            }
+            catch (Exception ex) when (privateSource && !context.RequireStoredMedia)
+            {
+                throw new MediaDeliveryException(ex);
+            }
+            catch (TaskCanceledException)
+            {
                 throw;
             }
             catch (RateLimitExceededException)
@@ -188,6 +206,21 @@ namespace ConduitLLM.Core.Services.Strategies
                     }
                 };
             }
+        }
+
+        private static bool IsServiceName(Uri uri) =>
+            uri.HostNameType == UriHostNameType.Dns && !uri.Host.TrimEnd('.').Contains('.');
+
+        private static bool CanDeliver(MediaStorageResult result, Uri? privateSource)
+        {
+            if (string.IsNullOrWhiteSpace(result.StorageKey) ||
+                !Uri.TryCreate(result.Url, UriKind.Absolute, out var stored) ||
+                stored.Scheme is not ("https" or "http"))
+                return false;
+
+            if (privateSource == null) return true;
+            // A browser can use a loopback presigned link, but cannot resolve a Docker service.
+            return stored != privateSource && (stored.IsLoopback || !IsServiceName(stored));
         }
 
         private HttpClient CreateHttpClient(MediaType mediaType)
@@ -240,7 +273,7 @@ namespace ConduitLLM.Core.Services.Strategies
             MediaProcessingContext context,
             string contentType,
             long contentLength,
-            string originalUrl)
+            string? originalUrl)
         {
             var extension = GetFileExtension(contentType, context.MediaType);
 
@@ -256,7 +289,7 @@ namespace ConduitLLM.Core.Services.Strategies
                     ["provider"] = context.ModelInfo?.ProviderName ?? ""
                 }
             };
-            if (!context.RequireStoredMedia) metadata.CustomMetadata["originalUrl"] = originalUrl;
+            if (originalUrl != null) metadata.CustomMetadata["originalUrl"] = originalUrl;
 
             // Add CreatedBy if we have virtual key info
             metadata.CreatedBy = context.CreatedBy ??

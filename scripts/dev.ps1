@@ -7,7 +7,7 @@
     Create a missing .env, build changed sources, run migrations, wait for service
     health and watch WebAdmin. Keep the stack private because WebAdmin bypasses sign-in.
 .PARAMETER InitOnly
-    Create .env with fresh backend and Grafana secrets without starting Docker.
+    Create .env with fresh backend, Prometheus and Grafana secrets without starting Docker.
     Existing settings are always preserved.
 .PARAMETER NewTestKey
     Issue a one-day key in an existing local group. Capture the returned secret.
@@ -92,7 +92,7 @@ function Initialize-DevEnvironment {
     $template = Get-Content -LiteralPath (Join-Path $root '.env.example') -Raw
     $random = [Security.Cryptography.RandomNumberGenerator]::Create()
     try {
-        foreach ($name in 'CONDUIT_API_TO_API_BACKEND_AUTH_KEY', 'CONDUIT_GRAFANA_ADMIN_PASSWORD') {
+        foreach ($name in 'CONDUIT_API_TO_API_BACKEND_AUTH_KEY', 'CONDUIT_GRAFANA_ADMIN_PASSWORD', 'CONDUIT_ADMIN_METRICS_KEY') {
             $pattern = "(?m)^$name=[^\r\n]*"
             if ([regex]::Matches($template, $pattern).Count -ne 1) {
                 throw "Expected one $name assignment in .env.example."

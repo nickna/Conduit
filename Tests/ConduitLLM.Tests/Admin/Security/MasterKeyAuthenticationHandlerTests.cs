@@ -67,6 +67,47 @@ namespace ConduitLLM.Tests.Admin.Security
         }
 
         [Fact]
+        public async Task PrivateMetricsScrape_AbstainsWithoutLoggingMissingMasterKey()
+        {
+            var key = new string('s', 32);
+            _configurationMock.Setup(c => c["AdminApi:MetricsKey"]).Returns(key);
+            var result = await RunAuthenticationAsync("configured-key", ctx =>
+            {
+                ctx.Request.Method = "GET";
+                ctx.Request.Path = "/metrics";
+                ctx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+                ctx.Request.Headers["X-Conduit-Metrics-Key"] = key;
+            });
+
+            Assert.True(result.None);
+            Assert.Null(result.Principal);
+            _loggerMock.Verify(x => x.Log(LogLevel.Warning, It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(), It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData("GET", "8.8.8.8", null)]
+        [InlineData("POST", "127.0.0.1", null)]
+        [InlineData("GET", "127.0.0.1", "invalid-master-key")]
+        public async Task MetricsScrape_DoesNotSuppressOtherAuthenticationFailures(
+            string method, string address, string? masterKey)
+        {
+            var key = new string('s', 32);
+            _configurationMock.Setup(c => c["AdminApi:MetricsKey"]).Returns(key);
+            var result = await RunAuthenticationAsync("configured-key", ctx =>
+            {
+                ctx.Request.Method = method;
+                ctx.Request.Path = "/metrics";
+                ctx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(address);
+                ctx.Request.Headers["X-Conduit-Metrics-Key"] = key;
+                if (masterKey != null) ctx.Request.Headers["X-API-Key"] = masterKey;
+            });
+
+            Assert.NotNull(result.Failure);
+        }
+
+        [Fact]
         public async Task HandleAuthenticateAsync_HealthCheckPath_SucceedsWithoutKey()
         {
             var result = await RunAuthenticationAsync(null, ctx =>

@@ -268,7 +268,9 @@ namespace ConduitLLM.Core.Services.Abstractions
                 // 9. Calculate cost as soon as the provider has completed generation. Media
                 // download/storage remains cancellable, but the provider work is no longer
                 // refundable at this point and must be billed even if that later work is cancelled.
-                var cost = await CalculateCostAsync(request, modelInfo, response);
+                var usage = CreateUsageObject(request, response);
+                var cost = await CalculateCostForUsageAsync(
+                    modelInfo, usage, GetRequestId(request), "actual", suppressErrors: true);
 
                 // 10. Update spend before entering the user-cancellable media processing phase.
                 if (cost > 0)
@@ -279,6 +281,12 @@ namespace ConduitLLM.Core.Services.Abstractions
                         reservationHandedOff = reservationCreated;
                     }
                 }
+
+                // Report provider work independently of delivery. A private download can
+                // fail after settlement, and completed notifications can be replayed.
+                await _eventBus.PublishAsync(new MediaRequestCostRequested(
+                    GetRequestId(request), cost, modelInfo.ModelId, DateTime.UtcNow,
+                    usage.VideoDurationSeconds, usage.VideoResolution));
 
                 // 11. Process and store the generated media
                 var processedMedia = await ProcessMediaAsync(response, request, modelInfo, virtualKey, taskCts.Token);
@@ -557,17 +565,6 @@ namespace ConduitLLM.Core.Services.Abstractions
             }
             
             return validation.Key;
-        }
-
-        protected virtual async Task<decimal> CalculateCostAsync(TEventRequest request, GenerationModelInfo modelInfo, TResponse response)
-        {
-            var usage = CreateUsageObject(request, response);
-            return await CalculateCostForUsageAsync(
-                modelInfo,
-                usage,
-                GetRequestId(request),
-                "actual",
-                suppressErrors: true);
         }
 
         private async Task<decimal> CalculateCostForUsageAsync(
