@@ -2,6 +2,7 @@
 # Runs only on a disposable native CI runner, after the normal packaged image checks.
 set -euo pipefail
 schema=scripts/ci/managed-qualification/schema.json
+node scripts/ci/managed-qualification/check-schema.mjs
 revision=$(jq -er .fallbackRevision "$schema")
 previous=$(jq -er .previousRevision "$schema")
 source_dir=$(mktemp -d "$RUNNER_TEMP/rollback.XXXXXXXX")

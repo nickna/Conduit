@@ -22,6 +22,8 @@ the endpoints and schemas. The [API guide](api-guides/openapi-maintenance.md)
 covers authentication, streaming, stateless Responses, conditional updates
 and error handling.
 
+- Migrate existing clients using the [Gateway](api-guides/gateway-contract-migration.md)
+  and [Admin](api-guides/admin-contract-migration.md) guides for the 3.0 API changes.
 - [Multimodal chat](api-guides/multimodal-chat.md) covers ordered content parts, file limits and capability checks.
 - [Function execution](api-guides/function-resources.md) explains discovery, idempotent retries and uncertain outcomes.
 - The [batch chat guide](api-guides/batch-jobs.md) walks through uploading a file, submitting a job and retrieving results.

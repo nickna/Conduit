@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { preflight, promote } from './image-promotion.mjs';
+import { missingManifest, preflight, promote } from './image-promotion.mjs';
 
 const [command, input, output] = process.argv.slice(2);
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -11,7 +11,7 @@ const registry = {
   async digest(ref) {
     try { return JSON.parse(docker(['buildx', 'imagetools', 'inspect', ref, '--format', '{{json .Manifest}}'])).digest; }
     catch (error) {
-      if (/manifest unknown|not found|no such manifest/i.test(error.stderr?.toString() ?? '')) return null;
+      if (missingManifest(ref, error.stderr?.toString() ?? '')) return null;
       throw error; // Authentication, network and registry errors are never treated as missing tags.
     }
   },

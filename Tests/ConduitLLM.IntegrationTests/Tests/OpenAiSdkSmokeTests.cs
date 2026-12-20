@@ -36,15 +36,13 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
     private static readonly TimeSpan ProcessTimeout = TimeSpan.FromSeconds(60);
     private static readonly string[] ExpectedOperations =
     [
-        "models.list", "models.retrieve", "chat.create", "chat.stream",
+        "models.list", "models.retrieve", "chat.create", "chat.stream", "chat.modernOptions",
         "responses.create", "responses.stream", "embeddings", "images", "images.stream", "speech", "transcriptions.stream",
         "files.create", "files.list", "files.content", "files.delete",
         "batches.create", "batches.list", "batches.retrieve", "batches.cancel"
     ];
 
-    [Fact]
-    [Trait("Component", "OpenAiSdkSmoke")]
-    public async Task Official_sdks_complete_against_the_real_gateway()
+    private void ConfigureImageStream()
     {
         gateway.GenerateImage = async context =>
         {
@@ -52,6 +50,34 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
             await SmokeGatewayFixture.WritePartialImageAsync(context);
             await SmokeGatewayFixture.WriteCompletedImageAsync(context);
         };
+    }
+
+    [Theory]
+    [InlineData("node", "node-beta.mjs")]
+    [InlineData("python", "python-beta.py")]
+    [Trait("Component", "OpenAiSdkSmoke")]
+    public async Task Beta_probes_use_only_the_expected_gateway_operations(string sdk, string script)
+    {
+        ConfigureImageStream();
+        gateway.Counters.Reset();
+        await RunSdkAsync(sdk, Environment.GetEnvironmentVariable($"CONDUIT_SMOKE_{sdk.ToUpperInvariant()}") ?? sdk,
+            script, Path.Combine(FindRepositoryRoot(), "tools", "openapi", "sdk-smoke"),
+            new Uri(gateway.Client.BaseAddress!, "/v1").AbsoluteUri,
+            new Dictionary<string, string> { ["CONDUIT_SMOKE_IMAGE_STREAM_MODEL"] = "image-stream-model" });
+
+        // The invalid fingerprint must never reach the provider as a second chat call.
+        foreach (var operation in new[] { "models.list", "models.retrieve", "chat.create", "chat.stream",
+                     "embeddings", "images", "images.stream", "speech" })
+            Assert.True(gateway.Counters[operation] == 1, $"Expected one {operation}. Observed {gateway.Counters.Describe()}");
+        Assert.Equal(0, gateway.Counters["files.create"]);
+        Assert.Equal(0, gateway.Counters["batches.create"]);
+    }
+
+    [Fact]
+    [Trait("Component", "OpenAiSdkSmoke")]
+    public async Task Official_sdks_complete_against_the_real_gateway()
+    {
+        ConfigureImageStream();
         gateway.Transcribe = async context =>
         {
             gateway.Counters.Increment("transcriptions.stream");
@@ -661,10 +687,10 @@ internal sealed class SmokeProviderClient(
         var path = httpContextAccessor.HttpContext?.Request.Path.Value;
         var responses = string.Equals(path, "/v1/responses", StringComparison.Ordinal);
         counters.Increment($"{(responses ? "responses" : "chat")}.{(streaming ? "stream" : "create")}");
-        if (!responses && !streaming)
+        if (!responses && !streaming && request.Prediction is not null)
         {
-            // Verify the official clients' modern options reach the provider as
-            // typed values rather than merely surviving in extension data.
+            // The full smoke suite requires this counter. Beta probes use plain chat.
+            counters.Increment("chat.modernOptions");
             Assert.Equal(16, request.MaxCompletionTokens);
             Assert.Equal("low", request.ReasoningEffort);
             Assert.False(request.ParallelToolCalls);

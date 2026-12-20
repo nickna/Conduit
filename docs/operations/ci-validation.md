@@ -133,6 +133,12 @@ Deploy the digests together from the successful release's `image-set.json`.
 1. **Preserve the evidence.** Download `production-promotion-ledger` from the failed run
    and save the registry logs. Inspect `promotion-ledger.json` for `state`, `failure`,
    `rollbackFailure`, `migrationSucceeded`, previous digests and write events.
+   For a beta, compare `latestBefore` with `latestAfter`. Each records the
+   three stable digests, using `null` for a missing tag. The final read runs
+   after beta promotion. A `latestVerificationFailure` can leave `state` set
+   to `promoted` with no GitHub Release. Freeze dispatches and reconcile
+   against registry history before retrying. Retain the original ledger
+   since a fresh preflight takes a new baseline.
    If the runner stopped before upload, [reconstruct the ledger](#lost-promotion-ledger)
    before attempting to recover a mixed channel.
 2. **Check migration first.** If preflight failed or migration success is unconfirmed,
@@ -154,7 +160,9 @@ Deploy the digests together from the successful release's `image-set.json`.
 
    [Recovery](../../scripts/ci/image-promotion.mjs) requires recorded migration success,
    matching candidate labels and a current channel digest equal to the previous or
-   intended value for every service. Stop if another release has changed the channel.
+   intended value for every service. Beta recovery also checks that each
+   `:latest` tag matches the original preflight. Stop if another release
+   has changed the channel.
    Keep the updated ledger and verify all three version and channel digests.
 5. **Confirm publication.** If promotion succeeded but publication did not, rerun the
    production job to finish the GitHub Release. Verify the attached image set before
@@ -175,6 +183,9 @@ pre-write ledger in a trusted checkout of the failed release commit.
    establish the three digests immediately before the first channel write.
    Record them in `previous.json` as an object keyed by `admin`, `http` and
    `webadmin`. For a verified first publication, use JSON `null` for all three.
+   For a beta, also reconstruct the stable tags at preflight in
+   `latest-before.json` using the same keys. Use `null` only for a tag
+   verified absent at that time.
    Never infer the old set from today's mixed tags. Stop on any intervening
    write by another release or if a prior digest cannot be verified.
 3. From the repository root, create a new ledger with an empty event history.
@@ -192,6 +203,7 @@ pre-write ledger in a trusted checkout of the failed release commit.
      throw new Error('Incomplete previous channel')
    }
    const ledger = { ...read('image-set.json'), previous, migrationSucceeded: false, state: 'preflight', events: [] }
+   if (ledger.channel === 'beta') ledger.latestBefore = read('latest-before.json')
    writeFileSync('reconstructed.json', JSON.stringify(ledger, null, 2), { flag: 'wx' })
    JS
    node scripts/ci/release-images.mjs migrated reconstructed.json
