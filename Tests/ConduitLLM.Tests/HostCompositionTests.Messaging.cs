@@ -44,7 +44,7 @@ public sealed partial class HostCompositionTests
                 .Concat(Topology.GatewayEvents)
             : Topology.AdminHeartbeatEvents;
         var routes = hostOnly.Concat(Topology.SharedEvents).OrderBy(type => type.FullName).ToArray();
-        Assert.Equal(gateway ? 45 : 5, routes.Length);
+        Assert.Equal(gateway ? 46 : 5, routes.Length);
         Assert.Distinct(routes);
 
         // Check the actual service collection, including duplicate registrations and handler order.
@@ -54,6 +54,7 @@ public sealed partial class HostCompositionTests
         Assert.Equal(routes.Length + (gateway ? 5 : 0), handlers.Sum(group => group.Count()));
         if (gateway)
         {
+            Assert.Equal([typeof(MediaRequestCostRequestedHandler)], handlers[typeof(MediaRequestCostRequested)]);
             Assert.Equal([typeof(VirtualKeyCacheInvalidationHandler), typeof(SpendUpdatedHandler)], handlers[typeof(SpendUpdated)]);
             Assert.Equal([typeof(ProviderEventHandler), typeof(ProviderCacheInvalidationHandler)], handlers[typeof(ProviderUpdated)]);
             Assert.Equal([typeof(ProviderEventHandler), typeof(ProviderCacheInvalidationHandler)], handlers[typeof(ProviderDeleted)]);
