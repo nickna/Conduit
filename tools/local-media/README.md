@@ -56,3 +56,9 @@ key. Test prices exercise local accounting and do not represent vendor fees.
 The worker queues one generation at a time. It generates images at 512×512
 and video at 720×480 with 49 source frames, then resizes and resamples for
 the requested output. The first request loads weights into memory.
+An optional integer `seed` initializes one generator per request. A running job
+checks for cancellation between inference steps and during video encoding.
+Wait for the prediction status to become `canceled` to confirm it stopped.
+
+To run the worker regression tests without a GPU, mount this directory in
+the built worker image and run `python -m unittest test_server` from it.

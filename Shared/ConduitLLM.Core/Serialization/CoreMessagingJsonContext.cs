@@ -33,6 +33,7 @@ namespace ConduitLLM.Core.Serialization;
 [JsonSerializable(typeof(AsyncTaskUpdated))]
 [JsonSerializable(typeof(AsyncTaskDeleted))]
 [JsonSerializable(typeof(MediaGenerationCompleted))]
+[JsonSerializable(typeof(MediaRequestCostRequested))]
 [JsonSerializable(typeof(VideoGenerationStarted))]
 [JsonSerializable(typeof(MediaCleanupAlertRaised))]
 [JsonSerializable(typeof(ModelMappingChanged))]

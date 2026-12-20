@@ -187,7 +187,7 @@ namespace ConduitLLM.Core.Services
                 {
                     throw;
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not MediaDeliveryException)
                 {
                     _logger.LogError(ex, "Failed to process video");
                     return null;

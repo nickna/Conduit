@@ -18,6 +18,7 @@ namespace ConduitLLM.Admin.Security
     public class MasterKeyAuthenticationHandler : AuthenticationHandler<MasterKeyAuthenticationSchemeOptions>
     {
         private readonly string? _masterKey;
+        private readonly IConfiguration _configuration;
         private readonly IEphemeralMasterKeyService _ephemeralMasterKeyService;
         private readonly IReadOnlyList<string> _keyHeaders;
 
@@ -39,6 +40,7 @@ namespace ConduitLLM.Admin.Security
             IOptions<AdminSecurityOptions> securityOptions)
             : base(options, logger, encoder)
         {
+            _configuration = configuration;
             // Get backend auth key from environment variable first, then fallback to configuration
             _masterKey = Environment.GetEnvironmentVariable("CONDUIT_API_TO_API_BACKEND_AUTH_KEY") 
                 ?? configuration["AdminApi:MasterKey"];
@@ -78,6 +80,9 @@ namespace ConduitLLM.Admin.Security
 
             if (string.IsNullOrEmpty(providedKey))
             {
+                if (MetricsScrapeAuthorization.IsAuthorized(Context, _configuration))
+                    return AuthenticateResult.NoResult();
+
                 Logger.LogWarning("Authentication failed: no API key provided for {Path}",
                     LoggingSanitizer.S(Context.Request.Path.ToString()));
                 sw.Stop();

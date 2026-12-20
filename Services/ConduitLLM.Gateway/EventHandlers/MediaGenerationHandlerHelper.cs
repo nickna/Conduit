@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Caching.Memory;
-using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Models;
 
 namespace ConduitLLM.Gateway.EventHandlers
@@ -11,28 +10,6 @@ namespace ConduitLLM.Gateway.EventHandlers
     internal static class MediaGenerationHandlerHelper
     {
         #region Completed Handler Helpers
-
-        // Async submission logs start at zero. Only the orchestrator settles the
-        // balance. Replaying a completion should just set the log to the same cost.
-        public static async Task RecordCompletedCostAsync(
-            IRequestLogRepository repository, ILogger logger, string taskId, decimal cost,
-            string model, DateTime billedAtUtc, CancellationToken cancellationToken,
-            double? durationSeconds = null, string? resolution = null)
-        {
-            try
-            {
-                if (!await repository.UpdateCostByTaskIdAsync(taskId, cost, model, durationSeconds,
-                        resolution, billedAtUtc, cancellationToken))
-                {
-                    logger.LogWarning("No request log found for completed media task {TaskId}", taskId);
-                }
-            }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                // A reporting failure must not prevent delivery of generated media.
-                logger.LogError(ex, "Failed to record cost {Cost} for completed media task {TaskId}", cost, taskId);
-            }
-        }
 
         /// <summary>
         /// Maintains a rolling list of recently completed media generation tasks in memory cache.

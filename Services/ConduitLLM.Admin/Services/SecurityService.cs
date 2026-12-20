@@ -8,7 +8,6 @@ using ConduitLLM.Security.Services;
 using ConduitLLM.Security.Cryptography;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Security;
-using ConduitLLM.Core.Utilities;
 
 using StackExchange.Redis;
 
@@ -94,7 +93,7 @@ namespace ConduitLLM.Admin.Services
 
             // Check API key authentication (unless excluded path)
             if (!IsPathExcluded(path, new List<string> { "/health", "/swagger", "/scalar", "/openapi" }) &&
-                !IsAuthorizedMetricsScrape(context))
+                !MetricsScrapeAuthorization.IsAuthorized(context, _configuration))
             {
                 if (!await IsApiKeyValidAsync(context))
                 {
@@ -143,20 +142,6 @@ namespace ConduitLLM.Admin.Services
                 context.Request.Method, path, clientIp);
 
             return SecurityCheckResult.Allowed();
-        }
-
-        // Only the Prometheus middleware serves this exact private GET. Never grant
-        // the scrape credential a master-key identity or access to the JSON /metrics/ API.
-        private bool IsAuthorizedMetricsScrape(HttpContext context)
-        {
-            if (context.Request.Path.Value != "/metrics" || !HttpMethods.IsGet(context.Request.Method) ||
-                !IpAddressHelper.IsPrivateNetworkRequest(context))
-                return false;
-
-            var key = _configuration["AdminApi:MetricsKey"];
-            return !string.IsNullOrWhiteSpace(key) && key.Length >= 32 &&
-                   context.Request.Headers.TryGetValue("X-Conduit-Metrics-Key", out var supplied) &&
-                   supplied.Count == 1 && ConstantTimeComparer.Equals(supplied.ToString(), key);
         }
 
         /// <inheritdoc/>

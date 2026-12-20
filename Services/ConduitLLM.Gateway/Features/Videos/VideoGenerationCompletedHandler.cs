@@ -1,5 +1,4 @@
 using ConduitLLM.Configuration.Constants;
-using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Extensions;
@@ -14,12 +13,12 @@ namespace ConduitLLM.Gateway.EventHandlers
 {
     /// <summary>
     /// Handles VideoGenerationCompleted events to update task status and track completion metrics.
-    /// Also updates the RequestLog with the actual cost after video generation completes.
+    /// Enqueues a separate request log update with the delivered video cost and metadata.
     /// </summary>
     public class VideoGenerationCompletedHandler : IEventHandler<VideoGenerationCompleted>
     {
         private readonly IAsyncTaskService _asyncTaskService;
-        private readonly IRequestLogRepository _requestLogRepository;
+        private readonly IEventBus _eventBus;
         private readonly IMemoryCache _progressCache;
         private readonly IVideoGenerationNotificationService _notificationService;
         private readonly ILogger<VideoGenerationCompletedHandler> _logger;
@@ -27,13 +26,13 @@ namespace ConduitLLM.Gateway.EventHandlers
 
         public VideoGenerationCompletedHandler(
             IAsyncTaskService asyncTaskService,
-            IRequestLogRepository requestLogRepository,
+            IEventBus eventBus,
             IMemoryCache progressCache,
             IVideoGenerationNotificationService notificationService,
             ILogger<VideoGenerationCompletedHandler> logger)
         {
             _asyncTaskService = asyncTaskService;
-            _requestLogRepository = requestLogRepository;
+            _eventBus = eventBus;
             _progressCache = progressCache;
             _notificationService = notificationService;
             _logger = logger;
@@ -91,9 +90,9 @@ namespace ConduitLLM.Gateway.EventHandlers
                 error: null,
                 cancellationToken: context.CancellationToken);
 
-            await MediaGenerationHandlerHelper.RecordCompletedCostAsync(
-                _requestLogRepository, _logger, message.RequestId, message.Cost, message.Model,
-                message.CompletedAt, context.CancellationToken, message.Duration, message.Resolution);
+            await _eventBus.PublishAsync(new MediaRequestCostRequested(
+                message.RequestId, message.Cost, message.Model, message.CompletedAt,
+                message.Duration, message.Resolution), context.CancellationToken);
 
             // Clear progress cache for this task
             var progressCacheKey = CacheKeys.MediaProgress.VideoProgress(message.RequestId);
