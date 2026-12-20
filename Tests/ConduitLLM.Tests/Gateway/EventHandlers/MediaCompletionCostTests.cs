@@ -1,5 +1,4 @@
 using ConduitLLM.Configuration.Interfaces;
-using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Gateway.EventHandlers;
@@ -16,27 +15,23 @@ namespace ConduitLLM.Tests.Gateway.EventHandlers;
 public sealed class MediaCompletionCostTests
 {
     [Fact]
-    public async Task ImageCompletion_EnqueuesReportingSeparatelyAndNotifies()
+    public async Task ImageCompletion_NotifiesIndependentlyOfCostReporting()
     {
         var message = new ImageGenerationCompleted
         {
             TaskId = "image-task", Cost = 0.02m, Model = "local/image",
             Duration = TimeSpan.FromSeconds(15), Images = [new() { Url = "image.png" }]
         };
-        var bus = new Mock<IEventBus>(MockBehavior.Strict);
-        var correction = new MediaRequestCostRequested(message.TaskId, message.Cost, message.Model, message.Timestamp);
-        bus.Setup(b => b.PublishAsync(correction, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var notifications = new Mock<IImageGenerationNotificationService>(MockBehavior.Strict);
         notifications.Setup(service => service.NotifyImageGenerationCompletedAsync(
             message.TaskId, new[] { "image.png" }, message.Duration, message.Cost)).Returns(Task.CompletedTask);
-        var handler = new ImageGenerationCompletedHandler(Mock.Of<IAsyncTaskService>(), bus.Object,
+        var handler = new ImageGenerationCompletedHandler(Mock.Of<IAsyncTaskService>(),
             cache, notifications.Object, NullLogger<ImageGenerationCompletedHandler>.Instance);
 
         await handler.HandleAsync(message, new TestEventContext());
 
-        bus.VerifyAll();
         notifications.VerifyAll();
     }
 

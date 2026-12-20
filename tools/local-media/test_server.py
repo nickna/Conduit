@@ -44,6 +44,7 @@ class WorkerTests(unittest.TestCase):
         with patch.object(server, "get_writer", side_effect=fail), self.assertRaisesRegex(OSError, "encoder"):
             server.generate("video", server.Inputs(prompt="test", seed=42), Event())
         self.assertEqual(self.pipe.call_args.kwargs["generator"].initial_seed(), 42)
+        self.pipe.maybe_free_model_hooks.assert_called_once_with()
         self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_completed_prediction_preserves_creation_time_seed_and_result_until_expiry(self):
@@ -83,4 +84,5 @@ class WorkerTests(unittest.TestCase):
             resume.set()
         server.jobs[job_id].future.result(timeout=5)
         self.assertEqual(asyncio.run(server.status(job_id))["status"], "canceled")
+        self.pipe.maybe_free_model_hooks.assert_called_once_with()
         self.assertEqual(list(self.folder.iterdir()), [])

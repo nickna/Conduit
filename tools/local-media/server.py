@@ -139,6 +139,11 @@ def generate(kind, options, stop):
                 path.unlink(missing_ok=True)
             except OSError:
                 logging.exception("Could not remove incomplete output")
+        # Raising in a step callback bypasses the normal Diffusers offload path.
+        try:
+            pipe.maybe_free_model_hooks()
+        except Exception:
+            logging.exception("Failed to restore model offload hooks")
         raise
 
 
