@@ -147,8 +147,7 @@ namespace ConduitLLM.Admin.Services
         /// <inheritdoc/>
         public bool ValidateApiKey(string providedKey)
         {
-            var masterKey = Environment.GetEnvironmentVariable("CONDUIT_API_TO_API_BACKEND_AUTH_KEY")
-                           ?? _configuration["AdminApi:MasterKey"];
+            var masterKey = MasterKeyCredentialReader.GetConfiguredKey(_configuration);
 
             return !string.IsNullOrEmpty(masterKey) &&
                    ConstantTimeComparer.Equals(providedKey, masterKey);

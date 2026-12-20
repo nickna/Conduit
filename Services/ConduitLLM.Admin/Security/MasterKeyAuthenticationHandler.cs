@@ -17,7 +17,6 @@ namespace ConduitLLM.Admin.Security
     /// </summary>
     public class MasterKeyAuthenticationHandler : AuthenticationHandler<MasterKeyAuthenticationSchemeOptions>
     {
-        private readonly string? _masterKey;
         private readonly IConfiguration _configuration;
         private readonly IEphemeralMasterKeyService _ephemeralMasterKeyService;
         private readonly IReadOnlyList<string> _keyHeaders;
@@ -41,9 +40,6 @@ namespace ConduitLLM.Admin.Security
             : base(options, logger, encoder)
         {
             _configuration = configuration;
-            // Get backend auth key from environment variable first, then fallback to configuration
-            _masterKey = Environment.GetEnvironmentVariable("CONDUIT_API_TO_API_BACKEND_AUTH_KEY") 
-                ?? configuration["AdminApi:MasterKey"];
             _ephemeralMasterKeyService = ephemeralMasterKeyService ?? throw new ArgumentNullException(nameof(ephemeralMasterKeyService));
             ArgumentNullException.ThrowIfNull(securityOptions);
             _keyHeaders = MasterKeyCredentialReader.GetKeyHeaders(securityOptions.Value.ApiAuth);
@@ -141,7 +137,8 @@ namespace ConduitLLM.Admin.Security
             }
 
             // Regular master key validation
-            if (string.IsNullOrEmpty(_masterKey))
+            var masterKey = MasterKeyCredentialReader.GetConfiguredKey(_configuration);
+            if (string.IsNullOrEmpty(masterKey))
             {
                 Logger.LogError("Backend auth key is not configured. Set CONDUIT_API_TO_API_BACKEND_AUTH_KEY environment variable.");
                 sw.Stop();
@@ -150,7 +147,7 @@ namespace ConduitLLM.Admin.Security
                 return AuthenticateResult.Fail("Master key not configured");
             }
 
-            if (!ConstantTimeComparer.Equals(providedKey, _masterKey))
+            if (!ConstantTimeComparer.Equals(providedKey, masterKey))
             {
                 Logger.LogWarning("Authentication failed: invalid master key provided for {Path} from {ClientIp}",
                     LoggingSanitizer.S(Context.Request.Path.ToString()),
