@@ -13,11 +13,12 @@ and [Persistence and schema ownership](../../../docs/architecture/persistence.md
 |---|---|
 | `MigrationStartupOptions.cs` | `CONDUIT_MIGRATION_MODE` (`Wait`/`Skip`) + timeout env parsing; rejects legacy `Apply` |
 | `SimpleMigrationService.cs` | Applies migrations + seeds default data under a blocking session-scoped `pg_advisory_lock(7891011)` |
-| `MigrationWaitService.cs` | Wait mode: compares the latest history row with the compiled schema version; flips readiness when current |
-| `MigrationReadinessState.cs` | Process-wide "schema is current" flag |
-| `../HealthChecks/PendingMigrationsReadinessCheck.cs` | Gates `/health/ready` (tag `ready`) on that flag |
+| [SchemaVersionProbe.cs](SchemaVersionProbe.cs) | Compares the latest migration with the expected `ConduitSchemaVersion.Current`. Update this value [when adding a migration](../../../scripts/migrations/README.md). |
+| [MigrationWaitService.cs](MigrationWaitService.cs) | Polls the schema in `Wait` mode until it matches or the startup timeout expires. |
+| [MigrationReadinessState.cs](MigrationReadinessState.cs) | Records completion of the initial wait. |
+| [PendingMigrationsReadinessCheck.cs](../HealthChecks/PendingMigrationsReadinessCheck.cs) | Rechecks the live schema on every `/health/ready` request in `Wait` mode, even after startup. |
 | `MigrationExtensions.cs` | Read-only readiness registration (`AddDatabaseMigration`) |
-| `tools/ConduitLLM.Migrator` | Standalone EF migrator + Wolverine schema provisioning (release-hook entry point) |
+| [Standalone migrator](../../../tools/ConduitLLM.Migrator/MigrationRunner.cs) | Holds the release advisory lock across the EF migration step and Wolverine storage provisioning. |
 | `ExecutionStrategyExtensions.cs` | `ExecuteInTransactionAsync` — explicit transactions compatible with `EnableRetryOnFailure` |
 | `ConfigurationDbContextFactory.cs` | Design-time factory; also resolves `DATABASE_URL` for the standalone migrator |
 

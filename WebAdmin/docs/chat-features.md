@@ -1,154 +1,32 @@
-# Chat Interface Features
+# Chat in WebAdmin
 
-This document summarizes all the new features added to the ConduitLLM WebAdmin chat interface.
+[ChatInterface](../src/app/chat/components/ChatInterface.tsx) selects a model
+from Gateway discovery and exposes its parameters and capabilities. To set
+up a model, follow [configure your first chat route](../../docs/configuration.md#configure-your-first-chat-route).
 
-## Core SDK Extensions
+## Follow a message
 
-### 1. Conversation Management (`ConversationService`)
-- List conversations with filtering and search
-- Create, update, delete conversations
-- Export conversations (JSON, Markdown, PDF, TXT)
-- Fork conversations for branching
-- Track token usage per conversation
+1. [Chat input](../src/app/chat/components/ChatInput.tsx) collects the
+   prompt and attachments. [ChatStreamingLogic](../src/app/chat/components/ChatStreamingLogic.ts)
+   uses the active session's parameters and history setting and checks
+   whether the selected model supports streaming.
+2. The [chat adapter](../src/lib/client/gatewayChatStreamingAdapter.ts)
+   builds the request, including [multimodal content](../../docs/api-guides/multimodal-chat.md).
+   It sends JSON or requests server-sent events from
+   `/v1/conduit/chat/completions` through the [Gateway client](GATEWAY_API_BOUNDARY.md).
+3. The [stream parser](../src/lib/gateway-api/streaming.ts) handles chunks
+   and named events. Preserve reasoning, tool progress, errors and final
+   metrics. A `tool_calls` finish reason can occur midstream. See the
+   [Gateway stream contract](../../docs/api-guides/openapi-maintenance.md#gateway-streaming).
 
-### 2. Message Operations (`MessageService`)
-- Edit messages
-- Delete messages
-- Regenerate assistant responses
-- Copy message content
-- Create message branches
-- Track message metadata (tokens, TPS, timestamps)
+## Functions
 
-### 3. Usage Tracking (`UsageService`)
-- Estimate token counts for messages
-- Get conversation statistics
-- Track user usage over time
-- Monitor model-specific usage metrics
+The selected model must support function calling. The
+[discovery hook](../src/hooks/useDiscoveredFunctions.ts) uses the WebAdmin
+virtual key's [function grants](VIRTUAL-KEY-MANAGEMENT.md#function-access).
+See [agentic workflows](../../docs/api-guides/agentic-workflows.md) for
+execution modes, progress events and costs.
 
-### 4. Streaming Enhancements
-- Controllable streams with pause/resume/cancel
-- Real-time token counting
-- TPS (tokens per second) tracking
-- Progress callbacks
-
-## UI Components
-
-### 1. Message Management
-- **MessageActions**: Edit, delete, copy, regenerate messages
-- **MessageEditor**: In-line message editing with keyboard shortcuts
-- **ConversationExport**: Export conversations in multiple formats
-
-### 2. Advanced Controls
-- **AdvancedChatControls**: Temperature, top_p, max tokens, penalties
-- System prompt configuration
-- Stop sequences
-- Parameter reset functionality
-
-### 3. Token Management
-- **TokenCounter**: Real-time token counting with cost estimation
-- Progress bars for context window usage
-- Model-specific pricing calculations
-
-### 4. Content Rendering
-- **CodeBlock**: Syntax highlighting for multiple languages
-- **MarkdownRenderer**: Full markdown support with math expressions
-- Table rendering
-- Blockquotes and lists
-
-### 5. Multi-modal Support
-- **ImageUploadArea**: Drag & drop image uploads
-- Clipboard paste support
-- Multiple images per message
-- Upload progress tracking
-
-### 6. Streaming Controls
-- **StreamingControls**: Pause/resume/cancel streaming
-- Real-time TPS display
-- Elapsed time tracking
-- Estimated completion time
-
-### 7. WebSocket Integration (Stubs)
-- **useWebSocketChat**: Hook for real-time features
-- **ConnectionStatus**: Connection state display
-- Typing indicators (planned)
-- Multi-user collaboration (planned)
-- Provider status updates (planned)
-
-## Enhanced Chat Interface
-
-The new `ChatInterfaceEnhanced` component integrates all features:
-
-1. **Header Section**
-   - Model selection with vision support indicator
-   - Token counter
-   - Connection status
-   - Export functionality
-
-2. **Advanced Settings**
-   - Collapsible panel with all chat parameters
-   - Visual indicators for modified settings
-   - One-click reset
-
-3. **Message Display**
-   - Markdown rendering with syntax highlighting
-   - Image previews
-   - TPS badges
-   - Message actions (edit, delete, regenerate)
-
-4. **Streaming Experience**
-   - Real-time token counting
-   - Pause/resume/cancel controls
-   - Progress indicators
-   - Time estimates
-
-5. **Input Area**
-   - Multi-line text input
-   - Image attachments
-   - Keyboard shortcuts
-   - Loading states
-
-## Implementation Notes
-
-### Performance Optimizations
-- Memoized components for heavy renders
-- Virtualized scrolling for long conversations
-- Lazy loading for images
-- Efficient token counting algorithms
-
-### Accessibility
-- Keyboard navigation support
-- ARIA labels for all interactive elements
-- High contrast mode support
-- Screen reader friendly
-
-### Future Enhancements
-1. **WebSocket Features**
-   - Real-time streaming via WebSocket
-   - Live typing indicators
-   - Multi-user collaboration
-   - Provider availability updates
-
-2. **Additional Features**
-   - Voice input/output
-   - File attachments (PDFs, documents)
-   - Conversation templates
-   - Plugin system for custom tools
-
-## Usage Example
-
-```tsx
-import { ChatInterfaceEnhanced } from '@/app/chat/components/ChatInterfaceEnhanced';
-
-export default function ChatPage() {
-  return <ChatInterfaceEnhanced />;
-}
-```
-
-## Configuration
-
-All features respect the existing ConduitLLM configuration:
-- Virtual Key authentication
-- Model mappings
-- Provider configurations
-- Rate limiting
-- Security policies
+When changing chat, test the [UI](../src/app/chat/components/ChatInterface.test.tsx),
+[adapter](../src/lib/client/__tests__/gatewayChatStreamingAdapter.test.ts)
+and [parser](../src/lib/gateway-api/__tests__/streaming.test.ts) as applicable.

@@ -2,7 +2,8 @@
 
 ## Overview
 
-This directory contains architecture, API-boundary, operations, and security documentation for WebAdmin.
+Start with the [WebAdmin setup and checks](../README.md) and
+[repository contributor guide](../../AGENTS.md).
 
 ## Documentation Index
 
@@ -31,24 +32,18 @@ The focused local Gateway transport, streaming behavior, and generated wire type
 ### [Admin and Gateway compatibility plan](./SERVICE_COMPATIBILITY_PLAN.md)
 Implemented corrections, validation results, browser test instructions and the original service compatibility review.
 
-### 🔧 [Troubleshooting](./TROUBLESHOOTING.md)
-Solutions to common issues:
-- Authentication problems
-- API boundary issues
-- Network and CORS errors
-- Performance optimization
-- Debugging tools and techniques
+### [Troubleshooting](./TROUBLESHOOTING.md)
+Diagnose authentication, network, API client and local development problems.
 
-### 🔒 [Security Considerations](./SECURITY-CONSIDERATIONS.md)
-Important security information:
-- Authentication key separation
-- Virtual key exposure risks
-- Security layers and best practices
-- Incident response procedures
+### [Security considerations](./SECURITY-CONSIDERATIONS.md)
+Check Clerk access, credential lifetimes and sensitive responses.
 
 ## Quick Links
 
 ### For Developers
+- [Next.js routes](API_ROUTE_STANDARD.md) covers server-only operations and route tests.
+- [Chat](chat-features.md) and [video progress](websocket-integration.md) describe the two streaming paths.
+- [Bulk model mappings](BULK_MAPPING_FEATURE.md) explains preview and creation through Admin.
 - [Admin API Boundary](./ADMIN_API_BOUNDARY.md) - Admin integration rules
 - [Admin Contract Transport](./ADMIN_CONTRACT_READ_MIGRATION.md) - Generated-operation maintenance rules
 - [Gateway API Boundary](./GATEWAY_API_BOUNDARY.md) - Gateway integration rules
@@ -83,4 +78,4 @@ When adding new documentation:
 ## Additional Resources
 
 - [WebAdmin README](../README.md) - Main project documentation
-- [Conduit Documentation](https://github.com/nickna/Conduit/docs) - Platform documentation
+- [Conduit Documentation](../../docs/README.md) - Platform documentation
