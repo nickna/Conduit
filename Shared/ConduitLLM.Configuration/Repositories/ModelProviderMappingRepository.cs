@@ -276,7 +276,7 @@ namespace ConduitLLM.Configuration.Repositories
                     context.ChangeTracker.Clear();
                     await using var transaction = await context.Database.BeginTransactionAsync(
                         System.Data.IsolationLevel.ReadCommitted, ct);
-                    await GuardAliasAssignmentAsync(context, modelProviderMapping, creating, ct);
+                    await LockAliasAsync(context, modelProviderMapping.ModelAlias, ct);
                     var saved = await PersistAsync(context);
                     await transaction.CommitAsync(ct);
                     return saved;
@@ -297,6 +297,11 @@ namespace ConduitLLM.Configuration.Repositories
                     Logger.LogWarning("Cannot update non-existent model provider mapping with ID {MappingId}", modelProviderMapping.Id);
                     return null;
                 }
+
+                // A deleted target returns missing even if another provider has since
+                // claimed the requested alias. Only validate a write that can proceed.
+                if (context.Database.IsNpgsql())
+                    await GuardAliasAssignmentAsync(context, modelProviderMapping, creating, cancellationToken);
 
                 // Update fields
                 existingEntity.ModelAlias = modelProviderMapping.ModelAlias;
@@ -355,16 +360,19 @@ namespace ConduitLLM.Configuration.Repositories
             }
         }
 
-        private static async Task GuardAliasAssignmentAsync(ConduitDbContext context,
-            ModelProviderMapping mapping, bool creating, CancellationToken cancellationToken)
+        private static Task LockAliasAsync(ConduitDbContext context, string alias, CancellationToken cancellationToken)
         {
             // Lock the same ICU key across providers. A separate READ COMMITTED statement
             // then sees the winning transaction even if the lock acquisition had to wait.
-            await context.Database.ExecuteSqlAsync($"""
+            return context.Database.ExecuteSqlAsync($"""
                 SELECT pg_advisory_xact_lock(hashtextextended(
-                    upper({mapping.ModelAlias} COLLATE "und-x-icu") COLLATE "C", 1830))
+                    upper({alias} COLLATE "und-x-icu") COLLATE "C", 1830))
                 """, cancellationToken);
+        }
 
+        private static async Task GuardAliasAssignmentAsync(ConduitDbContext context,
+            ModelProviderMapping mapping, bool creating, CancellationToken cancellationToken)
+        {
             // The unique index handles same-provider races, including idempotent bulk retries.
             var conflicts = from other in QueryByAlias(context, mapping.ModelAlias)
                             from requested in context.ModelProviderTypeAssociations

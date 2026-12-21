@@ -21,6 +21,39 @@ namespace ConduitLLM.IntegrationTests.Tests;
 
 public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
 {
+    [Fact]
+    public async Task Update_DeletedTargetTakesPrecedenceOverConcurrentAliasConflict()
+    {
+        var schema = $"mapping_deleted_{Guid.NewGuid():N}";
+        try
+        {
+            var ids = await CreateAndSeedSchemaAsync(schema);
+            await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
+            var factory = new TestDbContextFactory(source);
+            var repository = new ModelProviderMappingRepository(factory, NullLogger<ModelProviderMappingRepository>.Instance);
+            var target = Assert.IsType<ModelProviderMapping>(await repository.GetByIdAsync(ids.PrimaryMappingId));
+            var snapshot = ModelProviderMappingSnapshot.Capture(target);
+            target.ModelAlias = "STRASSE";
+
+            // After validation, the target disappears and a different provider claims the alias.
+            await using var db = factory.CreateDbContext();
+            await db.ModelProviderMappings.Where(m => m.Id == target.Id).ExecuteDeleteAsync();
+            var other = await db.ModelProviderMappings.Include(m => m.ModelProviderTypeAssociation)
+                .SingleAsync(m => m.Id == ids.SecondaryMappingId);
+            other.ModelAlias = "Straße";
+            other.ModelProviderTypeAssociation.Model = new Model
+            {
+                Name = "Other model", ModelSeriesId = await db.ModelSeries.Select(s => s.Id).SingleAsync()
+            };
+            await db.SaveChangesAsync();
+
+            Assert.Null(await repository.SaveIfUnchangedAsync(target, snapshot));
+            Assert.Null(await repository.SaveWithDetailsAsync(target, creating: false));
+            Assert.Equal(other.Id, Assert.Single(await repository.GetAliasAssignmentsForWriteAsync("STRASSE")).Id);
+        }
+        finally { await DropSchemaAsync(schema); }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

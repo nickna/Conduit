@@ -49,8 +49,9 @@ The database must provide the `und-x-icu` collation. Gateway considers every
 provider under the same key when routing a request. All mappings for a key
 must therefore refer to the same canonical model, even across providers.
 
-Pause mapping and model identifier edits through cutover. Run both queries
-on the target database before upgrading. First find conflicts that block
+Follow the [production recovery requirements](../../docs/operations/deployment/migration-deployment-strategy.md#mapping-alias-upgrade)
+before migration. Pause mapping and model identifier edits through cutover.
+Run all three checks on the target database. First find conflicts that block
 the migration.
 
 ```sql
@@ -93,9 +94,37 @@ HAVING count(DISTINCT m."ProviderId") > 1
 
 For each group, confirm that every listed provider is approved to receive
 requests for every spelling. Review priorities and failover policies. If
-the destinations must stay separate, assign distinct keys and update clients
-before cutover. Repeat both queries and proceed only after the first returns
-no rows and the remaining provider groups have explicit approval.
+the destinations must stay separate, assign distinct keys and update clients.
+
+Finally, check the **spellings clients send**, including ones absent from
+the mapping table. Lowercase and ICU uppercase comparisons can split as well
+as combine routes. For example, a client spelling `K` (Kelvin sign) may
+previously have reached `K` but lose that route even with a single mapping.
+Replace the example rows below with the distinct spellings from client
+configuration and request inventories, paired with each spelling's .NET
+`ToLowerInvariant()` value. Use the target database's existing locale.
+
+```sql
+WITH requests(spelling, invariant_lower) AS (
+    VALUES ('K', 'k'), ('K', 'k'), ('STRASSE', 'strasse')
+), matches AS (
+    SELECT r.spelling, m."Id", m."ModelAlias", m."ProviderId", m."IsEnabled",
+           (m."ModelAlias" = r.spelling OR lower(m."ModelAlias") = r.invariant_lower) AS old_ef,
+           lower(m."ModelAlias") = lower(r.spelling) AS old_npgsql,
+           upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C" =
+               upper(r.spelling COLLATE "und-x-icu") COLLATE "C" AS new_match
+    FROM requests r CROSS JOIN "ModelProviderMappings" m
+)
+SELECT * FROM matches
+WHERE old_ef <> new_match OR old_npgsql <> new_match;
+```
+
+Review each added or lost candidate against the reader in use. For a lost
+route, move clients to a supported spelling or add a distinct replacement
+alias pointing to the intended model and provider. Verify direct and chat
+selection for the client inventory on the candidate and recovery images.
+Repeat all checks after repairs. Proceed only when the first query returns
+no rows, every required route works and every changed destination is approved.
 
 ## Validate migrations
 
