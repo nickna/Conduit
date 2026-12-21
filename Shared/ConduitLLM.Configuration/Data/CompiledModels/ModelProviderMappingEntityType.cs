@@ -27,7 +27,7 @@ public partial class ModelProviderMappingEntityType
             "ConduitLLM.Configuration.Entities.ModelProviderMapping",
             typeof(ModelProviderMapping),
             baseEntityType,
-            propertyCount: 11,
+            propertyCount: 12,
             navigationCount: 2,
             foreignKeyCount: 2,
             unnamedIndexCount: 3,
@@ -182,8 +182,33 @@ public partial class ModelProviderMappingEntityType
                 storeTypeName: "character varying(100)",
                 size: 100));
         modelAlias.TypeMapping = ((NpgsqlStringTypeMapping)modelAlias.TypeMapping).Clone(npgsqlDbType: NpgsqlTypes.NpgsqlDbType.Varchar);
-    modelAlias.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(modelAlias));
     modelAlias.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+    var modelAliasKey = runtimeEntityType.AddProperty(
+        "ModelAliasKey",
+        typeof(string),
+        nullable: true,
+        valueGenerated: ValueGenerated.OnAddOrUpdate,
+        beforeSaveBehavior: PropertySaveBehavior.Ignore,
+        afterSaveBehavior: PropertySaveBehavior.Ignore);
+    modelAliasKey.SetAccessors(
+        string (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(4) ? entry.ReadStoreGeneratedValue<string>(1) : (entry.FlaggedAsTemporary(4) && entry.ReadShadowValue<string>(0) == null ? entry.ReadTemporaryValue<string>(1) : entry.ReadShadowValue<string>(0))),
+        string (IInternalEntry entry) => entry.ReadShadowValue<string>(0),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(modelAliasKey, 4),
+        string (IInternalEntry entry) => entry.GetCurrentValue<string>(modelAliasKey));
+    modelAliasKey.SetPropertyIndexes(
+        index: 4,
+        originalValueIndex: 4,
+        shadowIndex: 0,
+        relationshipIndex: -1,
+        storeGenerationIndex: 1);
+    modelAliasKey.TypeMapping = StringTypeMapping.Default.Clone(
+        mappingInfo: new RelationalTypeMappingInfo(
+            dbType: System.Data.DbType.String));
+    modelAliasKey.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(modelAliasKey));
+    modelAliasKey.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+    modelAliasKey.AddAnnotation("Relational:ComputedColumnSql", "upper(\"ModelAlias\" COLLATE \"und-x-icu\")");
+    modelAliasKey.AddAnnotation("Relational:IsStored", true);
 
     var modelProviderTypeAssociationId = runtimeEntityType.AddProperty(
         "ModelProviderTypeAssociationId",
@@ -207,16 +232,16 @@ public partial class ModelProviderMappingEntityType
             return instance;
         });
     modelProviderTypeAssociationId.SetAccessors(
-        int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(4) ? entry.ReadStoreGeneratedValue<int>(1) : (entry.FlaggedAsTemporary(4) && ModelProviderMappingUnsafeAccessors.ModelProviderTypeAssociationId(((ModelProviderMapping)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(1) : ModelProviderMappingUnsafeAccessors.ModelProviderTypeAssociationId(((ModelProviderMapping)(entry.Entity))))),
+        int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(5) ? entry.ReadStoreGeneratedValue<int>(2) : (entry.FlaggedAsTemporary(5) && ModelProviderMappingUnsafeAccessors.ModelProviderTypeAssociationId(((ModelProviderMapping)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(2) : ModelProviderMappingUnsafeAccessors.ModelProviderTypeAssociationId(((ModelProviderMapping)(entry.Entity))))),
         int (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.ModelProviderTypeAssociationId(((ModelProviderMapping)(entry.Entity))),
-        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(modelProviderTypeAssociationId, 4),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(modelProviderTypeAssociationId, 5),
         int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(modelProviderTypeAssociationId, 1));
     modelProviderTypeAssociationId.SetPropertyIndexes(
-        index: 4,
-        originalValueIndex: 4,
+        index: 5,
+        originalValueIndex: 5,
         shadowIndex: -1,
         relationshipIndex: 1,
-        storeGenerationIndex: 1);
+        storeGenerationIndex: 2);
     modelProviderTypeAssociationId.TypeMapping = IntTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
             storeTypeName: "integer"));
@@ -245,16 +270,16 @@ public partial class ModelProviderMappingEntityType
             return instance;
         });
     providerId.SetAccessors(
-        int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(5) ? entry.ReadStoreGeneratedValue<int>(2) : (entry.FlaggedAsTemporary(5) && ModelProviderMappingUnsafeAccessors.ProviderId(((ModelProviderMapping)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(2) : ModelProviderMappingUnsafeAccessors.ProviderId(((ModelProviderMapping)(entry.Entity))))),
+        int (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(6) ? entry.ReadStoreGeneratedValue<int>(3) : (entry.FlaggedAsTemporary(6) && ModelProviderMappingUnsafeAccessors.ProviderId(((ModelProviderMapping)(entry.Entity))) == 0 ? entry.ReadTemporaryValue<int>(3) : ModelProviderMappingUnsafeAccessors.ProviderId(((ModelProviderMapping)(entry.Entity))))),
         int (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.ProviderId(((ModelProviderMapping)(entry.Entity))),
-        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(providerId, 5),
+        int (IInternalEntry entry) => entry.ReadOriginalValue<int>(providerId, 6),
         int (IInternalEntry entry) => ((InternalEntityEntry)entry).ReadRelationshipSnapshotValue<int>(providerId, 2));
     providerId.SetPropertyIndexes(
-        index: 5,
-        originalValueIndex: 5,
+        index: 6,
+        originalValueIndex: 6,
         shadowIndex: -1,
         relationshipIndex: 2,
-        storeGenerationIndex: 2);
+        storeGenerationIndex: 3);
     providerId.TypeMapping = IntTypeMapping.Default.Clone(
         mappingInfo: new RelationalTypeMappingInfo(
             storeTypeName: "integer"));
@@ -285,11 +310,11 @@ public partial class ModelProviderMappingEntityType
     providerModelId.SetAccessors(
         string (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.ProviderModelId(((ModelProviderMapping)(entry.Entity))),
         string (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.ProviderModelId(((ModelProviderMapping)(entry.Entity))),
-        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerModelId, 6),
+        string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerModelId, 7),
         string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerModelId));
     providerModelId.SetPropertyIndexes(
-        index: 6,
-        originalValueIndex: 6,
+        index: 7,
+        originalValueIndex: 7,
         shadowIndex: -1,
         relationshipIndex: -1,
         storeGenerationIndex: -1);
@@ -324,11 +349,11 @@ providerOptions.SetMaterializationSetter(
 providerOptions.SetAccessors(
     string (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.ProviderOptions(((ModelProviderMapping)(entry.Entity))),
     string (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.ProviderOptions(((ModelProviderMapping)(entry.Entity))),
-    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerOptions, 7),
+    string (IInternalEntry entry) => entry.ReadOriginalValue<string>(providerOptions, 8),
     string (IInternalEntry entry) => entry.GetCurrentValue<string>(providerOptions));
 providerOptions.SetPropertyIndexes(
-    index: 7,
-    originalValueIndex: 7,
+    index: 8,
+    originalValueIndex: 8,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -362,11 +387,11 @@ routingPriority.SetMaterializationSetter(
 routingPriority.SetAccessors(
     int (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.RoutingPriority(((ModelProviderMapping)(entry.Entity))),
     int (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.RoutingPriority(((ModelProviderMapping)(entry.Entity))),
-    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(routingPriority, 8),
+    int (IInternalEntry entry) => entry.ReadOriginalValue<int>(routingPriority, 9),
     int (IInternalEntry entry) => entry.GetCurrentValue<int>(routingPriority));
 routingPriority.SetPropertyIndexes(
-    index: 8,
-    originalValueIndex: 8,
+    index: 9,
+    originalValueIndex: 9,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -399,11 +424,11 @@ routingWeight.SetMaterializationSetter(
 routingWeight.SetAccessors(
     decimal (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.RoutingWeight(((ModelProviderMapping)(entry.Entity))),
     decimal (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.RoutingWeight(((ModelProviderMapping)(entry.Entity))),
-    decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(routingWeight, 9),
+    decimal (IInternalEntry entry) => entry.ReadOriginalValue<decimal>(routingWeight, 10),
     decimal (IInternalEntry entry) => entry.GetCurrentValue<decimal>(routingWeight));
 routingWeight.SetPropertyIndexes(
-    index: 9,
-    originalValueIndex: 9,
+    index: 10,
+    originalValueIndex: 10,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -440,11 +465,11 @@ updatedAt.SetMaterializationSetter(
 updatedAt.SetAccessors(
     DateTime (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.UpdatedAt(((ModelProviderMapping)(entry.Entity))),
     DateTime (IInternalEntry entry) => ModelProviderMappingUnsafeAccessors.UpdatedAt(((ModelProviderMapping)(entry.Entity))),
-    DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(updatedAt, 10),
+    DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(updatedAt, 11),
     DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(updatedAt));
 updatedAt.SetPropertyIndexes(
-    index: 10,
-    originalValueIndex: 10,
+    index: 11,
+    originalValueIndex: 11,
     shadowIndex: -1,
     relationshipIndex: -1,
     storeGenerationIndex: -1);
@@ -461,8 +486,9 @@ var index = runtimeEntityType.AddIndex(
 index.AddAnnotation("Relational:Name", "IX_ModelProviderMapping_ModelProviderTypeAssociationId");
 
 var index0 = runtimeEntityType.AddIndex(
-    new[] { modelAlias, providerId },
+    new[] { modelAliasKey, providerId },
     unique: true);
+index0.AddAnnotation("Relational:Name", "IX_ModelProviderMappings_ModelAlias_ProviderId");
 
 var index1 = runtimeEntityType.AddIndex(
     new[] { providerId, isEnabled });
@@ -565,6 +591,7 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
     var createdAt = runtimeEntityType.FindProperty("CreatedAt");
     var isEnabled = runtimeEntityType.FindProperty("IsEnabled");
     var modelAlias = runtimeEntityType.FindProperty("ModelAlias");
+    var modelAliasKey = runtimeEntityType.FindProperty("ModelAliasKey");
     var modelProviderTypeAssociationId = runtimeEntityType.FindProperty("ModelProviderTypeAssociationId");
     var providerId = runtimeEntityType.FindProperty("ProviderId");
     var providerModelId = runtimeEntityType.FindProperty("ProviderModelId");
@@ -580,32 +607,32 @@ public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
     runtimeEntityType.SetOriginalValuesFactory(
         ISnapshot (IInternalEntry source) =>
         {
-            var structuralType = ((ModelProviderMapping)(source.Entity));
-            return ((ISnapshot)(new Snapshot<int, DateTime, bool, string, int, int, string, string, int, decimal, DateTime>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), ((ValueComparer<DateTime>)(((IProperty)createdAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(createdAt)), ((ValueComparer<bool>)(((IProperty)isEnabled).GetValueComparer())).Snapshot(source.GetCurrentValue<bool>(isEnabled)), (source.GetCurrentValue<string>(modelAlias) == null ? null : ((ValueComparer<string>)(((IProperty)modelAlias).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(modelAlias))), ((ValueComparer<int>)(((IProperty)modelProviderTypeAssociationId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(modelProviderTypeAssociationId)), ((ValueComparer<int>)(((IProperty)providerId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(providerId)), (source.GetCurrentValue<string>(providerModelId) == null ? null : ((ValueComparer<string>)(((IProperty)providerModelId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerModelId))), (source.GetCurrentValue<string>(providerOptions) == null ? null : ((ValueComparer<string>)(((IProperty)providerOptions).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerOptions))), ((ValueComparer<int>)(((IProperty)routingPriority).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(routingPriority)), ((ValueComparer<decimal>)(((IProperty)routingWeight).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal>(routingWeight)), ((ValueComparer<DateTime>)(((IProperty)updatedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(updatedAt)))));
+            var structuralType1 = ((ModelProviderMapping)(source.Entity));
+            return ((ISnapshot)(new Snapshot<int, DateTime, bool, string, string, int, int, string, string, int, decimal, DateTime>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), ((ValueComparer<DateTime>)(((IProperty)createdAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(createdAt)), ((ValueComparer<bool>)(((IProperty)isEnabled).GetValueComparer())).Snapshot(source.GetCurrentValue<bool>(isEnabled)), (source.GetCurrentValue<string>(modelAlias) == null ? null : ((ValueComparer<string>)(((IProperty)modelAlias).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(modelAlias))), (source.GetCurrentValue<string>(modelAliasKey) == null ? null : ((ValueComparer<string>)(((IProperty)modelAliasKey).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(modelAliasKey))), ((ValueComparer<int>)(((IProperty)modelProviderTypeAssociationId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(modelProviderTypeAssociationId)), ((ValueComparer<int>)(((IProperty)providerId).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(providerId)), (source.GetCurrentValue<string>(providerModelId) == null ? null : ((ValueComparer<string>)(((IProperty)providerModelId).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerModelId))), (source.GetCurrentValue<string>(providerOptions) == null ? null : ((ValueComparer<string>)(((IProperty)providerOptions).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(providerOptions))), ((ValueComparer<int>)(((IProperty)routingPriority).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(routingPriority)), ((ValueComparer<decimal>)(((IProperty)routingWeight).GetValueComparer())).Snapshot(source.GetCurrentValue<decimal>(routingWeight)), ((ValueComparer<DateTime>)(((IProperty)updatedAt).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(updatedAt)))));
         });
     runtimeEntityType.SetStoreGeneratedValuesFactory(
-        ISnapshot () => ((ISnapshot)(new Snapshot<int, int, int>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(default(int)), ((ValueComparer<int>)(((IProperty)modelProviderTypeAssociationId).GetValueComparer())).Snapshot(default(int)), ((ValueComparer<int>)(((IProperty)providerId).GetValueComparer())).Snapshot(default(int))))));
+        ISnapshot () => ((ISnapshot)(new Snapshot<int, string, int, int>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(default(int)), (default(string) == null ? null : ((ValueComparer<string>)(((IProperty)modelAliasKey).GetValueComparer())).Snapshot(default(string))), ((ValueComparer<int>)(((IProperty)modelProviderTypeAssociationId).GetValueComparer())).Snapshot(default(int)), ((ValueComparer<int>)(((IProperty)providerId).GetValueComparer())).Snapshot(default(int))))));
     runtimeEntityType.SetTemporaryValuesFactory(
-        ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int, int, int>(default(int), default(int), default(int)))));
+        ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int, string, int, int>(default(int), default(string), default(int), default(int)))));
     runtimeEntityType.SetShadowValuesFactory(
-        ISnapshot (IDictionary<string, object> source) => Snapshot.Empty);
+        ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<string>((source.ContainsKey("ModelAliasKey") ? ((string)(source["ModelAliasKey"])) : null)))));
     runtimeEntityType.SetEmptyShadowValuesFactory(
-        ISnapshot () => Snapshot.Empty);
+        ISnapshot () => ((ISnapshot)(new Snapshot<string>(default(string)))));
     runtimeEntityType.SetRelationshipSnapshotFactory(
         ISnapshot (IInternalEntry source) =>
         {
-            var structuralType = ((ModelProviderMapping)(source.Entity));
+            var structuralType1 = ((ModelProviderMapping)(source.Entity));
             return ((ISnapshot)(new Snapshot<int, int, int, object, object>(((ValueComparer<int>)(((IProperty)id).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), ((ValueComparer<int>)(((IProperty)modelProviderTypeAssociationId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(modelProviderTypeAssociationId)), ((ValueComparer<int>)(((IProperty)providerId).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(providerId)), source.GetCurrentValue<ModelProviderTypeAssociation>(modelProviderTypeAssociation), source.GetCurrentValue<Provider>(provider))));
         });
     runtimeEntityType.SetCounts(new PropertyCounts(
-        propertyCount: 11,
+        propertyCount: 12,
         navigationCount: 2,
         complexPropertyCount: 0,
         complexCollectionCount: 0,
-        originalValueCount: 11,
-        shadowCount: 0,
+        originalValueCount: 12,
+        shadowCount: 1,
         relationshipCount: 5,
-        storeGeneratedCount: 3));
+        storeGeneratedCount: 4));
     runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
     runtimeEntityType.AddAnnotation("Relational:Schema", null);
     runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);

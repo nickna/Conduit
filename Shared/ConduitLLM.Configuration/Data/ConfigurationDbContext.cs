@@ -521,7 +521,7 @@ namespace ConduitLLM.Configuration
                       .HasConversion<int>();
             });
 
-            modelBuilder.ApplyConfigurationEntityConfigurations(IsTestEnvironment);
+            modelBuilder.ApplyConfigurationEntityConfigurations(Database.IsNpgsql());
             modelBuilder.ApplyStorageEntityShapes();
             modelBuilder.ApplyBatchConfigurations(Database.IsNpgsql());
 

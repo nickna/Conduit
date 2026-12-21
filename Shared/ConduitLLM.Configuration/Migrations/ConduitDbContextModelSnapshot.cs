@@ -16,13 +16,13 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214025428_AddModelCostCatalogSources";
+    public override string LastMigrationId => "20261221013457_EnforceMappingAliasUniqueness";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1304,6 +1304,12 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)");
 
+                b.Property<string>("ModelAliasKey")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("text")
+                    .HasComputedColumnSql("upper(\"ModelAlias\" COLLATE \"und-x-icu\")", true)
+                    .UseCollation("C");
+
                 b.Property<int>("ModelProviderTypeAssociationId")
                     .HasColumnType("integer");
 
@@ -1332,8 +1338,9 @@ partial class ConduitDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ModelProviderTypeAssociationId")
                     .HasDatabaseName("IX_ModelProviderMapping_ModelProviderTypeAssociationId");
 
-                b.HasIndex("ModelAlias", "ProviderId")
-                    .IsUnique();
+                b.HasIndex("ModelAliasKey", "ProviderId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_ModelProviderMappings_ModelAlias_ProviderId");
 
                 b.HasIndex("ProviderId", "IsEnabled")
                     .HasDatabaseName("IX_ModelProviderMapping_ProviderId_IsEnabled")

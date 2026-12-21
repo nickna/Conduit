@@ -7,7 +7,7 @@ namespace ConduitLLM.Configuration.Data;
 /// </summary>
 public static class ConduitSchemaVersion
 {
-    public const string Current = "20261214025428_AddModelCostCatalogSources";
+    public const string Current = "20261221013457_EnforceMappingAliasUniqueness";
 }
 
 public sealed record SchemaVersionStatus(string? AppliedVersion, string ExpectedVersion)

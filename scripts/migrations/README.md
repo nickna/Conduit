@@ -38,6 +38,33 @@ The [function inverse relationship migration guide](../../docs/operations/functi
 describes the conflict checks and operator reconciliation required before removing
 the legacy function shadow foreign keys.
 
+## Check model mapping aliases before upgrading
+
+`20261221013457_EnforceMappingAliasUniqueness` reserves each alias once per
+provider, including disabled mappings. Admin and the index compare the Unicode
+uppercase spelling under PostgreSQL's ICU root locale (`und-x-icu`) byte for
+byte. For example, `Straße` and `STRASSE` share a key. The original spelling and
+whitespace remain in `ModelAlias`. Bulk requests still trim input before saving.
+The database must provide the `und-x-icu` collation.
+
+Run this query on the target database before the upgrade.
+
+```sql
+SELECT "ProviderId", array_agg("Id" ORDER BY "Id") AS mapping_ids,
+       array_agg("ModelAlias" ORDER BY "Id") AS spellings
+FROM "ModelProviderMappings"
+GROUP BY "ProviderId", upper("ModelAlias" COLLATE "und-x-icu") COLLATE "C"
+HAVING count(*) > 1;
+```
+
+Review each group and rename or consolidate conflicting mappings, taking
+account of clients and routing policies that refer to those aliases. Disabling
+a mapping leaves its key reserved. The migration repeats this check under an
+exclusive table lock before replacing the index. A conflict stops the upgrade
+with the first group of mapping IDs and leaves all rows intact. Retry after
+the query returns no rows. Allow time for PostgreSQL to rewrite the table
+when it adds the stored generated key.
+
 ## Validate migrations
 
 ```powershell
