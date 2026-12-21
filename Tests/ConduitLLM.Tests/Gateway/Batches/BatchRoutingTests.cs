@@ -121,6 +121,26 @@ public sealed class BatchRoutingTests
     }
 
     [Fact]
+    public async Task AdmitAsync_UnicodeAliasFromRoutingReader_PinsMappingAndPreservesRequestedSpelling()
+    {
+        const string requested = "STRASSE";
+        _key.AllowedModels = requested;
+        _input = Row("first").Replace(Alias, requested, StringComparison.Ordinal);
+        var mapping = Add(1, ProviderType.OpenAI, 1, 2, .5m);
+        mapping.ModelAlias = "Straße";
+        _mappings.Setup(x => x.GetMappingsByModelAliasAsync(requested)).ReturnsAsync(_routes);
+        _counter.Setup(x => x.EstimateTokenCountAsync(requested, It.IsAny<List<Message>>(), It.IsAny<IReadOnlyList<Tool>?>()))
+            .ReturnsAsync(new TokenCount(_promptTokens, TokenCountFidelity.Exact));
+
+        var job = await Service().AdmitAsync(51, _file.Id);
+
+        Assert.Equal(requested, job.ModelAlias);
+        Assert.Equal(mapping.Id, job.MappingId);
+        Assert.Equal(mapping.ProviderId, job.ProviderId);
+        Assert.Equal(mapping.ProviderModelId, job.ProviderModel);
+    }
+
+    [Fact]
     public async Task LegacyTextPricesStillAdmitChatMappings()
     {
         var mapping = Add(1, ProviderType.OpenAI, 1, 2, .5m);
