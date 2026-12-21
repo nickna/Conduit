@@ -1,221 +1,88 @@
-# ConduitLLM Integration Tests
+# Integration tests
 
-End-to-end integration tests for Conduit that verify the complete flow from provider setup through virtual key billing.
+Run commands from the repository root with the [test prerequisites](../README.md).
+Select a component explicitly. Running the whole project also selects tests
+that modify a live deployment and can spend provider credits.
 
-## Overview
+## Automated components
 
-These integration tests verify the complete functionality of Conduit by:
-1. Creating a provider with API keys
-2. Setting up model mappings and costs
-3. Creating virtual key groups with credit
-4. Sending chat requests through virtual keys
-5. Verifying token tracking and billing accuracy
+For example, run the SignalR tests with Docker available. The fixture starts
+its own Redis container. No provider credentials or development stack are
+needed for this component.
 
-## Prerequisites
-
-1. **Docker Environment Running**: Start the development environment:
-   ```bash
-   ./scripts/dev.ps1
-   ```
-
-2. **Services Health**: The tests will automatically wait for all services to be healthy:
-   - Gateway API (http://localhost:5000)
-   - Admin API (http://localhost:5002)
-   - PostgreSQL
-   - Redis
-   - RabbitMQ (if configured)
-
-## Configuration
-
-### Step 1: Copy Configuration Templates
-
-```bash
-cd ConduitLLM.IntegrationTests
-
-# Copy main configuration
-cp Config/test-config.template.yaml Config/test-config.yaml
-
-# Copy provider configuration
-cp Config/providers/groq.template.yaml Config/providers/groq.yaml
+```powershell
+./scripts/test/test-dotnet.ps1 -Integration -Filter 'Component=SignalR'
 ```
 
-### Step 2: Configure test-config.yaml
+Replace the filter with one of the following to exercise a different component.
 
-Edit `Config/test-config.yaml` and set:
-- `adminApiKey`: Get from `docker-compose.dev.yml` (CONDUIT_API_TO_API_BACKEND_AUTH_KEY)
-- Leave other settings as default unless you have custom configurations
+| Filter | What it exercises | Local setup |
+| --- | --- | --- |
+| `Component=SignalR` | [Hub connections and Redis backplane](Tests/SignalRRedisBackplaneTests.cs) | Docker |
+| `Component=S3Storage` | [Video storage against S3Mock](Tests/S3VideoStorageTests.cs) | Docker |
+| `Component=BillingPersistence` | [Amount precision and schema upgrades](Tests/FinancialAmountPrecisionPersistenceParityTests.cs) | PostgreSQL and Redis via Docker |
+| `Component=DistributedLock` | [Lock ownership and recovery](../../docs/operations/distributed-locks.md#validate-in-isolation) | Disposable PostgreSQL and Redis via Docker. Tests deliberately interrupt sessions. |
+| `Component=OpenAiSdkSmoke` | [Official clients against Gateway with local provider responses](Tests/OpenAiSdkSmokeTests.cs) | Node.js, Python, SDK dependencies and Redis |
+| `Component=BatchProviderSdkSmoke` | [Batch adapters with local fixtures](Tests/BatchProviderSdkSmokeTests.cs) | SDK dependencies, PostgreSQL and Redis |
 
-### Step 3: Configure Provider API Keys
+The [PostgreSQL and Redis fixture](Infrastructure/PostgresLockTestContainerFixture.cs)
+starts containers for missing dependencies. Leave `CONDUIT_LOCK_TEST_POSTGRES`
+and `CONDUIT_LOCK_TEST_REDIS` unset to use both containers. The
+[Gateway SDK fixture](Tests/SmokeGatewayFixture.cs) starts Redis in Docker
+unless `TEST_REDIS_CONNECTION` points to a test instance.
 
-Edit `Config/providers/groq.yaml` and add your Groq API key:
-```yaml
-provider:
-  apiKey: "gsk_YOUR_ACTUAL_GROQ_API_KEY_HERE"
+For the SDK tests, install dependencies in the same environment as the test
+process. Use an isolated Python environment.
+
+```powershell
+npm ci --prefix tools/openapi
+python -m pip install -r tools/openapi/sdk-smoke/requirements.txt
+./scripts/test/test-dotnet.ps1 -Integration -Filter 'Component=OpenAiSdkSmoke'
 ```
 
-## Running Tests
+Check the [CI workflow](../../.github/workflows/ci.yml) for the exact selection
+and build configuration. Some jobs select classes by name. The local runner
+uses Debug, while the [CI runner](../../scripts/ci/run-tests.ps1) defaults
+to Release.
 
-### CI SignalR Suite
+## Manual provider tests
 
-The SignalR component is self-contained with Testcontainers and runs as a required CI gate:
+**Paid requests require explicit operator opt-in.** Use an isolated deployment,
+a dedicated provider account and key, a hard spending ceiling, and request and
+time limits. Never supply production credentials to PR jobs. Verify the
+intended request, failure or timeout actually occurred. See the
+[CI policy](../../docs/operations/ci-validation.md#net-tests).
 
-```bash
-dotnet test ConduitLLM.IntegrationTests.csproj --configuration Release --filter "Component=SignalR"
-```
+The [Groq example](Tests/GroqEndToEndTest.cs) creates a provider, credential,
+mapping, pricing and virtual key, issues a chat request and checks usage and
+cost. Follow these steps for an approved run of that single xUnit test.
 
-Provider integration tests remain manual because they require running Conduit services and provider credentials.
+1. Start a private, disposable [development stack](../../scripts/README.md#start-a-local-stack).
+   The [health checks](Core/TestHelpers.cs) expect Gateway, Admin, PostgreSQL
+   and Redis. Messaging runs on Wolverine with PostgreSQL.
+2. In `Tests/ConduitLLM.IntegrationTests/Config/`, copy
+   [test-config.template.yaml](Config/test-config.template.yaml) to
+   `test-config.yaml` and [providers/groq.template.yaml](Config/providers/groq.template.yaml)
+   to `providers/groq.yaml` if the local files are missing.
+3. Set `environment.adminApiKey` to the isolated stack's backend key and
+   confirm the API URLs. The [client](Core/ConduitApiClient.cs) reads the
+   [configuration](Core/TestConfiguration.cs) from files copied to the test
+   output. Set `provider.apiKey` in the local provider file and verify the
+   model and prices. Keep credentials out of templates, logs and commits.
+4. Run `./scripts/test/test-dotnet.ps1 -Integration -Filter 'FullyQualifiedName=ConduitLLM.IntegrationTests.Tests.GroqEndToEndTest.GroqProvider_CompleteEndToEndFlow_ShouldWork'`.
+   Restrict the test selection even if you edited `activeProviders`. Individual
+   provider classes load their own configuration.
 
-The legacy `Tests/CriticalPath` harness is retired (#1464). All 30 facts carry an explicit xUnit skip reason and cannot report successful provider or timeout execution. The old harness could report success when providers were missing or expected faults never occurred. The skip records load no service or Docker fixtures and fail if re-enabled without implementing the scenario. Do not remove the skip reasons or use `--filter "CriticalPath=true"` as acceptance evidence.
+The test can leave provider credentials and billing records in the deployment.
+Treat `test-context.json`, reports under `Reports/` and copied configuration
+in the test output as sensitive. Revoke the test credential and dispose of
+the isolated resources after verification.
 
-Required replacement ownership is recorded in [`scripts/ci/critical-path-map.json`](../../scripts/ci/critical-path-map.json): packaged container business smoke, official OpenAI SDK smoke, and focused component suites cover the automated cases. The five deployment/provider-specific scenarios remain manual procedures; they require an isolated deployment, explicit provider spending and request limits where applicable, and assertions that the intended fault actually occurred. The retired facts are not those procedures. See [`docs/operations/ci-validation.md`](../../docs/operations/ci-validation.md).
+## Retired critical path tests
 
-### Run All Tests
-```bash
-cd ConduitLLM.IntegrationTests
-dotnet test
-```
-
-### Run with Detailed Output
-```bash
-dotnet test --logger "console;verbosity=detailed"
-```
-
-### Run Specific Test Step
-```bash
-dotnet test --filter "FullyQualifiedName~Step01"
-```
-
-## Test Flow
-
-The test executes the following steps in order:
-
-1. **Step01_CreateProvider**: Creates a TEST_ prefixed provider
-2. **Step02_CreateProviderKey**: Adds API key as default and primary
-3. **Step03_CreateModelMapping**: Maps TEST_gemma2-9b to gemma2-9b-it
-4. **Step04_CreateModelCost**: Sets pricing at $0.20 per million tokens
-5. **Step05_CreateVirtualKeyGroup**: Creates group with $100 credit
-6. **Step06_CreateVirtualKey**: Generates virtual key for API access
-7. **Step07_SendChatRequest**: Sends "What is the history of France?"
-8. **Step08_VerifyTokenTracking**: Validates token counts match provider response
-9. **Step09_VerifyVirtualKeyDebit**: Confirms accurate billing (micro-cents precision)
-10. **Step10_GenerateReport**: Creates markdown report in Reports/ directory
-
-## Test Reports
-
-After each test run, a detailed markdown report is generated:
-- Location: `Reports/test_run_{timestamp}.md`
-- Contents:
-  - Provider setup details
-  - Token usage and costs
-  - Response validation results
-  - Any errors encountered
-
-## Debugging Failed Tests
-
-### Test Context
-The test saves its state to `test-context.json` after each step. This file contains:
-- All created entity IDs
-- Last chat response details
-- Cost calculations
-- Error messages
-
-### Manual Database Inspection
-All test entities are prefixed with `TEST_` for easy identification:
-```sql
--- View test providers
-SELECT * FROM "Providers" WHERE "Name" LIKE 'TEST_%';
-
--- View test virtual keys
-SELECT * FROM "VirtualKeys" WHERE "Name" LIKE 'TEST_%';
-
--- View test transactions
-SELECT * FROM "VirtualKeySpendHistory" 
-WHERE "VirtualKey" IN (
-  SELECT "VirtualKey" FROM "VirtualKeys" WHERE "Name" LIKE 'TEST_%'
-);
-```
-
-## Expanding Tests
-
-### Adding New Providers
-
-1. Create provider configuration:
-   ```bash
-   cp Config/providers/groq.template.yaml Config/providers/openai.template.yaml
-   # Edit to match OpenAI specifics
-   ```
-
-2. Add to active providers in `test-config.yaml`:
-   ```yaml
-   activeProviders:
-     - groq
-     - openai
-   ```
-
-3. Future: The test framework is designed to support:
-   - All provider types (OpenAI, Anthropic, Cerebras, etc.)
-   - Multimodal inputs (images with chat)
-   - Image generation testing
-   - Video generation testing
-
-### Test Data Persistence
-
-Tests intentionally DO NOT clean up data to allow:
-- Manual verification of results
-- Debugging of failures
-- Audit trail of test runs
-
-To clean test data manually:
-```sql
-DELETE FROM "VirtualKeySpendHistory" WHERE "VirtualKey" IN (
-  SELECT "VirtualKey" FROM "VirtualKeys" WHERE "Name" LIKE 'TEST_%'
-);
-DELETE FROM "VirtualKeys" WHERE "Name" LIKE 'TEST_%';
-DELETE FROM "VirtualKeyGroups" WHERE "Name" LIKE 'TEST_%';
-DELETE FROM "ModelCosts" WHERE "ModelPattern" LIKE 'TEST_%';
-DELETE FROM "ModelProviderMappings" WHERE "ModelAlias" LIKE 'TEST_%';
-DELETE FROM "ProviderKeyCredentials" WHERE "ProviderId" IN (
-  SELECT "Id" FROM "Providers" WHERE "Name" LIKE 'TEST_%'
-);
-DELETE FROM "Providers" WHERE "Name" LIKE 'TEST_%';
-```
-
-## Common Issues
-
-### Build Errors
-- Ensure you're using the .NET SDK required by `global.json`
-- Run `dotnet restore` if package errors occur
-
-### Configuration Not Found
-- Ensure you copied the template files
-- Check file names match exactly (case-sensitive)
-
-### API Authentication Fails
-- Verify `adminApiKey` matches `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` in docker-compose.dev.yml
-- Ensure services are running with `docker ps`
-
-### Provider API Errors
-- Verify your API key is valid and has credits
-- Check provider service status
-- Review rate limits for your API key tier
-
-### Test Timeouts
-- Default chat timeout is 60 seconds
-- Adjust in `test-config.yaml` if needed for slower providers
-
-## Cost Tracking
-
-Each test run uses minimal API credits (typically < $0.01):
-- Groq gemma2-9b: ~$0.000051 per test
-- Costs are tracked with micro-cent precision (6 decimal places)
-- Virtual key starts with $100 credit (configurable)
-
-## Verified Gaps
-
-- [ ] Parallel provider testing
-- [ ] Multimodal input testing (images)
-- [ ] Image generation verification
-- [ ] Video generation verification
-- [ ] Performance benchmarking
-- [ ] Load testing capabilities
-- [ ] CI/CD integration
+The [CriticalPath facts](Tests/CriticalPath/) record retired scenarios from
+issue #1464. They intentionally skip and fail if re-enabled without an
+implementation. Preserve the skip reasons. A `CriticalPath=true` selection
+cannot prove live behavior. Use the [replacement map](../../scripts/ci/critical-path-map.json)
+to find the packaged application checks, official SDK tests, focused suites
+and manual deployment or provider scenarios.

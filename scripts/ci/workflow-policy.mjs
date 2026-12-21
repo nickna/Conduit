@@ -71,9 +71,13 @@ export function validateWorkflows(workflows, required) {
   require(array(ci.jobs.docker.steps).some(s => s.run === 'node scripts/ci/container-smoke.mjs' &&
     s.env?.CI_CONTAINER_PLATFORM === '${{ matrix.platform }}'), 'Packaged smoke must verify actual native image architecture');
   for (const event of ['push', 'pull_request']) {
+    for (const workflow of [ci, workflows['native-aot.yml']]) {
+      const branches = workflow.on[event]?.branches;
+      require(Array.isArray(branches) && branches.length === 1 && branches[0] === 'master',
+        `${workflow.name}: ${event} must target only master`);
+    }
     const trigger = ci.on[event];
-    require(['master', 'dev'].every(b => trigger?.branches?.includes(b)) && !trigger.paths && !trigger['paths-ignore'],
-      `CI must validate all ${event} changes on master/dev`);
+    require(!trigger.paths && !trigger['paths-ignore'], `CI must validate all ${event} changes on master`);
   }
   const gate = ci.jobs.required;
   const alwaysJobs = ['select', 'source-ignore-guard', 'dependencies'];
@@ -120,7 +124,9 @@ export function validateWorkflows(workflows, required) {
     codeql.on.workflow_call?.inputs?.languages?.type === 'string' &&
     codeql.on.workflow_call.inputs.languages.default === '["csharp","javascript"]',
     'CodeQL must receive the complete planned language inventory with a full standalone default');
-  require(codeql.on.schedule?.length > 0 && codeql.on.workflow_dispatch?.inputs?.languages === undefined &&
+  require(Object.hasOwn(codeql.on, 'workflow_dispatch') && !codeql.on.workflow_dispatch?.inputs,
+    'Standalone CodeQL must support manual scans without branch or language overrides');
+  require(codeql.on.schedule?.length > 0 &&
     codeql.jobs.analyze.strategy?.matrix?.language === '\${{ fromJSON(inputs.languages || \'["csharp","javascript"]\') }}' &&
     Object.keys(codeql.jobs.analyze.strategy.matrix).length === 1,
     'CodeQL language matrix must select exactly the plan and keep scheduled/manual scans full');

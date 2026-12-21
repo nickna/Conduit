@@ -8,7 +8,7 @@ compatible and check peer dependencies against the repository's Node runtime.
 ## Activation and first-batch triage
 
 GitHub reads the configuration from the repository's **default branch (`master`)**.
-Version-update PRs also target `master`; `dev` is retired and needs no synchronization.
+Version-update PRs also target `master`.
 Merge configuration changes to master to activate them. See
 [GitHub's configuration rules](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-the-dependabot-yml-file)
 and [target-branch behavior](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#target-branch).

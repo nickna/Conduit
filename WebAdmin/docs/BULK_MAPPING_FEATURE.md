@@ -11,15 +11,15 @@ The Bulk Mapping feature allows administrators to quickly add multiple model map
 
 2. **Select a Provider**
    - Choose a provider from the dropdown
-   - The system will automatically discover all available models from that provider
+   - WebAdmin loads models for that provider type and previews mappings for the selected provider ID.
 
 3. **Review Discovered Models**
    - Models are displayed in a table with:
      - Model ID and Display Name
      - Capabilities (icons show supported features)
      - Context length
-     - Status (Available or Exists if already mapped)
-   - Models with existing mappings are highlighted and cannot be selected
+     - Status (Available, Exists or Unavailable)
+   - WebAdmin selects available models and disables conflicting or unresolved mappings.
 
 4. **Configure Settings**
    - **Default Priority**: Set the priority for all new mappings (0-100)
@@ -39,15 +39,14 @@ The Bulk Mapping feature allows administrators to quickly add multiple model map
 
 ### API Endpoints
 
-- `POST /api/model-mappings/bulk-discover`
-  - Discovers models from a specific provider
-  - Checks for existing mappings to identify conflicts
-  - Returns enhanced model data with capabilities
+The [mapping hooks](../src/hooks/useModelMappingsApi.ts) call the local
+[Admin client](ADMIN_API_BOUNDARY.md). The [mapping service](../src/lib/admin-api/services/FetchModelMappingsService.ts)
+uses two operations for this flow.
 
-- `POST /api/model-mappings/bulk-create`
-  - Creates multiple mappings in a single request
-  - Uses the Admin SDK's bulk create functionality
-  - Returns detailed success/failure information
+- `POST /v1/admin/model-provider-mappings/bulk/preview` resolves proposed
+  mappings and reports conflicts for the selected provider.
+- `POST /v1/admin/model-provider-mappings/bulk` creates selected mappings
+  and reports created, existing and failed items separately.
 
 ### Capabilities Detected
 
@@ -65,11 +64,10 @@ The feature automatically detects and displays:
 
 ### Conflict Detection
 
-The system prevents duplicate mappings by:
-1. Fetching all existing mappings
-2. Comparing model IDs
-3. Disabling selection for models that already have mappings
-4. Showing conflict counts in notifications
+The [dialog](../src/components/modelmappings/BulkMappingModal.tsx) uses
+the server's preview result for each row. An unresolved association or
+missing result prevents selection. The create response can still report a
+mapping that another operator created after preview.
 
 ### Error Handling
 
