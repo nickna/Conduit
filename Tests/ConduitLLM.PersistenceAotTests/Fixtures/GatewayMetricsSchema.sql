@@ -873,6 +873,7 @@ CREATE TABLE "ModelProviderMappings" (
     "CreatedAt" timestamp with time zone NOT NULL,
     "UpdatedAt" timestamp with time zone NOT NULL,
     "ModelProviderTypeAssociationId" integer NOT NULL,
+    "ModelAliasKey" text COLLATE "C" GENERATED ALWAYS AS (upper("ModelAlias" COLLATE "und-x-icu")) STORED,
     CONSTRAINT "PK_ModelProviderMappings" PRIMARY KEY ("Id"),
     CONSTRAINT "FK_ModelProviderMappings_ModelIdentifiers_ModelProviderTypeAss~" FOREIGN KEY ("ModelProviderTypeAssociationId") REFERENCES "ModelIdentifiers" ("Id") ON DELETE RESTRICT,
     CONSTRAINT "FK_ModelProviderMappings_Providers_ProviderId" FOREIGN KEY ("ProviderId") REFERENCES "Providers" ("Id") ON DELETE RESTRICT
@@ -1171,7 +1172,7 @@ CREATE INDEX "IX_ModelProviderMapping_ModelProviderTypeAssociationId" ON "ModelP
 CREATE INDEX "IX_ModelProviderMapping_ProviderId_IsEnabled" ON "ModelProviderMappings" ("ProviderId", "IsEnabled") WHERE "IsEnabled" = true;
 
 
-CREATE UNIQUE INDEX "IX_ModelProviderMappings_ModelAlias_ProviderId" ON "ModelProviderMappings" ("ModelAlias", "ProviderId");
+CREATE UNIQUE INDEX "IX_ModelProviderMappings_ModelAlias_ProviderId" ON "ModelProviderMappings" ("ModelAliasKey", "ProviderId");
 
 
 CREATE UNIQUE INDEX "IX_ModelRoutePolicies_ModelAlias" ON "ModelRoutePolicies" ("ModelAlias");

@@ -38,6 +38,94 @@ The [function inverse relationship migration guide](../../docs/operations/functi
 describes the conflict checks and operator reconciliation required before removing
 the legacy function shadow foreign keys.
 
+## Check model mapping aliases before upgrading
+
+`20261221013457_EnforceMappingAliasUniqueness` reserves each alias once per
+provider, including disabled mappings. Admin and the index compare the Unicode
+uppercase spelling under PostgreSQL's ICU root locale (`und-x-icu`) byte for
+byte. For example, `Straße` and `STRASSE` share a key. The original spelling and
+whitespace remain in `ModelAlias`. Bulk requests still trim input before saving.
+The database must provide the `und-x-icu` collation. Gateway considers every
+provider under the same key when routing a request. All mappings for a key
+must therefore refer to the same canonical model, even across providers.
+
+Follow the [production recovery requirements](../../docs/operations/deployment/migration-deployment-strategy.md#mapping-alias-upgrade)
+before migration. Pause mapping and model identifier edits through cutover.
+Run all three checks on the target database. First find conflicts that block
+the migration.
+
+```sql
+SELECT array_agg(m."Id" ORDER BY m."Id") AS mapping_ids,
+       array_agg(m."ModelAlias" ORDER BY m."Id") AS spellings,
+       array_agg(m."ProviderId" ORDER BY m."Id") AS provider_ids,
+       array_agg(a."ModelId" ORDER BY m."Id") AS model_ids
+FROM "ModelProviderMappings" m
+JOIN "ModelIdentifiers" a ON a."Id" = m."ModelProviderTypeAssociationId"
+GROUP BY upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C"
+HAVING count(*) > count(DISTINCT m."ProviderId") OR count(DISTINCT a."ModelId") > 1;
+```
+
+Review each group. Consolidate duplicate provider entries or give them
+distinct keys. If the models differ, assign distinct aliases and update
+affected clients and routing policies before switching Gateway. Disabling
+a mapping leaves its key reserved. The migration repeats this check while
+holding an exclusive lock on mappings and a share lock on model identifiers. A conflict stops
+the upgrade with the first group of mapping IDs and leaves all rows intact.
+Retry after the query returns no rows. Allow time for PostgreSQL to rewrite
+the table when it adds the stored generated key.
+
+Next, review provider destinations. Even when the canonical model is the
+same, a spelling that previously selected only one provider may start sending
+requests to another provider. This query lists multi-provider keys with
+different spellings, including disabled routes. The last column flags keys
+that combine distinct lowercase routes under the old database comparison.
+
+```sql
+SELECT upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C" AS alias_key,
+       array_agg(m."Id" ORDER BY m."Id") AS mapping_ids,
+       array_agg(m."ModelAlias" ORDER BY m."Id") AS spellings,
+       array_agg(m."ProviderId" ORDER BY m."Id") AS provider_ids,
+       count(DISTINCT lower(m."ModelAlias") COLLATE "C") > 1 AS merges_lowercase_routes
+FROM "ModelProviderMappings" m
+GROUP BY upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C"
+HAVING count(DISTINCT m."ProviderId") > 1
+   AND count(DISTINCT m."ModelAlias" COLLATE "C") > 1;
+```
+
+For each group, confirm that every listed provider is approved to receive
+requests for every spelling. Review priorities and failover policies. If
+the destinations must stay separate, assign distinct keys and update clients.
+
+Finally, check the **spellings clients send**, including ones absent from
+the mapping table. Lowercase and ICU uppercase comparisons can split as well
+as combine routes. For example, a client spelling `K` (Kelvin sign) may
+previously have reached `K` but lose that route even with a single mapping.
+Replace the example rows below with the distinct spellings from client
+configuration and request inventories, paired with each spelling's .NET
+`ToLowerInvariant()` value. Use the target database's existing locale.
+
+```sql
+WITH requests(spelling, invariant_lower) AS (
+    VALUES ('K', 'k'), ('K', 'k'), ('STRASSE', 'strasse')
+), matches AS (
+    SELECT r.spelling, m."Id", m."ModelAlias", m."ProviderId", m."IsEnabled",
+           (m."ModelAlias" = r.spelling OR lower(m."ModelAlias") = r.invariant_lower) AS old_ef,
+           lower(m."ModelAlias") = lower(r.spelling) AS old_npgsql,
+           upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C" =
+               upper(r.spelling COLLATE "und-x-icu") COLLATE "C" AS new_match
+    FROM requests r CROSS JOIN "ModelProviderMappings" m
+)
+SELECT * FROM matches
+WHERE old_ef <> new_match OR old_npgsql <> new_match;
+```
+
+Review each added or lost candidate against the reader in use. For a lost
+route, move clients to a supported spelling or add a distinct replacement
+alias pointing to the intended model and provider. Verify direct and chat
+selection for the client inventory on the candidate and recovery images.
+Repeat all checks after repairs. Proceed only when the first query returns
+no rows, every required route works and every changed destination is approved.
+
 ## Validate migrations
 
 ```powershell

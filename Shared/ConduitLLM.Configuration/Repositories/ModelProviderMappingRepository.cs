@@ -4,9 +4,15 @@ using ConduitLLM.Configuration.Utilities;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
+using NpgsqlTypes;
 
 namespace ConduitLLM.Configuration.Repositories
 {
+    /// <summary>A competing provider assigned the alias to a different canonical model.</summary>
+    public sealed class MappingAliasModelConflictException()
+        : InvalidOperationException("The alias is already assigned to a different canonical model.");
+
     /// <summary>
     /// Repository implementation for model provider mappings using Entity Framework Core.
     /// </summary>
@@ -81,13 +87,23 @@ namespace ConduitLLM.Configuration.Repositories
                 cancellationToken, $"getting all mappings by model name {LoggingSanitizer.S(modelName)}");
         }
 
-        private IQueryable<ModelProviderMapping> Candidates(ConduitDbContext context, string alias)
-        {
-            var normalized = alias.ToLowerInvariant();
-            return ApplyDefaultIncludes(GetDbSet(context).AsNoTracking())
-                // Database lower() may leave non-ASCII characters unchanged.
-                .Where(mapping => mapping.ModelAlias == alias || mapping.ModelAlias.ToLower() == normalized)
+        private IQueryable<ModelProviderMapping> Candidates(ConduitDbContext context, string alias) =>
+            ApplyDefaultIncludes(QueryByAlias(context, alias))
                 .OrderBy(mapping => mapping.RoutingPriority).ThenBy(mapping => mapping.Id);
+
+        internal static IQueryable<ModelProviderMapping> QueryByAlias(ConduitDbContext context, string alias)
+        {
+            var query = context.ModelProviderMappings.AsNoTracking();
+            if (context.Database.IsNpgsql())
+            {
+                // Admin and Gateway must both use the index's ICU conversion, including
+                // expansions such as Straße -> STRASSE that .NET casing does not perform.
+                return query.Where(m => EF.Property<string>(m, "ModelAliasKey") ==
+                    EF.Functions.Collate(EF.Functions.Collate(alias, "und-x-icu").ToUpper(), "C"));
+            }
+
+            var normalized = alias.ToLowerInvariant();
+            return query.Where(m => m.ModelAlias == alias || m.ModelAlias.ToLower() == normalized);
         }
 
         // A named constructor avoids the trim-unsafe property metadata used by anonymous EF projections.
@@ -96,22 +112,57 @@ namespace ConduitLLM.Configuration.Repositories
         public Task<List<(int Id, int ProviderId, int ModelId)>> GetAliasAssignmentsForWriteAsync(
             string alias, CancellationToken cancellationToken = default)
         {
-            // SQL lower() depends on collation and can miss non-ASCII conflicts. Limit
-            // the query to candidate identifiers, then apply the API's exact comparison.
-            // PostgreSQL and SQLite count code points, EF InMemory counts UTF-16 units.
-            var length = alias.EnumerateRunes().Count();
             return ExecuteAsync(async context =>
             {
-                var candidates = await GetDbSet(context).AsNoTracking()
-                    .Where(m => m.ModelAlias.Length == length || m.ModelAlias.Length == alias.Length)
+                var postgres = context.Database.IsNpgsql();
+                var query = postgres ? QueryByAlias(context, alias) : GetDbSet(context).AsNoTracking();
+                var candidates = await query
                     .Select(m => new AliasCandidate(m.Id, m.ModelAlias, m.ProviderId, m.ModelProviderTypeAssociation.ModelId))
                     .ToListAsync(cancellationToken);
+                // SQLite's built-in upper() only handles ASCII.
+                if (!postgres)
+                    candidates.RemoveAll(m => !m.ModelAlias.Equals(alias, StringComparison.OrdinalIgnoreCase));
                 return candidates
-                    .Where(m => string.Equals(m.ModelAlias, alias, StringComparison.OrdinalIgnoreCase))
                     .Select(m => (m.Id, m.ProviderId, m.ModelId))
                     .ToList();
             }, cancellationToken, "checking model alias assignments");
         }
+
+        private sealed record KeyedMapping(string Key, ModelProviderMapping Mapping);
+
+        public Task<(Dictionary<string, string> Keys, List<ModelProviderMapping> Mappings)> GetMappingsForAliasesAsync(
+            string[] aliases, CancellationToken cancellationToken = default) =>
+            ExecuteAsync(async context =>
+            {
+                var query = ApplyDefaultIncludes(GetDbSet(context).AsNoTracking());
+                var keys = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (!context.Database.IsNpgsql())
+                {
+                    var mappings = await query.ToListAsync(cancellationToken);
+                    foreach (var alias in aliases.Concat(mappings.Select(m => m.ModelAlias)))
+                        keys[alias] = alias.ToUpperInvariant();
+                    var requested = aliases.Select(alias => keys[alias]).ToHashSet();
+                    return (keys, mappings.Where(m => requested.Contains(keys[m.ModelAlias])).ToList());
+                }
+
+                // One batch for the input keys, then load only the matching provider graphs.
+                var input = new NpgsqlParameter("aliases", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = aliases };
+                var normalized = await context.Database.SqlQueryRaw<string>("""
+                    SELECT upper(alias COLLATE "und-x-icu") AS "Value"
+                    FROM unnest(@aliases) WITH ORDINALITY AS input(alias, position)
+                    ORDER BY position
+                    """, input).ToArrayAsync(cancellationToken);
+                for (var i = 0; i < aliases.Length; i++)
+                    keys[aliases[i]] = normalized[i];
+
+                var matches = await query
+                    .Where(m => normalized.Contains(EF.Property<string>(m, "ModelAliasKey")))
+                    .Select(m => new KeyedMapping(EF.Property<string>(m, "ModelAliasKey"), m))
+                    .ToListAsync(cancellationToken);
+                foreach (var match in matches)
+                    keys[match.Mapping.ModelAlias] = match.Key;
+                return (keys, matches.Select(m => m.Mapping).ToList());
+            }, cancellationToken, "resolving mapping aliases");
 
         public async Task<int?> GetCanonicalModelIdForAssociationAsync(int associationId, CancellationToken cancellationToken = default) =>
             await ExecuteAsync(async context => await context.ModelProviderTypeAssociations.AsNoTracking()
@@ -179,6 +230,17 @@ namespace ConduitLLM.Configuration.Repositories
         }
 
         /// <inheritdoc/>
+        public override async Task<int> CreateAsync(
+            ModelProviderMapping entity, CancellationToken cancellationToken = default)
+        {
+            var saved = (await SaveAsync(entity, creating: true, includeDetails: false, cancellationToken))!;
+            entity.CreatedAt = saved.CreatedAt;
+            entity.UpdatedAt = saved.UpdatedAt;
+            entity.Id = saved.Id;
+            return saved.Id;
+        }
+
+        /// <inheritdoc/>
         public override async Task<bool> UpdateAsync(
             ModelProviderMapping modelProviderMapping,
             CancellationToken cancellationToken = default) =>
@@ -205,6 +267,24 @@ namespace ConduitLLM.Configuration.Repositories
 
             return ExecuteAsync<ModelProviderMapping?>(async context =>
             {
+                if (!context.Database.IsNpgsql())
+                    return await PersistAsync(context);
+
+                return await context.Database.CreateExecutionStrategy().ExecuteAsync(async ct =>
+                {
+                    // A retry must reload the current row and rebuild any pending insert.
+                    context.ChangeTracker.Clear();
+                    await using var transaction = await context.Database.BeginTransactionAsync(
+                        System.Data.IsolationLevel.ReadCommitted, ct);
+                    await LockAliasAsync(context, modelProviderMapping.ModelAlias, ct);
+                    var saved = await PersistAsync(context);
+                    await transaction.CommitAsync(ct);
+                    return saved;
+                }, cancellationToken);
+            }, cancellationToken, creating ? "creating mapping" : $"updating ID {modelProviderMapping.Id}");
+
+            async Task<ModelProviderMapping?> PersistAsync(ConduitDbContext context)
+            {
                 // Copy only scalar values. The patch may have changed either foreign key
                 // while the detached navigation properties still point at the old rows.
                 var existingEntity = creating
@@ -217,6 +297,11 @@ namespace ConduitLLM.Configuration.Repositories
                     Logger.LogWarning("Cannot update non-existent model provider mapping with ID {MappingId}", modelProviderMapping.Id);
                     return null;
                 }
+
+                // A deleted target returns missing even if another provider has since
+                // claimed the requested alias. Only validate a write that can proceed.
+                if (context.Database.IsNpgsql())
+                    await GuardAliasAssignmentAsync(context, modelProviderMapping, creating, cancellationToken);
 
                 // Update fields
                 existingEntity.ModelAlias = modelProviderMapping.ModelAlias;
@@ -232,7 +317,8 @@ namespace ConduitLLM.Configuration.Repositories
 
                 if (creating)
                 {
-                    existingEntity.CreatedAt = existingEntity.UpdatedAt;
+                    existingEntity.CreatedAt = includeDetails ? existingEntity.UpdatedAt : modelProviderMapping.CreatedAt;
+                    OnBeforeCreate(existingEntity);
                     GetDbSet(context).Add(existingEntity);
                 }
                 else
@@ -271,7 +357,29 @@ namespace ConduitLLM.Configuration.Repositories
                 if (includeDetails && context.Database.IsNpgsql())
                     existingEntity.RoutingWeight = decimal.Round(existingEntity.RoutingWeight, 2, MidpointRounding.AwayFromZero);
                 return existingEntity;
-            }, cancellationToken, creating ? "creating mapping" : $"updating ID {modelProviderMapping.Id}");
+            }
+        }
+
+        private static Task LockAliasAsync(ConduitDbContext context, string alias, CancellationToken cancellationToken)
+        {
+            // Lock the same ICU key across providers. A separate READ COMMITTED statement
+            // then sees the winning transaction even if the lock acquisition had to wait.
+            return context.Database.ExecuteSqlAsync($"""
+                SELECT pg_advisory_xact_lock(hashtextextended(
+                    upper({alias} COLLATE "und-x-icu") COLLATE "C", 1830))
+                """, cancellationToken);
+        }
+
+        private static async Task GuardAliasAssignmentAsync(ConduitDbContext context,
+            ModelProviderMapping mapping, bool creating, CancellationToken cancellationToken)
+        {
+            // The unique index handles same-provider races, including idempotent bulk retries.
+            var requested = context.ModelProviderTypeAssociations
+                .Where(a => a.Id == mapping.ModelProviderTypeAssociationId);
+            if (await QueryByAlias(context, mapping.ModelAlias).AnyAsync(other =>
+                (creating || other.Id != mapping.Id) && other.ProviderId != mapping.ProviderId &&
+                requested.Any(a => a.ModelId != other.ModelProviderTypeAssociation.ModelId), cancellationToken))
+                throw new MappingAliasModelConflictException();
         }
 
         // Match the original values in the UPDATE itself. A check before loading the

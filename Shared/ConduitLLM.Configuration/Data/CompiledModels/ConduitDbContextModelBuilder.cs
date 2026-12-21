@@ -17,7 +17,7 @@ namespace ConduitLLM.Configuration.Data.CompiledModels;
 public partial class ConduitDbContextModel
 {
     private ConduitDbContextModel()
-        : base(skipDetectChanges: false, modelId: new Guid("70aab08c-d723-4590-9bc2-ea737d93c124"), entityTypeCount: 45)
+        : base(skipDetectChanges: false, modelId: new Guid("f66389d0-4cb1-4b13-ac26-aabda7dc3cf5"), entityTypeCount: 45)
     {
     }
 
@@ -156,7 +156,7 @@ public partial class ConduitDbContextModel
         FunctionExecutionAuditEntityType.CreateAnnotations(functionExecutionAudit);
 
         AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-        AddAnnotation("ProductVersion", "11.0.0");
+        AddAnnotation("ProductVersion", "11.0.1");
         AddAnnotation("Relational:MaxIdentifierLength", 63);
         AddRuntimeAnnotation("Relational:RelationalModelFactory", () => CreateRelationalModel());
     }
@@ -3081,6 +3081,11 @@ public partial class ConduitDbContextModel
         conduitLLMConfigurationEntitiesModelProviderMappingTableBase.Columns.Add("IsEnabled", isEnabledColumnBase0);
         var modelAliasColumnBase0 = new ColumnBase<ColumnMappingBase>("ModelAlias", "character varying(100)", conduitLLMConfigurationEntitiesModelProviderMappingTableBase);
         conduitLLMConfigurationEntitiesModelProviderMappingTableBase.Columns.Add("ModelAlias", modelAliasColumnBase0);
+        var modelAliasKeyColumnBase = new ColumnBase<ColumnMappingBase>("ModelAliasKey", "text", conduitLLMConfigurationEntitiesModelProviderMappingTableBase)
+        {
+            IsNullable = true
+        };
+        conduitLLMConfigurationEntitiesModelProviderMappingTableBase.Columns.Add("ModelAliasKey", modelAliasKeyColumnBase);
         var modelProviderTypeAssociationIdColumnBase = new ColumnBase<ColumnMappingBase>("ModelProviderTypeAssociationId", "integer", conduitLLMConfigurationEntitiesModelProviderMappingTableBase);
         conduitLLMConfigurationEntitiesModelProviderMappingTableBase.Columns.Add("ModelProviderTypeAssociationId", modelProviderTypeAssociationIdColumnBase);
         var providerIdColumnBase1 = new ColumnBase<ColumnMappingBase>("ProviderId", "integer", conduitLLMConfigurationEntitiesModelProviderMappingTableBase);
@@ -3106,6 +3111,7 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)createdAtColumnBase8, modelProviderMapping.FindProperty("CreatedAt")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)isEnabledColumnBase0, modelProviderMapping.FindProperty("IsEnabled")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelAliasColumnBase0, modelProviderMapping.FindProperty("ModelAlias")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelAliasKeyColumnBase, modelProviderMapping.FindProperty("ModelAliasKey")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)modelProviderTypeAssociationIdColumnBase, modelProviderMapping.FindProperty("ModelProviderTypeAssociationId")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)providerIdColumnBase1, modelProviderMapping.FindProperty("ProviderId")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)providerModelIdColumnBase, modelProviderMapping.FindProperty("ProviderModelId")!, conduitLLMConfigurationEntitiesModelProviderMappingMappingBase);
@@ -3130,6 +3136,12 @@ public partial class ConduitDbContextModel
         var modelAliasColumn0 = new Column("ModelAlias", "character varying(100)", modelProviderMappingsTable);
         modelProviderMappingsTable.Columns.Add("ModelAlias", modelAliasColumn0);
         modelAliasColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(modelAliasColumn0);
+        var modelAliasKeyColumn = new Column("ModelAliasKey", "text", modelProviderMappingsTable)
+        {
+            IsNullable = true
+        };
+        modelProviderMappingsTable.Columns.Add("ModelAliasKey", modelAliasKeyColumn);
+        modelAliasKeyColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(modelAliasKeyColumn);
         var modelProviderTypeAssociationIdColumn = new Column("ModelProviderTypeAssociationId", "integer", modelProviderMappingsTable);
         modelProviderMappingsTable.Columns.Add("ModelProviderTypeAssociationId", modelProviderTypeAssociationIdColumn);
         modelProviderTypeAssociationIdColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(modelProviderTypeAssociationIdColumn);
@@ -3162,6 +3174,7 @@ public partial class ConduitDbContextModel
         RelationalModel.CreateColumnMapping(createdAtColumn8, modelProviderMapping.FindProperty("CreatedAt")!, modelProviderMappingsTableMapping);
         RelationalModel.CreateColumnMapping(isEnabledColumn0, modelProviderMapping.FindProperty("IsEnabled")!, modelProviderMappingsTableMapping);
         RelationalModel.CreateColumnMapping(modelAliasColumn0, modelProviderMapping.FindProperty("ModelAlias")!, modelProviderMappingsTableMapping);
+        RelationalModel.CreateColumnMapping(modelAliasKeyColumn, modelProviderMapping.FindProperty("ModelAliasKey")!, modelProviderMappingsTableMapping);
         RelationalModel.CreateColumnMapping(modelProviderTypeAssociationIdColumn, modelProviderMapping.FindProperty("ModelProviderTypeAssociationId")!, modelProviderMappingsTableMapping);
         RelationalModel.CreateColumnMapping(providerIdColumn1, modelProviderMapping.FindProperty("ProviderId")!, modelProviderMappingsTableMapping);
         RelationalModel.CreateColumnMapping(providerModelIdColumn, modelProviderMapping.FindProperty("ProviderModelId")!, modelProviderMappingsTableMapping);
@@ -7850,11 +7863,11 @@ public partial class ConduitDbContextModel
         RelationalModel.GetOrCreateTableIndexes(iX_ModelProviderMapping_ProviderId_IsEnabledIx).Add(iX_ModelProviderMapping_ProviderId_IsEnabled);
         modelProviderMappingsTable.Indexes.Add("IX_ModelProviderMapping_ProviderId_IsEnabled", iX_ModelProviderMapping_ProviderId_IsEnabled);
         var iX_ModelProviderMappings_ModelAlias_ProviderId = new TableIndex(
-        "IX_ModelProviderMappings_ModelAlias_ProviderId", modelProviderMappingsTable, new[] { modelAliasColumn0, providerIdColumn1 }, true);
+        "IX_ModelProviderMappings_ModelAlias_ProviderId", modelProviderMappingsTable, new[] { modelAliasKeyColumn, providerIdColumn1 }, true);
         iX_ModelProviderMappings_ModelAlias_ProviderId.SetRowIndexValueFactory(new CompositeRowIndexValueFactory(iX_ModelProviderMappings_ModelAlias_ProviderId));
         var iX_ModelProviderMappings_ModelAlias_ProviderIdIx = RelationalModel.GetIndex(this,
             "ConduitLLM.Configuration.Entities.ModelProviderMapping",
-            new[] { "ModelAlias", "ProviderId" });
+            new[] { "ModelAliasKey", "ProviderId" });
         iX_ModelProviderMappings_ModelAlias_ProviderId.MappedIndexes.Add(iX_ModelProviderMappings_ModelAlias_ProviderIdIx);
         RelationalModel.GetOrCreateTableIndexes(iX_ModelProviderMappings_ModelAlias_ProviderIdIx).Add(iX_ModelProviderMappings_ModelAlias_ProviderId);
         modelProviderMappingsTable.Indexes.Add("IX_ModelProviderMappings_ModelAlias_ProviderId", iX_ModelProviderMappings_ModelAlias_ProviderId);

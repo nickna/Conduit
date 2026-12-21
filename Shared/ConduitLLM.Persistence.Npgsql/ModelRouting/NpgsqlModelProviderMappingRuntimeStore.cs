@@ -176,8 +176,11 @@ public sealed class NpgsqlModelProviderMappingRuntimeStore : IModelProviderMappi
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelAlias);
         return await ReadMappingsAsync(
-            $"{SelectRuntimeGraph} WHERE lower(mapping.\"ModelAlias\") = lower(@modelAlias) " +
-            "ORDER BY mapping.\"RoutingPriority\", mapping.\"Id\"",
+            $"""
+            {SelectRuntimeGraph}
+            WHERE mapping."ModelAliasKey" = upper(@modelAlias COLLATE "und-x-icu") COLLATE "C"
+            ORDER BY mapping."RoutingPriority", mapping."Id"
+            """,
             command => command.Parameters.AddWithValue("modelAlias", NpgsqlDbType.Varchar, modelAlias),
             cancellationToken);
     }

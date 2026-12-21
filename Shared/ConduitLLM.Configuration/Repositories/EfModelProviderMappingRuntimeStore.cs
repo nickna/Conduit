@@ -44,15 +44,12 @@ public sealed class EfModelProviderMappingRuntimeStore : IModelProviderMappingRu
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelAlias);
-        var normalizedAlias = modelAlias.ToLower();
         await using var context = await _dbContextFactory.CreateDbContextAsync(cancellationToken);
         var queryCancellationToken = cancellationToken;
-        var mappings = await context.ModelProviderMappings
-            .AsNoTracking()
+        var mappings = await ModelProviderMappingRepository.QueryByAlias(context, modelAlias)
             .Include(mapping => mapping.Provider)
             .Include(mapping => mapping.ModelProviderTypeAssociation.ModelCost)
             .Include(mapping => mapping.ModelProviderTypeAssociation.Model.Series)
-            .Where(mapping => mapping.ModelAlias.ToLower() == normalizedAlias)
             .OrderBy(mapping => mapping.RoutingPriority)
             .ThenBy(mapping => mapping.Id)
             .ToListAsync(queryCancellationToken);

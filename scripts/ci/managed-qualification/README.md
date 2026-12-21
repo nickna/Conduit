@@ -13,23 +13,28 @@ When adding a migration, update the history and choose a fallback that expects
 the same last migration as the candidate. Verify the full history in the rehearsal.
 
 The script builds the fallback Admin and Gateway from
-[master at `583105423`](https://github.com/nickna/Conduit/commit/583105423fe5ed28a7c865f8261da7a567cf0ade)
+[the mapping schema change at `5186e63a4`](https://github.com/nickna/Conduit/commit/5186e63a4b35cc8eef58514633a5e91a4f64085b)
 using its pinned Dockerfiles. It scans the exact archives through the job's
 loopback registry and applies the normal image policy. Both sets use the
 same patched WebAdmin. Restart it on the same origin at each swap.
 
-**This fallback is for the isolated rehearsal only.** It predates the
-[Gateway fixes](https://github.com/nickna/Conduit/pull/1904). Image streaming
-can fail after billable dispatch ([#1901](https://github.com/nickna/Conduit/issues/1901))
-and chat can forward a caller's `system_fingerprint`
-([#1902](https://github.com/nickna/Conduit/issues/1902)). Before rolling out
-the beta, qualify a production recovery set that preserves both fixes.
+**This fallback is for the isolated rehearsal only.** It includes the mapping
+index but predates Admin's matching Unicode validation, bulk retry handling
+and Gateway's use of the same alias key.
+Keep the pinned commit in the branch history so the rehearsal can build it.
+
+Before rollout, qualify a production recovery set that preserves the
+[Gateway fixes in #1904](https://github.com/nickna/Conduit/pull/1904) included
+in this pin. Older builds can fail image streaming after billable dispatch
+([#1901](https://github.com/nickna/Conduit/issues/1901)) or forward a caller's
+`system_fingerprint` in chat ([#1902](https://github.com/nickna/Conduit/issues/1902)).
+Check that the recovery set also routes the aliases that Admin accepts.
 
 On each PostgreSQL major the [runner](rollback.mjs) creates a private fixture
 with fresh Redis and PostgreSQL storage and a synthetic provider. The previous
 standalone migrator initializes the 54 migrations from `624c18312`. The
-packaged candidate migrator must add exactly the six listed migrations through
-`20261214025428_AddModelCostCatalogSources`.
+packaged candidate migrator must add exactly the seven listed migrations through
+`20261221013457_EnforceMappingAliasUniqueness`.
 Then run fallback, candidate and fallback again, all on .NET 11. On each leg
 the packaged migrator must preserve the complete history and the APIs must start
 in Wait mode. The older .NET 10 images expect a different last migration and
