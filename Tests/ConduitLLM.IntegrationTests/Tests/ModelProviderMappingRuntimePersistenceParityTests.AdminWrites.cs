@@ -3,11 +3,15 @@ using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Repositories;
+using ConduitLLM.Core.Models;
+using ConduitLLM.Providers;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Npgsql;
 using Xunit;
 
@@ -15,8 +19,11 @@ namespace ConduitLLM.IntegrationTests.Tests;
 
 public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
 {
-    [Fact]
-    public async Task SingleAndBulkValidationUseTheDatabaseKeyEvenWhenUppercaseExpands()
+    [Theory]
+    [InlineData("repository")]
+    [InlineData("ef")]
+    [InlineData("npgsql")]
+    public async Task BulkExistingAliasRoutesThroughGatewayWhenUnicodeUppercaseExpands(string reader)
     {
         var schema = $"mapping_keys_{Guid.NewGuid():N}";
         try
@@ -45,7 +52,32 @@ public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
             Assert.Null(preview.Items[1].ErrorType);
             Assert.Equal(BulkModelMappingErrorType.DuplicateRequest, preview.Items[2].ErrorType);
             var result = await writer.CreateBulkMappingsAsync(new() { Mappings = [Item("STRASSE")] });
-            Assert.Equal("Straße", Assert.Single(result.Existing).ModelAlias);
+            var existing = Assert.Single(result.Existing);
+            Assert.Equal("Straße", existing.ModelAlias);
+            Assert.Equal(primary.Id, existing.Id);
+
+            // Route with a fresh reader and the requested spelling, without an alias cache.
+            IModelProviderMappingReadRepository routes = reader switch
+            {
+                "repository" => repository,
+                "ef" => new StoreBackedModelProviderMappingRepository(CreateMatrixStore(source, typedNpgsql: false)),
+                "npgsql" => new StoreBackedModelProviderMappingRepository(CreateMatrixStore(source, typedNpgsql: true)),
+                _ => throw new ArgumentOutOfRangeException(nameof(reader))
+            };
+            var credentials = new Mock<IProviderService>();
+            credentials.Setup(s => s.GetProviderByIdAsync(primary.ProviderId))
+                .ReturnsAsync(await db.Providers.SingleAsync(p => p.Id == primary.ProviderId));
+            credentials.Setup(s => s.GetKeyCredentialsByProviderIdAsync(primary.ProviderId))
+                .ReturnsAsync([new ProviderKeyCredential { ProviderId = primary.ProviderId, ApiKey = "test", IsEnabled = true }]);
+            using var http = new HttpClient();
+            var clients = new DatabaseAwareLLMClientFactory(
+                credentials.Object, new ModelProviderMappingReader(routes), NullLoggerFactory.Instance,
+                Mock.Of<IHttpClientFactory>(f => f.CreateClient(It.IsAny<string>()) == http),
+                NullLogger<DatabaseAwareLLMClientFactory>.Instance, Mock.Of<IServiceProvider>());
+            Assert.NotNull(await clients.GetClientAsync("STRASSE"));
+            var chat = new ChatCompletionRequest { Model = "STRASSE", Messages = [] };
+            await clients.GetClientForChatAsync(chat);
+            Assert.Equal(existing.Id, chat.SelectedMappingId);
         }
         finally { await DropSchemaAsync(schema); }
     }

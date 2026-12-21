@@ -30,7 +30,7 @@ public sealed class ModelMappingAliasMigrationTests
         var seed = ModelMappingTestData.Seed(context);
 
         // These writes bypass Admin and use only columns present before the migration.
-        Task<int> InsertAsync(string alias, bool enabled) => context.Database.ExecuteSqlInterpolatedAsync($"""
+        Task<int> InsertAsync(string alias, bool enabled) => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "ModelProviderMappings"
                 ("ModelAlias", "ProviderId", "ProviderModelId", "ModelProviderTypeAssociationId",
                  "IsEnabled", "RoutingPriority", "RoutingWeight", "CreatedAt", "UpdatedAt")
@@ -51,7 +51,7 @@ public sealed class ModelMappingAliasMigrationTests
         Assert.Equal(before, await rows.ToArrayAsync(token));
 
         // Both spellings may coexist on separate providers. Preserve both original rows.
-        Assert.Equal(1, await context.Database.ExecuteSqlInterpolatedAsync($"""
+        Assert.Equal(1, await context.Database.ExecuteSqlAsync($"""
             UPDATE "ModelProviderMappings" SET "ProviderId" = {seed.SecondOpenAiProviderId} WHERE "Id" = {before[1].Id}
             """, token));
         var repaired = await rows.ToArrayAsync(token);

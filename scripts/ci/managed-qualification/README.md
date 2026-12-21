@@ -19,8 +19,16 @@ loopback registry and applies the normal image policy. Both sets use the
 same patched WebAdmin. Restart it on the same origin at each swap.
 
 **This fallback is for the isolated rehearsal only.** It includes the mapping
-index but predates Admin's matching Unicode validation and bulk retry handling.
+index but predates Admin's matching Unicode validation, bulk retry handling
+and Gateway's use of the same alias key.
 Keep the pinned commit in the branch history so the rehearsal can build it.
+
+Before rollout, qualify a production recovery set that preserves the
+[Gateway fixes in #1904](https://github.com/nickna/Conduit/pull/1904) included
+in this pin. Older builds can fail image streaming after billable dispatch
+([#1901](https://github.com/nickna/Conduit/issues/1901)) or forward a caller's
+`system_fingerprint` in chat ([#1902](https://github.com/nickna/Conduit/issues/1902)).
+Check that the recovery set also routes the aliases that Admin accepts.
 
 On each PostgreSQL major the [runner](rollback.mjs) creates a private fixture
 with fresh Redis and PostgreSQL storage and a synthetic provider. The previous

@@ -178,6 +178,7 @@ async Task RunProbeAsync()
         CREATE TABLE "{schema}"."ModelProviderMappings" (
             "Id" integer PRIMARY KEY,
             "ModelAlias" text NOT NULL,
+            "ModelAliasKey" text COLLATE "C" GENERATED ALWAYS AS (upper("ModelAlias" COLLATE "und-x-icu")) STORED,
             "ProviderModelId" text NOT NULL,
             "ProviderId" integer NOT NULL REFERENCES "{schema}"."Providers" ("Id"),
             "IsEnabled" boolean NOT NULL,

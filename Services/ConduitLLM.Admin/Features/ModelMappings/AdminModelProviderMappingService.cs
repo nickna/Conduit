@@ -465,11 +465,8 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             var (_, matches) = await _mappingRepository.GetMappingsForAliasesAsync([mapping.ModelAlias], cancellationToken);
             return matches.SingleOrDefault(m => m.ProviderId == mapping.ProviderId);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is System.Data.Common.DbException or TimeoutException or
+            Microsoft.EntityFrameworkCore.Storage.RetryLimitExceededException)
         {
             _logger.LogWarning(ex, "Could not check for a concurrent bulk mapping retry at index {Index}", index);
             return null;

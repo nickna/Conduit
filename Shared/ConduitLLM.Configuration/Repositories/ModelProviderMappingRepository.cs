@@ -4,6 +4,8 @@ using ConduitLLM.Configuration.Utilities;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
+using NpgsqlTypes;
 
 namespace ConduitLLM.Configuration.Repositories
 {
@@ -81,13 +83,23 @@ namespace ConduitLLM.Configuration.Repositories
                 cancellationToken, $"getting all mappings by model name {LoggingSanitizer.S(modelName)}");
         }
 
-        private IQueryable<ModelProviderMapping> Candidates(ConduitDbContext context, string alias)
-        {
-            var normalized = alias.ToLowerInvariant();
-            return ApplyDefaultIncludes(GetDbSet(context).AsNoTracking())
-                // Database lower() may leave non-ASCII characters unchanged.
-                .Where(mapping => mapping.ModelAlias == alias || mapping.ModelAlias.ToLower() == normalized)
+        private IQueryable<ModelProviderMapping> Candidates(ConduitDbContext context, string alias) =>
+            ApplyDefaultIncludes(QueryByAlias(context, alias))
                 .OrderBy(mapping => mapping.RoutingPriority).ThenBy(mapping => mapping.Id);
+
+        internal static IQueryable<ModelProviderMapping> QueryByAlias(ConduitDbContext context, string alias)
+        {
+            var query = context.ModelProviderMappings.AsNoTracking();
+            if (context.Database.IsNpgsql())
+            {
+                // Admin and Gateway must both use the index's ICU conversion, including
+                // expansions such as Straße -> STRASSE that .NET casing does not perform.
+                return query.Where(m => EF.Property<string>(m, "ModelAliasKey") ==
+                    EF.Functions.Collate(EF.Functions.Collate(alias, "und-x-icu").ToUpper(), "C"));
+            }
+
+            var normalized = alias.ToLowerInvariant();
+            return query.Where(m => m.ModelAlias == alias || m.ModelAlias.ToLower() == normalized);
         }
 
         // A named constructor avoids the trim-unsafe property metadata used by anonymous EF projections.
@@ -98,18 +110,13 @@ namespace ConduitLLM.Configuration.Repositories
         {
             return ExecuteAsync(async context =>
             {
-                var query = GetDbSet(context).AsNoTracking();
-                if (context.Database.IsNpgsql())
-                {
-                    // Fold the input on the server too. Unicode uppercase can change length.
-                    query = query.Where(m => EF.Property<string>(m, "ModelAliasKey") ==
-                        EF.Functions.Collate(EF.Functions.Collate(alias, "und-x-icu").ToUpper(), "C"));
-                }
+                var postgres = context.Database.IsNpgsql();
+                var query = postgres ? QueryByAlias(context, alias) : GetDbSet(context).AsNoTracking();
                 var candidates = await query
                     .Select(m => new AliasCandidate(m.Id, m.ModelAlias, m.ProviderId, m.ModelProviderTypeAssociation.ModelId))
                     .ToListAsync(cancellationToken);
                 // SQLite's built-in upper() only handles ASCII.
-                if (!context.Database.IsNpgsql())
+                if (!postgres)
                     candidates.RemoveAll(m => !m.ModelAlias.Equals(alias, StringComparison.OrdinalIgnoreCase));
                 return candidates
                     .Select(m => (m.Id, m.ProviderId, m.ModelId))
@@ -135,11 +142,12 @@ namespace ConduitLLM.Configuration.Repositories
                 }
 
                 // One batch for the input keys, then load only the matching provider graphs.
-                var normalized = await context.Database.SqlQuery<string>($"""
+                var input = new NpgsqlParameter("aliases", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = aliases };
+                var normalized = await context.Database.SqlQueryRaw<string>("""
                     SELECT upper(alias COLLATE "und-x-icu") AS "Value"
-                    FROM unnest({aliases}) WITH ORDINALITY AS input(alias, position)
+                    FROM unnest(@aliases) WITH ORDINALITY AS input(alias, position)
                     ORDER BY position
-                    """).ToArrayAsync(cancellationToken);
+                    """, input).ToArrayAsync(cancellationToken);
                 for (var i = 0; i < aliases.Length; i++)
                     keys[aliases[i]] = normalized[i];
 
