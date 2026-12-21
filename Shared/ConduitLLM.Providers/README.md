@@ -1,41 +1,51 @@
 # ConduitLLM.Providers
 
-## Overview
+This library implements [ILLMClient](../ConduitLLM.Core/Interfaces/ILLMClient.cs)
+for the upstream model APIs. Gateway and Admin register the factory through
+[AddProviderServices](../ConduitLLM.Persistence.Composition/Extensions/ProviderServiceCollectionExtensions.cs).
+WebAdmin calls the HTTP APIs through its [local clients](../../WebAdmin/docs/ARCHITECTURE.md).
 
-**ConduitLLM.Providers** is a core library within the [ConduitLLM](../) solution, responsible for providing modular, extensible integration with various Large Language Model (LLM) backends and services. It abstracts the details of interacting with different LLM providers and exposes a uniform interface for the rest of the Conduit ecosystem.
+## Selecting a client
 
-This project is part of the larger `Conduit.slnx` solution, which is composed of several sub-projects:
+Configure providers, credentials and model mappings through WebAdmin or the
+Admin API. Use **Provider.Id** for lookups and relationships. Several configured
+providers can use the same [ProviderType](../ConduitLLM.Persistence.Abstractions/Entities/ProviderType.cs),
+which selects the adapter. The display name can change.
 
-- **ConduitLLM.Gateway**: The HTTP API layer that exposes LLM functionality via REST endpoints.
-- **WebAdmin**: The web-based user interface for interacting with LLMs.
-- **ConduitLLM.Configuration**: Centralized configuration and settings management.
-- **ConduitLLM.Providers**: (This project) LLM provider abstraction and implementations.
-- **Other sub-projects**: May include Caching, Utilities, or Domain-specific libraries.
+[DatabaseAwareLLMClientFactory](DatabaseAwareLLMClientFactory.cs) implements
+[ILLMClientFactory](../ConduitLLM.Core/Interfaces/ILLMClientFactory.cs).
 
-## How It Fits Into Conduit
+- `GetClientForChatAsync` uses [ChatRouteSelection](ChatRouteSelection.cs)
+  and [scoring and failover](ProviderAwareChatRouter.cs) for chat requests.
+  Preserve the [streaming rule](../../docs/routing.md#failover-and-circuit-breaking)
+  that failover stops after the first response chunk.
+- `GetClientAsync` resolves a single alias mapping. When a caller has already
+  resolved the mapping, `GetClientByProviderIdAsync(providerId, providerModelId, ct)`
+  accepts the upstream model ID directly.
+- [Credential failover](ProviderKeyFailoverLLMClient.cs) stays within one
+  provider. Preserve account-group isolation and check the
+  [key disable and recovery rules](../../docs/operations/provider-key-auto-disable.md)
+  when changing error classification.
 
-The Providers library is consumed by both the API and UI layers. It allows the Conduit solution to support multiple LLM backends (e.g., OpenAI, Azure OpenAI, HuggingFace, local models) without requiring changes in the API or UI code. New providers can be added by implementing the appropriate interfaces.
+## Adding an adapter
 
-```
-[WebAdmin] <---> [Http API] <---> [Providers] <---> [LLM Backends]
-                             ^
-                             |
-                    [Configuration]
-```
-
-## Features
-
-- Unified interface for LLM operations (completion, chat, embeddings, etc.)
-- Plug-and-play support for multiple LLM vendors
-- Extensible: add custom providers by implementing interfaces
-- Centralized provider configuration (via ConduitLLM.Configuration)
-- Dependency injection friendly
+1. Implement the supported operations under [Providers](Providers/). Follow a
+   similar adapter and use [BaseLLMClient](BaseLLMClient.cs) for shared behavior.
+   Register concrete wire types in the [serialization contexts](Serialization/)
+   using the [JSON contract rules](../../docs/decisions/0004-json-source-generation-contract-inventory.md).
+2. Register construction in [ClientCreatorRegistry](Configuration/ClientCreatorRegistry.cs)
+   and describe configuration fields in [ProviderConfigurationRegistry](Configuration/ProviderConfigurationRegistry.cs).
+   Add the type to `ProviderTypeCatalog.ConfigurableTypes` only when its adapter works.
+3. Keep database access behind [persistence contracts](../../docs/architecture/persistence.md).
+   Add [provider tests](../../Tests/ConduitLLM.Tests/Providers/) for client creation,
+   request and response conversion, cancellation, streaming and failures as applicable.
+   For public API changes, [regenerate and verify the contracts](../../docs/api-guides/openapi-maintenance.md#maintaining-documentation).
 
 ## Native chat batches
 
-Workers can resolve `IBatchProviderClientFactory` and call `CreateForJobAsync(job, ct)` for a persisted job. The client supports upload, submission, polling, cancellation, result downloads and file deletion. See [the batch epic](https://github.com/nickna/Conduit/issues/1795) for Gateway routing, quotas and settlement.
+Workers can resolve [`IBatchProviderClientFactory`](../ConduitLLM.Core/Interfaces/IBatchProviderClient.cs) and call [`CreateForJobAsync(job, ct)`](Batches/BatchProviderClientFactory.cs) for a persisted job. The client supports upload, submission, polling, cancellation, result downloads and file deletion. See [batch rollout](../../docs/operations/batch-rollout.md) for routing and quotas and [batch billing](../../docs/api-guides/batch-billing.md) for settlement.
 
-Only the providers in `BatchProviderCatalog` qualify. Each selected upstream model also needs explicit batch eligibility. Groq has an additional model allowlist. Validate the rewritten file against the selected capabilities before upload. All three adapters accept up to 50,000 rows, default to `24h` and use `/v1/chat/completions` inside the file and create request.
+Only the providers in [`BatchProviderCatalog`](Batches/BatchProviderCatalog.cs) qualify. Each selected upstream model also needs explicit batch eligibility. Groq has an additional model allowlist. Validate the rewritten file against the selected capabilities before upload. All three adapters accept up to 50,000 rows, default to `24h` and use `/v1/chat/completions` inside the file and create request.
 
 | Provider | Default API root path | File limit | Completion window | Scheduling considerations |
 | --- | --- | --- | --- | --- |
@@ -53,71 +63,3 @@ MB uses decimal bytes. Groq's [API reference](https://console.groq.com/docs/api-
 - Supply cancellation deadlines for streaming downloads. The caller owns input and destination streams. Job clients restore the original model alias in parsed results and downloaded JSONL. Both paths cap each input row at 16 MiB. The low-level admission client can download unmodified provider bytes.
 - Use `IRecoverableBatchResults.ReadAvailableResultsAsync` during terminal ingestion to report malformed lines for reconciliation and continue reading valid rows. Transport failures still interrupt the download. Keep provider files private. The Gateway matches results to the manifest, checks replay digests and sanitizes error diagnostics before publishing local files.
 - Inspect both output and error files, including after cancellation or expiry. Unknown upstream states remain nonterminal. Missing usage stays unresolved and estimates remain separate from provider-reported charges. Treat provider diagnostics and response bodies as private data.
-
-## Usage
-
-### Adding a Provider
-
-To add a new provider, implement the relevant interfaces (e.g., `ILLMProvider`, `IChatProvider`) and register your implementation in the DI container (typically in the API or startup project).
-
-### Example: Registering Providers
-
-```csharp
-services.AddLLMProviders(Configuration);
-```
-
-This will scan and register all available providers based on your configuration.
-
-### Consuming a Provider
-
-Inject the desired interface into your service or controller:
-
-```csharp
-public class MyService
-{
-    private readonly ILLMProvider _llmProvider;
-    public MyService(ILLMProvider llmProvider) { _llmProvider = llmProvider; }
-
-    public async Task<string> GetCompletion(string prompt)
-    {
-        return await _llmProvider.CompleteAsync(prompt);
-    }
-}
-```
-
-## Configuration
-
-Provider selection and credentials are configured via environment variables or configuration files, typically managed by the `ConduitLLM.Configuration` project.
-
-Example environment variables (names may vary by provider):
-
-- `OpenAI__ApiKey`
-- `AzureOpenAI__Endpoint`
-- `HuggingFace__Token`
-- `DefaultProvider=OpenAI`
-
-You can set these in your environment, `appsettings.json`, or through Docker Compose.
-
-## Extending
-
-To add a new provider:
-
-1. Implement the provider interface(s).
-2. Register the provider in the DI container.
-3. Add configuration schema in `ConduitLLM.Configuration` if needed.
-
-## Dependencies
-
-- .NET 7.0+ (or as specified by the solution)
-- Dependency Injection (Microsoft.Extensions.DependencyInjection)
-- Configuration (Microsoft.Extensions.Configuration)
-
-## Development
-
-- All code should be unit tested.
-- Follow the project’s code style and contribution guidelines.
-- PRs for new providers should include documentation and tests.
-
-## License
-
-This project is part of the ConduitLLM solution and inherits its license.

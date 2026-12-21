@@ -15,7 +15,7 @@ base and head commits, paths, job selections and reasons.
   and JavaScript CodeQL checks.
 - Generated clients cross the API boundary. Changing them, backend code, tooling or any
   unclassified input runs full validation. Empty, uncertain or oversized diffs also select
-  everything. Pushes to `master` or `dev` and manual CI runs use the full plan.
+  everything. Pushes to `master` and manual CI runs use the full plan.
 - The [aggregate](../../scripts/ci/required-check.mjs) checks the selector's output and
   [required job list](../../scripts/ci/required-jobs.json) in the same run. Only explicitly
   excluded jobs may skip. Failed, cancelled or missing results block the merge.
@@ -86,17 +86,18 @@ Report elapsed time separately from summed runner minutes.
 
 Use an authenticated GitHub CLI with read access to the repository's protection
 settings. The [helper](../../scripts/ci/configure-protection.ps1) prints the live
-rules for `master` and `dev` in that order. Compare both with the
+rules for `master`. Compare them with the
 [checked-in policy](../../scripts/ci/branch-protection.json).
 
 ```powershell
 pwsh ./scripts/ci/configure-protection.ps1 -Repository nickna/Conduit
 ```
 
-**Adding `-Apply` writes the policy to both branches.** Use it only for an
-authorized change with administration access. Save both current configurations
-first and review any settings the policy would replace. The helper updates one
-branch at a time. Read both back after a change, including after a partial failure.
+**Adding `-Apply` writes the policy to `master`.** Use it only for an
+authorized change with administration access. Save the current configuration
+first and review any settings the policy would replace. The helper reads the
+rules back after a successful update. If the update fails, inspect the live
+rules before retrying.
 
 ### Refresh the browser benchmark
 

@@ -9,16 +9,7 @@ on:
         default: '["csharp","javascript"]'
   schedule:
     - cron: '30 5 * * 1'  # Weekly on Monday at 5:30 AM UTC
-  workflow_dispatch: # Allow manual runs
-    inputs:
-      branch:
-        description: 'Branch to scan'
-        required: false
-        default: 'master'
-        type: choice
-        options:
-          - master
-          - dev
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -53,23 +44,16 @@ jobs:
         language: ${{ fromJSON(inputs.languages || '["csharp","javascript"]') }}
 
     steps:
-    - name: Validate branch input
-      if: github.event_name == 'workflow_dispatch' && github.event.inputs.branch
+    # Manual CI also sends workflow_dispatch, but supplies the planned languages
+    # through workflow_call and must scan the same revision as the rest of CI.
+    - name: Require master for standalone manual scans
+      if: github.event_name == 'workflow_dispatch' && !inputs.languages && github.ref != 'refs/heads/master'
       run: |
-        ALLOWED_BRANCHES="master dev"
-        REQUESTED_BRANCH="${{ github.event.inputs.branch }}"
-        
-        if [[ ! " $ALLOWED_BRANCHES " =~ " $REQUESTED_BRANCH " ]]; then
-          echo "❌ Error: Branch '$REQUESTED_BRANCH' is not allowed for CodeQL scanning."
-          echo "Allowed branches: $ALLOWED_BRANCHES"
-          exit 1
-        fi
-        echo "✅ Branch '$REQUESTED_BRANCH' is valid for scanning"
+        echo "::error::Run standalone CodeQL scans from master."
+        exit 1
 
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      with:
-        ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || '' }}
 
     - name: Initialize CodeQL
       uses: github/codeql-action/init@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4

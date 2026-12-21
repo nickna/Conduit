@@ -43,8 +43,8 @@ model.
   (speech-to-text and text-to-speech)
 - **Streaming** — real-time SSE token streaming, with optional Conduit-specific events for
   reasoning, tool execution progress, and performance metrics
-- **Function calling & tool execution** — server-side function execution with configuration
-  management, cost tracking, and agentic mode support
+- **[Function calling and agentic workflows](docs/api-guides/agentic-workflows.md)** — let
+  Conduit run configured tools, track costs and stream progress, or handle tool calls in your application
 - **Media generation webhooks** — per-request callbacks with retry logic, circuit breakers, and
   delivery tracking for async image/video generation
 - **Web-based admin UI** — Next.js dashboard for configuration and monitoring, with real-time
@@ -69,14 +69,15 @@ Conduit is two deployable APIs plus an admin UI, backed by a set of shared libra
 ```mermaid
 flowchart LR
     Client["Client App"] -->|virtual key| Gateway["ConduitLLM.Gateway(OpenAI-compatible API)"]
-    WebAdmin["WebAdmin(Next.js admin UI)"] -->|ephemeral keys| AdminAPI["ConduitLLM.Admin(Admin API)"]
+    WebAdmin["WebAdmin(Next.js admin UI)"] -->|Admin credentials| AdminAPI["ConduitLLM.Admin(Admin API)"]
     WebAdmin -->|ephemeral keys| Gateway
-    Gateway --> Core["ConduitLLM.Core(Orchestration & routing)"]
-    Core --> Providers["ConduitLLM.Providers(Provider adapters)"]
+    Gateway --> Core["ConduitLLM.Core(Orchestration)"]
+    Core -->|via client factory| Providers["ConduitLLM.Providers(Routing and provider adapters)"]
     Providers --> LLM["LLM Backends(OpenAI, Anthropic, etc.)"]
-    Gateway --> Config["ConduitLLM.Configuration(Entities, DTOs, messaging)"]
+    Gateway --> Config["ConduitLLM.Configuration(Managed persistence)"]
     AdminAPI --> Config
-    Core --> Config
+    Core --> Persistence["ConduitLLM.Persistence.Abstractions(Repository interfaces)"]
+    Config --> Persistence
 ```
 
 ### Repository layout
@@ -85,12 +86,14 @@ flowchart LR
   routing, billing, streaming)
 - **`Services/ConduitLLM.Admin`** — the administrative API (providers, keys, mappings, costs,
   media lifecycle)
-- **`WebAdmin/`** — the Next.js admin dashboard. Administrators sign in via Clerk; the browser
-  then talks to the Gateway and Admin APIs directly using short-lived ephemeral keys, so nothing
-  else holds the master key
-- **`Shared/ConduitLLM.Core`** — orchestration logic, interfaces, and routing strategies
-- **`Shared/ConduitLLM.Providers`** — provider-specific adapters for the upstream LLM services
-- **`Shared/ConduitLLM.Configuration`** — entities, DTOs, and the messaging abstraction
+- **`WebAdmin/`** — the Next.js admin dashboard. In production, Clerk authenticates
+  administrators. Direct browser calls use short-lived credentials. Server-only
+  operations such as batch management run through authenticated WebAdmin routes.
+- **`Shared/ConduitLLM.Core`** — orchestration, interfaces and shared pricing logic
+- **`Shared/ConduitLLM.Providers`** — routing and provider-specific upstream adapters
+- **`Shared/ConduitLLM.Configuration`** — managed EF Core persistence and schema migrations
+- **`Shared/ConduitLLM.Persistence.Abstractions`** — persisted types and repository interfaces
+- **`Shared/ConduitLLM.Contracts`** — transport-neutral event and messaging contracts
 - **`Shared/ConduitLLM.Functions`** — server-side function calling and tool execution
 - **`Shared/ConduitLLM.Security`** — IP filtering, rate limiting, and related middleware
 - **`Tests/`**, **`docs/`**, **`grafana/`**, **`nginx/`**, **`scripts/`** — tests, documentation,
@@ -243,9 +246,11 @@ Authentication is layered:
 - **Virtual keys** (`condt_...`) — what your applications use against the Gateway API; created
   via the Admin API or WebAdmin
 - **Master key** — operator access to the Admin API
-- **Clerk** — human administrators sign in to the WebAdmin; the browser then uses short-lived
-  ephemeral keys, never the master key
-- **`CONDUIT_API_TO_API_BACKEND_AUTH_KEY`** — backend service-to-service calls only
+- **Clerk** — in production, signed-in site administrators use short-lived Gateway tokens
+  and single-use Admin keys for direct browser calls
+- **`CONDUIT_API_TO_API_BACKEND_AUTH_KEY`** — the backend master secret. Keep it server-side
+  in production. The [isolated development stack](docs/configuration.md#webadmin-sign-in)
+  can return it to the browser.
 
 ## Usage
 
@@ -304,10 +309,13 @@ set of images.
 
 ## Contributing
 
-Contributions are welcome! Create feature branches from `master` and target pull requests to
-`master`, the default and active development branch. Never push directly to protected `master`;
-`dev` is retired. See [CLAUDE.md](CLAUDE.md) for development environment setup, build verification,
-and code style conventions.
+Start with [AGENTS.md](AGENTS.md), the shared repository guide for coding assistants
+and contributors. If your assistant doesn't load repository instructions automatically,
+ask it to read that file first. See [development references](docs/README.md#develop-and-maintain-conduit)
+for task-specific procedures.
+
+Create feature branches from `master` and target pull requests to `master`.
+Never push directly to protected `master`.
 
 ## License
 
