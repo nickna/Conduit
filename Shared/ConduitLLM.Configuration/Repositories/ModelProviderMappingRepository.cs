@@ -374,14 +374,11 @@ namespace ConduitLLM.Configuration.Repositories
             ModelProviderMapping mapping, bool creating, CancellationToken cancellationToken)
         {
             // The unique index handles same-provider races, including idempotent bulk retries.
-            var conflicts = from other in QueryByAlias(context, mapping.ModelAlias)
-                            from requested in context.ModelProviderTypeAssociations
-                            where requested.Id == mapping.ModelProviderTypeAssociationId &&
-                                  (creating || other.Id != mapping.Id) &&
-                                  other.ProviderId != mapping.ProviderId &&
-                                  other.ModelProviderTypeAssociation.ModelId != requested.ModelId
-                            select other.Id;
-            if (await conflicts.AnyAsync(cancellationToken))
+            var requested = context.ModelProviderTypeAssociations
+                .Where(a => a.Id == mapping.ModelProviderTypeAssociationId);
+            if (await QueryByAlias(context, mapping.ModelAlias).AnyAsync(other =>
+                (creating || other.Id != mapping.Id) && other.ProviderId != mapping.ProviderId &&
+                requested.Any(a => a.ModelId != other.ModelProviderTypeAssociation.ModelId), cancellationToken))
                 throw new MappingAliasModelConflictException();
         }
 
