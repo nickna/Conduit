@@ -10,25 +10,32 @@ public partial class _20261221013457_EnforceMappingAliasUniqueness : Migration
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        // Keep validation and the index replacement in one transaction. An older
-        // Admin instance must not be able to insert a collision between the two.
+        // Stabilize both the aliases and their canonical model assignments until
+        // the new index is in place. Gateway will route all providers under a key.
         migrationBuilder.Sql("""
             LOCK TABLE "ModelProviderMappings" IN ACCESS EXCLUSIVE MODE;
+            LOCK TABLE "ModelIdentifiers" IN SHARE MODE;
             DO $mapping_aliases$
             DECLARE
                 conflicting_ids integer[];
+                conflict_reason text;
             BEGIN
-                SELECT array_agg("Id" ORDER BY "Id") INTO conflicting_ids
-                FROM "ModelProviderMappings"
-                GROUP BY upper("ModelAlias" COLLATE "und-x-icu") COLLATE "C", "ProviderId"
-                HAVING count(*) > 1
-                ORDER BY min("Id")
+                SELECT array_agg(m."Id" ORDER BY m."Id"),
+                       CASE WHEN count(DISTINCT a."ModelId") > 1
+                            THEN 'map the same case-insensitive alias to different canonical models'
+                            ELSE 'repeat a provider for the same case-insensitive alias' END
+                INTO conflicting_ids, conflict_reason
+                FROM "ModelProviderMappings" m
+                JOIN "ModelIdentifiers" a ON a."Id" = m."ModelProviderTypeAssociationId"
+                GROUP BY upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C"
+                HAVING count(*) > count(DISTINCT m."ProviderId") OR count(DISTINCT a."ModelId") > 1
+                ORDER BY min(m."Id")
                 LIMIT 1;
 
                 IF FOUND THEN
                     RAISE EXCEPTION USING
                         ERRCODE = '23514',
-                        MESSAGE = format('ModelProviderMappings IDs %s have the same case-insensitive alias and provider.', conflicting_ids),
+                        MESSAGE = format('ModelProviderMappings IDs %s %s.', conflicting_ids, conflict_reason),
                         HINT = 'Reconcile conflicting mappings, including disabled rows, before retrying. See scripts/migrations/README.md.';
                 END IF;
             END;

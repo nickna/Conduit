@@ -45,25 +45,32 @@ provider, including disabled mappings. Admin and the index compare the Unicode
 uppercase spelling under PostgreSQL's ICU root locale (`und-x-icu`) byte for
 byte. For example, `Straße` and `STRASSE` share a key. The original spelling and
 whitespace remain in `ModelAlias`. Bulk requests still trim input before saving.
-The database must provide the `und-x-icu` collation.
+The database must provide the `und-x-icu` collation. Gateway considers every
+provider under the same key when routing a request. All mappings for a key
+must therefore refer to the same canonical model, even across providers.
 
 Run this query on the target database before the upgrade.
 
 ```sql
-SELECT "ProviderId", array_agg("Id" ORDER BY "Id") AS mapping_ids,
-       array_agg("ModelAlias" ORDER BY "Id") AS spellings
-FROM "ModelProviderMappings"
-GROUP BY "ProviderId", upper("ModelAlias" COLLATE "und-x-icu") COLLATE "C"
-HAVING count(*) > 1;
+SELECT array_agg(m."Id" ORDER BY m."Id") AS mapping_ids,
+       array_agg(m."ModelAlias" ORDER BY m."Id") AS spellings,
+       array_agg(m."ProviderId" ORDER BY m."Id") AS provider_ids,
+       array_agg(a."ModelId" ORDER BY m."Id") AS model_ids
+FROM "ModelProviderMappings" m
+JOIN "ModelIdentifiers" a ON a."Id" = m."ModelProviderTypeAssociationId"
+GROUP BY upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C"
+HAVING count(*) > count(DISTINCT m."ProviderId") OR count(DISTINCT a."ModelId") > 1;
 ```
 
-Review each group and rename or consolidate conflicting mappings, taking
-account of clients and routing policies that refer to those aliases. Disabling
-a mapping leaves its key reserved. The migration repeats this check under an
-exclusive table lock before replacing the index. A conflict stops the upgrade
-with the first group of mapping IDs and leaves all rows intact. Retry after
-the query returns no rows. Allow time for PostgreSQL to rewrite the table
-when it adds the stored generated key.
+Review each group. Consolidate duplicate provider entries or give them
+distinct keys. If the models differ, assign distinct aliases and update
+affected clients and routing policies before switching Gateway. Disabling
+a mapping leaves its key reserved. Pause mapping and model identifier edits
+through cutover. The migration repeats this check while holding an exclusive
+lock on mappings and a share lock on model identifiers. A conflict stops
+the upgrade with the first group of mapping IDs and leaves all rows intact.
+Retry after the query returns no rows. Allow time for PostgreSQL to rewrite
+the table when it adds the stored generated key.
 
 ## Validate migrations
 
