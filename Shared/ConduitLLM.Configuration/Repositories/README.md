@@ -1,65 +1,26 @@
-# Repository Pattern Implementation for Conduit
+# Managed PostgreSQL repositories
 
-This directory contains interfaces and implementations for the Repository pattern, which provides an abstraction layer between the domain model and the data access layer.
+This directory contains EF Core implementations of the
+[persistence contracts](../../ConduitLLM.Persistence.Abstractions/).
+Start with an existing operation that has similar consistency requirements.
 
-## Implementation Strategy
+| Operation | Managed adapter | Typed adapter | PostgreSQL tests |
+| --- | --- | --- | --- |
+| Global settings | [GlobalSettingRepository](GlobalSettingRepository.cs) | [NpgsqlGlobalSettingRepository](../../ConduitLLM.Persistence.Npgsql/GlobalSettings/NpgsqlGlobalSettingRepository.cs) | [Settings parity](../../../Tests/ConduitLLM.IntegrationTests/Tests/GlobalSettingRepositoryParityTests.cs) |
+| Access policy | [IpFilterRepository](IpFilterRepository.cs) | [NpgsqlIpFilterRepository](../../ConduitLLM.Persistence.Npgsql/IpFilters/NpgsqlIpFilterRepository.cs) | [IP filter parity](../../../Tests/ConduitLLM.IntegrationTests/Tests/IpFilterRepositoryParityTests.cs) |
+| Provider records and credentials | [Providers](ProviderRepository.cs), [keys](ProviderKeyCredentialRepository.cs) | [Npgsql provider adapters](../../ConduitLLM.Persistence.Npgsql/Providers/) | [Provider parity](../../../Tests/ConduitLLM.IntegrationTests/Tests/ProviderPersistenceParityTests.cs) |
 
-The Repository pattern is being implemented gradually in the Conduit codebase. The initial focus is on the `VirtualKeyRepository` as a proof of concept. Once this is working correctly, the pattern will be extended to other entities.
+## Adding an operation
 
-## Key Benefits
-
-1. **Separation of Concerns**: Data access logic is separated from business logic
-2. **Testability**: Services are easier to test as database access can be mocked
-3. **Maintainability**: Database access code is centralized and follows a consistent pattern
-4. **Flexibility**: The pattern makes it easier to transition between direct database access and API calls
-
-## Current Implementation Status
-
-- ✅ `IVirtualKeyRepository` and `VirtualKeyRepository` - Complete
-- ✅ `IGlobalSettingRepository` - extracted to the EF-free persistence abstractions
-- ✅ `GlobalSettingRepository` - explicit-operation EF reference implementation
-- ✅ `NpgsqlGlobalSettingRepository` - typed-Npgsql parity implementation
-- ✅ `IIpFilterRepository` - extracted explicit contract for global/per-key access policy
-- ✅ `IpFilterRepository` - explicit-operation EF reference implementation
-- ✅ `NpgsqlIpFilterRepository` - typed-Npgsql parity implementation
-- ✅ `IProviderRepository` / `IProviderKeyCredentialRepository` - extracted provider consistency contracts
-- ✅ EF provider repositories - explicit-operation production/reference implementations
-- ✅ typed-Npgsql provider repositories - JSONB, graph, cascade, and primary-rotation parity
-- ❌ Other repositories - Planned
-
-## Usage Example
-
-```csharp
-// In services
-public class VirtualKeyService
-{
-    private readonly IVirtualKeyRepository _repository;
-    
-    public VirtualKeyService(IVirtualKeyRepository repository)
-    {
-        _repository = repository;
-    }
-    
-    public async Task<bool> ResetSpendAsync(int id)
-    {
-        var virtualKey = await _repository.GetByIdAsync(id);
-        if (virtualKey == null) return false;
-        
-        virtualKey.CurrentSpend = 0;
-        virtualKey.BudgetStartDate = DetermineBudgetStartDate(virtualKey.BudgetDuration);
-        virtualKey.UpdatedAt = DateTime.UtcNow;
-        
-        return await _repository.UpdateAsync(virtualKey);
-    }
-}
-
-// In controllers, you can use either direct DB access (WebAdmin admin pages)
-// or API calls (external applications) without changing service logic
-```
-
-## Next Steps
-
-1. Complete the implementation of the VirtualKeyRepository
-2. Add unit tests for the repository
-3. Refactor the VirtualKeyService to use the repository
-4. Gradually implement repositories for other entities
+1. Define a named operation in Persistence.Abstractions. Return materialized
+   values and keep query expressions, EF contexts and driver types in the
+   adapter. For example, compare [IProviderRepository](../../ConduitLLM.Persistence.Abstractions/Interfaces/IProviderRepository.cs)
+   with [ProviderRepository](ProviderRepository.cs).
+2. Implement the managed path here. Use the [host data source](../../../docs/operations/postgresql-connection-configuration.md#pool-ownership)
+   and register the service through [Persistence.Composition](../../ConduitLLM.Persistence.Composition/).
+   For writes, preserve transaction boundaries, concurrency checks and
+   [cache invalidation](../../../docs/architecture/README.md#follow-a-change).
+3. If a native host needs the operation, implement the corresponding typed
+   adapter. Test both against the same database behavior, including rollback,
+   cancellation and concurrent access. Follow the [persistence guide](../../../docs/architecture/persistence.md)
+   before enabling the operation in a native host.

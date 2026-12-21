@@ -23,9 +23,11 @@ Conduit is two services with different jobs and different keys:
 | Key | A **virtual key** | The **master key** |
 | Default port | 5000 | 5002 |
 
-The **WebAdmin** UI (port 3000) is not a third API tier. Administrators sign in there, and the
-browser then talks to the Gateway and Admin APIs directly using short-lived *ephemeral* keys it
-mints on demand. Nothing else needs to hold the master key.
+In production, administrators sign in to **WebAdmin** (port 3000) through Clerk.
+Direct browser calls use short-lived Gateway tokens and single-use Admin keys.
+[Server-only operations](../WebAdmin/docs/API_ROUTE_STANDARD.md) such as batch
+management run through WebAdmin. Keep the [development bypass](configuration.md#webadmin-sign-in)
+private because it can return the backend master secret to the browser.
 
 ### Audio support
 

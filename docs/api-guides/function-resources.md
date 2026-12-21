@@ -2,6 +2,7 @@
 
 Function configuration, discovery, and execution use structured JSON throughout their public
 contracts. JSON Schema and provider settings are JSON objects, not JSON-encoded strings.
+For tool calls within chat, see [agentic workflows](agentic-workflows.md).
 
 ## Canonical execution
 
