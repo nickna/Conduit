@@ -11,7 +11,8 @@ flowchart LR
     Browser --> GatewayClient[Local Gateway API boundary]
     AdminClient -->|X-Master-Key\nephemeral master key| Admin[Admin API]
     GatewayClient -->|Bearer\nephemeral virtual key| Gateway[Gateway API]
-    WebAdminServer[Next.js auth routes] --> Admin
+    Browser --> WebAdminServer[Next.js credential and batch routes]
+    WebAdminServer --> Admin
     WebAdminServer --> Gateway
     Contract[Committed OpenAPI contracts] --> Generated[Generated wire types]
     Generated --> AdminClient
@@ -30,9 +31,12 @@ flowchart LR
 
 ## Authentication flow
 
-Admin operations request a fresh, single-use ephemeral master key through
+In production, direct browser calls to Admin request a fresh, single-use master key through
 `/api/auth/ephemeral-master-key`. The local Admin client sends it in `X-Master-Key` and disables
 retries because a retried request would need a new key.
+The [batch proxy](../src/lib/server/batch-proxy.ts) checks the operator and calls Admin
+from the server. Keep the [development bypass](../../docs/configuration.md#webadmin-sign-in)
+private because it can return the backend master key to the browser.
 
 Gateway operations request a short-lived ephemeral virtual key through `/api/auth/ephemeral-key`.
 The server obtains the WebAdmin virtual key from the Admin API and asks the Gateway to mint the
@@ -41,16 +45,15 @@ ephemeral key. Browser Gateway requests send that opaque key as `Authorization: 
 ## Streaming and long-running work
 
 Chat completions use the local SSE parser. Video generation starts an asynchronous Gateway task,
-uses SignalR for progress when available, and polls as a fallback. Media uploads use the browser's
-upload progress events.
+uses [SignalR for progress](websocket-integration.md) when available, and polls the authenticated
+status endpoint to determine the outcome. Media uploads use the browser's upload progress events.
 
 ## Contract workflow
 
-Run `npm run generate:offline` from `tools/openapi` to export both service contracts and
-regenerate the Admin/Gateway WebAdmin wire types. CI repeats
-generation, validates both contracts, and fails on drift.
-
-The boundary invariant is available as `npm run check:api-boundary` from `WebAdmin`.
+Follow [offline generation](../../docs/api-guides/openapi-maintenance.md#maintaining-documentation)
+to regenerate both service contracts and WebAdmin wire types together.
+Run `npm --prefix WebAdmin run check:api-boundary` from the repository root.
+CI repeats generation, validates both contracts and rejects drift.
 
 ## Docker development
 

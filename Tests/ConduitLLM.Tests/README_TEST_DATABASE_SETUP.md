@@ -1,72 +1,39 @@
-# Test Database Setup
+# Test databases and Redis
 
-## Overview
+## In-process tests
 
-Integration tests that use `WebApplicationFactory` need special configuration to avoid database initialization issues during test runs.
+Use [RepositoryTestBase](TestInfrastructure/RepositoryTestBase.cs) or
+[SqliteTestDatabase](TestInfrastructure/SqliteTestDatabase.cs) when SQLite
+can exercise the behavior. The latter opens a private in-memory database
+for the test and keeps it alive across independent EF contexts. Dispose the
+contexts before disposing the database.
 
-## Solution
+For HTTP tests, start with [AdminEndpointTestHost](Admin/Endpoints/AdminEndpointTestHost.cs)
+or [GatewayEndpointTestHost](Gateway/Endpoints/GatewayEndpointTestHost.cs).
+For the full Admin startup path, [MediaRequestDelegateHostFactory](Admin/Endpoints/MediaRequestDelegateHostTests.cs)
+shows how to isolate configuration, replace dependencies and restore process
+settings. Keep tests that mutate process settings in a nonparallel collection.
 
-We've implemented a custom `TestWebApplicationFactory` that:
+## PostgreSQL and Redis
 
-1. Sets `CONDUIT_MIGRATION_MODE=Skip` environment variable before the application starts
-2. Configures default in-memory SQLite connection strings for tests
-3. Sets the environment to "Test"
+Use disposable instances for PostgreSQL-specific SQL, migrations, concurrency
+and distributed cache behavior. Some fixtures create and drop databases or
+interrupt connections. Check your shell's environment before running them.
 
-## Usage
+The [core CI job](../../.github/workflows/ci.yml) supplies the following
+settings for real service tests. Use the equivalent values for your own
+isolated instances.
 
-### For Admin API Tests
+| Setting | Use |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection for the application and [release migration tests](Configuration/Data/ReleaseMigrationCommandTests.cs). The migration fixture creates temporary databases. |
+| `CONDUIT_CACHE_TEST_POSTGRES` | Npgsql connection string for [distributed cache tests](Core/Caching/DistributedDiscoveryCacheTests.cs). The role needs database creation rights. |
+| `CONDUIT_LOCK_TEST_POSTGRES` | Npgsql connection string for [schema startup tests](Configuration/Data/SchemaStartupDatabaseTests.cs) and related fixtures. The role needs database creation rights. |
+| `CONDUIT_CACHE_TEST_REDIS`, `TEST_REDIS_CONNECTION` | Redis endpoints for cache and other Redis tests. Use a StackExchange.Redis connection string such as `localhost:6379` for a disposable local instance. |
 
-Use the `AdminApiTestFactory` which includes the necessary configuration:
-
-```csharp
-public class MyAdminTests : IClassFixture<AdminApiTestFactory>
-{
-    private readonly AdminApiTestFactory _factory;
-    
-    public MyAdminTests(AdminApiTestFactory factory)
-    {
-        _factory = factory;
-    }
-}
-```
-
-### For Http API Tests
-
-Use the `TestWebApplicationFactory<Program>`:
-
-```csharp
-public class MyHttpTests : IClassFixture<TestWebApplicationFactory<Program>>
-{
-    private readonly TestWebApplicationFactory<Program> _factory;
-    
-    public MyHttpTests(TestWebApplicationFactory<Program> factory)
-    {
-        _factory = factory;
-    }
-}
-```
-
-## Known Issues
-
-### Health Check Tests
-
-Some health check tests may fail because:
-- The database tables don't exist (we skip initialization)
-- Health checks try to connect to real services
-
-For tests that specifically test health endpoints, you may need to:
-1. Mock the health checks in your test setup
-2. Accept that health endpoints return "Unhealthy" in test scenarios
-3. Test only the health check response format rather than the actual health status
-
-## Environment Variables
-
-The following environment variables are set automatically by `TestWebApplicationFactory`:
-- `CONDUIT_MIGRATION_MODE=Skip` - Skips database migration/initialization
-- `ASPNETCORE_ENVIRONMENT=Test` - Sets the environment to Test
-
-## Connection Strings
-
-Default test connection strings:
-- `ConnectionStrings:DefaultConnection` = `Data Source=:memory:`
-- `ConnectionStrings:ConfigurationDb` = `Data Source=:memory:`
+Missing settings can cause local cases to skip. Check the test output
+before claiming coverage. For release migrations, also follow the
+[EF setup](../../scripts/migrations/README.md) and the
+[migration validation workflow](../../.github/workflows/migration-validation.yml).
+The [integration project](../ConduitLLM.IntegrationTests/README.md) uses
+Testcontainers for many of its components.

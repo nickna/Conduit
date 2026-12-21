@@ -83,6 +83,7 @@ The pre-push hook uses the same lint command.
 npm ci --prefix WebAdmin
 npm --prefix WebAdmin run lint
 npm --prefix WebAdmin run type-check
+npm --prefix WebAdmin run check:api-boundary
 npm --prefix WebAdmin test -- --runInBand
 ```
 
@@ -103,6 +104,16 @@ node scripts/test/sse-soak.mjs
 
 ## Maintain the repository
 
+For documentation changes, run these offline checks from the repository root.
+They check the [shared coding guide](../AGENTS.md), local references, project
+paths, npm scripts and the [WebAdmin route list](../WebAdmin/docs/API_ROUTE_STANDARD.md).
+They also compare the [agentic examples](../docs/api-guides/agentic-workflows.md)
+with the API contracts and chat test fixture.
+
+```powershell
+node --test scripts/ci/script-references.test.mjs scripts/ci/agentic-examples.test.mjs
+```
+
 - [Migration tools](migrations/README.md) cover EF setup, validation and SQL generation.
   Apply committed migrations locally with `docker compose run --rm migrate`.
   Use `scripts/db/approve-legacy-ledger-replay.sql` only as directed by the
@@ -120,6 +131,7 @@ Run the workflow and script checks from a checkout with Docker Compose available
 ```powershell
 npm ci --prefix tools/ci
 ./scripts/test/validate-workflows.ps1
+node scripts/ci/native-sdk.mjs
 node --test scripts/ci/*.test.mjs
 python scripts/ci/test_test_evidence.py
 ```
