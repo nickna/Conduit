@@ -215,6 +215,8 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
     {
         if (string.IsNullOrWhiteSpace(mapping.ModelAlias))
             return Invalid("Model alias is required.");
+        if (ValidateLookupText(mapping.ModelAlias, mapping.ProviderModelId) is { } textError)
+            return Invalid(textError);
         if (mapping.RoutingWeight is < 0.1m or > 2.0m)
             return Invalid("Weight must be between 0.1 and 2.");
         if (ValidateProviderOptions(mapping, disableOnly) is { } optionsError)
@@ -473,20 +475,39 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         }
     }
 
+    private static string? ValidateLookupText(string? alias, string? providerModelId)
+    {
+        if (alias?.Contains('\0') == true)
+            return "Model alias cannot contain a NUL character.";
+        if (providerModelId?.Contains('\0') == true)
+            return "Provider model ID cannot contain a NUL character.";
+        return null;
+    }
+
+    private static string? ValidateBulkInput(BulkModelMappingItemDto item)
+    {
+        if (string.IsNullOrWhiteSpace(item.ModelAlias) || string.IsNullOrWhiteSpace(item.ProviderModelId) ||
+            item.ProviderId <= 0)
+            return "Model alias, provider ID, and provider model ID are required.";
+
+        return ValidateLookupText(item.ModelAlias, item.ProviderModelId);
+    }
+
     private async Task<BulkResolutionContext> BuildBulkResolutionContextAsync(
         IReadOnlyCollection<BulkModelMappingItemDto> items,
         CancellationToken cancellationToken)
     {
         var providers = (await _providerRepository.ListAsync(cancellationToken))
             .ToDictionary(provider => provider.Id);
-        var aliases = items.Select(item => item.ModelAlias?.Trim() ?? string.Empty)
-            .Where(alias => alias.Length > 0)
+        // PostgreSQL rejects the entire text array if even one element contains NUL.
+        // Keep invalid items in the request for per-item errors, out of both lookups.
+        var validItems = items.Where(item => ValidateBulkInput(item) is null).ToArray();
+        var aliases = validItems.Select(item => item.ModelAlias.Trim())
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         var (keys, existingMappings) = await _mappingRepository.GetMappingsForAliasesAsync(aliases, cancellationToken);
-        var identifiers = items
-            .Select(item => item.ProviderModelId?.Trim() ?? string.Empty)
-            .Where(identifier => identifier.Length > 0)
+        var identifiers = validItems
+            .Select(item => item.ProviderModelId.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var associations = await _modelRepository.GetProviderTypeAssociationsByIdentifiersAsync(
@@ -502,14 +523,9 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         BulkResolutionContext context,
         HashSet<MappingIdentity>? seen = null)
     {
-        if (string.IsNullOrWhiteSpace(item.ModelAlias) || string.IsNullOrWhiteSpace(item.ProviderModelId) ||
-            item.ProviderId <= 0)
+        if (ValidateBulkInput(item) is { } error)
         {
-            return new ResolvedBulkItem(Fail(
-                item,
-                index,
-                BulkModelMappingErrorType.Validation,
-                "Model alias, provider ID, and provider model ID are required."));
+            return new ResolvedBulkItem(Fail(item, index, BulkModelMappingErrorType.Validation, error));
         }
 
         if (!context.Providers.TryGetValue(item.ProviderId, out var provider))

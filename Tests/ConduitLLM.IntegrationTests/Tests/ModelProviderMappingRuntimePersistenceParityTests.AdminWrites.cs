@@ -20,6 +20,76 @@ namespace ConduitLLM.IntegrationTests.Tests;
 public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BulkMappings_NulInAliasOrIdentifier_RejectsOnlyTheInvalidItem(bool inAlias)
+    {
+        var schema = $"mapping_bulk_nul_{Guid.NewGuid():N}";
+        try
+        {
+            var ids = await CreateAndSeedSchemaAsync(schema);
+            await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
+            var factory = new TestDbContextFactory(source);
+            await using var db = factory.CreateDbContext();
+            var primary = await db.ModelProviderMappings.SingleAsync(m => m.Id == ids.PrimaryMappingId);
+            var writer = AdminWriter(factory);
+            var request = new BulkModelMappingCreateRequest
+            {
+                Mappings =
+                [
+                    new()
+                    {
+                        ModelAlias = inAlias ? "bad\0alias" : "other",
+                        ProviderId = primary.ProviderId,
+                        ProviderModelId = inAlias ? primary.ProviderModelId : "bad\0id"
+                    },
+                    new() { ModelAlias = "valid", ProviderId = primary.ProviderId, ProviderModelId = primary.ProviderModelId }
+                ]
+            };
+
+            var preview = await writer.PreviewBulkMappingsAsync(request);
+            Assert.Equal(BulkModelMappingErrorType.Validation, preview.Items[0].ErrorType);
+            Assert.Null(preview.Items[1].ErrorType);
+
+            var result = await writer.CreateBulkMappingsAsync(request);
+            Assert.True(result.IsPartialSuccess);
+            Assert.Equal(BulkModelMappingErrorType.Validation, Assert.Single(result.Failed).ErrorType);
+            Assert.Equal("valid", Assert.Single(result.Created).ModelAlias);
+            Assert.True(await db.ModelProviderMappings.AnyAsync(m => m.ModelAlias == "valid"));
+        }
+        finally { await DropSchemaAsync(schema); }
+    }
+
+    [Fact]
+    public async Task SingleWrites_NulInAlias_RejectsCreateAndPatchWithoutChangingMapping()
+    {
+        var schema = $"mapping_single_nul_{Guid.NewGuid():N}";
+        try
+        {
+            var ids = await CreateAndSeedSchemaAsync(schema);
+            await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
+            var factory = new TestDbContextFactory(source);
+            await using var db = factory.CreateDbContext();
+            var primary = await db.ModelProviderMappings.SingleAsync(m => m.Id == ids.PrimaryMappingId);
+            var writer = AdminWriter(factory);
+            const string invalid = "bad\0alias";
+            var create = await writer.AddMappingAsync(new()
+            {
+                ModelAlias = invalid,
+                ProviderId = primary.ProviderId,
+                ProviderModelId = primary.ProviderModelId,
+                ModelProviderTypeAssociationId = primary.ModelProviderTypeAssociationId
+            });
+            Assert.Equal(ModelMappingWriteStatus.Invalid, create.Status);
+            var patch = await writer.UpdateMappingAsync(primary.Id, new() { ModelAlias = invalid });
+            Assert.Equal(ModelMappingWriteStatus.Invalid, patch.Status);
+            Assert.Equal(primary.ModelAlias, await db.ModelProviderMappings.Where(m => m.Id == primary.Id)
+                .Select(m => m.ModelAlias).SingleAsync());
+        }
+        finally { await DropSchemaAsync(schema); }
+    }
+
+    [Theory]
     [InlineData("repository")]
     [InlineData("ef")]
     [InlineData("npgsql")]

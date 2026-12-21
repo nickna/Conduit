@@ -48,6 +48,10 @@ uses two operations for this flow.
 - `POST /v1/admin/model-provider-mappings/bulk` creates selected mappings
   and reports created, existing and failed items separately.
 
+Both operations report a `Validation` error for an item whose alias or
+provider model ID contains a NUL character (`U+0000`). Other items in the
+same request can still be previewed or created.
+
 ### Capabilities Detected
 
 The feature automatically detects and displays:
