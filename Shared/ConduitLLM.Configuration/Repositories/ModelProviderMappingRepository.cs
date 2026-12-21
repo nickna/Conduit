@@ -96,22 +96,61 @@ namespace ConduitLLM.Configuration.Repositories
         public Task<List<(int Id, int ProviderId, int ModelId)>> GetAliasAssignmentsForWriteAsync(
             string alias, CancellationToken cancellationToken = default)
         {
-            // SQL lower() depends on collation and can miss non-ASCII conflicts. Limit
-            // the query to candidate identifiers, then apply the API's exact comparison.
-            // PostgreSQL and SQLite count code points, EF InMemory counts UTF-16 units.
-            var length = alias.EnumerateRunes().Count();
             return ExecuteAsync(async context =>
             {
-                var candidates = await GetDbSet(context).AsNoTracking()
-                    .Where(m => m.ModelAlias.Length == length || m.ModelAlias.Length == alias.Length)
+                var query = GetDbSet(context).AsNoTracking();
+                if (context.Database.IsNpgsql())
+                {
+                    // Fold the input on the server too. Unicode uppercase can change length.
+                    query = query.Where(m => EF.Property<string>(m, "ModelAliasKey") ==
+                        EF.Functions.Collate(EF.Functions.Collate(alias, "und-x-icu").ToUpper(), "C"));
+                }
+                var candidates = await query
                     .Select(m => new AliasCandidate(m.Id, m.ModelAlias, m.ProviderId, m.ModelProviderTypeAssociation.ModelId))
                     .ToListAsync(cancellationToken);
+                // SQLite's built-in upper() only handles ASCII.
+                if (!context.Database.IsNpgsql())
+                    candidates.RemoveAll(m => !m.ModelAlias.Equals(alias, StringComparison.OrdinalIgnoreCase));
                 return candidates
-                    .Where(m => string.Equals(m.ModelAlias, alias, StringComparison.OrdinalIgnoreCase))
                     .Select(m => (m.Id, m.ProviderId, m.ModelId))
                     .ToList();
             }, cancellationToken, "checking model alias assignments");
         }
+
+        private sealed record KeyedMapping(string Key, ModelProviderMapping Mapping);
+
+        public Task<(Dictionary<string, string> Keys, List<ModelProviderMapping> Mappings)> GetMappingsForAliasesAsync(
+            string[] aliases, CancellationToken cancellationToken = default) =>
+            ExecuteAsync(async context =>
+            {
+                var query = ApplyDefaultIncludes(GetDbSet(context).AsNoTracking());
+                var keys = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (!context.Database.IsNpgsql())
+                {
+                    var mappings = await query.ToListAsync(cancellationToken);
+                    foreach (var alias in aliases.Concat(mappings.Select(m => m.ModelAlias)))
+                        keys[alias] = alias.ToUpperInvariant();
+                    var requested = aliases.Select(alias => keys[alias]).ToHashSet();
+                    return (keys, mappings.Where(m => requested.Contains(keys[m.ModelAlias])).ToList());
+                }
+
+                // One batch for the input keys, then load only the matching provider graphs.
+                var normalized = await context.Database.SqlQuery<string>($"""
+                    SELECT upper(alias COLLATE "und-x-icu") AS "Value"
+                    FROM unnest({aliases}) WITH ORDINALITY AS input(alias, position)
+                    ORDER BY position
+                    """).ToArrayAsync(cancellationToken);
+                for (var i = 0; i < aliases.Length; i++)
+                    keys[aliases[i]] = normalized[i];
+
+                var matches = await query
+                    .Where(m => normalized.Contains(EF.Property<string>(m, "ModelAliasKey")))
+                    .Select(m => new KeyedMapping(EF.Property<string>(m, "ModelAliasKey"), m))
+                    .ToListAsync(cancellationToken);
+                foreach (var match in matches)
+                    keys[match.Mapping.ModelAlias] = match.Key;
+                return (keys, matches.Select(m => m.Mapping).ToList());
+            }, cancellationToken, "resolving mapping aliases");
 
         public async Task<int?> GetCanonicalModelIdForAssociationAsync(int associationId, CancellationToken cancellationToken = default) =>
             await ExecuteAsync(async context => await context.ModelProviderTypeAssociations.AsNoTracking()

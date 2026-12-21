@@ -24,6 +24,7 @@ namespace ConduitLLM.Admin.Services;
 /// </summary>
 public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdminModelProviderMappingService
 {
+    private const string AliasProviderIndex = "IX_ModelProviderMappings_ModelAlias_ProviderId";
     private readonly IModelProviderMappingRepository _mappingRepository;
     private readonly IProviderRepository _providerRepository;
     private readonly IModelRepository _modelRepository;
@@ -193,8 +194,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         {
             return Conflict("The mapping changed while it was being updated. Fetch the latest mapping and retry.");
         }
-        catch (Exception ex) when (
-            DbUpdateExceptions.IsUniqueViolation(ex, "IX_ModelProviderMappings_ModelAlias_ProviderId"))
+        catch (Exception ex) when (DbUpdateExceptions.IsUniqueViolation(ex, AliasProviderIndex))
         {
             // Another writer may have claimed the alias/provider after validation.
             return DuplicateAlias(mapping);
@@ -366,30 +366,9 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             var item = request.Mappings[index];
             var resolved = ResolveBulkItem(item, index, context);
 
-            if (resolved.ExistingMapping != null)
-            {
-                if (resolved.Association != null &&
-                    IsEquivalentMapping(resolved.ExistingMapping, item, resolved.Association))
-                {
-                    response.Existing.Add(resolved.ExistingMapping.ToDto());
-                }
-                else
-                {
-                    response.Failed.Add(Fail(
-                        item,
-                        index,
-                        BulkModelMappingErrorType.ExistingMappingMismatch,
-                        $"Alias '{item.ModelAlias}' already maps provider {item.ProviderId} to a different model.",
-                        resolved.Association?.Id,
-                        resolved.ExistingMapping));
-                }
-
-                continue;
-            }
-
             if (resolved.Result.ErrorType != null || resolved.Association == null || resolved.Provider == null)
             {
-                response.Failed.Add(resolved.Result);
+                RecordBulkConflict(response, resolved.Result);
                 continue;
             }
 
@@ -421,7 +400,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
                 mapping.Provider = resolved.Provider;
 
                 response.Created.Add(mapping.ToDto());
-                AddMappingToContext(context, mapping);
+                context.Add(mapping, context.Keys[mapping.ModelAlias]);
                 await PublishMappingChangedAsync(mapping, "Created");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -430,31 +409,12 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             }
             catch (Exception ex)
             {
-                // A concurrent retry may have won the unique alias/provider insert. Treat an
-                // equivalent row as idempotent; otherwise preserve partial-success semantics.
-                ModelProviderMapping? racedMapping = null;
-                try
+                if (DbUpdateExceptions.IsUniqueViolation(ex, AliasProviderIndex) &&
+                    await FindConcurrentMappingAsync(mapping, index, cancellationToken) is { } winner)
                 {
-                    racedMapping = (await _mappingRepository.GetAllByModelNameAsync(
-                        item.ModelAlias.Trim(), cancellationToken))
-                        .FirstOrDefault(existing => existing.ProviderId == item.ProviderId);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception lookupException)
-                {
-                    _logger.LogWarning(
-                        lookupException,
-                        "Could not check for a concurrent bulk mapping retry at index {Index}",
-                        index);
-                }
-
-                if (racedMapping != null && IsEquivalentMapping(racedMapping, item, resolved.Association))
-                {
-                    response.Existing.Add(racedMapping.ToDto());
-                    AddMappingToContext(context, racedMapping);
+                    // Apply the same rules as a retry that saw the row during validation.
+                    context.Add(winner, context.Keys[mapping.ModelAlias]);
+                    RecordBulkConflict(response, ResolveBulkItem(item, index, context).Result);
                     continue;
                 }
 
@@ -489,13 +449,44 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         return response;
     }
 
+    private static void RecordBulkConflict(BulkModelMappingCreateResponse response, BulkModelMappingResolutionDto result)
+    {
+        if (result.ErrorType == BulkModelMappingErrorType.ExistingMapping && result.ExistingMapping is { } existing)
+            response.Existing.Add(existing);
+        else
+            response.Failed.Add(result);
+    }
+
+    private async Task<ModelProviderMapping?> FindConcurrentMappingAsync(
+        ModelProviderMapping mapping, int index, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (_, matches) = await _mappingRepository.GetMappingsForAliasesAsync([mapping.ModelAlias], cancellationToken);
+            return matches.SingleOrDefault(m => m.ProviderId == mapping.ProviderId);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not check for a concurrent bulk mapping retry at index {Index}", index);
+            return null;
+        }
+    }
+
     private async Task<BulkResolutionContext> BuildBulkResolutionContextAsync(
         IReadOnlyCollection<BulkModelMappingItemDto> items,
         CancellationToken cancellationToken)
     {
         var providers = (await _providerRepository.ListAsync(cancellationToken))
             .ToDictionary(provider => provider.Id);
-        var existingMappings = await _mappingRepository.GetAllUnboundedAsync(cancellationToken);
+        var aliases = items.Select(item => item.ModelAlias?.Trim() ?? string.Empty)
+            .Where(alias => alias.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        var (keys, existingMappings) = await _mappingRepository.GetMappingsForAliasesAsync(aliases, cancellationToken);
         var identifiers = items
             .Select(item => item.ProviderModelId?.Trim() ?? string.Empty)
             .Where(identifier => identifier.Length > 0)
@@ -505,7 +496,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             identifiers,
             cancellationToken);
 
-        return new BulkResolutionContext(providers, associations, existingMappings);
+        return new BulkResolutionContext(providers, associations, keys, existingMappings);
     }
 
     private static ResolvedBulkItem ResolveBulkItem(
@@ -579,7 +570,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
         }
 
         var association = candidates[0];
-        var identity = MappingIdentity.From(item.ModelAlias, item.ProviderId);
+        var identity = new MappingIdentity(context.Keys[item.ModelAlias.Trim()], item.ProviderId);
         if (context.ExistingByIdentity.TryGetValue(identity, out var existingMapping))
         {
             var equivalent = IsEquivalentMapping(existingMapping, item, association);
@@ -596,8 +587,7 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
                     association.Id,
                     existingMapping),
                 association,
-                provider,
-                existingMapping);
+                provider);
         }
 
         if (context.ExistingByAlias.TryGetValue(identity.Alias, out var aliasMappings) &&
@@ -680,51 +670,41 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             ErrorMessage = errorMessage
         };
 
-    private static void AddMappingToContext(BulkResolutionContext context, ModelProviderMapping mapping)
-    {
-        var identity = MappingIdentity.From(mapping.ModelAlias, mapping.ProviderId);
-        context.ExistingByIdentity[identity] = mapping;
-        if (!context.ExistingByAlias.TryGetValue(identity.Alias, out var aliasMappings))
-        {
-            aliasMappings = new List<ModelProviderMapping>();
-            context.ExistingByAlias[identity.Alias] = aliasMappings;
-        }
-        aliasMappings.Add(mapping);
-    }
-
-    private readonly record struct MappingIdentity(string Alias, int ProviderId)
-    {
-        public static MappingIdentity From(string alias, int providerId) =>
-            new(alias.Trim().ToUpperInvariant(), providerId);
-    }
+    private readonly record struct MappingIdentity(string Alias, int ProviderId);
 
     private sealed class BulkResolutionContext
     {
         public BulkResolutionContext(
             Dictionary<int, Provider> providers,
             List<ModelProviderTypeAssociation> associations,
+            Dictionary<string, string> keys,
             List<ModelProviderMapping> existingMappings)
         {
             Providers = providers;
             Associations = associations;
-            ExistingByIdentity = existingMappings
-                .GroupBy(mapping => MappingIdentity.From(mapping.ModelAlias, mapping.ProviderId))
-                .ToDictionary(group => group.Key, group => group.First());
-            ExistingByAlias = existingMappings
-                .GroupBy(mapping => MappingIdentity.From(mapping.ModelAlias, mapping.ProviderId).Alias)
-                .ToDictionary(group => group.Key, group => group.ToList());
+            Keys = keys;
+            foreach (var mapping in existingMappings)
+                Add(mapping, keys[mapping.ModelAlias]);
         }
 
+        public void Add(ModelProviderMapping mapping, string key)
+        {
+            ExistingByIdentity[new MappingIdentity(key, mapping.ProviderId)] = mapping;
+            if (!ExistingByAlias.TryGetValue(key, out var mappings))
+                ExistingByAlias[key] = mappings = [];
+            mappings.Add(mapping);
+        }
+
+        public Dictionary<string, string> Keys { get; }
         public Dictionary<int, Provider> Providers { get; }
         public List<ModelProviderTypeAssociation> Associations { get; }
-        public Dictionary<MappingIdentity, ModelProviderMapping> ExistingByIdentity { get; }
-        public Dictionary<string, List<ModelProviderMapping>> ExistingByAlias { get; }
+        public Dictionary<MappingIdentity, ModelProviderMapping> ExistingByIdentity { get; } = [];
+        public Dictionary<string, List<ModelProviderMapping>> ExistingByAlias { get; } = [];
     }
 
     private sealed record ResolvedBulkItem(
         BulkModelMappingResolutionDto Result,
         ModelProviderTypeAssociation? Association = null,
-        Provider? Provider = null,
-        ModelProviderMapping? ExistingMapping = null);
+        Provider? Provider = null);
     
 }

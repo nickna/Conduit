@@ -22,9 +22,13 @@ namespace ConduitLLM.Configuration.Interfaces
             Entities.ModelProviderMapping mapping, ModelProviderMappingSnapshot expected,
             CancellationToken cancellationToken = default);
 
-        /// <summary>Find alias owners for write validation using ordinal case-insensitive equality.</summary>
+        /// <summary>Find alias owners using the same case-insensitive key as the unique index.</summary>
         Task<List<(int Id, int ProviderId, int ModelId)>> GetAliasAssignmentsForWriteAsync(
             string alias, CancellationToken cancellationToken = default);
+
+        /// <summary>Return the database keys for the requested spellings and any matching mappings, including disabled ones.</summary>
+        Task<(Dictionary<string, string> Keys, List<Entities.ModelProviderMapping> Mappings)> GetMappingsForAliasesAsync(
+            string[] aliases, CancellationToken cancellationToken = default);
 
         Task<int?> GetCanonicalModelIdForAssociationAsync(int associationId, CancellationToken cancellationToken = default);
 
