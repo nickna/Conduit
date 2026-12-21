@@ -2,16 +2,19 @@
 
 ## Overview
 
-Function parameter schemas provide a standardized way to define, document, and validate parameters for function executions. This enables:
-
-- **Dynamic UI Generation**: WebAdmin and other clients can automatically generate appropriate form inputs
-- **Client-Side Validation**: Catch errors before execution
-- **Server-Side Validation**: Enforce parameter requirements at the API level
-- **Self-Documentation**: Parameters are documented within the schema itself
+A configuration can supply an example for the test dialog and validation
+rules for [direct execution](../../docs/api-guides/function-resources.md).
+See [agentic workflows](../../docs/api-guides/agentic-workflows.md) for
+tool calls within chat.
 
 ## Schema Format
 
-Parameter schemas are stored as JSONB in the `ParameterSchema` column of the `FunctionConfigurations` table.
+Send the schema as the `parameterSchema` JSON object in the
+[Admin API](../../Services/ConduitLLM.Admin/openapi-admin.json).
+The `required` array lists names that must be present. The `optional`
+object contains type definitions for supplied values, including required
+fields that need type checks. The top-level `example` object populates
+the WebAdmin test dialog. A list of `examples` can document additional cases.
 
 ### Basic Structure
 
@@ -31,6 +34,7 @@ Parameter schemas are stored as JSONB in the `ParameterSchema` column of the `Fu
       "default": 10
     }
   },
+  "example": { "param1": "value1", "param2": "value2" },
   "examples": [
     {
       "name": "Example 1",
@@ -51,7 +55,7 @@ Parameter schemas are stored as JSONB in the `ParameterSchema` column of the `Fu
 {
   "type": "string",
   "description": "A text parameter",
-  "pattern": "^[A-Z]{2}$",  // Optional regex pattern
+  "pattern": "^[A-Z]{2}$",
   "default": "default value"
 }
 ```
@@ -123,11 +127,12 @@ validation.
 
 ## Exa Provider Schema Example
 
-The Exa search provider has a comprehensive parameter schema:
+This example illustrates the schema format for a search configuration.
 
 ```json
 {
   "required": ["query"],
+  "example": { "query": "AI research papers", "numResults": 5 },
   "optional": {
     "type": {
       "type": "select",
@@ -189,101 +194,68 @@ The Exa search provider has a comprehensive parameter schema:
 }
 ```
 
-## API Endpoints
+## Gateway discovery
 
-### Get Function Parameter Schema
+Authenticate with the virtual key as a bearer token. Call
+`GET /v1/conduit/discovery/functions?purpose=Search&providerType=Exa`
+to list enabled search configurations for Exa that the key may use. The
+response includes a `functions` array and a `count`. Use the selected item's
+`id` in `GET /v1/conduit/discovery/functions/{functionConfigurationId}/parameters`.
 
-**Endpoint**: `GET /v1/conduit/discovery/functions/{functionConfigurationId}/parameters`
+For example, a configuration with an `example` object can return the
+following [Gateway response](../../Services/ConduitLLM.Gateway/openapi-gateway.json).
 
-**Authentication**: Virtual Key (Bearer token)
-
-**Response**:
 ```json
 {
-  "functionConfigurationId": 1,
-  "configurationName": "Production Exa Search",
-  "providerType": "Exa",
+  "function_id": 1,
+  "configuration_name": "Production Exa Search",
+  "provider_type": "Exa",
   "purpose": "Search",
-  "parameterSchema": {
+  "parameter_schema": {
     "required": ["query"],
-    "optional": { ... }
+    "optional": { "query": { "type": "string" } },
+    "example": { "query": "AI research papers" }
   },
-  "exampleRequest": {
-    "query": "example search",
-    "numResults": 5
-  }
+  "example_request": { "query": "AI research papers" }
 }
 ```
 
-### List Available Functions
-
-**Endpoint**: `GET /v1/conduit/discovery/functions?purpose=Search&providerType=Exa`
-
-**Authentication**: Virtual Key (Bearer token)
-
-**Response**:
-```json
-{
-  "functions": [
-    {
-      "id": 1,
-      "configurationName": "Production Exa Search",
-      "providerType": "Exa",
-      "purpose": "Search",
-      "description": "Production Exa search configuration",
-      "defaultExecutionMode": "Synchronous",
-      "isEnabled": true,
-      "timeoutSeconds": 30
-    }
-  ],
-  "count": 1
-}
-```
+[Discovery](../../Services/ConduitLLM.Gateway/Features/Discovery/DiscoveryEndpoints.cs)
+returns 404 for a missing, disabled or unauthorized configuration. Check
+[function grants](../../WebAdmin/docs/VIRTUAL-KEY-MANAGEMENT.md#function-access)
+before changing a stored schema.
 
 ## Validation
 
 ### Server-Side Validation
 
-The `FunctionParameterValidationService` validates parameters against the schema before execution:
-
-1. **Required Parameters**: Ensures all required parameters are present
-2. **Type Checking**: Validates parameter types (string, number, boolean, etc.)
-3. **Range Validation**: Checks min/max constraints for numbers
-4. **Option Validation**: Ensures select parameters match allowed options
-String `pattern` metadata is available to clients and providers; this basic server
-validator does not enforce regex patterns.
+The [direct execution endpoint](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionsEndpoints.cs)
+uses [FunctionParameterValidationService](Services/FunctionParameterValidationService.cs)
+to check required fields, declared types, numeric bounds and allowed options
+before dispatch. String `pattern` metadata is available to clients and providers.
+The basic server validator does not enforce regex patterns.
 
 CLR and JSON-bound primitives follow the same rules. Strings and booleans retain
 their types, select values must be strings in the configured options, and numeric
 min/max bounds are inclusive and compare decimal digits without rounding through
-double. Numbers must fit the finite double range; overflow and underflow are rejected.
+double. Numbers must fit the finite double range. Overflow and underflow are rejected.
 Validation does not normalize or replace the submitted values.
 Null and undefined values fail a declared type check. Required entries check for
-presence; add a type definition to reject a present null value.
+presence. Add a type definition to reject a present null value.
 
 Missing schemas skip validation. A malformed schema produces a warning and leaves
 validation to the provider. A malformed field definition produces a warning for that
 field while retaining other field errors and missing-required errors.
 
-### Client-Side Validation
+### WebAdmin integration
 
-The Core SDK and WebAdmin can use the schema for client-side validation:
-
-```typescript
-// Fetch parameter schema
-const schema = await client.discovery.getFunctionParameters(configId);
-
-// Use schema.parameterSchema to validate before calling execute
-// Example: Check required parameters
-if (schema.parameterSchema?.required) {
-  const missing = schema.parameterSchema.required.filter(
-    param => !(param in parameters)
-  );
-  if (missing.length > 0) {
-    throw new Error(`Missing required parameters: ${missing.join(', ')}`);
-  }
-}
-```
+[TestFunctionModal](../../WebAdmin/src/components/functions/TestFunctionModal.tsx)
+checks discovery access before it requests a schema. The
+[Gateway client](../../WebAdmin/src/lib/gateway-api/client.ts) maps
+`example_request` and `parameter_schema` to `exampleRequest` and `parameterSchema`.
+The form starts with `{}` and fills in an available example unless the user
+has already edited the parameters. It checks that the input is a JSON object.
+The server applies the configured validation rules.
 
 ## Adding Schemas to New Providers
 
@@ -294,6 +266,7 @@ Create a JSON schema based on the provider's API documentation:
 ```json
 {
   "required": ["mandatory_param"],
+  "example": { "mandatory_param": "value" },
   "optional": {
     "optional_param": {
       "type": "string",
@@ -312,190 +285,30 @@ Create a JSON schema based on the provider's API documentation:
 }
 ```
 
-### Step 2: Create a Migration
+### Step 2: Set the schema on the configuration
 
-```csharp
-public partial class SeedPerplexityParameterSchema : Migration
-{
-    protected override void Up(MigrationBuilder migrationBuilder)
-    {
-        var schema = @"{...}";  // Your schema JSON
+Use `POST /v1/admin/function-configurations` to create a configuration or
+`PATCH /v1/admin/function-configurations/{id}` to update the selected one.
+Pass `parameterSchema` as an object. Multiple configurations of a single
+provider can have different schemas. The [Admin writer](../../Services/ConduitLLM.Admin/Features/Functions/FunctionConfigurationWriter.cs)
+handles configuration updates and [discovery invalidation](README.md#wolverine).
 
-        migrationBuilder.Sql($@"
-            UPDATE ""FunctionConfigurations""
-            SET ""ParameterSchema"" = '{schema.Replace("'", "''")}'::jsonb
-            WHERE ""ProviderType"" = 2;  -- Perplexity
-        ");
-    }
-}
-```
+### Step 3: Test the schema
 
-### Step 3: Test the Schema
-
-1. Run the migration
-2. Call `GET /v1/conduit/discovery/functions/{id}/parameters`
-3. Verify the schema is returned correctly
-4. Test validation by calling execute with invalid parameters
-
-## Best Practices
-
-### 1. Complete Documentation
-
-Always include descriptions for each parameter:
-
-```json
-{
-  "paramName": {
-    "type": "number",
-    "description": "Clear, concise description of what this parameter does",
-    "min": 1,
-    "max": 100
-  }
-}
-```
-
-### 2. Provide Examples
-
-Include multiple examples showing different use cases:
-
-```json
-{
-  "examples": [
-    {
-      "name": "Simple use case",
-      "description": "Most common usage pattern",
-      "request": { ... }
-    },
-    {
-      "name": "Advanced use case",
-      "description": "With optional parameters",
-      "request": { ... }
-    }
-  ]
-}
-```
-
-### 3. Set Sensible Defaults
-
-Provide default values that work for most use cases:
-
-```json
-{
-  "numResults": {
-    "type": "number",
-    "default": 10,  // Most users want 10 results
-    "min": 1,
-    "max": 100
-  }
-}
-```
-
-### 4. Use Appropriate Types
-
-Choose the most specific type:
-- Use `select` for predefined options (not `string`)
-- Use `number` with min/max instead of unbounded numbers
-- Use `pattern` for strings with specific formats (dates, country codes, etc.)
-
-### 5. Mark Optional Parameters
-
-Explicitly mark truly optional parameters:
-
-```json
-{
-  "optionalParam": {
-    "type": "string",
-    "optional": true,  // Explicitly marked
-    "description": "This parameter is optional"
-  }
-}
-```
-
-## WebAdmin Integration
-
-The TestFunctionModal automatically:
-1. Fetches the parameter schema when opened
-2. Populates the parameters field with the first example if available
-3. Falls back to an empty object if no examples exist
-4. Validates parameters client-side before execution
-
-Future enhancements can use the schema to:
-- Generate typed form inputs (number inputs, selects, date pickers)
-- Show parameter descriptions as tooltips
-- Pre-populate with default values
-- Provide autocomplete for select parameters
-
-## SDK Usage
-
-### Core SDK (TypeScript/JavaScript)
-
-```typescript
-import { FetchConduitCoreClient } from '@knn_labs/conduit-core-sdk';
-
-const client = new FetchConduitCoreClient({
-  apiKey: 'your-api-key',
-  baseURL: 'https://api.conduit.ai'
-});
-
-// List available functions
-const functions = await client.discovery.getFunctions('Search', 'Exa');
-
-// Get parameter schema
-const schema = await client.discovery.getFunctionParameters(1);
-
-// Use schema to build request
-const request = {
-  query: 'AI research',
-  ...(schema.parameterSchema?.optional?.numResults?.default && {
-    numResults: schema.parameterSchema.optional.numResults.default
-  })
-};
-
-// Execute function
-const result = await client.functions.execute({
-  functionConfigurationId: 1,
-  parameters: request
-});
-```
+1. Retrieve the schema through [Gateway discovery](#gateway-discovery) with an
+   authorized key and check the sample request.
+2. Exercise missing fields, invalid types and boundary values in the
+   [validation tests](../../Tests/ConduitLLM.Tests/Functions/Services/FunctionParameterValidationServiceTests.cs).
+   Include examples that demonstrate optional fields and allowed values.
+3. For WebAdmin changes, check the [test dialog](../../WebAdmin/src/components/functions/TestFunctionModal.test.tsx)
+   with and without grants. An actual provider invocation can incur charges.
+   Follow the [retry rules](../../docs/api-guides/function-resources.md#retrying-an-execution)
+   when an earlier request may have succeeded.
 
 ## Troubleshooting
 
-### Schema Not Returned
-
-**Problem**: `GET /v1/conduit/discovery/functions/{id}/parameters` returns empty schema
-
-**Solutions**:
-1. Check if `ParameterSchema` column has data: `SELECT "ParameterSchema" FROM "FunctionConfigurations" WHERE "Id" = 1`
-2. Verify migration ran successfully
-3. Check logs for JSON parsing errors
-
-### Validation Always Fails
-
-**Problem**: Valid parameters are being rejected
-
-**Solutions**:
-1. Check schema required/optional fields
-2. Verify parameter types match schema
-3. Check server logs for validation details
-4. Test with exact example from schema
-
-### Invalid Schema Format
-
-**Problem**: Schema validation service throws errors
-
-**Solutions**:
-1. Validate JSON syntax
-2. Ensure proper nesting of objects
-3. Check that all quotes are properly escaped in migrations
-4. Use online JSON validators
-
-## Future Enhancements
-
-Potential future improvements:
-
-1. **JSON Schema Compliance**: Full JSON Schema Draft 7 support
-2. **Dynamic UI Generation**: Auto-generate form inputs from schema
-3. **Parameter Dependencies**: Support for conditional parameters
-4. **Custom Validators**: Plugin system for complex validation logic
-5. **Schema Versioning**: Support multiple schema versions per provider
-6. **Auto-Documentation**: Generate OpenAPI/Swagger docs from schemas
+If the response has an empty schema, check the selected configuration's
+`parameterSchema` and review server-side parse warnings. If a valid
+request is rejected, compare field names, value types and numeric bounds
+with the discovered schema. Validate JSON locally and keep sensitive
+inputs out of logs and external tools.

@@ -25,6 +25,8 @@ and error handling.
 - Migrate existing clients using the [Gateway](api-guides/gateway-contract-migration.md)
   and [Admin](api-guides/admin-contract-migration.md) guides for the 3.0 API changes.
 - [Multimodal chat](api-guides/multimodal-chat.md) covers ordered content parts, file limits and capability checks.
+- The [agentic workflows guide](api-guides/agentic-workflows.md) explains how to grant
+  tool access, choose who executes calls and monitor the chat loop.
 - [Function execution](api-guides/function-resources.md) explains discovery, idempotent retries and uncertain outcomes.
 - The [batch chat guide](api-guides/batch-jobs.md) walks through uploading a file, submitting a job and retrieving results.
 - [Webhook delivery](operations/webhook-delivery.md) explains callback identity, retries and receiver behavior.
@@ -55,6 +57,10 @@ and error handling.
 | Image promotion stopped partway through | [Recover a release](operations/ci-validation.md#release-recovery) |
 
 ## Develop and maintain Conduit
+
+Read the [shared coding instructions](../AGENTS.md) before editing the repository.
+Use the [scripts guide](../scripts/README.md) for local commands and the
+[test guide](../Tests/README.md) to choose a suite and its infrastructure.
 
 - **Find the code** with the [feature ownership map](architecture/README.md),
   [dependency rules](operations/aot-dependency-boundaries.md) and
