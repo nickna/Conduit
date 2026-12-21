@@ -36,15 +36,13 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
     private static readonly TimeSpan ProcessTimeout = TimeSpan.FromSeconds(60);
     private static readonly string[] ExpectedOperations =
     [
-        "models.list", "models.retrieve", "chat.create", "chat.stream",
+        "models.list", "models.retrieve", "chat.create", "chat.stream", "chat.modernOptions",
         "responses.create", "responses.stream", "embeddings", "images", "images.stream", "speech", "transcriptions.stream",
         "files.create", "files.list", "files.content", "files.delete",
         "batches.create", "batches.list", "batches.retrieve", "batches.cancel"
     ];
 
-    [Fact]
-    [Trait("Component", "OpenAiSdkSmoke")]
-    public async Task Official_sdks_complete_against_the_real_gateway()
+    private void ConfigureImageStream()
     {
         gateway.GenerateImage = async context =>
         {
@@ -52,6 +50,33 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
             await SmokeGatewayFixture.WritePartialImageAsync(context);
             await SmokeGatewayFixture.WriteCompletedImageAsync(context);
         };
+    }
+
+    [Theory]
+    [InlineData("node", "node-beta.mjs")]
+    [InlineData("python", "python-beta.py")]
+    [Trait("Component", "OpenAiSdkSmoke")]
+    public async Task Beta_probes_use_only_the_expected_gateway_operations(string sdk, string script)
+    {
+        ConfigureImageStream();
+        gateway.Counters.Reset();
+        await RunSdkAsync(sdk, Environment.GetEnvironmentVariable($"CONDUIT_SMOKE_{sdk.ToUpperInvariant()}") ?? sdk,
+            script, new Uri(gateway.Client.BaseAddress!, "/v1").AbsoluteUri,
+            new Dictionary<string, string> { ["CONDUIT_SMOKE_IMAGE_STREAM_MODEL"] = "image-stream-model" });
+
+        // The invalid fingerprint must never reach the provider as a second chat call.
+        foreach (var operation in new[] { "models.list", "models.retrieve", "chat.create", "chat.stream",
+                     "embeddings", "images", "images.stream", "speech" })
+            Assert.True(gateway.Counters[operation] == 1, $"Expected one {operation}. Observed {gateway.Counters.Describe()}");
+        Assert.Equal(0, gateway.Counters["files.create"]);
+        Assert.Equal(0, gateway.Counters["batches.create"]);
+    }
+
+    [Fact]
+    [Trait("Component", "OpenAiSdkSmoke")]
+    public async Task Official_sdks_complete_against_the_real_gateway()
+    {
+        ConfigureImageStream();
         gateway.Transcribe = async context =>
         {
             gateway.Counters.Increment("transcriptions.stream");
@@ -59,14 +84,12 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
             await SmokeGatewayFixture.WriteDoneAsync(context);
         };
         var baseUrl = new Uri(gateway.Client.BaseAddress!, "/v1").AbsoluteUri;
-        var smokeDirectory = Path.Combine(FindRepositoryRoot(), "tools", "openapi", "sdk-smoke");
 
         gateway.Counters.Reset();
         await RunSdkAsync(
             "Node",
             Environment.GetEnvironmentVariable("CONDUIT_SMOKE_NODE") ?? "node",
             "node-smoke.mjs",
-            smokeDirectory,
             baseUrl);
         AssertOperations(gateway.Counters, "Node");
 
@@ -75,7 +98,6 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
             "Python",
             Environment.GetEnvironmentVariable("CONDUIT_SMOKE_PYTHON") ?? "python",
             "python-smoke.py",
-            smokeDirectory,
             baseUrl);
         AssertOperations(gateway.Counters, "Python");
 
@@ -86,7 +108,6 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
         string sdk,
         string executable,
         string script,
-        string workingDirectory,
         string baseUrl,
         IReadOnlyDictionary<string, string>? additionalEnvironment = null,
         TimeSpan? processTimeout = null)
@@ -94,7 +115,7 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
         var startInfo = new ProcessStartInfo
         {
             FileName = executable,
-            WorkingDirectory = workingDirectory,
+            WorkingDirectory = GetSmokeDirectory(FindRepositoryRoot()),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -216,6 +237,8 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
         }
     }
 
+    private static string GetSmokeDirectory(string root) => Path.Join(root, "tools", "openapi", "sdk-smoke");
+
     internal static string FindRepositoryRoot([CallerFilePath] string source = "")
     {
         foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory(), Path.GetDirectoryName(source)! })
@@ -223,7 +246,7 @@ public sealed class OpenAiSdkSmokeTests(SmokeGatewayFixture gateway)
             var directory = new DirectoryInfo(start);
             while (directory is not null)
             {
-                if (Directory.Exists(Path.Combine(directory.FullName, "tools", "openapi", "sdk-smoke")) &&
+                if (Directory.Exists(GetSmokeDirectory(directory.FullName)) &&
                     Directory.Exists(Path.Combine(directory.FullName, "Services", "ConduitLLM.Gateway")))
                     return directory.FullName;
                 directory = directory.Parent;
@@ -661,16 +684,16 @@ internal sealed class SmokeProviderClient(
         var path = httpContextAccessor.HttpContext?.Request.Path.Value;
         var responses = string.Equals(path, "/v1/responses", StringComparison.Ordinal);
         counters.Increment($"{(responses ? "responses" : "chat")}.{(streaming ? "stream" : "create")}");
-        if (!responses && !streaming)
+        if (!responses && !streaming && request.Prediction is { } prediction)
         {
-            // Verify the official clients' modern options reach the provider as
-            // typed values rather than merely surviving in extension data.
+            // The full smoke suite requires this counter. Beta probes use plain chat.
+            counters.Increment("chat.modernOptions");
             Assert.Equal(16, request.MaxCompletionTokens);
             Assert.Equal("low", request.ReasoningEffort);
             Assert.False(request.ParallelToolCalls);
             Assert.Equal(new[] { "text" }, request.Modalities);
-            Assert.Equal("content", request.Prediction?.Type);
-            Assert.Equal("ok", request.Prediction?.Content.GetString());
+            Assert.Equal("content", prediction.Type);
+            Assert.Equal("ok", prediction.Content.GetString());
             Assert.True(request.Logprobs);
             Assert.Equal(1, request.TopLogprobs);
             Assert.Equal("default", request.ServiceTier);

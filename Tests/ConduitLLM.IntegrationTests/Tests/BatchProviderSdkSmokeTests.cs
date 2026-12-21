@@ -100,7 +100,6 @@ public sealed class BatchProviderSdkSmokeTests(PostgresLockTestContainerFixture 
             using var client = factory.CreateClient();
             await OpenAiSdkSmokeTests.RunSdkAsync("Python batch " + type,
                 Environment.GetEnvironmentVariable("CONDUIT_SMOKE_PYTHON") ?? "python", "batch-provider-smoke.py",
-                Path.Combine(OpenAiSdkSmokeTests.FindRepositoryRoot(), "tools", "openapi", "sdk-smoke"),
                 new Uri(client.BaseAddress!, "/v1").AbsoluteUri, new Dictionary<string, string>
                 { ["CONDUIT_SMOKE_CHAT_MODEL"] = alias, ["CONDUIT_SMOKE_BATCH_WINDOW"] = window }, TimeSpan.FromMinutes(3));
 

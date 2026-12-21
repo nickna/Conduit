@@ -1,6 +1,13 @@
 import { parseTag } from './release-policy.mjs';
 
 export const services = ['admin', 'http', 'webadmin'];
+
+export function missingManifest(ref, stderr) {
+  // Buildx can also report "not found" for a missing credential helper
+  // or a token endpoint. Neither proves the requested tag was absent.
+  return /manifest unknown|no such manifest/i.test(stderr) || stderr.trimEnd().endsWith(`${ref}: not found`);
+}
+
 export function imageSet(records) {
   if (records.length !== 3 || services.some(service => records.filter(r => r.service === service).length !== 1))
     throw new Error('Require exactly one Admin, Gateway and WebAdmin candidate');
@@ -52,6 +59,26 @@ async function candidates(set, registry) {
   }
 }
 
+// These reads run under the production lock. A missing tag is distinct from
+// a failed lookup, including on first publication to an empty registry.
+async function latestDigests(images, registry) {
+  const latest = {};
+  for (const { service, image } of images) {
+    const digest = await registry.digest(`${image}:latest`);
+    if (digest !== null && (typeof digest !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(digest)))
+      throw new Error(`Invalid stable digest for ${service}`);
+    latest[service] = digest;
+  }
+  return latest;
+}
+
+function requireUnchangedLatest(ledger, current) {
+  for (const service of services) {
+    if (ledger.latestBefore?.[service] !== current[service])
+      throw new Error(`Stable channel changed or baseline missing for ${service} during beta promotion`);
+  }
+}
+
 export async function preflight(set, registry) {
   await candidates(set, registry);
   const previous = {};
@@ -69,12 +96,19 @@ export async function preflight(set, registry) {
   }
   if (versions.size > 1 || (Object.values(previous).some(Boolean) && Object.values(previous).some(d => !d)))
     throw new Error('Partial channel detected; recover the recorded image set before a new release');
-  return { ...set, previous, migrationSucceeded: false, state: 'preflight', events: [] };
+  const ledger = { ...set, previous, migrationSucceeded: false, state: 'preflight', events: [] };
+  if (set.channel === 'beta') ledger.latestBefore = await latestDigests(set.images, registry);
+  return ledger;
 }
 
 export async function promote(ledger, registry, save = () => {}) {
   if (!ledger.migrationSucceeded) throw new Error('Migration has not succeeded');
   await candidates(ledger, registry);
+  if (ledger.channel === 'beta') {
+    requireUnchangedLatest(ledger, await latestDigests(ledger.images, registry));
+    delete ledger.latestAfter;
+    delete ledger.latestVerificationFailure;
+  }
   // Recovery may see the old set, the desired set, or a mixture of those two only.
   // An intervening release makes this ledger stale and must never be overwritten.
   for (const image of ledger.images) {
@@ -109,6 +143,19 @@ export async function promote(ledger, registry, save = () => {}) {
       } catch (rollback) { ledger.rollbackFailure = rollback.message; save(ledger); }
     }
     throw error;
+  }
+  // Promotion has completed. Never try to repair a change to :latest by
+  // rolling back :beta, or write anything to the stable channel here.
+  if (ledger.channel === 'beta') {
+    try {
+      ledger.latestAfter = await latestDigests(ledger.images, registry);
+      requireUnchangedLatest(ledger, ledger.latestAfter);
+    } catch (error) {
+      ledger.latestVerificationFailure = ledger.latestAfter ? 'digest mismatch' : 'registry read failed';
+      throw error;
+    } finally {
+      save(ledger);
+    }
   }
   return ledger;
 }

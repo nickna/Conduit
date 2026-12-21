@@ -5,16 +5,31 @@ Record the run SHA. The normal build, scan, browser and contract checks still
 apply. The extra steps use the same native x64 and ARM64 jobs and their local
 images. They do not publish a registry image or deploy a service.
 
-The [preparation script](prepare.sh) builds the fallback Admin and Gateway
-from [the batch-compatible master revision](https://github.com/nickna/Conduit/commit/14fae0cb6180470724494362fd3ea8570dde5cc0)
+The [preparation script](prepare.sh) compares each source's compiled schema
+constant with the [expected history](schema.json) before building the fallback.
+Run `node scripts/ci/managed-qualification/check-schema.mjs` from the repository
+root with full Git history to repeat this check without Docker or a database.
+When adding a migration, update the history and choose a fallback that expects
+the same last migration as the candidate. Verify the full history in the rehearsal.
+
+The script builds the fallback Admin and Gateway from
+[master at `583105423`](https://github.com/nickna/Conduit/commit/583105423fe5ed28a7c865f8261da7a567cf0ade)
 using its pinned Dockerfiles. It scans the exact archives through the job's
 loopback registry and applies the normal image policy. Both sets use the
 same patched WebAdmin. Restart it on the same origin at each swap.
 
+**This fallback is for the isolated rehearsal only.** It predates the
+[Gateway fixes](https://github.com/nickna/Conduit/pull/1904). Image streaming
+can fail after billable dispatch ([#1901](https://github.com/nickna/Conduit/issues/1901))
+and chat can forward a caller's `system_fingerprint`
+([#1902](https://github.com/nickna/Conduit/issues/1902)). Before rolling out
+the beta, qualify a production recovery set that preserves both fixes.
+
 On each PostgreSQL major the [runner](rollback.mjs) creates a private fixture
 with fresh Redis and PostgreSQL storage and a synthetic provider. The previous
 standalone migrator initializes the 54 migrations from `624c18312`. The
-packaged candidate migrator must add exactly the [listed migrations](schema.json).
+packaged candidate migrator must add exactly the six listed migrations through
+`20261214025428_AddModelCostCatalogSources`.
 Then run fallback, candidate and fallback again, all on .NET 11. On each leg
 the packaged migrator must preserve the complete history and the APIs must start
 in Wait mode. The older .NET 10 images expect a different last migration and
@@ -96,6 +111,12 @@ batch tables, pinned .NET 11 fallback and separate publishers identified by
 source revision and running Admin image. Omit it only for the historical
 54-migration rehearsals using the corrected .NET 10 fallback. Keep their
 archives and performance comparisons separate from the current rollback set.
+
+For the [58-migration rehearsal](https://github.com/nickna/Conduit/actions/runs/47598489929),
+run the verifier from a checkout of its
+[recorded source](https://github.com/nickna/Conduit/commit/4f333a6d6886411af1243c46863d04d9b4b26c32)
+with `--batch-schema`. That checkout pairs `14fae0cb6` with the four batch
+migrations ending in `ProtectBatchBilling`. Its receipts only cover that schema.
 
 Use `--check-tiering disabled` for the managed Gateway and
 `--check-admin-tiering disabled` for managed Admin with dynamic PGO off.

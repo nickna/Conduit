@@ -1,6 +1,6 @@
 {
   "previousRevision": "624c18312786c65bac58a774a1b2279588daed0b",
-  "fallbackRevision": "14fae0cb6180470724494362fd3ea8570dde5cc0",
+  "fallbackRevision": "583105423fe5ed28a7c865f8261da7a567cf0ade",
   "previous": [
     "20250908231439_InitialMasterMigration",
     "20251112043358_AddNewTokenizerTypes",

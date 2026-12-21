@@ -553,7 +553,7 @@ def main():
     parser.add_argument("--require-scrape", action="store_true",
                         help="Require the post-scrape event source probe in both hosts on every swap")
     parser.add_argument("--batch-schema", action="store_true",
-                        help="Require the four batch migrations and the pinned same-schema .NET 11 fallback")
+                        help="Require the exact schema.json upgrade and its pinned .NET 11 fallback")
     parser.add_argument("--check-admin-tiering", choices=("default", "disabled"),
                         help="Verify the managed Admin tiering setting independently of Gateway")
     args = parser.parse_args()
