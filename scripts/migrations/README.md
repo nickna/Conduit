@@ -49,7 +49,9 @@ The database must provide the `und-x-icu` collation. Gateway considers every
 provider under the same key when routing a request. All mappings for a key
 must therefore refer to the same canonical model, even across providers.
 
-Run this query on the target database before the upgrade.
+Pause mapping and model identifier edits through cutover. Run both queries
+on the target database before upgrading. First find conflicts that block
+the migration.
 
 ```sql
 SELECT array_agg(m."Id" ORDER BY m."Id") AS mapping_ids,
@@ -65,12 +67,35 @@ HAVING count(*) > count(DISTINCT m."ProviderId") OR count(DISTINCT a."ModelId") 
 Review each group. Consolidate duplicate provider entries or give them
 distinct keys. If the models differ, assign distinct aliases and update
 affected clients and routing policies before switching Gateway. Disabling
-a mapping leaves its key reserved. Pause mapping and model identifier edits
-through cutover. The migration repeats this check while holding an exclusive
-lock on mappings and a share lock on model identifiers. A conflict stops
+a mapping leaves its key reserved. The migration repeats this check while
+holding an exclusive lock on mappings and a share lock on model identifiers. A conflict stops
 the upgrade with the first group of mapping IDs and leaves all rows intact.
 Retry after the query returns no rows. Allow time for PostgreSQL to rewrite
 the table when it adds the stored generated key.
+
+Next, review provider destinations. Even when the canonical model is the
+same, a spelling that previously selected only one provider may start sending
+requests to another provider. This query lists multi-provider keys with
+different spellings, including disabled routes. The last column flags keys
+that combine distinct lowercase routes under the old database comparison.
+
+```sql
+SELECT upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C" AS alias_key,
+       array_agg(m."Id" ORDER BY m."Id") AS mapping_ids,
+       array_agg(m."ModelAlias" ORDER BY m."Id") AS spellings,
+       array_agg(m."ProviderId" ORDER BY m."Id") AS provider_ids,
+       count(DISTINCT lower(m."ModelAlias") COLLATE "C") > 1 AS merges_lowercase_routes
+FROM "ModelProviderMappings" m
+GROUP BY upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C"
+HAVING count(DISTINCT m."ProviderId") > 1
+   AND count(DISTINCT m."ModelAlias" COLLATE "C") > 1;
+```
+
+For each group, confirm that every listed provider is approved to receive
+requests for every spelling. Review priorities and failover policies. If
+the destinations must stay separate, assign distinct keys and update clients
+before cutover. Repeat both queries and proceed only after the first returns
+no rows and the remaining provider groups have explicit approval.
 
 ## Validate migrations
 

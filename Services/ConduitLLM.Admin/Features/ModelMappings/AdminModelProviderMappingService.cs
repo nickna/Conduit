@@ -190,6 +190,10 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             if (saved is null)
                 return MissingMapping(mapping.Id);
         }
+        catch (MappingAliasModelConflictException ex)
+        {
+            return Conflict(ex.Message);
+        }
         catch (DbUpdateConcurrencyException ex) when (!creating && ex.InnerException is null)
         {
             return Conflict("The mapping changed while it was being updated. Fetch the latest mapping and retry.");
@@ -408,6 +412,11 @@ public class AdminModelProviderMappingService : EventPublishingServiceBase, IAdm
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
+            }
+            catch (MappingAliasModelConflictException ex)
+            {
+                response.Failed.Add(Fail(item, index, BulkModelMappingErrorType.CanonicalModelMismatch,
+                    ex.Message, resolved.Association.Id));
             }
             catch (Exception ex)
             {

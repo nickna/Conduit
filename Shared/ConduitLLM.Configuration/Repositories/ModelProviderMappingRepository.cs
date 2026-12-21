@@ -9,6 +9,10 @@ using NpgsqlTypes;
 
 namespace ConduitLLM.Configuration.Repositories
 {
+    /// <summary>A competing provider assigned the alias to a different canonical model.</summary>
+    public sealed class MappingAliasModelConflictException()
+        : InvalidOperationException("The alias is already assigned to a different canonical model.");
+
     /// <summary>
     /// Repository implementation for model provider mappings using Entity Framework Core.
     /// </summary>
@@ -226,6 +230,17 @@ namespace ConduitLLM.Configuration.Repositories
         }
 
         /// <inheritdoc/>
+        public override async Task<int> CreateAsync(
+            ModelProviderMapping entity, CancellationToken cancellationToken = default)
+        {
+            var saved = (await SaveAsync(entity, creating: true, includeDetails: false, cancellationToken))!;
+            entity.CreatedAt = saved.CreatedAt;
+            entity.UpdatedAt = saved.UpdatedAt;
+            entity.Id = saved.Id;
+            return saved.Id;
+        }
+
+        /// <inheritdoc/>
         public override async Task<bool> UpdateAsync(
             ModelProviderMapping modelProviderMapping,
             CancellationToken cancellationToken = default) =>
@@ -251,6 +266,24 @@ namespace ConduitLLM.Configuration.Repositories
             ArgumentNullException.ThrowIfNull(modelProviderMapping);
 
             return ExecuteAsync<ModelProviderMapping?>(async context =>
+            {
+                if (!context.Database.IsNpgsql())
+                    return await PersistAsync(context);
+
+                return await context.Database.CreateExecutionStrategy().ExecuteAsync(async ct =>
+                {
+                    // A retry must reload the current row and rebuild any pending insert.
+                    context.ChangeTracker.Clear();
+                    await using var transaction = await context.Database.BeginTransactionAsync(
+                        System.Data.IsolationLevel.ReadCommitted, ct);
+                    await GuardAliasAssignmentAsync(context, modelProviderMapping, creating, ct);
+                    var saved = await PersistAsync(context);
+                    await transaction.CommitAsync(ct);
+                    return saved;
+                }, cancellationToken);
+            }, cancellationToken, creating ? "creating mapping" : $"updating ID {modelProviderMapping.Id}");
+
+            async Task<ModelProviderMapping?> PersistAsync(ConduitDbContext context)
             {
                 // Copy only scalar values. The patch may have changed either foreign key
                 // while the detached navigation properties still point at the old rows.
@@ -279,7 +312,8 @@ namespace ConduitLLM.Configuration.Repositories
 
                 if (creating)
                 {
-                    existingEntity.CreatedAt = existingEntity.UpdatedAt;
+                    existingEntity.CreatedAt = includeDetails ? existingEntity.UpdatedAt : modelProviderMapping.CreatedAt;
+                    OnBeforeCreate(existingEntity);
                     GetDbSet(context).Add(existingEntity);
                 }
                 else
@@ -318,7 +352,29 @@ namespace ConduitLLM.Configuration.Repositories
                 if (includeDetails && context.Database.IsNpgsql())
                     existingEntity.RoutingWeight = decimal.Round(existingEntity.RoutingWeight, 2, MidpointRounding.AwayFromZero);
                 return existingEntity;
-            }, cancellationToken, creating ? "creating mapping" : $"updating ID {modelProviderMapping.Id}");
+            }
+        }
+
+        private static async Task GuardAliasAssignmentAsync(ConduitDbContext context,
+            ModelProviderMapping mapping, bool creating, CancellationToken cancellationToken)
+        {
+            // Lock the same ICU key across providers. A separate READ COMMITTED statement
+            // then sees the winning transaction even if the lock acquisition had to wait.
+            await context.Database.ExecuteSqlAsync($"""
+                SELECT pg_advisory_xact_lock(hashtextextended(
+                    upper({mapping.ModelAlias} COLLATE "und-x-icu") COLLATE "C", 1830))
+                """, cancellationToken);
+
+            // The unique index handles same-provider races, including idempotent bulk retries.
+            var conflicts = from other in QueryByAlias(context, mapping.ModelAlias)
+                            from requested in context.ModelProviderTypeAssociations
+                            where requested.Id == mapping.ModelProviderTypeAssociationId &&
+                                  (creating || other.Id != mapping.Id) &&
+                                  other.ProviderId != mapping.ProviderId &&
+                                  other.ModelProviderTypeAssociation.ModelId != requested.ModelId
+                            select other.Id;
+            if (await conflicts.AnyAsync(cancellationToken))
+                throw new MappingAliasModelConflictException();
         }
 
         // Match the original values in the UPDATE itself. A check before loading the

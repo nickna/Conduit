@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration;
@@ -233,20 +235,100 @@ public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
         finally { await DropSchemaAsync(schema); }
     }
 
+    [Theory]
+    [InlineData("create", false)]
+    [InlineData("bulk", false)]
+    [InlineData("patch", false)]
+    [InlineData("create", true)]
+    [InlineData("bulk", true)]
+    [InlineData("patch", true)]
+    public async Task ConcurrentCrossProviderWrites_OnlyShareAnAliasForTheSameModel(string operation, bool sameModel)
+    {
+        var schema = $"mapping_models_{Guid.NewGuid():N}";
+        try
+        {
+            var ids = await CreateAndSeedSchemaAsync(schema);
+            await using var source = NpgsqlDataSource.Create(WithSearchPath(schema));
+            await using var db = new TestDbContextFactory(source).CreateDbContext();
+            var primary = await db.ModelProviderMappings.SingleAsync(m => m.Id == ids.PrimaryMappingId);
+            var secondary = await db.ModelProviderMappings.SingleAsync(m => m.Id == ids.SecondaryMappingId);
+            if (!sameModel)
+            {
+                var other = new ModelProviderTypeAssociation
+                {
+                    Model = new Model
+                    {
+                        Name = "Other model", ModelSeriesId = await db.ModelSeries.Select(s => s.Id).SingleAsync()
+                    },
+                    Identifier = "other/secondary", Provider = ProviderType.OpenRouter, IsEnabled = true
+                };
+                db.ModelProviderTypeAssociations.Add(other);
+                await db.SaveChangesAsync();
+                secondary.ProviderModelId = other.Identifier;
+                secondary.ModelProviderTypeAssociationId = other.Id;
+            }
+
+            var factory = new TestDbContextFactory(source, new MappingInsertBarrier());
+            async Task<bool> WriteAsync(string alias, ModelProviderMapping template)
+            {
+                var writer = AdminWriter(factory);
+                if (operation == "bulk")
+                {
+                    var response = await writer.CreateBulkMappingsAsync(new()
+                    {
+                        Mappings = [new() { ModelAlias = alias, ProviderId = template.ProviderId,
+                            ProviderModelId = template.ProviderModelId }]
+                    });
+                    if (response.CreatedCount == 1)
+                        return true;
+                    Assert.Equal(BulkModelMappingErrorType.CanonicalModelMismatch, Assert.Single(response.Failed).ErrorType);
+                    return false;
+                }
+
+                var result = operation == "patch"
+                    ? await writer.UpdateMappingAsync(template.Id, new()
+                    {
+                        ModelAlias = alias,
+                        ProviderModelId = template.ProviderModelId,
+                        ModelProviderTypeAssociationId = template.ModelProviderTypeAssociationId
+                    })
+                    : await writer.AddMappingAsync(new()
+                    {
+                        ModelAlias = alias,
+                        ProviderId = template.ProviderId,
+                        ProviderModelId = template.ProviderModelId,
+                        ModelProviderTypeAssociationId = template.ModelProviderTypeAssociationId
+                    });
+                Assert.True(result.Status is ModelMappingWriteStatus.Success or ModelMappingWriteStatus.Conflict);
+                return result.Status == ModelMappingWriteStatus.Success;
+            }
+
+            var results = await Task.WhenAll(WriteAsync("Straße", primary), WriteAsync("STRASSE", secondary));
+            Assert.Equal(sameModel ? 2 : 1, results.Count(success => success));
+            var stored = await db.ModelProviderMappings.AsNoTracking()
+                .Where(m => m.ModelAlias == "Straße" || m.ModelAlias == "STRASSE")
+                .Select(m => m.ModelProviderTypeAssociation.ModelId).ToListAsync();
+            Assert.Equal(sameModel ? 2 : 1, stored.Count);
+            Assert.Single(stored.Distinct());
+        }
+        finally { await DropSchemaAsync(schema); }
+    }
+
     private static AdminModelProviderMappingService AdminWriter(TestDbContextFactory factory) =>
         new(new ModelProviderMappingRepository(factory, NullLogger<ModelProviderMappingRepository>.Instance),
             new ProviderRepository(factory, NullLogger<ProviderRepository>.Instance),
             new ModelRepository(factory, NullLogger<ModelRepository>.Instance),
             NullLogger<AdminModelProviderMappingService>.Instance);
 
-    // Let both Admin requests complete validation before either INSERT can reach PostgreSQL.
-    private sealed class MappingInsertBarrier : SaveChangesInterceptor
+    // Both writers must finish validation before either one acquires its alias lock.
+    private sealed class MappingInsertBarrier : DbTransactionInterceptor
     {
         private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _writes;
 
-        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default)
         {
             if (Interlocked.Increment(ref _writes) == 2)
                 _ready.SetResult();
