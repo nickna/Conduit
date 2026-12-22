@@ -38,14 +38,16 @@ public class AdminModelProviderMappingServiceBulkTests
             .Setup(repository => repository.GetByIdAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((int id, CancellationToken _) => _providers.FirstOrDefault(provider => provider.Id == id));
         _mappingRepository
-            .Setup(repository => repository.GetAllUnboundedAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => _mappings.ToList());
-        _mappingRepository
-            .Setup(repository => repository.GetAllByModelNameAsync(
-                It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string alias, CancellationToken _) => _mappings
-                .Where(mapping => mapping.ModelAlias.Equals(alias, StringComparison.OrdinalIgnoreCase))
-                .ToList());
+            .Setup(repository => repository.GetMappingsForAliasesAsync(
+                It.IsAny<string[]>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string[] aliases, CancellationToken _) =>
+            {
+                var matches = _mappings.Where(mapping => aliases.Contains(
+                    mapping.ModelAlias, StringComparer.OrdinalIgnoreCase)).ToList();
+                var keys = aliases.Concat(matches.Select(m => m.ModelAlias)).Distinct()
+                    .ToDictionary(alias => alias, alias => alias.ToUpperInvariant());
+                return (keys, matches);
+            });
         _mappingRepository
             .Setup(repository => repository.CreateAsync(
                 It.IsAny<ModelProviderMapping>(), It.IsAny<CancellationToken>()))

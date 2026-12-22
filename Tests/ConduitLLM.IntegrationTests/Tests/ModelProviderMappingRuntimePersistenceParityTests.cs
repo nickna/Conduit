@@ -12,6 +12,7 @@ using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Npgsql;
@@ -75,8 +76,10 @@ public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
         }
     }
 
-    [Fact]
-    public async Task GuardedPatchRecognizesAConflictingAliasAndProvider()
+    [Theory]
+    [InlineData("route-model")]
+    [InlineData("ROUTE-MODEL")]
+    public async Task GuardedPatchRecognizesAConflictingAliasAndProvider(string alias)
     {
         var schema = $"mapping_conflict_{Guid.NewGuid():N}";
         try
@@ -87,12 +90,13 @@ public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
                 new TestDbContextFactory(source), NullLogger<ModelProviderMappingRepository>.Instance);
             var mapping = (await repository.GetByIdAsync(ids.PrimaryMappingId))!;
             var expected = ModelProviderMappingSnapshot.Capture(mapping);
+            mapping.ModelAlias = alias;
             mapping.ProviderId = (await repository.GetByIdAsync(ids.SecondaryMappingId))!.ProviderId;
 
             var error = await Record.ExceptionAsync(() => repository.SaveIfUnchangedAsync(mapping, expected));
             Assert.NotNull(error);
             Assert.True(DbUpdateExceptions.IsUniqueViolation(error, "IX_ModelProviderMappings_ModelAlias_ProviderId"));
-            Assert.Equal(expected.ProviderId, (await repository.GetByIdAsync(mapping.Id))!.ProviderId);
+            Assert.Equal(expected, ModelProviderMappingSnapshot.Capture((await repository.GetByIdAsync(mapping.Id))!));
         }
         finally
         {
@@ -181,10 +185,8 @@ public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
 
             AssertGraphSnapshot(await store.GetByIdAsync(matrix.Populated.Id), matrix.Populated);
             AssertGraphSnapshot(await store.GetByIdAsync(matrix.Nulls.Id), matrix.Nulls);
-            var aliases = await store.GetByAliasAsync("SNAPSHOT-ROUTE");
-            aliases.Select(route => route.Id).Should().Equal(new[] { matrix.Populated.Id, matrix.Shared.Id }.Order());
-            foreach (var route in aliases)
-                AssertGraphSnapshot(route, route.Id == matrix.Populated.Id ? matrix.Populated : matrix.Shared);
+            AssertGraphSnapshot(Assert.Single(await store.GetByAliasAsync("SNAPSHOT-ROUTE")), matrix.Populated);
+            AssertGraphSnapshot(Assert.Single(await store.GetByAliasAsync("snapshot-shared")), matrix.Shared);
             var page = await store.GetPaginatedAsync(1, 100);
             page.TotalCount.Should().Be(5);
             AssertGraphSnapshot(page.Items.Single(route => route.Id == matrix.Populated.Id), matrix.Populated);
@@ -203,14 +205,14 @@ public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
             AssertCostSnapshot(await store.GetModelCostByIdAsync(matrix.NullCost.Id), matrix.NullCost);
             AssertPolicySnapshot(await store.GetRoutePolicyAsync(matrix.Policy.ModelAlias), matrix.Policy);
 
-            aliases[0].Provider.Should().NotBeSameAs(aliases[1].Provider);
-            aliases[0].Provider.Settings.Should().NotBeSameAs(aliases[1].Provider.Settings);
-            aliases[0].Provider.ProviderName = "mutated returned provider";
-            var returnedSettings = aliases[0].Provider.Settings;
+            byModel[0].Provider.Should().NotBeSameAs(byModel[1].Provider);
+            byModel[0].Provider.Settings.Should().NotBeSameAs(byModel[1].Provider.Settings);
+            byModel[0].Provider.ProviderName = "mutated returned provider";
+            var returnedSettings = byModel[0].Provider.Settings;
             Assert.NotNull(returnedSettings);
             returnedSettings["region"] = "mutated returned setting";
             returnedSettings["new"] = "caller-only";
-            AssertGraphSnapshot(aliases[1], aliases[1].Id == matrix.Populated.Id ? matrix.Populated : matrix.Shared);
+            AssertGraphSnapshot(byModel[1], byModel[1].Id == matrix.Populated.Id ? matrix.Populated : matrix.Shared);
             AssertGraphSnapshot(await store.GetByIdAsync(matrix.Populated.Id), matrix.Populated);
 
             (await store.GetByIdAsync(-1)).Should().BeNull();
@@ -390,8 +392,7 @@ public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
         var nulls = NewSnapshotGraph("null-route", populated: false);
         var shared = new ModelProviderMapping
         {
-            // Raw aliases remain unique for this provider while both match the case-insensitive lookup.
-            ModelAlias = "SNAPSHOT-ROUTE", ProviderModelId = "snapshot/shared", Provider = populated.Provider,
+            ModelAlias = "SNAPSHOT-SHARED", ProviderModelId = "snapshot/shared", Provider = populated.Provider,
             ModelProviderTypeAssociation = populated.ModelProviderTypeAssociation, IsEnabled = true,
             RoutingPriority = populated.RoutingPriority, RoutingWeight = 1.01m,
             ProviderOptions = null, CreatedAt = SnapshotInstant.AddDays(-3), UpdatedAt = SnapshotInstant.AddDays(-2)
@@ -1062,12 +1063,13 @@ public sealed partial class ModelProviderMappingRuntimePersistenceParityTests
         int PrimaryMappingId,
         int SecondaryMappingId);
 
-    private sealed class TestDbContextFactory(NpgsqlDataSource source) :
+    private sealed class TestDbContextFactory(NpgsqlDataSource source, params IInterceptor[] interceptors) :
         IDbContextFactory<ConduitDbContext>
     {
         private readonly DbContextOptions<ConduitDbContext> _options =
             new DbContextOptionsBuilder<ConduitDbContext>()
                 .UseNpgsql(source)
+                .AddInterceptors(interceptors)
                 .Options;
 
         public ConduitDbContext CreateDbContext() => new(_options);

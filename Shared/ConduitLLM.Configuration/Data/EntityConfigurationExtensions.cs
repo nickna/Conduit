@@ -11,14 +11,24 @@ namespace ConduitLLM.Configuration.Data
         /// Applies all Configuration entity configurations to the model builder
         /// </summary>
         /// <param name="modelBuilder">The model builder to configure</param>
-        /// <param name="isTestEnvironment">Whether the current environment is a test environment</param>
-        public static void ApplyConfigurationEntityConfigurations(this Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder, bool isTestEnvironment = false)
+        /// <param name="isNpgsql">Whether to use PostgreSQL's Unicode alias key.</param>
+        public static void ApplyConfigurationEntityConfigurations(this ModelBuilder modelBuilder, bool isNpgsql)
         {
             // Configure ModelProviderMapping entity
             modelBuilder.Entity<ConduitLLM.Configuration.Entities.ModelProviderMapping>(entity =>
             {
                 entity.HasKey(e => e.Id);
-                entity.HasIndex(e => new { e.ModelAlias, e.ProviderId }).IsUnique();
+                // Preserve the client spelling and exact PATCH comparisons. PostgreSQL
+                // computes the key even for direct SQL and set-based updates.
+                var aliasKey = entity.Property<string>("ModelAliasKey")
+                    .HasComputedColumnSql(isNpgsql
+                        ? """upper("ModelAlias" COLLATE "und-x-icu")"""
+                        : """upper("ModelAlias")""", stored: true);
+                if (isNpgsql)
+                    aliasKey.UseCollation("C");
+                entity.HasIndex("ModelAliasKey", "ProviderId")
+                    .HasDatabaseName("IX_ModelProviderMappings_ModelAlias_ProviderId")
+                    .IsUnique();
                     
                 // Configure relationship with Provider
                 entity.HasOne(e => e.Provider)

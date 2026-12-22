@@ -41,8 +41,11 @@ print(file_id)
 
 - Use one UTF-8 JSON object per line. Each `custom_id` must be a unique nonblank string
   of at most 2,048 UTF-8 bytes after decoding. Invalid rows include a line number in the error.
-- Use one alias throughout the file and the exact method and URL shown above. Requests must
-  be non-streaming. Automatic agentic execution and configured functions are unavailable.
+- Use the same alias spelling on every line. Batch admission uses the same
+  [alias comparison](../../scripts/migrations/README.md#check-model-mapping-aliases-before-upgrading)
+  as chat and preserves the submitted spelling in the job and results.
+- Use the exact method and URL shown above. Requests must be non-streaming.
+  Automatic agentic execution and configured functions are unavailable.
   Provider file IDs are rejected. Any inline content must also qualify for batch pricing.
 - The Gateway accepts up to 50,000 rows and 200,000,000 bytes. Deployment limits can be
   lower. The rewritten file must also fit one provider's limits. A size violation returns

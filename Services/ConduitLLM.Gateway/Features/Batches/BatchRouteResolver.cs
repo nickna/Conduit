@@ -44,11 +44,10 @@ internal sealed class BatchRouteResolver(
         var instances = new Dictionary<int, Provider?>();
         var accounts = new Dictionary<int, BatchProviderAccount?>();
         var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        // The shared reader already matched the alias using the database key.
+        // OrdinalIgnoreCase would discard valid ICU matches such as Straße and STRASSE.
         foreach (var mapping in await policy.GetMappingsAsync(alias, ct))
         {
-            if (!string.Equals(alias, mapping.ModelAlias, StringComparison.OrdinalIgnoreCase))
-                continue;
-
             options.Value.Providers.TryGetValue(mapping.ProviderId, out var config);
             if (config != null && (!config.Enabled || !config.Models.Contains(mapping.ProviderModelId, StringComparer.Ordinal)))
                 continue;

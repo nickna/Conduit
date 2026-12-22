@@ -1,6 +1,6 @@
 {
   "previousRevision": "624c18312786c65bac58a774a1b2279588daed0b",
-  "fallbackRevision": "583105423fe5ed28a7c865f8261da7a567cf0ade",
+  "fallbackRevision": "5186e63a4b35cc8eef58514633a5e91a4f64085b",
   "previous": [
     "20250908231439_InitialMasterMigration",
     "20251112043358_AddNewTokenizerTypes",
@@ -63,7 +63,8 @@
     "20261205040558_DurableBatchExecution",
     "20261205045255_ProtectBatchBilling",
     "20261207000000_AddVirtualKeyFunctionEntitlements",
-    "20261214025428_AddModelCostCatalogSources"
+    "20261214025428_AddModelCostCatalogSources",
+    "20261221013457_EnforceMappingAliasUniqueness"
   ],
   "emptyTables": [
     "BatchFiles",

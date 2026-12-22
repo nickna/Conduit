@@ -30,6 +30,28 @@ The [release workflow](../../../.github/workflows/release.yml) uses the
 The runner needs database access. The workflow runs the tested Admin digest
 before promoting the verified image set.
 
+## Mapping alias upgrade
+
+Before authorizing a release that applies
+`20261221013457_EnforceMappingAliasUniqueness`, finish the
+[alias and destination checks](../../../scripts/migrations/README.md#check-model-mapping-aliases-before-upgrading).
+Drain the old hosts and pause mapping and identifier edits through cutover.
+
+**Do not start production migration until a complete recovery image set
+is qualified and retained by digest.** On an isolated copy of the upgraded
+database, start the recovery Admin and Gateway in Wait mode, check readiness,
+and test direct and chat routing for the approved client spellings with
+fixture providers. Check the matching WebAdmin against those hosts. Keep
+the results and all three digests available independently of channel tags.
+The [rehearsal pin](../../../scripts/ci/managed-qualification/README.md)
+uses older alias behavior and cannot serve as this recovery set.
+
+If promotion fails after migration, keep traffic drained. Restoring the old
+tags leaves the database upgraded and the previous APIs fail readiness.
+Deploy the qualified set together, verify readiness and routes again, and
+follow [release recovery](../ci-validation.md#release-recovery) to reconcile
+the registry and promotion ledger before resuming traffic.
+
 ## Run the migrator
 
 [Compose](../../../docker-compose.yml) runs the one-shot service automatically
