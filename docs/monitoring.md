@@ -1,134 +1,128 @@
 # Monitoring
 
-*Audience: operators running Conduit in production. This doc covers how to tell the system is
-healthy and how you find out when it is not. For the settings behind these surfaces, see
-[Configuration](./configuration.md).*
-
-Conduit exposes four kinds of operational signal: **health endpoints** for load balancers and
-uptime checks, **metrics and traces** for dashboards, **real-time event streams** for operation
-progress and management notifications, and **structured logs** for after-the-fact investigation.
-Billing correctness and client budgets also have targeted alerting paths.
+Use health checks to decide where to send traffic, Prometheus and Grafana to
+spot changes across replicas, and request IDs to investigate individual failures.
 
 ## Health endpoints
 
-Both the Gateway and Admin APIs expose the standard trio:
+Probe each Gateway and Admin replica directly during deployments.
 
-- **`/health/live`** — process liveness. It answers "is this instance up and serving?" and stays
-  healthy as long as the process can respond. Use it for restart decisions.
-- **`/health/ready`** — readiness to take traffic. This is the one a load balancer should gate on:
-  it checks that the database schema is current, the messaging bus is reachable, and Redis is
-  healthy. Redis is required for the Gateway; Admin checks it when configured.
-- **`/health`** — an aggregate view for humans and dashboards.
+| GET on either API | What to check |
+| --- | --- |
+| `/health/live` | Can the process respond? Use this for restart decisions. |
+| `/health/ready` | Can this replica take traffic? Gate load balancing on this check. |
+| `/health` | Inspect aggregate health. Gateway excludes monitoring and performance checks here. |
+| `/health/runtime-capabilities` | Verify the running profile and included or excluded features, especially on [Gateway](operations/gateway-native-aot-feature-matrix.md) and [Admin](operations/native-aot-admin-feature-matrix.md) NativeAOT canaries. |
 
-The distinction matters during deploys: an instance can be *live* (don't kill it) while not yet
-*ready* (don't send it traffic) — for example while it waits for a migration to finish.
+If a replica is live but unready, keep it out of rotation. Check the
+[release migration and schema version](operations/deployment/migration-deployment-strategy.md)
+and Wolverine bus readiness on both hosts. The [readiness filter](../Shared/ConduitLLM.Core/Diagnostics/ReadinessChecks.cs)
+includes untagged checks and those tagged `ready`.
+
+[Gateway](../Services/ConduitLLM.Gateway/Program.Monitoring.cs) also requires
+Redis, even with one replica. [Admin readiness](../Services/ConduitLLM.Admin/Program.Monitoring.cs)
+can pass without Redis. To check Admin's Redis connectivity separately, inspect
+[`GET /v1/admin/health-status/services`](../Services/ConduitLLM.Admin/Endpoints/HealthMonitoringEndpoints.cs)
+and compare the [Redis settings](operations/redis-connection-configuration.md) on both services.
 
 ### Securing the health endpoints
 
-Health endpoints reveal system state, so they are protected. Requests from **private networks**
-(the usual `10.x`, `172.16–31.x`, `192.168.x`, and loopback ranges) are always allowed, so
-in-cluster probes work with no configuration. **External** callers must present the health key in an
-`X-Conduit-Health-Key` header; a request without it receives a **`404`** — Conduit hides the
-endpoint's existence rather than returning a `401`. Point external uptime monitors (BetterStack,
-Pingdom, and the like) at these endpoints with the key configured.
+The [health middleware](../Shared/ConduitLLM.Security/Middleware/HealthEndpointAuthorizationMiddleware.cs)
+allows loopback and private-network probes. For an external monitor, set
+`CONDUIT_HEALTH_MONITORING_KEY` in each API process and send its value in
+`X-Conduit-Health-Key`. A missing or incorrect key on an external probe returns
+`404`. Check the environment inside the service, since the base Compose file
+doesn't forward this setting automatically.
 
-Health path checks are case-insensitive and match complete route segments.
-`/health`, `/health/`, and `/health/ready` receive the health policy; unrelated
-names such as `/healthy` and `/health-attacker-controlled` follow their normal
-endpoint authentication and security checks. Configured security exclusions use
-the same segment boundary: `/api` includes that root and slash descendants, while
-`/api/` retains its narrower slash-and-descendants scope.
+The policy matches `/health`, `/api/health` and `/v1/admin/health-status` and
+their descendants, case-insensitively. A route such as `/healthy` stays outside
+the policy. Behind a reverse proxy, verify the client address each API sees.
+If every request appears to come from a private proxy, the private-network
+exception can also admit external probes. Review [configuration](configuration.md)
+before exposing those routes.
 
 ## Metrics and tracing
 
-Conduit instruments requests, streaming, billing, caching, and more, and exports them via
-**OpenTelemetry**. A **Prometheus** scrape endpoint (`/metrics`) is exposed for dashboards — itself
-gated to private-network or authenticated callers — and the repo ships Grafana dashboards and alert
-rules that read from it. Distributed traces export over OTLP to a target you configure.
+The [prometheus-net registry](../Shared/ConduitLLM.Core/Extensions/PrometheusMetricsEndpointExtensions.cs)
+collects native Prometheus metrics and instruments bridged from .NET meters.
+Gateway serves `GET /metrics` to private-network or authenticated callers.
 
 > Operator note: metrics are recorded across two instrumentation stacks, and not every metric family
-> is guaranteed to reach `/metrics` in every build. After deploying, confirm your Grafana panels
-> actually populate before relying on a metric for alerting — don't assume a named metric is scraped.
+> appears in every build. Verify the series you use for alerts after deployment.
 
-Every request carries a **correlation ID** (accepted from inbound `X-Correlation-ID` / `X-Request-ID`
-/ tracing headers, or generated), stamped onto logs, returned on the response, and **propagated to
-upstream provider calls** — so a single ID ties together the whole path of one request across
-services.
+1. Query `up{job=~"conduit-api|conduit-admin"}` in Prometheus. Expect one series
+   with value `1` per replica. The [bundled jobs](../grafana/prometheus.yml)
+   use DNS discovery and scrape every ten seconds. Check discovery for missing
+   targets and the last scrape error for targets reporting `0`.
+2. If only Admin fails, check that Prometheus uses `/metrics` without a trailing
+   slash and sends `X-Conduit-Metrics-Key` from a private address. Verify the
+   [dedicated key](../Services/ConduitLLM.Admin/Security/MetricsScrapeAuthorization.cs)
+   matches `CONDUIT_ADMIN_METRICS_KEY` in Compose and has at least 32 characters.
+3. Query the underlying series for each [dashboard](../grafana/provisioning/dashboards/)
+   or [billing alert](billing-alerting.md#alerts) under representative traffic.
+
+To [enable OpenTelemetry tracing](../Shared/Hosting/HostMonitoringExtensions.cs), set
+`Telemetry__TracingEnabled=true` and `Telemetry__OtlpEndpoint` to the
+OTLP collector URI on each host. Incoming `/health` and `/metrics` requests are excluded.
+
+For an individual failure, capture the response's `x-request-id`, operation ID
+and UTC time. The [correlation middleware](../Shared/ConduitLLM.Core/Middleware/CorrelationIdMiddleware.cs)
+prefers an incoming `x-request-id`, then trace context, and otherwise generates
+an ID. Keep any provider request ID and billing reference separately for reconciliation.
 
 ## Real-time event streams
 
-The Gateway pushes operation progress and management notifications over **SignalR** (WebSockets,
-with fallback to other transports). The streams fall into two groups by audience:
+The [Gateway endpoint map](../Services/ConduitLLM.Gateway/Program.Endpoints.cs)
+defines the SignalR hubs. Gateway uses a Redis backplane across replicas.
+Admin maps no hubs. Use a Gateway virtual key for authenticated subscriptions.
 
-- **Client-facing streams** carry the progress of a caller's own work — long-running image/video/
-  task generation, spend and budget notifications, webhook-delivery outcomes — and are scoped to the
-  caller's virtual key. The public video-generation hub validates an ephemeral key and checks the
-  requested task's virtual-key ownership before subscribing.
-- **Operator management notifications** cover virtual-key lifecycle and status changes through the
-  Gateway's `/hubs/virtual-key-management` hub. Connections authenticate with Gateway virtual keys;
-  administrator audiences and subscriptions to other keys require an administrator role in trusted
-  key metadata.
+| Gateway route | Purpose |
+| --- | --- |
+| `/hubs/image-generation`, `/hubs/video-generation`, `/hubs/tasks` | Watch progress for the caller's operations. After a disconnect, check the original task ID before retrying. |
+| `/hubs/public/video-generation` | Subscribe with an ephemeral key. The hub checks that its virtual key owns the task. |
+| `/hubs/notifications`, `/hubs/webhooks` | Receive system notifications and webhook delivery updates. |
+| `/hubs/spend` | Watch spend and budget notifications. |
+| `/hubs/virtual-key-management` | Follow key lifecycle and status changes. Administrator audiences and other keys require an administrator role in trusted key metadata. |
 
-Metrics, health-monitoring, security-monitoring, and usage-analytics hubs have been removed. Use
-**Prometheus/Grafana** for metrics and dashboard alerts, the **health endpoints** for health checks,
-and **structured security logs** for security-event investigation.
-
-For horizontal scale, SignalR uses a **Redis backplane** so a client connected to any instance
-receives events raised on any other. The Gateway requires Redis even in a single-node deployment.
-The Admin API maps no SignalR hubs, including when it runs without Redis.
-
-Virtual-key management connections receive administrator and foreign-key notifications only while
-their trusted key metadata grants that role. Each Gateway checks its local privileged connections
-every five seconds, with a shared five-second audit deadline, including connections receiving events
-from other nodes through Redis. A denied management subscription revokes those audiences before
-returning its error. Demotion retains the authenticated key's own lifecycle and status notifications;
-promotion requires a fresh authorized subscription. Unavailable role lookups revoke access, and a
-connection is closed if revocation cannot finish within its deadline.
-
-The [Gateway endpoint map](../Services/ConduitLLM.Gateway/Program.Endpoints.cs) declares the supported
-hub routes, including those for [spend notifications](../Services/ConduitLLM.Gateway/Features/SpendNotifications/).
-See the corresponding feature or [shared Gateway hubs](../Services/ConduitLLM.Gateway/Hubs/)
-for subscriptions and events.
+For virtual-key management, each Gateway checks local privileged connections
+every five seconds with a shared five-second audit deadline. This covers
+events relayed from other nodes. Demotion retains the key's own notifications.
+A denied subscription or unavailable role lookup revokes privileged audiences.
+If revocation times out, the connection closes. Promotion requires a fresh
+authorized subscription. See the [hub tests](../Tests/ConduitLLM.Tests/Gateway/Hubs/VirtualKeyManagementHubTests.cs).
 
 ## Provider health
 
-Conduit tracks provider trouble through **error tracking**, not an up/down health probe. Errors from
-each provider and key are counted and classified, and when a key (or provider) crosses a fatal
-threshold it is **automatically disabled** so routing stops sending traffic to it. Recovery is
-manual for invalid credentials and permissions. Keys disabled for insufficient balance enter a
-delayed half-open reprobe with exponential backoff and can recover automatically. This error signal
-is what [routing](./routing.md#how-candidates-are-scored) reads when it scores mappings down for an
-unhealthy provider.
+If traffic stops reaching a provider, check two independent conditions.
 
-You review and clear provider errors from the **Provider Errors** view in WebAdmin (backed by the
-Admin API). Disable and recovery events also create durable admin notifications and best-effort
-live announcements. Thresholds, recovery procedures, Redis state, and reprobe troubleshooting are
-covered in **[Provider key auto-disable operations](./operations/provider-key-auto-disable.md)**.
+- In WebAdmin's **Provider Errors**, inspect the provider ID, key and account
+  group. Repeated fatal errors can disable keys and then the provider if no
+  enabled key remains. Fix credentials and permissions manually. Only keys
+  disabled for insufficient balance qualify for [automatic recovery](operations/provider-key-auto-disable.md#automatic-balance-reprobe).
+  If these Admin routes return `503`, verify access to Gateway's Redis store.
+- Check the mapping's [circuit breaker](routing.md#failover-and-circuit-breaking).
+  An open circuit can exclude a mapping even with healthy credentials.
+  Provider error counts do not apply a numeric penalty to the routing score.
 
-If Admin runs without Redis, its provider-error routes return **503 Service Unavailable** with a
-problem response explaining that Redis is not configured. Configure Admin with the Gateway's Redis
-store to inspect and manage the Gateway's recorded provider errors.
+## Alerting, billing correctness and budgets
 
-## Alerting: billing correctness and budgets
+For pricing failures, missing charges and degraded token estimates, use the
+[Grafana billing alerts and recovery steps](billing-alerting.md).
 
-Two areas have dedicated alerting beyond the general dashboards:
-
-- **Billing correctness** — a background **cost canary** continuously verifies that every enabled
-  model mapping can be priced, and raises alerts on revenue-loss events, unexpected zero-cost
-  billing, and canary staleness. This is the highest-value alerting Conduit ships; its setup,
-  alert catalog, and incident response live in **[Billing correctness alerting](./billing-alerting.md)**.
-- **Client budget alerts** — as a key group's balance is drawn down, Conduit emits budget
-  notifications at the **50%, 80%, 90%, and 100%** thresholds over the client spend stream, so
-  applications can warn users before requests start returning `402`.
+Client [spend notifications](../Services/ConduitLLM.Gateway/Features/SpendNotifications/SpendUpdatedHandler.cs)
+can reflect batched updates. When the group's current balance is positive,
+the [notification service](../Services/ConduitLLM.Gateway/Features/SpendNotifications/DistributedSpendNotificationService.cs)
+compares total spend with that balance. The percentage doesn't measure the
+share of the original deposit used. Check the [prepaid balance and reservations](concepts.md#how-spend-works)
+when investigating a `402`.
 
 ## Security monitoring
 
-The security controls from [Configuration](./configuration.md#deploy-time-configuration-the-environment)
-— IP filtering, per-virtual-key rate limiting, and failed-auth banning — are enforced in the request
-pipeline. The security middleware records violation counters and structured warning logs in both
-the Gateway and Admin APIs. Use the metrics for aggregate trends and the logs for investigation;
-collect logs from every replica centrally with the retention your operations require. There is no
-SignalR security-event stream or in-memory security-event history to subscribe to or query.
+Collect structured warning logs from every replica. Use violation counters
+to identify spikes, then correlate the time, service, client address and key ID
+with IP filtering, failed-auth bans and [Gateway rate limits](operations/rate-limiting.md).
+Keep credentials and request bodies out of incident reports. There is no
+SignalR security-event feed or in-memory event history.
 
 ## Streaming in production
 
