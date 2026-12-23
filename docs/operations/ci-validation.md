@@ -1,7 +1,9 @@
 # CI and release validation
 
 Use the [workflow overview](../../.github/workflows/README.md) to find the job that
-owns a check. For a failed release, go to [Release recovery](#release-recovery).
+owns a check. For a failed release, go to [release recovery](#release-recovery).
+For a failed database upgrade, check the [migration logs and history](deployment/migration-deployment-strategy.md#troubleshooting-and-retries)
+before attempting promotion.
 
 ## Understand a pull request result
 
@@ -37,7 +39,7 @@ Keep external action revisions and the [pin inventory](../../scripts/ci/action-v
 in sync. The validator checks the [actionlint archive hashes](../../scripts/ci/actionlint-config.json).
 On unsupported platforms, pass `-Actionlint` with a verified executable. When upgrading,
 test queue support and remove the compatibility diagnostic once the new release supports
-it. Keep production serialization and cancellation tests intact.
+it. Keep the production concurrency and cancellation checks intact.
 
 ### .NET tests
 
@@ -49,9 +51,10 @@ isolated S3 storage tests using the same [test runner](../../scripts/ci/run-test
 pwsh ./scripts/ci/run-tests.ps1 -Project Tests/ConduitLLM.IntegrationTests -Suite s3-storage -Filter 'Component=S3Storage' -Minimum 3
 ```
 
-The runner defaults to Release, one executed case and zero skips. Core uses Debug,
-`-Coverage`, `-CoreInventories` and `-Filter 'Component!=ReleaseMigration'`. Match
-its `-Minimum` and `-MaximumSkips` to CI. Use `-NoBuild` only after building the
+The runner defaults to Release, a minimum of one executed case and zero skips.
+Core uses Debug, `-Coverage`, `-CoreInventories` and
+`-Filter 'Component!=ReleaseMigration'`. Match its `-Minimum` and
+`-MaximumSkips` to CI. Use `-NoBuild` only after building the
 same configuration. The [evidence validator](../../scripts/ci/test-evidence.py)
 checks distinct functional methods, named timing methods and passed lock cases
 in the same run. Omit `-CoreInventories` when testing only part of the suite.
@@ -124,57 +127,65 @@ Keep the original artifact for review.
 
 ## Release recovery
 
-Follow the [release channels and tagging procedure](../Versioning.md). The
-[release workflow](../../.github/workflows/release.yml) requires successful `master`
-push CI for the tagged commit. It scans and exercises the exact managed image set
-on both architectures. Production serializes preflight, migration, promotion and
-GitHub Release creation. The registry updates the three repositories separately.
-Deploy the digests together from the successful release's `image-set.json`.
+**Pause production dispatches.** Check for running and queued releases.
+Keep the channel frozen through verification. The [production job](../../.github/workflows/release.yml)
+serializes preflight, migration, image promotion and GitHub Release creation.
+Each registry write is separate. The manual recovery command runs outside
+that job's lock.
 
-1. **Preserve the evidence.** Download `production-promotion-ledger` from the failed run
-   and save the registry logs. Inspect `promotion-ledger.json` for `state`, `failure`,
-   `rollbackFailure`, `migrationSucceeded`, previous digests and write events.
-   For a beta, compare `latestBefore` with `latestAfter`. Each records the
-   three stable digests, using `null` for a missing tag. The final read runs
-   after beta promotion. A `latestVerificationFailure` can leave `state` set
-   to `promoted` with no GitHub Release. Freeze dispatches and reconcile
-   against registry history before retrying. Retain the original ledger
-   since a fresh preflight takes a new baseline.
-   If the runner stopped before upload, [reconstruct the ledger](#lost-promotion-ledger)
-   before attempting to recover a mixed channel.
-2. **Check migration first.** If preflight failed or migration success is unconfirmed,
-   resolve that failure before promotion. Preflight rejects older versions, mixed or
-   incomplete channels and missing version labels. Verify legacy digests against source
-   and version records before repairing a channel. Retagging images cannot undo
-   [database migrations](deployment/migration-deployment-strategy.md).
-3. **Retry a verified rollback.** For `rolled-back`, rerun the failed production job
-   with the original validated candidates. The job takes the same lock and repeats the
-   idempotent migration. Immutable version tags may already exist at the intended digests.
-4. **Recover partial promotion.** For `recovery-required` or an interrupted write, stop
-   new production dispatches and confirm no promotion is running or queued. From a
-   trusted checkout of the failed release commit, authenticate Docker to GHCR and run
-   the [recovery command](../../scripts/ci/release-images.mjs) on a **copy** of the ledger.
+Save the failed run's logs and `production-promotion-ledger` artifact.
+Inspect `promotion-ledger.json` for `state`, `migrationSucceeded`, `previous`,
+`events`, `failure` and `rollbackFailure`. If the ledger is missing and a
+write may have started, [reconstruct it](#lost-promotion-ledger) before
+attempting recovery.
 
-   ```sh
-   node scripts/ci/release-images.mjs recover PATH_TO_LEDGER_COPY
-   ```
+### Decide which action is safe
 
-   [Recovery](../../scripts/ci/image-promotion.mjs) requires recorded migration success,
-   matching candidate labels and a current channel digest equal to the previous or
-   intended value for every service. Beta recovery also checks that each
-   `:latest` tag matches the original preflight. Stop if another release
-   has changed the channel.
-   Keep the updated ledger and verify all three version and channel digests.
-5. **Confirm publication.** If promotion succeeded but publication did not, rerun the
-   production job to finish the GitHub Release. Verify the attached image set before
-   resuming production dispatches.
+- **First check the database.** Verify the tested Admin digest, migration
+  result and [schema history](deployment/migration-deployment-strategy.md#before-tagging).
+  If preflight failed or migration success is uncertain, resolve that first.
+  Keep traffic drained if the deployed APIs expect an older schema.
+  Moving tags cannot undo a migration.
+- **For a beta, verify stable digests.** Compare `latestBefore` and
+  `latestAfter` with registry history. A missing tag is `null`. A registry
+  lookup failure leaves the state unknown. A `latestVerificationFailure`
+  can coexist with `state: promoted` and no GitHub Release. Reconcile this
+  first. A fresh preflight would take a new baseline.
+
+| Observed state | Action |
+| --- | --- |
+| Preflight rejected a stale, incomplete or mixed channel, or labels are missing | Check the previous release and registry history. Recover the interrupted release before attempting a new one. |
+| `rolled-back` | Verify all three moving tags match `previous`. Rerun the failed production job with the original candidates. Immutable version tags may already exist at the intended digests. |
+| `promoting`, `recovery-required` or an interrupted write | [Complete the original promotion](#complete-a-partial-promotion) only after checking that no other release intervened. |
+| `promoted` with no GitHub Release | Verify the channel and any beta checks, then rerun the failed production job to finish publication. |
+
+A production rerun repeats preflight and the idempotent migration. After
+publication, verify the attached `image-set.json` against the tag, SHA and
+all three live digests. Follow the [managed rollout procedure](dotnet11-managed-qualification.md#managed-rollout-and-rollback-procedure)
+to deploy the set together.
+
+### Complete a partial promotion
+
+From a trusted checkout of the failed release commit, authenticate Docker
+to GHCR. Work on a **copy** of the original ledger. The [recovery command](../../scripts/ci/release-images.mjs)
+**writes version and channel tags**. Confirm the failed release is the most
+recent writer before running it.
+
+```sh
+node scripts/ci/release-images.mjs recover PATH_TO_LEDGER_COPY
+```
+
+[Promotion](../../scripts/ci/image-promotion.mjs) requires recorded migration
+success, matching candidate labels and, for each service, a moving tag at
+either the previous or the intended digest. Beta also checks the original
+`:latest` baseline. Stop if any current digest is unexpected. Retain the
+updated ledger, verify all version and channel digests and complete GitHub
+Release publication as above.
 
 ### Lost promotion ledger
 
-Stop production dispatches and verify that no promotion is running or queued.
-Keep the channel frozen through verification. A fresh preflight rejects a mix
-of old and new digests. To finish the interrupted release, reconstruct its
-pre-write ledger in a trusted checkout of the failed release commit.
+With the channel frozen, reconstruct the pre-write ledger in a trusted
+checkout of the failed release commit. A mixed channel fails normal preflight.
 
 1. Save the failed run's `validated-image-set` artifact as `image-set.json`.
    Verify its SHA, version, channel and three candidate digests against the tag
@@ -210,6 +221,5 @@ pre-write ledger in a trusted checkout of the failed release commit.
    node scripts/ci/release-images.mjs migrated reconstructed.json
    ```
 
-4. Preserve the reconstructed file and supporting evidence. Follow steps 4 and 5
-   of [release recovery](#release-recovery) with a copy. The recovery command
-   checks every candidate and refuses an unexpected live digest before writing.
+4. Preserve the reconstructed file and supporting evidence. Use a copy to
+   [complete the partial promotion](#complete-a-partial-promotion).

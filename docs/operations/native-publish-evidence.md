@@ -1,11 +1,14 @@
 # NativeAOT build and image verification
 
-Use the [native CI workflow](../../.github/workflows/native-aot.yml) to
-verify a revision. A publish identifies the files a compiler produced.
-An image verification connects the packaged files and the entrypoint that
-actually ran to a local image. The [canary procedure](native-aot-canary.md)
-also requires an exact registry digest, workload measurements and rollback
-evidence.
+Use the [NativeAOT workflow](../../.github/workflows/native-aot.yml) to
+verify a canary. Production releases use the [managed runtime](dotnet11-managed-qualification.md).
+
+| Check | What a pass establishes |
+| --- | --- |
+| [Analyzer and native linker](#compiler-and-linker-checks) | Both hosts meet separate warning baselines. The OpenAPI smoke test starts the published executables. |
+| [Process gate](gateway-native-aot-feature-matrix.md#native-process-gate) | The tested workflows run against disposable backing services. |
+| [Packaged image](#packaged-image-verification) | The local image contains the recorded payload and runs its packaged entrypoint. |
+| [Canary qualification](native-aot-canary.md) | The evaluator checks the exact registry digest, workload comparisons, monitoring and rollback evidence against the promotion policy. |
 
 ## Compiler and linker checks
 
@@ -45,9 +48,10 @@ To replay the check against existing logs, run
 
 Inspect `linker-diagnostics.json` and `linker-summary.md` in the report
 directory. An update to the linker baseline requires both service logs.
-Continue with the [native process tests](gateway-native-aot-feature-matrix.md#native-process-gate)
-to validate the supported [Gateway](gateway-native-aot-feature-matrix.md)
-and [Admin](native-aot-admin-feature-matrix.md) workflows.
+The [native CI workflow](../../.github/workflows/native-aot.yml) also runs
+the [PostgreSQL store](../../scripts/aot/persistence-native-smoke.ps1) and
+[converter](../../scripts/aot/persistence-converter-native-smoke.ps1) probes
+against disposable infrastructure before the two-host and Gateway checks.
 
 ## Compiled model
 
@@ -97,18 +101,31 @@ to check both native metadata inspection and the bounded `stat` fallback.
 
 ## Image build and source
 
-Each native Dockerfile uses the [image publisher](../../scripts/aot/publish-native-image.ps1).
-To inspect the assembled payload separately, select `admin` or `gateway` with
+Build local [Admin](../../Services/ConduitLLM.Admin/Dockerfile.native) and
+[Gateway](../../Services/ConduitLLM.Gateway/Dockerfile.native) images from the
+repository root on Linux x64. Both run the native executable as a non-root
+user. The image health check probes `/health/live`. Check `/health/ready`
+separately before routing traffic. The `symbols` target retains debug symbols.
+
+```powershell
+docker build --file Services/ConduitLLM.Admin/Dockerfile.native --tag conduit-admin-native:local --build-arg TARGETARCH=amd64 .
+./scripts/aot/verify-native-image.ps1 -Image conduit-admin-native:local -Service admin
+
+docker build --file Services/ConduitLLM.Gateway/Dockerfile.native --tag conduit-http-native:local --build-arg TARGETARCH=amd64 .
+./scripts/aot/verify-native-image.ps1 -Image conduit-http-native:local -Service http
+```
+
+Each Dockerfile uses the [image publisher](../../scripts/aot/publish-native-image.ps1).
+To inspect the payload before packaging, select `admin` or `gateway` with
 an empty output directory.
 
 ```powershell
 ./scripts/aot/publish-native-image.ps1 -Service admin -ArtifactDirectory artifacts/admin-image-review
 ```
 
-The publisher builds the application and health probe independently, checks
-both linker logs and puts the complete `payload` under `/app`. The health
-executable is `conduit-health-probe`. Symbols stay in a separate build stage.
-The image includes three records outside the payload in `/conduit-evidence`.
+The publisher builds the application and `conduit-health-probe` separately,
+checks both linker logs and assembles the payload under `/app`. The image
+holds three records in `/conduit-evidence`.
 
 | Record | Verification |
 | --- | --- |
@@ -125,16 +142,19 @@ argument or an OCI label cannot restore missing source provenance.
 
 ## Packaged image verification
 
-Follow the [build and verify commands](native-aot-canary.md#image-contract).
-For an already pulled image, use the exact reference that will be measured.
-Set `-ArtifactDirectory` to a new directory to control where the evidence goes.
+For qualification, pull the [candidate images](native-aot-canary.md#image-contract)
+by digest and set the variables below to those exact references. Give the
+[verifier](../../scripts/aot/verify-native-image.ps1) a new output directory
+per attempt. The Gateway image is published as `http`. The verifier accepts
+`http` or `gateway` and records `gateway`.
 
 ```powershell
 ./scripts/aot/verify-native-image.ps1 -Service admin -Image $adminImageByDigest -ArtifactDirectory artifacts/native-image/admin
 ./scripts/aot/verify-native-image.ps1 -Service http -Image $gatewayImageByDigest -ArtifactDirectory artifacts/native-image/gateway
 ```
 
-Keep the entire output, including its `packaging` and `runtime` directories.
+Retain both `packaging` and `runtime`. When `-ArtifactDirectory` is omitted,
+look in `artifacts/native-containers/<service>/<run-id>/`.
 
 1. The [entrypoint driver](../../scripts/aot/native-image-entrypoint.ps1)
    resolves the image once and inspects a stopped container from that local

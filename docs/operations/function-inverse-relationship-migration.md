@@ -8,7 +8,10 @@ values and references equal to the canonical parent are safe.
 
 ## Identify conflicts
 
-Run these read-only checks while the legacy columns still exist.
+Confirm the failed migration ID and database in the migrator logs. Run both
+read-only checks while the legacy columns still exist. If a column is already
+gone, inspect the [applied history](deployment/migration-deployment-strategy.md#before-tagging)
+before deciding whether this recovery applies.
 
 ```sql
 SELECT "Id", "FunctionConfigurationId", "FunctionCostId", "FunctionCostId1"
@@ -36,13 +39,18 @@ WHERE "FunctionExecutionId1" IS NOT NULL
    configuration/cost constraint before updating the canonical reference.
    Keep both cost associations as separate mappings if both are required.
    Each audit event needs an explicit ownership decision.
-4. Repeat both checks. When neither returns a row, rerun the
-   [release migrator](deployment/migration-deployment-strategy.md) and
-   verify the schema version.
+4. Repeat both checks with writers still paused. When neither returns a
+   row, retry the [release migrator](deployment/migration-deployment-strategy.md)
+   for the same candidate. Verify the resulting schema and both APIs'
+   readiness before resuming writes.
 
 ## Rollback
 
-The down migration restores the nullable columns, indexes and foreign keys.
+For production, [roll back the applications](dotnet11-managed-qualification.md#managed-rollout-and-rollback-procedure)
+to a set tested on the upgraded schema. Keep the migrated database in place.
+
+For isolated EF testing, the down migration restores the nullable columns,
+indexes and foreign keys.
 It copies each current canonical parent into the shadow column, including
 for children added after the upgrade. Historical null values become equal
 references. See the [EF migration tools](../../scripts/migrations/README.md)

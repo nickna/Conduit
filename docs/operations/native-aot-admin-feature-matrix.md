@@ -1,11 +1,13 @@
 # Admin NativeAOT feature matrix
 
-Production Admin uses the [managed JIT runtime](../architecture/persistence.md).
-For a candidate image, check `GET /health/runtime-capabilities` before using
-management routes. The [runtime response](../../Services/ConduitLLM.Admin/Program.Monitoring.cs)
-reports `native-aot`, `typed-npgsql-selected-runtime-slices`, no SignalR protocols
-and the features enabled or excluded at startup. The OpenAPI document covers
-more operations than the native host accepts.
+Production Admin uses [managed .NET](../architecture/persistence.md). Inspect
+`GET /health/runtime-capabilities` on each canary replica before using the
+management API. The [capability response](../../Services/ConduitLLM.Admin/DTOs/AdminRuntimeCapabilitiesResponse.cs)
+uses explicit snake_case names even on Admin. Check `runtime_mode` for
+`native-aot`, `persistence_status` for `typed-npgsql-selected-runtime-slices`
+and `signal_r_protocols` for an empty array. Compare `included_features` and
+`excluded_features` with the [startup profile](../../Services/ConduitLLM.Admin/Program.Monitoring.cs).
+The exported OpenAPI contract includes routes unavailable on native Admin.
 
 ## Management routes
 
@@ -23,15 +25,15 @@ after authentication, IP filtering, rate limiting and authorization.
 For a matched but excluded `/v1/admin` endpoint the middleware returns
 `501` with `application/problem+json` and code `not_implemented` before
 binding the request body, running endpoint filters or resolving handlers.
-Unmatched routes and wrong methods keep their ordinary `404`/`405` behavior.
-Pricing tools and pricing audit routes are omitted entirely. Health, metrics
-and OpenAPI routes are outside this check.
+For `404` or `405`, check the path and method first. The [native route map](../../Services/ConduitLLM.Admin/Program.cs)
+omits pricing tools and pricing audit routes entirely. Health, metrics and
+OpenAPI routes are outside this check.
 
 ## Worker coverage
 
 Native Admin uses the typed settings cache and IP-filter repositories.
-Settings writes trigger a cluster reload. An HTTP acknowledgment alone cannot
-confirm that a particular Gateway has refreshed its local cache.
+After settings writes, [check the reload](../configuration.md#global-settings-reload-requests)
+on each Gateway. An Admin acknowledgment alone cannot confirm convergence.
 The billing-audit writer batches events and drains on graceful shutdown.
 Audit reads and retention remain outside the profile.
 
@@ -59,11 +61,12 @@ A configuration reload leaves the running profile unchanged. Confirm
 `experimental-webhook-recovery` in `included_features`.
 
 The experimental profile adds inspection, backlog and dead-letter reads,
-and replay under `/v1/admin/webhook-deliveries`. Purge remains excluded and
-returns `501`. Other management restrictions remain in force.
+and replay under `/v1/admin/webhook-deliveries`. Before replaying a delivery,
+[check the original receipt](webhook-delivery.md#recovery-and-retention).
+Purge still returns `501`. All other management restrictions remain in force.
 
 To run the [webhook integration test](../../Tests/ConduitLLM.IntegrationTests/Tests/WebhookNativeRuntimeTests.cs),
-build both [local native images](native-aot-canary.md#image-contract) first.
+build both [local native images](native-publish-evidence.md#image-build-and-source) first.
 Run in a disposable PowerShell session with Docker available.
 
 ```powershell

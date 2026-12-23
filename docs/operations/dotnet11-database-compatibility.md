@@ -13,8 +13,8 @@ records the builds and workloads exercised on each platform.
 - Run `SHOW server_version_num` on the primary and replicas and record the patch.
   Qualify other major versions separately. Remove obsolete multiplexing options
   from [connection strings](postgresql-connection-configuration.md).
-- Run the [standalone migrator](../../scripts/migrations/README.md) and test the fallback
-  images against the migrated database before promotion.
+- Rehearse the [migration and fallback](deployment/migration-deployment-strategy.md#before-tagging)
+  on a restored copy before authorizing the release.
 
 ## Managed Gateway spend reads
 
@@ -51,11 +51,11 @@ uses one command even with split queries enabled by default.
 
 ## Transaction failures and recovery
 
-The non-retrying provider can now surface transient errors directly.
-Wolverine schema preflight already inspects direct PostgreSQL, Npgsql and timeout
-errors as well as wrapped causes. Admin and Gateway configure up to five provider
-retries with a ten-second maximum delay. A retry strategy does not make a
-provider dispatch or a second application request safe to repeat.
+The [managed EF registration](../../Shared/ConduitLLM.Persistence.Composition/PostgresServiceCollectionExtensions.cs)
+allows up to five database retries with a maximum delay of ten seconds per
+retry. Check for direct PostgreSQL, Npgsql and timeout errors as well as
+wrapped causes. This database policy gives no assurance that a second
+inference request or function dispatch is safe.
 
 During `SaveChanges`, SQLSTATE `40001` (serialization failure) and `40P01`
 (deadlock) can surface as `DbUpdateConcurrencyException` with a PostgreSQL
@@ -80,25 +80,42 @@ connection string, `DATABASE_URL` to the same target, and
 Repeat on each version. The [two-major workflow](../../.github/workflows/distributed-lock.yml)
 also runs transaction recovery tests and retains their TRX results.
 
-For comparisons, use a separate checkout for the control build. Older revisions
-such as `729acba5` lack the [read probe](../../scripts/qualification/compare-persistence-reads.cs).
-Before running the last two commands, copy the candidate's probe to the same
-`scripts/qualification/compare-persistence-reads.cs` path in the control checkout,
-creating the directory if needed. Its project reference is relative to that path.
+Run the checks from PowerShell 7 at the repository root. Use a fresh shell
+for these test settings. Prepare the [EF tools](../../scripts/migrations/README.md)
+for the release migration suite. The integration filter comes from the
+[shared parity job](../../.github/workflows/native-aot.yml). That job sets
+`CONDUIT_PERSISTENCE_PROBE_PATH` to the [published native probe](../../scripts/aot/persistence-native-smoke.ps1).
+[Cleanup parity tests](../../Tests/ConduitLLM.IntegrationTests/Tests/NativePersistenceCleanupParityTests.cs)
+use `dotnet` when the path is absent. Run the native job for native proof.
 
 ```powershell
 $env:CONDUIT_CI_REQUIRED_INFRASTRUCTURE = 'true'
-dotnet test Tests/ConduitLLM.Tests --filter 'Component=ReleaseMigration'
+dotnet test Tests/ConduitLLM.Tests -c Release --filter 'Component=ReleaseMigration'
 dotnet test Tests/ConduitLLM.Tests -c Release --filter 'FullyQualifiedName~HostCompositionTests'
 dotnet test Tests/ConduitLLM.Tests -c Release --filter 'FullyQualifiedName~ProviderRuntimeSelectionTests|FullyQualifiedName~DatabaseAwareLLMClientFactoryTests'
 $selector = Select-String .github/workflows/native-aot.yml -Pattern 'filter: FullyQualifiedName~PersistenceParityTests'
 if (@($selector).Count -ne 1) { throw 'Check the shared persistence selector in native-aot.yml' }
-dotnet test Tests/ConduitLLM.IntegrationTests --filter $selector.Line.Trim().Substring(8)
-dotnet run --project tools/ConduitLLM.Migrator
+dotnet test Tests/ConduitLLM.IntegrationTests -c Release --filter $selector.Line.Trim().Substring(8)
+```
+
+### Compare read queries
+
+Use separate candidate and control checkouts with the same disposable
+catalog. Check that `DATABASE_URL` and `CONDUIT_LOCK_TEST_POSTGRES` target
+that database. Run `dotnet run --project tools/ConduitLLM.Migrator` from the
+candidate checkout. [Import or configure](../api-guides/model-catalog.md)
+at least one price linked to two or more model identifiers. A migrated
+empty database cannot supply the [read probe](../../scripts/qualification/compare-persistence-reads.cs)
+with its sample.
+
+If the control lacks the probe, copy it to the same relative path so its
+project reference resolves in that checkout. Run both commands in each
+checkout, alternating the measurement order to reduce timing bias.
+
+```powershell
 dotnet run -c Release --file scripts/qualification/compare-persistence-reads.cs
 dotnet run -c Release --no-build --file scripts/qualification/compare-persistence-reads.cs -- --measure
 ```
 
-Run both copies against the same disposable catalog. Compare SQL, parameter types,
-result membership and ordering where guaranteed by the contract. Alternate
-measurement order to reduce timing bias.
+Compare generated SQL, parameter types, result membership and ordering
+where the contract guarantees it. Keep the catalog unchanged during timing.

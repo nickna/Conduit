@@ -1,9 +1,10 @@
 # Media cleanup
 
-Gateway writes generated media. The managed Admin service owns scheduled cleanup
-and uses a [PostgreSQL lock](../distributed-locks.md) to run one cycle at a
-time across replicas. Check WebAdmin's **Media cleanup status** page or
-`GET /v1/admin/media-cleanup-jobs/status` before allowing deletions.
+**Start in dry-run mode.** Gateway stores generated media. Managed Admin
+runs scheduled cleanup under a [PostgreSQL lock](../distributed-locks.md).
+Check **Media cleanup status** in WebAdmin, or use the
+[Admin endpoints](../../../Services/ConduitLLM.Admin/Features/MediaLifecycle/MediaEndpoints.cs)
+with `X-Master-Key`. Start with `GET /v1/admin/media-cleanup-jobs/status`.
 
 ## Configure storage and scheduling
 
@@ -53,8 +54,8 @@ processes these phases in order.
    is active. Check `GET /v1/admin/media-cleanup-jobs/simple-retention`.
    A `MediaCleanup.SimpleRetentionDays` value from 1 through 365 overrides
    both balance and recent-access protection for this phase. Invalid values
-   are ignored. Replacing one with 365 activates a deletion policy. To clear
-   it, send `{"retentionDays":null}` to the same endpoint with `POST`.
+   are ignored. Replacing one with 365 activates a deletion policy. Read
+   the effective policy before [changing the override](#pause-or-change-cleanup).
 
 **Recent access** protects eligible active files only when the policy enables
 it. Direct requests to a CDN or public bucket bypass the media API and leave
@@ -68,31 +69,50 @@ storage failure prevents cleanup, key deletion stops.
 ## Enable scheduled deletion safely
 
 1. Set `MediaLifecycle__Enabled=true` and `MediaLifecycle__DryRunMode=true`.
-   The runtime toggle can pause an enabled scheduler. It cannot start one
-   disabled at deployment. Avoid forced manual cleanup and individual deletes
-   during review. [Individual deletes](../../../Services/ConduitLLM.Admin/Features/MediaLifecycle/AdminMediaService.cs)
-   can permanently remove objects even in dry-run mode if soft delete is off.
-2. Confirm the S3 and Redis backends and each phase's outcome on the status page.
-   Deleted files and freed bytes stay at zero during a dry run. For each
-   `cleanup_type`, compare these cumulative [Prometheus counters](../../../Services/ConduitLLM.Admin/Metrics/AdminMediaCleanupMetrics.cs)
-   before and after the run to see what would change. Use
-   `conduit_admin_media_cleanup_dry_run_files_total` for permanent deletions,
-   `conduit_admin_media_cleanup_dry_run_bytes_total` for bytes freed and
-   `conduit_admin_media_cleanup_dry_run_records_total` for tombstones.
-   Resolve storage, budget and database errors before proceeding.
-3. Set `MediaLifecycle__TestVirtualKeyGroups__0` to a test group ID, adding
+   Set `MediaLifecycle__TestVirtualKeyGroups__0` to a test group ID, adding
    `__1`, `__2` and so on as needed. Verify the exact group list in WebAdmin.
-   This scopes the scheduled phases. Reconciliation skips the entire bucket
-   because untracked objects have no known group.
-4. For additional review, set `MediaLifecycle__RequireManualApprovalForLargeBatches=true`.
-   Examine scopes above `LargeBatchThreshold` in WebAdmin or
-   `GET /v1/admin/media-cleanup-jobs/approvals`. The worker checks eligibility
-   again under the lock and excludes objects newer than the approval cutoff.
-   Unused approvals expire after `LargeBatchApprovalExpirationHours`.
-5. Set `MediaLifecycle__DryRunMode=false` for the test groups and observe a
-   full cycle. Before expanding, restore dry-run mode, remove **every** test
-   group entry and review the full scope, including reconciliation. Confirm
-   the test warning disappears before enabling deletions for all groups.
+   Reconciliation skips the entire bucket while this filter is active because
+   untracked objects have no known group.
+2. Confirm S3, Redis and each phase's outcome. Avoid forced manual cleanup
+   and [individual deletes](../../../Services/ConduitLLM.Admin/Features/MediaLifecycle/AdminMediaService.cs).
+   A forced operation bypasses dry-run mode. An individual delete can be
+   permanent when soft deletion is off.
+3. Compare the [dry-run counters](../../../Services/ConduitLLM.Admin/Metrics/AdminMediaCleanupMetrics.cs)
+   by `cleanup_type` before and after the cycle. Actual deleted files and
+   freed bytes should stay at zero. Resolve storage, budget and database
+   failures before proceeding.
+4. For extra review, set `MediaLifecycle__RequireManualApprovalForLargeBatches=true`.
+   Inspect scheduled scopes above `LargeBatchThreshold` in WebAdmin or
+   `GET /v1/admin/media-cleanup-jobs/approvals`. Approving triggers a fresh
+   cleanup evaluation immediately. The worker rechecks eligibility under
+   the lock and excludes objects newer than the approval cutoff. Unused
+   approvals expire after `LargeBatchApprovalExpirationHours`.
+5. Once the scope is authorized, set `MediaLifecycle__DryRunMode=false`
+   for the test groups and observe a full cycle. Before expanding, restore
+   dry-run mode, remove **every** test group entry and review the full
+   scope, including reconciliation. Verify the test warning disappears
+   before enabling deletion across all groups.
+
+| Counter | Projected effect |
+| --- | --- |
+| `conduit_admin_media_cleanup_dry_run_files_total` | Permanent deletions |
+| `conduit_admin_media_cleanup_dry_run_bytes_total` | Storage freed |
+| `conduit_admin_media_cleanup_dry_run_records_total` | Records marked for soft deletion |
+
+## Pause or change cleanup
+
+- To pause scheduled cycles, send `{"enabled":false}` to
+  `POST /v1/admin/media-cleanup-jobs/enabled`. Check the same path with
+  `GET`. An active cycle can continue. The [runtime toggle](../../../Services/ConduitLLM.Admin/Features/MediaLifecycle/MediaCleanupStatusService.cs)
+  falls back to the deployment setting on a read error. For a sustained
+  stop, set `MediaLifecycle__Enabled=false` across Admin replicas and
+  redeploy. A runtime toggle cannot start a disabled scheduler.
+- A pause does not block manual actions. Avoid approving batches during
+  a pause. Verify the effective settings on all replicas before resuming.
+- To remove the simple retention override, send `{"retentionDays":null}`
+  to `POST /v1/admin/media-cleanup-jobs/simple-retention`. This restores
+  policy-based retention. Verify the effective setting with `GET` and
+  review a dry run before allowing further deletions.
 
 ## Control volume and investigate failures
 
