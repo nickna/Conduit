@@ -10,7 +10,7 @@ registers HTTP handlers for runtime and offline OpenAPI generation.
 
 Start with the root [architecture and quick start](../../README.md),
 [configuration guide](../../docs/configuration.md), and
-[API contract guide](../../docs/api-guides/openapi-maintenance.md).
+[API guides](../../docs/api-guides/README.md).
 
 Admin uses the same [Prometheus counter filter](../../docs/operations/dotnet11-managed-qualification.md#metrics-on-net-11)
 as Gateway. Scraping runtime metrics leaves async profiling available for
@@ -97,9 +97,9 @@ master keys for browser requests. See the root
 The contract is the source of truth for current routes, request/response shapes,
 and security requirements. In **Development**, the host exposes
 `/openapi/v1.json` and Scalar interactive documentation at `/scalar/v1`.
-Production consumers can use the committed contract. Follow the
-[API contract guide](../../docs/api-guides/openapi-maintenance.md) for usage,
-client generation, and contract maintenance.
+Production consumers can use the committed contract. See
+[Admin client updates](../../docs/api-guides/admin-contract-migration.md)
+and [OpenAPI generation and verification](../../docs/api-guides/openapi-maintenance.md).
 
 ### Reading collections
 

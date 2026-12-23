@@ -154,7 +154,7 @@ or [sign in as an administrator](#webadmin-sign-in) on a shared deployment.
 4. In **Virtual Key Groups**, create a group with a positive initial balance
    or add credits to an existing group. In **Virtual Keys**, create a key
    for that group and allow access to the alias.
-5. [List models and send a chat request](api-guides/openapi-maintenance.md#using-the-api)
+5. [List models and send a chat request](api-guides/README.md#using-the-api)
    with the virtual key and alias. Chat can incur provider charges. Check
    **Request Logs** for the selected model and recorded usage.
 

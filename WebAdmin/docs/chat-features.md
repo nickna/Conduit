@@ -17,7 +17,7 @@ up a model, follow [configure your first chat route](../../docs/configuration.md
 3. The [stream parser](../src/lib/gateway-api/streaming.ts) handles chunks
    and named events. Preserve reasoning, tool progress, errors and final
    metrics. A `tool_calls` finish reason can occur midstream. See the
-   [Gateway stream contract](../../docs/api-guides/openapi-maintenance.md#gateway-streaming).
+   [Gateway stream contract](../../docs/api-guides/README.md#gateway-streaming).
 
 ## Functions
 

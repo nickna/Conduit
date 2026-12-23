@@ -1,26 +1,23 @@
 # Run configured functions in chat
 
-Use **agentic mode** when the Gateway can safely execute a model's tool calls
-and feed the results back to the model. Use **manual mode** when your application
-must approve an action, validate arguments or control the order of execution.
-This example gives a chat model access to a single Exa search configuration.
+In **agentic mode**, Gateway executes the model's tool calls and sends the
+results back to the model. Choose [manual mode](#approve-calls-in-your-application)
+if your application must approve actions or validate arguments first.
+If you already know which function to run, [call it directly](function-resources.md).
 
 ## Grant access
 
-Choose a chat model alias that supports tool calling and an existing
-[key group](../concepts.md#the-core-objects) with sufficient balance. In the
-[Admin API](../../Services/ConduitLLM.Admin/openapi-admin.json), check
-`GET /v1/admin/function-configurations` for an enabled search configuration.
-If needed, add a credential with `POST /v1/admin/function-credentials`.
-Keep credentials out of prompts, tool descriptions and logs.
+This example grants access to one Exa search configuration. Replace
+`your-chat-alias` with a model alias that supports tools, `3` with the ID
+of a funded [key group](../concepts.md#the-core-objects) and `7` with the ID
+of an enabled search from `GET /v1/admin/function-configurations`.
+Check that the provider has an enabled credential. Add one through
+`POST /v1/admin/function-credentials` if needed.
 
-Replace group ID `3`, function configuration ID `7` and `your-chat-alias` in
-these examples with values from your deployment. Send both request bodies
-as `application/json`.
-
-From a trusted server, send `POST /v1/admin/virtual-keys` with
-`X-Master-Key: <master-key>`. The new virtual key lets the agent use only the
-listed model and function. An empty or omitted function list grants no function access.
+From a trusted server, send `POST /v1/admin/virtual-keys` to
+[Admin](README.md) with `X-Master-Key: <master-key>` and
+`Content-Type: application/json`. Omitting `functionConfigurationIds` or sending
+an empty list grants the new key no function access.
 
 ```json
 {
@@ -33,12 +30,17 @@ listed model and function. An empty or omitted function list grants no function 
 ```
 
 Store the returned `virtualKey` securely. Use `Authorization: Bearer <virtual-key>`
-for Gateway calls. Verify access with `GET /v1/conduit/discovery/functions`
-before making a billable chat request.
+for Gateway calls. Verify that `GET /v1/conduit/discovery/functions` lists
+the search before making a billable chat request. Keep credentials out of
+prompts, tool descriptions and logs.
 
 ## Run a search
 
-Send `POST /v1/conduit/chat/completions` to the Gateway.
+Send `POST /v1/conduit/chat/completions` to Gateway as JSON. The
+[Gateway contract](../../Services/ConduitLLM.Gateway/openapi-gateway.json)
+omits three [chat extensions](../../Shared/ConduitLLM.Core/Models/ChatCompletionRequest.cs).
+Use raw JSON if your client drops `function_configuration_ids`,
+`enable_agentic_mode` or `max_agentic_iterations`.
 
 ```json
 {
@@ -56,53 +58,58 @@ Send `POST /v1/conduit/chat/completions` to the Gateway.
 }
 ```
 
-The Gateway builds the tool list from the requested integer IDs, replacing
-any supplied `tools`. The model may answer directly. If it requests a search,
-the Gateway executes it and sends the result back for the next model turn.
-Check `choices[0].message` for the answer and `agentic_metrics.function_calls`
-for execution IDs, success and cost. The Gateway omits `total_llm_cost` and
-`total_cost` when it cannot resolve pricing.
+Gateway replaces any supplied `tools` with tools from the requested configuration
+IDs. The model may answer directly. Both chat routes accept `tool_choice` as
+`"none"`, `"auto"`, `"required"` or a named function such as
+`{"type":"function","function":{"name":"my_search"}}`. Use the tool name
+exposed to the model. Malformed choices return `400`.
 
-The [chat request model](../../Shared/ConduitLLM.Core/Models/ChatCompletionRequest.cs)
-and [end-to-end search fixture](../../Tests/ConduitLLM.GatewayNativeAotTests/NativeFunctionExecutionProbe.Agentic.cs)
-show the Conduit extensions. The [Gateway OpenAPI schema](../../Services/ConduitLLM.Gateway/openapi-gateway.json)
-omits these fields. Use a raw JSON request if your client drops them.
+Read `choices[0].message` for the answer. Check `agentic_metrics.function_calls`
+for each call's `success`, `cost` and, when available, `function_execution_id`.
+A failed search can still lead to an assistant reply. The
+[search fixture](../../Tests/ConduitLLM.GatewayNativeAotTests/NativeFunctionExecutionProbe.Agentic.cs)
+shows one search followed by a final reply.
+
+## Approve calls in your application
+
+1. Set `enable_agentic_mode` to `false` on **every turn**. Inspect
+   `choices[0].message.tool_calls` for proposed actions.
+2. Check each function name against your allowlist. Parse `function.arguments`
+   as JSON and validate permissions and inputs before executing an approved call.
+3. Append the assistant message to `messages`, then one `tool` message per call.
+   Set `tool_call_id` to that call's `id` and `content` to its result or a denial.
+   Send the updated conversation and repeat if the model requests more calls.
 
 ## Control execution and cost
 
-- For manual handling, set `enable_agentic_mode` to `false`. Inspect the returned
-  `tool_calls` before executing anything. Validate permissions and arguments,
-  then include the assistant message and a `tool` message for each call with
-  its matching `tool_call_id` in the next request. Report a denial for any
-  rejected action.
-- In automatic mode, [the orchestrator](../../Shared/ConduitLLM.Core/Services/AgenticOrchestrationService.cs)
-  can run several calls in parallel. It runs them sequentially when arguments
-  reference another call's ID. Use separate turns when one call needs data
-  from another. Treat external results as untrusted input.
-- Check `GET /v1/admin/global-settings` for deployment overrides. The
-  [defaults](../../Services/ConduitLLM.Admin/Services/GlobalSettingDefinitionRegistry.cs)
-  are `Agentic.DefaultEnabled=true`, `Agentic.MinIterations=1` and
-  `Agentic.MaxIterations=5`. The request limit must fall between the configured
-  minimum and maximum. Omitting it selects the maximum.
-- One iteration can execute several functions. At the limit, the Gateway can
-  make an additional model call to finish the answer. Budget for both model
-  and function charges against the key group's balance.
+Check `GET /v1/admin/global-settings` for overrides. The
+[defaults](../../Services/ConduitLLM.Admin/Services/GlobalSettingDefinitionRegistry.cs)
+are `Agentic.DefaultEnabled=true`, `Agentic.MinIterations=1` and
+`Agentic.MaxIterations=5`. Set `max_agentic_iterations` within this range.
+Omitting it selects the configured maximum.
+
+One iteration can run several functions in parallel. The
+[orchestrator](../../Shared/ConduitLLM.Core/Services/AgenticOrchestrationService.cs)
+runs calls sequentially if arguments reference another call's ID. Use separate
+turns when one call needs another's output. Treat results as untrusted input.
+At the limit, Gateway can make an extra model call to finish the answer.
+Budget for both model and function charges. Unresolved pricing can leave
+`total_llm_cost` or `total_cost` absent from `agentic_metrics`.
 
 ## Watch progress and diagnose failures
 
-Set `stream` to `true` on the Conduit route for named `tool-executing` and
-`tool-result` events. The [standard chat stream](openapi-maintenance.md#gateway-streaming)
-uses OpenAI chunks without those events. On [Native AOT](../operations/gateway-native-aot-feature-matrix.md),
-agentic chat support covers non-streaming configured Exa search.
+Set `stream` to `true` on the [Conduit chat route](README.md#gateway-streaming).
+Match `tool-executing` events by `tool_call_id`. The same event carries
+`status` values `started`, `completed` and `failed`. The standard route omits
+these events. [NativeAOT canaries](../operations/gateway-native-aot-feature-matrix.md)
+support non-streaming agentic Exa search only.
 
 | Symptom | What to check |
 | --- | --- |
 | `403 function_not_allowed` | Confirm the virtual key has access to every requested configuration ID. |
-| `400` for configuration IDs or iterations | Check that each ID exists, is enabled and uses an integer. Check the configured iteration range. |
-| Repeated calls or no useful result | Review the prompt, function descriptions and `agentic_metrics.function_calls`. Use manual mode to inspect the proposed arguments. |
-| Timeout or uncertain outcome | Record `x-request-id`. If you have a `function_execution_id`, use the same virtual key to check `GET /v1/conduit/functions/executions/{executionId}` before retrying. |
+| `400` for configuration IDs or iterations | Use integer IDs for enabled configurations and check the iteration range. |
+| Timeout or disconnect | Record `x-request-id`. Use any `function_execution_id` to [inspect the execution](function-resources.md#inspect-an-execution) with the same virtual key. |
 
-Replaying a chat can repeat side effects and charges. For **direct** function
-calls, `POST /v1/conduit/functions/execute` supports `Idempotency-Key`. Reuse
-the same key and payload for a retry. See [execution recovery](function-resources.md#retrying-an-execution)
-for in-progress and uncertain outcomes.
+Replaying chat can repeat side effects and charges. The
+[direct execution retry protocol](function-resources.md#retrying-an-execution)
+does not cover chat.

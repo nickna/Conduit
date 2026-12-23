@@ -1,64 +1,68 @@
 # Batch billing and reconciliation
 
-A [batch job](batch-jobs.md) can finish while its charge still needs review. In WebAdmin,
-check both the provider outcome and the settlement. For admission controls and alert
-triage, see [Operate batch inference](../operations/batch-rollout.md).
+A [batch job](batch-jobs.md) can finish while its charge still needs review. Check
+**Execution** and **Billing** separately. Use [Operate batch inference](../operations/batch-rollout.md)
+to configure admission, investigate alerts or drain a route.
+
+## Monitoring in WebAdmin
+
+As a site administrator, open **Batch jobs**, select **Only jobs needing attention**
+and choose **Apply filters**. Leave the job status unrestricted to include completed
+jobs with unsettled charges. Filter by time, provider instance, model alias or original
+virtual key. Open the job and check the recorded row outcomes and billing details.
+
+| Billing field | Meaning |
+| --- | --- |
+| Reserved maximum | Recorded reservation. [Inspect the hold](#inspect-the-hold) for the current Redis amount. |
+| Confirmed row charges | Sum of logged charges so far, which can cover only part of the file. |
+| Actual settled cost | Final amount charged to the original billing group. |
+| Estimated standard cost | Cost of the same usage at the standard rates saved at admission. |
+| Estimated savings | Estimated standard cost minus actual settled cost. |
+
+For API access, use a master credential with the [Admin API](../../Services/ConduitLLM.Admin/openapi-admin.json).
+`GET /v1/admin/batches?needsAttention=true` lists jobs across the deployment.
+`GET /v1/admin/batches/{id}` returns USD as strings with eight fractional digits.
+Zero is a valid amount. If a comparison is unavailable, check `comparisonNote`.
+
+Download retained `input`, `output` and `error` files from **Private files** or
+`GET /v1/admin/batches/{id}/files/{kind}`. Absent, expired or deleted files return 404.
+`POST /v1/admin/batches/{id}/cancel` returns 202 while cancellation is pending or 409
+for a terminal job. Cancellation leaves a suspended job awaiting reconciliation.
 
 ## What is held and billed
 
 1. **Admission** freezes the prices and checks that the original virtual key group can
    afford the entire file. Funds remain available until the worker reserves them, so
    concurrent submissions can pass this check and later fail before inference.
-2. **Reservation** covers the sum of row maxima rounded upward to eight decimals. Text
-   uses the projected request body's UTF-8 byte count as a prompt-token allowance,
-   subject to the model input limit. The calculation covers every choice, bounded output
-   and the highest applicable cache and reasoning rates. Images require an explicit model
-   input limit. A request whose cost cannot be bounded is ineligible.
+2. **Reservation** rounds each row maximum upward to eight decimals before summing.
+   For text, the [estimator](../../Services/ConduitLLM.Gateway/Billing/ChatSpendEstimator.cs)
+   uses the rewritten request body's UTF-8 byte count as a prompt-token allowance,
+   capped at the model input limit. Images require the full model input limit.
+   The calculation covers every choice, bounded output and the highest applicable cache
+   and reasoning rates. A request whose cost cannot be bounded is ineligible.
 3. **Dispatch** rechecks the key, group, hold and available balance before creating the
    upstream job. A queued hold must still be valid. A started hold survives ordinary
    expiry. A definite failure before upstream creation releases the hold. An uncertain
    submission requires [operator recovery](#operator-recovery).
-4. **Settlement** prices reported usage at the frozen rates. Groq charges cached batch
-   reads at the regular batch input rate. Separate reasoning rates require reasoning usage.
-   Where configured, a trusted final provider charge receives the frozen markup once.
-   Estimates cannot establish the final charge.
+4. **Settlement** [prices reported usage](../../Shared/ConduitLLM.Core/Services/CostCalculationService.Batch.cs)
+   at frozen rates. Groq uses the batch input rate for cached reads. Separately priced
+   reasoning requires a reported count for nonzero output. Where configured, a trusted
+   final provider charge takes precedence and receives the frozen markup once.
 
 Each confirmed row has one request log with its batch ID, custom ID and billing request ID.
 The worker rounds charges to eight decimals, with midpoints away from zero, then sums them.
 The original group receives a single ledger receipt keyed by the batch billing request ID,
 even after key reassignment. Retries reuse the billing timestamp. Ledger confirmation retires
-the unused hold. This path applies in every synchronous billing admission mode.
+the unused hold. These rules apply in every synchronous billing admission mode.
 
-Cancellation, failure and expiry can leave billable rows. Explicitly unbilled rows can settle
-at zero. Incomplete, conflicting or over-budget evidence delays the debit. The worker records
-confirmed rows and asks Redis to raise the hold if the confirmed subtotal exceeds it.
-Only a successful update ensures the hold covers that subtotal. If the worker records
-`batch_hold_unverified`, review the error and [inspect the live Redis receipt](#inspect-the-hold).
+Cancellation, failure and expiry can leave billable rows. Explicitly unbilled rows can
+settle at zero. Missing usage, conflicting evidence or a charge above the reservation
+delays the debit. The worker records confirmed rows and asks Redis to raise the hold
+if the subtotal exceeds it. For `batch_hold_unverified`, [inspect the live Redis receipt](#inspect-the-hold).
 The previous hold may be too small. Settlement retries never restart inference.
 
-## Monitoring in WebAdmin
-
-Open **Batch jobs** and select **Only jobs needing attention** to find overdue work, uncertain
-submissions and settlement exceptions across all statuses. Filter by time, instance, model
-alias or original key. The amounts answer different questions.
-
-| Field | Meaning |
-| --- | --- |
-| Reserved maximum | Recorded reservation. Use `inspect` below for the live Redis hold. |
-| Confirmed cost | Sum of the logged row charges so far. |
-| Actual cost | Amount settled against the original billing group. |
-| Estimated savings | Estimated standard cost of the same rows at frozen rates minus the actual charge. |
-
-The API sends USD as strings with eight fractional digits. A `null` comparison means the
-estimate is unavailable. Check for missing usage, incomplete settlement or a provider charge
-without a comparable standard quote. A zero amount is a valid monetary value.
-
-The [Admin contract](../../Services/ConduitLLM.Admin/openapi-admin.json) defines the
-deployment-wide `/v1/admin/batches` operations. Use a master credential for API access.
-WebAdmin checks site-admin access and forwards the operator's audit identity. Requesting
-cancellation returns 202 while outstanding or 409 for a terminal job. A suspended job stays
-suspended. Admin streams retained `input`, `output` and `error` files directly and returns
-404 for absent, expired or deleted files.
+Deleting the original key or group during billing returns 409. Retained request logs also
+protect their referenced key and billing group after settlement. You can still disable the key.
 
 ## Operator recovery
 
@@ -73,30 +77,39 @@ executable. Replace `41` with the original virtual key ID and `batch_example` wi
 dotnet ConduitLLM.Gateway.dll batch-accounting inspect 41 batch_example
 ```
 
-Compare the original group, Redis receipt, live hold, confirmed charges, upstream IDs and
-settlement with the manifest lines, outcomes and request logs. A missing, conflicting or
-unavailable receipt leaves the held amount unknown. Never clear a hold to force a retry.
+The first JSON record identifies the job, original group, provider account, receipt and
+settlement. The remaining records show each line's outcome, usage presence, cost and log ID.
+A missing, conflicting or unavailable receipt leaves the held amount unknown. Never clear
+a hold to force a retry or submit a replacement job to recover results.
+
+| Evidence | Action |
+| --- | --- |
+| Execution is suspended and the original provider job exists | [Attach the job](#attach-a-verified-upstream-job) to resume polling. |
+| The job is terminal and settlement needs reconciliation | [Resolve uncertain charges](#resolve-uncertain-charges). |
+| The provider confirms that no invocation occurred | Follow the [non-invocation checks](#resolve-uncertain-charges) before releasing the hold. |
+| The provider cannot confirm the outcome | Preserve the evidence and hold until the provider can verify the submission. |
 
 ### Attach a verified upstream job
 
-After a lost create response, locate the job on the original provider account. If the
-provider cannot determine what happened, keep the hold in place. When a matching job exists,
-`attach` verifies its original input file before resuming polling.
+Locate the job on the original provider account. `attach` verifies its ID and uploaded
+input file, plus the endpoint and completion window when the provider reports them.
 
 ```sh
 dotnet ConduitLLM.Gateway.dll batch-accounting attach 41 batch_example provider_job_id operator_name "Verified original upload on provider invoice 112"
 ```
 
+After a successful attachment, monitor the original job in WebAdmin.
+
 ### Resolve uncertain charges
 
-Use `resolve` for a terminal job with uncertain accounting or a verified non-invocation.
 Compare the manifest, provider statement, local logs and any partial files. A saved provider
 job ID and terminal status remain usable after file expiry.
 
-Supply the **total for the whole batch**, including confirmed charges. List only rows needing
-evidence. Valid outcomes are `succeeded`, `failed`, `cancelled` and `expired`. If every row
-already has a confirmed cost and only the over-reservation total needs approval, use an empty
-array. This `approved-plan.json` example adds 0.05 USD on line 2 to 0.20 USD already confirmed.
+Supply the **total for the whole batch**, including confirmed charges. Use nonnegative USD
+numbers with up to eight decimal places. List only rows needing evidence, identified by
+their original line numbers. Valid outcomes are `succeeded`, `failed`, `cancelled` and
+`expired`. If all costs are confirmed and only a total above the reservation needs approval,
+use an empty array. This `approved-plan.json` adds 0.05 USD on line 2 to 0.20 USD already confirmed.
 
 ```json
 {
@@ -125,5 +138,5 @@ identity and approval time. After interruption, replay the **same plan**. The co
 changes to the pinned plan or conflicts with confirmed outcomes, charges or ledger amounts.
 Use your audited ledger adjustment process for discrepancies with confirmed charges.
 
-Deleting the original key or group during billing returns 409. Retained request logs also
-protect their referenced key and billing group after settlement. You can still disable the key.
+Run `inspect` again and verify the settlement, ledger amount and remaining hold against
+the approved evidence.
