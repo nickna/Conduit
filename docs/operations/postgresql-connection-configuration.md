@@ -1,11 +1,13 @@
 # PostgreSQL connection configuration
 
-Use a [supported PostgreSQL version](dotnet11-database-compatibility.md).
-Set `DATABASE_URL` for Gateway, Admin and the [release migrator](deployment/migration-deployment-strategy.md).
-Each process needs a host, database and username. The password is optional when
-another authentication mechanism is configured. Both PostgreSQL URIs
-(`postgres://` or `postgresql://`) and Npgsql connection strings work. These
-examples specify the same connection.
+Set `DATABASE_URL` on Gateway, Admin and the [release migrator](deployment/migration-deployment-strategy.md).
+Check that all three target the same database on a [supported PostgreSQL version](dotnet11-database-compatibility.md).
+The [connection manager](../../Shared/ConduitLLM.Persistence.Composition/Data/ConnectionStringManager.cs)
+requires a host, database and username. Provide a password unless another
+authentication mechanism is configured.
+
+Use a PostgreSQL URI (`postgres://` or `postgresql://`) or an Npgsql
+connection string. These examples use the same illustrative credentials.
 
 ```text
 postgresql://app:p%40ss%3Bword@[::1]:5432/conduit%20test?SSL%20Mode=Require&Maximum%20Pool%20Size=80
@@ -34,15 +36,20 @@ for EF contexts, typed stores, schema checks and warmup. Admin also uses that
 pool for the raw `database_health` check. A saturated application pool can
 therefore affect health checks even when PostgreSQL itself is reachable.
 
-[Gateway](../../Services/ConduitLLM.Gateway/Extensions/DatabaseServicesExtensions.cs)
-uses the `CoreAPI` profile (10–150 connections) and
-[Admin](../../Services/ConduitLLM.Admin/Extensions/CoreExtensions.cs) uses
-`AdminAPI` (5–75). Each explicitly supplied setting overrides the corresponding
-[default](../../Shared/ConduitLLM.Core/Data/Constants/DatabaseConstants.cs).
-When setting a maximum below the profile minimum, set the minimum too.
+| Process | Profile | Default minimum | Default maximum |
+| --- | --- | --- | --- |
+| [Gateway](../../Services/ConduitLLM.Gateway/Extensions/DatabaseServicesExtensions.cs) | `CoreAPI` | 10 | 150 |
+| [Admin](../../Services/ConduitLLM.Admin/Extensions/CoreExtensions.cs) | `AdminAPI` | 5 | 75 |
+
+Explicit settings override the corresponding [defaults](../../Shared/ConduitLLM.Core/Data/Constants/DatabaseConstants.cs).
+When lowering the maximum below the profile minimum, lower the minimum too.
 The migrator and EF design tools use Npgsql defaults for omitted options.
-Budget capacity across all replicas, including separate
-[distributed lock sessions](distributed-locks.md).
+
+Multiply each pool maximum by the number of replicas, including overlap
+during a rollout. For example, two default Gateway replicas and one Admin
+can use 375 application connections. Allow additional capacity for
+[distributed locks](distributed-locks.md), messaging, migrations and
+administrative sessions.
 
 Callers dispose each borrowed connection. Disposing an EF context or a
 [factory](../../Shared/ConduitLLM.Persistence.Composition/Data/DatabaseConnectionFactory.cs)
@@ -50,8 +57,10 @@ connection returns the lease. The host disposes the data source at shutdown.
 
 ## Persistence test fixtures
 
-Dispose each fixture-owned data source after its consumers finish, even if
-two sources use the same connection string. Never clear unrelated pools.
+Use the [parser tests](../../Tests/ConduitLLM.Tests/Core/Data/PostgresConnectionStringParserTests.cs)
+for valid and invalid examples. Dispose each fixture-owned data source
+after its consumers finish, even if two sources use the same connection
+string. Never clear unrelated pools.
 The [async-task parity tests](../../Tests/ConduitLLM.IntegrationTests/Tests/AsyncTaskRuntimePersistenceParityTests.cs)
 verify that owned backend sessions and schemas disappear while an unrelated
 pooled connection remains usable.

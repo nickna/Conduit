@@ -1,54 +1,46 @@
-# Messaging throughput and headroom
+# Diagnose a growing Wolverine queue
 
-Wolverine listeners poll PostgreSQL queues. Watch the queue depth and delivery
-rate together. A healthy-looking latency graph can hide diminishing capacity
-because most messages wait for the next poll even when the queue is nearly idle.
+Check delivery rate alongside pending work. A low latency percentile alone
+can hide a queue that is close to its polling limit. Start with the affected
+[endpoint policy](../../Shared/ConduitLLM.Contracts/Messaging/ConduitEndpointPolicies.cs)
+and its [PostgreSQL listener](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineEndpointPolicy.cs).
 
 ## Estimate capacity
 
-A listener can claim one batch per poll. Its handlers also need enough time
-to finish each batch. Estimate the maximum messages per second from the
-smaller of these two rates, using seconds for both durations.
+The listener polls every 250 ms. `PrefetchCount` sets the receive batch,
+defaulting to 50 when omitted. Estimate messages per second with the smaller
+of these rates, using seconds for both durations.
 
 ```text
 receive rate = batch size / poll interval
 handler rate = concurrent handlers / mean handler duration
 ```
 
-Check the [endpoint policy](../../Shared/ConduitLLM.Contracts/Messaging/ConduitEndpointPolicies.cs)
-for `PrefetchCount` and concurrency. The [Wolverine listener](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineEndpointPolicy.cs)
-maps prefetch to the maximum receive batch and sets the polling interval.
-
-For example, `spend-update-events` processes messages sequentially on one
-active listener for the whole cluster. Ten messages every 250 ms yields a
-theoretical 40 messages per second. A handler taking more than 25 ms on
-average lowers that rate. Measure with realistic database latency. Adding
-Gateway replicas leaves this listener's concurrency unchanged.
+`spend-update-events` uses one sequential listener across the cluster.
+A batch of ten gives a theoretical 40 messages per second. With an average
+100 ms handler, processing limits it to about ten per second. Adding Gateway
+replicas leaves that queue's concurrency unchanged.
 
 ## Monitor and tune
 
-Measure each queue's mean production handler duration under representative load,
-including database and network waits. Use the [benchmark](#reproducing-the-measurements)
-at that cost to set the queue's capacity and alert thresholds. For example, a
-100 ms spend handler limits a single listener to about 10 messages per second
-even when polling supports 40.
+Use measured capacity under representative load. Starting alert thresholds
+are 60% sustained utilization for a warning and 80% for a page. Investigate
+when pending work exceeds ten seconds of capacity for five minutes.
+Adjust for the queue's latency requirements.
 
-| Signal | Suggested action |
-| --- | --- |
-| Sustained delivery rate divided by measured capacity | Warn at 60% and page at 80%. |
-| Pending rows in `wolverine_queues.wolverine_queue_<name>` | Page when depth exceeds ten seconds of measured capacity for five minutes. |
-
-1. When the receive rate limits throughput, try a larger batch in the
-   benchmark before changing `PrefetchCount`. Strict ordering still applies.
-2. If the handler is slower, check database round trips and contention before
-   increasing the batch size. Preserve spend ordering and verify balance and
-   ledger behavior across keys sharing the same group.
-3. A shorter polling interval adds database work even at idle. Account for
-   the listeners on each host when sizing the database. Measure scans twice
-   over a known interval and divide the difference by elapsed seconds.
+1. **Slow handlers.** Measure database and network waits and lock contention.
+   Preserve spend ordering. Verify balances and ledger entries across keys
+   in the same group before changing any billing policy.
+2. **Full receive batches.** Try a larger batch in an isolated benchmark
+   before changing `PrefetchCount`. Regenerate the [handler adapters](wolverine-static-code-generation.md)
+   when the policy changes.
+3. **High idle database load.** Shorter polling intervals add work on every
+   listening host. Compare two samples of this read-only query over a known
+   interval. Divide each scan count increase by elapsed seconds. These are
+   table accesses and can include other queries.
 
 ```sql
-SELECT schemaname || '.' || relname AS table, seq_scan + idx_scan AS scans
+SELECT schemaname, relname, seq_scan + COALESCE(idx_scan, 0) AS scans
 FROM pg_stat_all_tables
 WHERE schemaname LIKE 'wolverine%'
 ORDER BY scans DESC;
@@ -57,27 +49,29 @@ ORDER BY scans DESC;
 ## Reproducing the measurements
 
 The [transport harness](../../Tests/ConduitLLM.Benchmarks/Messaging/TransportThroughputHarness.cs)
-runs a real Wolverine host with the application endpoint policies. Use a
-disposable PostgreSQL server that can create the benchmark database
-(`conduit_msgbench` by default). Never use the application database. The harness
-publishes synthetic messages with the same queue names as the live services.
-It simulates handler work with a delay. Include the measured production duration
-in `--handler-cost-ms` for each queue. The zero-delay run measures only transport capacity.
+publishes synthetic events using live queue names. **Use a disposable
+PostgreSQL server with no application listeners.** It defaults to localhost
+port 5432, connects to `postgres` and creates or reuses `conduit_msgbench`.
+Verify that target first. See [harness options](../../Tests/ConduitLLM.Benchmarks/Messaging/HarnessSupport.cs)
+for `--database` and `--admin-connection`. Keep credentials out of command history.
+
+Run from the repository root. Use `spend`, `webhook`, `image`, `video` or
+`gateway-default`. The harness simulates work with a delay. Include the
+measured handler cost for the target queue.
 
 ```bash
-# Ceiling for one queue, sweeping simulated handler cost
+# Measure saturation at several handler costs. Zero measures transport alone.
 dotnet run -c Release --project Tests/ConduitLLM.Benchmarks -- transport-throughput \
     --queue spend --messages 600 --handler-cost-ms 0,5,15,30,60
 
-# Latency at a fixed offered load (the only way to get a meaningful latency figure)
+# Choose an offered rate below measured capacity for latency measurements.
 dotnet run -c Release --project Tests/ConduitLLM.Benchmarks -- transport-throughput \
     --queue spend --messages 400 --handler-cost-ms 15 --rate 20
 
-# Effect of a proposed retune, before committing it to ConduitEndpointPolicies
+# Compare with the same workload at a larger receive batch.
 dotnet run -c Release --project Tests/ConduitLLM.Benchmarks -- transport-throughput \
-    --queue spend --messages 800 --receive-batch 50
+    --queue spend --messages 600 --handler-cost-ms 0,5,15,30,60 --receive-batch 50
 ```
 
-Choose `spend`, `webhook`, `image`, `video` or `gateway-default` for `--queue`.
-Omit `--rate` to measure maximum throughput. Set it below that limit when
-measuring latency so a growing backlog won't dominate the result.
+Omit `--rate` to measure saturation. The `--receive-batch` override applies
+to tuned queues. `gateway-default` uses its own fixed listener configuration.

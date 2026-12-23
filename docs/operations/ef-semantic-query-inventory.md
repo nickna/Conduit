@@ -1,15 +1,16 @@
-# Compiler inventory of EF query callsites
+# Compare EF query call sites across build profiles
 
-Use the [inventory collector](../../scripts/aot/collect-ef-query-inventory.ps1)
-to compare how the compiler resolves EF operations in the managed and native
-Admin and Gateway builds. The [analyzer](../../tools/ConduitLLM.EfQueryInventory/)
-records symbols and source locations. Runtime coverage requires the
-[PostgreSQL parity tests and native probes](../architecture/persistence.md).
+Use the [collector](../../scripts/aot/collect-ef-query-inventory.ps1) to find
+which methods the compiler binds in Admin and Gateway. One record represents
+a compiler call site. To verify which queries actually run, use the
+[PostgreSQL parity tests](../architecture/persistence.md) and
+[native process gate](gateway-native-aot-feature-matrix.md#native-process-gate).
 
 ## Collecting evidence
 
-Use PowerShell 7 with Git and the repository’s .NET SDK. Choose a new output
-directory for every capture. No database connection is required.
+Run from the repository root with PowerShell 7, Git and the SDK selected by
+[global.json](../../global.json). Choose a fresh directory on a host that
+allows private directory permissions. Collection needs no database.
 
 ```powershell
 pwsh -NoProfile -File scripts/aot/collect-ef-query-inventory.ps1 `
@@ -18,18 +19,19 @@ pwsh -NoProfile -File scripts/aot/collect-ef-query-inventory.ps1 `
   -CommandTimeoutSeconds 300
 ```
 
-The default run extracts four separate copies from one `git archive` of
-the requested commit. Uncommitted service changes are excluded. The tool
-build uses its own source copy, so you can inspect a committed service tree
-with a local analyzer. Output stays private to the current user. The host
-must allow the collector to set directory permissions.
+The default run extracts a separate copy of one `git archive` for each
+service and profile. Local service edits are excluded. Both profiles use
+Release builds. The `normal` profile sets `PublishAot=false`. The `native`
+profile sets `PublishAot=true` and compiles with `CONDUIT_NATIVE_AOT`.
+Select `win-x64` or `linux-x64` with `-NativeRuntime`. This pass stops before
+linking and leaves experimental EF tooling disabled.
 
-The collector builds Admin and Gateway in Release mode with `PublishAot=false`,
-then with `PublishAot=true` and the `CONDUIT_NATIVE_AOT` symbol.
-`-NativeRuntime` selects `win-x64` or `linux-x64`. This compiler pass stops
-before the native linker and does not enable experimental EF tooling.
+The collector builds the [analyzer](../../tools/ConduitLLM.EfQueryInventory/)
+from a separate copy of the local tool source. To supply a built DLL instead,
+use `-AnalyzerAssemblyPath`. The collector copies and hashes it but records
+its source identity as `UNKNOWN`.
 
-To inspect just the managed Admin graph, run the following command.
+For a narrower comparison, select the service and profile explicitly.
 
 ```powershell
 pwsh -NoProfile -File scripts/aot/collect-ef-query-inventory.ps1 `
@@ -37,73 +39,46 @@ pwsh -NoProfile -File scripts/aot/collect-ef-query-inventory.ps1 `
   -ArtifactDirectory artifacts/ef-query-inventory/admin-release
 ```
 
-`-AnalyzerAssemblyPath` skips the tool build, copies the supplied DLL
-and records its hash. Its source identity remains `UNKNOWN`. Prefer the
-default build for results intended for review.
-
-If the compiler succeeded but diagnostic reconciliation failed, use
-`-Resume -ArtifactDirectory <prior-capture>` with the same profiles, services
-and runtime identifier. Resume verifies original hashes before reusing any
-compiler result. A failed build, missing capture seals or changed compiler
-arguments require a new directory.
-
 ## Records and integrity checks
 
-The collector pins the bounded process and private-path helpers in
-[measure-native-container.ps1](../../scripts/aot/measure-native-container.ps1).
-Changing that file requires review and an updated pin. The collector records
-both the original helper hash and the hash after setting the working directory.
+Start with `inventory.json` and the [inventory schema](../../scripts/aot/ef-query-inventory.schema.json).
+Each `graphs/<profile>-<service>/inventory.json` links to per-project
+`compiler-inputs.b64` and `diagnostics.sarif`. The collector injects the
+analyzer through an isolated `CustomAfterMicrosoftCommonTargets` import.
 
-An isolated `CustomAfterMicrosoftCommonTargets` import injects the analyzer.
-Normal builds omit it. For each project the collector retains the compiler
-inputs and the original SARIF file, including these diagnostics.
+| Diagnostic | What it establishes |
+| --- | --- |
+| `CEQ0000` | One compilation sentinel with syntax-tree checksums, defines and reference identities |
+| `CEQ0001` | A resolved call with target and original symbols, caller, assembly, span, source checksum, root and expression dependencies |
+| `CEQ0002` | A query-shaped name in inactive preprocessor text, without a bound symbol |
 
-| ID | Meaning |
-|---|---|
-| `CEQ0000` | One compilation sentinel, including syntax-tree checksums, defines, and reference identities |
-| `CEQ0001` | A resolved callsite with exact target, original and reduced method symbols, assembly, caller, span, source checksum, root evidence, and expression dependencies |
-| `CEQ0002` | Query-shaped names in inactive preprocessor text without bound symbols |
+On failure, inspect the stage in `inventory.json` and the arguments, logs,
+exit code and process receipts in `commands/<stage>/`. Keep the original
+capture private. The collector checks project completeness, analyzer errors,
+sentinels, compiler inputs and tracked source checksums against the archive.
+Generated trees can exist only in memory. The collector also pins the
+[bounded process and private path helpers](../../scripts/aot/measure-native-container.ps1).
+Review helper changes before updating the pin.
 
-Check the original command logs and SARIF if collection fails. The
-collector rejects analyzer errors, failed builds, missing or duplicate
-compilation sentinels, missing projects, inconsistent compiler inputs and
-source files that differ from the Git archive. Generated syntax trees can
-exist solely in memory and retain their compiler checksums. The collector
-seals inputs, references, SARIF and command output before reconciling the
-diagnostics. Changing them invalidates a resumed capture.
-
-`inventory.json` is the inspectable aggregate. `graphs/<profile>-<service>/inventory.json`
-contains a reconciled graph. Per-project `compiler-inputs.b64` and
-`diagnostics.sarif` remain beside it. `commands/<stage>/` retains stdout, stderr,
-arguments, working directory, exit code, elapsed time, and process-join receipts.
-The versioned JSON shape is described by
-[the inventory schema](../../scripts/aot/ef-query-inventory.schema.json).
+If the compiler succeeded but reconciliation failed, retry with `-Resume`
+and the original `-ArtifactDirectory`, profiles, services and runtime.
+Resume rechecks the sealed inputs, references, SARIF and command output.
+A failed build, missing seal or changed arguments require a fresh capture.
+See [analyzer tests](../../Tests/ConduitLLM.EfQueryInventoryTests/README.md)
+and [resume checks](../../Tests/ConduitLLM.EfQueryInventoryTests/ResumeContracts.ps1).
 
 ## Reading the result
 
-`status=captured` means the requested compiler graphs reconciled. A per-graph
-`complete=true` has that same limited meaning. The top-level runtime reachability
-remains `UNKNOWN`, and complete runtime query scope, native publication, and
-native repository-suite qualification remain false. A failed collection retains
-its stage and private original evidence and exits unsuccessfully.
-
-Read classifications alongside each call's root and expression dependencies.
-Calls to in-memory helpers can resemble EF queries. A root marked `unknown`
-needs further review, even on an `ef.sync-enumeration` record. ADO.NET
-execution includes recognized `DbCommand` calls, excluding simple
-`GetDbConnection` access. The analyzer can miss implicit enumeration, unlisted
-APIs such as `Enumerable.ToLookup`, runtime-generated expressions and callbacks.
-
-The conditional exclusion ledger includes matching names from files outside
-the compilation. Comments and strings can match. These entries and inactive
-preprocessor observations do not count as resolved calls.
-
-Comparisons across profiles should use source-relative project and file identity,
-span, exact symbol, and classification. Shared projects appear in both service
-graphs, so adding all graph counts double-counts those compiler callsites.
-Preserve the original receipts when deduplicating and verify any runtime
-claim with the relevant PostgreSQL workload.
-
-See the [analyzer tests](../../Tests/ConduitLLM.EfQueryInventoryTests/README.md)
-and [resume checks](../../Tests/ConduitLLM.EfQueryInventoryTests/ResumeContracts.ps1)
-when changing how the collector records, verifies or resumes a capture.
+- `status=captured` and graph `complete=true` mean the requested compiler
+  inputs reconciled. Runtime reachability remains `UNKNOWN`. Collection
+  cannot establish full runtime coverage, native publication or repository parity.
+- Check the root and expression dependencies even for `ef.sync-enumeration`.
+  An `unknown` root might refer to an in-memory helper. Recognized `DbCommand`
+  calls count as ADO.NET execution. Simple `GetDbConnection` access does not.
+- Treat inactive text and the conditional exclusion ledger as search hints.
+  Files outside the compilation can match on comments or strings. Implicit
+  enumeration, unlisted APIs such as `Enumerable.ToLookup`, generated
+  expressions and callbacks can escape detection.
+- Compare by source-relative project and file, span, exact symbol and
+  classification. Shared projects appear under both hosts. Deduplicate
+  their call sites before totaling counts and preserve the original receipts.

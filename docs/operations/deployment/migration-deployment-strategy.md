@@ -1,61 +1,76 @@
 # Deploy database migrations
 
-Run the [standalone migrator](../../../tools/ConduitLLM.Migrator/MigrationRunner.cs)
-once per release against the target [PostgreSQL database](../postgresql-connection-configuration.md).
-It applies EF Core migrations, attempts to seed default data and provisions Wolverine
-storage for both APIs. Gateway and Admin only check the schema during startup.
+**Even a beta tag can take running APIs out of service.**
+The [production job](../../../.github/workflows/release.yml) runs the standalone
+migrator from the verified Admin image before publishing the three managed
+images. Each API in `Wait` mode checks for its exact schema at startup and
+on every readiness probe. Reverting image tags leaves the database upgraded.
+
+## Before tagging
+
+1. Verify the target of `CONDUIT_RELEASE_DATABASE_URL` in the `production`
+   environment and identify every service sharing that database. The release
+   runner needs network access. Compare the ordered history on the primary
+   with the candidate's [migration inventory](../../../scripts/ci/managed-qualification/schema.json)
+   (`previous` followed by `upgrade`). Investigate gaps and unknown entries.
+   If the history table is missing, stop and confirm this is a fresh install.
+
+   ```sql
+   SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId" COLLATE "C";
+   ```
+
+2. Review the pending changes in the `conduit-migrations-idempotent` artifact
+   from the candidate's [migration CI](../../../.github/workflows/migration-validation.yml).
+   CI applies the SQL twice to an isolated database and compares the history
+   with EF's inventory after each pass. The SQL covers EF migrations only.
+   The [migrator](../../../tools/ConduitLLM.Migrator/MigrationRunner.cs) also
+   seeds defaults and provisions Wolverine storage for both hosts.
+3. Rehearse on a restored copy. Check [mapping aliases](#mapping-alias-upgrade)
+   and [function relationships](../function-inverse-relationship-migration.md)
+   if those migrations are pending. Follow the [managed rollout procedure](../dotnet11-managed-qualification.md#managed-rollout-and-rollback-procedure)
+   to verify backups, qualify a recovery set against the upgraded schema
+   and drain traffic **before** starting the release.
 
 ## Release sequence
 
-1. Build and [validate the candidate images](../ci-validation.md). Plan the
-   rollout and fallback around the target schema. **Both APIs check for an
-   exact schema version on every readiness probe.** Older instances may
-   become unready when the schema advances.
-2. Run the migrator from the tested Admin image. A multi-architecture release
-   needs one run on the release runner's native platform.
-3. Require exit code `0` before promoting tags or deploying either API.
-   [Seeding failures](../../../Shared/ConduitLLM.Configuration/Data/SimpleMigrationService.cs)
-   can still return `0`. Check each run's log for `Error seeding default data`.
-4. Verify `/health/ready` on both hosts. Before [enabling scheduled cleanup](media-cleanup-configuration.md#enable-scheduled-deletion-safely),
-   check `GET /v1/admin/media-retention-policies` for a default. If missing,
-   create or select an appropriate policy and use
-   `POST /v1/admin/media-retention-policies/{id}/set-default`. Verify the default
-   again so age-based cleanup covers groups with no assigned policy or override.
-5. On a fresh install,
-   [import the catalog](../../api-guides/model-catalog.md) or configure
-   models and prices manually before enabling billable routes.
-
-The [release workflow](../../../.github/workflows/release.yml) uses the
-`CONDUIT_RELEASE_DATABASE_URL` secret in the `production` GitHub environment.
-The runner needs database access. The workflow runs the tested Admin digest
-before promoting the verified image set.
+1. Follow the [release procedure](../../Versioning.md#prepare-a-release).
+   After registry preflight, the workflow runs the tested Admin digest once
+   for the database, even when publishing for multiple architectures.
+   Avoid starting a second migrator alongside the release job.
+2. Check the migrator's exit code and logs. The workflow requires exit code
+   `0` to promote tags. [Seeding errors](../../../Shared/ConduitLLM.Configuration/Data/SimpleMigrationService.cs)
+   can still produce `0`. Investigate `Error seeding default data` before
+   sending traffic to the new hosts.
+3. Verify migration history and deploy the three digests from `image-set.json`.
+   Check `/health/ready` on Admin and Gateway. If promotion stopped, keep
+   traffic drained and follow [release recovery](../ci-validation.md#release-recovery).
+4. On a fresh install, [import the catalog](../../api-guides/model-catalog.md)
+   or configure models and prices before enabling billable routes.
+   Before [scheduled cleanup](media-cleanup-configuration.md#enable-scheduled-deletion-safely),
+   verify a default policy with `GET /v1/admin/media-retention-policies`.
+   If missing, create or select an appropriate policy, use
+   `POST /v1/admin/media-retention-policies/{id}/set-default` and check again.
+   This covers groups without an assigned policy or override.
 
 ## Mapping alias upgrade
 
-Before authorizing a release that applies
-`20261221013457_EnforceMappingAliasUniqueness`, finish the
-[alias and destination checks](../../../scripts/migrations/README.md#check-model-mapping-aliases-before-upgrading).
-Drain the old hosts and pause mapping and identifier edits through cutover.
+For `20261221013457_EnforceMappingAliasUniqueness`, pause mapping and
+identifier edits through cutover. Complete the [alias and destination checks](../../../scripts/migrations/README.md#check-model-mapping-aliases-before-upgrading).
+Disabling a mapping still reserves its alias. Even when the canonical model
+stays the same, a request may reach a different provider after the upgrade.
 
-**Do not start production migration until a complete recovery image set
-is qualified and retained by digest.** On an isolated copy of the upgraded
-database, start the recovery Admin and Gateway in Wait mode, check readiness,
-and test direct and chat routing for the approved client spellings with
-fixture providers. Check the matching WebAdmin against those hosts. Keep
-the results and all three digests available independently of channel tags.
-The [rehearsal pin](../../../scripts/ci/managed-qualification/README.md)
-uses older alias behavior and cannot serve as this recovery set.
-
-If promotion fails after migration, keep traffic drained. Restoring the old
-tags leaves the database upgraded and the previous APIs fail readiness.
-Deploy the qualified set together, verify readiness and routes again, and
-follow [release recovery](../ci-validation.md#release-recovery) to reconcile
-the registry and promotion ledger before resuming traffic.
+On the upgraded copy, start recovery Admin and Gateway in `Wait` mode and
+check readiness. Test direct and chat routing for the approved client
+spellings with fixture providers. Check the matching WebAdmin. Retain the
+results and all three digests independently of channel tags.
+The [CI rehearsal fallback](../../../scripts/ci/managed-qualification/README.md)
+uses older alias behavior. Qualify a separate production recovery set.
 
 ## Run the migrator
 
 [Compose](../../../docker-compose.yml) runs the one-shot service automatically
-on `docker compose up -d`. This command runs the migration step separately.
+on `docker compose up -d`. To run only the migration and its dependencies,
+first confirm the Compose project and target database.
 
 ```sh
 docker compose run --rm migrate
@@ -75,27 +90,22 @@ docker run --rm --entrypoint dotnet \
 From a source checkout with `DATABASE_URL` set, run
 `dotnet run --project tools/ConduitLLM.Migrator`. For schema development, use
 the [EF migration tools](../../../scripts/migrations/README.md).
-[Migration CI](../../../.github/workflows/migration-validation.yml) validates
-the model and publishes idempotent SQL for review.
 
 ## Troubleshooting and retries
 
-- **Another migrator is running.** A PostgreSQL advisory lock serializes
-  the entire job, including message storage setup. A waiting job checks
-  migration history again after acquiring the lock.
-  `CONDUIT_MIGRATION_LOCK_TIMEOUT_SECONDS` bounds the wait. Zero waits
-  indefinitely.
-- **The migrator failed.** Stop the rollout, inspect the logs and correct
-  the cause before retrying the same command. For error `23514` during
-  `PairFunctionInverseRelationships`, follow the
-  [function relationship recovery procedure](../function-inverse-relationship-migration.md).
-  Check the applied migration ID before rolling back. A tag rollback leaves
-  database changes in place.
-- **Readiness returns 503.** Keep `CONDUIT_MIGRATION_MODE=Wait` and
+- **Another migrator holds the lock.** A PostgreSQL advisory lock covers EF,
+  seeding and message storage. After acquiring it, the next job checks the
+  history again. [Lock timeout](../../../Shared/ConduitLLM.Configuration/Data/MigrationStartupOptions.cs)
+  `CONDUIT_MIGRATION_LOCK_TIMEOUT_SECONDS` defaults to 300 seconds. The
+  release job sets 600. Zero waits indefinitely for the lock.
+- **The migrator failed.** Check applied migrations and logs before retrying
+  the same candidate. For `23514` from `PairFunctionInverseRelationships`,
+  follow [function relationship recovery](../function-inverse-relationship-migration.md).
+  Never edit migration history to make a host ready.
+- **Readiness returns 503.** Compare the [applied and expected versions](../../../Shared/ConduitLLM.Configuration/HealthChecks/PendingMigrationsReadinessCheck.cs)
+  and verify that both APIs and the migrator use the intended database and
+  release. Keep `CONDUIT_MIGRATION_MODE=Wait` and
   `ConduitLLM__Messaging__Wolverine__AutoProvision=false` on the APIs.
-  Compare the applied and expected versions reported by the
-  [schema check](../../../Shared/ConduitLLM.Configuration/HealthChecks/PendingMigrationsReadinessCheck.cs).
-  Check that the migrator and APIs use the same database and release.
   `CONDUIT_MIGRATION_WAIT_TIMEOUT_SECONDS` limits startup polling before
-  shutdown (zero waits indefinitely). Do not use `Skip` to bypass a failed
+  shutdown. Zero waits indefinitely. Do not use `Skip` to bypass a failed
   migration.
