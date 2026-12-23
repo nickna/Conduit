@@ -1,65 +1,85 @@
-# Virtual Key Management
+# Virtual keys in WebAdmin
 
-## Overview
+Create a separate key for each application. WebAdmin itself uses a shared
+**parent virtual key** for browser calls to Gateway. Its group pays for work
+from Chat, Test Function and media generation. Key and balance management
+use [separate Admin credentials](SECURITY-CONSIDERATIONS.md#which-credential-belongs-where).
 
-WebAdmin uses short-lived ephemeral virtual keys for direct browser-to-Gateway requests. The
-long-lived WebAdmin virtual key stays behind the Next.js server boundary.
+## Create an application key
 
-## Flow
+1. In **Virtual Keys → Create Virtual Key**, name the key and select the
+   [group that will pay](../../docs/concepts.md#how-spend-works).
+2. Under **Show Advanced Settings → Allowed Models**, replace **All Models**
+   with the intended aliases. Choose [rate limits](../../docs/operations/rate-limiting.md)
+   and [function grants](#function-access) separately.
+3. Select **Create Key** and use **Copy key** to save the secret securely
+   before selecting **Done**. The [saved key view](../src/components/virtualkeys/ViewVirtualKeyModal.tsx)
+   shows only the prefix. Use the ID to distinguish similar keys.
 
-1. Browser code calls `getBrowserGatewayClient()`.
-2. `ephemeralKeyClient` requests `/api/auth/ephemeral-key` when no unexpired key is cached.
-3. The server retrieves or provisions the WebAdmin virtual key through the local Admin API boundary.
-4. The server asks the Gateway to mint a short-lived key for that virtual key.
-5. The browser's local Gateway client sends the ephemeral key as an opaque Bearer token.
+When editing a key or group, clearing a rate limit removes it on save.
+[Untouched limits](../src/components/virtualkeys/VirtualKeyAccess.test.tsx)
+keep their current values.
 
-The browser cache refreshes a key 30 seconds before expiration. Clearing the browser client also
-clears the ephemeral-key cache. Video status reads can refresh a rejected credential once.
+## First use
 
-Only a confirmed missing Admin setting triggers first-use provisioning. A disabled or expired
-key, an empty balance or a service error leaves the saved key unchanged. Check the key status
-and group balance before retrying. WebAdmin shares concurrent provisioning within one server
-process. When starting several replicas for the first time, initialize one before adding others.
+Opening [Chat](../src/app/chat/hooks/useDiscoveryModels.ts) requests model
+discovery. If the browser needs a token, it calls
+[`POST /api/auth/ephemeral-key`](../src/app/api/auth/ephemeral-key/route.ts).
 
-## Usage
+1. The [server](../src/lib/admin-api/services/FetchSystemService.ts) reads
+   `WebAdmin_VirtualKey` through Admin and validates the configured key.
+   Only an Admin `404` with code `not_found` for the setting starts provisioning.
+2. During provisioning, WebAdmin reuses the group with external ID
+   `webadmin-internal`. If a complete lookup finds none, it creates a group
+   with **1,000 USD in internal credit**. It creates the parent key and stores
+   its plaintext value in the protected global setting. Treat the setting
+   and database backups as secrets.
+3. The server uses the parent to obtain a short-lived Gateway token. The
+   [browser client](../src/lib/client/ephemeralKeyClient.ts) caches it in
+   memory and refreshes on demand when 30 seconds or less remain.
 
-Components and hooks should use the WebAdmin-owned Gateway boundary:
-
-```typescript
-import { getBrowserGatewayClient } from '@/lib/client/browserGatewayClient';
-
-const client = await getBrowserGatewayClient();
-const models = await client.discovery.getModels();
-```
-
-Do not import a published Gateway/Common package or read the SDK workspace from WebAdmin code.
+Concurrent provisioning requests share one lookup within a server process.
+For a new deployment with multiple replicas, initialize one replica first.
+Check the group and key before routing traffic to the others.
 
 ## Function access
 
-New and existing virtual keys start with an empty function allowlist after the entitlement
-migration. Assign the required configuration IDs to keys used for function discovery, direct
-execution, or agentic tool calls. Browser keys inherit access from their parent virtual key.
+New keys start with no function access. To enable tools for WebAdmin, grant
+the configurations to the parent key. Browser tokens inherit those grants.
 
-Open **Virtual Keys → Edit WebAdmin key** to grant or revoke access for Chat and Test Function.
-This reads the configured key ID without creating a key. If it has never been configured, open
-Chat once to initialize it. Chat also requires a model with function calling enabled.
+1. Select **Virtual Keys → Edit WebAdmin key**. The [lookup](../src/components/virtualkeys/WebAdminKeyAccess.tsx)
+   uses `GET /api/auth/ephemeral-key` to resolve the verified parent ID without
+   creating a key or issuing a token. If the setting is absent, follow
+   [first use](#first-use), then reopen the editor.
+2. Under [Allowed functions](../src/components/virtualkeys/FunctionGrants.tsx),
+   select the enabled configurations by ID. Remove obsolete grants, including
+   disabled or unavailable entries. Choose **Save Changes**. If the catalog
+   fails to load, retry the lookup. Existing grants are preserved.
+3. Check discovery in [Chat](chat-features.md) with a model that supports
+   function calling. [Test Function](../src/components/functions/TestFunctionModal.tsx)
+   also needs the configuration's parameter schema. Running a test can cost
+   money or trigger side effects. [Reconcile uncertain executions](../../docs/api-guides/function-resources.md#retrying-an-execution)
+   before retrying.
 
-When creating an operator-managed key, copy the plaintext before closing the dialog.
-Subsequent views display only the prefix. Clearing a rate limit removes it on save.
+On `PATCH /v1/admin/virtual-keys/{id}`, `{"functionConfigurationIds":[12,34]}`
+replaces all grants with configurations 12 and 34. An empty array or `null` revokes all.
+Omitting the field preserves the list. The [WebAdmin adapter](../src/lib/admin-api/services/FetchVirtualKeyService.ts)
+uses `If-Match: *`, so a concurrent edit can overwrite an earlier selection.
+For version-sensitive changes, use the [current ETag and JSON Merge Patch](../../docs/api-guides/admin-contract-migration.md#update-a-resource).
 
-To grant access, set `functionConfigurationIds` on key creation or send a JSON Merge Patch to
-`/v1/admin/virtual-keys/{id}` with the key's current ETag in `If-Match`. For example,
-`{"functionConfigurationIds":[12,34]}` replaces the allowlist with those two configurations.
-An empty array or `null` clears the list. Omitting the field preserves it.
+## When key issuance fails
 
-## Security properties
+[Validation failures](../src/lib/admin-api/services/FetchSystemService.test.ts)
+leave the parent in place. Check the response from `/api/auth/ephemeral-key`.
 
-- The persistent WebAdmin virtual key is handled server-side.
-- In production, the browser uses short-lived Gateway tokens and one-use Admin credentials.
-- Gateway authentication uses `Authorization: Bearer <opaque-key>`.
-- The [development bypass](../../docs/configuration.md#webadmin-sign-in) returns the backend master
-  key to the browser and must only be used on an isolated host.
-- Browser-visible credentials should still be treated as sensitive and never logged.
+| Status | What to check |
+| --- | --- |
+| 401 or 403 | [Session and administrator claim](SECURITY-CONSIDERATIONS.md#check-access). |
+| 402 | Inspect the existing group's balance and pending spend. |
+| 409 | Check for a malformed setting or a missing, disabled or expired parent. |
+| Bare 404 or 503 | Verify the server's Admin URL and service health. A proxy error cannot establish that a setting is missing. |
 
-See [Gateway API Boundary](./GATEWAY_API_BOUNDARY.md) and
-[Admin API Boundary](./ADMIN_API_BOUNDARY.md) for maintenance rules.
+After an interrupted setup, check the saved key and group before creating
+anything manually. To recover a [video status read](websocket-integration.md),
+keep the original task ID. The [Gateway client](../src/lib/client/browserGatewayClient.ts)
+can refresh a rejected token once for that read.

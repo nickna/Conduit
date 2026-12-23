@@ -1,80 +1,58 @@
-# Bulk Mapping Feature
+# Import model mappings in bulk
 
-## Overview
-The Bulk Mapping feature allows administrators to quickly add multiple model mappings from a single provider, automatically discovering model capabilities and checking for conflicts.
+Use **Model Mappings → Bulk Import** to map several models to one provider
+instance. Start with [models and prices in the catalog](../../docs/api-guides/model-catalog.md#first-import)
+and a configured account under **LLM Providers**.
 
-## How to Use
+WebAdmin reads the catalog for the provider **type** and previews each
+mapping for the selected provider **ID**. This preview cannot confirm
+that the upstream account can use each model.
 
-1. **Navigate to Model Mappings**
-   - Go to the Model Mappings page in the WebAdmin
-   - Click the "Bulk Import" button in the top right
+## Choose the aliases
 
-2. **Select a Provider**
-   - Choose a provider from the dropdown
-   - WebAdmin loads models for that provider type and previews mappings for the selected provider ID.
+The [import hook](../src/hooks/useModelMappingsApi.ts) uses the provider model ID
+as both the client alias and the upstream identifier, falling back to the model
+name if the ID is missing. **Model ID** in the table is the catalog record ID.
+Use **Add Mapping** for a custom alias such as `support-chat` or to
+[add another route to an existing alias](admin/routing/README.md#give-an-alias-a-second-route).
 
-3. **Review Discovered Models**
-   - Models are displayed in a table with:
-     - Model ID and Display Name
-     - Capabilities (icons show supported features)
-     - Context length
-     - Status (Available, Exists or Unavailable)
-   - WebAdmin selects available models and disables conflicting or unresolved mappings.
+## Review and create
 
-4. **Configure Settings**
-   - **Default Priority**: Set the priority for all new mappings (0-100)
-   - **Enable by default**: Toggle whether mappings should be active immediately
+1. Open [**Bulk Import**](../src/components/modelmappings/BulkMappingModal.tsx)
+   and choose the instance under **Select Provider**. If the model list
+   stays empty, check the catalog for that provider type. An empty result
+   skips the preview request.
+2. Inspect the capability icons, context limits and status. Hover over a
+   conflict badge to read its reason.
 
-5. **Select Models**
-   - Use checkboxes to select individual models
-   - Use "Select All Available" to select all non-conflicting models
-   - The counter shows how many models are selected
+   | Status | Action |
+   | --- | --- |
+   | **Available** | Selected automatically. Use **Select None** to start with a smaller set. |
+   | **Exists** | Inspect the current mapping, including disabled entries. Import skips it. |
+   | **Unavailable** | Check for a missing or ambiguous model identifier, invalid input or a missing preview result. These rows cannot be selected. |
 
-6. **Create Mappings**
-   - Click "Create X Mappings" to create all selected mappings
-   - The system will show success/failure counts
-   - Any failures will be detailed in the response
+3. Review **Default Priority** and **Enable by default** before submitting.
+   The dialog starts at priority 50 with new mappings enabled. Entering 0
+   resets the priority to 50. Each new mapping has weight 1. Turn off
+   **Enable by default** to check prices and access before serving traffic.
+4. Check the selected count and choose **Create … Mappings** once. The
+   completion notification reports counts. Review the refreshed
+   [Model Mappings table](../src/app/model-mappings/page.tsx) for the results.
 
-## Technical Details
+## Resolve a partial import
 
-### API Endpoints
+Preview reserves nothing. Another operator can create a mapping before
+you submit. A failed item leaves successful creations in place. If the
+request times out or only some mappings appear, refresh the table, preview
+the same provider again and select only the missing rows.
 
-The [mapping hooks](../src/hooks/useModelMappingsApi.ts) call the local
-[Admin client](ADMIN_API_BOUNDARY.md). The [mapping service](../src/lib/admin-api/services/FetchModelMappingsService.ts)
-uses two operations for this flow.
+The [Admin client](../src/lib/admin-api/services/FetchModelMappingsService.ts)
+posts to `/v1/admin/model-provider-mappings/bulk/preview` and then
+`/v1/admin/model-provider-mappings/bulk`. [Admin](../../Services/ConduitLLM.Admin/Features/ModelMappings/AdminModelProviderMappingService.cs)
+resolves identifiers again at creation and returns separate `created`,
+`existing` and `failed` collections. Failure indices refer to the submitted
+selection. A NUL character in an alias or provider model ID produces a
+per-item `Validation` error.
 
-- `POST /v1/admin/model-provider-mappings/bulk/preview` resolves proposed
-  mappings and reports conflicts for the selected provider.
-- `POST /v1/admin/model-provider-mappings/bulk` creates selected mappings
-  and reports created, existing and failed items separately.
-
-Both operations report a `Validation` error for an item whose alias or
-provider model ID contains a NUL character (`U+0000`). Other items in the
-same request can still be previewed or created.
-
-### Capabilities Detected
-
-The feature automatically detects and displays:
-- Vision support
-- Image generation
-- Audio transcription
-- Text-to-speech
-- Realtime audio
-- Function calling
-- Streaming support
-- Video generation
-- Embeddings
-- Context length limits
-
-### Conflict Detection
-
-The [dialog](../src/components/modelmappings/BulkMappingModal.tsx) uses
-the server's preview result for each row. An unresolved association or
-missing result prevents selection. The create response can still report a
-mapping that another operator created after preview.
-
-### Error Handling
-
-- Network errors are caught and displayed as notifications
-- Partial failures are supported - successful mappings are created even if some fail
-- Detailed error messages are provided for each failed mapping
+For changes to selection or error reporting, check the [dialog tests](../src/components/modelmappings/BulkMappingModal.test.tsx)
+and [preview and creation tests](../src/hooks/useModelMappingsApi.test.tsx).
