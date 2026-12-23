@@ -3,12 +3,13 @@
 For an alert, start with [monitoring](#monitoring) and [drain and recover](#drain-and-recover).
 For a client example, see [Batch chat requests](../api-guides/batch-jobs.md).
 
-Batch admission defaults to off. Enabling a route permits real charges. Run the release
-migrator and upgrade every Gateway replica before admitting work. Use the same PostgreSQL
-database and durable Redis across replicas so ordinary spend accounts for batch holds.
-Use persistence, backups and no eviction for Redis. Restore PostgreSQL and Redis consistently.
-Investigate missing receipts or jobs missing the original account fingerprint or token
-limits before dispatch.
+**Batch admission defaults to off. Enabling a route permits real charges.**
+Run the [release migrator](deployment/migration-deployment-strategy.md) and
+upgrade every Gateway replica before admitting work. Use the same PostgreSQL
+database and durable Redis across replicas so ordinary spending accounts for
+batch holds. Configure Redis persistence, backups and no eviction. Restore
+both stores consistently. Stop dispatch if a receipt, original account
+fingerprint or token limit is missing.
 
 ## Private storage
 
@@ -70,8 +71,9 @@ services:
       BatchRouting__Providers__17__Models__0: "gpt-4.1-mini"
 ```
 
-Every row must fit one route's capabilities, completion window, output limits and byte
-limits. Conduit applies the [chat routing policy](../routing.md), priority and circuit
+[Admission](../../Services/ConduitLLM.Gateway/Features/Batches/BatchRouteResolver.cs)
+requires every row to fit one route's capabilities, completion window,
+output limits and byte limits. Conduit applies the [chat routing policy](../routing.md), priority and circuit
 health without session affinity. Cost scoring estimates uncached prompts and bounded outputs
 across all choices at each candidate's batch rate. This score only ranks routes. With
 `Routing.Chat.Enabled=false`, the lowest eligible mapping ID must have an available circuit.
@@ -84,38 +86,43 @@ separate credential for a different account and retain the original until jobs f
 
 ## Verify an instance
 
-The [CI workflow](../../.github/workflows/ci.yml) exercises SDK compatibility, recovery,
-accounting, alerts and WebAdmin against fixtures. For large uploads, see the
-[full-size capacity test](../../Tests/ConduitLLM.IntegrationTests/Tests/BatchFileCapacityTests.cs)
+Start with the [CI fixtures](../../.github/workflows/ci.yml) for SDK
+compatibility, recovery, billing and alerts. For large uploads, check the
+[capacity test](../../Tests/ConduitLLM.IntegrationTests/Tests/BatchFileCapacityTests.cs)
 and [streaming rewrite tests](../../Tests/ConduitLLM.Tests/Gateway/Batches/BatchJsonlProcessorTests.cs).
 
-Verify account access and actual charges separately for each instance. On an isolated
-deployment use a small funded virtual key group and an alias with exactly one enabled
-mapping. Keep the mapping and rates fixed.
+### Check the route without inference
 
-Run the [one-row check](../../tools/batch/qualify.py) against a managed Admin host. Supply
-`CONDUIT_URL` and `CONDUIT_ADMIN_URL` as service roots without `/v1`. Use HTTPS outside
-loopback. Inject `CONDUIT_VIRTUAL_KEY` and `CONDUIT_MASTER_KEY` through a secret manager.
-Set `INSTANCE` to the provider ID and `ALIAS` to the dedicated alias. Use approved USD rates
-per million tokens after discounts and markup. Add `--cache-rate` or `--reasoning-rate`
-when applicable. Substitute `Groq` or `DeepInfra` for `OpenAI` in both commands as needed.
+1. Use an isolated deployment, dedicated virtual key group and alias with
+   exactly one enabled mapping. On managed Admin, use `X-Master-Key` for
+   `GET /v1/admin/model-provider-mappings`. Read `data` across all pages
+   using `pagination.totalPages` and match the alias, `isEnabled`,
+   `providerId` and `providerModelId`. Confirm the instance is enabled with
+   `GET /v1/admin/providers/{id}`. Keep rates and mappings fixed.
+2. Use the owning virtual key to [upload one row](../api-guides/batch-jobs.md#upload-a-file)
+   with `max_completion_tokens` set to 16. Save the input file ID. Upload
+   validates and stores the file without submitting inference.
 
-```sh
-python -m pip install -r tools/openapi/sdk-smoke/requirements.txt
-python tools/batch/qualify.py prepare --provider OpenAI --instance "$INSTANCE" --alias "$ALIAS"
-# Save input_file_id as INPUT_FILE_ID and verify upstream_model before setting UPSTREAM_MODEL.
-python tools/batch/qualify.py run --provider OpenAI --instance "$INSTANCE" --alias "$ALIAS" \
-  --input-file-id "$INPUT_FILE_ID" --upstream-model "$UPSTREAM_MODEL" \
-  --input-rate "$BATCH_INPUT_RATE" --output-rate "$BATCH_OUTPUT_RATE" \
-  --allow-billable
-```
+The [qualification helper](../../tools/batch/qualify.py) expects the mapping
+list as a top-level array. Use the paged checks above with the current
+[Admin contract](../../Services/ConduitLLM.Admin/openapi-admin.json).
 
-`prepare` uploads the fixed input. **`run` submits a billable request** capped at 16 output
-tokens and compares reported usage with the confirmed and settled charge. If it times out,
-rerun `run` with the **same input file ID** to replay the original idempotency key. Never
-upload a replacement to retry. Check the job in WebAdmin, verify private download access,
-test cancellation on a separate fixture and exercise the drain below. Keep production
-admission closed for an instance with an ambiguous, failed or unsettled check.
+### Submit one authorized billable job
+
+Only proceed with approval for the charge, isolated credentials and explicit
+spend, request and time limits. Use the [batch example](../api-guides/batch-jobs.md)
+to submit the saved file once with the `24h` completion window and a stable
+`Idempotency-Key`. Record the key, exact request and returned job ID.
+After an uncertain response, reuse the same key, request and input file ID.
+Never upload a replacement to retry.
+
+Verify the instance and model with `GET /v1/admin/batches/{id}`. Confirm one
+successful row, matching `custom_id`, private output download, no error file
+and `Settled` status. Compare usage against the frozen input, output,
+cache and reasoning rates and any applicable markup. Verify the
+[confirmed charge and ledger receipt](../api-guides/batch-billing.md).
+Test cancellation on a separate fixture. Keep admission closed to production
+traffic until the original job and settlement are fully accounted for.
 
 ## Monitoring
 

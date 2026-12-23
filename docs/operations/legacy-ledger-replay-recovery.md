@@ -1,45 +1,43 @@
-# Recover one verified historical batch-spend replay
+# Recover a historical batch-spend replay
 
-A ledger debit recorded with the historical `numeric(18,6)` amount can conflict
-with its original eight-decimal pending claim after schema widening. The old
-rounded amount does not uniquely identify the original adjustment. Batch ledger
-descriptions record contributing key IDs or counts, not the original amount;
-current aggregate balances also cannot establish that amount.
+Use this procedure when a Redis processing claim conflicts with a committed
+ledger debit rounded to six decimal places. This concerns the spend flusher.
+For an inference job, see [batch billing recovery](../api-guides/batch-billing.md#operator-recovery).
 
-The `AddExactOriginalBalanceAdjustmentEvidence` migration leaves old
-rows unverified. New idempotent writes atomically retain their unsigned exact
-`OriginalAmount` in `numeric(20,8)`, preserving twelve integral digits. Inputs
-with more than eight decimal places are rejected before the debit. The replay
-validator compares the exact original amount and all existing group, direction,
-reference and billing-window identity fields. Without original evidence it
-continues to require exact equality to the recorded ledger amount.
+**Keep the processing claim and its `batch-spend:<claim-id>` key intact.**
+The same six-decimal debit can come from several eight-decimal adjustments.
+Current balances, rounded totals and the pending claim alone cannot prove
+the original amount.
 
 ## Verify the original operation
 
-Keep the existing Redis processing claim and its `batch-spend:<claim-id>` key.
-Obtain contemporaneous evidence of the original adjustment payload (exact amount,
-claim ID, group and billing window) and independent evidence that this ledger
-row committed that operation before claim acknowledgement. Record the incident
-or evidence reference and the accountable operator. A current claim alone,
-an amount from the same rounding bucket, or an aggregate/request total without
-an unambiguous operation correlation does not establish the original payload.
-If that evidence is unavailable, leave the claim pending for investigation.
-
-Read the exact ledger ID, idempotency key, group, transaction/reference types,
-reference ID, nullable billing window, creation timestamp, stored amount and
-balance after. The approval script requires this entire snapshot to match the
-locked row. It only permits active system batch debits whose exact original
-amount rounds to the old stored value at six decimals and actually differs from
-it. The script does not infer the missing amount.
+1. Obtain the original adjustment payload with the exact amount, claim ID,
+   group and billing window. Obtain independent evidence linking that operation
+   to the committed ledger row before claim acknowledgement. If either is
+   missing, leave the claim pending for investigation.
+2. Read the matching `VirtualKeyGroupTransactions` row. Record its ID,
+   idempotency key, group, transaction and reference types, reference ID,
+   nullable billing window, creation time, stored amount and balance after.
+   Confirm an active system batch debit with no prior original-amount evidence.
+3. Confirm the positive original amount has at most eight decimal places,
+   differs from the stored amount and rounds to it at six places. Record the
+   incident reference and operator. The migration that added `OriginalAmount`
+   leaves historical rows unverified. New idempotent writes retain the exact
+   unsigned amount in `numeric(20,8)`.
 
 ## Record the bounded approval
 
-Use a trusted PostgreSQL operator connection. Supply every variable below from
-the verified operation and ledger snapshot; an empty billing-window string means
-SQL NULL. This example uses illustrative values:
+This step **writes evidence to one ledger row**. Review the
+[approval script](../../scripts/db/approve-legacy-ledger-replay.sql) and use
+a trusted PostgreSQL operator connection. For this example, set
+`PGSERVICE` to a verified connection profile and keep credentials out of
+the command line. Run from the repository root and replace every example
+value with the verified snapshot. Use an empty billing-window string for
+SQL NULL.
 
 ```powershell
-psql -X --set=ON_ERROR_STOP=1 $env:CONDUIT_RECOVERY_DATABASE_URL `
+if (-not $env:PGSERVICE) { throw "Select the verified PostgreSQL service first" }
+psql -X --set=ON_ERROR_STOP=1 `
   --set=ledger_id=123 --set=group_id=7 `
   --set=idempotency_key=batch-spend:verified-claim --set=reference_id=verified-claim `
   --set=transaction_type=2 --set=reference_type=3 `
@@ -49,20 +47,21 @@ psql -X --set=ON_ERROR_STOP=1 $env:CONDUIT_RECOVERY_DATABASE_URL `
   --set=original_amount=0.12500001 --set=verified_by=operator-identity `
   --set=evidence_reference=incident-1607-verified-original-operation `
   --file=scripts/db/approve-legacy-ledger-replay.sql
+if ($LASTEXITCODE -ne 0) { throw "Check approval status before proceeding" }
 ```
 
-The transaction writes only `OriginalAmount`, `OriginalAmountVerifiedBy`,
-`OriginalAmountEvidence` and `OriginalAmountVerifiedAtUtc` on that one ledger row.
-The historical `Amount`, `BalanceAfter`, group balance/spend, claim and key remain
-unchanged. A mismatched snapshot or existing different evidence aborts. Repeating
-the identical approval is a no-op; it preserves the first actor, evidence and
-timestamp. Row locking serializes concurrent approvals and bounds lock and query
-waits. The audit stays on the original durable ledger row.
+The script locks the row, checks the complete snapshot and writes only
+`OriginalAmount`, `OriginalAmountVerifiedBy`, `OriginalAmountEvidence` and
+`OriginalAmountVerifiedAtUtc`. Changed data or conflicting evidence aborts
+the transaction. After a lost confirmation, an identical approval preserves
+the first actor, evidence and timestamp.
 
-Then let the normal flusher retry the original claim. Both EF and typed Npgsql
-stores recognize that exact original adjustment as already applied, return
-`Applied = false`, and allow the normal acknowledgement to remove the durable
-claim. A changed amount, including another amount with the same six-decimal
-rounding, remains a conflict. Verify one ledger row, unchanged balance/spend, the
-recorded approval audit and removal of the original processing claim. Keep the
-external evidence record with the incident.
+## Verify acknowledgement
+
+Let the normal flusher retry the original claim. EF and typed Npgsql stores
+recognize the approved adjustment as already applied (`Applied = false`).
+Any different amount still conflicts, even if it rounds to the same value.
+
+Verify one ledger row, the approval audit, unchanged `Amount`, `BalanceAfter`
+and group balance and spend, and removal of the original processing claim.
+Keep the independent evidence with the incident.
