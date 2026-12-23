@@ -1,49 +1,44 @@
 # Admin and Gateway dependency boundaries
 
-If a build reports a rejected dependency, first check the
-[allowed project references](../../scripts/architecture/project-edges.json)
-and the [MSBuild package and publish checks](../../scripts/architecture/dependency-boundaries.targets).
-A direct reference can be valid while a transitive NuGet package violates the
-boundary. Even unused packages and `PrivateAssets` dependencies can trigger the check.
+For a rejected dependency, check the [project edges](../../scripts/architecture/project-edges.json),
+then the [MSBuild checks](../../scripts/architecture/dependency-boundaries.targets).
+A permitted project reference can bring in a forbidden transitive package.
+The checks include unused and `PrivateAssets` dependencies.
 
 ## Choose the owning project
 
-- Keep messages and domain events in Contracts. Persistence.Abstractions owns
-  persisted types, repository interfaces and generated metadata shared by callers
-  and adapters. These projects must stay independent of storage, execution,
-  messaging and protocol implementations.
-- Keep EF Core, Npgsql and build tools out of Core, Providers, Functions and
-  Tokenization. Use named [persistence operations](../architecture/persistence.md)
-  that return materialized values. For example, Providers reads a route policy
-  through `IModelRoutePolicyReader` and Configuration implements the EF reader.
-- Put service registration that combines EF with Core or Providers in
-  Persistence.Composition. This includes PostgreSQL locks and host registration
-  of caches backed by EF. A reference from Core back to that project creates a cycle.
-- Register adapters in the host. Gateway owns SignalR and tokenization. Both
-  hosts use the S3 media adapter, Wolverine and Functions. Admin uses Functions
-  for credential testing. The standalone migrator owns schema changes.
+Check the [compiling project](../architecture/README.md#which-project-compiles-it)
+before adding a reference. Some types retain an older namespace.
 
-Some types keep their original namespace for compatibility. Use the
-[ownership map](../architecture/README.md#which-project-compiles-it)
-to find the assembly that compiles a type.
+| Change | Where it belongs |
+| --- | --- |
+| Message contract | [Contracts](../../Shared/ConduitLLM.Contracts/) owns transport-neutral interfaces and shared messages such as credential events. Some [domain events](../../Shared/ConduitLLM.Core/Events/) compile in Core. Put transport implementation in Messaging.Wolverine. |
+| Persisted type or query | Persistence.Abstractions owns entities, repository contracts and shared metadata. Keep this project and Contracts independent of storage, messaging, protocol and execution implementations. |
+| Execution code | Keep EF Core, Npgsql and build tools out of Core, Providers, Functions and Tokenization. Request data through [named persistence operations](../architecture/persistence.md) that return materialized values. |
+| Registration | Persistence.Composition combines EF with Core or Providers for services such as PostgreSQL locks and caches. Referencing it from Core would create a cycle. |
+| Runtime adapters | Gateway owns SignalR and tokenization. Both hosts use S3 media, Wolverine and Functions. The standalone migrator owns schema changes. |
+
+For example, Providers reads routing policy through
+[`IModelRoutePolicyReader`](../../Shared/ConduitLLM.Persistence.Abstractions/Interfaces/IModelRoutePolicyReader.cs).
+Configuration implements the [EF reader](../../Shared/ConduitLLM.Configuration/Repositories/EfModelRoutePolicyReader.cs)
+and [Persistence.Composition](../../Shared/ConduitLLM.Persistence.Composition/PersistenceServiceCollectionExtensions.cs)
+registers it.
 
 ## Check the build profile
 
-Normal runtime publishes exclude EF Design, MSBuild tasks and runtime code
-generation. Set `ConduitEfTooling=true` only for EF tooling and
-`ConduitWolverineCodegen=true` only for [Wolverine generation](wolverine-static-code-generation.md).
+Runtime publishes exclude EF Design, MSBuild tasks and runtime code
+generation. Set `ConduitEfTooling=true` only for [EF tooling](../../scripts/migrations/README.md)
+and `ConduitWolverineCodegen=true` only for [Wolverine generation](wolverine-static-code-generation.md).
 
-`ConduitAotAudit=true` selects native features for analyzer checks.
-`PublishAot=true` invokes native compilation. Both profiles omit the optional
+Both `ConduitAotAudit=true` and `PublishAot=true` select
+[`CONDUIT_NATIVE_AOT`](../../Directory.Build.props). The audit runs analyzers.
+Only a native publish exercises the linker. Both profiles omit the optional
 SignalR MessagePack client protocol. The Redis backplane still uses MessagePack
-internally. Admin can include ASP.NET framework SignalR Core, Common and JSON
-assemblies before trimming, but the Gateway client protocol and backplane
-adapters are excluded.
+internally. Admin can include framework SignalR Core, Common and JSON assemblies
+before trimming, while Gateway client-protocol and backplane adapters are excluded.
 
-Selecting typed Npgsql stores does not remove EF from the hosts. Check the
-[Gateway](gateway-native-aot-feature-matrix.md) and
-[Admin](native-aot-admin-feature-matrix.md) profiles before depending on a
-particular operation.
+Choosing typed Npgsql stores for [Gateway](gateway-native-aot-feature-matrix.md)
+and [Admin](native-aot-admin-feature-matrix.md) leaves EF dependencies in the hosts.
 
 ## Verify a change
 
@@ -58,7 +53,8 @@ python scripts/architecture/dependency_graph.py --profile native --rid linux-x64
 python -m unittest discover -s scripts/architecture -p 'test_*.py'
 ```
 
-Inspect the failing project's `resolvedPackages` and direct references.
+Compare the failing project's `references` and `directPackages` with
+`resolvedProjects` and `resolvedPackages` to trace transitive dependencies.
 The MSBuild guards also check files before trimming and after publishing.
 For compiler and linker warnings, follow the
 [native publish checks](native-publish-evidence.md).

@@ -33,28 +33,17 @@ and error handling.
 
 ## Deploy and operate
 
-| Task | Guides |
-| --- | --- |
-| Connect the backing services | [PostgreSQL and pool sizing](operations/postgresql-connection-configuration.md) · [Redis](operations/redis-connection-configuration.md) |
-| Deploy a release | [Versions and image tags](Versioning.md) · [Database migrations](operations/deployment/migration-deployment-strategy.md) · [Managed rollout and rollback](operations/dotnet11-managed-qualification.md#managed-rollout-and-rollback-procedure) |
-| Control traffic | [Routing and failover](routing.md) · [Rate limits](operations/rate-limiting.md) |
-| Monitor the system | [Health, metrics and logs](monitoring.md) · [Billing alerts](billing-alerting.md) · [Messaging throughput](operations/messaging-throughput.md) |
-| Operate batch jobs | [Private storage, routing and monitoring](operations/batch-rollout.md) · [Billing and reconciliation](api-guides/batch-billing.md) |
-| Manage generated media | [Durable task dispatch](operations/durable-media-dispatch.md) · [Storage cleanup and retention](operations/deployment/media-cleanup-configuration.md) |
+Use the [operations guide](operations/README.md) to plan a release, set up
+backing services or operate batch and media jobs. Before tagging a release,
+including a beta, review [database preflight](operations/deployment/migration-deployment-strategy.md#before-tagging)
+and the [managed rollout checklist](operations/dotnet11-managed-qualification.md#managed-rollout-and-rollback-procedure).
 
 ### Troubleshoot an incident
 
-| Symptom | Start here |
-| --- | --- |
-| A provider key was disabled | [Inspect errors and restore credentials](operations/provider-key-auto-disable.md) |
-| Prices or settings look stale | [Check cache invalidation](operations/application-cache.md) · [Check settings reloads](configuration.md#global-settings-reload-requests) |
-| A scheduled job stalls or skips a run | [Inspect PostgreSQL locks](operations/distributed-locks.md) |
-| A media task has an unknown provider outcome | [Reconcile the original operation](operations/indeterminate-media-tasks.md) |
-| A callback never arrived | [Inspect receipts and replay a delivery](operations/webhook-delivery.md#recovery-and-retention) |
-| A request has missing usage or an open hold | [Reconcile usage and pricing](operations/indeterminate-streaming-usage.md) · [Resolve a batch job](api-guides/batch-billing.md#operator-recovery) |
-| A historical debit conflicts with a pending claim | [Verify the original ledger amount](operations/legacy-ledger-replay-recovery.md) |
-| A migration reports conflicting function parents | [Resolve the conflicting records](operations/function-inverse-relationship-migration.md) |
-| Image promotion stopped partway through | [Recover a release](operations/ci-validation.md#release-recovery) |
+Start with [health, metrics and logs](monitoring.md) and [billing alerts](billing-alerting.md).
+[Find the recovery procedure by symptom](operations/README.md#troubleshoot-an-incident)
+for failed upgrades, stale prices, missing callbacks, interrupted tasks
+or unresolved charges.
 
 ## Develop and maintain Conduit
 
@@ -78,14 +67,8 @@ Use the [scripts guide](../scripts/README.md) for local commands and the
 
 ### Qualify a runtime
 
-- **Managed .NET 11** — [Release checks](operations/dotnet11-managed-qualification.md),
-  [PostgreSQL compatibility](operations/dotnet11-database-compatibility.md)
-  and [streaming measurements](operations/dotnet11-streaming-qualification.md).
-- **NativeAOT canaries** — Check the [Gateway](operations/gateway-native-aot-feature-matrix.md)
-  and [Admin](operations/native-aot-admin-feature-matrix.md) feature limits.
-  Follow the [build verification](operations/native-publish-evidence.md) and
-  [canary procedure](operations/native-aot-canary.md). Use the
-  [EF query collector](operations/ef-semantic-query-inventory.md) to investigate persistence changes.
+Use the [validation guides](operations/README.md#validate-a-change) for managed
+.NET qualification, PostgreSQL compatibility and NativeAOT canaries.
 
 ## Maintaining these docs
 
