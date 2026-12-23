@@ -1,166 +1,149 @@
 # Conduit core concepts
 
-*Audience: anyone operating or building against a Conduit deployment. This is the mental
-model — the objects Conduit is built from and what happens when a request comes in. For the
-knobs, see [Configuration](./configuration.md); for what to watch in production, see
-[Monitoring](./monitoring.md); for how a provider is chosen, see [Model routing](./routing.md).*
-
-Conduit is an **LLM gateway**: a single, OpenAI-compatible API in front of many upstream
-providers. A client authenticates with a **virtual key**, sends a request naming a **model
-alias**, and Conduit decides which provider and which account actually serves it, calls
-upstream, streams the result back, and bills the request against a prepaid balance. It exists
-to give you *one* API, *central* access control and spending limits, and *routing and failover*
-across providers you would otherwise juggle by hand.
+An application sends a **virtual key** and a **model alias** to Gateway.
+The key identifies the caller and the group paying for the work. The alias
+selects the model. Conduit chooses an eligible upstream connection and uses
+the credentials configured for that provider.
 
 ## Two APIs: data plane and control plane
 
-Conduit is two services with different jobs and different keys:
+| Service | Use it to | Credential for direct API calls |
+| --- | --- | --- |
+| [Gateway](../Services/ConduitLLM.Gateway/openapi-gateway.json) on local port 5000 | List models, run inference, call tools and manage jobs | `Authorization: Bearer <virtual-key>` |
+| [Admin](../Services/ConduitLLM.Admin/openapi-admin.json) on local port 5002 | Manage providers, mappings, prices, access and balances | `X-Master-Key` |
 
-| | Gateway API | Admin API |
-|---|---|---|
-| Purpose | Serving inference (chat, embeddings, images, audio, …) | Configuring the system (providers, keys, mappings, costs, limits) |
-| Who calls it | Your applications and end users | Operators, and the WebAdmin UI |
-| Key | A **virtual key** | The **master key** |
-| Default port | 5000 | 5002 |
-
-In production, administrators sign in to **WebAdmin** (port 3000) through Clerk.
-Direct browser calls use short-lived Gateway tokens and single-use Admin keys.
-[Server-only operations](../WebAdmin/docs/API_ROUTE_STANDARD.md) such as batch
-management run through WebAdmin. Keep the [development bypass](configuration.md#webadmin-sign-in)
-private because it can return the backend master secret to the browser.
-
-### Audio support
-
-Audio is supported through the Gateway API: clients use `/v1/audio/transcriptions` for
-speech-to-text and `/v1/audio/speech` for text-to-speech. A model must advertise the matching
-`SupportsSpeechToText` or `SupportsTextToSpeech` capability; discovery exposes those flags and
-the Gateway rejects an unsupported model before invoking a provider.
-
-To stream an uploaded recording, send `stream=true` with the `file` and `model`
-multipart fields. A streaming transcription model returns `text/event-stream`.
-Read `transcript.text.delta` events for incremental text and `transcript.text.done`
-for the final transcript. The `whisper-1` model ignores `stream` and returns its
-ordinary transcription response.
-
-WebAdmin deliberately treats audio as API-only. Its chat page does not record, request browser
-microphone permission, or upload audio. Administrators can still view and configure the model
-capabilities used by API clients.
+Operators can also use WebAdmin on local port 3000. In production, site
+administrators sign in through Clerk. Direct browser calls use single-use
+Admin keys or short-lived Gateway tokens. WebAdmin handles [server-only
+operations](../WebAdmin/docs/API_ROUTE_STANDARD.md) such as batch management.
+Keep the [development bypass](configuration.md#webadmin-sign-in) private.
+It can return the backend master key to the browser.
 
 ## The core objects
 
-Everything in Conduit is built from a small set of objects. Understanding how they relate is
-most of understanding Conduit.
+Suppose a support team has two applications. Each has its own key and both
+draw from the same prepaid group. They send `"model": "support-chat"`.
+An operator has configured two routes to the same model.
 
 ```mermaid
 flowchart LR
-  A["Model alias (the 'model' you send)"] --> M1[Mapping]
-  A --> M2[Mapping]
-  M1 --> PA[Provider A]
-  M2 --> PB[Provider B]
-  PA --> KA[API keys]
-  PB --> KB[API keys]
+  A["Help desk key"] --> G["Support group balance"]
+  B["Reporting key"] --> G
+  A --> M["Alias: support-chat"]
+  B --> M
+  M --> X["Mapping on provider 17"]
+  M --> Y["Mapping on provider 42"]
+  X --> P["Provider 17 credentials"]
+  Y --> Q["Provider 42 credentials"]
 ```
 
-**Provider** — a configured connection to one upstream account, for example "Production OpenAI"
-or "Dev Azure." A provider is identified by its **ID**, not by its type. The *type* only tells
-Conduit which API dialect to speak (OpenAI, Anthropic, and so on); you can run several providers
-of the same type side by side and Conduit keeps them distinct. When you see "which provider,"
-think of a specific instance you configured — never just "OpenAI."
+### Caller and balance
 
-Provider configuration has three deliberately separate owners. The code-level adapter registry
-owns immutable protocol defaults such as standard endpoint shapes, authentication behavior, and
-the fallback base URL. A provider instance in the database owns operator settings; its `BaseUrl`
-overrides the adapter fallback when overrides are supported. OpenAI-compatible/custom providers
-always require that database URL. Model and provider-association records own capabilities, because
-support varies by model and must not be inferred from a provider-wide code constant.
+- A **virtual key** belongs to one group. It carries access settings, such as
+  allowed models, function grants and [rate limits](operations/rate-limiting.md).
+  Use a separate key per application so you can revoke one independently.
+- A **virtual key group** holds the shared prepaid balance. Adding a key to
+  the group gives it access to the same pool of funds. Group limits apply
+  across the keys. See [how spend works](#how-spend-works).
+
+### Model and mapping
+
+The **canonical model** describes capabilities and limits. A **model
+identifier** names that model in a provider's API. A **mapping** connects
+the alias clients send to a provider instance and its model identifier.
+The [catalog](api-guides/model-catalog.md) links prices to identifiers, so
+two routes to the same model can have different rates.
+
+An alias can appear once per provider, including disabled mappings. Across
+providers it must refer to one canonical model. The [alias checks](../scripts/migrations/README.md#check-model-mapping-aliases-before-upgrading)
+explain how Conduit compares spellings. In this example either provider can
+serve `support-chat`. Disabling one mapping removes that route from selection
+while keeping the alias reserved on that provider.
+
+### Provider and credentials
+
+A **provider ID** identifies a configured connection. Providers 17 and 42
+can use the same **provider type**, which selects the adapter and protocol.
+Use the ID when investigating a route, checking credentials or changing an
+instance. The type alone cannot tell you which instance served the request.
 
 The [provider registry](../Shared/ConduitLLM.Providers/Configuration/ProviderConfigurationRegistry.cs)
-defines the [settings](../Shared/ConduitLLM.Providers/Configuration/ProviderSettingDefinition.cs)
-that WebAdmin collects and the adapter applies. Enter account IDs, organization
-names and other non-secret values on the provider. Secret settings belong on
-the encrypted key credential.
+supplies endpoint defaults and declares supported settings. Where supported,
+the instance's `BaseUrl` overrides the default. OpenAI-compatible custom
+providers require an explicit endpoint. Store non-secret settings such as
+account IDs on the provider and secrets on its encrypted key credentials.
 
-**Provider key** — the API key or keys Conduit uses to call a provider. A provider can hold
-**several** keys so it can spread load and fail over between them. Keys that belong to the same
-upstream account are grouped together, so Conduit knows which keys share a rate limit and which
-are genuinely independent.
-
-**Model mapping** — the link between a client-facing **alias** (the string you put in the
-`model` field) and a concrete provider plus that provider's own model ID. This is the pivotal
-object: **many mappings can point the same alias at different providers.** An alias like
-`gpt-4o` might map to two OpenAI providers and an Azure one. That one-alias-to-many-providers
-fan-out is exactly what makes routing and failover possible — with a single mapping, the alias
-simply resolves to that one target.
-
-**Model and cost** — behind a mapping sits the canonical **model** (its capabilities and token
-limits) and a **cost** record (how the request is priced). Clients never name these directly;
-they are what Conduit uses to validate a request and calculate its bill.
-
-**Virtual key** — the credential your applications send. It controls *who* is calling and *what*
-they may do: which models are allowed, rate limits, and so on. A virtual key holds **no money of
-its own.**
-
-**Key group (the wallet)** — every virtual key belongs to a group, and the **group** holds the
-shared prepaid **balance** and a running **ledger**. Multiple keys in a group draw down one
-balance. This is a prepaid, bank-account model — not a per-key monthly budget — as the
-[spend section](#how-spend-works) explains.
+A provider can hold several **provider keys**. A nonzero account group
+identifies keys sharing an upstream account within that provider. Group
+zero treats them independently. These groups affect [key recovery and
+failover](operations/provider-key-auto-disable.md). They are separate from
+the virtual key group that pays for the request.
 
 ## How a request flows
 
-When a client calls `POST /v1/chat/completions`, the request moves
-through a fixed sequence of stages. Each stage has one job, and a request can be turned away at
-the early ones before any provider is contacted:
+For `POST /v1/chat/completions` with `"model": "support-chat"`, follow
+the request from the caller to the bill.
 
-1. **Authenticate** — the virtual key is validated. An invalid or disabled key is rejected here.
-   This step only answers "is this a real, active key?" — no spending is checked yet.
-2. **Authorize and check balance** — Conduit confirms the requested alias is allowed for this
-   key and that the key's group still has a positive balance. A depleted balance returns
-   **402 (insufficient balance)** before any provider is called.
-3. **Reserve spend (optional)** — depending on configuration, Conduit estimates the request's
-   maximum cost and *reserves* it up front, so a burst of concurrent requests cannot overspend a
-   balance. This admission step can be turned off, run advisory-only, or strictly enforced.
-4. **Resolve the alias** — the alias is looked up to find its candidate mapping or mappings —
-   one, or several if the alias fans out to multiple providers.
-5. **Select a provider** — [routing](routing.md) scores eligible mappings and orders
-   them for failover. A retriable failure can move the request to another candidate.
-6. **Call the provider** — Conduit calls the chosen provider with that provider's own key and
-   model ID, translating the request to and from the provider's dialect.
-7. **Return or stream** — the response is returned whole, or streamed back token-by-token over
-   Server-Sent Events. Usage (token counts and the like) is captured as it arrives.
-8. **Record and bill** — once the response completes, Conduit calculates the cost, writes a
-   request log, and **debits the key group's balance**, appending a ledger entry.
+1. **Check the caller.** Gateway authenticates the virtual key and checks
+   model access, group funds, applicable limits and any requested
+   [function grants](api-guides/agentic-workflows.md). Listing an alias
+   with `GET /v1/models` alone cannot establish that a request will succeed.
+2. **Estimate spend.** Gateway looks up the alias and, depending on
+   [admission mode](#how-spend-works), can reserve funds before dispatch.
+3. **Route and invoke.** The [chat router](routing.md) selects an eligible
+   mapping. The adapter calls the upstream model with a provider credential.
+   A retryable failure can move the call to a different mapping. Once the
+   provider emits the first stream chunk, Gateway stops failover.
+4. **Account for the work.** Gateway records the route that actually ran
+   each call. An [agentic loop](api-guides/agentic-workflows.md) can involve
+   several model and tool calls. Accounting continues if the client disconnects.
 
-Billing still runs when the client disconnects. If usage or pricing is incomplete,
-Conduit records known spend and can [hold the remainder for reconciliation](operations/indeterminate-streaming-usage.md).
+The stateless Responses endpoint uses the chat router. [Batch jobs](api-guides/batch-jobs.md)
+pin the account and prices at admission. See how Gateway selects a mapping
+for [other request types](routing.md#other-request-types).
+
+### Audio support
+
+[Audio endpoints](../Services/ConduitLLM.Gateway/Features/Audio/AudioEndpoints.cs)
+check the model's `SupportsSpeechToText` or `SupportsTextToSpeech` flag.
+WebAdmin configures these capabilities. Applications call Gateway directly.
+
+- For transcription, send `file` and `model` as multipart fields to
+  `POST /v1/audio/transcriptions`. On a streaming model, `stream=true` returns
+  `transcript.text.delta` events followed by `transcript.text.done`.
+  A mapping to `whisper-1` or `openai/whisper-1` ignores the stream flag,
+  even under an alias.
+- For text-to-speech, use `POST /v1/audio/speech`.
 
 ## How spend works
 
-Conduit's billing is a **prepaid ledger**, and it is worth understanding because it drives the
-402s your clients may see:
+A billable chat request can fail with `402 insufficient_balance` when
+pending spend has already consumed the group's balance. A positive balance
+can also be too small to reserve the estimated cost of a new request.
 
-- **Money lives on the key group, not the individual key.** Credits are added to a group; every
-  request its keys make debits that shared balance.
-- **The ledger is append-only.** Each debit records the amount and the resulting balance, so you
-  get an auditable history rather than a single mutable number.
-- **Debits are idempotent.** The ledger recognizes a replay of the same spend
-  event. A new HTTP submission can start new billable work.
-- **A depleted group returns 402.** When a group's balance reaches zero, its keys start receiving
-  402 at stage 2 above until the group is topped up.
+[Chat and Responses admission](../Services/ConduitLLM.Gateway/Billing/ChatSpendAdmission.cs)
+uses `BillingAdmission__Mode`. The ordinary balance check applies in all
+three modes.
 
-This is why a key with plenty of "permissions" can still be refused: authorization (what a key
-*may* do) and funding (what its group can *pay for*) are separate concerns.
+| Mode | Before dispatch |
+| --- | --- |
+| `Off` | Skip the estimate and reservation. |
+| `Shadow` | Attempt a reservation. An unsuccessful estimate or reservation alone does not block the call. This is the [development overlay](../docker-compose.dev.yml) setting. |
+| `Enforce` | Require a reservation. Insufficient funds return 402. If pricing or the reservation service is unavailable, expect 503. [Base Compose](../docker-compose.yml) uses this mode. |
 
-## What decides which provider serves a request
+**A reservation is a temporary hold.** For example, suppose the group starts
+with 10.00 USD and Gateway reserves 0.25 USD. With no other activity, 9.75 USD
+remains available. If the final charge is 0.18 USD, settlement releases the
+unused 0.07 USD. After the debit posts, the balance is 9.82 USD.
 
-Chat completions and stateless Responses share the [chat router](routing.md).
-[Batch jobs](api-guides/batch-jobs.md) pin an account at admission.
-For other request types see [how aliases resolve](routing.md#other-request-types).
+Gateway can queue spend before it reaches the append-only PostgreSQL ledger.
+A debit records the amount and resulting group balance. Replaying the same
+ledger operation is idempotent. Submitting a new chat request can incur a
+new charge.
 
-## Where to go next
-
-- **[Configuration](./configuration.md)** — deploy-time settings (the environment) versus runtime
-  settings (managed in the Admin UI), and the knobs behind everything above.
-- **[Model routing](./routing.md)** — how a chat request's provider is chosen, and how failover
-  behaves.
-- **[Monitoring](./monitoring.md)** — health checks, real-time event streams, and spend and
-  security alerting.
+If usage or pricing is incomplete, Gateway can record known spend and hold
+the remainder. Preserve the original request ID and [reconcile the outstanding
+amount](operations/indeterminate-streaming-usage.md) before retrying work.
+See [billing alerts](billing-alerting.md) for unexpected costs and
+[configuration](configuration.md#configure-your-first-chat-route) to set up
+a route.

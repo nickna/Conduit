@@ -1,40 +1,32 @@
-# Provider key auto-disable operations
+# Recover a disabled provider key
 
-Use this guide when WebAdmin reports a disabled provider key or a provider
-has no available credentials.
+When a provider has no available credentials, identify the provider **ID**,
+key ID and `ProviderAccountGroup` before changing anything. Several providers
+can use the same type. Re-enabling one balance-disabled key can restore
+other keys on the same account and bring the provider back into service.
 
-## What happens when a provider key fails
+## Disable thresholds
 
-Conduit classifies each provider error and records it against the exact
-`ProviderKeyCredential`. Fatal `401`, `402`, and `403` classifications use
-distinct-request thresholds; `429`, `5xx`, timeouts, and network failures stay
-in the transient retry/circuit-breaker path.
+The [classifier](../../Shared/ConduitLLM.Core/Models/ProviderErrorClassifier.cs)
+considers the status and response body. The [disable policy](../../Shared/ConduitLLM.Core/Models/ProviderErrorModels.cs)
+counts distinct requests per credential and error type. Retries of one
+request count once. Rate limits, server errors, timeouts and network failures
+do not by themselves trigger these thresholds.
 
-When a fatal threshold is crossed, Conduit:
+| Classification | Threshold | Affected keys | Repair |
+| --- | --- | --- | --- |
+| `InvalidApiKey` (typically 401) | 2 in 60 seconds | Failing key | Rotate and verify the credential |
+| `InsufficientBalance` (402 or a billing or quota 403) | 2 in 5 minutes | Failing key and enabled siblings in the same nonzero account group on that provider | Replenish balance or restore quota |
+| `AccessForbidden` (other permission failures, typically 403) | 3 in 10 minutes | Failing key | Fix upstream permissions |
 
-1. disables and, if necessary, demotes the affected key;
-2. disables the provider only if no enabled key remains;
-3. invalidates provider credential caches across Gateway replicas;
-4. emits a durable admin notification and a live system announcement; and
-5. makes balance-disabled keys eligible for a delayed recovery probe.
+Group zero means independent keys. The [tracking service](../../Shared/ConduitLLM.Core/Services/ProviderErrorTrackingService.cs)
+demotes disabled keys and promotes an enabled replacement when the primary
+is affected. It disables the provider if no enabled key remains.
 
-### Disable thresholds
-
-The [disable policy](../../Shared/ConduitLLM.Core/Models/ProviderErrorModels.cs)
-counts each request once, even if the provider call is retried.
-
-| Classification | Distinct failures | Affected credentials |
-| --- | --- | --- |
-| Invalid API key | 2 in 60 seconds | Failing key |
-| Insufficient balance | 2 in 5 minutes | Failing key and enabled keys in the same nonzero account group on that provider |
-| Access forbidden | 3 in 10 minutes | Failing key |
-
-Group zero means the keys are independent. The [classifier](../../Shared/ConduitLLM.Core/Models/ProviderErrorClassifier.cs)
-can treat a 403 with a quota or billing message as insufficient balance.
-An eligible sibling can replace a disabled primary. [Same-request failover](../../Shared/ConduitLLM.Providers/ProviderKeyFailoverLLMClient.cs)
-tries up to two other keys. It excludes the affected nonzero account group
-after a balance failure and stops when a stream has emitted output. Check [routing](../routing.md#failover-and-circuit-breaking)
-for provider-level failover.
+[Same-request failover](../../Shared/ConduitLLM.Providers/ProviderKeyFailoverLLMClient.cs)
+can try up to two other keys. A balance failure excludes the affected
+nonzero account group. Failover stops once a stream emits output.
+See [routing](../routing.md#failover-and-circuit-breaking) for provider failover.
 
 ## Inspecting errors
 
@@ -47,46 +39,37 @@ Use the [Admin master key](../api-guides/README.md) for these calls.
 
 ```bash
 ADMIN=http://localhost:5002
-KEY_ID=123
-PROVIDER_ID=45
+read -r -p "Affected provider key ID: " KEY_ID
 
-# Most recent errors; providerId, keyId, and limit are optional.
-curl -sS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
-  "$ADMIN/v1/admin/provider-errors/recent?providerId=$PROVIDER_ID&keyId=$KEY_ID&limit=100"
-
-# Fatal history, last status/message, disabled time, and recent warnings for one key.
-curl -sS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
+curl -fsS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
   "$ADMIN/v1/admin/provider-errors/keys/$KEY_ID"
-
-# Provider summaries and currently disabled key IDs.
-curl -sS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
-  "$ADMIN/v1/admin/provider-errors/summary"
-
-# Aggregate counts for a bounded window (1-168 hours).
-curl -sS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
-  "$ADMIN/v1/admin/provider-errors/stats?hours=24"
-
-# Per-key fatal counts for one provider (1-24 hours).
-curl -sS -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
-  "$ADMIN/v1/admin/provider-errors/providers/$PROVIDER_ID/key-errors?hours=1"
 ```
 
-The recent feed and provider summary are historical monitoring views. Clearing
-a key removes its per-key fatal/warning state and disabled membership; it does
-not rewrite the global recent feed or cumulative provider summary counters.
+The [Admin routes](../../Services/ConduitLLM.Admin/Features/Providers/ProviderErrorsEndpoints.cs)
+return 503 when Redis-backed error tracking is unavailable. Check the
+[host Redis settings](redis-connection-configuration.md) on both services.
+
+| GET under `/v1/admin/provider-errors` | What to inspect |
+| --- | --- |
+| `/keys/{keyId}` | Current disabled state, fatal history, last status and recent warnings |
+| `/recent?providerId=45&keyId=123&limit=100` | Recent feed, optionally filtered by provider or key |
+| `/summary` | Provider totals and disabled key IDs |
+| `/stats?hours=24` | Aggregate counts over 1–168 hours |
+| `/providers/{providerId}/key-errors?hours=1` | Fatal counts by key over 1–24 hours |
 
 ## Repairing and re-enabling a key
 
-Fix the cause before restoring traffic: rotate an invalid secret, replenish the
-account, or correct the provider-side permission.
-
-To clear error state and re-enable the key:
+1. Fix the underlying failure. Confirm the key still belongs to the intended
+   provider. Check all group members before restoring a shared account.
+2. Decide whether to wait for [automatic balance recovery](#automatic-balance-reprobe)
+   or restore manually. For a manual restore, supply the verified key ID and
+   a reason without credentials. Admin requires both flags set to `true`.
 
 ```bash
-curl -sS -X POST \
+curl -fsS -X POST \
   -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
   -H "Content-Type: application/json" \
-  "$ADMIN/v1/admin/provider-errors/keys/$KEY_ID/clear" \
+  "$ADMIN/v1/admin/provider-errors/keys/${KEY_ID:?Set the verified provider key ID}/clear" \
   -d '{
     "reenableKey": true,
     "confirmReenable": true,
@@ -94,103 +77,58 @@ curl -sS -X POST \
   }'
 ```
 
-To clear only the recorded error state without enabling the credential, send
-`reenableKey: false`. A re-enable request is rejected unless
-`confirmReenable` is also `true`.
+3. Read back the provider and affected keys. If the original key was disabled
+   for insufficient balance, siblings with the same nonzero account group and
+   `InsufficientBalance` classification join the recovery. Admin
+   restores the provider when its summary records an automatic disable with
+   the reason `All provider keys disabled automatically`. Check operator
+   intent before changing a provider without that marker.
+4. Verify [cache invalidation](application-cache.md#legacy-gateway-redis-entries)
+   and the [status notification](../../Services/ConduitLLM.Gateway/EventHandlers/ProviderKeyStatusNotificationHandler.cs).
+   Look for `ProviderKeyReenabled` (info) or `ProviderKeyDisabled` (error).
+   A group change lists the affected keys together. Live announcements
+   are best effort. Check the persisted feed if WebAdmin missed one.
 
-If the key was disabled for insufficient balance and belongs to a nonzero
-`ProviderAccountGroup`, the operation restores every member of that group whose
-recorded fatal error is `InsufficientBalance`. If all keys had automatically
-disabled the provider, the provider is restored as well. The operation never
-overrides a provider that an operator disabled manually.
+**Clear only.** Sending `{"reenableKey":false,"confirmReenable":false}` to
+the same endpoint removes the per-key failure history, guards and disabled
+membership without enabling the credential. This also removes it from
+automatic recovery. The recent feed and provider totals retain history.
 
-You can also disable a key deliberately:
-
-```bash
-curl -sS -X POST \
-  -H "X-Master-Key: $CONDUIT_API_TO_API_BACKEND_AUTH_KEY" \
-  -H "Content-Type: application/json" \
-  "$ADMIN/v1/admin/provider-errors/keys/$KEY_ID/disable" \
-  -d '"Maintenance window"'
-```
-
-Manual disables do not enter automatic balance recovery.
+**Manual disable.** Send `POST /v1/admin/provider-errors/keys/{keyId}/disable`
+with `Content-Type: application/json` and a JSON string such as
+`"Maintenance window"`. Manual disables do not enter balance recovery.
 
 ## Automatic balance reprobe
 
-The Gateway's `ProviderKeyReprobeService` handles only keys classified as
-`InsufficientBalance`. Defaults are:
+The [Gateway worker](../../Services/ConduitLLM.Gateway/Services/ProviderKeyReprobeService.cs)
+calls the upstream model-list endpoint with the disabled credential.
+Only `InsufficientBalance` qualifies. Success restores the affected key
+and eligible group members. An invalid-key result stops probing until
+manual repair. Other failures increase the delay exponentially.
 
-- enabled;
-- scan interval: 5 minutes;
-- first probe: 1 hour after disable;
-- failed-probe backoff: exponential, capped at 24 hours;
-- per-key distributed probe lock: 10 minutes;
-- maximum keys per scan: 50.
-
-The probe uses the disabled credential to make a real model-list request.
-Success clears its error state and re-enables the key. For a nonzero account
-group, the balance-disabled group recovers together. The provider is also
-restored only when it carries Conduit's automatic all-keys-disabled marker.
-
-A probe that returns `401` changes the stored classification to
-`InvalidApiKey` and stops future automatic probes. Other failures record the
-next eligible time and stay in the backoff schedule.
-
-Use double underscores for environment overrides, for example
-`ProviderKeyReprobe__Enabled=false`.
-
-## Notifications
-
-Each disable creates an unread durable notification of type
-`ProviderKeyDisabled` with error severity. Each recovery creates
-`ProviderKeyReenabled` with informational severity. Account-group operations
-name the group and affected key IDs in one notification.
-
-The Gateway also broadcasts the same text as a best-effort system announcement
-to connected admins. A live broadcast failure does not roll back the durable
-notification or cause the status event to be redelivered solely for that
-failure.
+Check the [worker options](../../Services/ConduitLLM.Gateway/Options/ProviderKeyReprobeOptions.cs)
+and `next_reprobe_at` when a key stays disabled. Defaults are a five-minute
+scan, 50 keys per scan, one hour before the first attempt, a 24-hour
+maximum delay and a ten-minute per-key lock. Set
+`ProviderKeyReprobe__Enabled=false` to disable automatic probes.
 
 ## Redis state
 
-Redis stores health history and coordination state. Do not edit these keys
-directly during normal recovery; use the Admin API so database state, cache
-invalidation, events, and notifications stay consistent.
+Inspect the [Redis records](../../Shared/ConduitLLM.Core/Services/RedisErrorStore.cs)
+only for diagnostics. Use Admin for repairs. PostgreSQL determines whether
+the provider and credential are enabled. Changing Redis directly can leave
+the database, cache and notification feed inconsistent.
 
-| Key | Purpose |
-|---|---|
-| `provider:errors:recent` | Global sorted feed, capped at 1,000 entries |
-| `provider:errors:key:{id}:fatal` | Fatal count, classification, last error, disabled time, and reprobe schedule; 30-day TTL when tracked |
-| `provider:errors:key:{id}:fatal:{type}:requests` | Distinct request IDs used by the threshold window; 30-day TTL |
-| `provider:errors:key:{id}:warnings` | Last 100 warnings; 30-day TTL |
-| `provider:errors:key:{id}:disabling` | 30-second distributed disable guard |
-| `provider:errors:key:{id}:reprobing` | Distributed reprobe lock |
-| `provider:errors:disabled_keys` | Global set scanned by the reprobe worker |
-| `provider:errors:provider:{id}:summary` | Provider totals and automatic provider-disable marker |
-| `provider:errors:provider:{id}:disabled_keys` | Disabled credential IDs for the provider |
+| Key under `provider:errors:` | Purpose |
+| --- | --- |
+| `recent` | Latest 1,000 global entries |
+| `key:{id}:fatal` and `key:{id}:fatal:{type}:requests` | Classification, disable time, probe schedule and distinct request IDs |
+| `key:{id}:warnings` | Last 100 warnings |
+| `key:{id}:disabling` and `key:{id}:reprobing` | 30-second disable guard and per-key probe lock |
+| `disabled_keys` | Keys the worker scans |
+| `provider:{id}:summary` and `provider:{id}:disabled_keys` | Totals, automatic disable marker and affected IDs |
 
-Clearing a key deletes its fatal, warning, threshold, and guard keys and removes
-it from both disabled-key sets.
-
-## Troubleshooting
-
-If traffic still selects a disabled key, verify that `IsEnabled` is false in
-the database, the disable event was delivered, and each Gateway consumed the
-credential-cache invalidation event. The database is authoritative; Redis
-alone does not remove a credential from selection.
-
-If a key never reprobes, confirm its stored fatal type is
-`InsufficientBalance`, `ProviderKeyReprobe:Enabled` is true, the initial
-cooldown or `next_reprobe_at` has elapsed, and the Gateway worker can acquire
-the per-key lock. An `InvalidApiKey` classification intentionally requires
-manual action.
-
-If a provider stays disabled after key recovery, determine whether the provider
-was disabled manually. Automatic recovery only clears the exact
-`All provider keys disabled automatically` marker; it will not override an
-operator toggle.
-
-If WebAdmin missed a live message, check the durable notification feed first.
-The system announcement is best effort, while the notification record is the
-authoritative operator signal.
+Tracked fatal errors, request IDs and warnings have a 30-day expiry.
+If a disabled key still receives traffic, verify persisted state and
+[status event delivery](../../Services/ConduitLLM.Gateway/EventHandlers/ProviderKeyCredentialCacheInvalidationHandler.cs)
+before changing another credential.

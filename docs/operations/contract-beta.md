@@ -1,42 +1,27 @@
 # Validate the API contract beta
 
 Use [#1903](https://github.com/nickna/Conduit/issues/1903) to record the
-reviewer, deployment, observations and decision. Start with the
-[candidate assessment](../../evidence/contract-reset/beta.md). A successful
-CI run covers fixtures. Start the soak clock only after verifying the
-deployed release.
+candidate, deployment, observations and reviewer decision. The earlier
+[readiness review](../../evidence/contract-reset/beta.md) covers a specific
+checkout. Start a new observation window for the actual deployed image set.
 
 ## Before tagging
 
-1. Review the [agreed soak and decision criteria](../../evidence/contract-reset/beta.md#agreed-soak-and-decision-criteria).
-   Share the
-   [Gateway](../api-guides/gateway-contract-migration.md) and
-   [Admin](../api-guides/admin-contract-migration.md) migration notes.
-2. Follow the [release procedure](../Versioning.md#prepare-a-release).
-   Record the full merged SHA, matching prerelease tag and successful
-   `ci.yml` **push** to `master` at that SHA. Check **CI required**,
+1. Share the [Gateway](../api-guides/gateway-contract-migration.md) and
+   [Admin](../api-guides/admin-contract-migration.md) migration notes with
+   consumers. Review the [agreed soak criteria](../../evidence/contract-reset/beta.md#agreed-soak-and-decision-criteria).
+2. Verify the [release prerequisites](../Versioning.md#prepare-a-release).
+   Record the full merged SHA, matching prerelease version, and the successful
+   `master` push CI URL and attempt for that SHA. Check **CI required**,
    **Contracts and official SDK clients**, migration validation and both
-   packaged application jobs. Keep the run URL and attempt.
-3. Confirm the production environment's `CONDUIT_RELEASE_DATABASE_URL`
-   points at the approved database. Determine which running hosts share
-   it. **A beta tag can make existing hosts unready before any deployment.**
-   Read the ordered history on the target and compare it to
-   [the migration inventory](../../scripts/ci/managed-qualification/schema.json).
-
-   ```sql
-   SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId";
-   ```
-
-   Investigate gaps, unexpected migrations or missing history. Review the
-   pending SQL in the CI run's `conduit-migrations-idempotent` artifact.
-   Rehearse the upgrade against a restored copy. Verify the
-   [managed rollback rehearsal](../../scripts/ci/managed-qualification/README.md)
-   on the candidate and qualify a complete recovery set for the new schema.
-   Follow the [drain, backup and restore procedure](dotnet11-managed-qualification.md#managed-rollout-and-rollback-procedure)
-   before the production migration. Stop if recovery is unproven.
-4. Record all three registry digests on each channel before tagging.
-   If a tag is absent, retain evidence of absence. Authentication and
-   network errors leave the baseline unknown. Resolve them first.
+   packaged application jobs.
+3. **A beta tag runs the production migrator.** Complete the
+   [database preflight](deployment/migration-deployment-strategy.md#before-tagging)
+   and confirm recovery on the upgraded schema before tagging. An unchanged
+   `:latest` tag cannot keep older APIs ready.
+4. Record all three registry digests for each of `:beta` and `:latest`.
+   Preserve evidence for verified missing tags. Resolve authentication and
+   network failures before proceeding.
 
 ## Check publication and deployment
 
@@ -86,7 +71,7 @@ history. Set the Admin credential only for the Admin check.
 From the release checkout, use Node 22 and a Python 3.13 virtual environment.
 Install the locked clients with `npm ci --prefix tools/openapi` and
 `python -m pip install -r tools/openapi/sdk-smoke/requirements.txt`.
-Supply the following environment variables to the two Gateway processes.
+Supply these environment variables to the Python and Node probe clients.
 
 | Variable | Value |
 | --- | --- |
@@ -108,8 +93,9 @@ to be zero and retain all results. Verify model list and retrieval, regular
 and streamed chat, embeddings, JSON images, a completed image stream and
 speech bytes. Correlate the intentional fingerprint 400 with **zero** provider
 calls. Inspect fixture logs for delivery order, usage and charge counts.
-Six requests per client can be billable. Do not rerun an ambiguous timeout
-until its provider outcome is known.
+Allow for six potentially billable requests per client per round, up to
+300 across the two clients over 25 rounds. If a request times out, reconcile
+its provider outcome before retrying.
 
 In WebAdmin, sign in, check **System Info** and exercise **Virtual Keys**.
 Follow the [disposable key procedure](../api-guides/admin-contract-migration.md#check-the-beta-with-a-disposable-key)

@@ -1,11 +1,13 @@
 # Redis connection configuration
 
-Gateway requires Redis. Admin can run without it, but ephemeral keys held
-in local memory work on only one instance and media cleanup budgets reset on
-restart. Set `REDIS_URL` on both hosts for shared state. The
-[connection parser](../../Shared/ConduitLLM.Configuration/Utilities/RedisUrlParser.cs)
-uses `CONDUIT_REDIS_CONNECTION_STRING` only when `REDIS_URL` is missing or
+Set `REDIS_URL` on Gateway and Admin. The [parser](../../Shared/ConduitLLM.Configuration/Utilities/RedisUrlParser.cs)
+uses `CONDUIT_REDIS_CONNECTION_STRING` only if `REDIS_URL` is missing or
 blank. An invalid primary value fails startup even with a valid fallback.
+
+Gateway requires Redis, including a single instance. Admin can run without
+host Redis. With in-memory storage, ephemeral keys work on only one instance,
+media cleanup budgets reset on restart and [provider error tracking](provider-key-auto-disable.md)
+is unavailable.
 
 ## Choose a connection format
 
@@ -36,10 +38,26 @@ redis.example:6380,user=acl-user,password=password,defaultDatabase=2,ssl=true,ss
   `sslHost`. Defaults include `abortConnect=false`, `connectTimeout=10000`
   and `syncTimeout=10000`.
 
+## Verify shared state
+
+- Compare the effective Redis endpoint, logical database and
+  `ApplicationCache:Environment` across hosts. Use [parser tests](../../Tests/ConduitLLM.Tests/Configuration/Services/RedisUrlParserTests.cs)
+  for accepted formats and troubleshooting. Keep passwords out of diagnostics.
+- Budget for [application cache](application-cache.md) connections in
+  addition to the host multiplexer and distributed cache. Once warm,
+  FusionCache uses separate connections for payloads, backplane messages
+  and generation metadata. Function pricing reuses the payload store.
+- [Data Protection](../../Shared/ConduitLLM.Configuration/Extensions/DataProtectionExtensions.cs)
+  uses Gateway's host multiplexer and Admin's lazy multiplexer. With host
+  Redis configured, both persist keys under `Conduit-DataProtection-Keys`.
+  A Redis outage does not switch to local persistence. Admin without host
+  Redis uses the default local key store.
+
 ## Existing Admin cache settings
 
-[Admin](../../Services/ConduitLLM.Admin/Program.Services.cs) uses the `conduit:`
-prefix for its distributed cache with host Redis configured. When both host
+With host Redis, [Gateway](../../Services/ConduitLLM.Gateway/Program.Caching.cs)
+uses `conduit-tasks:` and [Admin](../../Services/ConduitLLM.Admin/Program.Services.cs)
+uses `conduit:` for their default distributed caches. When both host
 variables are blank or absent, `Cache__CacheType=Redis` and
 `Cache__RedisConnectionString` together select a legacy cache for ephemeral
 master keys and async tasks. Its `Cache__RedisInstanceName` defaults to

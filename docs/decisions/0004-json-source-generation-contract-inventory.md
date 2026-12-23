@@ -1,40 +1,59 @@
 # ADR 0004. Generate JSON metadata for service contracts
 
-Admin and Gateway disable reflection-based JSON serialization in managed
-and native builds. Explicit `JsonSerializerContext` declarations let the
-compiler generate metadata for the types a service can read or write.
-This keeps contract discovery predictable when trimming assemblies.
+Accepted · [#1357](https://github.com/nickna/Conduit/issues/1357) and
+[#1370](https://github.com/nickna/Conduit/issues/1370)
+
+## Decision
+
+Admin and Gateway disable `System.Text.Json` reflection by default in managed
+and NativeAOT builds. Register each contract in the `JsonSerializerContext`
+used by its producer and consumer. This keeps the required types available
+after trimming and exposes missing registrations during managed testing.
+
+**Generated metadata describes the types. The serializer at each boundary
+determines the wire format.** For example, [Wolverine](../../Shared/ConduitLLM.Core/Serialization/CoreMessagingJsonContext.cs)
+uses camelCase on the live transport. Direct calls through
+`CoreMessagingJsonContext.Default` keep PascalCase for persisted payloads.
+Both preserve numeric enums and explicit property names.
 
 ## Adding a type
 
-1. Add the concrete root and any closed generic wrappers to the owning
-   context. Look in [Admin](../../Services/ConduitLLM.Admin/Serialization/),
-   [Gateway](../../Services/ConduitLLM.Gateway/Serialization/),
-   [Core](../../Shared/ConduitLLM.Core/Serialization/) or
-   [Providers](../../Shared/ConduitLLM.Providers/Serialization/) for existing
-   contracts. Use `JsonElement` for arbitrary JSON. An `object` property alone
-   cannot describe every runtime type to the generator.
-2. Preserve the serializer options of each boundary. Admin HTTP uses
-   camelCase and Gateway HTTP uses snake_case. Use closed generic enum
-   converters. Check the existing enum representation, property names,
-   null handling and explicit JSON attributes before changing a shared type.
-3. Test the actual producer and consumer. For example, Wolverine's configured
-   transport and direct calls to the generated context can use different
-   naming policies. For Redis and persisted messages, check that old and
-   new readers can consume each other's payloads during a rolling deployment.
-4. If an HTTP shape changes, [regenerate and validate the API contracts](../api-guides/openapi-maintenance.md#maintaining-documentation).
+1. Find the serializer used by the caller. [Admin HTTP](../../Services/ConduitLLM.Admin/Serialization/AdminJsonOptions.cs)
+   uses camelCase and accepts case-insensitive property names.
+   [Gateway HTTP](../../Services/ConduitLLM.Gateway/Options/GatewayJsonOptions.cs)
+   uses snake_case, omits nulls and expects JSON numbers. Preserve explicit
+   attributes and existing converters. Use `JsonStringEnumConverter<TEnum>`
+   for string enums.
+2. Register the concrete root and each closed generic wrapper. For example,
+   [Admin responses](../../Services/ConduitLLM.Admin/Serialization/AdminHttpResponseJsonContext.cs)
+   register both `VirtualKeyDto` and `PagedResult<VirtualKeyDto>`. The
+   [application cache](../../Shared/ConduitLLM.Core/Caching/ApplicationCacheJsonContext.cs)
+   registers `CostLookupResult` and `FusionCacheDistributedEntry<CostLookupResult>`.
+3. Exercise the concrete values carried by `object` members. The generator
+   cannot infer all runtime types from `object`. Use `JsonElement` for
+   arbitrary JSON.
+4. For HTTP changes, [regenerate and verify the contracts and clients](../api-guides/openapi-maintenance.md#maintaining-documentation).
+   For queued messages and stored values, check that old and new readers
+   can consume each other's payloads during a rolling deployment.
 
 ## Verification
 
-The [serialization suite](../../Tests/ConduitLLM.SerializationTests/) disables
-reflection in its own executable. It exercises endpoint metadata, routed
-messages, SignalR, streaming, provider and cache fixtures. Run from the root.
+Run from the repository root.
 
 ```powershell
-dotnet test Tests/ConduitLLM.SerializationTests/ConduitLLM.SerializationTests.csproj -c Release
+dotnet test Tests/ConduitLLM.SerializationTests -c Debug
 node --test scripts/ci/json-contract-policy.test.mjs
 ```
 
-Exercise new runtime values in the relevant [published native process](../operations/native-publish-evidence.md)
-before expanding the supported workload. Metadata coverage alone cannot
-verify execution of a provider request.
+The [policy test](../../scripts/ci/json-contract-policy.test.mjs) verifies that
+both hosts and the test executable disable reflection by default. It scans
+`Services` and `Shared` for reflection resolvers and non-generic enum converters.
+
+Test the [advertised HTTP types](../../Tests/ConduitLLM.SerializationTests/GeneratedHttpContractGraphTests.cs)
+and the actual payload. The [wire tests](../../Tests/ConduitLLM.SerializationTests/WireBoundaryContractTests.cs)
+cover routed messages, SignalR and streaming. The [compatibility fixtures](../../Tests/ConduitLLM.SerializationTests/SourceGeneratedJsonCompatibilityTests.cs)
+include Admin pages and Redis entries.
+
+For a new [provider contract](../../Tests/ConduitLLM.SerializationTests/ProviderContractInventoryTests.cs),
+exercise the request in a [published native process](../operations/native-publish-evidence.md)
+before expanding native support.

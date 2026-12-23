@@ -1,118 +1,70 @@
 # Webhook delivery
 
-Use the final destination URL and deduplicate callbacks by `X-Webhook-Id`.
-A receiver may accept a POST before the worker records success. A retry or
-operator replay preserves the same event ID.
+If a callback is missing, [inspect the delivery receipt](#recovery-and-retention).
+A receiver can accept a POST before Gateway records success.
+**Deduplicate by `X-Webhook-Id` across retries and operator replays.**
+Recovering a callback never requires a new provider invocation.
 
 ## Receiver HTTP contract
 
-Each dispatch performs one POST. The HTTP client follows no redirects,
-persists no cookies and leaves retries to the delivery worker.
-Custom request headers and existing JSON, X-Webhook-Type, and X-Webhook-Timestamp
-behavior are preserved for image/video terminal callbacks and video progress.
+Provide the final destination URL. Each [HTTP attempt](../../Services/ConduitLLM.Gateway/Extensions/WebhookServicesExtensions.cs)
+sends one POST without redirects or persisted cookies. The sender reads up
+to 64 KiB of response headers and does not buffer the response body.
+Use `X-Webhook-Type` and `X-Webhook-Timestamp` for event details.
+[`X-Webhook-Id`](../../Shared/ConduitLLM.Core/Helpers/WebhookIdentity.cs)
+overrides any custom header with the same name, regardless of case.
 
-`Webhooks:Delivery:AttemptTimeoutSeconds` defaults to 10 (allowed 1–300).
-`Webhooks:Delivery:ConnectTimeoutSeconds` defaults to 5 and must be between 1 and
-the attempt timeout. Invalid options fail startup. Custom sender timeouts may be
-between zero (exclusive) and 300 seconds. Caller cancellation propagates to the
-worker; receiver timeouts return a distinct retryable outcome. Response-header
-completion and immediate disposal avoid buffering arbitrary receiver bodies.
-The response header limit is 64 KiB. Actual 2xx/other response codes are retained.
-Retry-After delta-seconds and HTTP dates are returned to the delivery policy;
-malformed values are ignored. Diagnostics exclude receiver reason phrases, raw
-exception messages, callback URLs, and credentials.
-
-## Delivery identity and claims
-
-The additive `AddDurableWebhookDeliveries` migration creates indexed PostgreSQL
-receipts. The existing domain `EventId` is the logical identity; it survives retry
-and operator replay, while different progress occurrences have different IDs.
-Receipt scope hashes that ID, the owner, and the immutable callback URL. Wolverine
-envelope IDs are excluded. `X-Webhook-Id` is reserved and replaces any custom header
-of the same name, case insensitively. Legacy queued messages retain their original
-EventId, Timestamp, RetryCount, and NextRetryAt; new cycle fields default to zero/null.
-
-The adapter atomically claims a record and persists a Wolverine lease-recovery
-message. Concurrent workers cannot acquire an unexpired claim. Starting an actual
-attempt persists its count before sending; success and scheduling are fenced by
-the claim token and expiry. The saved request snapshot remains authoritative for
-retries. Scheduling updates delivery state and Wolverine's scheduled inbox in one
-transaction. A failed scheduling write leaves the previous claim/recovery message
-intact.
+Each progress event has a separate event ID. The receipt key combines the
+event ID, owning virtual key and exact callback URL. A Wolverine envelope ID
+can change across deliveries.
 
 ## Retry policy
 
-The consumer uses PostgreSQL claims and receipts. It returns immediately for
-delivered, actively claimed, future-due, and obsolete-cycle work. It sends the
-reserved X-Webhook-Id alongside the saved custom headers. A committed receipt
-suppresses sends even if subsequent SignalR or circuit reporting fails.
+The [worker](../../Services/ConduitLLM.Gateway/Consumers/WebhookDeliveryConsumer.cs)
+claims each receipt in PostgreSQL and persists a lease-recovery message.
+It reserves an attempt immediately before sending. A crash can use an attempt
+without sending, or cause redelivery after acceptance. The [store](../../Shared/ConduitLLM.Messaging.Wolverine/WebhookDeliveryStore.cs)
+commits a scheduled retry and its receipt update in one transaction.
+A committed success suppresses further sends even if notifications fail.
 
-The [delivery options](../../Shared/ConduitLLM.Core/Configuration/WebhookDeliveryOptions.cs)
-under `Webhooks:Delivery` set the attempt budget and deadlines. By default,
-each cycle permits up to 100 reserved attempts. Terminal callbacks have
-24 hours and progress events have five minutes. Backoff starts at two seconds,
-uses jitter and caps at one hour.
+| Result | Action |
+| --- | --- |
+| HTTP 2xx | Record success. |
+| Network failure, receiver timeout, HTTP 408, 429, 500, 502, 503 or 504 | Schedule a retry within the remaining budget. |
+| Any other status, including redirects or authentication failures | Mark exhausted. |
+| Invalid URL, invalid JSON or payload over 1 MiB | Mark exhausted without sending. A legacy JSON `null` uses the fallback error payload. |
 
-2xx succeeds. Network failures, receiver timeouts, 408, 429, 500, 502, 503, and 504
-retry. Other statuses (including redirects, authentication failures, 501, and 505)
-exhaust deliberately. Invalid URLs/JSON and oversized payloads exhaust without a
-send. The legacy null-payload fallback remains compatible. Retry-After cannot
-shorten the normal backoff, and all retry/deferral times are capped at the deadline.
-Open circuits durably defer without consuming a send attempt. No receiver backoff
-sleeps in a worker. Terminal exhaustion retains the NonRetryableMessageException
-path to Wolverine error storage and the endpoint's `Retry: null` protection.
-
-Counts are reserved immediately before the send. A crash between that write and
-HTTP can consume a slot without a POST; this conservatively prevents exceeding the
-budget after restart. A crash after remote acceptance and before the receipt can
-redeliver. Delivery is at least once: receivers should deduplicate X-Webhook-Id.
-The lease recovery envelope also protects work when a schedule/receipt write or
-shutdown interrupts handling. Optional notifications never control scheduling.
-
-## Terminal media callbacks
-
-Gateway terminal writers lock the authoritative task, check its version and worker
-lease, and commit the terminal result and Wolverine callback envelope together.
-Identity derives from the task and committed execution version. Concurrent or
-repeated terminal writes cannot replace an outcome or create another callback.
-Callback recovery sends the saved intent without invoking a provider or spending.
-Cache, SignalR, and provider-error reporting run after the authoritative commit;
-their failures cannot manufacture a failed callback after completion.
-
-Running image and video tasks preserve the destination, headers, owner and
-correlation when they complete, fail or are cancelled. Pending cancellation,
-timeout and indeterminate outcomes do not guarantee a callback. If the
-provider outcome is unknown, [reconcile the task](indeterminate-media-tasks.md)
-before considering another generation.
+[Delivery settings](../../Shared/ConduitLLM.Core/Configuration/WebhookDeliveryOptions.cs)
+live under `Webhooks:Delivery`. Defaults allow 100 attempts per cycle,
+24 hours for terminal events and five minutes for start or progress events.
+The default timeout is ten seconds per attempt including a five-second
+connection timeout. Invalid settings fail startup.
+[Backoff](../../Shared/ConduitLLM.Core/Services/WebhookDeliveryPolicy.cs)
+starts at two seconds with jitter and caps at one hour. A valid `Retry-After`
+can extend the delay up to the configured cap. All delays respect the deadline.
 
 ## Admission and circuit isolation
 
-`GlobalConcurrency` defaults to 32 and `DestinationConcurrency` to 8. With Redis,
-these are aggregate limits across instances sharing the admission namespace; a
-process-local cap also applies. Without Redis (or during an outage), limits and
-circuits are local: N instances can admit up to N times each configured limit.
-PostgreSQL claims, receipts, and scheduled retries remain authoritative in both
-modes. Optional Redis failures never remove durable work.
+[Admission](../../Shared/ConduitLLM.Core/Services/WebhookAdmission.cs) defaults
+to 32 concurrent attempts globally and eight per exact destination URL,
+including path and query. Redis shares these limits across replicas.
+If distributed admission fails, each process can admit up to its local limits.
+PostgreSQL still owns claims, receipts and retries.
 
-Destination scope is SHA-256 of the exact accepted URL, including path/query; no
-URL or authentication data appears in Redis keys. Five retryable failures open the
-destination circuit for 60 seconds (`CircuitFailureThreshold`, `CircuitOpenSeconds`).
-Afterward `RecoveryProbes` (default 1) bounds simultaneous probes across instances.
-Leases expire after attempt timeout plus 30 seconds, including after process exit.
-Atomic async Redis scripts use Redis server time and generation fencing. Late or
-expired results cannot close/reopen a newer circuit. Success of an ordinary older
-request does not erase the open circuit. Unused Redis state expires in 30 minutes;
-local destination state is pruned after 30 minutes and capped at 4096 entries.
+Denial schedules another check without consuming an HTTP attempt. A busy
+destination defers for `CapacityDeferralMilliseconds` (250 ms by default).
+A full local registry of 4,096 destinations uses `DeferralSeconds` (30 seconds).
+Five retryable failures open the circuit for 60 seconds by default, then
+`RecoveryProbes` permits one probe. Leases expire after the attempt timeout
+plus 30 seconds. Late results cannot reset a newer circuit.
 
-Admission never waits for capacity. Denial durably schedules the event and returns
-the worker slot, with no HTTP attempt. Per-destination capacity leaves slots for
-other receivers. Capacity denial uses `CapacityDeferralMilliseconds` (default 250,
-10–60000); an open circuit uses its remaining open interval. The longer
-`DeferralSeconds` (default 30) applies when the bounded local destination registry
-is full. Separating capacity from circuit delays keeps healthy bursts from waiting
-30 seconds for a short-lived HTTP slot. Gateway scans durable scheduled work every
-250 ms so short capacity deferrals are not stretched by a multi-second scheduler
-cadence. This adds up to four idle scheduled-work polls per second per Gateway.
+## Terminal media callbacks
+
+[Terminal writes](../../Shared/ConduitLLM.Messaging.Wolverine/MediaTaskTerminalWriter.cs)
+commit task state and the configured callback together for running image
+and video tasks that complete, fail or are cancelled. Pending cancellation,
+timeout and indeterminate outcomes do not guarantee a callback. For unknown
+provider outcomes [reconcile the task](indeterminate-media-tasks.md).
 
 ## Recovery and retention
 
@@ -120,78 +72,88 @@ Use the [Admin API](../api-guides/README.md) with `X-Master-Key`.
 All routes below require Admin's `MasterKeyPolicy`. They expose safe receipt
 metadata and omit request JSON, callback URLs, custom headers, and payloads.
 The receipt and dead-letter lists return `data` and `pagination`. The `limit`
-parameter (default 50) bounds the records retrieved before `page` and
-`pageSize` select a page. The total count describes that bounded set.
-An empty page returns `data: []`.
+parameter defaults to 50 and caps the result at 100 records before `page`
+and `pageSize` select a page. The total describes that bounded set.
 
-* `GET /v1/admin/webhook-deliveries?owner=1&taskId=...&eventId=...&limit=50`
-  filters by owner/task/event (maximum 100 rows).
-* `GET /v1/admin/webhook-deliveries/backlog` returns retained state counts,
-  reserved attempts, replay cycles, and oldest pending age.
-* `GET /v1/admin/webhook-deliveries/dead-letters?limit=50` lists supported Wolverine
-  error-envelope references linked to delivery records. Admin uses the configured
-  Gateway durability schema (`Webhooks:GatewayDurabilitySchema`, default
-  `wolverine_conduit_gateway`) through Wolverine 6.14's public persistence adapter.
-  This query-only adapter never starts a Gateway listener or joins its node cluster.
-* `POST /v1/admin/webhook-deliveries/{id}/replay` accepts JSON
-  `{"operationId":"<new UUID>","virtualKeyId":1,"expectedCycle":0,"deadLetterId":null}`.
-  Repair the receiver's configuration first; the saved URL/payload/headers remain
-  immutable. Exhausted, retained records alone qualify. A fresh internal cycle and
-  delivery deadline commit with the canonical outbox intent and authenticated actor
-  audit. The receiver EventId stays unchanged. Repeat the same operation ID after an
-  uncertain response. Concurrent calls or stale expected cycles cannot start extra
-  cycles. Delivered events cannot be replayed. An optional matching dead-letter ID
-  is discarded through the supported API after commit; cleanup failure is harmless.
-* `POST /v1/admin/webhook-deliveries/purge?limit=100` deletes expired terminal
-  receipts and replay audit in bounded batches (maximum 1000 each), plus at most 100
-  expired webhook error envelopes using Wolverine's filtered discard API. Pending
-  work is never purged. Run this operator command regularly; retention is eligibility
-  for explicit purge, not an automatic background deletion promise.
+Use managed Admin for the full procedure. The [native opt-in](native-aot-admin-feature-matrix.md#opt-in-webhook-recovery-gate-qualification)
+supports inspection and replay only.
 
-`RetentionDays` defaults to 30 (1–365). Payloads and credentials in canonical receipt
-snapshots remain until the delivery deadline plus retention; replay extends that
-deadline. Audit stores actor, operation ID, cycle, time, prior attempts, and optional
-error-envelope reference, with the same bounded retention. Protect database backups
-and access accordingly. A master key shared by operators has actor `master-key`;
-identity claims, when available, provide individual attribution. No bulk replay is
-provided. Error cleanup and application replay have separate transactions; the
-canonical cycle guard makes old error-envelope redelivery harmless.
+### Inspect before replaying
+
+Start with these [read operations](../../Services/ConduitLLM.Admin/Endpoints/WebhookRecoveryEndpoints.cs).
+
+| Read | What to check |
+| --- | --- |
+| `GET /v1/admin/webhook-deliveries?owner=1&taskId=TASK_ID&limit=50` | Filter by any combination of `owner`, `taskId` and `eventId`. Read `id`, `virtualKeyId`, `eventId`, `state`, `cycle`, `attempts`, `statusCode`, `reason`, `nextAttemptAt` and `retainUntil` from `data`. |
+| `GET /v1/admin/webhook-deliveries/backlog` | Compare pending, delivered and exhausted counts with oldest pending age, reserved attempts and replay cycles. |
+| `GET /v1/admin/webhook-deliveries/dead-letters?limit=50` | Match the Wolverine `envelopeId` to a `deliveryId` if present. Check Admin's `Webhooks:GatewayDurabilitySchema` (default `wolverine_conduit_gateway`) if expected errors are missing. |
+
+- **Pending.** Check the [next attempt and circuit state](#retry-policy).
+  Active claims and future retries already have durable recovery.
+- **Delivered.** Confirm processing with the receiver using `eventId`.
+  Delivered events cannot be replayed.
+- **Exhausted.** Check whether the receiver already processed the event.
+  Repair the receiver before replay. The saved URL, payload and custom
+  headers cannot be replaced.
+- **No receipt.** Confirm the filters and retention window, then check
+  [task state](#terminal-media-callbacks) and outgoing envelopes. Missing
+  history cannot rule out prior delivery.
+
+### Replay one exhausted receipt
+
+Only a retained, exhausted delivery qualifies. Send
+`POST /v1/admin/webhook-deliveries/{id}/replay` with `Content-Type: application/json`.
+Use the **receipt ID** in the path. Copy the owner and current cycle from
+the receipt and generate a new UUID for this decision.
+
+```json
+{
+  "operationId": "dbc064ad-4c36-441a-b982-375d6ab67def",
+  "virtualKeyId": 1,
+  "expectedCycle": 0,
+  "deadLetterId": null
+}
+```
+
+The optional `deadLetterId` must match the original envelope and owner.
+[Replay](../../Shared/ConduitLLM.Messaging.Wolverine/WebhookDeliveryStore.Recovery.cs)
+commits a fresh cycle, deadline, audit and outbox message together. HTTP
+200 returns `Accepted` or `AlreadyRequested` with the cycle. After an
+uncertain response, resend the **same operation ID and body**. For 404
+or 409, reload the receipt and verify identity and eligibility. Check for
+`Delivered` and confirm the receiver applied the event once.
+
+Discarding a matched error envelope occurs after commit. Failure there does
+not undo the replay. A shared master key can appear as `master-key` in the
+audit, so retain the individual operator and incident reference.
+
+### Purge expired records
+
+Protect the database and backups. Saved requests can contain credentials.
+`RetentionDays` defaults to 30 days after the delivery deadline. A replay
+extends the deadline. Expiry makes records eligible for manual purge.
+
+After reviewing retention requirements, use managed Admin's
+`POST /v1/admin/webhook-deliveries/purge?limit=100`. It permanently removes
+expired terminal receipts and expired replay audits in batches of up to
+1,000 each, plus up to 100 old webhook error envelopes. Pending receipts
+remain. Review the returned count and backlog before another batch.
 
 ## Monitoring
 
-HTTP telemetry is sourced only from `WebhookMetricsHandler`:
-`conduit_webhook_requests_total{status}`, `conduit_webhook_duration_ms{status}`, and
-`conduit_webhook_active_requests`. Status labels contain numeric HTTP codes or
-`error`/`cancelled`, never URL/owner/task labels. `conduit_webhook_scheduled_total`
-distinguishes `admission` deferrals from `receiver_retry`. The notification service
-refreshes receipt state, oldest age, replay, and reservation gauges each minute;
-use max across replicas for shared-state gauges and sum rates for process HTTP
-counters. Alert on growing pending age/count, exhaustion, and sustained receiver
-failure rates. Reserved attempts conservatively include a crash-before-send slot;
-they are explicitly distinct from measured HTTP invocations.
-
-SignalR event names, payload shapes, and actual receiver statuses remain. Statistics
-now report the authoritative retained delivery snapshot (`period: retained`), not
-overlapping Redis attempt counters or fabricated no-Redis zeros. Response latency
-comes from the HTTP histogram; legacy statistics response-time fields remain zero
-and URL statistics empty because the receipt snapshot does not measure them.
-Metrics and SignalR cannot control delivery scheduling or resend a committed success.
-
-Webhook destination notifications are partitioned by the authenticated virtual
-key and the normalized destination URL. Subscriptions and unsubscriptions derive the
-positive virtual key ID from the connection; clients cannot supply another owner,
-and administrator keys receive no exception to this notification boundary. Two
-keys using the same destination therefore receive only their own delivery
-attempts, successes, failures, retries, and circuit-breaker details. Knowing or
-subscribing to another key's URL provides no access to its notifications.
-
-Only the server notification service publishes destination events; the hub does
-not expose broadcaster methods to SignalR clients. The delivery consumer passes
-the durable delivery request's owner to that service. Legacy deliveries whose
-owner is missing or nonpositive continue through durable delivery, recovery, and
-reporting, but emit no destination notification because their recipient cannot
-be authorized. Destination-specific circuit changes are sent only to the owner's
-subscribed group. Aggregate statistics are separate from destination notifications.
+- Use [HTTP metrics](../../Services/ConduitLLM.Gateway/Handlers/WebhookMetricsHandler.cs)
+  for observed attempts. Sum rates of `conduit_webhook_requests_total` by
+  `status` and inspect `conduit_webhook_duration_ms` and
+  `conduit_webhook_active_requests`.
+- Compare `conduit_webhook_scheduled_total` by `reason` (`admission` or
+  `receiver_retry`). Use the maximum across replicas for [shared gauges](../../Services/ConduitLLM.Gateway/Services/WebhookDeliveryTelemetry.cs)
+  such as `conduit_webhook_oldest_pending_seconds` and `conduit_webhook_records`
+  by `state`. Alert on rising age, pending counts, exhaustion and sustained errors.
+- [SignalR delivery notifications](../../Services/ConduitLLM.Gateway/Hubs/WebhookDeliveryHub.cs)
+  use the authenticated virtual key and normalized URL. Two keys sharing a URL
+  have separate subscriptions. Deliveries without a positive owner ID emit
+  no destination notification. Aggregate statistics cover retained records.
+  Use the HTTP histogram for latency.
 
 ## Deployment and rollback
 
@@ -213,51 +175,16 @@ subscribed group. Aggregate statistics are separate from destination notificatio
 
 ## Verification
 
-Use a disposable integration environment with Docker. The tests exercise
-recovery across restarts, worker contention, HTTP failures and receiver
-deduplication with PostgreSQL and Wolverine.
+Use [disposable integration fixtures](../../Tests/ConduitLLM.IntegrationTests/README.md)
+with Docker. For handler changes [verify static generation](wolverine-static-code-generation.md).
 
 ```powershell
-dotnet test Tests/ConduitLLM.Tests/ConduitLLM.Tests.csproj -m:2 --filter 'FullyQualifiedName~Webhook|FullyQualifiedName~GenerationOrchestrator|FullyQualifiedName~HybridAsyncTask|FullyQualifiedName~MediaGenerationEventContract|FullyQualifiedName~WolverineEndpointPolicy|FullyQualifiedName~MasterKeyAuthentication'
-dotnet test Tests/ConduitLLM.SerializationTests/ConduitLLM.SerializationTests.csproj -m:2
-dotnet test Tests/ConduitLLM.IntegrationTests/ConduitLLM.IntegrationTests.csproj -m:2 --filter 'FullyQualifiedName~Webhook|FullyQualifiedName~MediaDurable|FullyQualifiedName~MediaTerminal'
-pwsh -File scripts/generate-wolverine-code.ps1 -Verify
-pwsh -File scripts/aot/aot-audit.ps1
+dotnet test Tests/ConduitLLM.SerializationTests -c Debug
+dotnet test Tests/ConduitLLM.IntegrationTests -c Release --filter 'FullyQualifiedName~Webhook|FullyQualifiedName~MediaDurable|FullyQualifiedName~MediaTerminal'
 ```
-
-For NativeAOT, run the [opt-in webhook recovery tests](native-aot-admin-feature-matrix.md#opt-in-webhook-recovery-gate-qualification)
-against the packaged images.
 
 ## Historical webhook benchmark
 
-The [October 2026 experiment](https://github.com/nickna/Conduit/tree/0b5dd684fd85b0445523ff7a86f10ab599a4e475/docs/operations/webhook-validation)
-compared `7b3a471d` with `0b5dd684f` on .NET 10. Its `current.json` describes
-`0b5dd684f`. The [present benchmark project](../../tools/ConduitLLM.WebhookBenchmark/Program.cs)
-uses a newer notification interface that the baseline lacks.
-
-To reproduce that comparison, use PowerShell 7, Git with both commits available,
-the .NET 10 SDK (10.0.400 or later in the 10.x series, originally 10.0.401)
-and Docker with Linux containers. From
-the repository root, export both revisions to a fresh temporary directory and
-run the [original script](https://github.com/nickna/Conduit/blob/0b5dd684fd85b0445523ff7a86f10ab599a4e475/scripts/benchmarks/webhook-delivery.ps1)
-there. It starts a disposable PostgreSQL 17 container with two CPUs and 2 GiB
-of memory. Never substitute an application database. The benchmark migrates
-the database and truncates delivery and queue tables between cases.
-
-```powershell
-$lab = Join-Path ([IO.Path]::GetTempPath()) "conduit-webhooks-$([guid]::NewGuid())"
-New-Item -ItemType Directory -Path $lab | Out-Null
-git archive -o "$lab/experiment.zip" 0b5dd684fd85b0445523ff7a86f10ab599a4e475
-if ($LASTEXITCODE) { throw 'Could not export the experiment' }
-git archive -o "$lab/baseline.zip" 7b3a471dcb9fe328f10210fcf16cb926e4b13759
-if ($LASTEXITCODE) { throw 'Could not export the baseline' }
-Expand-Archive "$lab/experiment.zip" "$lab/experiment"
-Expand-Archive "$lab/baseline.zip" "$lab/experiment/artifacts/webhook-baseline"
-pwsh -File "$lab/experiment/scripts/benchmarks/webhook-delivery.ps1"
-```
-
-Inspect `environment.json`, `baseline.json` and `current.json` in
-`$lab/experiment/artifacts/webhook-benchmark`. The four cases cover healthy
-and partially failing receivers with one or two Wolverine hosts in one
-process, without Redis. Each observes 200 events over ten seconds after
-20 warmups. Keep these results separate from current deployment measurements.
+The [archived comparison and reproduction procedure](https://github.com/nickna/Conduit/blob/a499bda6c4ea977f3f70da6522c7279480dfba99/docs/operations/webhook-delivery.md#historical-webhook-benchmark)
+describe an older .NET 10 workload. Use disposable databases only. The
+benchmark truncates delivery and queue tables between cases.
