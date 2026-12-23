@@ -109,6 +109,7 @@ try {
 
     $migrationsPath = Join-Path $configurationProject 'Migrations'
     Assert-MigrationSourceInventory -Migrations $migrations -MigrationsPath $migrationsPath
+    $migrations | Set-Content (Join-Path $diagnosticDirectory 'migration-ids.txt')
     Write-Host '[OK] All migration sources match EF inventory and have designers' -ForegroundColor Green
 
     # Step 5: Check for pending model changes

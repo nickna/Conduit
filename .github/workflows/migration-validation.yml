@@ -87,6 +87,21 @@ jobs:
             --project Shared/ConduitLLM.Configuration \
             --output artifacts/conduit-migrations-idempotent.sql
 
+      - name: Apply the deployment script twice and verify migration history
+        shell: bash
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES_CONTAINER" createdb -U conduit migration_script
+          psql=(docker exec -i "$POSTGRES_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U conduit -d migration_script)
+          for pass in 1 2; do
+            echo "Applying idempotent script (pass $pass)"
+            "${psql[@]}" -f - < artifacts/conduit-migrations-idempotent.sql
+            "${psql[@]}" -Atc 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId" COLLATE "C"' \
+              > "artifacts/migrations/applied-$pass.txt"
+            diff -u artifacts/migrations/migration-ids.txt "artifacts/migrations/applied-$pass.txt"
+          done
+
       # Reviewable, rerunnable artifact — the escape hatch for DBA review or
       # manual application when the release-hook migrator is not used.
       - name: Upload idempotent script artifact
