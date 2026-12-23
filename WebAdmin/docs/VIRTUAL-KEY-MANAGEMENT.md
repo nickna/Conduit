@@ -34,6 +34,26 @@ const models = await client.discovery.getModels();
 
 Do not import a published Gateway/Common package or read the SDK workspace from WebAdmin code.
 
+## Model access
+
+In **Virtual Keys**, choose the model access level when creating or editing a key.
+
+- **All models** includes future aliases. WebAdmin omits `allowedModels` on creation.
+  Switching an existing key to this setting sends `allowedModels: null`.
+- **Selected models only** requires at least one alias. Saving replaces the list.
+  Existing prefix rules such as `gpt-*` and aliases that are no longer mapped
+  stay visible so you can review them before removal.
+
+Some older keys have a literal `*` in the saved list. This value does not grant
+access to ordinary aliases in Gateway's model checks, including batch admission.
+Review each affected key before changing it. For restricted access, remove `*`
+and select the intended aliases. For unrestricted access, select **All models**
+and save. Editing another field leaves the existing grants unchanged.
+
+The metadata editor shows the complete JSON object. Removing a property deletes
+that property on save, including nested properties. Clearing the editor removes
+all displayed metadata fields.
+
 ## Function access
 
 New and existing virtual keys start with an empty function allowlist after the entitlement

@@ -26,12 +26,6 @@ interface RequestLogsFiltersProps {
 
 type DatePreset = 'today' | '7days' | '30days' | 'custom';
 
-function getStatusFilterValue(status?: number): string | null {
-  if (status === 200) return 'success';
-  if (status === 500) return 'error';
-  return null;
-}
-
 export function RequestLogsFilters({
   filters,
   onFiltersChange,
@@ -100,15 +94,10 @@ export function RequestLogsFilters({
   };
 
   const handleStatusChange = (value: string | null) => {
-    let status: number | undefined;
-    if (value === 'success') {
-      status = 200;
-    } else if (value === 'error') {
-      status = 500;
-    }
     onFiltersChange({
       ...filters,
-      status,
+      status: undefined,
+      statusGroup: value === 'success' || value === 'error' ? value : undefined,
     });
   };
 
@@ -126,7 +115,7 @@ export function RequestLogsFilters({
   const hasActiveFilters =
     filters.model !== undefined ||
     filters.virtualKeyId !== undefined ||
-    filters.status !== undefined;
+    filters.statusGroup !== undefined || filters.status !== undefined;
 
   // Map virtual keys to select data
   const virtualKeyOptions = virtualKeys.map((key) => ({
@@ -242,7 +231,7 @@ export function RequestLogsFilters({
         {/* Status Filter */}
         <Select
           placeholder="All statuses"
-          value={getStatusFilterValue(filters.status)}
+          value={filters.statusGroup ?? null}
           onChange={handleStatusChange}
           data={[
             { value: 'success', label: 'Success (2xx)' },
@@ -270,7 +259,10 @@ export function RequestLogsFilters({
           <Button
             variant="light"
             leftSection={<IconRefresh size={16} />}
-            onClick={onRefresh}
+            onClick={() => {
+              if (datePreset === 'custom') onRefresh();
+              else applyDatePreset(datePreset);
+            }}
             loading={isLoading}
           >
             Refresh

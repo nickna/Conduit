@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   Stack,
+  Alert,
   Title,
   Text,
   Card,
@@ -21,6 +22,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { IconPlus, IconTrash, IconArrowLeft } from '@tabler/icons-react';
 
 import { useSecurityApi } from '@/hooks/useSecurityApi';
+import { withAdminClient } from '@/lib/client/adminClient';
 import type { CreateIpFilterDto, IpFilterDto } from '@/lib/admin-api';
 import { IpRuleModal } from '@/components/ip-filtering/IpRuleModal';
 import { notify } from '@/lib/notifications';
@@ -34,23 +36,36 @@ export default function VirtualKeyIpFiltersPage() {
     useSecurityApi();
 
   const [rules, setRules] = useState<IpFilterDto[]>([]);
+  const [enforcement, setEnforcement] = useState<boolean | null>(null);
+  const latest = useRef(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalOpened, { open: openModal, close: closeModal }] =
     useDisclosure(false);
 
   const fetchRules = useCallback(async () => {
-    if (!Number.isFinite(virtualKeyId)) {
+    const request = ++latest.current;
+    if (!Number.isInteger(virtualKeyId) || virtualKeyId <= 0) {
+      setEnforcement(null);
+      setIsLoading(false);
       return;
     }
     try {
       setIsLoading(true);
-      const fetched = await getIpRulesForKey(virtualKeyId);
+      const [fetched, settings] = await Promise.all([
+        getIpRulesForKey(virtualKeyId),
+        withAdminClient(client => client.ipFilters.getSettings()),
+      ]);
+      if (request !== latest.current) return;
       setRules(fetched);
+      setEnforcement(settings.isEnabled);
     } catch {
+      if (request !== latest.current) return;
+      setRules([]);
+      setEnforcement(null);
       notify.error('Failed to load IP filters for this key');
     } finally {
-      setIsLoading(false);
+      if (request === latest.current) setIsLoading(false);
     }
   }, [virtualKeyId, getIpRulesForKey]);
 
@@ -96,17 +111,28 @@ export default function VirtualKeyIpFiltersPage() {
                 Per-Key IP Filters
               </Title>
               <Text size="sm" c="dimmed">
-                Allow/deny rules that apply only to virtual key #{virtualKeyId},
-                in addition to any global filters. A per-key allow rule restricts
-                the key to the listed IPs.
+                When IP filtering is enabled, these rules restrict virtual key #{virtualKeyId}
+                {' '}in addition to the global policy.
               </Text>
             </div>
-            <Button leftSection={<IconPlus size={16} />} onClick={openModal}>
+            <Button leftSection={<IconPlus size={16} />} onClick={openModal} disabled={isLoading || enforcement === null}>
               Add Rule
             </Button>
           </Group>
         </Card>
 
+        {!isLoading && enforcement === false && (
+          <Alert color="yellow">
+            Per-key rules are inactive while IP filtering is disabled.{' '}
+            <Anchor component={Link} href="/ip-filtering">Review the global policy</Anchor>
+          </Alert>
+        )}
+        {!isLoading && enforcement === null ? (
+          <Alert color="red" title="IP policy unavailable">
+            The policy or key rules could not be verified.
+            <Button variant="subtle" onClick={() => void fetchRules()}>Retry</Button>
+          </Alert>
+        ) : (
         <Card shadow="sm" p={0} radius="md" withBorder>
           <div style={{ position: 'relative', minHeight: 200 }}>
             <LoadingOverlay
@@ -128,8 +154,7 @@ export default function VirtualKeyIpFiltersPage() {
                   <Table.Tr>
                     <Table.Td colSpan={5}>
                       <Text c="dimmed" ta="center" py="md">
-                        No per-key IP filters. Add one to restrict this key to
-                        specific source IPs.
+                        No per-key IP filters configured.
                       </Text>
                     </Table.Td>
                   </Table.Tr>
@@ -166,6 +191,7 @@ export default function VirtualKeyIpFiltersPage() {
             </Table>
           </div>
         </Card>
+        )}
       </Stack>
 
       <IpRuleModal

@@ -658,7 +658,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List prices for a function configuration */
+    /** Get the currently effective price for a function configuration */
     get: operations["FunctionCosts_GetByConfiguration"];
     put?: never;
     post?: never;
@@ -4141,9 +4141,21 @@ export interface components {
       /** Format: double */
       baseCost?: null | number;
       pricingModel?: components["schemas"]["FunctionPricingModel"];
+      /** Format: double */
+      costPerExecution?: null | number;
+      /** Format: double */
+      costPerResult?: null | number;
+      /** Format: double */
+      costPerToken?: null | number;
+      /** Format: double */
+      costPerMinute?: null | number;
+      tieredPricing?: {
+        [key: string]: unknown;
+      };
       pricingConfiguration?: {
         [key: string]: unknown;
       };
+      functionConfigurationIds?: null | number[];
       isActive?: boolean;
       /** Format: int32 */
       priority?: number;
@@ -4757,6 +4769,7 @@ export interface components {
       pricingConfiguration?: {
         [key: string]: unknown;
       };
+      functionConfigurationIds?: number[];
       isActive?: boolean;
       /** Format: date-time */
       effectiveDate?: string;
@@ -7486,9 +7499,21 @@ export interface components {
       /** Format: double */
       baseCost?: null | number;
       pricingModel?: null | components["schemas"]["FunctionPricingModel"];
+      /** Format: double */
+      costPerExecution?: null | number;
+      /** Format: double */
+      costPerResult?: null | number;
+      /** Format: double */
+      costPerToken?: null | number;
+      /** Format: double */
+      costPerMinute?: null | number;
+      tieredPricing?: {
+        [key: string]: unknown;
+      };
       pricingConfiguration?: {
         [key: string]: unknown;
       };
+      functionConfigurationIds?: null | number[];
       isActive?: null | boolean;
       /** Format: int32 */
       priority?: null | number;
@@ -17789,6 +17814,8 @@ export interface operations {
       query?: {
         /** @description Override the normal cleanup safety check when true. */
         force?: boolean;
+        /** @description Reject with 409 if the effective dry-run mode differs from the caller's expectation. */
+        expectedDryRun?: boolean;
       };
       header?: never;
       path?: never;
@@ -17893,6 +17920,8 @@ export interface operations {
       query?: {
         /** @description Override the normal cleanup safety check when true. */
         force?: boolean;
+        /** @description Reject with 409 if the effective dry-run mode differs from the caller's expectation. */
+        expectedDryRun?: boolean;
       };
       header?: never;
       path?: never;
@@ -18099,7 +18128,10 @@ export interface operations {
   };
   Media_Prune: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Reject with 409 if the effective dry-run mode differs from the caller's expectation. */
+        expectedDryRun?: boolean;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -26884,8 +26916,10 @@ export interface operations {
         model?: string;
         /** @description Optional filter by virtual key ID */
         virtualKeyId?: number;
-        /** @description Optional filter by status code */
+        /** @description Optional exact HTTP status code. Omit when using statusGroup. */
         status?: number;
+        /** @description Optional HTTP status range. Use success for 200–299 or error for 400–599. */
+        statusGroup?: string;
       };
       header?: never;
       path?: never;

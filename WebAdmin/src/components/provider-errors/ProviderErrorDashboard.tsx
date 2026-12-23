@@ -11,9 +11,10 @@ type ErrorStatisticsDto = components['schemas']['ErrorStatisticsDto'];
 
 interface ProviderErrorDashboardProps {
   stats: ErrorStatisticsDto | null;
+  hours: number;
 }
 
-export function ProviderErrorDashboard({ stats }: ProviderErrorDashboardProps) {
+export function ProviderErrorDashboard({ stats, hours }: ProviderErrorDashboardProps) {
   if (!stats) {
     return null;
   }
@@ -42,7 +43,7 @@ export function ProviderErrorDashboard({ stats }: ProviderErrorDashboardProps) {
             {totalErrors.toLocaleString()}
           </Text>
           <Text size="xs" c="dimmed">
-            In last {stats.timeWindow ? Math.floor(parseFloat(stats.timeWindow) / 3600000) : 0} hours
+            Last {hours} {hours === 1 ? 'hour' : 'hours'}
           </Text>
         </Stack>
       </Card>
@@ -123,7 +124,7 @@ export function ProviderErrorDashboard({ stats }: ProviderErrorDashboardProps) {
             {disabledKeys}
           </Text>
           <Text size="xs" c="dimmed">
-            {disabledKeys > 0 ? 'Keys disabled due to errors' : 'All keys operational'}
+            Current count including manually disabled keys
           </Text>
         </Stack>
       </Card>

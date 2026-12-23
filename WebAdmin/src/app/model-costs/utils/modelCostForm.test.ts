@@ -1,4 +1,4 @@
-import { ModelType, PricingModel } from '@/lib/admin-api';
+import { ModelType, PricingModel, type ModelCostDto } from '@/lib/admin-api';
 
 import {
   createModelCostFormValues,
@@ -10,15 +10,22 @@ import {
 } from './modelCostForm';
 
 describe('modelCostForm', () => {
+  const original: ModelCostDto = {
+    id: 1, costName: 'Price', pricingModel: PricingModel.Standard, modelProviderTypeAssociationIds: [1],
+    associatedModelAliases: ['alias'], inputCostPerMillionTokens: 1, outputCostPerMillionTokens: 2,
+    modelType: ModelType.Chat, isActive: true, priority: 1, supportsBatchProcessing: false,
+    createdAt: '', updatedAt: '', effectiveDate: '',
+  };
+
   it('keeps provider defaults unspecified and can clear an existing override on edit', () => {
     const values = createModelCostFormValues();
     values.supportsBatchProcessing = true;
     expect(toCreateModelCostDto(values).batchProcessingMultiplier).toBeUndefined();
-    expect(toUpdateModelCostDto(values).batchProcessingMultiplier).toBeNull();
+    expect(toUpdateModelCostDto(values, { ...original, batchProcessingMultiplier: 0.5 }).batchProcessingMultiplier).toBeNull();
     values.supportsBatchProcessing = false;
     values.batchProcessingMultiplier = 0.8137;
     values.cachedInputCostPerMillion = 0;
-    expect(toUpdateModelCostDto(values)).toMatchObject({ batchProcessingMultiplier: 0.8137, cachedInputCostPerMillionTokens: 0 });
+    expect(toUpdateModelCostDto(values, original)).toMatchObject({ batchProcessingMultiplier: 0.8137, cachedInputCostPerMillionTokens: 0 });
   });
 
   it.each([0, 1, -0.1, 1.2, 0.00001])('rejects invalid override %s', multiplier => {
@@ -55,11 +62,39 @@ describe('modelCostForm', () => {
     values.supportsBatchProcessing = true;
     values.batchProcessingMultiplier = 0.4;
 
-    expect(toUpdateModelCostDto(values)).toMatchObject({
+    expect(toUpdateModelCostDto(values, original)).toMatchObject({
       costName: 'Updated pricing',
       isActive: false,
       supportsBatchProcessing: true,
       batchProcessingMultiplier: 0.4,
+    });
+  });
+
+  it('distinguishes untouched, zero and cleared embedding and audio costs on the wire', () => {
+    const saved = { ...original, embeddingCostPerMillionTokens: 0.1, audioCostPerMinute: 0.2, audioCostPerThousandCharacters: 0.3 };
+    const values = modelCostToFormValues(saved);
+    expect(toUpdateModelCostDto(values, saved)).toEqual({});
+    values.embeddingCostPerMillion = values.audioCostPerMinute = values.audioCostPerKCharacters = 0;
+    const zero = { embeddingCostPerMillionTokens: 0, audioCostPerMinute: 0, audioCostPerThousandCharacters: 0 };
+    expect(toCreateModelCostDto(values)).toMatchObject(zero);
+    expect(JSON.parse(JSON.stringify(toUpdateModelCostDto(values, saved)))).toEqual(zero);
+    expect(modelCostToFormValues({ ...saved, ...zero })).toEqual(values);
+    values.embeddingCostPerMillion = values.audioCostPerMinute = values.audioCostPerKCharacters = '';
+    expect(toUpdateModelCostDto(values, saved)).toEqual({
+      embeddingCostPerMillionTokens: null, audioCostPerMinute: null, audioCostPerThousandCharacters: null,
+    });
+  });
+
+  it('removes obsolete pricing configuration entries and keeps unedited multipliers', () => {
+    const saved = { ...original, pricingModel: PricingModel.PerImage,
+      pricingConfiguration: '{"baseRate":1,"qualityMultipliers":{"hd":2,"standard":1}}' };
+    const values = modelCostToFormValues(saved);
+    values.pricingConfiguration = '{"baseRate":1,"qualityMultipliers":{"standard":1}}';
+    expect(toUpdateModelCostDto(values, saved)).toEqual({ pricingConfiguration: '{"qualityMultipliers":{"hd":null}}' });
+    values.pricingConfiguration = '';
+    values.pricingModel = PricingModel.Standard;
+    expect(toUpdateModelCostDto(values, saved)).toEqual({
+      pricingModel: PricingModel.Standard, pricingConfiguration: '{"baseRate":null,"qualityMultipliers":null}',
     });
   });
 

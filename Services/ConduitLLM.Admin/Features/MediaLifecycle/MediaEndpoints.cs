@@ -65,12 +65,14 @@ public static class MediaEndpoints
             .Produces<AdminProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")
             .Produces<AdminProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json");
         media.MapPost("/cleanup/expired", CleanupExpiredMedia).WithName("Media_CleanupExpired")
+            .WithParameterDescription("expectedDryRun", "Reject with 409 if the effective dry-run mode differs from the caller's expectation.")
             .WithParameterDescription("force", "Override the normal cleanup safety check when true.")
             .WithSummary("Clean up expired media")
             .Produces<MediaCleanupResponseDto>()
             .Produces<AdminProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json");
         // Keep the legacy route for compatibility; it now performs storage-side reconciliation.
         media.MapPost("/cleanup/orphaned", ReconcileStorage).WithName("Media_ReconcileStorage")
+            .WithParameterDescription("expectedDryRun", "Reject with 409 if the effective dry-run mode differs from the caller's expectation.")
             .WithParameterDescription("force", "Override the normal cleanup safety check when true.")
             .WithDescription("Compares storage inventory with tracked media records. The legacy orphaned-cleanup route now performs storage reconciliation.")
             .WithSummary("Reconcile storage objects against MediaRecord tracking rows")
@@ -85,6 +87,7 @@ public static class MediaEndpoints
             .Produces<AdminProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")
             .Produces<AdminProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json");
         media.MapPost("/cleanup/prune", PruneOldMedia).WithName("Media_Prune")
+            .WithParameterDescription("expectedDryRun", "Reject with 409 if the effective dry-run mode differs from the caller's expectation.")
             .WithSummary("Prune old media")
             .Produces<MediaCleanupResponseDto>()
             .Produces<AdminProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")
@@ -246,12 +249,14 @@ public static class MediaEndpoints
         [FromServices] IMediaCleanupStatusService statusService,
         [FromServices] ILogger<MediaEndpointLog> logger,
         [FromQuery] bool force = false,
+        [FromQuery] bool? expectedDryRun = null,
         CancellationToken cancellationToken = default)
     {
         return await ExecuteManualCleanupAsync(
             MediaCleanupTypes.Expiration,
             "expired media",
             force,
+            expectedDryRun,
             context,
             deletionEngine,
             lockService,
@@ -276,12 +281,14 @@ public static class MediaEndpoints
         [FromServices] IMediaCleanupStatusService statusService,
         [FromServices] ILogger<MediaEndpointLog> logger,
         [FromQuery] bool force = false,
+        [FromQuery] bool? expectedDryRun = null,
         CancellationToken cancellationToken = default)
     {
         return await ExecuteManualCleanupAsync(
             MediaCleanupTypes.Reconciliation,
             "untracked storage objects",
             force,
+            expectedDryRun,
             context,
             deletionEngine,
             lockService,
@@ -323,6 +330,7 @@ public static class MediaEndpoints
         [FromServices] IDistributedLockProvider lockService,
         [FromServices] IMediaCleanupStatusService statusService,
         [FromServices] ILogger<MediaEndpointLog> logger,
+        [FromQuery] bool? expectedDryRun = null,
         CancellationToken cancellationToken = default)
     {
         if (request.DaysToKeep is null or <= 0)
@@ -332,6 +340,7 @@ public static class MediaEndpoints
             MediaCleanupTypes.Retention,
             $"media files older than {request.DaysToKeep} days",
             request.Force,
+            expectedDryRun,
             context,
             deletionEngine,
             lockService,
@@ -475,6 +484,7 @@ public static class MediaEndpoints
         string cleanupType,
         string description,
         bool force,
+        bool? expectedDryRun,
         HttpContext context,
         IMediaDeletionEngine deletionEngine,
         IDistributedLockProvider lockService,
@@ -483,6 +493,13 @@ public static class MediaEndpoints
         Func<MediaDeletionOperationContext, CancellationToken, Task<MediaDeletionEngineResult>> executeCleanup,
         CancellationToken cancellationToken)
     {
+        if (expectedDryRun.HasValue && expectedDryRun.Value != deletionEngine.IsDryRun(force))
+        {
+            return AdminResults.Conflict(
+                "Cleanup mode has changed. Review the current dry-run mode before submitting a new operation.",
+                "media_cleanup_mode_changed");
+        }
+
         using var requestCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,
             context.RequestServices.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None);
         cancellationToken = requestCancellation.Token;

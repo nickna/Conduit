@@ -24,16 +24,6 @@ export type {
 
   // Function Executions
   FunctionExecutionDto,
-
-  // Pricing Configuration Types
-  BasePricingConfig,
-  FlatRatePricingConfig,
-  PerResultPricingConfig,
-  PerTokenPricingConfig,
-  TimeBasedPricingConfig,
-  TieredPricingConfig,
-  ExaHybridPricingConfig,
-  FunctionPricingConfig,
 } from '@/lib/admin-api';
 
 // Re-export enum values for runtime usage
@@ -166,7 +156,7 @@ export function getPricingModelName(model: FunctionPricingModel): string {
     case FunctionPricingModel.Tiered:
       return 'Tiered';
     case FunctionPricingModel.Hybrid:
-      return 'Hybrid (Exa)';
+      return 'Hybrid';
     default:
       return `Unknown (${String(model)})`;
   }
@@ -182,18 +172,4 @@ export interface FunctionConfigurationFormData {
   timeoutSeconds?: number;
   isEnabled?: boolean;
   providerSettings?: string;
-}
-
-export interface FunctionCostFormData {
-  costName: string;
-  providerType: FunctionProviderType;
-  purpose?: FunctionPurpose;
-  pricingModel: FunctionPricingModel;
-  pricingConfiguration: string;
-  baseCost?: number;
-  isActive?: boolean;
-  priority?: number;
-  effectiveDate?: string;
-  expiryDate?: string;
-  description?: string;
 }

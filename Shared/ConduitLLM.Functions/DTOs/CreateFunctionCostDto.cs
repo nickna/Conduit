@@ -14,7 +14,14 @@ public class CreateFunctionCostDto
     public string? Description { get; set; }
     public decimal? BaseCost { get; set; }
     public FunctionPricingModel PricingModel { get; set; }
+    public decimal? CostPerExecution { get; set; }
+    public decimal? CostPerResult { get; set; }
+    public decimal? CostPerToken { get; set; }
+    public decimal? CostPerMinute { get; set; }
+    public Dictionary<string, JsonElement>? TieredPricing { get; set; }
     public Dictionary<string, JsonElement>? PricingConfiguration { get; set; }
+    /// <summary>Configurations to assign this price to. Unassigned prices do not apply to executions.</summary>
+    public int[]? FunctionConfigurationIds { get; set; }
     public bool IsActive { get; set; } = true;
     public int Priority { get; set; } = 1;
     public DateTime EffectiveDate { get; set; } = DateTime.UtcNow;

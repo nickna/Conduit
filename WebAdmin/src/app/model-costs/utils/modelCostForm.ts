@@ -1,4 +1,6 @@
 import { isBatchTokenRate, isChatPriceType } from './batchTokenRate';
+import { jsonMergePatch, parseJsonObject } from '@/lib/utils/jsonMergePatch';
+import { validators } from '@/lib/utils/form-validators';
 import {
   ModelType,
   PricingModel,
@@ -18,9 +20,9 @@ export interface ModelCostFormValues {
   cachedInputCostPerMillion: number | '';
   cachedInputWriteCostPerMillion: number | '';
   reasoningCostPerMillion: number | '';
-  embeddingCostPerMillion: number;
-  audioCostPerMinute: number;
-  audioCostPerKCharacters: number;
+  embeddingCostPerMillion: number | '';
+  audioCostPerMinute: number | '';
+  audioCostPerKCharacters: number | '';
   supportsBatchProcessing: boolean;
   batchProcessingMultiplier: number | '';
   priority: number;
@@ -40,9 +42,9 @@ export function createModelCostFormValues(): ModelCostFormValues {
     cachedInputCostPerMillion: '',
     cachedInputWriteCostPerMillion: '',
     reasoningCostPerMillion: '',
-    embeddingCostPerMillion: 0,
-    audioCostPerMinute: 0,
-    audioCostPerKCharacters: 0,
+    embeddingCostPerMillion: '',
+    audioCostPerMinute: '',
+    audioCostPerKCharacters: '',
     supportsBatchProcessing: false,
     batchProcessingMultiplier: '',
     priority: 0,
@@ -64,9 +66,9 @@ export function modelCostToFormValues(modelCost: ModelCostDto): ModelCostFormVal
     cachedInputCostPerMillion: modelCost.cachedInputCostPerMillionTokens ?? '',
     cachedInputWriteCostPerMillion: modelCost.cachedInputWriteCostPerMillionTokens ?? '',
     reasoningCostPerMillion: modelCost.reasoningCostPerMillionTokens ?? '',
-    embeddingCostPerMillion: modelCost.embeddingCostPerMillionTokens ?? 0,
-    audioCostPerMinute: modelCost.audioCostPerMinute ?? 0,
-    audioCostPerKCharacters: modelCost.audioCostPerThousandCharacters ?? 0,
+    embeddingCostPerMillion: modelCost.embeddingCostPerMillionTokens ?? '',
+    audioCostPerMinute: modelCost.audioCostPerMinute ?? '',
+    audioCostPerKCharacters: modelCost.audioCostPerThousandCharacters ?? '',
     supportsBatchProcessing: modelCost.supportsBatchProcessing ?? false,
     batchProcessingMultiplier: modelCost.batchProcessingMultiplier ?? '',
     priority: modelCost.priority,
@@ -89,18 +91,11 @@ export const modelCostFormValidation = {
   modelProviderTypeAssociationIds: (value: number[]) =>
     value.length === 0 ? 'At least one model must be selected' : null,
   priority: (value: number) => (value < 0 ? 'Priority must be non-negative' : null),
-  pricingConfiguration: (value: string, values: ModelCostFormValues) => {
-    if (values.pricingModel !== PricingModel.Standard && !value) {
+  pricingConfiguration: (value: string, values: Pick<ModelCostFormValues, 'pricingModel'>) => {
+    if (values.pricingModel !== PricingModel.Standard && !value.trim()) {
       return 'Configuration is required for this pricing model';
     }
-    if (value) {
-      try {
-        JSON.parse(value);
-      } catch {
-        return 'Invalid JSON format';
-      }
-    }
-    return null;
+    return validators.jsonObject('Pricing configuration')(value);
   },
 };
 
@@ -138,9 +133,9 @@ function toRequestFields(values: ModelCostFormValues) {
     cachedInputCostPerMillionTokens: values.cachedInputCostPerMillion === '' ? undefined : values.cachedInputCostPerMillion,
     cachedInputWriteCostPerMillionTokens: values.cachedInputWriteCostPerMillion === '' ? undefined : values.cachedInputWriteCostPerMillion,
     reasoningCostPerMillionTokens: values.reasoningCostPerMillion === '' ? undefined : values.reasoningCostPerMillion,
-    embeddingCostPerMillionTokens: values.embeddingCostPerMillion || undefined,
-    audioCostPerMinute: values.audioCostPerMinute || undefined,
-    audioCostPerThousandCharacters: values.audioCostPerKCharacters || undefined,
+    embeddingCostPerMillionTokens: values.embeddingCostPerMillion === '' ? undefined : values.embeddingCostPerMillion,
+    audioCostPerMinute: values.audioCostPerMinute === '' ? undefined : values.audioCostPerMinute,
+    audioCostPerThousandCharacters: values.audioCostPerKCharacters === '' ? undefined : values.audioCostPerKCharacters,
     supportsBatchProcessing: values.supportsBatchProcessing,
     batchProcessingMultiplier: values.batchProcessingMultiplier === '' ? undefined : values.batchProcessingMultiplier,
   };
@@ -150,22 +145,26 @@ export function toCreateModelCostDto(values: ModelCostFormValues): CreateModelCo
   return toRequestFields(values);
 }
 
-export function toUpdateModelCostDto(values: ModelCostFormValues, original?: ModelCostDto): UpdateModelCostDto {
+export function toUpdateModelCostDto(values: ModelCostFormValues, original: ModelCostDto): UpdateModelCostDto {
   const fields = toRequestFields(values);
-  const patch: UpdateModelCostDto = { ...fields,
-    batchProcessingMultiplier: fields.batchProcessingMultiplier ?? null,
-    cachedInputCostPerMillionTokens: fields.cachedInputCostPerMillionTokens ?? null,
-    cachedInputWriteCostPerMillionTokens: fields.cachedInputWriteCostPerMillionTokens ?? null,
-    reasoningCostPerMillionTokens: fields.reasoningCostPerMillionTokens ?? null,
-  };
-  // Preserve the database decimal on unrelated edits, even for large prices that
-  // the JavaScript client cannot represent exactly as a number.
-  if (original) {
-    if (isChatPriceType(original.modelType) && values.modelType === ModelType.Chat) delete patch.modelType;
-    for (const key of ['inputCostPerMillionTokens', 'outputCostPerMillionTokens', 'reasoningCostPerMillionTokens',
-      'cachedInputCostPerMillionTokens', 'cachedInputWriteCostPerMillionTokens', 'batchProcessingMultiplier'] as const) {
-      if ((patch[key] ?? null) === (original[key] ?? null)) delete patch[key];
-    }
+  const baseline = toRequestFields(modelCostToFormValues(original));
+  const patch: UpdateModelCostDto = { ...fields };
+  // Preserve the exact stored decimal and associations on unrelated edits.
+  for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
+    if (JSON.stringify(fields[key]) === JSON.stringify(baseline[key])) delete patch[key];
+  }
+  for (const key of ['embeddingCostPerMillionTokens', 'audioCostPerMinute', 'audioCostPerThousandCharacters',
+    'reasoningCostPerMillionTokens', 'cachedInputCostPerMillionTokens', 'cachedInputWriteCostPerMillionTokens',
+    'batchProcessingMultiplier', 'description'] as const) {
+    if (fields[key] === undefined && baseline[key] !== undefined) patch[key] = null;
+  }
+  if (values.pricingConfiguration !== (original.pricingConfiguration ?? '')) {
+    const changes = jsonMergePatch(
+      parseJsonObject(original.pricingConfiguration ?? ''),
+      parseJsonObject(values.pricingConfiguration),
+    );
+    if (Object.keys(changes).length) patch.pricingConfiguration = JSON.stringify(changes);
+    else delete patch.pricingConfiguration;
   }
   return patch;
 }

@@ -34,6 +34,7 @@ const validateIpAddress = (value: string) => getIpValidationError(value);
 export function IpTestModal({ opened, onClose }: IpTestModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [testResult, setTestResult] = useState<IpFilterTestResult | null>(null);
+  const [failed, setFailed] = useState(false);
   
   const form = useForm({
     initialValues: {
@@ -47,25 +48,25 @@ export function IpTestModal({ opened, onClose }: IpTestModalProps) {
   const handleSubmit = async (values: typeof form.values) => {
     setIsLoading(true);
     setTestResult(null);
+    setFailed(false);
     
     try {
       const result = await withAdminClient(client =>
         client.ipFilters.checkIp(values.ipAddress)
       );
 
+      if (typeof result.isAllowed !== 'boolean') {
+        setFailed(true);
+        return;
+      }
       const testResult: IpFilterTestResult = {
         allowed: result.isAllowed,
         reason: result.deniedReason ?? (result.isAllowed ? 'IP address is allowed' : 'IP address is blocked'),
       };
 
       setTestResult(testResult);
-    } catch (error) {
-      // If the check fails, show an error message
-      const message = error instanceof Error ? error.message : 'Failed to test IP address';
-      setTestResult({
-        allowed: false,
-        reason: `Error: ${message}`,
-      });
+    } catch {
+      setFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -74,13 +75,14 @@ export function IpTestModal({ opened, onClose }: IpTestModalProps) {
   const handleClose = () => {
     form.reset();
     setTestResult(null);
+    setFailed(false);
     onClose();
   };
 
   return (
     <Modal
       opened={opened}
-      onClose={handleClose}
+      onClose={() => { if (!isLoading) handleClose(); }}
       title="Test IP Address"
       size="md"
     >
@@ -90,13 +92,20 @@ export function IpTestModal({ opened, onClose }: IpTestModalProps) {
             label="IP Address to Test"
             placeholder="e.g., 192.168.1.100"
             required
+            disabled={isLoading}
             {...form.getInputProps('ipAddress')}
+            onChange={event => {
+              form.setFieldValue('ipAddress', event.currentTarget.value);
+              setTestResult(null);
+              setFailed(false);
+            }}
           />
 
           <Button type="submit" loading={isLoading} fullWidth>
             Test IP
           </Button>
 
+          {failed && <Alert color="red">IP check unavailable. No access decision was returned.</Alert>}
           {testResult && (
             <>
               <Divider />
@@ -127,8 +136,7 @@ export function IpTestModal({ opened, onClose }: IpTestModalProps) {
                 variant="light"
               >
                 <Text size="sm">
-                  This test shows what would happen if a request came from this IP address. 
-                  The actual behavior depends on your IP filtering settings and rule configuration.
+                  This checks the saved global policy. Gateway deployment settings and per-key rules can change the final decision.
                 </Text>
               </Alert>
             </>

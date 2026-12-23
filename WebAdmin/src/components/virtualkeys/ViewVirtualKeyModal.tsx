@@ -16,6 +16,7 @@ import {
   IconAlertCircle,
 } from '@tabler/icons-react';
 import type { VirtualKeyDto, VirtualKeyGroupDto } from '@/lib/admin-api';
+import { describeModelGrants } from './ModelGrants';
 import { TimeDisplay } from '@/components/common/TimeDisplay';
 
 interface ViewVirtualKeyModalProps {
@@ -167,14 +168,12 @@ export function ViewVirtualKeyModal({
         </Card>
 
         {/* Allowed Models */}
-        {virtualKey.allowedModels && (
-          <Card withBorder>
-            <Stack gap="sm">
-              <Text size="sm" fw={500}>Allowed Models</Text>
-              <Text size="sm" c="dimmed">{virtualKey.allowedModels.join(', ')}</Text>
-            </Stack>
-          </Card>
-        )}
+        <Card withBorder>
+          <Stack gap="sm">
+            <Text size="sm" fw={500}>Allowed Models</Text>
+            <Text size="sm" c="dimmed">{describeModelGrants(virtualKey.allowedModels)}</Text>
+          </Stack>
+        </Card>
 
         {virtualKey.metadata && (
           <Card withBorder>

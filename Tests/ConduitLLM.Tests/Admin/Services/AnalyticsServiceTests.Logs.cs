@@ -25,7 +25,7 @@ namespace ConduitLLM.Tests.Admin.Services
                     It.IsAny<DateTime>(), 
                     It.IsAny<int>(), 
                     It.IsAny<int>(), 
-                    default(CancellationToken)))
+                    null, null, null, null, default(CancellationToken)))
                 .ReturnsAsync((pagedLogs, 25));
 
             // Act
@@ -53,8 +53,8 @@ namespace ConduitLLM.Tests.Admin.Services
                     It.IsAny<DateTime>(), 
                     It.IsAny<int>(), 
                     It.IsAny<int>(), 
-                    default(CancellationToken)))
-                .ReturnsAsync((testLogs, 10));
+                    null, 999, null, null, default(CancellationToken)))
+                .ReturnsAsync(([testLogs[3]], 1));
 
             // Act
             var result = await _service.GetLogsAsync(virtualKeyId: 999);
@@ -83,8 +83,8 @@ namespace ConduitLLM.Tests.Admin.Services
                     It.IsAny<DateTime>(), 
                     It.IsAny<int>(), 
                     It.IsAny<int>(), 
-                    default(CancellationToken)))
-                .ReturnsAsync((testLogs, 5));
+                    "gpt-4", null, null, null, default(CancellationToken)))
+                .ReturnsAsync(([testLogs[2], testLogs[3]], 2));
 
             // Act
             var result = await _service.GetLogsAsync(model: "gpt-4");
@@ -92,6 +92,22 @@ namespace ConduitLLM.Tests.Admin.Services
             // Assert
             Assert.Equal(2, result.Items.Count); // Should match both "gpt-4" and "gpt-4-turbo"
             Assert.All(result.Items, item => Assert.Contains("gpt-4", item.ModelName));
+        }
+
+        [Theory]
+        [InlineData("error", null, 400, 599)]
+        [InlineData("success", null, 200, 299)]
+        [InlineData(null, 429, 429, 429)]
+        public async Task GetLogsAsync_StatusFilterPreservesFilteredTotal(string? group, int? status, int min, int max)
+        {
+            _mockRequestLogRepository
+                .Setup(x => x.GetByDateRangePaginatedAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(),
+                    2, 10, null, null, min, max, default))
+                .ReturnsAsync((GenerateTestLogs(1), 11));
+            var page = await _service.GetLogsAsync(2, 10, status: status, statusGroup: group);
+            Assert.Equal(11, page.TotalCount);
+            Assert.Equal(2, page.TotalPages);
+            Assert.Single(page.Items);
         }
 
         #endregion

@@ -1,9 +1,7 @@
 import type {
   ProviderDto,
-  ProviderKeyCredentialDto,
   ModelProviderMappingDto,
   ModelCostDto,
-  GlobalSettingDto
 } from '@/lib/admin-api';
 
 export interface CheckResult {
@@ -17,8 +15,7 @@ export interface CheckResult {
 
 export interface ConfigData {
   providers: ProviderDto[];
-  allProviderKeys: ProviderKeyCredentialDto[];
+  providersWithCredentials: Set<number>;
   modelMappings: ModelProviderMappingDto[];
   modelCosts: ModelCostDto[];
-  settings: GlobalSettingDto[];
 }

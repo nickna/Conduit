@@ -193,17 +193,26 @@ namespace ConduitLLM.Configuration.Repositories
             DateTime endDate,
             int pageNumber,
             int pageSize,
+            string? model = null,
+            int? virtualKeyId = null,
+            int? minStatus = null,
+            int? maxStatus = null,
             CancellationToken cancellationToken = default)
         {
             // Ensure dates are UTC for PostgreSQL timestamp with time zone
             var utcStartDate = DateTime.SpecifyKind(startDate, DateTimeKind.Utc);
             var utcEndDate = DateTime.SpecifyKind(endDate, DateTimeKind.Utc);
 
+            var modelFilter = string.IsNullOrEmpty(model) ? null : model.ToLowerInvariant();
             return await GetFilteredPaginatedAsync(
-                r => r.Timestamp >= utcStartDate && r.Timestamp <= utcEndDate,
+                r => r.Timestamp >= utcStartDate && r.Timestamp <= utcEndDate
+                    && (modelFilter == null || r.ModelName.ToLower().Contains(modelFilter))
+                    && (virtualKeyId == null || r.VirtualKeyId == virtualKeyId)
+                    && (minStatus == null || r.StatusCode >= minStatus)
+                    && (maxStatus == null || r.StatusCode <= maxStatus),
                 pageNumber,
                 pageSize,
-                q => q.OrderByDescending(r => r.Timestamp),
+                q => q.OrderByDescending(r => r.Timestamp).ThenByDescending(r => r.Id),
                 cancellationToken,
                 $"getting paginated by date range {startDate:d} to {endDate:d}");
         }

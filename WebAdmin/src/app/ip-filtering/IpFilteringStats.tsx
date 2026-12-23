@@ -22,7 +22,7 @@ export function IpFilteringStats({ stats, isLoading = false }: IpFilteringStatsP
     {
       title: 'Total Rules',
       value: stats?.totalRules ?? 0,
-      description: 'Active IP filtering rules',
+      description: 'All configured rules',
       icon: IconShield,
       color: 'blue',
     },
@@ -43,7 +43,7 @@ export function IpFilteringStats({ stats, isLoading = false }: IpFilteringStatsP
     // Note: no "Blocked Today" card — blocked-request counts are not tracked
     // server-side, and a hardcoded 0 would read as "no attacks in 24h"
     {
-      title: 'Active Rules',
+      title: 'Enabled Rules',
       value: stats?.activeRules ?? 0,
       description: 'Currently enabled rules',
       icon: IconClock,

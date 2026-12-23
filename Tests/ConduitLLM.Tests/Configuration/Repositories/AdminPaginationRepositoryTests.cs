@@ -17,6 +17,39 @@ namespace ConduitLLM.Tests.Configuration.Repositories;
 public sealed class AdminPaginationRepositoryTests
 {
     [Fact]
+    public async Task RequestLogs_FilterBeforeCountingAndPaging()
+    {
+        await using var database = new SqliteTestDatabase();
+        var logs = new RequestLogRepository(database.CreateDbContextFactory(), NullLogger<RequestLogRepository>.Instance);
+        var now = DateTime.UtcNow;
+        database.Seed(db =>
+        {
+            db.VirtualKeyGroups.Add(new VirtualKeyGroup { Id = 1, GroupName = "Group" });
+            db.VirtualKeys.AddRange(CreateKey(1, "One"), CreateKey(2, "Two"));
+            db.RequestLogs.AddRange(Enumerable.Range(1, 53).Select(i => new RequestLog
+            {
+                Id = i,
+                VirtualKeyId = i == 3 ? 2 : 1,
+                ModelName = i <= 3 ? "GPT-4-mini" : "other",
+                Timestamp = now,
+                StatusCode = i switch { 1 => 500, 2 => 503, 3 => 429, _ => 201 }
+            }));
+            db.SaveChanges();
+        });
+
+        var from = now.AddDays(-1);
+        var to = now.AddDays(1);
+        var exact = await logs.GetByDateRangePaginatedAsync(from, to, 1, 50, "gpt-4", 1, 500, 500);
+        Assert.Equal(1, exact.TotalCount);
+        Assert.Equal(1, Assert.Single(exact.Logs).Id);
+        var errors = await logs.GetByDateRangePaginatedAsync(from, to, 1, 2, minStatus: 400, maxStatus: 599);
+        Assert.Equal(3, errors.TotalCount);
+        Assert.Equal(new[] { 3, 2 }, errors.Logs.Select(l => l.Id));
+        var keyed = await logs.GetByDateRangePaginatedAsync(from, to, 1, 50, "gpt-4", 1);
+        Assert.Equal(new[] { 2, 1 }, keyed.Logs.Select(l => l.Id));
+    }
+
+    [Fact]
     public async Task Models_PageFilteredRootsBeforeLoadingTheirDetails()
     {
         var reads = new ReadTrace();

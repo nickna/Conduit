@@ -32,6 +32,11 @@ namespace ConduitLLM.Admin.Extensions
                 CostPerMinute = entity.CostPerMinute,
                 TieredPricing = StructuredJson.ParseObject(entity.TieredPricing),
                 PricingConfiguration = StructuredJson.ParseObject(entity.PricingConfiguration),
+                FunctionConfigurationIds = entity.FunctionMappings
+                    .Where(mapping => mapping.IsActive)
+                    .Select(mapping => mapping.FunctionConfigurationId)
+                    .Order()
+                    .ToArray(),
                 IsActive = entity.IsActive,
                 EffectiveDate = entity.EffectiveDate,
                 ExpiryDate = entity.ExpiryDate,

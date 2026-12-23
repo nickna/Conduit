@@ -2,30 +2,26 @@
 
 import { Alert, Button, Group, Modal, Stack } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { useEffect, useMemo } from 'react';
+import { useState } from 'react';
 import { IconInfoCircle } from '@tabler/icons-react';
-import { useQueryClient } from '@tanstack/react-query';
 import { ModelType, type ModelCostDto, type ModelDto } from '@/lib/admin-api';
-import { ModelCostFormFields } from '@/app/model-costs/components/ModelCostFormFields';
-import { useCreateModelCost, useUpdateModelCost } from '@/app/model-costs/hooks/useModelCostsApi';
+import { ModelCostFormFields } from './ModelCostFormFields';
+import { useCreateModelCost, useUpdateModelCost } from '../hooks/useModelCostsApi';
 import {
   createModelCostFormValues,
+  modelCostEditValidation,
   modelCostFormValidation,
   modelCostToFormValues,
   toCreateModelCostDto,
   toUpdateModelCostDto,
   type ModelCostFormValues,
-} from '@/app/model-costs/utils/modelCostForm';
+} from '../utils/modelCostForm';
 import { extractCapabilities } from '@/utils/typeGuards';
 
-interface ModelCostEditorModalProps {
-  isOpen: boolean;
-  model: ModelDto;
-  associationId: number;
-  existingCost?: ModelCostDto | null;
+type ModelCostEditorModalProps = {
   onClose: () => void;
   onSuccess?: () => void;
-}
+} & ({ existingCost: ModelCostDto } | { existingCost?: undefined; model: ModelDto; associationId: number });
 
 function getModelType(model: ModelDto): ModelType {
   const capabilities = extractCapabilities(model);
@@ -35,53 +31,44 @@ function getModelType(model: ModelDto): ModelType {
   return ModelType.Chat;
 }
 
-export function ModelCostEditorModal({
-  isOpen,
-  model,
-  associationId,
-  existingCost,
-  onClose,
-  onSuccess,
-}: ModelCostEditorModalProps) {
+export function ModelCostEditorModal(props: ModelCostEditorModalProps) {
+  const { onClose, onSuccess } = props;
+  // A background refresh must not move the comparison baseline under a draft.
+  // Both callers mount a separate editor for each selected price.
+  const [initial] = useState(props);
+  const { existingCost } = initial;
   const createMutation = useCreateModelCost();
   const updateMutation = useUpdateModelCost();
-  const queryClient = useQueryClient();
-  const inferredModelType = useMemo(() => getModelType(model), [model]);
   const form = useForm<ModelCostFormValues>({
-    initialValues: createModelCostFormValues(),
-    validate: modelCostFormValidation,
-  });
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const values = existingCost
+    initialValues: existingCost
       ? modelCostToFormValues(existingCost)
       : {
           ...createModelCostFormValues(),
-          costName: `${model.name ?? 'Model'} Pricing`,
-          modelType: inferredModelType,
-          modelProviderTypeAssociationIds: [associationId],
-        };
-    form.setValues(values);
-    form.resetDirty(values);
-  // Form helpers are stable; reinitializing on their object identity would reset user edits.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [associationId, existingCost, inferredModelType, isOpen, model.name]);
+          costName: `${initial.model.name ?? 'Model'} Pricing`,
+          modelType: getModelType(initial.model),
+          modelProviderTypeAssociationIds: [initial.associationId],
+        },
+    validate: existingCost ? modelCostEditValidation(existingCost) : modelCostFormValidation,
+  });
 
-  const complete = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['models'] });
+  const complete = () => {
     onSuccess?.();
     onClose();
   };
 
   const submit = (values: ModelCostFormValues) => {
     if (existingCost) {
+      const data = toUpdateModelCostDto(values, existingCost);
+      if (!Object.keys(data).length) {
+        onClose();
+        return;
+      }
       updateMutation.mutate(
-        { id: existingCost.id, data: toUpdateModelCostDto(values) },
-        { onSuccess: () => void complete() },
+        { id: existingCost.id, data },
+        { onSuccess: complete },
       );
     } else {
-      createMutation.mutate(toCreateModelCostDto(values), { onSuccess: () => void complete() });
+      createMutation.mutate(toCreateModelCostDto(values), { onSuccess: complete });
     }
   };
 
@@ -89,7 +76,7 @@ export function ModelCostEditorModal({
   const error = createMutation.error ?? updateMutation.error;
 
   return (
-    <Modal opened={isOpen} onClose={onClose} title={existingCost ? 'Edit Model Pricing' : 'Add Model Pricing'} size="xl">
+    <Modal opened onClose={onClose} title={existingCost ? 'Edit Model Pricing' : 'Add Model Pricing'} size="xl">
       <form onSubmit={form.onSubmit(submit)}>
         <Stack gap="md">
           {error && (
