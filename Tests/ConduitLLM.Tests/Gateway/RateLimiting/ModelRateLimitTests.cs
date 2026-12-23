@@ -1,7 +1,9 @@
 using ConduitLLM.Configuration.Options;
 using ConduitLLM.Core.Constants;
+using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Gateway.RateLimiting;
+using ConduitLLM.Persistence.Interfaces;
 
 using AwesomeAssertions;
 
@@ -23,6 +25,7 @@ public class ModelRateLimitTests
     private const string KeyHash = "model-key-hash";
 
     private readonly Mock<ISlidingWindowRateLimiter> _limiter = new();
+    private readonly Mock<IModelAliasKeyReader> _aliasKeys = new(MockBehavior.Strict);
     private readonly Mock<Func<Task<long>>> _estimate = new();
     private readonly TokenRateLimitService _service;
 
@@ -31,41 +34,71 @@ public class ModelRateLimitTests
     public ModelRateLimitTests()
     {
         _service = new TokenRateLimitService(
-            _limiter.Object, new RateLimitOptions(), NullLogger<TokenRateLimitService>.Instance);
+            _limiter.Object, new RateLimitOptions(), NullLogger<TokenRateLimitService>.Instance, _aliasKeys.Object);
     }
 
     // ---- rule resolution ------------------------------------------------
 
     [Fact]
-    public void Resolve_ExactAliasWinsOverAPrefixRule()
+    public async Task ResolveAsync_ExactAliasWinsOverAPrefixRule()
     {
         var rules = ModelRateLimitPolicy.Parse(
             """{"gpt-5*": {"rpm": 500}, "gpt-5-pro": {"rpm": 5}}""");
 
-        ModelRateLimitPolicy.Resolve(rules, "gpt-5-pro")!.Rpm.Should().Be(5);
-        ModelRateLimitPolicy.Resolve(rules, "gpt-5-mini")!.Rpm.Should().Be(500);
+        (await ModelRateLimitPolicy.ResolveAsync(rules, "gpt-5-pro", _aliasKeys.Object))!.Rpm.Should().Be(5);
+        (await ModelRateLimitPolicy.ResolveAsync(rules, "GPT-5-Pro", _aliasKeys.Object))!.Rpm.Should().Be(5);
+        (await ModelRateLimitPolicy.ResolveAsync(rules, "gpt-5-mini", _aliasKeys.Object))!.Rpm.Should().Be(500);
     }
 
     [Fact]
-    public void Resolve_LongestPrefixWins_RegardlessOfDocumentOrder()
+    public async Task ResolveAsync_LongestPrefixWins_RegardlessOfDocumentOrder()
     {
         // Serialisation order must not decide which ceiling applies.
         var rules = ModelRateLimitPolicy.Parse(
             """{"gpt*": {"rpm": 1000}, "gpt-5-mini*": {"rpm": 10}, "gpt-5*": {"rpm": 100}}""");
 
-        ModelRateLimitPolicy.Resolve(rules, "gpt-5-mini-2026")!.Rpm.Should().Be(10);
-        ModelRateLimitPolicy.Resolve(rules, "gpt-5-pro")!.Rpm.Should().Be(100);
-        ModelRateLimitPolicy.Resolve(rules, "gpt-4o")!.Rpm.Should().Be(1000);
+        (await ModelRateLimitPolicy.ResolveAsync(rules, "GPT-5-mini-2026", _aliasKeys.Object))!.Rpm.Should().Be(10);
+        (await ModelRateLimitPolicy.ResolveAsync(rules, "gpt-5-pro", _aliasKeys.Object))!.Rpm.Should().Be(100);
+        (await ModelRateLimitPolicy.ResolveAsync(rules, "gpt-4o", _aliasKeys.Object))!.Rpm.Should().Be(1000);
     }
 
     [Fact]
-    public void Resolve_UnknownAlias_YieldsNoOverride()
+    public async Task ResolveAsync_UnknownAlias_YieldsNoOverride()
     {
         // An unmapped model must fall through to the key and group ceilings, not error.
         var rules = ModelRateLimitPolicy.Parse("""{"gpt-5": {"rpm": 5}}""");
 
-        ModelRateLimitPolicy.Resolve(rules, "claude-opus-5").Should().BeNull();
-        ModelRateLimitPolicy.Resolve(rules, null).Should().BeNull();
+        (await ModelRateLimitPolicy.ResolveAsync(rules, "claude-opus-5", _aliasKeys.Object)).Should().BeNull();
+        (await ModelRateLimitPolicy.ResolveAsync(rules, null, _aliasKeys.Object)).Should().BeNull();
+        (await ModelRateLimitPolicy.ResolveAsync(rules, " gpt-5", _aliasKeys.Object)).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("""{"chat":{"rpm":9,"tpm":20},"CHAT":{"rpm":2,"tpm":50},"c*":{"rpm":1}}""")]
+    [InlineData("""{"CHAT":{"rpm":2,"tpm":50},"chat":{"rpm":9,"tpm":20},"c*":{"rpm":1}}""")]
+    [InlineData("""{"ch*":{"rpm":2},"CH*":{"tpm":20},"c*":{"rpm":1}}""")]
+    [InlineData("""{"c*":{"rpm":1},"CH*":{"tpm":20},"ch*":{"rpm":2}}""")]
+    public async Task ResolveAsync_LegacyCollisions_KeepTightestPositiveCeilingInEachDimension(string json)
+    {
+        var rules = ModelRateLimitPolicy.Parse(json);
+        foreach (var alias in new[] { "CHAT", "Chat", "chat" })
+        {
+            var match = await ModelRateLimitPolicy.ResolveAsync(rules, alias, _aliasKeys.Object);
+            Assert.Equal(new ModelRateLimitMatch("CHAT", 2, 20), match);
+        }
+    }
+
+    [Fact]
+    public async Task ResolveAsync_UnicodeExpansion_UsesLongestCanonicalPrefix()
+    {
+        var rules = ModelRateLimitPolicy.Parse("""{"straß*":{"rpm":2},"stras*":{"rpm":20}}""");
+        using var cts = new CancellationTokenSource();
+        _aliasKeys.Setup(reader => reader.GetKeysAsync(new[] { "STRASSE", "straß*", "stras*" }, cts.Token))
+            .ReturnsAsync(["STRASSE", "STRASS*", "STRAS*"]);
+
+        var match = await ModelRateLimitPolicy.ResolveAsync(rules, "STRASSE", _aliasKeys.Object, cts.Token);
+
+        Assert.Equal(new ModelRateLimitMatch("STRASSE", 2, null), match);
     }
 
     [Theory]
@@ -81,14 +114,46 @@ public class ModelRateLimitTests
     }
 
     [Fact]
-    public void Resolve_RuleWithNeitherCeiling_IsIgnored()
+    public async Task ResolveAsync_RuleWithNeitherCeiling_IsIgnored()
     {
         var rules = ModelRateLimitPolicy.Parse("""{"gpt-5": {}}""");
 
-        ModelRateLimitPolicy.Resolve(rules, "gpt-5").Should().BeNull();
+        (await ModelRateLimitPolicy.ResolveAsync(rules, "gpt-5", _aliasKeys.Object)).Should().BeNull();
     }
 
     // ---- enforcement ----------------------------------------------------
+
+    [Fact]
+    public async Task ReserveAsync_UnicodeLookupUnavailable_DoesNotGuessOrChargeOtherWindows()
+    {
+        var context = NewContext(200, """{"STRASSE":{"rpm":1}}""");
+        _aliasKeys.Setup(reader => reader.GetKeysAsync(It.IsAny<string[]>(), context.RequestAborted))
+            .ThrowsAsync(new TimeoutException());
+
+        await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
+            _service.ReserveAsync(context, "Straße", _estimate.Object));
+
+        _estimate.VerifyNoOtherCalls();
+        _limiter.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("""{"SORA-2":{"rpm":2,"tpm":5000}}""")]
+    [InlineData("""{"SoRa-*":{"rpm":2,"tpm":5000}}""")]
+    public async Task ReserveAsync_MixedCase_ReusesLowercaseWindowsAndReconcilesOriginalReservation(string rules)
+    {
+        SetupWindows(allowed: true, entryId: "request-1");
+        var context = NewContext(null, rules);
+        await _service.ReserveAsync(context, "Sora-2", () => Task.FromResult(200L));
+
+        const string prefix = $"rate:vk:{KeyHash}:model:sora-2:";
+        Assert.Equal([prefix + "rpm", prefix + "tpm"], _submitted!.Select(window => window.Key));
+        Assert.Equal(["model:Sora-2:rpm", "model:Sora-2:tpm"], _submitted!.Select(window => window.Scope));
+
+        await _service.ReconcileAsync(context, 123);
+        await _service.ReconcileAsync(context, 123);
+        _limiter.Verify(x => x.ReconcileAsync(prefix + "tpm", "request-1", 200, 123), Times.Once);
+    }
 
     [Theory]
     [InlineData("{ not json")]

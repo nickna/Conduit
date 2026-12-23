@@ -31,7 +31,6 @@ namespace ConduitLLM.Admin.Services
         private readonly IMediaLifecycleService? _mediaLifecycleService;
         private readonly IMediaDeletionEngine? _mediaDeletionEngine;
         private readonly IDistributedLockProvider? _mediaCleanupLockService;
-        private readonly IModelProviderMappingRepository _modelProviderMappingRepository;
         private readonly IModelCapabilityService _modelCapabilityService;
         private readonly IDbContextFactory<ConduitDbContext> _dbContextFactory;
         private readonly DiscoveryCacheOptions _discoveryOptions;
@@ -45,7 +44,6 @@ namespace ConduitLLM.Admin.Services
         /// <param name="spendHistoryRepository">The spend history repository</param>
         /// <param name="groupRepository">The virtual key group repository</param>
         /// <param name="logger">The logger</param>
-        /// <param name="modelProviderMappingRepository">The model provider mapping repository</param>
         /// <param name="modelCapabilityService">The model capability service</param>
         /// <param name="dbContextFactory">The database context factory</param>
         /// <param name="cache">Optional Redis cache for immediate invalidation (null if not configured)</param>
@@ -60,7 +58,6 @@ namespace ConduitLLM.Admin.Services
             IVirtualKeySpendHistoryRepository spendHistoryRepository,
             IVirtualKeyGroupRepository groupRepository,
             ILogger<AdminVirtualKeyService> logger,
-            IModelProviderMappingRepository modelProviderMappingRepository,
             IModelCapabilityService modelCapabilityService,
             IDbContextFactory<ConduitDbContext> dbContextFactory,
             IVirtualKeyCache? cache = null,
@@ -76,7 +73,6 @@ namespace ConduitLLM.Admin.Services
             _mediaLifecycleService = mediaLifecycleService;
             _mediaDeletionEngine = mediaDeletionEngine;
             _mediaCleanupLockService = mediaCleanupLockService;
-            _modelProviderMappingRepository = modelProviderMappingRepository ?? throw new ArgumentNullException(nameof(modelProviderMappingRepository));
             _modelCapabilityService = modelCapabilityService ?? throw new ArgumentNullException(nameof(modelCapabilityService));
             _dbContextFactory = dbContextFactory ?? throw new ArgumentNullException(nameof(dbContextFactory));
             _discoveryOptions = discoveryOptions?.Value ?? new DiscoveryCacheOptions();

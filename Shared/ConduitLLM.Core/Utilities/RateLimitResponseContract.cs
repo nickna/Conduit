@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 using ConduitLLM.Core.Models;
@@ -23,8 +24,32 @@ public static class RateLimitResponseContract
         context.Response.Headers["X-RateLimit-Reset"] = ResetUnixSeconds(resetsAt).ToString();
         if (!string.IsNullOrEmpty(scope))
         {
-            context.Response.Headers["X-RateLimit-Scope"] = scope;
+            SetScopeHeader(context, scope);
         }
+    }
+
+    /// <summary>Keep the caller's alias in the body but make its scope safe for HTTP headers.</summary>
+    public static void SetScopeHeader(HttpContext context, string scope)
+    {
+        if (scope.AsSpan().ContainsAnyExceptInRange(' ', '~'))
+        {
+            // Kestrel rejects non-ASCII and control characters. Preserve printable separators
+            // such as the slash in a provider-qualified alias and the colons around it.
+            var encoded = new StringBuilder(scope.Length);
+            foreach (var value in Encoding.UTF8.GetBytes(scope))
+            {
+                if (value is >= 0x20 and <= 0x7E)
+                {
+                    encoded.Append((char)value);
+                }
+                else
+                {
+                    encoded.Append($"%{value:X2}");
+                }
+            }
+            scope = encoded.ToString();
+        }
+        context.Response.Headers["X-RateLimit-Scope"] = scope;
     }
 
     public static int RetryAfterSeconds(DateTime resetsAt) =>

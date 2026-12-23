@@ -33,13 +33,20 @@ Three scopes apply **together**, and the tightest governs:
 1. **Key** — the virtual key's own ceilings.
 2. **Group** — shared by every key in the `VirtualKeyGroup`. A per-key limit says nothing about
    what a tenant can do in aggregate: fifty keys at 100 RPM each is 5,000 RPM.
-3. **Model** — a per-alias override on the key, so the same key can call a cheap chat model freely
-   while being held to a handful of requests a minute against an expensive video model.
+3. **Model** — a per-alias override on the key. A key can call one chat model freely while
+   another chat model is limited to a handful of requests a minute.
 
-Per-model rules match the **alias the caller sends**, since that is what a caller controls and
-therefore what an operator is limiting. A trailing `*` matches by prefix; an exact alias always
-wins, and among prefix rules the longest wins. A request naming a model no rule covers is subject
-to the key and group ceilings only.
+Admin validates rules and Gateway matches them using the same [alias comparison as routing](../../scripts/migrations/README.md#check-model-mapping-aliases-before-upgrading).
+The comparison uses uppercase spellings under PostgreSQL's ICU root locale (`und-x-icu`).
+Gateway handles ASCII locally. If the alias or any pattern contains non-ASCII characters,
+Gateway obtains their uppercase spellings in one PostgreSQL query. If that query is unavailable,
+Gateway returns 503 before reserving any token or model windows. An exact alias wins,
+followed by the longest matching uppercase prefix marked with a trailing `*`. If no rule
+matches, only key and group limits apply.
+
+On one virtual key, `gpt-5` and `GPT-5` share both RPM and TPM counters across all provider
+routes. The same holds for `Straße` and `STRASSE`. Distinct aliases such as `gpt-5` and
+`gpt-5-mini` keep separate counters even when both match `gpt-5*`.
 
 Every applicable window is evaluated in **one atomic operation**, all-or-nothing. A request the
 group rejects has not consumed the key's quota, and one the daily window rejects has not burned a
@@ -157,6 +164,11 @@ which for a token window means enough weight has aged out, not merely the oldest
 | `model:{alias}:rpm`, `model:{alias}:tpm` | A per-model override on the key |
 | `discovery`, `model-capability` | Security-layer per-IP limits |
 
+The model scope preserves the caller's spelling. In `X-RateLimit-Scope` only, Gateway
+percent-encodes the UTF-8 bytes of non-ASCII and control characters. For example, a request
+for `Straße` can return `model:Stra%C3%9Fe:rpm` in the header and `model:Straße:rpm` in the
+429 error message.
+
 The scope is what makes a 429 actionable. Without it every rejection looks the same and the only
 available response is to back off; with it a caller can tell "slow down" from "a neighbouring key
 in your tenant is the problem" from "finish something before starting more".
@@ -216,21 +228,51 @@ Set through the Admin API or the WebAdmin key and group modals. All fields are o
   `rateLimitPriority`, `modelRateLimits`
 - Virtual key group: `rateLimitRpm`, `rateLimitRpd`, `rateLimitTpm`, `maxParallelRequests`
 
-Per-model overrides are a map of alias to ceilings; unknown aliases are rejected on write, because
-a typo is otherwise silent — the rule never matches, and the operator believes an expensive model
-is capped when it is not.
+Admin rejects unknown aliases, prefixes that match no configured alias and duplicate rules
+under the alias comparison. An exact alias and a prefix with the same stem can coexist.
+A PATCH can update or remove a rule using a different spelling if it identifies one rule.
 
 ```json
 {
   "modelRateLimits": {
     "gpt-5": { "rpm": 1000, "tpm": 200000 },
-    "sora-2*": { "rpm": 10 }
+    "gpt-5*": { "rpm": 10 }
   }
 }
 ```
 
 Group limit changes take effect immediately: the edit invalidates the cached entry for every key in
 the group.
+
+### Upgrading per-model limits
+
+Before upgrading from case-sensitive counters, check PostgreSQL for existing collisions.
+This read-only query lists virtual key IDs and conflicting spellings. Keeping the trailing
+`*` in the comparison separates prefix rules from exact rules.
+
+```sql
+SELECT k."Id" AS virtual_key_id, array_agg(r.pattern ORDER BY r.pattern COLLATE "C") AS spellings
+FROM "VirtualKeys" k
+CROSS JOIN LATERAL jsonb_object_keys(
+    CASE WHEN jsonb_typeof(k."ModelRateLimits") = 'object' THEN k."ModelRateLimits" ELSE '{}'::jsonb END
+) AS r(pattern)
+GROUP BY k."Id", upper(r.pattern COLLATE "und-x-icu") COLLATE "C"
+HAVING count(*) > 1;
+```
+
+After upgrading Admin, use one [conditional PATCH](../api-guides/admin-contract-migration.md#update-a-resource) per affected key
+to set the intended ceilings on one spelling and remove the others by setting their original
+`modelRateLimits` members to `null`. Repeat the query to verify the repair. Until then, the
+upgraded Gateway takes the lowest positive RPM and the lowest positive TPM independently
+across equivalent rules.
+
+Gateway reuses the Redis windows for lowercase ASCII aliases. Other spellings may have
+separate windows on older replicas, so mixed versions can undercount usage. To keep limits
+strict during upgrade or rollback, pause new requests for affected keys across all replicas.
+Wait at least 60 seconds after the last admission on the outgoing version and resume only
+when every serving replica runs the target version. Let in-flight requests finish so TPM
+reconciliation uses the windows recorded at admission. Leave Redis keys in place to expire
+naturally.
 
 ### Deployment-wide
 
