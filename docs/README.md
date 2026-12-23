@@ -1,13 +1,17 @@
 # Conduit documentation
 
-Conduit gives applications one OpenAI-compatible Gateway for multiple providers.
-Operators use WebAdmin or the Admin API to manage credentials, routes, prices
-and prepaid balances.
+Applications send requests to one OpenAI-compatible Gateway. Operators use
+WebAdmin or the Admin API to choose providers, set prices and fund access.
+
+[Use the APIs](#use-the-apis) · [Deploy and operate](#deploy-and-operate) ·
+[Troubleshoot an incident](#troubleshoot-an-incident) ·
+[Contribute](#develop-and-maintain-conduit)
 
 ## Get started
 
 1. [Run the local stack](../README.md#quick-start) and check [service readiness](monitoring.md#health-endpoints).
-2. Learn how [providers, model aliases, virtual keys and billing groups](concepts.md)
+   Keep the stack private while the [development sign-in bypass](configuration.md#webadmin-sign-in) is active.
+2. [Follow a chat request](concepts.md) to see how aliases, providers and prepaid groups
    fit together. Check [which settings require a restart](configuration.md).
 3. [Configure a billable chat route](configuration.md#configure-your-first-chat-route)
    in WebAdmin, from importing prices to funding a key group.
@@ -62,19 +66,15 @@ Read the [shared coding instructions](../AGENTS.md) before editing the repositor
 Use the [scripts guide](../scripts/README.md) for local commands and the
 [test guide](../Tests/README.md) to choose a suite and its infrastructure.
 
-- **Find the code** with the [feature ownership map](architecture/README.md),
-  [dependency rules](operations/aot-dependency-boundaries.md) and
-  [persistence design](architecture/persistence.md).
-- **Change an API or event** using the [OpenAPI generation steps](api-guides/openapi-maintenance.md#maintaining-documentation),
-  [JSON serialization rules](decisions/0004-json-source-generation-contract-inventory.md),
-  [Wolverine generator](operations/wolverine-static-code-generation.md) and
-  [exception logging policy](decisions/0005-exception-logging-ownership.md).
-- **Change pricing** with the [pricing rules](architecture/pricing-rules.md),
-  [duration precision policy](architecture/pricing-rules.md#duration-precision) and
-  [pricing object ownership decision](decisions/0010-gateway-pricing-ownership.md).
-- **Validate a change** with [CI checks](operations/ci-validation.md),
-  [dependency reviews](operations/dependency-updates.md) and
-  [npm override checks](operations/npm-lockfile-overrides.md).
+| Task | Start here |
+| --- | --- |
+| Locate the implementation and tests | [Feature map](architecture/README.md#feature-entry-points) · [Follow a request](architecture/README.md#follow-a-request) · [Trace a configuration change](architecture/README.md#follow-a-change) |
+| Change a project boundary or database query | [Dependency rules](operations/aot-dependency-boundaries.md) · [Persistence](architecture/persistence.md) |
+| Change an HTTP contract | [Regenerate OpenAPI and clients](api-guides/openapi-maintenance.md#maintaining-documentation) · [Register JSON types](decisions/0004-json-source-generation-contract-inventory.md) |
+| Change an event handler | [Generate Wolverine handlers](operations/wolverine-static-code-generation.md) · [Decide where to log exceptions](decisions/0005-exception-logging-ownership.md) |
+| Change billing | [Spend and reservations](concepts.md#how-spend-works) · [Pricing rules](architecture/pricing-rules.md) · [Price object ownership](decisions/0010-gateway-pricing-ownership.md) |
+| Review a change | [CI checks](operations/ci-validation.md) · [Dependency reviews](operations/dependency-updates.md) · [npm overrides](operations/npm-lockfile-overrides.md) |
+| Prepare a release | [Check the commit and tag](Versioning.md#prepare-a-release) · [Verify the deployed images](Versioning.md#verify-a-deployment) |
 
 ### Qualify a runtime
 
@@ -89,9 +89,17 @@ Use the [scripts guide](../scripts/README.md) for local commands and the
 
 ## Maintaining these docs
 
-Give each topic one home and link it here. Keep instructions for repeatable
-tasks and explain decisions that still constrain changes. Link to the
-[environment template](../.env.example), contracts or code for details that
-change with the implementation. Put plans, progress updates and investigations
-in the relevant issue or PR. Keep active measurements in [evidence](../evidence/)
-and cite archived material by full Git commit SHA.
+Keep one guide per topic. Link to the [environment template](../.env.example),
+API contracts or implementation for values that change with the code. Keep
+repeatable procedures and decisions that still constrain changes here. Use
+issues or PRs for plans and investigations, [evidence](../evidence/) for
+current measurements and full commit SHAs for archived references.
+
+When moving a section, update links to its old path and heading. Check the
+examples against the current configuration and run these checks from the
+repository root.
+
+```powershell
+node --test scripts/ci/script-references.test.mjs scripts/ci/agentic-examples.test.mjs
+git diff --check
+```
