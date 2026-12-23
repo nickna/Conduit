@@ -149,8 +149,18 @@ can be configured with `-PendingTimeoutSeconds`, and diagnostics are saved to
 `artifacts/migrations/pending-model.log`. Without `-CheckPending`, an unsuccessful
 pending-model probe produces a warning. `-GenerateScript` writes a timestamped
 SQL file under `artifacts/migrations/` and rejects a failed EF process, even if
-it wrote a partial file. The required CI workflow also generates an idempotent
-deployment script artifact.
+it wrote a partial file.
+
+Before publishing `conduit-migrations-idempotent`, the [migration workflow](../../.github/workflows/migration-validation.yml)
+applies the full idempotent script twice to the same disposable PostgreSQL 16
+database, starting empty. Each run uses `psql -X -v ON_ERROR_STOP=1` and must
+produce exactly the migration IDs reported by EF. The `migration-validation-evidence`
+artifact includes `migration-ids.txt` and the history from each completed pass
+(`applied-1.txt` and `applied-2.txt`).
+
+Terminate raw SQL statements in `migrationBuilder.Sql` with a semicolon. In an
+idempotent script EF wraps them in a conditional block, so the last statement
+must end before `END IF`.
 
 ## Use the EF wrapper
 

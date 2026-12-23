@@ -22,7 +22,7 @@ namespace ConduitLLM.Configuration.Migrations
                 UPDATE ""FunctionCredentials"" fc
                 SET ""ProviderType_New"" = fconfig.""ProviderType""
                 FROM ""FunctionConfigurations"" fconfig
-                WHERE fc.""FunctionConfigurationId"" = fconfig.""Id""
+                WHERE fc.""FunctionConfigurationId"" = fconfig.""Id"";
             ");
 
             // Step 3: Drop foreign key constraint and old index
