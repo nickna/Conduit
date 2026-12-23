@@ -52,6 +52,8 @@ or unresolved charges.
 ## Develop and maintain Conduit
 
 Read the [shared coding instructions](../AGENTS.md) before editing the repository.
+The [decision records](decisions/README.md) explain the design choices behind
+serialization, logging and pricing.
 Use the [scripts guide](../scripts/README.md) for local commands and the
 [test guide](../Tests/README.md) to choose a suite and its infrastructure.
 
