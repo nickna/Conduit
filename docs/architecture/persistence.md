@@ -1,67 +1,104 @@
 # Persistence and schema ownership
 
-Gateway and Admin use managed .NET with EF Core in production. NativeAOT
-canaries select typed Npgsql implementations for specific operations.
-Both paths share one PostgreSQL schema. A successful native build alone
-cannot establish the behavior of transactions, retries or concurrent writes.
-
-The [standalone migrator](../../tools/ConduitLLM.Migrator/) owns schema changes
-and Wolverine storage. The APIs compare the last migration with the version
-they expect. When changing the schema, update the expected version and test
-both the release and rollback images against the migrated database. Follow the
-[migration procedure](../operations/deployment/migration-deployment-strategy.md).
+Admin and Gateway share a PostgreSQL schema. Production runs managed .NET
+with EF Core for most operations. NativeAOT canaries replace selected stores
+with typed Npgsql implementations. Some operations use the same SQL in both
+runtimes, including [batch transactions](#batch-transactions).
 
 ## Adding a persistence operation
 
-1. Put named operations in [Persistence.Abstractions](../../Shared/ConduitLLM.Persistence.Abstractions/).
-   Return materialized values. Keep query expressions, ordering delegates,
-   database contexts and driver types inside the adapter.
-2. Implement the managed behavior in [Configuration](../../Shared/ConduitLLM.Configuration/)
-   and wire dependencies through [Persistence.Composition](../../Shared/ConduitLLM.Persistence.Composition/).
-   Use the [host data source](../operations/postgresql-connection-configuration.md#pool-ownership).
-3. If a native host needs the operation, add the [typed adapter](../../Shared/ConduitLLM.Persistence.Npgsql/).
-   Exercise both implementations against the same PostgreSQL contract,
-   including rollback, cancellation, contention, and the persisted representation.
-   See [database checks](../operations/dotnet11-database-compatibility.md).
-4. Verify the selected adapter in a published native process before enabling
-   that operation. Check the [Gateway](../operations/gateway-native-aot-feature-matrix.md)
-   and [Admin](../operations/native-aot-admin-feature-matrix.md) profiles for
-   endpoint and worker coverage. Production promotion has a separate
-   [canary procedure](../operations/native-aot-canary.md).
+1. Define a named operation in [Persistence.Abstractions](../../Shared/ConduitLLM.Persistence.Abstractions/).
+   Specify which rows a caller can see, ordering, empty inputs and cancellation.
+   Return materialized results. Keep query expressions, contexts and driver
+   types inside the adapter.
+2. Implement the managed path in [Configuration](../../Shared/ConduitLLM.Configuration/Repositories/README.md).
+   Register shared services and cache decorators through
+   [Persistence.Composition](../../Shared/ConduitLLM.Persistence.Composition/PersistenceServiceCollectionExtensions.cs).
+   Reuse the [host data source](../operations/postgresql-connection-configuration.md#pool-ownership).
+   For writes, trace the transaction, [invalidation event and next read](README.md#follow-a-change).
+3. If a native workflow needs the operation, implement it in
+   [Persistence.Npgsql](../../Shared/ConduitLLM.Persistence.Npgsql/) and
+   select it in the host. Check the [dependency boundaries](../operations/aot-dependency-boundaries.md)
+   and exercise both stores against the same [disposable PostgreSQL fixture](../operations/dotnet11-database-compatibility.md#reproduce).
+   Compare persisted values and outcomes under contention, rollback,
+   cancellation and replay.
+4. Verify the selected path in a published native process. Check the
+   [Gateway](../operations/gateway-native-aot-feature-matrix.md) or
+   [Admin](../operations/native-aot-admin-feature-matrix.md) feature matrix
+   for supported endpoints and workers.
 
-For example, Gateway's [managed function registration](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionServicesExtensions.cs)
-and [native registration](../../Services/ConduitLLM.Gateway/Extensions/NativeRuntimePersistenceExtensions.cs)
-select the stores for function configuration, credentials and execution.
-Both the Chat and Functions features check access before reading configuration.
-Pricing and durable execution claims have their own interfaces.
+For paged Admin history, filter and order rows consistently before taking a
+page. Return the filtered count and enrich only the requested page. Compare
+the [HTTP tests](../../Tests/ConduitLLM.Tests/Admin/Endpoints/AdminHistoryEndpointTests.cs)
+with the [repository tests](../../Tests/ConduitLLM.Tests/Configuration/Repositories/AdminPaginationRepositoryTests.cs)
+for notifications and function executions.
+
+### Example from Gateway functions
+
+The [configuration contract](../../Shared/ConduitLLM.Persistence.Abstractions/Interfaces/IFunctionExecutionConfigurationStore.cs)
+includes disabled rows. Credential reads return primary keys first, then
+sort by key name. The caller checks eligibility and decrypts the selected key.
+The [parity tests](../../Tests/ConduitLLM.IntegrationTests/Tests/FunctionExecutionConfigurationPersistenceParityTests.cs)
+check the [EF](../../Shared/ConduitLLM.Configuration/Repositories/EfFunctionExecutionConfigurationStore.cs)
+and [Npgsql](../../Shared/ConduitLLM.Persistence.Npgsql/Functions/NpgsqlFunctionExecutionConfigurationStore.cs)
+implementations, including cancellation while waiting for a connection.
+
+[Managed registration](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionServicesExtensions.cs)
+selects EF for configuration, pricing and execution records.
+[Native registration](../../Services/ConduitLLM.Gateway/Extensions/NativeRuntimePersistenceExtensions.cs)
+selects typed stores for those operations. Both use the same
+[Npgsql idempotency store](../../Shared/ConduitLLM.Persistence.Npgsql/Functions/NpgsqlFunctionExecutionIdempotencyStore.cs)
+for durable execution claims. A failed write after provider dispatch requires
+[recovery using the original execution](../api-guides/function-resources.md#retrying-an-execution).
 
 ## Batch transactions
 
-Batch workers can run on different replicas. Both adapters share
-[PostgreSQL commands](../../Shared/ConduitLLM.Persistence.Npgsql/Batches/)
-for work that must serialize across processes.
+[Configuration](../../Shared/ConduitLLM.Configuration/ConduitLLM.Configuration.csproj)
+links the [batch SQL from Persistence.Npgsql](../../Shared/ConduitLLM.Persistence.Npgsql/Batches/)
+so both batch stores enforce the same PostgreSQL locking and ownership checks.
 
 - **Admission** commits the job, manifest and first due time together.
-  Workers claim due rows with `FOR UPDATE SKIP LOCKED`. Every claim gets a
-  new token and a deadline. A stale owner cannot commit progress.
-- **Submission** belongs to the worker that commits the transition from
-  `Ready` to `Submitting`. A replacement must recover the upstream identity
-  or suspend the job for reconciliation. Repeating dispatch could cause
-  a second charge.
-- **Results and settlement** keep the original owner, billing group, route
-  and prices. A digest detects changed results on replay. The transaction
-  that writes a request log also attaches it to the item. Settlement checks
-  outcomes, log counts and totals before releasing the hold.
-- **File cleanup** records a tombstone before deleting the private object.
-  Expiry prevents client downloads while an active job can still read its
-  attached files. Preserve unresolved jobs and their evidence.
+  Workers claim work with `FOR UPDATE SKIP LOCKED`. Writes check the claim
+  token and deadline so a previous worker cannot commit progress after
+  losing its lease.
+- **Submission** belongs to the [worker](../../Services/ConduitLLM.Gateway/Features/Batches/BatchJobProcessor.cs)
+  that commits `Ready` → `Submitting`. A worker that finds `Submitting`
+  resumes polling with the saved provider job ID or suspends the job if
+  the ID is missing. Another submission could charge twice.
+- **Accounting** preserves the original owner, group, route and prices.
+  A result digest detects conflicting replays. The [billing writer](../../Shared/ConduitLLM.Persistence.Npgsql/Batches/BatchBilling.cs)
+  inserts the request log and attaches it to the item in one transaction.
+  Check outcomes, log entries and totals before marking settlement complete.
+  A terminal job can still need [billing reconciliation](../api-guides/batch-billing.md#operator-recovery).
+- **File expiry** hides files from client reads. Unfinished jobs and
+  outstanding settlements keep their files. Record deletion in PostgreSQL
+  before removing the private object.
 
-See the [shared batch tests](../../Tests/ConduitLLM.PersistenceAotTests/BatchStoreContract.cs)
-and [billing recovery](../api-guides/batch-billing.md#operator-recovery).
+The [upgrade and parity tests](../../Tests/ConduitLLM.IntegrationTests/Tests/BatchRuntimePersistenceParityTests.cs)
+run the [same contract](../../Tests/ConduitLLM.PersistenceAotTests/BatchStoreContract.cs)
+against both adapters and check historical request logs after migration.
 
-## Decision history
+## Schema changes and readiness
 
-[ADR 0006](https://github.com/nickna/Conduit/blob/6ca3387d949b1f0c4f9233ff5f77819f65d54b3a/docs/decisions/0006-native-aot-persistence.md)
-explains why the production hosts retained EF Core on JIT.
-[ADR 0009](https://github.com/nickna/Conduit/blob/6ca3387d949b1f0c4f9233ff5f77819f65d54b3a/docs/decisions/0009-staged-native-persistence-refactor.md)
-records the decision to introduce typed adapters one operation at a time.
+The [standalone migrator](../../tools/ConduitLLM.Migrator/MigrationRunner.cs)
+holds a PostgreSQL advisory lock across EF migrations, seeding and Wolverine
+storage provisioning. With the default PostgreSQL transport in `Wait` mode,
+[Wolverine startup](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineStartupExtensions.cs)
+checks the [release lock and schema](../../Shared/ConduitLLM.Configuration/Data/ReleaseMigrationStartupProbe.cs).
+With automatic provisioning disabled, it also verifies message storage
+before starting the bus.
+
+In the default `Wait` mode, both APIs [poll at startup](../../Shared/ConduitLLM.Configuration/Data/MigrationWaitService.cs)
+and [check the live schema](../../Shared/ConduitLLM.Configuration/HealthChecks/PendingMigrationsReadinessCheck.cs)
+on every `/health/ready` request. The latest migration ID in `__EFMigrationsHistory`
+must exactly match [`ConduitSchemaVersion.Current`](../../Shared/ConduitLLM.Configuration/Data/SchemaVersionProbe.cs).
+Missing history and both older and newer versions fail readiness. Advancing
+the schema can therefore take an already running API out of service.
+
+Use the [migration tools](../../scripts/migrations/README.md) and update the
+compiled ID with each migration. Add new structures first and defer drops and
+renames until deployed code no longer needs the old schema.
+Run the [release migration](../../Tests/ConduitLLM.Tests/Configuration/Data/ReleaseMigrationCommandTests.cs)
+and [schema probe](../../Tests/ConduitLLM.IntegrationTests/Tests/SchemaVersionProbeTests.cs)
+tests against disposable PostgreSQL. Qualify both release and rollback images
+against the upgraded database before [deployment](../operations/deployment/migration-deployment-strategy.md).

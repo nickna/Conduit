@@ -72,7 +72,7 @@ Use the [scripts guide](../scripts/README.md) for local commands and the
   [Wolverine generator](operations/wolverine-static-code-generation.md) and
   [exception logging policy](decisions/0005-exception-logging-ownership.md).
 - **Change pricing** with the [pricing rules](architecture/pricing-rules.md),
-  [duration precision policy](architecture/billing-duration-precision.md) and
+  [duration precision policy](architecture/pricing-rules.md#duration-precision) and
   [pricing object ownership decision](decisions/0010-gateway-pricing-ownership.md).
 - **Validate a change** with [CI checks](operations/ci-validation.md),
   [dependency reviews](operations/dependency-updates.md) and
