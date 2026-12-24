@@ -1,10 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePaginatedData } from '@/hooks/usePaginatedData';
 import { TablePagination } from '@/components/common/TablePagination';
 import {
+  Alert,
+  MultiSelect,
   Container,
   Title,
   Text,
@@ -39,8 +41,6 @@ import { modals } from '@mantine/modals';
 import { useAdminClient } from '@/lib/client/adminClient';
 import {
   FunctionCostDto,
-  CreateFunctionCostDto,
-  UpdateFunctionCostDto,
   FunctionProviderType,
   FunctionPurpose,
   FunctionPricingModel,
@@ -50,53 +50,8 @@ import {
   getAvailableFunctionProviders,
 } from '../types';
 
-// Pricing config templates
-const PRICING_TEMPLATES: Record<FunctionPricingModel, string> = {
-  [FunctionPricingModel.FlatRate]: JSON.stringify({
-    pricingModel: FunctionPricingModel.FlatRate,
-    costPerExecution: 0.001
-  }, null, 2),
-  [FunctionPricingModel.PerResult]: JSON.stringify({
-    pricingModel: FunctionPricingModel.PerResult,
-    costPerResult: 0.0001,
-    minimumCost: 0.001
-  }, null, 2),
-  [FunctionPricingModel.PerToken]: JSON.stringify({
-    pricingModel: FunctionPricingModel.PerToken,
-    costPerMillionTokens: 1.0,
-    minimumCost: 0.001
-  }, null, 2),
-  [FunctionPricingModel.TimeBased]: JSON.stringify({
-    pricingModel: FunctionPricingModel.TimeBased,
-    costPerSecond: 0.0001,
-    minimumCost: 0.001,
-    roundUpToNearestSecond: true
-  }, null, 2),
-  [FunctionPricingModel.Tiered]: JSON.stringify({
-    pricingModel: FunctionPricingModel.Tiered,
-    tiers: [
-      { minResults: 1, maxResults: 25, costPerResult: 0.0001 },
-      { minResults: 26, maxResults: 100, costPerResult: 0.00008 }
-    ],
-    baseCost: 0.001
-  }, null, 2),
-  [FunctionPricingModel.Hybrid]: JSON.stringify({
-    pricingModel: FunctionPricingModel.Hybrid,
-    neuralSearchCosts: {
-      tier1: { minResults: 1, maxResults: 25, costPerResult: 0.002 },
-      tier2: { minResults: 26, costPerResult: 0.001 }
-    },
-    keywordSearchCosts: {
-      tier1: { minResults: 1, maxResults: 25, costPerResult: 0.0005 },
-      tier2: { minResults: 26, costPerResult: 0.0002 }
-    },
-    contentExtractionCosts: {
-      text: 0.001,
-      highlights: 0.002,
-      summary: 0.003
-    }
-  }, null, 2),
-};
+import { getErrorStatusCode } from '@/lib/conduit-common';
+import { describeRate, priceChanges, priceForm, rateUnit, supportsHybrid, template } from './priceForm';
 
 export default function FunctionCostsPage() {
   const { executeWithAdmin } = useAdminClient();
@@ -108,71 +63,60 @@ export default function FunctionCostsPage() {
   const [editingCost, setEditingCost] = useState<FunctionCostDto | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Form state
-  const [formData, setFormData] = useState<CreateFunctionCostDto>({
-    costName: '',
-    providerType: FunctionProviderType.Exa,
-    purpose: undefined,
-    pricingModel: FunctionPricingModel.Hybrid,
-    pricingConfiguration: PRICING_TEMPLATES[FunctionPricingModel.Hybrid],
-    baseCost: undefined,
-    isActive: true,
-    priority: 0,
-    effectiveDate: new Date().toISOString().split('T')[0],
-    expiryDate: undefined,
-    description: '',
+  const [formData, setFormData] = useState(() => priceForm());
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string>();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const queries = useQueryClient();
+  const configs = useQuery({
+    queryKey: ['function-configurations'],
+    queryFn: ({ signal }) => executeWithAdmin(client => client.functionConfigurations.list({ signal })),
   });
-
-
-  const handleCreate = async () => {
-    try {
-      // Validate JSON
-      JSON.parse(formData.pricingConfiguration);
-
-      await executeWithAdmin(client =>
-        client.functionCosts.create(formData)
-      );
-      notify.success('Cost configuration created successfully');
-      setShowModal(false);
-      resetForm();
-      await loadCosts();
-    } catch (err) {
-      console.warn('Error creating cost:', err);
-      notify.error(err, 'Failed to create cost');
-    }
+  const options = (configs.data ?? []).map(item => ({
+    value: String(item.id),
+    label: `${item.configurationName} (#${item.id})`,
+    disabled: item.providerType !== formData.providerType || !!(formData.purpose && item.purpose !== formData.purpose),
+  }));
+  const effective = useQuery({
+    queryKey: ['effective-function-price', selectedId],
+    enabled: selectedId !== null,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      try {
+        return await executeWithAdmin(client => client.functionCosts.getByConfiguration(Number(selectedId), { signal }));
+      } catch (error) {
+        if (getErrorStatusCode(error) === 404) return null;
+        throw error;
+      }
+    },
+  });
+  const refreshPrices = async () => {
+    await Promise.all([loadCosts(), queries.invalidateQueries({ queryKey: ['effective-function-price'] })]);
   };
+  const rate = rateUnit(formData.pricingModel);
 
-  const handleUpdate = async () => {
-    if (!editingCost) return;
-
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    setFormError(undefined);
     try {
-      // Validate JSON
-      JSON.parse(formData.pricingConfiguration);
-
-      const updateData: UpdateFunctionCostDto = {
-        id: editingCost.id,
-        costName: formData.costName,
-        purpose: formData.purpose,
-        pricingModel: formData.pricingModel,
-        pricingConfiguration: formData.pricingConfiguration,
-        baseCost: formData.baseCost,
-        isActive: formData.isActive,
-        priority: formData.priority,
-        effectiveDate: formData.effectiveDate,
-        expiryDate: formData.expiryDate,
-        description: formData.description,
-      };
-      await executeWithAdmin(client =>
-        client.functionCosts.update(editingCost.id, updateData)
-      );
-      notify.success('Cost configuration updated successfully');
+      const changes = priceChanges(formData, editingCost ?? undefined);
+      const saved = await executeWithAdmin(client => editingCost
+        ? client.functionCosts.update(editingCost.id, changes)
+        : client.functionCosts.create({
+            ...changes,
+            costName: formData.costName.trim(),
+            providerType: formData.providerType,
+            pricingModel: formData.pricingModel,
+          }));
+      notify.success('Function price saved');
+      setSelectedId(saved.functionConfigurationIds.length ? String(saved.functionConfigurationIds[0]) : null);
       setShowModal(false);
-      setEditingCost(null);
-      resetForm();
-      await loadCosts();
-    } catch (err) {
-      console.warn('Error updating cost:', err);
-      notify.error(err, 'Failed to update cost');
+      await refreshPrices();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Failed to save the function price.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -193,9 +137,8 @@ export default function FunctionCostsPage() {
               client.functionCosts.deleteById(id)
             );
             notify.success('Cost configuration deleted successfully');
-            await loadCosts();
+            await refreshPrices();
           } catch (err) {
-            console.warn('Error deleting cost:', err);
             notify.error(err, 'Failed to delete cost');
           }
         })();
@@ -208,7 +151,7 @@ export default function FunctionCostsPage() {
       title: 'Clear Cost Calculation Cache',
       children: (
         <Text size="sm">
-          Are you sure you want to clear the cost calculation cache? This will force all cost calculations to be recalculated.
+          Clear cached prices for future executions? Previously settled charges stay unchanged.
         </Text>
       ),
       labels: { confirm: 'Clear Cache', cancel: 'Cancel' },
@@ -220,8 +163,8 @@ export default function FunctionCostsPage() {
               client.functionCosts.clearCache()
             );
             notify.success('Cache cleared successfully');
+            await refreshPrices();
           } catch (err) {
-            console.warn('Error clearing cache:', err);
             notify.error(err, 'Failed to clear cache');
           }
         })();
@@ -229,55 +172,14 @@ export default function FunctionCostsPage() {
     });
   };
 
-  const openCreateModal = () => {
-    resetForm();
-    setEditingCost(null);
+  const openModal = (cost?: FunctionCostDto) => {
+    setEditingCost(cost ?? null);
+    setFormData(priceForm(cost));
+    setFormError(undefined);
     setShowModal(true);
   };
 
-  const openEditModal = (cost: FunctionCostDto) => {
-    setEditingCost(cost);
-    setFormData({
-      costName: cost.costName,
-      providerType: cost.providerType,
-      purpose: cost.purpose,
-      pricingModel: cost.pricingModel,
-      pricingConfiguration: cost.pricingConfiguration,
-      baseCost: cost.baseCost,
-      isActive: cost.isActive,
-      priority: cost.priority,
-      effectiveDate: cost.effectiveDate.split('T')[0],
-      expiryDate: cost.expiryDate ? cost.expiryDate.split('T')[0] : undefined,
-      description: cost.description,
-    });
-    setShowModal(true);
-  };
-
-  const resetForm = () => {
-    setFormData({
-      costName: '',
-      providerType: FunctionProviderType.Exa,
-      purpose: undefined,
-      pricingModel: FunctionPricingModel.Hybrid,
-      pricingConfiguration: PRICING_TEMPLATES[FunctionPricingModel.Hybrid],
-      baseCost: undefined,
-      isActive: true,
-      priority: 0,
-      effectiveDate: new Date().toISOString().split('T')[0],
-      expiryDate: undefined,
-      description: '',
-    });
-  };
-
-  const handlePricingModelChange = (model: FunctionPricingModel) => {
-    setFormData({
-      ...formData,
-      pricingModel: model,
-      pricingConfiguration: PRICING_TEMPLATES[model],
-    });
-  };
-
-  const filteredCosts = (costs ?? []).filter((cost) =>
+  const filteredCosts = costs.filter((cost) =>
     cost.costName.toLowerCase().includes(searchTerm.toLowerCase()) ||
     (cost.description ?? '').toLowerCase().includes(searchTerm.toLowerCase())
   );
@@ -305,19 +207,44 @@ export default function FunctionCostsPage() {
             <Button
               leftSection={<IconRefresh size={16} />}
               variant="subtle"
-              onClick={() => void loadCosts()}
+              onClick={() => { void refreshPrices(); void configs.refetch(); }}
             >
               Refresh
             </Button>
             <Button
               leftSection={<IconPlus size={16} />}
-              onClick={openCreateModal}
+              onClick={() => openModal()}
             >
               Create Cost
             </Button>
           </Group>
         </Group>
 
+        <Card withBorder>
+          <Stack gap="xs">
+            <Select
+              label="Effective price by function"
+              description="Highest priority wins. Ties favor the most recent effective date. A provider-reported charge takes precedence."
+              placeholder="Choose a configuration to check its current price"
+              data={options.map(({ value, label }) => ({ value, label }))}
+              searchable
+              clearable
+              value={selectedId}
+              onChange={setSelectedId}
+              disabled={configs.isLoading || configs.isError}
+            />
+            {configs.isError && <Text c="red">Could not load configurations. Refresh to try again.</Text>}
+            {selectedId && effective.isFetching && <Text size="sm">Checking effective price…</Text>}
+            {selectedId && !effective.isFetching && effective.isError && <Text c="red">Could not check the effective price.</Text>}
+            {selectedId && effective.isSuccess && !effective.isFetching && (
+              <Text size="sm" fw={500}>
+                {effective.data
+                  ? `${effective.data.costName} · ${describeRate(effective.data)} · Priority ${effective.data.priority}`
+                  : 'No active price currently applies to this configuration.'}
+              </Text>
+            )}
+          </Stack>
+        </Card>
         <TextInput
           placeholder="Search costs..."
           value={searchTerm}
@@ -328,89 +255,100 @@ export default function FunctionCostsPage() {
         <Card withBorder>
           <LoadingOverlay visible={loading} />
           {loadError && <Text c="red">Failed to load function costs. {loadError.message}</Text>}
-          <Table striped highlightOnHover>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Provider</Table.Th>
-                <Table.Th>Purpose</Table.Th>
-                <Table.Th>Pricing Model</Table.Th>
-                <Table.Th>Priority</Table.Th>
-                <Table.Th>Status</Table.Th>
-                <Table.Th>Effective Date</Table.Th>
-                <Table.Th>Actions</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {filteredCosts.length === 0 ? (
+          <Table.ScrollContainer minWidth={900}>
+            <Table striped highlightOnHover>
+              <Table.Thead>
                 <Table.Tr>
-                  <Table.Td colSpan={8}>
-                    <Text ta="center" c="dimmed" py="xl">
-                      No costs found
-                    </Text>
-                  </Table.Td>
+                  <Table.Th>Name</Table.Th>
+                  <Table.Th>Provider</Table.Th>
+                  <Table.Th>Purpose</Table.Th>
+                  <Table.Th>Pricing Model</Table.Th>
+                  <Table.Th>Assigned functions</Table.Th>
+                  <Table.Th>Priority</Table.Th>
+                  <Table.Th>Status</Table.Th>
+                  <Table.Th>Effective Date</Table.Th>
+                  <Table.Th>Actions</Table.Th>
                 </Table.Tr>
-              ) : (
-                paging.paginatedData.map((cost) => (
-                  <Table.Tr key={cost.id}>
-                    <Table.Td>
-                      <div>
-                        <Text fw={500}>{cost.costName}</Text>
-                        {cost.description && (
-                          <Text size="sm" c="dimmed">{cost.description}</Text>
-                        )}
-                      </div>
-                    </Table.Td>
-                    <Table.Td>{getProviderTypeName(cost.providerType)}</Table.Td>
-                    <Table.Td>{cost.purpose ? getPurposeName(cost.purpose) : '-'}</Table.Td>
-                    <Table.Td>{getPricingModelName(cost.pricingModel)}</Table.Td>
-                    <Table.Td>{cost.priority}</Table.Td>
-                    <Table.Td>
-                      <Badge color={cost.isActive ? 'green' : 'gray'} variant="light">
-                        {cost.isActive ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </Table.Td>
-                    <Table.Td>
-                      <div>
-                        <Text size="sm" c="dimmed">
-                          {new Date(cost.effectiveDate).toLocaleDateString()}
-                        </Text>
-                        {cost.expiryDate && (
-                          <Text size="xs" c="dimmed">
-                            Expires: {new Date(cost.expiryDate).toLocaleDateString()}
-                          </Text>
-                        )}
-                      </div>
-                    </Table.Td>
-                    <Table.Td>
-                      <Menu shadow="md" width={200}>
-                        <Menu.Target>
-                          <ActionIcon variant="subtle" color="gray">
-                            <IconDots size={16} />
-                          </ActionIcon>
-                        </Menu.Target>
-                        <Menu.Dropdown>
-                          <Menu.Item
-                            leftSection={<IconEdit size={14} />}
-                            onClick={() => openEditModal(cost)}
-                          >
-                            Edit
-                          </Menu.Item>
-                          <Menu.Item
-                            leftSection={<IconTrash size={14} />}
-                            color="red"
-                            onClick={() => void handleDelete(cost.id)}
-                          >
-                            Delete
-                          </Menu.Item>
-                        </Menu.Dropdown>
-                      </Menu>
+              </Table.Thead>
+              <Table.Tbody>
+                {filteredCosts.length === 0 ? (
+                  <Table.Tr>
+                    <Table.Td colSpan={9}>
+                      <Text ta="center" c="dimmed" py="xl">
+                        No costs found
+                      </Text>
                     </Table.Td>
                   </Table.Tr>
-                ))
-              )}
-            </Table.Tbody>
-          </Table>
+                ) : (
+                  paging.paginatedData.map((cost) => (
+                    <Table.Tr key={cost.id}>
+                      <Table.Td>
+                        <div>
+                          <Text fw={500}>{cost.costName}</Text>
+                          {cost.description && (
+                            <Text size="sm" c="dimmed">{cost.description}</Text>
+                          )}
+                        </div>
+                      </Table.Td>
+                      <Table.Td>{getProviderTypeName(cost.providerType)}</Table.Td>
+                      <Table.Td>{cost.purpose ? getPurposeName(cost.purpose) : '-'}</Table.Td>
+                      <Table.Td>
+                        {getPricingModelName(cost.pricingModel)}
+                        <Text size="xs" c="dimmed">{describeRate(cost)}</Text>
+                      </Table.Td>
+                      <Table.Td>
+                        {cost.functionConfigurationIds.length
+                          ? cost.functionConfigurationIds.map(id => configs.data?.find(item => item.id === id)?.configurationName ?? `#${id}`).join(', ')
+                          : <Badge color="orange">Unassigned</Badge>}
+                      </Table.Td>
+                      <Table.Td>{cost.priority}</Table.Td>
+                      <Table.Td>
+                        <Badge color={cost.isActive ? 'green' : 'gray'} variant="light">
+                          {cost.isActive ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>
+                        <div>
+                          <Text size="sm" c="dimmed">
+                            {new Date(cost.effectiveDate).toLocaleDateString()}
+                          </Text>
+                          {cost.expiryDate && (
+                            <Text size="xs" c="dimmed">
+                              Expires: {new Date(cost.expiryDate).toLocaleDateString()}
+                            </Text>
+                          )}
+                        </div>
+                      </Table.Td>
+                      <Table.Td>
+                        <Menu shadow="md" width={200}>
+                          <Menu.Target>
+                            <ActionIcon aria-label={`Actions for ${cost.costName}`} variant="subtle" color="gray">
+                              <IconDots size={16} />
+                            </ActionIcon>
+                          </Menu.Target>
+                          <Menu.Dropdown>
+                            <Menu.Item
+                              leftSection={<IconEdit size={14} />}
+                              onClick={() => openModal(cost)}
+                            >
+                              Edit
+                            </Menu.Item>
+                            <Menu.Item
+                              leftSection={<IconTrash size={14} />}
+                              color="red"
+                              onClick={() => void handleDelete(cost.id)}
+                            >
+                              Delete
+                            </Menu.Item>
+                          </Menu.Dropdown>
+                        </Menu>
+                      </Table.Td>
+                    </Table.Tr>
+                  ))
+                )}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
           {paging.totalItems > 0 && (
             <TablePagination total={paging.totalItems} page={paging.page} pageSize={paging.pageSize}
               onPageChange={paging.handlePageChange} onPageSizeChange={paging.handlePageSizeChange} />
@@ -420,16 +358,12 @@ export default function FunctionCostsPage() {
 
       <Modal
         opened={showModal}
-        onClose={() => {
-          setShowModal(false);
-          setEditingCost(null);
-          resetForm();
-        }}
+        onClose={() => { if (!saving) setShowModal(false); }}
         title={editingCost ? 'Edit Cost Configuration' : 'Create Cost Configuration'}
         size="xl"
       >
         <Grid gap="md">
-          <Grid.Col span={6}>
+          <Grid.Col span={{ base: 12, sm: 6 }}>
             <Stack gap="md">
               <TextInput
                 label="Cost Name"
@@ -442,7 +376,16 @@ export default function FunctionCostsPage() {
               <Select
                 label="Provider Type"
                 value={formData.providerType.toString()}
-                onChange={(value) => setFormData({ ...formData, providerType: value as FunctionProviderType })}
+                disabled={!!editingCost}
+                allowDeselect={false}
+                onChange={(value) => {
+                  if (!value) return;
+                  const providerType = value as FunctionProviderType;
+                  const pricingModel = formData.pricingModel === 'hybrid' && !supportsHybrid(providerType)
+                    ? FunctionPricingModel.FlatRate : formData.pricingModel;
+                  setFormData({ ...formData, providerType, pricingModel, functionConfigurationIds: [],
+                    rate: template(pricingModel, providerType) });
+                }}
                 data={getAvailableFunctionProviders().map(p => ({
                   value: p.value.toString(),
                   label: p.label
@@ -454,7 +397,7 @@ export default function FunctionCostsPage() {
                 label="Purpose"
                 placeholder="Any"
                 value={formData.purpose?.toString() ?? ''}
-                onChange={(value) => setFormData({ ...formData, purpose: value ? value as FunctionPurpose : undefined })}
+                onChange={(value) => setFormData({ ...formData, purpose: value ? value as FunctionPurpose : null })}
                 data={[
                   { value: '', label: 'Any' },
                   { value: FunctionPurpose.Search.toString(), label: 'Search' },
@@ -467,25 +410,21 @@ export default function FunctionCostsPage() {
               <Select
                 label="Pricing Model"
                 value={formData.pricingModel.toString()}
-                onChange={(value) => handlePricingModelChange(value as FunctionPricingModel)}
+                allowDeselect={false}
+                onChange={(value) => {
+                  if (!value) return;
+                  const pricingModel = value as FunctionPricingModel;
+                  setFormData({ ...formData, pricingModel, rate: template(pricingModel, formData.providerType) });
+                }}
                 data={[
                   { value: FunctionPricingModel.FlatRate.toString(), label: 'Flat Rate' },
                   { value: FunctionPricingModel.PerResult.toString(), label: 'Per Result' },
                   { value: FunctionPricingModel.PerToken.toString(), label: 'Per Token' },
                   { value: FunctionPricingModel.TimeBased.toString(), label: 'Time Based' },
                   { value: FunctionPricingModel.Tiered.toString(), label: 'Tiered' },
-                  { value: FunctionPricingModel.Hybrid.toString(), label: 'Hybrid (Exa)' },
+                  { value: FunctionPricingModel.Hybrid.toString(), label: 'Hybrid', disabled: !supportsHybrid(formData.providerType) },
                 ]}
                 required
-              />
-
-              <NumberInput
-                label="Base Cost"
-                placeholder="Optional base cost"
-                value={formData.baseCost}
-                onChange={(value) => setFormData({ ...formData, baseCost: typeof value === 'number' ? value : undefined })}
-                decimalScale={4}
-                step={0.0001}
               />
 
               <NumberInput
@@ -497,18 +436,20 @@ export default function FunctionCostsPage() {
               />
 
               <TextInput
-                label="Effective Date"
-                type="date"
+                label="Effective date (UTC)"
+                type="datetime-local"
+                step={1}
                 value={formData.effectiveDate}
                 onChange={(e) => setFormData({ ...formData, effectiveDate: e.target.value })}
                 required
               />
 
               <TextInput
-                label="Expiry Date"
-                type="date"
-                value={formData.expiryDate ?? ''}
-                onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value || undefined })}
+                label="Expiry date (UTC)"
+                type="datetime-local"
+                step={1}
+                value={formData.expiryDate}
+                onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
               />
 
               <Checkbox
@@ -527,32 +468,52 @@ export default function FunctionCostsPage() {
             </Stack>
           </Grid.Col>
 
-          <Grid.Col span={6}>
-            <Textarea
-              label="Pricing Configuration (JSON)"
-              value={formData.pricingConfiguration}
-              onChange={(e) => setFormData({ ...formData, pricingConfiguration: e.target.value })}
-              rows={28}
-              styles={{ input: { fontFamily: 'monospace', fontSize: '12px' } }}
-              required
-            />
+          <Grid.Col span={{ base: 12, sm: 6 }}>
+            <Stack gap="md">
+              <MultiSelect
+                label="Assigned functions"
+                description="Only these configurations can use this price. Choose the same provider and purpose."
+                data={options}
+                value={formData.functionConfigurationIds.map(String)}
+                onChange={values => setFormData({ ...formData, functionConfigurationIds: values.map(Number) })}
+                disabled={configs.isLoading || configs.isError}
+                searchable
+                clearable
+                nothingFoundMessage="No matching functions"
+              />
+              {configs.isError && <Alert color="red">Could not load functions. Refresh before saving.</Alert>}
+              {!formData.functionConfigurationIds.length && (
+                <Alert color="orange">Unassigned prices do not apply to any executions.</Alert>
+              )}
+              {rate ? (
+                <TextInput
+                  label={`USD per ${rate.unit}`}
+                  description="Up to eight decimal places. Enter 0 for a free rate."
+                  type="number"
+                  step="0.00000001"
+                  min={0}
+                  value={formData.rate}
+                  onChange={event => setFormData({ ...formData, rate: event.currentTarget.value })}
+                  required
+                />
+              ) : (
+                <Textarea
+                  label="Pricing configuration (JSON)"
+                  description="Replace null rates with dollar amounts. Only the selected pricing model is used."
+                  value={formData.rate}
+                  onChange={event => setFormData({ ...formData, rate: event.currentTarget.value })}
+                  rows={18}
+                  styles={{ input: { fontFamily: 'monospace', fontSize: '12px' } }}
+                  required
+                />
+              )}
+              {formError && <Alert color="red">{formError}</Alert>}
+            </Stack>
           </Grid.Col>
         </Grid>
-
         <Group justify="flex-end" mt="md">
-          <Button
-            variant="subtle"
-            onClick={() => {
-              setShowModal(false);
-              setEditingCost(null);
-              resetForm();
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={() => void (editingCost ? handleUpdate() : handleCreate())}
-          >
+          <Button variant="subtle" disabled={saving} onClick={() => setShowModal(false)}>Cancel</Button>
+          <Button loading={saving} disabled={!configs.isSuccess} onClick={() => void handleSave()}>
             {editingCost ? 'Update' : 'Create'}
           </Button>
         </Group>

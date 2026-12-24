@@ -36,6 +36,23 @@ function requestBody(): Record<string, unknown> {
 beforeEach(() => mockFetch.mockReset());
 
 describe('canonical function contracts', () => {
+  it('sends assignments and scalar rates to the fields used by the calculator', async () => {
+    const price = {
+      costName: 'Search', providerType: FunctionProviderType.Exa, pricingModel: FunctionPricingModel.FlatRate,
+      costPerExecution: 0.01234567, functionConfigurationIds: [17],
+      effectiveDate: '2026-07-23T20:00:00Z', isActive: true,
+    };
+    mockFetch.mockResolvedValueOnce(response({ ...price, id: 12 }, 201));
+    const saved = await client().functionCosts.create(price);
+    expect(requestBody()).toEqual(price);
+    expect(saved).toMatchObject(price);
+
+    const changes = { costPerExecution: 0, expiryDate: null, functionConfigurationIds: [] };
+    mockFetch.mockResolvedValueOnce(response({ ...saved, ...changes }));
+    await client().functionCosts.update(saved.id, changes);
+    expect(requestBody()).toEqual(changes);
+  });
+
   it('sends configuration JSON as objects and keeps editor strings local', async () => {
     mockFetch.mockResolvedValueOnce(response({
       id: 7,

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 import { withAdminClient } from '@/lib/client/adminClient';
+import { notify } from '@/lib/notifications';
 
 import SystemInfoPage from './page';
 
@@ -16,6 +17,7 @@ jest.mock('@/lib/client/adminClient', () => ({
 jest.mock('@/lib/notifications', () => ({
   notify: {
     success: jest.fn(),
+    warning: jest.fn(),
     error: jest.fn(),
   },
 }));
@@ -146,6 +148,33 @@ describe('SystemInfoPage', () => {
     expect(screen.getByText('gateway-a')).toBeInTheDocument();
   });
 
+  it('reports partial and failed refreshes without presenting stale data as current', async () => {
+    renderPage();
+    await screen.findByText('1/2 healthy');
+    mockGetSystemInfo.mockRejectedValue(new Error('metadata offline'));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(notify.warning).toHaveBeenCalledWith('Only service health refreshed'));
+    expect(screen.getByText(/Showing the last known metadata/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Export diagnostics' })).toBeDisabled();
+    mockGetServiceHealth.mockRejectedValueOnce(new Error('health offline'));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1));
+    expect(notify.success).not.toHaveBeenCalled();
+  });
+
+  it('rejects a successful transport response without any diagnostic data', async () => {
+    renderPage();
+    await screen.findByText('1/2 healthy');
+    mockGetSystemInfo.mockResolvedValueOnce({});
+    mockGetServiceHealth.mockResolvedValueOnce({});
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText(/Missing system metadata/)).toBeVisible();
+    expect(screen.getByText(/Missing service health data/)).toBeVisible();
+    expect(notify.error).toHaveBeenCalledTimes(1);
+    expect(notify.success).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Export diagnostics' })).toBeDisabled();
+  });
+
   it('refreshes both sources together and exports a redacted bundle', async () => {
     renderPage();
     await screen.findByText('1/2 healthy');
@@ -154,6 +183,7 @@ describe('SystemInfoPage', () => {
     await waitFor(() => {
       expect(mockGetSystemInfo).toHaveBeenCalledTimes(2);
       expect(mockGetServiceHealth).toHaveBeenCalledTimes(2);
+      expect(notify.success).toHaveBeenCalledWith('System metadata and service health refreshed');
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Export diagnostics' }));

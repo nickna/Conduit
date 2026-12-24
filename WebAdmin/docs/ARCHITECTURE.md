@@ -34,10 +34,12 @@ private. It can return the backend master key to the browser.
 ## Trace a change
 
 - **Model mappings.** Start at [Model Mappings](../src/app/model-mappings/page.tsx).
-  The [hooks](../src/hooks/useModelMappingsApi.ts) translate form values into
-  [Admin operations](../src/lib/admin-api/services/FetchModelMappingsService.ts).
-  After a successful write the list query is invalidated. A fresh table
-  confirms what Admin returned. Check [cache propagation](../../docs/operations/application-cache.md#mapping-and-price-changes)
+  **Edit** opens the [edit page](../src/app/model-mappings/edit/%5Bid%5D/page.tsx).
+  It [computes a patch](../src/app/model-mappings/edit/mappingEdit.ts) and calls
+  [useUpdateModelMapping](../src/hooks/useModelMappingsApi.ts). The hook sends
+  the patch through the [Admin client](../src/lib/admin-api/services/FetchModelMappingsService.ts)
+  and invalidates the list on success. The page returns to the table, which
+  refetches the mappings. Check [cache propagation](../../docs/operations/application-cache.md#mapping-and-price-changes)
   and [request logs](admin/routing/README.md#check-which-route-ran) separately
   to see what Gateway used.
 - **Inference.** Follow a [chat submission](chat-features.md) from the form

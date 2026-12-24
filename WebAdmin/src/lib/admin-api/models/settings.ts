@@ -12,21 +12,6 @@ export interface GlobalSettingDto {
   updatedAt: string;
 }
 
-export interface GlobalSettingCacheStats {
-  hitCount: number;
-  missCount: number;
-  invalidationCount: number;
-  /** Fraction from 0 through 1. */
-  hitRate: number;
-  averageGetTime: string;
-  lastResetTime: string;
-  lastInvalidationTime: string | null;
-  entryCount: number;
-  patternMatchCount: number;
-  isEnabled: boolean;
-  cachedKeys: string[];
-}
-
 export interface GlobalSettingDefinitionDto {
   key: string;
   displayName: string;

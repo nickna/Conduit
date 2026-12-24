@@ -86,18 +86,14 @@ export function useProviderFormLogic(
     validate: {
       providerType: (value) => (mode === 'add' && !value ? 'Provider type is required' : null),
       providerName: (value) => {
-        if (mode === 'edit' && !value) {
+        if (mode === 'edit' && !value.trim()) {
           return 'Provider name is required';
         }
         return null;
       },
-      apiEndpoint: (value) => {
-        if (value && !validators.url(value)) {
-          return 'Please enter a valid URL';
-        }
-        return null;
-      },
+      apiEndpoint: validators.url,
     },
+    onValuesChange: () => setTestResult(null),
   });
 
   // Load the complete backend-owned provider catalog. It drives provider choices, labels, endpoint

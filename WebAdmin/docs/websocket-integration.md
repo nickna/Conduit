@@ -20,7 +20,7 @@ effects.
 | `DELETE /v1/conduit/videos/generations/{taskId}` | Requests cancellation. The client reads status again after success or `409 Conflict` because the worker may have finished first. |
 
 [Tracking](../src/lib/gateway-api/video-tracking.ts) starts polling immediately.
-While work continues, the interval grows from one to ten seconds. Polling
+By default, the interval grows from one to ten seconds. Polling
 continues even when the hub is connected. A `401` during a status read can
 trigger one credential refresh and another read.
 
@@ -36,19 +36,23 @@ again on reconnect. A failed subscription leaves polling in place.
 
 ## Recover a video task
 
-1. Save the task ID before dismissing **Video outcome unknown** in the
-   [queue](../src/app/videos/components/VideoQueue.tsx). The [local history](../src/app/videos/hooks/useVideoStore.ts)
-   persists completed, failed and indeterminate tasks. Reloading the page
-   loses active tracking.
-2. Check the same task with the authenticated `GET` above. A failed read,
-   missing result or ten-minute tracking timeout can all leave WebAdmin
-   uncertain while Gateway still has a definitive outcome. Stopping the
-   monitor does not cancel generation.
-3. If the task is still running, keep checking its status. If Gateway reports
-   `indeterminate`, follow [media reconciliation](../../docs/operations/indeterminate-media-tasks.md).
-   **Never repeat the generation request to recover a status read.**
-   The provider may already have accepted the work.
+1. **Before reloading an active task**, keep the same browser profile and
+   site data. Once Gateway returns the task ID, [local history](../src/app/videos/hooks/useVideoStore.ts)
+   saves it automatically without the prompt or input media. For a separate
+   copy, open the browser's Network panel while tracking is active and copy
+   only the ID from the end of a `GET …/tasks/{taskId}` request. Keep
+   credentials and request headers private.
+2. **After a reload**, live tracking stops. The [queue](../src/app/videos/components/VideoQueue.tsx)
+   restores outstanding IDs under **Video outcome unknown**. The same card
+   can appear without a reload after a failed read, missing result or timeout.
+   Save the displayed ID and choose **Check status**. If local history is
+   unavailable, use the saved ID with the authenticated `GET` above.
+3. If the task is running, check again later. Stopping the monitor does
+   not cancel generation. If Gateway reports `indeterminate`, follow
+   [media reconciliation](../../docs/operations/indeterminate-media-tasks.md).
+   Never resubmit generation to recover a status read.
 
-When changing this flow, check [reconnection](../src/lib/client/videoSignalRClient.test.ts)
-and [status and cancellation races](../src/lib/gateway-api/__tests__/video-tracking.test.ts).
-For other hubs see [Gateway event streams](../../docs/monitoring.md#real-time-event-streams).
+Test [reconnection](../src/lib/client/videoSignalRClient.test.ts) and
+[status reconciliation](../src/lib/gateway-api/__tests__/video-tracking.test.ts)
+when changing this flow. Check [reload recovery](../src/app/videos/components/__tests__/VideoRecovery.test.tsx)
+as well. For other hubs see [Gateway event streams](../../docs/monitoring.md#real-time-event-streams).

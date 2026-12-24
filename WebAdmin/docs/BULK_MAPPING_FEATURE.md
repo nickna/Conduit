@@ -32,8 +32,10 @@ Use **Add Mapping** for a custom alias such as `support-chat` or to
    | **Unavailable** | Check for a missing or ambiguous model identifier, invalid input or a missing preview result. These rows cannot be selected. |
 
 3. Review **Default Priority** and **Enable by default** before submitting.
-   The dialog starts at priority 50 with new mappings enabled. Entering 0
-   resets the priority to 50. Each new mapping has weight 1. Turn off
+   On first open the priority is 50 and new mappings are enabled. Closing
+   and reopening the dialog keeps both settings but clears the provider
+   and model selection. Priority 0 is valid. Clearing the field restores
+   50. Each new mapping has weight 1. Turn off
    **Enable by default** to check prices and access before serving traffic.
 4. Check the selected count and choose **Create … Mappings** once. The
    completion notification reports counts. Review the refreshed

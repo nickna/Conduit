@@ -21,12 +21,7 @@ export {
 } from "./ContractApiClient";
 
 // Base client configuration types
-export type {
-  BaseApiClientConfig,
-  CacheableClientConfig,
-  LoggableClientConfig,
-  FullFeaturedClientConfig,
-} from "./base-client-config";
+export type { BaseApiClientConfig } from "./base-client-config";
 
 // Retry strategy types and utilities
 export {

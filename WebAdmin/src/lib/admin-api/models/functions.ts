@@ -151,14 +151,23 @@ export interface TestCredentialResponseDto {
 // Function Cost
 // ============================================================================
 
-export interface FunctionCostDto {
+interface FunctionRate {
+  costPerExecution?: number | null;
+  costPerResult?: number | null;
+  costPerToken?: number | null;
+  costPerMinute?: number | null;
+  tieredPricing?: string;
+  pricingConfiguration?: string;
+}
+
+export interface FunctionCostDto extends FunctionRate {
   id: number;
   costName: string;
   providerType: FunctionProviderType;
   purpose?: FunctionPurpose;
   pricingModel: FunctionPricingModel;
-  pricingConfiguration: string; // JSON, normalized from nullable wire value
-  baseCost?: number;
+  pricingConfiguration: string;
+  functionConfigurationIds: number[];
   isActive: boolean;
   priority: number;
   effectiveDate: string;
@@ -166,37 +175,22 @@ export interface FunctionCostDto {
   description?: string;
   createdAt: string;
   updatedAt: string;
-  // Related data
-  associatedConfigurations?: string[]; // Configuration names using this cost
 }
 
-export interface CreateFunctionCostDto {
+export interface CreateFunctionCostDto extends FunctionRate {
   costName: string;
   providerType: FunctionProviderType;
-  purpose?: FunctionPurpose;
+  purpose?: FunctionPurpose | null;
   pricingModel: FunctionPricingModel;
-  pricingConfiguration: string; // JSON
-  baseCost?: number;
-  isActive?: boolean; // Default: true
-  priority?: number; // Default: 0
-  effectiveDate?: string; // Default: now
-  expiryDate?: string;
-  description?: string;
-}
-
-export interface UpdateFunctionCostDto {
-  id: number;
-  costName?: string;
-  purpose?: FunctionPurpose;
-  pricingModel?: FunctionPricingModel;
-  pricingConfiguration?: string; // JSON
-  baseCost?: number;
+  functionConfigurationIds?: number[];
   isActive?: boolean;
   priority?: number;
   effectiveDate?: string;
-  expiryDate?: string;
-  description?: string;
+  expiryDate?: string | null;
+  description?: string | null;
 }
+
+export type UpdateFunctionCostDto = Partial<Omit<CreateFunctionCostDto, 'providerType'>>;
 
 // ============================================================================
 // Function Execution
@@ -233,105 +227,3 @@ export interface FunctionExecutionDto {
     statusMessage?: string | null;
   };
 }
-
-// ============================================================================
-// Pricing Configuration Types
-// ============================================================================
-
-/** Base pricing configuration interface */
-export interface BasePricingConfig {
-  pricingModel: FunctionPricingModel;
-}
-
-/** Flat rate pricing - single fixed cost per execution */
-export interface FlatRatePricingConfig extends BasePricingConfig {
-  pricingModel: typeof FunctionPricingModel.FlatRate;
-  costPerExecution: number;
-}
-
-/** Per-result pricing - cost scales with number of results */
-export interface PerResultPricingConfig extends BasePricingConfig {
-  pricingModel: typeof FunctionPricingModel.PerResult;
-  costPerResult: number;
-  minimumCost?: number;
-}
-
-/** Per-token pricing - similar to LLM pricing */
-export interface PerTokenPricingConfig extends BasePricingConfig {
-  pricingModel: typeof FunctionPricingModel.PerToken;
-  costPerMillionTokens: number;
-  minimumCost?: number;
-}
-
-/** Time-based pricing - cost by execution duration */
-export interface TimeBasedPricingConfig extends BasePricingConfig {
-  pricingModel: typeof FunctionPricingModel.TimeBased;
-  costPerSecond: number;
-  minimumCost?: number;
-  roundUpToNearestSecond?: boolean;
-}
-
-/** Tiered pricing - different rates for different result count ranges */
-export interface TieredPricingConfig extends BasePricingConfig {
-  pricingModel: typeof FunctionPricingModel.Tiered;
-  tiers: Array<{
-    minResults: number;
-    maxResults?: number;
-    costPerResult: number;
-  }>;
-  baseCost?: number;
-}
-
-/** Hybrid pricing - combines multiple cost factors (Exa-specific) */
-export interface ExaHybridPricingConfig extends BasePricingConfig {
-  pricingModel: typeof FunctionPricingModel.Hybrid;
-  // Search costs
-  neuralSearchCosts: {
-    tier1: { minResults: number; maxResults: number; costPerResult: number }; // 1-25
-    tier2: { minResults: number; maxResults?: number; costPerResult: number }; // 26-100
-  };
-  keywordSearchCosts: {
-    tier1: { minResults: number; maxResults: number; costPerResult: number };
-    tier2: { minResults: number; maxResults?: number; costPerResult: number };
-  };
-  // Content extraction costs
-  contentExtractionCosts: {
-    text: number; // Per page
-    highlights: number; // Per page
-    summary: number; // Per page
-  };
-}
-
-/** Tavily search pricing - credit-based model (Tavily-specific) */
-export interface TavilySearchPricingConfig extends BasePricingConfig {
-  pricingModel: typeof FunctionPricingModel.Hybrid;
-  // Credit costs
-  costPerCredit: number; // Default: 0.008 USD
-  basicSearchCredits: number; // Default: 1
-  advancedSearchCredits: number; // Default: 2
-  autoParametersCredits?: number; // Default: 2
-  // Optional separate charges (future-proofing)
-  chargeForAnswerGeneration?: boolean; // Default: false
-  answerGenerationCost?: number; // Default: 0
-  chargeForImageResults?: boolean; // Default: false
-  costPerImage?: number; // Default: 0
-}
-
-/** Perplexity pricing - base request plus separate input/output token rates */
-export interface PerplexityHybridPricingConfig extends BasePricingConfig {
-  pricingModel: typeof FunctionPricingModel.Hybrid;
-  baseRequestCost: number;
-  inputTokenCostPerMillion: number;
-  outputTokenCostPerMillion: number;
-}
-
-/** Union type for all pricing configurations */
-export type FunctionPricingConfig =
-  | FlatRatePricingConfig
-  | PerResultPricingConfig
-  | PerTokenPricingConfig
-  | TimeBasedPricingConfig
-  | TieredPricingConfig
-  | ExaHybridPricingConfig
-  | TavilySearchPricingConfig
-  | PerplexityHybridPricingConfig;

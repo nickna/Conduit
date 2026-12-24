@@ -63,7 +63,8 @@ public sealed class MediaReconciliationService : IMediaReconciliationService
         var pageSize = Math.Clamp(_options.ReconciliationPageSize, 1, 1000);
         var seenStorageKeys = new HashSet<string>(StringComparer.Ordinal);
         var seenContinuationTokens = new HashSet<string>(StringComparer.Ordinal);
-        var result = MediaDeletionEngineResult.Empty;
+        // No eligible objects means DeleteAsync is never called to supply the mode.
+        var result = MediaDeletionEngineResult.Empty with { IsDryRun = _deletionEngine.IsDryRun(operation.Force) };
         var untrackedCount = 0;
         long untrackedBytes = 0;
         var protectedRecentCount = 0;

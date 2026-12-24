@@ -37,24 +37,17 @@ export function checkEnabledProviders(data: ConfigData): CheckResult {
 }
 
 export function checkEnabledProviderKeys(data: ConfigData): CheckResult {
-  const enabledKeys = data.allProviderKeys.filter(k => k.isEnabled);
-  
-  if (enabledKeys.length === 0) {
-    return {
-      id: 'enabled-keys',
-      title: 'Enabled Provider Keys',
-      status: 'error',
-      message: 'No provider keys are enabled',
-      details: ['At least one provider key must be enabled to authenticate with providers'],
-      icon: IconKey
-    };
-  }
-
+  const routes = enabledRoutes(data);
+  const providers = new Map(data.providers.map(provider => [provider.id, provider.providerName]));
+  const missing = routes.filter(route => !data.providersWithCredentials.has(route.providerId));
   return {
     id: 'enabled-keys',
-    title: 'Enabled Provider Keys',
-    status: 'success',
-    message: `${enabledKeys.length} provider key(s) enabled`,
+    title: 'Provider credentials',
+    status: missing.length || !routes.length ? 'error' : 'success',
+    message: !routes.length ? 'No enabled routes to check' :
+      `${routes.length - missing.length} of ${routes.length} enabled routes have credentials`,
+    details: missing.map(route =>
+      `${route.modelAlias} needs an enabled credential for ${providers.get(route.providerId) ?? 'provider'} (#${route.providerId})`),
     icon: IconKey
   };
 }
@@ -133,8 +126,10 @@ export function checkModelCosts(data: ConfigData): CheckResult {
   };
 }
 
-function enabledRoutes(data: ConfigData) {
-  return data.modelMappings.filter(mapping => mapping.isEnabled && mapping.provider?.isEnabled !== false);
+export function enabledRoutes(data: Pick<ConfigData, 'modelMappings' | 'providers'>) {
+  const disabled = new Set(data.providers.filter(provider => !provider.isEnabled).map(provider => provider.id));
+  return data.modelMappings.filter(mapping => mapping.isEnabled &&
+    mapping.provider?.isEnabled !== false && !disabled.has(mapping.providerId));
 }
 
 export function checkModelCategoriesMapping(data: ConfigData): CheckResult {

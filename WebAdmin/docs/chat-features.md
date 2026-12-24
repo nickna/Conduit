@@ -44,6 +44,18 @@ also enforce [multimodal input limits](../../docs/api-guides/multimodal-chat.md)
    metrics. A `tool_calls` finish reason can occur midstream. See the
    [Gateway stream contract](../../docs/api-guides/openapi-maintenance.md#gateway-streaming).
 
+## Stop and retry
+
+You can prepare the next message and its attachments during generation. Enter
+keeps the draft until the active request ends. **Stop** aborts the browser's
+request. Work already performed can still incur charges.
+
+After a rate limit response, **Retry** sends the failed prompt and attachments
+once, using only the earlier turns if history is enabled. The answer replaces
+the error in the conversation. A retry uses the current model and function
+grants. The token counter estimates image attachments in drafts and history
+until the provider reports usage.
+
 ## Functions
 
 Open **Chat Settings → Functions** on a model with `function_calling` enabled.
@@ -69,5 +81,7 @@ a new request. If the provider may have run, [check usage](../../docs/operations
 before repeating the work.
 
 When changing chat, test [model and function selection](../src/app/chat/components/ChatInterface.test.tsx),
+[send and retry flow](../src/app/chat/components/ChatFlow.test.tsx),
+[attachments](../src/app/chat/components/AttachmentUpload.test.tsx),
 [JSON and streaming responses](../src/lib/client/__tests__/gatewayChatStreamingAdapter.test.ts)
 and [SSE parsing](../src/lib/gateway-api/__tests__/streaming.test.ts).

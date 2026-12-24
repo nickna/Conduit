@@ -63,20 +63,9 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     /// <inheritdoc/>
     public async Task<IEnumerable<IpFilterDto>> GetAllFiltersAsync()
     {
-        try
-        {
-            _logger.LogDebug("Getting all IP filters");
-
-            // Global IP filtering surface: return only global filters (VirtualKeyId == null). Per-key
-            // filters are managed via GetFiltersByVirtualKeyIdAsync.
-            var filters = await _ipFilterRepository.ListAsync();
-            return filters.Where(f => f.VirtualKeyId == null).Select(f => f.ToDto());
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error getting all IP filters");
-            return Enumerable.Empty<IpFilterDto>();
-        }
+        // A failed policy read must not appear to the operator as an empty rule set.
+        var filters = await _ipFilterRepository.ListAsync();
+        return filters.Where(f => f.VirtualKeyId == null).Select(f => f.ToDto());
     }
 
     /// <inheritdoc/>
@@ -116,18 +105,8 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     /// <inheritdoc/>
     public async Task<IEnumerable<IpFilterDto>> GetFiltersByVirtualKeyIdAsync(int virtualKeyId)
     {
-        try
-        {
-            _logger.LogDebug("Getting IP filters for virtual key {VirtualKeyId}", virtualKeyId);
-
-            var filters = await _ipFilterRepository.GetByVirtualKeyIdAsync(virtualKeyId);
-            return filters.Select(f => f.ToDto());
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error getting IP filters for virtual key {VirtualKeyId}", virtualKeyId);
-            return Enumerable.Empty<IpFilterDto>();
-        }
+        var filters = await _ipFilterRepository.GetByVirtualKeyIdAsync(virtualKeyId);
+        return filters.Select(f => f.ToDto());
     }
 
     /// <inheritdoc/>
@@ -392,7 +371,9 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     }
 
     /// <inheritdoc/>
-    public async Task<IpFilterSettingsDto> GetIpFilterSettingsAsync()
+    public Task<IpFilterSettingsDto> GetIpFilterSettingsAsync() => ReadSettingsAsync(forEnforcement: false);
+
+    private async Task<IpFilterSettingsDto> ReadSettingsAsync(bool forEnforcement)
     {
         try
         {
@@ -422,13 +403,13 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
                     : options.BypassForAdminUi,
 
                 ExcludedEndpoints = excludedEndpointsSetting != null
-                    ? DeserializeExcludedEndpoints(excludedEndpointsSetting.Value)
+                    ? DeserializeExcludedEndpoints(excludedEndpointsSetting.Value, forEnforcement)
                     : options.ExcludedEndpoints.ToList()
             };
 
             return settings;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (forEnforcement)
         {
             _logger.LogError(ex, "Error getting IP filter settings");
 
@@ -446,14 +427,14 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     /// <summary>
     /// Deserializes the excluded endpoints JSON string to a list
     /// </summary>
-    private List<string> DeserializeExcludedEndpoints(string json)
+    private List<string> DeserializeExcludedEndpoints(string json, bool forEnforcement)
     {
         try
         {
             var endpoints = AdminJson.Deserialize<List<string>>(json);
-            return endpoints ?? new List<string> { "/api/v1/health" };
+            return endpoints ?? throw new InvalidOperationException("Invalid IP filter exclusions");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (forEnforcement)
         {
             _logger.LogWarning(ex, "Failed to deserialize excluded endpoints JSON, using defaults");
             return new List<string> { "/api/v1/health" };
@@ -474,26 +455,13 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
                 settings.ExcludedEndpoints = new List<string>();
             }
 
-            // Persist settings to database using GlobalSettingRepository
-            await _globalSettingRepository.UpsertAsync(
-                SettingKeyEnabled,
-                settings.IsEnabled.ToString(),
-                "Whether IP filtering is enabled");
-
-            await _globalSettingRepository.UpsertAsync(
-                SettingKeyDefaultAllow,
-                settings.DefaultAllow.ToString(),
-                "Default filter mode when no specific rules match (true = allow, false = deny)");
-
-            await _globalSettingRepository.UpsertAsync(
-                SettingKeyBypassForAdminUi,
-                settings.BypassForAdminUi.ToString(),
-                "Whether to bypass filtering for admin UI access");
-
-            await _globalSettingRepository.UpsertAsync(
-                SettingKeyExcludedEndpoints,
-                AdminJson.Serialize(settings.ExcludedEndpoints),
-                "List of endpoints to exclude from IP filtering");
+            // The enforcement gate and default decision must commit together.
+            await _globalSettingRepository.UpsertManyAsync([
+                new(SettingKeyEnabled, settings.IsEnabled.ToString(), "Whether IP filtering is enabled"),
+                new(SettingKeyDefaultAllow, settings.DefaultAllow.ToString(), "Default filter mode when no specific rules match (true = allow, false = deny)"),
+                new(SettingKeyBypassForAdminUi, settings.BypassForAdminUi.ToString(), "Whether to bypass filtering for admin UI access"),
+                new(SettingKeyExcludedEndpoints, AdminJson.Serialize(settings.ExcludedEndpoints), "List of endpoints to exclude from IP filtering")
+            ]);
 
             _logger.LogInformation("IP filter settings updated successfully in database");
 
@@ -541,12 +509,14 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     }
 
     /// <inheritdoc/>
-    public async Task<IpCheckResult> CheckIpAddressAsync(string ipAddress)
+    public Task<IpCheckResult> CheckIpAddressAsync(string ipAddress) =>
+        CheckIpAddressAsync(ipAddress, forEnforcement: false);
+
+    private async Task<IpCheckResult> CheckIpAddressAsync(string ipAddress, bool forEnforcement)
     {
-        // GetIpFilterSettingsAsync has its own error handling and returns safe defaults on failure,
-        // so it will not throw; keep it outside the try below so DefaultAllow is available to the
-        // fail posture in the catch.
-        var settings = await GetIpFilterSettingsAsync();
+        // Only request enforcement may use the configured failure posture. An operator
+        // testing a rule needs to know when the policy could not be evaluated.
+        var settings = await ReadSettingsAsync(forEnforcement);
 
         // If IP filtering is disabled, allow all
         if (!settings.IsEnabled)
@@ -588,7 +558,7 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
                 DeniedReason = decision.IsAllowed ? null : decision.Reason
             };
         }
-        catch (Exception ex)
+        catch (Exception ex) when (forEnforcement)
         {
             _logger.LogError(ex, "Error checking if IP address is allowed: {IpAddress}", LoggingSanitizer.S(ipAddress));
 
@@ -617,7 +587,7 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     /// <inheritdoc/>
     public async Task<bool> IsIpAllowedAsync(string ipAddress)
     {
-        var result = await CheckIpAddressAsync(ipAddress);
+        var result = await CheckIpAddressAsync(ipAddress, forEnforcement: true);
         return result.IsAllowed;
     }
 }

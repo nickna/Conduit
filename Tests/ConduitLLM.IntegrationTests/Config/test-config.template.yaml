@@ -1,10 +1,12 @@
-# Integration Test Configuration - Auto-detected from docker-compose.dev.yml
+# Manual provider tests can incur charges. See ../README.md before running.
+# Copy to test-config.yaml for an isolated deployment. Keep secrets out of this template.
 
 environment:
   coreApiUrl: "http://localhost:5000"
   adminApiUrl: "http://localhost:5002"
-  # All other settings auto-detected from docker-compose.dev.yml
-  
+  # In the local copy, set adminApiKey to the deployment's backend key.
+  # An omitted key defaults to an empty string and prevents Admin requests.
+
   timeouts:
     default: 10
     chat: 60
@@ -16,11 +18,9 @@ defaults:
   virtualKeyCredit: 100.00  # $100 per test run
   testPrefix: "TEST_"       # Prefix for all created entities
 
-# Active providers for testing (add provider config files to Config/providers/)
+# ProviderBillingIntegrationTests checks this list. Individual provider tests
+# can still run independently. Always select the intended tests with a filter.
 activeProviders:
   - groq
   - cerebras
   - sambanova
-  # Add more providers as testing expands:
-  # - openai
-  # - anthropic

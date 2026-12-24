@@ -42,6 +42,26 @@ Concurrent provisioning requests share one lookup within a server process.
 For a new deployment with multiple replicas, initialize one replica first.
 Check the group and key before routing traffic to the others.
 
+## Model access
+
+In **Virtual Keys**, choose the model access level when creating or editing a key.
+
+- **All models** includes future aliases. WebAdmin omits `allowedModels` on creation.
+  Switching an existing key to this setting sends `allowedModels: null`.
+- **Selected models only** requires at least one alias. Saving replaces the list.
+  Existing prefix rules such as `gpt-*` and aliases that are no longer mapped
+  stay visible so you can review them before removal.
+
+Some older keys have a literal `*` in the saved list. This value does not grant
+access to ordinary aliases in Gateway's model checks, including batch admission.
+Review each affected key before changing it. For restricted access, remove `*`
+and select the intended aliases. For unrestricted access, select **All models**
+and save. Editing another field leaves the existing grants unchanged.
+
+The metadata editor shows the complete JSON object. Removing a property deletes
+that property on save, including nested properties. Clearing the editor removes
+all displayed metadata fields.
+
 ## Function access
 
 New keys start with no function access. To enable tools for WebAdmin, grant

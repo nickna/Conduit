@@ -49,7 +49,7 @@ export function useCreateModelCost() {
   return useAdminMutation<ModelCost, CreateModelCostDto>({
     mutationFn: (data) => (client) => client.modelCosts.create(data),
     successMessage: 'Model pricing created successfully',
-    invalidateKeys: ['model-costs'],
+    invalidateKeys: ['model-costs', 'models'],
   });
 }
 
@@ -57,7 +57,7 @@ export function useUpdateModelCost() {
   return useAdminMutation<ModelCost, { id: number; data: UpdateModelCostDto }>({
     mutationFn: ({ id, data }) => (client) => client.modelCosts.update(id, data),
     successMessage: 'Model pricing updated successfully',
-    invalidateKeys: ['model-costs'],
+    invalidateKeys: ['model-costs', 'models'],
   });
 }
 

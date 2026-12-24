@@ -10,7 +10,7 @@ import {
   type TokenStats,
   type EstimatorMessage
 } from '@/lib/gateway-api';
-import type { ChatMessage } from '../types';
+import { type ChatMessage, countImages, messageAttachments } from '../types';
 
 const ESTIMATE_DISCLAIMER =
   `Rough estimate (~${CHARS_PER_TOKEN_ESTIMATE} characters per token), not a real tokenizer. `
@@ -33,12 +33,7 @@ function convertToEstimatorMessage(message: ChatMessage): EstimatorMessage {
   return {
     role: message.role as 'user' | 'assistant' | 'system',
     content: message.content ?? '',
-    images: message.images?.map(() => ({
-      // Width and height are optional and may not exist on ImageAttachment
-      width: undefined,
-      height: undefined,
-      detail: 'auto' as const
-    }))
+    images: Array.from({ length: countImages(messageAttachments(message)) }, () => ({ detail: 'auto' as const }))
   };
 }
 
@@ -99,10 +94,10 @@ export function TokenCounter({
 
     // Calculate current input token estimation
     let currentInputTokens = 0;
-    if (currentInputText && currentInputText.trim().length > 0) {
+    if (currentInputText?.trim() || currentInputImages > 0) {
       const inputMessage: EstimatorMessage = {
         role: 'user',
-        content: currentInputText,
+        content: currentInputText ?? '',
         images: currentInputImages > 0 ? Array(currentInputImages).fill({
           width: undefined,
           height: undefined,

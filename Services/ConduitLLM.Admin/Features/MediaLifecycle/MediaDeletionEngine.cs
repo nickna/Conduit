@@ -51,6 +51,9 @@ public sealed class MediaDeletionEngine : IMediaDeletionEngine
     }
 
     /// <inheritdoc />
+    public bool IsDryRun(bool force) => _options.DryRunMode && !force;
+
+    /// <inheritdoc />
     public async Task<MediaDeletionEngineResult> ExecuteOperationAsync(
         MediaDeletionOperationContext operation,
         Func<Task<MediaDeletionEngineResult>> action,
@@ -148,7 +151,7 @@ public sealed class MediaDeletionEngine : IMediaDeletionEngine
             .Concat(untrackedCandidates)
             .ToList();
 
-        var isDryRun = _options.DryRunMode && !request.Operation.Force;
+        var isDryRun = IsDryRun(request.Operation.Force);
         var approvalEligible =
             _options.RequireManualApprovalForLargeBatches &&
             request.Operation.TriggeredBy == "scheduled" &&
@@ -188,6 +191,7 @@ public sealed class MediaDeletionEngine : IMediaDeletionEngine
         {
             return new MediaDeletionEngineResult(
                 Failures: candidates.Count,
+                IsDryRun: isDryRun,
                 StatusOverride: "Blocked: unsafe storage configuration");
         }
 

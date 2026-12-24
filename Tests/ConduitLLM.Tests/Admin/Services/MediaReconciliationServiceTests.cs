@@ -134,6 +134,21 @@ public sealed class MediaReconciliationServiceTests : IDisposable
             1, 123, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task ReconcileAsync_EmptyInventory_PreservesDryRunMode()
+    {
+        _storage.Setup(service => service.ListObjectsAsync(null, 1000, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MediaStorageObjectPage { Objects = [] });
+        var service = CreateService(new MediaLifecycleOptions { DryRunMode = true });
+
+        var result = await service.ReconcileAsync(Operation());
+
+        result.IsDryRun.Should().BeTrue();
+        result.WouldDeleteCount.Should().Be(0);
+        _storage.Verify(storage => storage.DeleteManyAsync(
+            It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private MediaReconciliationService CreateService(MediaLifecycleOptions options)
     {
         var engine = new MediaDeletionEngine(

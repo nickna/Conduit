@@ -91,6 +91,10 @@ it('selects only server-resolved models and explains unresolved conflicts', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Select All Available' }));
   await waitFor(() => expect(availableCheckbox).toBeChecked());
   expect(unresolvedCheckbox).not.toBeChecked();
+  createMappings.mockResolvedValue({ created: 1, existing: 0, failed: 0 });
+  fireEvent.change(screen.getByLabelText('Default Priority'), { target: { value: '0' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create 1 Mappings' }));
+  await waitFor(() => expect(createMappings).toHaveBeenCalledWith(expect.objectContaining({ defaultPriority: 0 })));
 });
 
 function DiscoveredModel(modelId: string, hasConflict: boolean, conflictReason: string | null) {

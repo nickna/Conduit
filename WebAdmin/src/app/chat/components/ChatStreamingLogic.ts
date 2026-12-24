@@ -1,4 +1,4 @@
-import { useCallback, useRef, useMemo } from 'react';
+import { useCallback, useEffect, useRef, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import {
   createToastErrorHandler,
@@ -10,9 +10,10 @@ import {
 } from '@/lib/gateway-api';
 import { GatewayChatStreamingAdapter } from '@/lib/client/gatewayChatStreamingAdapter';
 import {
-  ChatParameters,
-  ChatMessage,
-  ChatErrorType
+  type ChatParameters,
+  type ChatMessage,
+  type ChatErrorType,
+  messageAttachments,
 } from '../types';
 // Needs raw notifications API: .show is passed to the transport error handler,
 // .hide is used for dismissing retry notifications, and custom options (id, loading, autoClose,
@@ -62,8 +63,8 @@ export function useChatStreamingLogic({
   onFunctionDenied,
   supportsStreaming = true,
 }: ChatStreamingLogicParams) {
-  const streamingAdapterRef = useRef<GatewayChatStreamingAdapter | null>(null);
-  
+  const inFlight = useRef(false);
+
   // Create error handler with toast notifications
   const handleError = createToastErrorHandler(notifications.show);
 
@@ -76,47 +77,36 @@ export function useChatStreamingLogic({
       useServerMetrics: performanceSettings.useServerMetrics,
       enableLogging: process.env.NODE_ENV === 'development'
     });
-  }, [performanceSettings]);
+  }, [performanceSettings.trackPerformanceMetrics, performanceSettings.showTokensPerSecond, performanceSettings.useServerMetrics]);
 
-  // Store reference for cleanup
-  if (streamingAdapterRef.current !== streamingAdapter) {
-    // Dispose old adapter
-    if (streamingAdapterRef.current) {
-      streamingAdapterRef.current.dispose();
-    }
-    streamingAdapterRef.current = streamingAdapter;
-  }
+  useEffect(() => () => streamingAdapter.dispose(), [streamingAdapter]);
 
-  const sendMessage = useCallback(async (inputMessage: string, attachments?: ChatAttachment[]) => {
-    if (!inputMessage.trim() && (!attachments || attachments.length === 0)) return;
-    if (!selectedModel || isLoading) return;
-
+  const dispatch = useCallback(async (
+    selectedModel: string,
+    inputMessage: string,
+    attachments?: ChatAttachment[],
+    retry?: { userIndex: number; errorId: string },
+  ) => {
     // Get session parameters early (needed for both metadata and streaming options)
     const activeSession = getActiveSession();
     const sessionParams = activeSession?.parameters ?? {};
     const stream = supportsStreaming && (sessionParams.stream ?? true);
 
-    // Build conversation history for API request metadata
-    const allMessages = [...messages, {
-      id: uuidv4(),
-      role: 'user' as const,
-      content: inputMessage.trim(),
-      attachments,
-      timestamp: new Date()
-    }];
-    const conversationHistory = allMessages
+    // Retrying replaces the failed response in place. Later turns are not part of that request.
+    const history = retry ? messages.slice(0, retry.userIndex) : messages;
+    const conversationHistory = (sendHistoryEnabled ? history : [])
       .filter(m => m.role !== 'function' && !m.error)
       .map(m => ({
         role: m.role as 'user' | 'assistant',
         content: m.content,
-        attachments: m.attachments ?? m.images
+        attachments: messageAttachments(m)
       }));
 
     // Build the API request object that will be sent
     const apiRequestData = {
       messages: [
         ...(sessionParams.systemPrompt ? [{ role: 'system' as const, content: sessionParams.systemPrompt }] : []),
-        ...(sendHistoryEnabled ? conversationHistory.slice(0, -1) : []), // Include history or send empty array
+        ...conversationHistory,
         {
           role: 'user' as const,
           content: inputMessage.trim(),
@@ -157,7 +147,12 @@ export function useChatStreamingLogic({
       }
     };
 
-    setMessages(prev => [...prev, userMessage]);
+    if (!retry) setMessages(prev => [...prev, userMessage]);
+    const setResponse = (response: ChatMessage) => {
+      setMessages(prev => retry
+        ? prev.map(message => message.id === retry.errorId ? response : message)
+        : [...prev, response]);
+    };
     setIsLoading(true);
     setStreamingContent('');
     setTokensPerSecond(null);
@@ -176,12 +171,11 @@ export function useChatStreamingLogic({
     }> = [];
 
     try {
-
       // Prepare streaming options
       const streamingOptions: StreamMessageOptions = {
         model: selectedModel,
         stream,
-        messages: sendHistoryEnabled ? conversationHistory.slice(0, -1) : [], // Include history or send empty array
+        messages: conversationHistory,
         attachments,
         systemPrompt: sessionParams.systemPrompt,
         temperature: sessionParams.temperature,
@@ -201,9 +195,6 @@ export function useChatStreamingLogic({
         onStart: () => {
           // Dismiss retry notification if shown (retry succeeded)
           notifications.hide('chat-retry');
-          if (process.env.NODE_ENV === 'development') {
-            console.warn('Chat streaming started');
-          }
         },
         onChunk: (chunk) => {
           // Track the channel for visual treatment
@@ -217,9 +208,6 @@ export function useChatStreamingLogic({
         },
         onReasoning: (reasoning, totalReasoningText) => {
           totalReasoning = totalReasoningText;
-          if (process.env.NODE_ENV === 'development') {
-            console.warn('[Reasoning]', reasoning);
-          }
         },
         onToolExecuting: (event) => {
           // Track tool execution events
@@ -230,9 +218,6 @@ export function useChatStreamingLogic({
               status: 'started',
               timestamp: Date.now()
             });
-            if (process.env.NODE_ENV === 'development') {
-              console.warn(`[Tool Executing] ${event.function_name} - ${event.status}`);
-            }
           } else if (event.status === 'completed') {
             // Update existing entry or add new one
             const existing = toolExecutions.find(
@@ -252,9 +237,6 @@ export function useChatStreamingLogic({
                 timestamp: Date.now()
               });
             }
-            if (process.env.NODE_ENV === 'development') {
-              console.warn(`[Tool Executing] ${event.function_name} - ${event.status}`, event.result);
-            }
           } else if (event.status === 'failed') {
             // Update existing entry or add new one
             const existing = toolExecutions.find(
@@ -271,9 +253,6 @@ export function useChatStreamingLogic({
                 error_message: event.error_message,
                 timestamp: Date.now()
               });
-            }
-            if (process.env.NODE_ENV === 'development') {
-              console.warn(`[Tool Executing] ${event.function_name} - ${event.status}`, event.error_message);
             }
           }
         },
@@ -304,7 +283,7 @@ export function useChatStreamingLogic({
             toolCalls: metadata?.toolCalls // Add tool calls to message root for UI display
           };
 
-          setMessages(prev => [...prev, assistantMessage]);
+          setResponse(assistantMessage);
           // Clear streaming state after message is added
           setStreamingContent('');
           setStreamingChannel?.(null);
@@ -343,7 +322,7 @@ export function useChatStreamingLogic({
             }
           };
 
-          setMessages(prev => [...prev, errorMessage]);
+          setResponse(errorMessage);
 
           // Clear streaming state
           setStreamingContent('');
@@ -361,15 +340,8 @@ export function useChatStreamingLogic({
             autoClose: info.delayMs + 500, // Close slightly after retry starts
             withCloseButton: false,
           });
-
-          if (process.env.NODE_ENV === 'development') {
-            console.warn(`[Chat Retry] Attempt ${info.attempt}/${info.maxAttempts}, delay ${info.delayMs}ms:`, info.error.message);
-          }
         },
         onAbort: () => {
-          if (process.env.NODE_ENV === 'development') {
-            console.warn('Chat streaming aborted');
-          }
           // Clean up state when aborted
           setStreamingContent('');
           setStreamingChannel?.(null);
@@ -378,32 +350,39 @@ export function useChatStreamingLogic({
         }
       };
 
-      // Use the streaming adapter
       await streamingAdapter.streamMessage(inputMessage.trim(), streamingOptions, callbacks);
-      
-    } catch (err) {
-      console.error('Chat error:', err);
-      handleError(err, 'chat');
-      setError(err as Error);
+    } catch (error) {
+      handleError(error, 'chat');
+      setError(error instanceof Error ? error : new Error('Chat request failed'));
+      setIsLoading(false);
     } finally {
-      // Cleanup handled in callbacks
+      inFlight.current = false;
       setTokensPerSecond(null);
     }
-  }, [selectedModel, messages, isLoading, getActiveSession, performanceSettings, handleError, setMessages, setIsLoading, setStreamingContent, setStreamingChannel, setTokensPerSecond, setError, dynamicParameters, streamingAdapter, sendHistoryEnabled, functionConfigurationIds, availableFunctions, supportsStreaming, onFunctionDenied]);
+  }, [messages, getActiveSession, performanceSettings, handleError, setMessages, setIsLoading, setStreamingContent, setStreamingChannel, setTokensPerSecond, setError, dynamicParameters, streamingAdapter, sendHistoryEnabled, functionConfigurationIds, availableFunctions, supportsStreaming, onFunctionDenied]);
 
-  const abortMessage = useCallback(() => {
-    if (streamingAdapterRef.current) {
-      streamingAdapterRef.current.abort();
-    }
-  }, []);
+  const sendMessage = useCallback((
+    input: string,
+    attachments?: ChatAttachment[],
+    retry?: { userIndex: number; errorId: string },
+  ): boolean => {
+    if (!input.trim() && !attachments?.length) return false;
+    if (!selectedModel || isLoading || inFlight.current) return false;
+    inFlight.current = true;
+    void dispatch(selectedModel, input, attachments, retry);
+    return true;
+  }, [dispatch, selectedModel, isLoading]);
 
-  return {
-    sendMessage,
-    abortMessage,
-    // Provide a ref-like interface for compatibility
-    abortControllerRef: {
-      current: streamingAdapterRef.current ? { abort: abortMessage } : null
+  const retryMessage = useCallback((errorId: string) => {
+    const index = messages.findIndex(message => message.id === errorId && message.error?.recoverable);
+    const userIndex = index - 1;
+    const user = messages[userIndex];
+    if (user?.role === 'user') {
+      sendMessage(user.content, messageAttachments(user), { userIndex, errorId });
     }
-  };
+  }, [messages, sendMessage]);
+
+  const abortMessage = useCallback(() => streamingAdapter.abort(), [streamingAdapter]);
+  return { sendMessage, retryMessage, abortMessage };
 }
 

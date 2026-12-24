@@ -151,6 +151,37 @@ public sealed class MediaRequestDelegateHostTests : IDisposable
     }
 
     [Theory]
+    [InlineData("expired", true)]
+    [InlineData("orphaned", true)]
+    [InlineData("prune", true)]
+    [InlineData("expired", false)]
+    [InlineData("orphaned", false)]
+    [InlineData("prune", false)]
+    public async Task Cleanup_ModeChanged_ReturnsConflictWithoutExecutingDeletion(string route, bool expectedDryRun)
+    {
+        _factory.Deletion.Setup(service => service.IsDryRun(false)).Returns(!expectedDryRun);
+        using var body = route == "prune" ? JsonBody("{\"daysToKeep\":7}") : null;
+        using var response = await _client.PostAsync(
+            $"/v1/admin/media-assets/cleanup/{route}?expectedDryRun={expectedDryRun}", body);
+        using var json = await ReadJsonAsync(response, HttpStatusCode.Conflict, "application/problem+json");
+        Assert.Equal("media_cleanup_mode_changed", json.RootElement.GetProperty("code").GetString());
+        _factory.Deletion.Verify(service => service.ExecuteOperationAsync(
+            It.IsAny<MediaDeletionOperationContext>(), It.IsAny<Func<Task<MediaDeletionEngineResult>>>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Cleanup_ForcedPrune_MatchesConfirmedLiveMode()
+    {
+        _factory.Deletion.Setup(service => service.IsDryRun(false)).Returns(true);
+        _factory.Deletion.Setup(service => service.IsDryRun(true)).Returns(false);
+        using var body = JsonBody("{\"daysToKeep\":7,\"force\":true}");
+        using var response = await _client.PostAsync("/v1/admin/media-assets/cleanup/prune?expectedDryRun=false", body);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        _factory.Deletion.Verify(service => service.IsDryRun(true), Times.Once);
+    }
+
+    [Theory]
     [InlineData("expired")]
     [InlineData("orphaned")]
     [InlineData("prune")]
