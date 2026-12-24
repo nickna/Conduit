@@ -1,78 +1,82 @@
 # ConduitLLM.Security
 
-This project contains shared security services, interfaces, and middleware used by both the Gateway API (ConduitLLM.Gateway) and Admin API (ConduitLLM.Admin).
+Both APIs use this library for client addresses, health access, response
+headers and IP checks. The hosts own credential validation and decide when
+to run those checks. See [deployment settings](../../docs/configuration.md#security-settings-in-root-compose)
+for Compose defaults and [SecurityOptionsExtensions](Options/SecurityOptionsExtensions.cs)
+for the settings each host reads.
 
-## Overview
+## Trace a request
 
-The ConduitLLM.Security project provides:
-- Security event monitoring and logging
-- Threat detection and analysis
-- Security metrics collection
-- Shared authentication handlers
-- Security middleware components
-- Rate limiting and IP filtering logic
+1. Both [Admin](../../Services/ConduitLLM.Admin/Program.cs) and
+   [Gateway](../../Services/ConduitLLM.Gateway/Program.Middleware.cs) process
+   [trusted proxy headers](Extensions/ForwardedHeadersExtensions.cs) before
+   reading the client address. Check the [trusted hops](../../Services/README.md#client-addresses-and-response-headers)
+   if unrelated callers share a quota or qualify for private probes.
+2. [Health authorization](Middleware/HealthEndpointAuthorizationMiddleware.cs)
+   runs before the API credential checks. An [unauthorized external probe](../../docs/monitoring.md#securing-the-health-endpoints)
+   returns `404` before the [response header middleware](Middleware/SecurityHeadersMiddleware.cs)
+   runs.
+3. [SecurityMiddlewareBase](Middleware/SecurityMiddlewareBase.cs) calls the
+   host's [ISecurityService](Interfaces/ISecurityService.cs) and writes a
+   rejection when the check fails. Trace the host before diagnosing a
+   missing attempt or ban.
 
-## Project Structure
+**[Admin](../../Services/ConduitLLM.Admin/Services/SecurityService.cs)** returns
+`401` for a missing or invalid key on protected routes and records the failure
+when [tracking is enabled](../../Services/ConduitLLM.Admin/README.md#troubleshoot-access).
+The service checks bans after validating the credential. A successful check
+leaves earlier attempts in place.
 
+**[Gateway](../../Services/ConduitLLM.Gateway/Services/SecurityService.Core.cs)**
+runs authentication and authorization before the IP checks. The service looks
+for `FailedAuth` and `AuthSuccess` in `HttpContext.Items` to record or clear
+attempts. The [virtual key handler](../../Services/ConduitLLM.Gateway/Authentication/VirtualKeyAuthenticationHandler.cs)
+sets neither marker. A `401` alone does not establish that a failure was counted.
+
+## Request limits and ban expiry
+
+[SecurityServiceBase](Services/SecurityServiceBase.cs) scopes general IP
+counters and failed attempts by service (`admin-api` or `core-api`) and
+client IP. Each control has different expiry rules.
+
+| Control | Behavior |
+| --- | --- |
+| [IP request limit](Services/FixedWindowCounter.cs) | The first increment starts a fixed window. Counts above the maximum return `429`. Later increments leave the expiry unchanged. |
+| [Failed attempts](Services/FailedAuthTracker.cs) | Each recorded failure refreshes the inactivity window. Reaching the threshold replaces the attempts with a ban. |
+| Active ban | Later failures update the count and masked credential metadata. The original deadline stays fixed. Clearing attempts preserves an active ban. |
+
+Gateway also checks [discovery limits](../../Services/ConduitLLM.Gateway/Services/SecurityService.RateLimiting.cs)
+before the general IP window. Check [Gateway settings](../../Services/ConduitLLM.Gateway/README.md#request-limits)
+for defaults and overrides. Diagnose [virtual key and group limits](../../docs/operations/rate-limiting.md#diagnose-a-rejection)
+separately.
+
+## Verify distributed tracking
+
+With `CONDUIT_SECURITY_USE_DISTRIBUTED_TRACKING=true` (the default) and a
+registered `IConnectionMultiplexer`, replicas share counters through Redis.
+The failed-auth Lua script updates paired `attempts` and `ban` hashes in one
+Redis slot using the `security:failed_auth:v2:{service:ip}:` prefix. Redis
+time determines the deadline. Keep raw credentials out of state and logs.
+
+- Without the multiplexer or with distributed tracking disabled, counters
+  are local to each instance. Gateway still [requires Redis](../../docs/configuration.md#shared-services-and-storage).
+- During a Redis outage, counter increments and ban lookups can fail open.
+  Credential checks still apply. Disabling failed-auth protection skips
+  both the tracker and legacy ban checks.
+- During a rolling upgrade, live legacy `ban:{ip}` entries remain effective
+  until their recorded deadline. The first new ban is mirrored for older
+  readers. Partial legacy attempt counts do not carry over. Drain older
+  writers to finish the transition to atomic updates.
+
+Run the [security tests](../../Tests/ConduitLLM.Tests/Security/) from the
+repository root. Point `TEST_REDIS_CONNECTION` at a disposable Redis server
+to exercise [concurrent updates](../../Tests/ConduitLLM.Tests/Security/FailedAuthTrackerTests.cs)
+and [cross-instance behavior](../../Tests/ConduitLLM.Tests/Security/FailedAuthServiceTests.cs).
+The [test fixture](../../Tests/ConduitLLM.Tests/Core/Services/RedisTestServer.cs)
+skips Redis cases when no connection is configured and local Redis is absent.
+An unreachable configured server fails those tests.
+
+```powershell
+dotnet test Tests/ConduitLLM.Tests --filter 'FullyQualifiedName~ConduitLLM.Tests.Security.'
 ```
-ConduitLLM.Security/
-├── Services/           # Security service implementations
-├── Interfaces/         # Security service interfaces
-├── Models/            # Internal security models
-├── Middleware/        # Security middleware components
-└── Extensions/        # Extension methods for security configuration
-```
-
-## Key Components
-
-### Services
-- `SecurityServiceBase` - Failed-auth tracking, IP bans and rate-limit state shared by
-  the Gateway and Admin security services
-- `FixedWindowCounter` - Counter backing the fixed-window rate limiters
-- `FailedAuthTracker` - Atomic failed-auth attempts and IP bans
-
-Failed-auth state is scoped by API service name and IP address, preserving the
-production isolation between Admin and Gateway while sharing state across instances
-of the same API. Each failure refreshes the attempt inactivity window. Crossing the
-configured threshold creates an absolute-duration ban; later failures update its
-count and masked-key metadata without extending the ban. Successful-auth clearing
-removes attempts, preserving an active ban. Gateway calls this clear operation after
-successful authentication; Admin retains its existing request policy.
-
-With distributed tracking enabled and a registered Redis connection, one Lua
-transition records each attempt and creates the ban atomically. Redis time and key
-expiry govern the window and ban. State uses the paired hashes
-`security:failed_auth:v2:{service:ip}:attempts` and
-`security:failed_auth:v2:{service:ip}:ban`. Only masked attempted credentials are
-stored. Without Redis, a warning identifies the synchronized memory fallback as
-per-instance protection; an arbitrary `IDistributedCache` cannot provide distributed
-atomic increments. Disabled distributed tracking does not resolve Redis, and
-disabled failed-auth protection performs no tracking or legacy cache operations.
-
-Existing live `ban:{ip}` entries remain visible until their recorded deadline. New
-threshold bans are mirrored for legacy readers without renewing that deadline.
-Legacy partial attempt counters are not imported into the new atomic protocol;
-counting starts a fresh window at cutover while established bans remain enforced.
-Drain older writers during rollout, because they still use the former read/write
-race. Redis tracking failures are logged; credentials must still pass authentication
-even when abuse tracking is unavailable.
-
-### Interfaces
-- `ISecurityService` - Request authorization contract
-
-> Security telemetry is exported as Prometheus metrics and structured logs; dashboards
-> and alerting live in the Grafana stack rather than in this project.
-
-### Middleware
-- Shared security middleware for authentication and authorization
-- Rate limiting middleware
-- IP filtering middleware
-
-## Usage
-
-Both Gateway API and Admin API reference this project to access shared security functionality. The services are registered via dependency injection and can be used throughout the application.
-
-## Dependencies
-
-- ConduitLLM.Core - Core interfaces and models
-- ConduitLLM.Configuration - Security DTOs and configuration

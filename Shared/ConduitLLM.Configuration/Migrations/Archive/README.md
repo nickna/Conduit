@@ -1,22 +1,21 @@
-# Undiscoverable migration drafts
+# Unshipped migration drafts
 
-The three drafts below never had EF migration or DbContext metadata or designers.
-Their source is available in Git history. Removing the archived copies leaves
-the active migration IDs, startup schema gate, and deployment SQL unchanged.
+EF never discovered these three drafts. They lacked migration and context
+metadata and had no designers. The [archived sources](https://github.com/nickna/Conduit/tree/7c8f7819bae3fde0b2f0a9c44e45b0782231a923/Shared/ConduitLLM.Configuration/Migrations/Archive)
+are available for comparison if an operator applied a draft independently.
 
-| Draft | Decision |
+| Draft | Why it stays out of the migration inventory |
 | --- | --- |
-| `20251119003000_SeedExaParameterSchema` | Archive the unshipped data update. It would overwrite every Exa configuration's parameter schema; enabling it retroactively could destroy operator customizations. |
-| `20260319000000_RemoveUnusedCacheConfigurationTables` | Archive the unshipped table drops. Earlier active migrations create the legacy tables; their continued existence is compatible with the current application. Do not remove deployed tables as a side effect of repairing validation. |
-| `20260720020000_RemoveLLMCompletionCacheSetting` | Archive the unshipped setting deletion. The current application does not use this setting, so leaving a historical value in an existing database is harmless. |
+| `20251119003000_SeedExaParameterSchema` | Updating every Exa configuration would overwrite operator-defined parameter schemas. |
+| `20260319000000_RemoveUnusedCacheConfigurationTables` | Dropping `CacheConfigurations` and `CacheConfigurationAudits` would delete deployed data. The application tolerates the tables. |
+| `20260720020000_RemoveLLMCompletionCacheSetting` | The application no longer needs `LLM.Caching.Enabled`. Existing databases can keep that setting. |
 
-Do not attach historical migration IDs to these drafts or modify a deployed
-`__EFMigrationsHistory` to match them. If an operator has independently applied
-one of these drafts, record that deployment's actual schema/history and reconcile
-it explicitly. Any future cleanup must be a new, forward migration with upgrade
-coverage and a deliberate decision about preserving operator data.
+If a deployment differs, compare its schema, data and `__EFMigrationsHistory`
+with the [EF inventory](../../../../scripts/migrations/README.md#validate-migrations).
+Document the differences before reconciling them. Never add the historical IDs
+to EF history or reactivate the drafts. Ship any cleanup as a new forward
+migration with upgrade tests and an explicit policy for operator data.
 
-The validator uses EF's authoritative metadata and fails if it cannot obtain an
-inventory. It also rejects new timestamped `.cs` sources outside that inventory,
-so a future orphan must be reconciled instead of silently becoming a fallback
-entry. See [#1455](https://github.com/nickna/Conduit/issues/1455).
+The [inventory tests](../../../../scripts/migrations/test-migration-inventory.ps1)
+cover missing designers and unrecognized timestamped sources. See
+[issue #1455](https://github.com/nickna/Conduit/issues/1455) for the decision.
