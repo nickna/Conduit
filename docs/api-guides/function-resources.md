@@ -81,7 +81,27 @@ new rate for that model. Check the current selection using
 `GET /v1/admin/function-costs/configuration/{functionConfigurationId}`. A 404
 means there is no eligible price. This lookup does not execute a function.
 
-## Retrying an execution
+## Manage functions in WebAdmin
+
+Select **Functions → Configurations → Create Configuration**. WebAdmin reads
+the supported clients and their requirements from
+`GET /v1/admin/function-configurations/providers`. Gateway waits for the provider
+result even when an older configuration carries the asynchronous setting.
+
+Under **Functions → Credentials**, Exa and Tavily require an API key. A
+credential scoped to one matching configuration takes precedence over a
+provider-wide credential. For MCP, enter the server URL on the configuration,
+then add a credential scoped to that server. Leave the token blank on creation
+for an open MCP server. Existing global MCP credentials no longer apply.
+Replace each with a scoped credential before relying on that server.
+Editing a credential with a blank secret preserves the stored value. To
+change its scope, create and verify a replacement before removing the old one.
+
+When editing provider settings or a parameter schema, removing a property
+sends a merge-patch null for that property. Clearing the editor removes
+all previously displayed properties.
+
+### Test and recover a function call
 
 In WebAdmin, **Functions → Configurations → Test** runs the selected function
 with the WebAdmin virtual key. A test can incur a provider charge. Grant the
@@ -95,6 +115,29 @@ If Gateway returned no ID, locate the original request in **Functions →
 Executions** and enter its ID. WebAdmin retains unresolved identifiers in the
 current tab when browser storage is available. Copy them before closing the tab.
 **Start a new test** prepares a separate request that can incur another charge.
+
+### Deletion and execution cleanup
+
+**Functions → Configurations → Delete** previews the scoped credentials,
+price associations, executions and call audits linked to that configuration.
+Admin refuses to delete configurations with execution or call history.
+Use **Disable configuration** to stop new calls and retain history.
+Confirming deletion on an unused configuration removes its scoped credentials
+and pricing links. Deleting a credential separately also requires confirmation.
+
+Under **Functions → Executions**, choose a configuration or terminal state
+before selecting **Cleanup Old**. With no filter, the scope covers all
+configurations. Enter a positive whole number of days, review the scope,
+cutoff and affected count, then confirm permanent deletion. Pending, running,
+leased and scheduled-for-retry executions are excluded.
+
+The Admin preview uses `GET /v1/admin/function-executions/cleanup` with
+`olderThanDays` and optional `functionConfigurationId` and `state`. When
+confirming, send the same query to `DELETE` on that path and include the
+returned UTC `cutoff` and `affectedCount` as `expectedCount`. A changed
+count returns HTTP 409 and rolls back the deletion. Refresh and preview again.
+
+## Retrying an execution
 
 `POST /v1/conduit/functions/execute` accepts an optional `Idempotency-Key` header containing
 1 to 200 nonblank characters. The key is opaque and case-sensitive, and belongs to the
@@ -159,43 +202,6 @@ retries does not supply durable replay protection for unkeyed requests.
 
 ## Configuration and discovery
 
-Select **Functions → Configurations → Create Configuration**. WebAdmin reads
-the supported clients and their requirements from
-`GET /v1/admin/function-configurations/providers`. Gateway waits for the provider
-result even when an older configuration carries the asynchronous setting.
-
-Under **Functions → Credentials**, Exa and Tavily require an API key. A
-credential scoped to one matching configuration takes precedence over a
-provider-wide credential. For MCP, enter the server URL on the configuration,
-then add a credential scoped to that server. Leave the token blank on creation
-for an open MCP server. Existing global MCP credentials no longer apply.
-Replace each with a scoped credential before relying on that server.
-Editing a credential with a blank secret preserves the stored value. To
-change its scope, create and verify a replacement before removing the old one.
-
 `providerSettings` and `parameterSchema` in Admin configuration requests and responses are
 open-ended JSON objects. Gateway function discovery returns `parameter_schema` as the same kind of
 object, both in the function list and the per-function parameter endpoint.
-Removing a property in WebAdmin sends a merge-patch null for that property.
-Clearing the editor removes all previously displayed properties.
-
-## Deletion and execution cleanup
-
-**Functions → Configurations → Delete** previews the scoped credentials,
-price associations, executions and call audits linked to that configuration.
-Admin refuses to delete configurations with execution or call history.
-Use **Disable configuration** to stop new calls and retain history.
-Confirming deletion on an unused configuration removes its scoped credentials
-and pricing links. Deleting a credential separately also requires confirmation.
-
-Under **Functions → Executions**, choose a configuration or terminal state
-before selecting **Cleanup Old**. With no filter, the scope covers all
-configurations. Enter a positive whole number of days, review the scope,
-cutoff and affected count, then confirm permanent deletion. Pending, running,
-leased and scheduled-for-retry executions are excluded.
-
-The Admin preview uses `GET /v1/admin/function-executions/cleanup` with
-`olderThanDays` and optional `functionConfigurationId` and `state`. When
-confirming, send the same query to `DELETE` on that path and include the
-returned UTC `cutoff` and `affectedCount` as `expectedCount`. A changed
-count returns HTTP 409 and rolls back the deletion. Refresh and preview again.
