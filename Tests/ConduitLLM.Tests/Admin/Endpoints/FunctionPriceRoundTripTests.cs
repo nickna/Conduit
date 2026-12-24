@@ -21,7 +21,7 @@ namespace ConduitLLM.Tests.Admin.Endpoints;
 public sealed class FunctionPriceRoundTripTests : RepositoryTestBase
 {
     [Fact]
-    public async Task Save_AssignedFlatRate_UpdatesWarmGatewayAndPreservesProviderOverride()
+    public async Task Save_AssignedFlatRate_UpdatesWarmReaderAndPreservesProviderOverride()
     {
         var factory = CreateDbContextFactory();
         var prices = new FunctionCostRepository(factory, NullLogger<FunctionCostRepository>.Instance);
@@ -31,8 +31,14 @@ public sealed class FunctionPriceRoundTripTests : RepositoryTestBase
         using var gatewayMemory = new MemoryCache(new MemoryCacheOptions());
         var shared = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
         var service = new FunctionCostService(prices, mappings, adminMemory, NullLogger<FunctionCostService>.Instance, shared);
+#if CONDUIT_NATIVE_AOT
+        // The native runtime store requires PostgreSQL. Use a separate repository-backed
+        // reader for this SQLite test. FunctionPricingPersistenceParityTests covers both stores.
+        var reader = new FunctionCostService(prices, mappings, gatewayMemory, NullLogger<FunctionCostService>.Instance, shared);
+#else
         var reader = new StoreBackedFunctionCostService(new EfFunctionPricingRuntimeStore(factory), gatewayMemory,
             NullLogger<StoreBackedFunctionCostService>.Instance, shared);
+#endif
         var calculator = new FunctionCostCalculationService(reader, NullLogger<FunctionCostCalculationService>.Instance);
         var configurationId = await configurations.CreateAsync(new FunctionConfiguration
         {
