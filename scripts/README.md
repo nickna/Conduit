@@ -1,83 +1,89 @@
 # Conduit scripts
 
+Run commands from the repository root in PowerShell 7. Start with the
+[local stack](#start-a-local-stack), [run checks](#run-checks) against a
+change or [validate repository tooling](#maintain-the-repository). For
+database changes, go to the [migration guide](migrations/README.md).
+
 ## Start a local stack
 
-Use Docker Engine 28.0.0+ and Docker Compose 2.24.4+. Open PowerShell 7 at the repository root.
-Creating `.env` on Linux or macOS requires PowerShell 7.3+. The development
-stack binds published ports to `127.0.0.1`. Keep them private because WebAdmin
-bypasses Clerk authentication. Startup checks the server version because
-[older engines can expose loopback ports to other hosts](https://docs.docker.com/engine/network/port-publishing/).
+Use Docker Engine 28.0.0+ and Compose 2.24.4+. Creating `.env` on Linux
+or macOS requires PowerShell 7.3+. **Keep the stack private.** The development
+[sign-in bypass](../docs/configuration.md#webadmin-sign-in) can expose the
+backend key to anyone who can reach WebAdmin. The development overrides
+publish ports on `127.0.0.1`. Startup checks the Docker server version
+because [older engines can expose loopback ports to other hosts](https://docs.docker.com/engine/network/port-publishing/).
 
 ```powershell
 ./scripts/dev.ps1
 ```
 
-On first startup, `dev.ps1` creates `.env` from [`.env.example`](../.env.example)
-and generates separate backend, Prometheus and Grafana secrets. It leaves an existing `.env`
-untouched. Media storage defaults to `InMemory`. For R2, run `-InitOnly` first
-and configure the S3 settings before startup.
+[dev.ps1](dev.ps1) creates a missing `.env` from [.env.example](../.env.example)
+with separate backend, Admin metrics and Grafana secrets. It preserves
+existing settings. A new file uses in-memory media storage. To configure
+S3 or R2 before starting, run `./scripts/dev.ps1 -InitOnly` first. See
+[local models and storage](../tools/local-media/README.md) for optional profiles.
+On older checkouts, configure a distinct [Admin metrics key](../docs/monitoring.md#metrics-and-tracing)
+for Prometheus.
 
-For an older checkout, add `CONDUIT_ADMIN_METRICS_KEY` to `.env` with a new
-random value of at least 32 characters to enable Admin scrapes. Keep it distinct
-from the backend key. See [local models and storage](../tools/local-media/README.md)
-for the optional Docker profiles.
-
-`dev.ps1` merges both Compose files, builds the images, waits for the one-shot
-migrator and service health checks, then uses Compose Watch for WebAdmin. Ctrl+C stops the
-watcher and leaves the stack running. WebAdmin is at http://localhost:3000,
-Gateway at http://localhost:5000 and Admin at http://localhost:5002.
+The script combines the [base](../docker-compose.yml) and
+[development](../docker-compose.dev.yml) Compose files, builds the images
+and waits up to ten minutes for startup, including the migrator and health
+checks. Open [WebAdmin](http://localhost:3000) to configure the
+[catalog](../docs/api-guides/model-catalog.md), providers and mappings.
+Gateway listens on port 5000 and Admin on 5002. Ctrl+C stops Compose Watch
+and leaves services running.
 
 | Task | Command |
 | --- | --- |
-| Start and return once healthy | `./scripts/dev.ps1 -NoWatch` |
-| Create a missing `.env` without running Docker | `./scripts/dev.ps1 -InitOnly` |
-| Check all services, including the migrator | `./scripts/dev.ps1 -Status` |
-| Follow logs for one service or omit `-LogService` for all | `./scripts/dev.ps1 -Logs -LogService api` |
-| Rebuild WebAdmin and resume watching | `./scripts/dev.ps1 -WebAdmin` |
+| Start in the background and return once healthy | `./scripts/dev.ps1 -NoWatch` |
+| Inspect all containers, including the one-shot migrator | `./scripts/dev.ps1 -Status` |
+| Follow Gateway logs, or omit `-LogService api` for all services | `./scripts/dev.ps1 -Logs -LogService api` |
+| Rebuild WebAdmin and restart the watcher | `./scripts/dev.ps1 -WebAdmin` |
 | Force a .NET rebuild with cached dependencies | `./scripts/dev.ps1 -Build` |
-| Rebuild all images without the cache | `./scripts/dev.ps1 -Rebuild` |
-| Stop and remove containers, keeping data | `./scripts/dev.ps1 -Down` |
-| **Delete the Compose project's volumes, including PostgreSQL data**, and restart | `./scripts/dev.ps1 -Clean` |
+| Rebuild images without the Docker cache | `./scripts/dev.ps1 -Rebuild` |
+| Remove containers and keep volumes | `./scripts/dev.ps1 -Down` |
 
-Use distinct `COMPOSE_PROJECT_NAME` values for checkouts that should have
-separate data. They still share the default host ports.
+**`-Clean` deletes the selected Compose project's volumes, including
+PostgreSQL data, before starting again.** Confirm the project and obtain
+approval before a reset. Use distinct `COMPOSE_PROJECT_NAME` values to
+isolate worktree data. Separate projects still compete for the same host ports.
 
-New databases start with an empty catalog. Use [catalog updates](../docs/api-guides/model-catalog.md)
-in WebAdmin to import models and prices. Configure providers and mappings separately.
-Use the Functions pages for function configuration, credentials and costs.
+### Issue a local test key
 
-To issue a one-day virtual key, supply an existing local group ID and optionally
-`-KeyName`. This command reads `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` from the shell
-or Compose configuration. Capture its output to avoid printing the key.
+Use an existing virtual key group ID in place of `1`. Confirm that Admin
+on localhost port 5002 belongs to this stack. `-NewTestKey` uses
+`CONDUIT_API_TO_API_BACKEND_AUTH_KEY` from the shell first, then the resolved
+Compose configuration. Capture the returned one-day key privately.
 
 ```powershell
 $env:CONDUIT_API_KEY = ./scripts/dev.ps1 -NewTestKey -GroupId 1
 ```
 
+Use `-KeyName` for a custom label. If the request times out, check the
+group's keys in Admin before issuing another.
+
 ## Run checks
 
-Host checks use the .NET SDK in [`global.json`](../global.json) and Node.js 22 with npm.
+Use the [.NET SDK](../global.json) and [Node.js 22](../.github/workflows/ci.yml)
+with npm. The [test guide](../Tests/README.md#choose-a-suite) covers filters,
+coverage and disposable PostgreSQL, Redis and Docker fixtures. Always pass
+a filter with `-Integration`. An unfiltered run can call paid providers.
 
-| Task | Command |
+| Task | Command or procedure |
 | --- | --- |
-| Run the core .NET suite with CI's default filter | `./scripts/test/test-dotnet.ps1` |
-| Select tests and produce HTML coverage | `./scripts/test/test-dotnet.ps1 -Filter 'FullyQualifiedName~BillingDurationCompatibilityTests' -Coverage` |
-| Select release migration tests | `./scripts/test/test-dotnet.ps1 -Filter 'Component=ReleaseMigration'` |
-| Run a component of the integration project | `./scripts/test/test-dotnet.ps1 -Integration -Filter 'Component=SignalR'` |
-| Regenerate committed Wolverine adapters | `./scripts/generate-wolverine-code.ps1` |
-| Regenerate and fail on drift | `./scripts/generate-wolverine-code.ps1 -Verify` |
-| Exercise cross-host messaging | `./scripts/test/wolverine-two-host-smoke.ps1` |
-| Verify generated request handlers for both services | `./scripts/test/verify-rdg.ps1 -Service All` |
-| Check the NativeAOT analyzer baseline | `./scripts/aot/aot-audit.ps1` |
+| Run the core suite with the default CI filter | `./scripts/test/test-dotnet.ps1` |
+| Check a mocked billing class with coverage | `./scripts/test/test-dotnet.ps1 -Filter 'FullyQualifiedName~BillingDurationCompatibilityTests' -Coverage` |
+| Test integration retries with a local HTTP receiver | `./scripts/test/test-dotnet.ps1 -Integration -Filter 'Component=Functions'` |
+| Regenerate Wolverine handlers and check for drift | [Generate, review and verify both hosts](../docs/operations/wolverine-static-code-generation.md). Even `-Verify` rewrites the generated files. |
+| Exercise cross-host messaging | [Two-host smoke test](test/wolverine-two-host-smoke.ps1) runs migrations. Use disposable PostgreSQL and Redis and supply `psql` access. |
+| Rebuild both services and inspect generated request delegates | `./scripts/test/verify-rdg.ps1 -Service All` |
+| Check for duplicate exception logging | [Run the exception logging guard](../docs/decisions/0005-exception-logging-ownership.md#enforcement) |
+| Check project references and resolved packages | Run the [dependency graph checks](../docs/operations/aot-dependency-boundaries.md#verify-a-change) one build profile at a time. |
+| Check the NativeAOT warning baseline | `./scripts/aot/aot-audit.ps1` |
 
-The default filter excludes release migration tests. An explicit filter replaces
-it. Coverage uses the repository's tool manifest and writes each core run under
-`artifacts/tests/local/`. Check [test prerequisites](../Tests/README.md) and
-[CI configuration](../docs/operations/ci-validation.md) before running suites that
-require isolated PostgreSQL, Redis or Docker resources.
-
-For WebAdmin checks on the host, install dependencies once per lockfile change.
-The pre-push hook uses the same lint command.
+Run WebAdmin checks on the host. Install dependencies on first use and
+after lockfile changes. Compose Watch handles container dependencies.
 
 ```powershell
 npm ci --prefix WebAdmin
@@ -87,13 +93,14 @@ npm --prefix WebAdmin run check:api-boundary
 npm --prefix WebAdmin test -- --runInBand
 ```
 
-Use `npm --prefix WebAdmin run lint:fix` for automatic fixes. Compose Watch
-syncs host edits to the container. To inspect the running container, use
-`docker compose -f docker-compose.yml -f docker-compose.dev.yml exec webadmin sh`.
+For a change to a scoped npm override, follow the
+[lockfile and installation checks](../docs/operations/npm-lockfile-overrides.md).
 
-For streaming checks without provider costs, run `node scripts/test/mock-provider.js`
-in a separate terminal. In a fresh PowerShell session, point the probe at the mock.
-A real Gateway URL and key can incur provider charges.
+### Check streaming locally
+
+Run `node scripts/test/mock-provider.js` in one terminal. After the mock
+reports that it is listening on `127.0.0.1:9099`, open a fresh PowerShell
+session and run the [SSE probe](test/sse-soak.mjs) directly against it.
 
 ```powershell
 $env:CONDUIT_BASE_URL = 'http://127.0.0.1:9099'
@@ -102,31 +109,21 @@ $env:CONDUIT_MODEL = 'ci-chat'
 node scripts/test/sse-soak.mjs
 ```
 
+Expect 100 requests and zero failures with the defaults. Each stream must
+include a data event and `[DONE]`. This exercises the client and mock only.
+Stop the mock with Ctrl+C. A live Gateway and key can incur charges.
+
 ## Maintain the repository
 
-For documentation changes, run these offline checks from the repository root.
-They check the [shared coding guide](../AGENTS.md), local references, project
-paths, npm scripts and the [WebAdmin route list](../WebAdmin/docs/API_ROUTE_STANDARD.md).
-They also compare the [agentic examples](../docs/api-guides/agentic-workflows.md)
-with the API contracts and chat test fixture.
+After editing documentation, check local script references, project paths,
+npm commands, WebAdmin routes and [agentic examples](../docs/api-guides/agentic-workflows.md).
 
 ```powershell
 node --test scripts/ci/script-references.test.mjs scripts/ci/agentic-examples.test.mjs
 ```
 
-- [Migration tools](migrations/README.md) cover EF setup, validation and SQL generation.
-  Apply committed migrations locally with `docker compose run --rm migrate`.
-  Use `scripts/db/approve-legacy-ledger-replay.sql` only as directed by the
-  [ledger recovery runbook](../docs/operations/legacy-ledger-replay-recovery.md).
-- [Workflow validation](../.github/workflows/README.md) uses `scripts/ci` for job
-  selection, evidence checks and release policy. `scripts/architecture` supplies
-  the dependency checks used by MSBuild. See [manual CI maintenance](../docs/operations/ci-validation.md#manual-ci-maintenance)
-  for branch protection and browser baseline updates.
-- [NativeAOT](../docs/operations/native-publish-evidence.md#compiler-and-linker-checks), [runtime qualification](qualification/README.md)
-  and the [historical webhook benchmark](../docs/operations/webhook-delivery.md#historical-webhook-benchmark) have their own
-  prerequisites. Some comparison fixtures are pinned by hash.
-
-Run the workflow and script checks from a checkout with Docker Compose available.
+For workflow changes, install the locked CI tools. Use a checkout with
+Docker Compose, Git history, Python and PowerShell available.
 
 ```powershell
 npm ci --prefix tools/ci
@@ -135,3 +132,19 @@ node scripts/ci/native-sdk.mjs
 node --test scripts/ci/*.test.mjs
 python scripts/ci/test_test_evidence.py
 ```
+
+The [workflow validator](test/validate-workflows.ps1) verifies the pinned
+actionlint archive on Windows and Linux x64. On other platforms pass
+`-Actionlint` with a verified executable. Keep [action revisions](ci/action-versions.json)
+in sync. See the [workflow map](../.github/workflows/README.md) and
+[CI validation](../docs/operations/ci-validation.md) for job selection,
+failure evidence and branch protection.
+
+| Task | Guide |
+| --- | --- |
+| Create or validate EF migrations | [EF tools](migrations/README.md) and [standalone migrator](../docs/operations/deployment/migration-deployment-strategy.md#run-the-migrator) |
+| Investigate legacy ledger replay | Follow the [recovery runbook](../docs/operations/legacy-ledger-replay-recovery.md) before using [the approval SQL](db/approve-legacy-ledger-replay.sql). |
+| Rehearse a managed upgrade and rollback | [Managed image rehearsal](ci/managed-qualification/README.md) |
+| Measure managed runtime changes | [Matched workloads](qualification/README.md) and [offline analysis](qualification/README-analysis.md) |
+| Publish and check native canaries | [NativeAOT evidence](../docs/operations/native-publish-evidence.md#compiler-and-linker-checks) |
+| Reproduce a historical webhook measurement | [Webhook benchmark](../docs/operations/webhook-delivery.md#historical-webhook-benchmark) |

@@ -1,15 +1,54 @@
-# Frozen pressure fixture for phase2
+# Measure SSE receive-buffer pressure
 
-The parent `frozen-inputs.json` binds the four C# sources, project/build props and targets, original catalog and README byte-for-byte to phase0's separate pressure fixture. Those original files remain unchanged. The only SDK configuration added here is `global.json`, pinned exactly to 10.0.404. Phase2 builds one fixed net10 provider/client binary per native architecture; every source/runtime cohort on that runner uses that same binary and runtime. This is source continuity, not a claim that the newly built binary equals phase0's earlier compiler output. The original README retains its historical artifact names; current execution bindings come from the parent runner.
+Use the [qualification runner](../README.md) for current measurements.
+The [original README](README.md) and [catalog](catalog.json) are
+[frozen inputs](../frozen-inputs.json). Preserve their bytes, including
+historical build paths and commands. The [matrix script](../run-runtime-matrix.ps1)
+builds the client with SDK 10.0.404 and runs it against a separate
+[loopback provider](../ProviderV2/README.md). Each source on the same native
+Linux host uses the same client and provider binaries.
 
-Project: `Pressure.csproj`. Published entry: `published/Conduit.Phase0.Pressure.dll`. Commands are `dotnet <dll> --provider 18083` and `dotnet <dll> --run <case.json>`. The parent runner owns fresh providers, databases, Gateway processes and timing. There are no paid provider calls.
+## Choose a profile
 
-The retained original four-case catalog compares standard/enhanced SSE with fast reads versus 4096-byte reads paced by 2 ms, 10000 chunks of 1024 later-chunk characters, 8192-byte requested receive buffers, NoDelay and one request per case. The original first case timed out in the native x64 and ARM64 legacy controls: those failures remain unqualified evidence. The parent `pressure-diagnostic` profile runs that unchanged first case once per source with TCP/sysctl observations; deadline outcomes are never accepted protocol or financial results.
+| `-Profile` | What runs | What to inspect |
+| --- | --- | --- |
+| `pressure` | All four [64 KiB cases](../pressure-native-catalog.json) with standard and enhanced SSE, each with fast and paced reads | `summary.json`, per-request reports and accounting receipts |
+| `pressure-diagnostic` | Only the original 8 KiB `pressure-standard-fast` case, once per source | TCP observations from `ss -tinm`, host settings and `qualification-state.json` |
 
-The separately derived parent `pressure-native-catalog.json` requests 65536 bytes for all four controls on both runtime arms. This is a different workload-input cohort, with unchanged C# validators and framing. It does not repair or relabel the original 8192-byte failure. Reported actual OS receive buffers are preserved, with no assumed multiplier. Exact text/tools/usage/DONE/EOF validation stays in the frozen client. The parser additionally verifies socket observations against the declared request, body-read timestamps and provider first-content-write-begin to last awaited application flush against raw monotonic ticks.
+Run each profile with its own fresh output and accounting state. The
+[workflow](../../../.github/workflows/runtime-qualification.yml) runs them
+as separate jobs. The 8 KiB diagnostic requires `ss`. A recognized
+[deadline failure](../diagnostic-policy.ps1) can complete diagnostic
+collection while the request still fails protocol validation. Unexpected
+errors fail collection. This profile grants no performance or financial
+approval. A successful 64 KiB run cannot clear an 8 KiB failure.
 
-The parent `summarize.py` emits cross-runtime per-case comparisons and `pressureContrasts` within each runtime. Provider spans, validated duration, window CPU/allocation and sampled memory contrasts remain separate. Fast/paced marker words differ, while other provider controls match; cross-runtime logical IDs match for each case. Unchanged or adverse contrasts remain in the output. These are exploratory single-request pairs, not production capacity, raw network-flush timestamps, pure live-memory measurements, stable p99 estimates or automatic proof of pressure propagation.
+To check frozen inputs and deadline handling locally without starting any
+services, run from the repository root in PowerShell 7.
 
-Use a separate job/profile with fresh accounting state; all four endpoints are SSE and each settled request costs exactly .000075 in the synthetic fixture. A five-run cohort has 20 requests and .0015 recorded spend, with no Responses-JSON historical failure expected. The `knownResponsesFailure` source flag must not make an unrelated SSE failure acceptable.
+```powershell
+$results = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
+./scripts/qualification/verify-frozen-inputs.ps1 -OutputPath "$results/inputs.json"
+./scripts/qualification/test-pressure-diagnostic-policy.ps1 -OutputPath "$results/deadlines.json"
+```
 
-The parent runner retains actual SDK/runtime, source and binary hashes, host limits, individual execution reports and fixture cleanup. Build qualification, actual Gateway pressure behavior and financial closure remain distinct evidence.
+## Interpret the 64 KiB comparison
+
+Each case sends one request with 10,000 content chunks and no warmup. After
+the [initial marker](../ProviderV2/Models.cs), each chunk has 1,024 characters
+plus a separator. The [paced client](Client.cs) limits reads to 4,096 bytes
+and waits 2 ms before each read. Both readers request the same receive buffer.
+Check the actual OS value in `sockets[]`.
+
+1. Confirm that [validation](../qualification.py) passed for each response,
+   including content, usage, `[DONE]`, EOF and timing evidence. At the default
+   five repetitions, expect 20 requests and USD 0.0015 in synthetic charges
+   per source. The historical Responses exception never applies to these SSE cases.
+2. Compare fast and paced reads within each runtime and dialect using
+   [`pressureContrasts`](../summarize.py). Keep client duration, Gateway
+   CPU, allocations and sampled peak working set separate.
+3. Check whether the provider's span from first content write to last awaited
+   application flush also increased. A slower client alone cannot establish
+   upstream pressure. Retain unchanged and adverse results. These spans do
+   not measure wire completion, and one request per case and run cannot
+   establish p99 latency or production capacity.

@@ -1,73 +1,94 @@
-# Gateway pricing measurements
+# Measure the cost of rebuilding Gateway prices
 
-This lab supports [ADR 0010](../../../docs/decisions/0010-gateway-pricing-ownership.md).
-Use PowerShell 7, Git, tar, Docker with Linux containers, and the SDKs pinned by
-the application and the historical .NET 10 load client. Run in a clean shell
-without deployment settings. Reserve loopback ports 25468, 26468, 28068 and
-28069. Choose a new output directory outside the repository.
+Use this lab to revisit [ADR 0010](../../../docs/decisions/0010-gateway-pricing-ownership.md).
+Start by replaying the [retained Windows measurements](../../../evidence/dotnet11-qualification/dotnet11-phase4-pricing.json).
+Keep them separate from the [managed Linux qualification runs](../README.md).
+
+## Replay the report
+
+From the repository root, check the version of the `pwsh` executable you
+will use for both replay and collection. The retained report passes with
+PowerShell **7.6.11**. Replay needs no running services.
 
 ```powershell
-pwsh -File scripts/qualification/Pricing/run.ps1 -Work (Join-Path $env:TEMP pricing-lab) -Revision 624c18312786c65bac58a774a1b2279588daed0b
-pwsh -File scripts/qualification/Pricing/summarize.ps1 evidence/dotnet11-qualification/dotnet11-phase4-pricing.json
+pwsh -NoProfile -Command '$PSVersionTable.PSVersion'
+pwsh -NoProfile -File scripts/qualification/Pricing/summarize.ps1 -Evidence evidence/dotnet11-qualification/dotnet11-phase4-pricing.json
 ```
 
-The runner exports the selected commit, inserts counters into that **disposable
-copy only**, publishes Release binaries and starts disposable PostgreSQL and
-Redis containers on loopback. The local provider supplies synthetic usage. The
-Gateway accepts probe commands through files in the run directory. Keep this
-directory private and never deploy its binaries. The runner stops its own
-processes and containers. Keep the output for individual HTTP traces, logs,
-drain receipts and binary identities. The portable report is `pricing.json`.
+The [summary script](summarize.ps1) validates six runs and prints 18 HTTP
+windows plus the median of three sequential batch means for each model count.
+It checks request counts, pricing calls, replay stages and exact settlement.
+
+If the unchanged report fails with `Incomplete settlement`, check the shell
+before investigating the counters. In PowerShell 7.7.0, casting the stored
+string `"0.08557500"` to `[decimal]` produced a slightly different value
+during verification. Retry the same file with 7.6.11. Keep the evidence and
+exact comparison intact. For a new run, also check each `drain.json` against
+the expected request count, log cost, ledger debit, spend and balance.
+
+## Collect new measurements
+
+Use an isolated host with Git, tar, Docker for Linux containers and the
+selected revision's toolchains. The retained run used SDK 11.0.100 for
+Gateway and 10.0.404 for the load client. Reserve loopback ports 25468,
+26468, 28068 and 28069. Start in a clean shell without deployment settings.
+A new private work directory outside the checkout will contain synthetic
+credentials, process logs and an instrumented Gateway. **Never deploy it.**
+
+```powershell
+$work = Join-Path ([IO.Path]::GetTempPath()) ("pricing-" + [guid]::NewGuid().ToString('N'))
+pwsh -NoProfile -File scripts/qualification/Pricing/run.ps1 -Work $work -Revision 624c18312786c65bac58a774a1b2279588daed0b
+```
+
+The [runner](run.ps1) archives the selected commit and
+[instruments](instrument.ps1) only the extracted copy. The instrumenter
+requires each source fragment to match once. If a different revision fails
+that check, review the changed lookup path before interpreting results.
+
+[Measurement](measure.ps1) uses a loopback provider and disposable PostgreSQL
+and Redis containers. The Gateway reads probe commands from files in the
+run directory. The script stops its processes and containers. Keep the
+per-run traces, logs and drain receipts under `g1/` and `g8/`. The runner
+writes `pricing.json` with binary identities and results, then summarizes it.
 
 ## What the counters mean
 
-- Each graph uses a fresh database and Redis. One routed model has one price.
-  The larger fixture adds seven distinct related models and identifiers to
-  that price. Three fresh Gateway/provider pairs share the stores for each
-  graph. The first chat per process is separate so the first run includes
-  a cold database load and later runs can reuse Redis.
-- Rotate chat JSON, standard SSE and Responses JSON across runs. Each case
-  uses 80 warmups, then 300 measured requests at concurrency four with the
-  qualification client. The provider fixture specifies ten 32-character
-  chunks and a 2 ms gap. Protocol validation includes content and usage.
-  The read-only drain must pass while the Gateway is alive. It checks known
-  spend queues and exact persisted totals, including warmups and first calls.
-  Redis hold reconciliation and failure recovery belong to release qualification.
-- Window totals are Gateway process CPU, managed allocations, elapsed time
-  and end working set. They include client startup wait, observer overhead,
-  JIT, GC and background work in the Gateway. The provider, client, database
-  and Redis run separately. Divide CPU and bytes by successful requests.
-  Use the client's mean validated completion time for latency shares.
-- Each group sums elapsed microseconds and synchronous copy bytes. `local`
-  means the initial in-memory read succeeded, `redis` means the pricing
-  envelope was decoded, and `loader` means this call ran the repository
-  loader. `joined` covers initial local misses that needed neither a decode
-  nor a load, including coalesced fills and local rechecks. Keep these
-  separate. The fixture expects two completed pricing reads per request
-  in aggregate. It does not infer a production cache hit distribution.
-- Lookup time includes generation checks, cache coordination, any adapter
-  reads, decoding, loading and reconstruction through the copy. The final
-  validity check follows the timer. `redisReadUs` includes the asynchronous
-  adapter and network wait, including tag reads. Generation also uses its
-  own Redis connection. `loaderUs` includes EF materialization. Timings can
-  overlap across callers. Subtracting these stages cannot isolate wire time.
-- After HTTP and settlement, replay sequential operations in the same
-  process. Each batch warms up for the smaller of 1,000 calls or one fifth
-  of the batch. `warm` allows normal expiry. Only the replay scope then
-  bypasses payload L1 for `redis`. The direct adapter batch verifies the
-  captured key returns the same bytes before reading it. Other batches
-  exercise the generation check, actual repository, snapshot creation,
-  reconstruction, and generated JSON on that envelope. Report process CPU,
-  allocations and wall time per operation. These include background work,
-  instrumentation and tiering. They are separate experiments and cannot be
-  added to estimate a request.
-- Copy time share divides the sum of timed `ToDomain()` spans by the sum of
-  request durations. Copy allocation share divides thread-local bytes
-  inside that synchronous method by process allocations. For CPU, multiply
-  the same run's isolated copy CPU per call by observed calls, then divide
-  by Gateway CPU in the window. This is an estimate. It cannot capture all
-  indirect GC effects or guarantee the speedup of a replacement.
+Each price has one or eight associated models, with one routed model.
+Each graph starts with fresh stores. Three successive Gateway and provider
+pairs share those stores. The first chat in each process is separate so the
+first run checks a database load and later runs can reuse Redis.
 
-The 5% screening rule in ADR 0010 applies to this architecture decision only.
-Keep these Windows lab measurements separate from the matched Linux release
-comparisons and their allocation and performance gates.
+- **HTTP windows.** Each run rotates chat JSON, standard SSE and Responses
+  JSON. Each case uses 80 warmups and 300 measured requests at concurrency
+  four. Expect 600 completed pricing reads per window. The read-only drain
+  includes first calls and warmups while Gateway is alive. Hold reconciliation
+  and recovery belong to release qualification.
+- **Lookup sources.** `local` means an initial in-memory hit. `loader` means
+  the repository ran. `redis` means the probe decoded a pricing envelope.
+  `joined` covers remaining misses, including coalesced fills and local
+  rechecks. The mix is specific to this fixture.
+- **Elapsed time.** `lookupUs` runs from the generation check through
+  `ToDomain()` before the final validity check. `redisReadUs` includes adapter
+  and network waits, including tag reads. `loaderUs` includes EF materialization.
+  Concurrent and nested timings overlap. Subtraction cannot isolate wire time.
+- **Replay.** After settlement the [probe](PricingProbe.cs.txt) runs sequential
+  batches in the same process, with up to 1,000 warmups per batch. `warm`
+  allows normal expiry. `redis` bypasses local payload reads in the replay
+  scope. The direct adapter checks the captured bytes. Other batches isolate
+  generation, repository loads, snapshots, copies and JSON conversion.
+  Their per-operation values cannot be added to predict a request.
+
+The HTTP window includes client startup wait, Gateway background work, JIT,
+GC and instrumentation. CPU and allocation totals cover the Gateway process.
+The summary divides those totals by successful requests. Interpret the copy
+shares separately.
+
+| Share | Calculation |
+| --- | --- |
+| Time | Summed synchronous `ToDomain()` durations divided by summed validated request durations |
+| Allocations | Thread-local copy bytes divided by Gateway process allocations |
+| Estimated CPU | Same-run replay CPU per copy times observed copies, divided by Gateway CPU |
+
+The CPU estimate cannot predict indirect GC savings. The
+[5% threshold](../../../docs/decisions/0010-gateway-pricing-ownership.md#when-to-revisit)
+guides further investigation only.
