@@ -33,6 +33,23 @@ function open() {
   </QueryClientProvider></ModalsProvider></MantineProvider>);
 }
 
+it('shows the hit rate and latency difference for eligible requests', async () => {
+  mockConfiguration.getPromptCachingAnalytics.mockResolvedValueOnce({
+    readEvents: 4, eligibleMisses: 2, hitLatencyMs: 0, missLatencyMs: 35,
+  });
+  open();
+  expect(await screen.findByText('66.7%')).toBeInTheDocument();
+  expect(screen.getByText('35 ms')).toBeInTheDocument();
+});
+
+it('leaves the hit rate and latency difference blank without enough data', async () => {
+  mockConfiguration.getPromptCachingAnalytics.mockResolvedValueOnce({
+    readEvents: 0, eligibleMisses: 0, hitLatencyMs: null, missLatencyMs: 35,
+  });
+  open();
+  expect(await screen.findAllByText('—')).toHaveLength(2);
+});
+
 it('keeps the focused draft when filters change and analytics fail', async () => {
   open();
   const name = await screen.findByDisplayValue('Current');

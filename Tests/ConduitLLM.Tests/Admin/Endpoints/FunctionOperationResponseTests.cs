@@ -104,7 +104,7 @@ public sealed class FunctionOperationResponseTests
         var cutoff = body.RootElement.GetProperty("cutoff").GetDateTimeOffset();
         repository.Setup(r => r.DeleteOldExecutionsAsync(
             new FunctionExecutionCleanup(cutoff.UtcDateTime, 7, ExecutionState.Completed), 4,
-            It.IsAny<CancellationToken>())).ReturnsAsync((int?)null);
+            It.IsAny<CancellationToken>())).ReturnsAsync(() => null);
         var result = await InvokeAsync(typeof(FunctionExecutionsEndpoints), "Cleanup",
             repository.Object, new DefaultHttpContext(), NullLoggerFactory.Instance, 14, 7, "completed", cutoff, 4);
         using var conflict = await ExecuteAsync(result, StatusCodes.Status409Conflict);
