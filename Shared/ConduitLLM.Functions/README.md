@@ -17,9 +17,12 @@ configurations can share a provider type and have different settings.
 
 ## Credentials and tool discovery
 
-[CredentialSelector](Services/CredentialSelector.cs) prefers enabled credentials
-scoped to the configuration, then enabled provider-wide credentials. Within
-each scope it prefers a primary credential. The [Admin endpoints](../../Services/ConduitLLM.Admin/Features/Functions/FunctionCredentialsEndpoints.cs)
+Check [CredentialSelector](Services/CredentialSelector.cs) when changing how
+a configuration selects a provider credential.
+
+Selection prefers an enabled credential for the current configuration, then an enabled provider-global credential. Within each scope, a primary credential takes precedence. Credentials scoped to a different configuration are not selected.
+
+The [Admin endpoints](../../Services/ConduitLLM.Admin/Features/Functions/FunctionCredentialsEndpoints.cs)
 protect configuration-scoped secrets before storage. Direct repository callers
 must use the [protector](Security/IFunctionCredentialProtector.cs) themselves.
 
