@@ -48,7 +48,7 @@ export function AddCreditsModal({ opened, onClose, group, onSuccess }: AddCredit
     submitAction: (values) => {
       if (!group) return Promise.resolve();
       return withAdminClient(client =>
-        client.virtualKeyGroups.adjustBalance(group.id, values)
+        client.virtualKeyGroups.adjustBalance(group.id, { ...values, amount: Number(values.amount) })
       );
     },
     successMessage: 'Credits added successfully',
@@ -56,7 +56,7 @@ export function AddCreditsModal({ opened, onClose, group, onSuccess }: AddCredit
 
   if (!group) return null;
 
-  const newBalance = group.balance + (form.values.amount || 0);
+  const newBalance = group.balance + Number(form.values.amount || 0);
 
   return (
     <EntityFormModal

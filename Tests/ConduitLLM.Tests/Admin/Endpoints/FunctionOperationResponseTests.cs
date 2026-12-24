@@ -8,6 +8,7 @@ using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Functions.Security;
+using ConduitLLM.Persistence;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +34,7 @@ public sealed class FunctionOperationResponseTests
             });
         var configurations = new Mock<IFunctionConfigurationRepository>();
         configurations.Setup(value => value.GetByIdAsync(11, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new FunctionConfiguration { Id = 11, ConfigurationName = "test provider" });
+            .ReturnsAsync(new FunctionConfiguration { Id = 11, ProviderType = FunctionProviderType.Exa, ConfigurationName = "test provider" });
         var client = new Mock<IFunctionClient>();
         client.Setup(value => value.VerifyAuthenticationAsync("override", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new FunctionAuthenticationResult
@@ -41,8 +42,9 @@ public sealed class FunctionOperationResponseTests
                 IsSuccess = success, Message = "provider result", Details = details, ResponseTimeMs = 2.5
             });
         var factory = new Mock<IFunctionClientFactory>();
-        factory.Setup(value => value.GetClientAsync(FunctionProviderType.Exa, 11))
-            .ReturnsAsync(client.Object);
+        factory.Setup(value => value.CreateForCredentialTest(
+                It.Is<FunctionConfiguration>(config => config.Id == 11), It.Is<FunctionCredential>(key => key.Id == 7)))
+            .Returns(client.Object);
 
         var result = await InvokeAsync(typeof(FunctionCredentialsEndpoints), "Test",
             new TestFunctionCredentialRequest { CredentialId = 7, ApiKeyOverride = "override" },
@@ -62,10 +64,10 @@ public sealed class FunctionOperationResponseTests
     {
         var repository = new Mock<IFunctionExecutionRepository>();
         repository.Setup(value => value.DeleteOldExecutionsAsync(
-                It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                It.IsAny<FunctionExecutionCleanup>(), null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(3);
         var result = await InvokeAsync(typeof(FunctionExecutionsEndpoints), "Cleanup",
-            repository.Object, new DefaultHttpContext(), NullLoggerFactory.Instance, 14);
+            repository.Object, new DefaultHttpContext(), NullLoggerFactory.Instance, 14, null, null, null, null);
         using var body = await ExecuteAsync(result);
 
         Assert.Equal(3, body.RootElement.GetProperty("deletedCount").GetInt32());
@@ -73,8 +75,8 @@ public sealed class FunctionOperationResponseTests
             body.RootElement.GetProperty("message").GetString());
         Assert.Equal(2, body.RootElement.EnumerateObject().Count());
         repository.Verify(value => value.DeleteOldExecutionsAsync(
-            It.Is<DateTime>(cutoff => cutoff < DateTime.UtcNow.AddDays(-13)
-                && cutoff > DateTime.UtcNow.AddDays(-15)), It.IsAny<CancellationToken>()), Times.Once);
+            It.Is<FunctionExecutionCleanup>(scope => scope.Cutoff < DateTime.UtcNow.AddDays(-13)
+                && scope.Cutoff > DateTime.UtcNow.AddDays(-15)), null, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -82,10 +84,30 @@ public sealed class FunctionOperationResponseTests
     {
         var repository = new Mock<IFunctionExecutionRepository>(MockBehavior.Strict);
         var result = await InvokeAsync(typeof(FunctionExecutionsEndpoints), "Cleanup",
-            repository.Object, new DefaultHttpContext(), NullLoggerFactory.Instance, 0);
+            repository.Object, new DefaultHttpContext(), NullLoggerFactory.Instance, 0, null, null, null, null);
 
         using var body = await ExecuteAsync(result, StatusCodes.Status400BadRequest);
         repository.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExecutionCleanup_PreviewBindsScopeAndRejectsAChangedCount()
+    {
+        var repository = new Mock<IFunctionExecutionRepository>(MockBehavior.Strict);
+        repository.Setup(r => r.CountForCleanupAsync(
+            It.Is<FunctionExecutionCleanup>(s => s.ConfigurationId == 7 && s.State == ExecutionState.Completed),
+            It.IsAny<CancellationToken>())).ReturnsAsync(4);
+        var preview = await InvokeAsync(typeof(FunctionExecutionsEndpoints), "PreviewCleanup",
+            repository.Object, new DefaultHttpContext(), 14, 7, "completed");
+        using var body = await ExecuteAsync(preview);
+        Assert.Equal(4, body.RootElement.GetProperty("affectedCount").GetInt32());
+        var cutoff = body.RootElement.GetProperty("cutoff").GetDateTimeOffset();
+        repository.Setup(r => r.DeleteOldExecutionsAsync(
+            new FunctionExecutionCleanup(cutoff.UtcDateTime, 7, ExecutionState.Completed), 4,
+            It.IsAny<CancellationToken>())).ReturnsAsync((int?)null);
+        var result = await InvokeAsync(typeof(FunctionExecutionsEndpoints), "Cleanup",
+            repository.Object, new DefaultHttpContext(), NullLoggerFactory.Instance, 14, 7, "completed", cutoff, 4);
+        using var conflict = await ExecuteAsync(result, StatusCodes.Status409Conflict);
     }
 
     private static Task<IResult> InvokeAsync(Type endpointType, string method, params object[] arguments) =>

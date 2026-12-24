@@ -16,7 +16,7 @@ function task(id: string, status: Status): VideoTask {
   const now = new Date().toISOString();
   return {
     id, prompt: 'private draft', status, progress: 0, createdAt: now, updatedAt: now,
-    settings: { model: 'video' }, retryCount: 0, retryHistory: [],
+    settings: { model: 'video' },
   };
 }
 
@@ -65,8 +65,14 @@ it('recovers by authenticated status after reload and never resubmits', async ()
   render(<MantineProvider env="test"><VideoQueue /></MantineProvider>);
   fireEvent.click(screen.getByText('Check status'));
   expect(await screen.findByText(/Status unavailable/)).toBeInTheDocument();
+  expect(screen.queryByText(/Previous status checks/)).toBeNull();
   fireEvent.click(screen.getByText('Check status'));
   expect(await screen.findByText(/35%/)).toBeInTheDocument();
+  const previous = screen.getByText('Previous status checks (1)');
+  expect(screen.getByText(/Status unavailable/)).not.toBeVisible();
+  fireEvent.click(previous);
+  expect(screen.getByText(/Status unavailable/)).toBeVisible();
+  expect(screen.queryByText(/Attempt|Retry/)).toBeNull();
   fireEvent.click(screen.getByText('Check status'));
   await waitFor(() => expect(store.getTaskById('pending')?.status).toBe(Status.Completed));
   expect(store.getTaskById('pending')?.result?.data[0].url).toBe('/result');

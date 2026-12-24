@@ -11,7 +11,7 @@ jest.mock('@/lib/client/browserGatewayClient', () => ({
   getBrowserGatewayClient: async () => ({ discovery: { getFunctions: mockGetFunctions } }),
 }));
 jest.mock('../hooks/useDiscoveryModels', () => ({ useDiscoveryModels: () => mockModels() }));
-jest.mock('../hooks/useChatStore', () => ({ useChatStore: () => ({ activeSessionId: 'session' }) }));
+jest.mock('../hooks/useChatStore', () => ({ useChatStore: () => ({ activeSessionId: 'session', getActiveSession: () => null }) }));
 jest.mock('../hooks/usePerformanceSettings', () => ({ usePerformanceSettings: () => ({}) }));
 jest.mock('../hooks/useChatLayout', () => ({ useChatLayout: () => ({ compactMode: false }) }));
 jest.mock('@/components/parameters/DynamicParameters', () => ({ DynamicParameters: () => null }));

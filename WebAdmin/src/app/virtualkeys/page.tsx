@@ -1,5 +1,7 @@
 'use client';
 
+import { keyStatus } from '@/components/virtualkeys/keyStatus';
+
 import {
   Stack,
   Title,
@@ -89,7 +91,7 @@ export default function VirtualKeysPage() {
   // Calculate statistics based on filtered data (not paginated)
   const stats = useMemo(() => filteredKeys ? {
     totalKeys: filteredKeys.length,
-    activeKeys: filteredKeys.filter((k) => k.isEnabled).length,
+    activeKeys: filteredKeys.filter((k) => keyStatus(k) === 'Active').length,
     totalGroups: new Set(filteredKeys.map((k) => k.virtualKeyGroupId)).size,
   } : null, [filteredKeys]);
 
@@ -134,7 +136,7 @@ export default function VirtualKeysPage() {
       keyPrefix: key.keyPrefix ?? 'N/A',
       virtualKeyGroupId: key.virtualKeyGroupId,
       currentBalance: groupBalanceMap.get(key.virtualKeyGroupId) ?? null,
-      status: key.isEnabled ? 'Active' : 'Disabled',
+      status: keyStatus(key),
       createdAt: formatDateForExport(key.createdAt),
       allowedModels: key.allowedModels?.join(',') ?? '',
       expirationDate: key.expiresAt ? formatDateForExport(key.expiresAt) : '',

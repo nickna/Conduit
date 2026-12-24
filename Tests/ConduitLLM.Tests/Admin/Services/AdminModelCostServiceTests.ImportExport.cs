@@ -12,6 +12,52 @@ namespace ConduitLLM.Tests.Admin.Services;
 public partial class AdminModelCostServiceTests
 {
     [Fact]
+    public async Task ImportModelCostsAsync_LegacyAliasRow_CannotReplaceAnExistingVideoFormula()
+    {
+        var price = new ModelCost
+        {
+            Id = 12, CostName = "video", PricingModel = PricingModel.PerSecondVideo,
+            PricingConfiguration = """{"baseRate":0.09}"""
+        };
+        _mockModelCostRepository.Setup(x => x.GetByCostNameAsync(price.CostName, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(price);
+        var row = new CreateModelCostDto { CostName = price.CostName, ModelProviderTypeAssociationIds = [1] };
+
+        var result = await _service.ImportModelCostsAsync([row]);
+
+        Assert.Equal(1, result.FailureCount);
+        Assert.Equal(PricingModel.PerSecondVideo, price.PricingModel);
+        VerifyPriceWrites(Times.Never());
+    }
+
+    [Fact]
+    public async Task ImportModelCostsAsync_CompleteSnapshot_PreservesHighPrecisionRatesAndSchedule()
+    {
+        var price = new ModelCost { Id = 12, CostName = "audio", ExpiryDate = DateTime.UtcNow.AddDays(30) };
+        _mockModelCostRepository.Setup(x => x.GetByCostNameAsync(price.CostName, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(price);
+        ModelCost? saved = null;
+        SetupPriceWrite(price.Id, replacement => saved = replacement);
+        var row = new CreateModelCostDto
+        {
+            CostName = price.CostName, ModelProviderTypeAssociationIds = [1], ModelType = "audio",
+            InputCostPerMillionTokens = 12345678.1234567891m,
+            AudioCostPerMinute = 1234567890.12345678m,
+            AudioCostPerThousandCharacters = 0.00000001m
+        };
+
+        var result = await _service.ImportModelCostsAsync([row], snapshot: true);
+
+        Assert.Equal(1, result.SuccessCount);
+        Assert.NotNull(saved);
+        Assert.Equal(row.InputCostPerMillionTokens, saved.InputCostPerMillionTokens);
+        Assert.Equal(row.AudioCostPerMinute, saved.AudioCostPerMinute);
+        Assert.Equal(row.AudioCostPerThousandCharacters, saved.AudioCostPerThousandCharacters);
+        Assert.Equal(price.EffectiveDate, saved.EffectiveDate);
+        Assert.Equal(price.ExpiryDate, saved.ExpiryDate);
+    }
+
+    [Fact]
     public async Task CsvExportImport_RoundTripsQuotedJsonNewlinesAndInvariantDecimals()
     {
         const string pricingConfiguration = """

@@ -42,6 +42,11 @@ public sealed class AdminPaginationRepositoryTests
         var exact = await logs.GetByDateRangePaginatedAsync(from, to, 1, 50, "gpt-4", 1, 500, 500);
         Assert.Equal(1, exact.TotalCount);
         Assert.Equal(1, Assert.Single(exact.Logs).Id);
+        var partialAlias = await logs.GetByDateRangePaginatedAsync(from, to, 1, 50, "GPT-4", exactModel: true);
+        Assert.Empty(partialAlias.Logs);
+        var fullAlias = await logs.GetByDateRangePaginatedAsync(from, to, 1, 50, "GPT-4-mini", exactModel: true);
+        Assert.Equal(3, fullAlias.TotalCount);
+
         var errors = await logs.GetByDateRangePaginatedAsync(from, to, 1, 2, minStatus: 400, maxStatus: 599);
         Assert.Equal(3, errors.TotalCount);
         Assert.Equal(new[] { 3, 2 }, errors.Logs.Select(l => l.Id));

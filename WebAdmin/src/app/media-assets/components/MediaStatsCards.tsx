@@ -1,12 +1,14 @@
 'use client';
 
-import { Grid, Card, Text, Group, Stack, RingProgress, Skeleton, Table, Badge } from '@mantine/core';
+import { Alert, Grid, Card, Text, Group, Stack, RingProgress, Skeleton, Table, Badge } from '@mantine/core';
 import { IconPhoto, IconVideo, IconDatabase, IconCloud } from '@tabler/icons-react';
 import { useMediaStats } from '../hooks/useMediaStats';
 import { formatters } from '@/lib/utils/formatters';
 
 export default function MediaStatsCards() {
-  const { stats, isLoading } = useMediaStats();
+  const { data: stats, isLoading, isError } = useMediaStats();
+
+  if (isError) return <Alert color="red">Failed to load storage statistics. Refresh to try again.</Alert>;
 
   if (isLoading) {
     return (

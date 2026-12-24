@@ -21,8 +21,7 @@ function forReload(task: VideoTask): VideoTask {
     settings: { model: task.settings.model },
     prompt: '',
     progress: 0,
-    retryCount: 0,
-    retryHistory: [],
+
   };
 }
 

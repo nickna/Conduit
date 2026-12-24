@@ -53,10 +53,12 @@ public sealed class FunctionConfigurationWriter(
         return updated;
     }
 
-    public async Task DeleteAsync(FunctionConfiguration configuration)
+    public async Task<bool> DeleteAsync(FunctionConfiguration configuration)
     {
-        await repository.DeleteAsync(configuration.Id);
+        if (!await repository.DeleteAsync(configuration.Id))
+            return false;
         RecordChange(configuration, Change.Deleted);
+        return true;
     }
 
     private void RecordChange(FunctionConfiguration configuration, Change change, string[]? changed = null)

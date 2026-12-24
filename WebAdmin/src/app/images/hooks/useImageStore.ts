@@ -100,8 +100,7 @@ export const useImageStore = create<ImageStore>()((set, get, api) => ({
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       settings,
-      retryCount: 0,
-      retryHistory: [],
+
     };
 
     // Add task to history and set as current
@@ -118,12 +117,12 @@ export const useImageStore = create<ImageStore>()((set, get, api) => ({
       
       // Use SDK to generate image with hardcoded defaults
       const result = await client.images.generate({
-        prompt,
-        model: settings.model,
         n: IMAGE_CONFIG.DEFAULTS.N,
         response_format: 'url',  // Always use URL for CDN storage
         // Include dynamic parameters if provided (overrides defaults)
         ...dynamicParameters,
+        prompt,
+        model: settings.model,
       });
 
       // Update task with results

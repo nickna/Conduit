@@ -4,7 +4,7 @@
  * via '@/lib/utils/formatters'.
  */
 
-export function getProviderColor(provider?: string): string {
+export function getProviderColor(provider?: string | null): string {
   const colors: Record<string, string> = {
     OpenAI: 'blue',
     Anthropic: 'grape',

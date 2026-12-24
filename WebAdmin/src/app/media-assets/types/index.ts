@@ -7,9 +7,3 @@ export type {
   MediaGroupQuotaUsage,
   MediaFilters,
 } from '@/lib/admin-api';
-
-export interface VirtualKeyInfo {
-  id: number;
-  name: string;
-  key: string;
-}

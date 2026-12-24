@@ -1,129 +1,39 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Modal, Stack, Group, Text, Badge, Divider, Loader, ScrollArea } from '@mantine/core';
 import { CodeHighlight } from '@mantine/code-highlight';
-import { notify } from '@/lib/notifications';
 import type { ModelDto } from '@/lib/admin-api';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { getModelPrimaryType, getModelTypeBadgeColor } from '@/utils/modelHelpers';
 import { useModelSeriesById } from '@/hooks/useModelSeries';
-import { getProviderDisplayName } from '@/lib/utils/providerTypeUtils';
-import { getErrorMessage, isProviderMapping } from '@/utils/typeGuards';
 import { ParameterPreview } from '@/components/parameters/ParameterPreview';
 
-// The SDK's generated ModelDto now includes modelParameters directly
-type ExtendedModelDto = ModelDto;
 
 interface ViewModelModalProps {
   isOpen: boolean;
-  model: ExtendedModelDto;
+  model: ModelDto;
   onClose: () => void;
 }
 
-interface ProviderMapping {
-  id: number;
-  modelAlias: string;
-  providerModelId: string;
-  providerId: number;
-  modelId: number;
-  isEnabled: boolean;
-  provider?: {
-    id: number;
-    providerType: number;
-    providerName: string;
-  };
-}
-
 export function ViewModelModal({ isOpen, model, onClose }: ViewModelModalProps) {
-  const [providerMappings, setProviderMappings] = useState<ProviderMapping[]>([]);
-  const [loadingProviders, setLoadingProviders] = useState(false);
-  const [capabilitiesName, setCapabilitiesName] = useState<string | null>(null);
   const { seriesName, seriesParameters } = useModelSeriesById(model.modelSeriesId);
-
-
-
-
-
-  useEffect(() => {
-    const loadModelDetails = async () => {
-      if (!isOpen || !model.id) {
-        setProviderMappings([]);
-        setCapabilitiesName(null);
-        return;
-      }
-
-      try {
-        setLoadingProviders(true);
-        
-        // Load all data in parallel
-        const promises: Promise<void>[] = [];
-        
-        // Get model identifiers
-        promises.push(
-          withAdminClient(client => 
-            client.models.getIdentifiers(model.id as number)
-          ).then(identifiers => {
-            // Convert identifiers to provider mappings for display
-            const mappings = identifiers.map((identifier, index) => ({
-              id: index,
-              modelAlias: identifier.identifier,
-              providerModelId: identifier.identifier,
-              providerId: index,
-              modelId: model.id ?? 0,
-              isEnabled: true,
-              provider: {
-                id: index,
-                providerType: identifier.provider ?? 0,
-                providerName: identifier.providerName ?? 'Unknown'
-              }
-            }));
-            
-            // Validate mappings before setting
-            const validMappings = mappings.filter(isProviderMapping);
-            setProviderMappings(validMappings);
-          }).catch((error) => {
-            const errorMessage = getErrorMessage(error);
-            console.warn('Failed to load model providers:', errorMessage);
-            setProviderMappings([]);
-            
-            notify.warning('Provider information could not be loaded');
-          })
-        );
-        
-        // Use capabilities directly from the model (flat structure)
-        const capList: string[] = [];
-        if (model.supportsChat) capList.push('Chat');
-        if (model.supportsImageInput) capList.push('Image Input');
-        if (model.supportsVideoInput) capList.push('Video Input');
-        if (model.supportsAudioInput) capList.push('Audio Input');
-        if (model.supportsFileInput) capList.push('File Input');
-        if (model.supportsImageGeneration) capList.push('Image Gen');
-        if (model.supportsVideoGeneration) capList.push('Video Gen');
-        if (model.supportsEmbeddings) capList.push('Embeddings');
-        if (model.supportsFunctionCalling) capList.push('Functions');
-        
-        const capabilitiesSummary = capList.length > 0 
-          ? capList.join(', ') 
-          : 'Standard';
-          
-        setCapabilitiesName(capabilitiesSummary);
-        
-        await Promise.all(promises);
-        
-      } catch (error) {
-        const errorMessage = getErrorMessage(error);
-        console.warn('Failed to load model details:', errorMessage);
-        
-        notify.error(error, 'Some model details could not be loaded');
-      } finally {
-        setLoadingProviders(false);
-      }
-    };
-
-    void loadModelDetails();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, model.id]);
+  const { data: providerMappings = [], isLoading: loadingProviders, error } = useQuery({
+    queryKey: ['model-mappings', 'model', model.id],
+    enabled: isOpen && !!model.id,
+    queryFn: ({ signal }) => {
+      if (!model.id) throw new Error('Missing model ID');
+      const id = model.id;
+      return withAdminClient(client => client.models.getProviderMappings(id, { signal }));
+    },
+  });
+  const capabilitiesName = [
+    model.supportsChat && 'Chat', model.supportsImageInput && 'Image Input',
+    model.supportsVideoInput && 'Video Input', model.supportsAudioInput && 'Audio Input',
+    model.supportsFileInput && 'File Input', model.supportsImageGeneration && 'Image Gen',
+    model.supportsVideoGeneration && 'Video Gen', model.supportsEmbeddings && 'Embeddings',
+    model.supportsFunctionCalling && 'Functions',
+  ].filter(Boolean).join(', ') || 'Standard';
 
   return (
     <Modal
@@ -161,13 +71,13 @@ export function ViewModelModal({ isOpen, model, onClose }: ViewModelModalProps) 
 
         <Group justify="space-between">
           <Text fw={500}>Capabilities:</Text>
-          <Text>{capabilitiesName ?? '-'}</Text>
+          <Text>{capabilitiesName}</Text>
         </Group>
 
         <Divider />
 
         <div>
-          <Text fw={500} mb="xs">Available on Providers:</Text>
+          <Text fw={500} mb="xs">Configured provider mappings</Text>
           {(() => {
             if (loadingProviders) {
               return (
@@ -178,19 +88,25 @@ export function ViewModelModal({ isOpen, model, onClose }: ViewModelModalProps) 
               );
             }
             
+            if (error) return <Text c="red">Unable to load provider mappings.</Text>;
             if (providerMappings.length > 0) {
               return (
                 <Group gap="xs">
-                  {providerMappings.map((mapping) => (
-                    <Badge
-                      key={mapping.id}
-                      color={mapping.isEnabled ? 'blue' : 'gray'}
-                      variant="light"
-                      title={mapping.isEnabled ? 'Active mapping' : 'Inactive mapping'}
-                    >
-                      {mapping.provider?.providerName ?? (mapping.provider?.providerType ? getProviderDisplayName(mapping.provider.providerType) : 'Unknown')}
-                    </Badge>
-                  ))}
+                  {providerMappings.map((mapping) => {
+                    const providerDisabled = mapping.provider?.isEnabled === false;
+                    const active = mapping.isEnabled && !providerDisabled;
+                    const status = mapping.isEnabled ? 'Enabled' : 'Disabled';
+                    return (
+                      <Badge
+                        key={mapping.id}
+                        color={active ? 'blue' : 'gray'}
+                        variant="light"
+                        title={active ? 'Active mapping' : 'Inactive mapping'}
+                      >
+                        {mapping.provider?.displayName ?? 'Provider'} #{mapping.providerId} · {mapping.modelAlias} · {providerDisabled ? 'Provider disabled' : status}
+                      </Badge>
+                    );
+                  })}
                 </Group>
               );
             }
