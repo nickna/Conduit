@@ -70,7 +70,7 @@ public static class RateLimitResponse
     {
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         context.Response.Headers["Retry-After"] = DegradedRetryAfterSeconds;
-        context.Response.Headers["X-RateLimit-Scope"] = scope;
+        RateLimitResponseContract.SetScopeHeader(context, scope);
         context.Response.ContentType = "application/json";
 
         return JsonSerializer.SerializeAsync(
@@ -85,7 +85,7 @@ public static class RateLimitResponse
     public static IResult DegradedResult(HttpContext context, string scope)
     {
         context.Response.Headers["Retry-After"] = DegradedRetryAfterSeconds;
-        context.Response.Headers["X-RateLimit-Scope"] = scope;
+        RateLimitResponseContract.SetScopeHeader(context, scope);
 
         return Results.Json(
             BuildDegradedError(),

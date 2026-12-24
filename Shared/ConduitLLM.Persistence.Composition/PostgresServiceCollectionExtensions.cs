@@ -1,4 +1,6 @@
 using ConduitLLM.Configuration.Interceptors;
+using ConduitLLM.Configuration.Repositories;
+using ConduitLLM.Persistence.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +15,7 @@ public static class PostgresServiceCollectionExtensions
         IConfiguration configuration, string connectionString)
     {
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+        services.AddSingleton<IModelAliasKeyReader, ModelAliasKeyReader>();
         services.Configure<QueryMonitoringOptions>(configuration.GetSection(QueryMonitoringOptions.SectionName));
         services.AddSingleton<QueryMonitoringInterceptor>();
         return services;

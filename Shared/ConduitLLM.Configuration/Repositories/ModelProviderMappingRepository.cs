@@ -4,8 +4,6 @@ using ConduitLLM.Configuration.Utilities;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Npgsql;
-using NpgsqlTypes;
 
 namespace ConduitLLM.Configuration.Repositories
 {
@@ -146,12 +144,7 @@ namespace ConduitLLM.Configuration.Repositories
                 }
 
                 // One batch for the input keys, then load only the matching provider graphs.
-                var input = new NpgsqlParameter("aliases", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = aliases };
-                var normalized = await context.Database.SqlQueryRaw<string>("""
-                    SELECT upper(alias COLLATE "und-x-icu") AS "Value"
-                    FROM unnest(@aliases) WITH ORDINALITY AS input(alias, position)
-                    ORDER BY position
-                    """, input).ToArrayAsync(cancellationToken);
+                var normalized = await ModelAliasKeyReader.GetKeysAsync(context, aliases, cancellationToken);
                 for (var i = 0; i < aliases.Length; i++)
                     keys[aliases[i]] = normalized[i];
 

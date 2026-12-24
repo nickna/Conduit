@@ -28,6 +28,11 @@ seconds, rounded up. Other requests can consume newly available capacity.
 For concurrency the wait is an estimate because requests finish at different
 times.
 
+Model scopes preserve the alias spelling sent by the caller. In the header,
+Gateway percent-encodes the UTF-8 bytes of non-ASCII and control characters.
+For example, `Straße` can appear as `model:Stra%C3%9Fe:rpm` in the header
+and `model:Straße:rpm` in the 429 message.
+
 Use the [Admin usage endpoint](../../Services/ConduitLLM.Admin/Features/VirtualKeys/VirtualKeysEndpoints.RateLimitUsage.cs)
 at `GET /v1/admin/virtual-keys/{id}/rate-limit-usage` to compare key and group
 limits with current counts. `requestsToday` covers the last 24 hours. Group
@@ -52,10 +57,23 @@ adapt this fragment to aliases configured on your deployment.
 ```
 
 [Admin](../../Services/ConduitLLM.Admin/Features/VirtualKeys/AdminVirtualKeyService.ModelRateLimits.cs)
-rejects unknown aliases and unmatched prefixes. An [exact rule](../../Shared/ConduitLLM.Core/Services/ModelRateLimitPolicy.cs)
-wins, followed by the longest matching prefix. In this example `chat-mini`
-uses the first rule. Each other matching alias has its own 100 RPM window.
-Key and group limits still apply.
+rejects unknown aliases, unmatched prefixes and duplicate rules under the
+[routing alias comparison](../../scripts/migrations/README.md#check-model-mapping-aliases-before-upgrading).
+An exact alias and a prefix with the same stem can coexist. A PATCH can
+update or remove a rule by an equivalent spelling if it identifies one rule.
+
+An [exact rule](../../Shared/ConduitLLM.Core/Services/ModelRateLimitPolicy.cs)
+wins, followed by the longest matching prefix. On one key, `chat-mini` and
+`CHAT-MINI` share the first rule's RPM and TPM windows across all provider
+routes. Each other matching alias has its own 100 RPM window. Key and group
+limits still apply.
+
+Gateway compares ASCII names locally. If the alias or any rule contains
+non-ASCII characters, Gateway obtains all uppercase spellings in one
+PostgreSQL query using the ICU root locale (`und-x-icu`). For example,
+`Straße` and `STRASSE` share counters. If this lookup fails, Gateway
+returns 503 before reserving model or token capacity, even when Redis
+checks are configured to fail open.
 
 `rateLimitPriority` controls how much of a shared group ceiling the key may
 use. Normal (`1` or null) and high (`2`) use the full ceiling. Low (`0`)
@@ -63,6 +81,36 @@ uses `floor(groupLimit × threshold)` against the same shared usage for
 each group dimension. With the default threshold, a group at 80 of 100 RPM
 rejects low-priority calls but leaves 20 requests for other keys. A ceiling
 of one rounds down to zero for low priority. The key's own limits stay intact.
+
+### Upgrading per-model limits
+
+Before upgrading from case-sensitive counters, check PostgreSQL for existing collisions.
+This read-only query lists virtual key IDs and conflicting spellings. Keeping the trailing
+`*` in the comparison separates prefix rules from exact rules.
+
+```sql
+SELECT k."Id" AS virtual_key_id, array_agg(r.pattern ORDER BY r.pattern COLLATE "C") AS spellings
+FROM "VirtualKeys" k
+CROSS JOIN LATERAL jsonb_object_keys(
+    CASE WHEN jsonb_typeof(k."ModelRateLimits") = 'object' THEN k."ModelRateLimits" ELSE '{}'::jsonb END
+) AS r(pattern)
+GROUP BY k."Id", upper(r.pattern COLLATE "und-x-icu") COLLATE "C"
+HAVING count(*) > 1;
+```
+
+After upgrading Admin, use one [conditional PATCH](../api-guides/admin-contract-migration.md#update-a-resource) per affected key
+to set the intended ceilings on one spelling and remove the others by setting their original
+`modelRateLimits` members to `null`. Repeat the query to verify the repair. Until then, the
+upgraded Gateway takes the lowest positive RPM and the lowest positive TPM independently
+across equivalent rules.
+
+Gateway reuses the Redis windows for lowercase ASCII aliases. Other spellings may have
+separate windows on older replicas, so mixed versions can undercount usage. To keep limits
+strict during upgrade or rollback, pause new requests for affected keys across all replicas.
+Wait at least 60 seconds after the last admission on the outgoing version and resume only
+when every serving replica runs the target version. Let in-flight requests finish so TPM
+reconciliation uses the windows recorded at admission. Leave Redis keys in place to expire
+naturally.
 
 ## How Gateway counts a request
 
