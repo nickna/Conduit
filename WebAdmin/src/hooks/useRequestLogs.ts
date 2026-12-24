@@ -115,6 +115,7 @@ export interface RequestLogFormFilters {
   model?: string;
   virtualKeyId?: number;
   status?: number;
+  statusGroup?: 'success' | 'error';
 }
 
 /**
@@ -161,6 +162,7 @@ export function requestLogFiltersToApiParams(
     model: filters?.model,
     virtualKeyId: filters?.virtualKeyId?.toString(),
     statusCode: filters?.status,
+    statusGroup: filters?.statusGroup,
   };
 }
 
@@ -250,6 +252,7 @@ export function useRequestLogs({
       filters?.model,
       filters?.virtualKeyId,
       filters?.status,
+      filters?.statusGroup,
     ],
     queryFn: async () => {
       const result = await withAdminClient(async (client) => {
@@ -264,10 +267,10 @@ export function useRequestLogs({
       let stats: RequestLogStats;
       if (mappedLogs.length > 0) {
         const successCount = mappedLogs.filter(
-          (log) => log.statusCode === null || (log.statusCode >= 200 && log.statusCode < 400)
+          (log) => log.statusCode !== null && log.statusCode >= 200 && log.statusCode < 300
         ).length;
         const errorCount = mappedLogs.filter(
-          (log) => log.statusCode !== null && log.statusCode >= 400
+          (log) => log.statusCode !== null && log.statusCode >= 400 && log.statusCode < 600
         ).length;
         const totalCost = mappedLogs.reduce((sum, log) => sum + log.cost, 0);
         const avgLatency =
@@ -330,22 +333,12 @@ export function useRequestLogs({
 export function useDistinctModels() {
   const query = useQuery({
     queryKey: ['request-log-models'],
-    queryFn: async () => {
-      const result = await withAdminClient(client =>
-        client.analytics.getRequestLogs({ page: 1, pageSize: 100 })
-      );
-      return [
-        ...new Set(
-          (result.data ?? [])
-            .map(item => item.modelName ?? '')
-            .filter(model => model !== '')
-        ),
-      ].sort();
-    },
+    queryFn: ({ signal }) => withAdminClient(client => client.analytics.getDistinctModels({ signal })),
   });
 
   return {
     models: query.data ?? [],
+    refetch: query.refetch,
     isLoading: query.isFetching,
     error: query.error instanceof Error ? query.error : null,
   };

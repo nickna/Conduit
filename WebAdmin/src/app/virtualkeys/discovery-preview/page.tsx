@@ -34,6 +34,7 @@ import {
 import { useState, useEffect, useCallback } from 'react';
 import { notify } from '@/lib/notifications';
 import type { components, VirtualKeyDto } from '@/lib/admin-api';
+import { describeModelGrants } from '@/components/virtualkeys/ModelGrants';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { ModelCapability } from '@/lib/gateway-api/types';
 import { useClipboard } from '@mantine/hooks';
@@ -218,11 +219,9 @@ export default function VirtualKeyDiscoveryPreviewPage() {
                   <Text size="xs" c="dimmed" mt="xs">
                     Name: {selectedKey.keyName}
                   </Text>
-                  {selectedKey.allowedModels && (
-                    <Text size="xs" c="dimmed">
-                      Allowed Models: {selectedKey.allowedModels}
-                    </Text>
-                  )}
+                  <Text size="xs" c="dimmed">
+                    Allowed Models: {describeModelGrants(selectedKey.allowedModels)}
+                  </Text>
                 </div>
                 <Badge color={selectedKey.isEnabled ? 'green' : 'red'}>
                   {selectedKey.isEnabled ? 'Active' : 'Inactive'}

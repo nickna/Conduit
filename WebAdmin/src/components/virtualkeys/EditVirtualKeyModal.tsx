@@ -16,11 +16,13 @@ import {
 import { useForm } from '@mantine/form';
 import { IconAlertCircle } from '@tabler/icons-react';
 import { validators } from '@/lib/utils/form-validators';
+import { jsonMergePatch, parseJsonObject } from '@/lib/utils/jsonMergePatch';
 import type { UpdateVirtualKeyRequest, VirtualKeyDto } from '@/lib/admin-api';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { useFormModal } from '@/hooks/useFormModal';
 import { RateLimitFields, rateLimitPatch } from './RateLimitFields';
 import { FunctionGrants } from './FunctionGrants';
+import { ModelGrants, validateModelGrants } from './ModelGrants';
 
 interface EditVirtualKeyModalProps {
   opened: boolean;
@@ -35,6 +37,7 @@ interface EditVirtualKeyForm {
   virtualKeyGroupId?: number;
   isEnabled: boolean;
   functionConfigurationIds: number[];
+  allowedModels: string[] | null;
   rateLimitRpm?: number;
   rateLimitRpd?: number;
   rateLimitTpm?: number;
@@ -55,6 +58,7 @@ function EditKeyForm({ opened, onClose, virtualKey, onSuccess }: EditVirtualKeyM
       virtualKeyGroupId: virtualKey.virtualKeyGroupId,
       isEnabled: virtualKey.isEnabled,
       functionConfigurationIds: virtualKey.functionConfigurationIds ?? [],
+      allowedModels: virtualKey.allowedModels?.length ? virtualKey.allowedModels : null,
       rateLimitRpm: virtualKey.rateLimitRpm ?? undefined,
       rateLimitRpd: virtualKey.rateLimitRpd ?? undefined,
       rateLimitTpm: virtualKey.rateLimitTpm ?? undefined,
@@ -79,6 +83,7 @@ function EditKeyForm({ opened, onClose, virtualKey, onSuccess }: EditVirtualKeyM
       rateLimitTpm: validators.minValue('Tokens per minute', 1),
       maxParallelRequests: validators.minValue('Max parallel requests', 1),
       metadata: validators.jsonObject('Metadata'),
+      allowedModels: validateModelGrants,
     },
   });
 
@@ -92,7 +97,11 @@ function EditKeyForm({ opened, onClose, virtualKey, onSuccess }: EditVirtualKeyM
       if (form.isDirty('virtualKeyGroupId')) payload.virtualKeyGroupId = values.virtualKeyGroupId;
       if (form.isDirty('isEnabled')) payload.isEnabled = values.isEnabled;
       if (form.isDirty('functionConfigurationIds')) payload.functionConfigurationIds = values.functionConfigurationIds;
-      if (form.isDirty('metadata')) payload.metadata = JSON.parse(values.metadata.trim() || '{}') as Record<string, unknown>;
+      if (form.isDirty('allowedModels')) payload.allowedModels = values.allowedModels;
+      if (form.isDirty('metadata')) {
+        const changes = jsonMergePatch(virtualKey.metadata, parseJsonObject(values.metadata));
+        if (Object.keys(changes).length) payload.metadata = changes;
+      }
 
       return withAdminClient(client =>
         client.virtualKeys.update(virtualKey.id.toString(), payload)
@@ -124,6 +133,11 @@ function EditKeyForm({ opened, onClose, virtualKey, onSuccess }: EditVirtualKeyM
           {...form.getInputProps('keyName')}
         />
 
+        <ModelGrants
+          value={form.values.allowedModels}
+          onChange={models => form.setFieldValue('allowedModels', models)}
+          error={form.errors.allowedModels}
+        />
         <FunctionGrants
           value={form.values.functionConfigurationIds}
           onChange={ids => form.setFieldValue('functionConfigurationIds', ids)}

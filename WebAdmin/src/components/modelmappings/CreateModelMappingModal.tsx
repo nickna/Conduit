@@ -25,6 +25,8 @@ import { AssociationProviderSelect } from './AssociationProviderSelect';
 import { notify } from '@/lib/notifications';
 import type { CreateModelProviderMappingDto } from '@/lib/admin-api';
 import { createMappingFormValidation } from './mappingFormValidation';
+import { parseJsonObject } from '@/lib/utils/jsonMergePatch';
+import { ProviderOptionsInput, supportsProviderOptions, validateProviderOptions } from './ProviderOptionsInput';
 
 interface CreateModelMappingModalProps {
   isOpen: boolean;
@@ -38,6 +40,7 @@ interface FormValues {
   associationProviderId: string | null; // Format: "associationId:providerId"
   priority: number;
   isEnabled: boolean;
+  providerOptions: string;
 }
 
 export function CreateModelMappingModal({ 
@@ -56,15 +59,20 @@ export function CreateModelMappingModal({
       associationProviderId: null,
       priority: 100,
       isEnabled: true,
+      providerOptions: '',
     },
     validate: {
       ...createMappingFormValidation(mappings),
+      providerOptions: validateProviderOptions,
       modelId: (value) => !value ? 'Model selection is required' : null,
       associationProviderId: (value) => !value ? 'Provider configuration is required' : null,
     },
   });
 
   const { data: associations, isLoading: associationsLoading } = useModelAssociations(form.values.modelId);
+  const [associationId, providerId] = (form.values.associationProviderId ?? '').split(':').map(Number);
+  const selectedAssociation = associations?.find(a => a.associationId === associationId);
+  const showOptions = supportsProviderOptions(selectedAssociation, providerId);
 
   const handleClose = () => {
     form.reset();
@@ -72,28 +80,10 @@ export function CreateModelMappingModal({
   };
 
   const handleSubmit = async (values: FormValues) => {
-    // Validate all fields before submission
-    const validationErrors = form.validate();
-    if (validationErrors.hasErrors) {
-      // Show notification about validation errors
-      notify.error(new Error('Please fill in all required fields correctly'));
-      return;
-    }
-
     if (!values.modelId || !values.associationProviderId) return;
 
     try {
-      // Parse the association and provider IDs
-      const [associationId, providerId] = values.associationProviderId.split(':').map(Number);
-      
-      if (!associationId || !providerId) {
-        notify.error(new Error('Invalid provider configuration selected'));
-        return;
-      }
-
-      // Find the selected association to get the identifier
-      const selectedAssociation = associations?.find(a => a.associationId === associationId);
-      if (!selectedAssociation) {
+      if (!selectedAssociation?.availableProviders.some(provider => provider.providerId === providerId)) {
         notify.error(new Error('Selected configuration not found'));
         return;
       }
@@ -106,6 +96,7 @@ export function CreateModelMappingModal({
         priority: values.priority,
         weight: 1,
         isEnabled: values.isEnabled,
+        ...(showOptions && values.providerOptions.trim() && { providerOptions: parseJsonObject(values.providerOptions) }),
       };
 
       await createMapping.mutateAsync(createData);
@@ -149,6 +140,8 @@ export function CreateModelMappingModal({
                 {...form.getInputProps('modelId')}
                 onChange={(value: string | null) => {
                   form.setFieldValue('modelId', value ? parseInt(value, 10) : null);
+                  form.setFieldValue('associationProviderId', null);
+                  form.setFieldValue('providerOptions', '');
                   // Auto-fill model alias if empty
                   if (!form.values.modelAlias && value) {
                     const model = models.find(m => m.id === parseInt(value, 10));
@@ -201,7 +194,18 @@ export function CreateModelMappingModal({
                   <AssociationProviderSelect
                     associations={associations ?? []}
                     value={form.values.associationProviderId}
-                    onChange={(value) => form.setFieldValue('associationProviderId', value)}
+                    onChange={(value) => {
+                      form.setFieldValue('associationProviderId', value);
+                      form.setFieldValue('providerOptions', '');
+                    }}
+                  />
+                )}
+                {form.errors.associationProviderId && <Text c="red" size="sm">{form.errors.associationProviderId}</Text>}
+                {showOptions && (
+                  <ProviderOptionsInput
+                    value={form.values.providerOptions}
+                    onChange={value => form.setFieldValue('providerOptions', value)}
+                    error={form.errors.providerOptions}
                   />
                 )}
 
@@ -251,10 +255,6 @@ export function CreateModelMappingModal({
               type="submit" 
               loading={createMapping.isPending}
               disabled={modelsLoading || associationsLoading}
-              onClick={() => {
-                // Trigger validation to show errors on all fields
-                form.validate();
-              }}
             >
               Create Mapping
             </Button>

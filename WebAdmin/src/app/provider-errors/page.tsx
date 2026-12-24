@@ -20,7 +20,6 @@ import {
 } from '@tabler/icons-react';
 import { useState } from 'react';
 import { notify } from '@/lib/notifications';
-import { withAdminClient } from '@/lib/client/adminClient';
 import { ProviderErrorDashboard } from '@/components/provider-errors/ProviderErrorDashboard';
 import { ProviderErrorTable } from '@/components/provider-errors/ProviderErrorTable';
 import { RecentErrorsList } from '@/components/provider-errors/RecentErrorsList';
@@ -48,27 +47,9 @@ export default function ProviderErrorsPage() {
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    await refetch();
+    const loaded = await refetch();
     setIsRefreshing(false);
-    notify.success('Provider error data has been refreshed', 'Refreshed');
-  };
-
-  const handleClearErrors = async (keyId: number, reenableKey: boolean) => {
-    try {
-      await withAdminClient(client =>
-        client.providerErrors.clearKeyErrors(keyId, {
-          reenableKey,
-          confirmReenable: reenableKey,
-          reason: 'Manual clear from error dashboard',
-        })
-      );
-
-      notify.success(`Errors cleared${reenableKey ? ' and key re-enabled' : ''}`);
-
-      await refetch();
-    } catch {
-      notify.error(new Error('Failed to clear errors'));
-    }
+    if (loaded) notify.success('Provider error data has been refreshed', 'Refreshed');
   };
 
   return (
@@ -85,7 +66,7 @@ export default function ProviderErrorsPage() {
         
         <Group>
           <Select
-            label="Time Window"
+            label="Statistics window"
             value={timeWindow}
             onChange={(value) => setTimeWindow(value ?? '24')}
             data={TIME_WINDOWS}
@@ -118,9 +99,9 @@ export default function ProviderErrorsPage() {
         </Alert>
       )}
 
-      {!error && (
+      {(!error || stats) && (
         <>
-          <ProviderErrorDashboard stats={stats} />
+          <ProviderErrorDashboard stats={stats} hours={Number(timeWindow)} />
           
           <Card>
             <Stack>
@@ -128,10 +109,8 @@ export default function ProviderErrorsPage() {
                 <IconAlertTriangle size={20} />
                 <Text fw={500}>Provider Summary</Text>
               </Group>
-              <ProviderErrorTable 
-                summaries={summaries}
-                onClearErrors={handleClearErrors}
-              />
+              <Text size="sm" c="dimmed">Stored totals and current key state across all time windows.</Text>
+              <ProviderErrorTable summaries={summaries} onRefresh={refetch} />
             </Stack>
           </Card>
 
@@ -139,7 +118,7 @@ export default function ProviderErrorsPage() {
             <Stack>
               <Group>
                 <IconCircleX size={20} />
-                <Text fw={500}>Recent Errors</Text>
+                <Text fw={500}>Latest 100 errors across all time windows</Text>
               </Group>
               <RecentErrorsList errors={recentErrors} />
             </Stack>

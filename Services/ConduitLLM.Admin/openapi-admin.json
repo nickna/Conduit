@@ -10302,7 +10302,7 @@
         "tags": [
           "FunctionCosts"
         ],
-        "summary": "List prices for a function configuration",
+        "summary": "Get the currently effective price for a function configuration",
         "operationId": "FunctionCosts_GetByConfiguration",
         "parameters": [
           {
@@ -19074,6 +19074,14 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "expectedDryRun",
+            "in": "query",
+            "description": "Reject with 409 if the effective dry-run mode differs from the caller's expectation.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -19275,6 +19283,14 @@
             "schema": {
               "type": "boolean",
               "default": false
+            }
+          },
+          {
+            "name": "expectedDryRun",
+            "in": "query",
+            "description": "Reject with 409 if the effective dry-run mode differs from the caller's expectation.",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -19669,6 +19685,16 @@
         ],
         "summary": "Prune old media",
         "operationId": "Media_Prune",
+        "parameters": [
+          {
+            "name": "expectedDryRun",
+            "in": "query",
+            "description": "Reject with 409 if the effective dry-run mode differs from the caller's expectation.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -37171,10 +37197,18 @@
           {
             "name": "status",
             "in": "query",
-            "description": "Optional filter by status code",
+            "description": "Optional exact HTTP status code. Omit when using statusGroup.",
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "statusGroup",
+            "in": "query",
+            "description": "Optional HTTP status range. Use success for 200–299 or error for 400–599.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -56694,9 +56728,51 @@
           "pricingModel": {
             "$ref": "#/components/schemas/FunctionPricingModel"
           },
+          "costPerExecution": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "costPerResult": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "costPerToken": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "costPerMinute": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "tieredPricing": {
+            "type": "object",
+            "additionalProperties": { }
+          },
           "pricingConfiguration": {
             "type": "object",
             "additionalProperties": { }
+          },
+          "functionConfigurationIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           },
           "isActive": {
             "type": "boolean"
@@ -58326,6 +58402,13 @@
           "pricingConfiguration": {
             "type": "object",
             "additionalProperties": { }
+          },
+          "functionConfigurationIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           },
           "isActive": {
             "type": "boolean"
@@ -64682,9 +64765,51 @@
               }
             ]
           },
+          "costPerExecution": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "costPerResult": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "costPerToken": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "costPerMinute": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "tieredPricing": {
+            "type": "object",
+            "additionalProperties": { }
+          },
           "pricingConfiguration": {
             "type": "object",
             "additionalProperties": { }
+          },
+          "functionConfigurationIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           },
           "isActive": {
             "type": [

@@ -5,7 +5,7 @@ import { Alert, Button, Center, Loader, Modal, Stack, Text } from '@mantine/core
 import { useQuery } from '@tanstack/react-query';
 import { getProviderTypeName, type ModelDto } from '@/lib/admin-api';
 import { withAdminClient } from '@/lib/client/adminClient';
-import { ModelCostEditorModal } from './ModelCostEditorModal';
+import { ModelCostEditorModal } from '@/app/model-costs/components/ModelCostEditorModal';
 import { ModelCostPreviewModal } from './ModelCostPreviewModal';
 
 interface Props {
@@ -60,10 +60,10 @@ export function ModelPricingDialog({ model, mode, onClose, onSuccess }: Props) {
     );
   }
 
-  return mode === 'edit' ? (
-    <ModelCostEditorModal isOpen model={model} associationId={selected.id}
-      existingCost={cost.data} onClose={onClose} onSuccess={onSuccess} />
-  ) : (
-    <ModelCostPreviewModal isOpen model={model} modelCost={cost.data} onClose={onClose} />
-  );
+  if (mode === 'preview') {
+    return <ModelCostPreviewModal isOpen model={model} modelCost={cost.data} onClose={onClose} />;
+  }
+  return cost.data
+    ? <ModelCostEditorModal key={cost.data.id} existingCost={cost.data} onClose={onClose} onSuccess={onSuccess} />
+    : <ModelCostEditorModal model={model} associationId={selected.id} onClose={onClose} onSuccess={onSuccess} />;
 }

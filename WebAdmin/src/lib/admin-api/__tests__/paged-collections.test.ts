@@ -25,6 +25,16 @@ function page(pageNumber: number, totalItems: number, pageSize = 100) {
 const client = new ConduitAdminClient({ baseUrl: 'https://admin.test', masterKey: 'test', retries: 0 });
 beforeEach(() => mockFetch.mockReset());
 
+it('reads distinct model names beyond the first page and sends error ranges independently of exact codes', async () => {
+  mockFetch.mockResolvedValueOnce(response({ ...page(1, 2, 1), data: ['first'] }))
+    .mockResolvedValueOnce(response({ ...page(2, 2, 1), data: ['last'] }))
+    .mockResolvedValueOnce(response(page(1, 0)));
+  await expect(client.analytics.getDistinctModels()).resolves.toEqual(['first', 'last']);
+  expect((mockFetch.mock.calls[1][0] as Request).url).toContain('/analytics/logs/models?page=2&pageSize=1');
+  await client.analytics.getRequestLogs({ statusGroup: 'error' });
+  expect((mockFetch.mock.calls[2][0] as Request).url).toMatch(/logs\?statusGroup=error$/);
+});
+
 it.each([
   ['virtual keys', () => client.virtualKeys.listAll()],
   ['groups', () => client.virtualKeyGroups.listAll()],

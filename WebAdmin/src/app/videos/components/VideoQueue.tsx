@@ -30,36 +30,69 @@ import {
 } from '@tabler/icons-react';
 import { useVideoStore } from '../hooks/useVideoStore';
 import { useEnhancedVideoGeneration } from '../hooks/useEnhancedVideoGeneration';
-import { MediaGenerationStatus, isActiveStatus } from '@/app/types/media';
+import { MediaGenerationStatus, isActiveStatus, mapGenerationStatus } from '@/app/types/media';
+import { getBrowserGatewayClient } from '@/lib/client/browserGatewayClient';
+import { notify } from '@/lib/notifications';
+import type { VideoTask } from '../types';
 import { TimeDisplay } from '@/components/common/TimeDisplay';
 
+function CheckVideoStatus({ task }: { task: VideoTask }) {
+  const [checking, setChecking] = useState(false);
+  const [message, setMessage] = useState<string>();
+  const { updateTask } = useVideoStore();
+
+  const check = async () => {
+    setChecking(true);
+    try {
+      const client = await getBrowserGatewayClient();
+      const response = await client.videos.getTaskStatus(task.id);
+      const status = mapGenerationStatus(response.status);
+      if (status === MediaGenerationStatus.Completed && response.result) {
+        updateTask(task.id, { status, progress: 100, result: response.result, error: undefined });
+        notify.success('The video is available in the gallery.');
+      } else if (status === MediaGenerationStatus.Failed || status === MediaGenerationStatus.Cancelled) {
+        updateTask(task.id, { status, error: response.error });
+        notify.info(`Video task ${task.id} was ${status}.`);
+      } else if (isActiveStatus(status)) {
+        setMessage(`Still in progress (${response.progress}%). Check again later.`);
+      } else {
+        setMessage('The Gateway has not confirmed an outcome. Check again later.');
+      }
+    } catch {
+      setMessage('Status unavailable. Keep this task ID and check again later.');
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <Alert color="orange" title="Video outcome unknown">
+      <Stack gap="xs" align="flex-start">
+        <Text size="sm">Task {task.id}</Text>
+        <Text size="sm" role="status">{message ?? task.error}</Text>
+        <Text size="sm">Check this task before submitting again. Your provider may have accepted the request.</Text>
+        <Button size="xs" variant="light" loading={checking} onClick={() => void check()}>Check status</Button>
+      </Stack>
+    </Alert>
+  );
+}
+
 export default function VideoQueue() {
-  const { currentTask, taskHistory, removeTask } = useVideoStore();
+  const { currentTask, taskHistory } = useVideoStore();
   const { cancelGeneration } = useEnhancedVideoGeneration();
   const [retryHistoryOpen, setRetryHistoryOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
-  if (!currentTask) {
-    return taskHistory.filter(task => task.status === MediaGenerationStatus.Indeterminate).map(task => (
-      <Alert
-        key={task.id}
-        color="orange"
-        title="Video outcome unknown"
-        withCloseButton
-        onClose={() => removeTask(task.id)}
-      >
-        <Text size="sm">Task {task.id}</Text>
-        <Text size="sm">{task.error}</Text>
-        <Text size="sm">Check this task before submitting again. Your provider may have accepted the request.</Text>
-      </Alert>
-    ));
-  }
+  const unresolved = taskHistory.filter(task => task.status === MediaGenerationStatus.Indeterminate)
+    .map(task => <CheckVideoStatus key={task.id} task={task} />);
+  if (!currentTask) return unresolved;
 
   const isActive = isActiveStatus(currentTask.status);
 
   return (
     <Paper shadow="sm" p="md" radius="md" withBorder>
       <Stack gap="md">
+        {unresolved}
         <Group gap="sm">
           <IconVideo size={20} />
           <Text fw={600}>Video Generation Queue</Text>

@@ -32,7 +32,7 @@ public static class FunctionCostsEndpoints
             .Produces<FunctionCostDto>().Produces<AdminProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json");
         group.MapGet("/configuration/{functionConfigurationId:int}", GetByConfiguration)
             .WithName("FunctionCosts_GetByConfiguration")
-            .WithSummary("List prices for a function configuration")
+            .WithSummary("Get the currently effective price for a function configuration")
             .WithParameterDescription("functionConfigurationId", "Identifier of the function configuration.")
             .Produces<FunctionCostDto>().Produces<AdminProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json");
         group.MapPost("/", Create).WithName("FunctionCosts_Create")
@@ -67,33 +67,54 @@ public static class FunctionCostsEndpoints
         int functionConfigurationId,
         [FromServices] IFunctionCostService service)
     {
-        var dto = (await service.GetCostForConfigurationAsync(functionConfigurationId))?.ToDto();
+        // The Gateway can populate the shared runtime cache with just the scalar rate.
+        var effective = await service.GetCostForConfigurationAsync(functionConfigurationId);
+        var dto = effective is null ? null : (await service.GetCostByIdAsync(effective.Id))?.ToDto();
         return dto is null
             ? AdminResults.NotFoundEntity("Function cost for configuration", functionConfigurationId)
             : Results.Ok(dto);
     }
 
-    private static async Task<IResult> Create(
+    internal static async Task<IResult> Create(
         [FromBody] CreateFunctionCostDto createDto,
         [FromServices] IFunctionCostService service,
+        [FromServices] IFunctionConfigurationRepository configurations,
         HttpContext httpContext,
         ILoggerFactory loggerFactory)
     {
-        var id = await service.CreateCostAsync(MapToEntity(createDto));
+        var cost = MapToEntity(createDto);
+        var error = await FunctionPrice.ValidateAndAssignAsync(cost, createDto.FunctionConfigurationIds, configurations);
+        if (error is not null)
+            return AdminResults.BadRequest(error);
+        var id = await service.CreateCostAsync(cost);
         var dto = (await service.GetCostByIdAsync(id))?.ToDto();
         Audit(httpContext, loggerFactory, "Created", id, createDto.CostName);
         return Results.Created($"/v1/admin/function-costs/{id}", dto);
     }
 
-    private static async Task<IResult> Update(
+    internal static async Task<IResult> Update(
         int id,
         JsonMergePatch<UpdateFunctionCostDto> patch,
         [FromServices] IFunctionCostService service,
+        [FromServices] IFunctionCostRepository prices,
+        [FromServices] IFunctionConfigurationRepository configurations,
         HttpContext httpContext,
         ILoggerFactory loggerFactory)
     {
-        var existing = await service.GetCostByIdAsync(id) ?? throw new KeyNotFoundException();
-        await service.UpdateCostAsync(MapToEntity(patch.Changes, existing));
+        // Patch a detached copy so failed validation or persistence cannot change a cached price.
+        var existing = await prices.GetByIdAsync(id);
+        if (existing is null)
+            return AdminResults.NotFoundEntity("Function cost", id);
+        var changes = patch.Changes;
+        if (changes.IsDefined(nameof(UpdateFunctionCostDto.FunctionConfigurationIds)) &&
+            changes.Value.FunctionConfigurationIds is null)
+            return AdminResults.BadRequest("Use an empty array to remove assignments.");
+
+        var cost = MapToEntity(changes, existing);
+        var error = await FunctionPrice.ValidateAndAssignAsync(cost, changes.Value.FunctionConfigurationIds, configurations);
+        if (error is not null)
+            return AdminResults.BadRequest(error);
+        await service.UpdateCostAsync(cost);
         var updated = await service.GetCostByIdAsync(id);
         Audit(httpContext, loggerFactory, "Updated", id, patch.Changes.Value.CostName ?? existing.CostName);
         return Results.Ok(updated?.ToDto());
@@ -144,6 +165,11 @@ public static class FunctionCostsEndpoints
         Description = dto.Description,
         BaseCost = dto.BaseCost,
         PricingModel = dto.PricingModel,
+        CostPerExecution = dto.CostPerExecution,
+        CostPerResult = dto.CostPerResult,
+        CostPerToken = dto.CostPerToken,
+        CostPerMinute = dto.CostPerMinute,
+        TieredPricing = StructuredJson.SerializeObject(dto.TieredPricing),
         PricingConfiguration = StructuredJson.SerializeObject(dto.PricingConfiguration),
         IsActive = dto.IsActive,
         Priority = dto.Priority,
@@ -163,8 +189,25 @@ public static class FunctionCostsEndpoints
             existing.Description = description;
         if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.BaseCost), existing.BaseCost, out decimal? baseCost))
             existing.BaseCost = baseCost;
-        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.PricingModel), existing.PricingModel, out FunctionPricingModel pricingModel))
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.PricingModel), existing.PricingModel, out FunctionPricingModel pricingModel)
+            && pricingModel != existing.PricingModel)
+        {
+            // Changing models must not reactivate an old rate from a previous configuration.
             existing.PricingModel = pricingModel;
+            existing.CostPerExecution = existing.CostPerResult = existing.CostPerToken = existing.CostPerMinute = null;
+            existing.TieredPricing = existing.PricingConfiguration = null;
+        }
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.CostPerExecution), existing.CostPerExecution, out decimal? perExecution))
+            existing.CostPerExecution = perExecution;
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.CostPerResult), existing.CostPerResult, out decimal? perResult))
+            existing.CostPerResult = perResult;
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.CostPerToken), existing.CostPerToken, out decimal? perToken))
+            existing.CostPerToken = perToken;
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.CostPerMinute), existing.CostPerMinute, out decimal? perMinute))
+            existing.CostPerMinute = perMinute;
+        if (patch.TryGetPatchedProperty(nameof(UpdateFunctionCostDto.TieredPricing),
+                StructuredJson.ParseObject(existing.TieredPricing), out Dictionary<string, JsonElement>? tieredPricing))
+            existing.TieredPricing = StructuredJson.SerializeObject(tieredPricing);
         if (patch.TryGetPatchedProperty(
                 nameof(UpdateFunctionCostDto.PricingConfiguration),
                 StructuredJson.ParseObject(existing.PricingConfiguration),

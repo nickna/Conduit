@@ -1,6 +1,7 @@
 import { FilterOptions } from './common';
 import { ProviderType } from './providerType';
 import { ModelType } from './modelType';
+import type { components } from '@/generated/admin-api';
 
 /** Pricing model type that determines how costs are calculated */
 export const PricingModel = {
@@ -70,28 +71,11 @@ export interface CreateModelCostDto {
   audioCostPerThousandCharacters?: number;
 }
 
-// Matches the wire `UpdateModelCostDto` (SameKeys — modelType narrows wire string). See issue #1038.
-export interface UpdateModelCostDto {
-  costName: string; // Required: User-friendly name
-  pricingModel?: PricingModel;
-  pricingConfiguration?: string; // JSON configuration for polymorphic pricing
-  modelProviderTypeAssociationIds?: number[]; // IDs of provider/model type associations
+// The form edits configuration as text. All other PATCH fields retain their wire nullability.
+export type UpdateModelCostDto = Omit<components['schemas']['UpdateModelCostDto'], 'pricingConfiguration' | 'modelType'> & {
+  pricingConfiguration?: string;
   modelType?: ModelType;
-  priority?: number;
-  description?: string;
-  isActive?: boolean;
-  inputCostPerMillionTokens?: number; // Cost per million tokens in USD
-  outputCostPerMillionTokens?: number; // Cost per million tokens in USD
-  reasoningCostPerMillionTokens?: number | null; // Optional override; defaults to output token cost
-  embeddingCostPerMillionTokens?: number; // Cost per million tokens in USD
-  batchProcessingMultiplier?: number | null;
-  supportsBatchProcessing?: boolean;
-  cachedInputCostPerMillionTokens?: number | null; // Cost per million tokens in USD
-  cachedInputWriteCostPerMillionTokens?: number | null; // Cost per million tokens in USD
-  costPerSearchUnit?: number;
-  audioCostPerMinute?: number;
-  audioCostPerThousandCharacters?: number;
-}
+};
 
 export interface ModelCostFilters extends FilterOptions {
   modelId?: string;

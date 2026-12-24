@@ -1,4 +1,4 @@
-// Media models and types for Admin SDK
+import type { components } from '@/generated/admin-api';
 
 // Reconciled to wire shape — issue #1038 (dropped client-only virtualKeyGroupId/Name; added virtualKey)
 export interface MediaRecord {
@@ -81,19 +81,10 @@ export interface MediaCleanupRequest {
   type: 'expired' | 'reconciliation' | 'prune';
   daysToKeep?: number;
   force?: boolean;
+  expectedDryRun: boolean;
 }
 
-export interface MediaCleanupResponse {
-  message: string;
-  deletedCount: number;
-  tombstonedCount: number;
-  failedCount: number;
-  isDryRun: boolean;
-  wouldDeleteCount: number;
-  wouldTombstoneCount: number;
-  bytesWouldFree: number;
-  triggeredBy: string;
-}
+export type MediaCleanupResponse = components['schemas']['MediaCleanupResponseDto'];
 
 export interface MediaCleanupPreview {
   fileCount: number;
@@ -255,8 +246,7 @@ export interface MediaRetentionPolicy {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
-  /** Wire references the VirtualKeyGroup schema; typed loosely on the client. */
-  virtualKeyGroups?: unknown[];
+  virtualKeyGroupCount?: number;
 }
 
 // Reconciled to wire shape — issue #1038 (dropped client-only isActive)

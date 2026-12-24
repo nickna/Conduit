@@ -1,64 +1,117 @@
 # Local inference and media storage
 
-Run `./scripts/dev.ps1 -NoWatch` from the repository root. The optional
-development profiles below use Docker networking. Only the S3 endpoint is
-published to the host, on loopback port 19000. Model servers load local
-weights and have no published ports.
+The [development Compose file](../../docker-compose.dev.yml) has three
+optional profiles. Pick only the services you need. **Keep the stack private.**
+WebAdmin [bypasses sign-in](../../docs/configuration.md#webadmin-sign-in)
+in development. Neither model server publishes a host port.
 
-## Configuration
+## Configure the profiles
 
-Set `COMPOSE_PROFILES=local-storage,local-model,local-media-models` in the
-ignored `.env` to enable all three services. Omit profiles you don't use.
-Generate an independent random value for each key. In PowerShell 7.3+,
-`[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
-produces one such value. Keep keys out of source control.
+Follow the [Docker prerequisites](../../scripts/README.md#start-a-local-stack).
+From the repository root in PowerShell 7, run `./scripts/dev.ps1 -InitOnly`
+to create a missing `.env`. Edit that ignored file using
+[.env.example](../../.env.example) as a reference. For example, set
+`COMPOSE_PROFILES=local-storage,local-media-models` for local image and video
+generation with persistent storage.
 
-| Profile | Settings in `.env` |
+| Profile | Required setup |
 | --- | --- |
-| `local-storage` | Set `CONDUIT_MEDIA_STORAGE_TYPE=S3`, `CONDUIT_S3_ENDPOINT=http://local-storage:9000`, `CONDUIT_S3_PRESIGN_ENDPOINT=http://127.0.0.1:19000`, `CONDUIT_S3_REGION=us-east-1` and `CONDUIT_S3_BUCKET_NAME`. Set fresh local `CONDUIT_S3_ACCESS_KEY` and `CONDUIT_S3_SECRET_KEY`. Leave `CONDUIT_S3_PUBLIC_BASE_URL` empty. |
-| `local-model` | Set `CONDUIT_LOCAL_MODEL_PATH` to the absolute path of a chat GGUF file and set `CONDUIT_LOCAL_MODEL_KEY`. |
-| `local-media-models` | Set `CONDUIT_LOCAL_MODELS_DIR` to the directory containing the `image` and `video` folders below. Set `CONDUIT_LOCAL_MEDIA_KEY`. Requires an NVIDIA GPU accessible to Docker. |
+| `local-storage` | Set the [MinIO settings](#local-storage) and supply fresh `CONDUIT_S3_ACCESS_KEY` and `CONDUIT_S3_SECRET_KEY` values. |
+| `local-model` | Set `CONDUIT_LOCAL_MODEL_PATH` to the absolute path of an existing chat GGUF file. Set `CONDUIT_LOCAL_MODEL_KEY` for llama.cpp. |
+| `local-media-models` | Give Docker access to an NVIDIA GPU. Set `CONDUIT_LOCAL_MODELS_DIR` to the [weights directory](#model-weights) and `CONDUIT_LOCAL_MEDIA_KEY` to a private random value of at least 32 characters. |
 
-The storage profile uses a persistent volume. If the database already
-references media, restore the corresponding bucket contents before using it.
-Keep cleanup in dry-run mode until you have confirmed the correct bucket.
-`-Down` preserves volumes. `-Clean` removes local database and media volumes.
+Use independent local credentials. Keep them out of commits and logs.
+Once the files and settings are ready, run `./scripts/dev.ps1 -NoWatch`.
+Check `./scripts/dev.ps1 -Status` and use `./scripts/dev.ps1 -Logs -LogService local-media-models`
+to investigate worker startup.
 
-## Weights
+### Local storage
 
-The tested configuration uses [Qwen2.5 1.5B Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)
-in Q4_K_M format for CPU chat. For the GPU worker, keep the original Diffusers
-subdirectories, tokenizer files, scheduler and model configuration files.
-Use only safetensors weights. The worker runs offline.
+MinIO uses the S3 access and secret keys as root credentials. Set these
+additional values in `.env`. Choose a dedicated bucket for test media.
 
-| Subdirectory | Model | Revision | Weights |
+```dotenv
+CONDUIT_MEDIA_STORAGE_TYPE=S3
+CONDUIT_S3_ENDPOINT=http://local-storage:9000
+CONDUIT_S3_PRESIGN_ENDPOINT=http://127.0.0.1:19000
+CONDUIT_S3_REGION=us-east-1
+CONDUIT_S3_BUCKET_NAME=conduit-media
+CONDUIT_S3_PUBLIC_BASE_URL=
+```
+
+The APIs reach MinIO by service name. The [presigned URLs](../../Tests/ConduitLLM.Tests/Core/Services/S3MediaStorageServiceTests.UrlGeneration.cs)
+use the loopback address so a browser on the Docker host can fetch media.
+Keep signed URLs private. If PostgreSQL already references media, restore the
+matching bucket contents before use. Start [cleanup](../../docs/operations/deployment/media-cleanup-configuration.md)
+in dry-run mode. `-Down` preserves volumes. **`-Clean` deletes database and
+media volumes.**
+
+### Model weights
+
+The CPU chat example uses [Qwen2.5 1.5B Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)
+in Q4_K_M format. For GPU inference, prepare **both** directories below
+under `CONDUIT_LOCAL_MODELS_DIR`. Preserve each Diffusers directory tree,
+tokenizer, scheduler, configuration and safetensors files. Compose mounts
+the directories read-only. The [worker](server.py) loads models offline.
+
+| Directory | Model and weights | Tested revision |
+| --- | --- | --- |
+| `image/` | [Stable Diffusion 1.5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5), FP16 variants including the safety checker | `451f4fe16113bff5a5d2269ed5ad43b0592e9a14` |
+| `video/` | [CogVideoX 2B](https://huggingface.co/zai-org/CogVideoX-2b), default weights including the sharded text encoder | `1137dacfc2c9c012bed6a0793f4ecf2ca8e7ba01` |
+
+`/health` returns 503 if CUDA or either `model_index.json` is missing.
+The first request of each type loads the corresponding pipeline. Check the
+worker logs for missing weights if generation fails after a healthy start.
+
+## Route requests through Gateway
+
+In [WebAdmin](../../docs/configuration.md#configure-your-first-chat-route),
+set the provider endpoint explicitly. Use `CONDUIT_LOCAL_MODEL_KEY` for
+OpenAI Compatible and `CONDUIT_LOCAL_MEDIA_KEY` for Replicate. Check that
+any credential URL overrides also point to the local service. Associate the
+provider model ID with the appropriate model and capability, set an active
+price and map the alias to the local provider instance.
+
+| Example alias | Provider and endpoint | Provider model ID | Example test price |
 | --- | --- | --- | --- |
-| `image` | [Stable Diffusion 1.5](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5) | `451f4fe16113bff5a5d2269ed5ad43b0592e9a14` | FP16 variants, including the safety checker |
-| `video` | [CogVideoX 2B](https://huggingface.co/zai-org/CogVideoX-2b) | `1137dacfc2c9c012bed6a0793f4ecf2ca8e7ba01` | Default safetensors, including the sharded text encoder |
+| `local-chat` | OpenAI Compatible at `http://local-model:8080/v1` | `local-chat` | 1 credit per million input or output tokens |
+| `local-image` | Replicate at `http://local-media-models:8000/v1` | `local/image` | 0.01 credits per image |
+| `local-video` | Replicate at `http://local-media-models:8000/v1` | `local/video` | 0.01 credits per second |
 
-## Routes
+Use a funded test group's virtual key with Gateway. Verify the selected
+provider in Request Logs. These example prices exercise [Conduit billing](../../docs/concepts.md#how-spend-works).
+The [Replicate client](../../Shared/ConduitLLM.Providers/Providers/Replicate/ReplicateClient.Predictions.cs)
+uses the local worker's prediction endpoints for both media types.
 
-Add providers, keys, model identifiers and mappings in WebAdmin. Use the
-local base URLs for both the provider and its key. The media worker implements
-the prediction endpoints used by the Replicate client. All requests go to
-the local worker. Keep enabled routes associated with active prices.
+## Worker behavior and tests
 
-| Alias | Provider type and URL | Provider model ID | Capability | Local metering example |
-| --- | --- | --- | --- | --- |
-| `local-chat` | OpenAI Compatible, `http://local-model:8080/v1` | `local-chat` | Chat and streaming | 1 test credit per million input or output tokens |
-| `local-image` | Replicate, `http://local-media-models:8000/v1` | `local/image` | Image generation | 0.01 test credit per image |
-| `local-video` | Replicate, `http://local-media-models:8000/v1` | `local/video` | Video generation | 0.01 test credit per second |
+- The worker runs one job at a time. Four unfinished jobs, including the
+  running job, fill the queue. Another submission returns HTTP 429.
+- Images start at 512×512. Video uses 49 source frames and defaults to
+  720×480 output. The worker resizes and resamples for the requested output.
+  An optional integer `seed` initializes one generator per request.
+- Running jobs check for cancellation between inference steps and during
+  video encoding. Wait for `canceled` to confirm the work stopped.
+- Worker output links require no authorization header. Keep them inside
+  Docker. Gateway [downloads and stores](../../Shared/ConduitLLM.Core/Services/Strategies/UrlMediaProcessor.cs)
+  the files. The worker can remove completed jobs and files once 30 minutes
+  have elapsed since submission.
 
-Use `CONDUIT_LOCAL_MODEL_KEY` for chat and `CONDUIT_LOCAL_MEDIA_KEY` for the
-media provider. Client requests to the Gateway still use a Conduit virtual
-key. Test prices exercise local accounting and do not represent vendor fees.
+To check [Gateway downloads](../../Tests/ConduitLLM.Tests/Core/Services/UrlMediaProcessorTests.cs)
+and browser URL signing without Docker or model weights, run the focused
+.NET tests from the repository root.
 
-The worker queues one generation at a time. It generates images at 512×512
-and video at 720×480 with 49 source frames, then resizes and resamples for
-the requested output. The first request loads weights into memory.
-An optional integer `seed` initializes one generator per request. A running job
-checks for cancellation between inference steps and during video encoding.
-Wait for the prediction status to become `canceled` to confirm it stopped.
+```powershell
+./scripts/test/test-dotnet.ps1 -Filter 'FullyQualifiedName~UrlMediaProcessorTests|FullyQualifiedName~GenerateUrlAsync_SignsForBrowserWithoutChangingStorageEndpoint'
+```
 
-To run the worker regression tests without a GPU, mount this directory in
-the built worker image and run `python -m unittest test_server` from it.
+Run the [worker tests](test_server.py) with the [worker image](Dockerfile).
+Building the image downloads the Python and CUDA dependencies. The tests
+use mock pipelines and require no GPU, model files or running stack.
+
+```powershell
+docker build -t conduit-local-media-test ./tools/local-media
+$source = (Resolve-Path ./tools/local-media).Path
+docker run --rm --network none --mount "type=bind,source=$source,target=/srv,readonly" `
+  --entrypoint python conduit-local-media-test -m unittest test_server
+```

@@ -7,7 +7,6 @@ import {
   Text,
   JsonInput,
   Alert,
-  MultiSelect,
   Divider,
   Stack,
   Group,
@@ -20,10 +19,12 @@ import { IconInfoCircle } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { validators } from '@/lib/utils/form-validators';
+import { parseJsonObject } from '@/lib/utils/jsonMergePatch';
 import { notify } from '@/lib/notifications';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { RateLimitFields } from './RateLimitFields';
 import { FunctionGrants } from './FunctionGrants';
+import { ModelGrants, validateModelGrants } from './ModelGrants';
 
 interface CreateVirtualKeyModalProps {
   opened: boolean;
@@ -38,7 +39,7 @@ interface CreateVirtualKeyForm {
   rateLimitRpd?: number;
   rateLimitTpm?: number;
   maxParallelRequests?: number;
-  allowedModels: string[];
+  allowedModels: string[] | null;
   functionConfigurationIds: number[];
   metadata?: string;
 }
@@ -59,16 +60,6 @@ function CreateKeyForm({ opened, onClose, onSuccess }: CreateVirtualKeyModalProp
   });
   const groups = groupsQuery.data ?? [];
   const isLoadingGroups = groupsQuery.isPending;
-  const mappingsQuery = useQuery({
-    queryKey: ['virtual-key-model-options'],
-    queryFn: ({ signal }) => withAdminClient(client => client.modelMappings.list({ signal })),
-    retry: false,
-  });
-  const aliases = [...new Set(mappingsQuery.data?.map(m => m.modelAlias))].sort();
-  const modelOptions = [
-    { value: '*', label: 'All Models' },
-    ...aliases.filter(alias => alias !== '*').map(alias => ({ value: alias, label: alias })),
-  ];
 
   const form = useForm<CreateVirtualKeyForm>({
     initialValues: {
@@ -78,7 +69,7 @@ function CreateKeyForm({ opened, onClose, onSuccess }: CreateVirtualKeyModalProp
       rateLimitRpd: undefined,
       rateLimitTpm: undefined,
       maxParallelRequests: undefined,
-      allowedModels: ['*'], // Default to all models
+      allowedModels: null,
       functionConfigurationIds: [],
       metadata: '',
     },
@@ -103,7 +94,7 @@ function CreateKeyForm({ opened, onClose, onSuccess }: CreateVirtualKeyModalProp
       rateLimitRpd: validators.minValue('Requests per day', 1),
       rateLimitTpm: validators.minValue('Tokens per minute', 1),
       maxParallelRequests: validators.minValue('Max parallel requests', 1),
-      allowedModels: validators.arrayMinLength('model', 1),
+      allowedModels: validateModelGrants,
       metadata: validators.jsonObject('Metadata'),
     },
   });
@@ -125,9 +116,9 @@ function CreateKeyForm({ opened, onClose, onSuccess }: CreateVirtualKeyModalProp
         rateLimitRpd: values.rateLimitRpd ?? undefined,
         rateLimitTpm: values.rateLimitTpm ?? undefined,
         maxParallelRequests: values.maxParallelRequests ?? undefined,
-        allowedModels: values.allowedModels.length > 0 ? values.allowedModels : undefined,
+        ...(values.allowedModels !== null && { allowedModels: values.allowedModels }),
         functionConfigurationIds: values.functionConfigurationIds,
-        metadata: values.metadata?.trim() ? JSON.parse(values.metadata) as Record<string, unknown> : undefined,
+        metadata: values.metadata?.trim() ? parseJsonObject(values.metadata) : undefined,
       };
 
       const response = await withAdminClient(client =>
@@ -217,17 +208,15 @@ function CreateKeyForm({ opened, onClose, onSuccess }: CreateVirtualKeyModalProp
         />
       )}
 
+      <ModelGrants
+        value={form.values.allowedModels}
+        onChange={models => form.setFieldValue('allowedModels', models)}
+        error={form.errors.allowedModels}
+      />
       <FunctionGrants
         value={form.values.functionConfigurationIds}
         onChange={ids => form.setFieldValue('functionConfigurationIds', ids)}
       />
-
-      {mappingsQuery.isError && (
-        <Alert color="yellow">
-          Model aliases could not be loaded. The default grants access to all models.{' '}
-          <Button variant="subtle" size="xs" onClick={() => void mappingsQuery.refetch()}>Retry</Button>
-        </Alert>
-      )}
 
       <Button
         variant="subtle"
@@ -250,17 +239,6 @@ function CreateKeyForm({ opened, onClose, onSuccess }: CreateVirtualKeyModalProp
               maxParallelRequests: form.values.maxParallelRequests,
             }}
             onChange={(field, value) => form.setFieldValue(field, value)}
-          />
-
-          <MultiSelect
-            label="Allowed Models"
-            description="Models this key can access"
-            data={modelOptions}
-            placeholder="Select models"
-            searchable
-            clearable
-            required
-            {...form.getInputProps('allowedModels')}
           />
 
           <JsonInput

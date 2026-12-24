@@ -46,7 +46,7 @@ public class AnalyticsEndpoints
             .RequireAuthorization("MasterKeyPolicy")
             .AddEndpointFilter<OperationLoggingEndpointFilter>()
             .WithTags("Analytics");
-        group.MapGet("/logs", ([FromServices] AnalyticsEndpoints e, int page = 1, int pageSize = 50, DateTime? startDate = null, DateTime? endDate = null, string? model = null, int? virtualKeyId = null, int? status = null) => e.GetLogs(page, pageSize, startDate, endDate, model, virtualKeyId, status))
+        group.MapGet("/logs", ([FromServices] AnalyticsEndpoints e, int page = 1, int pageSize = 50, DateTime? startDate = null, DateTime? endDate = null, string? model = null, int? virtualKeyId = null, int? status = null, string? statusGroup = null) => e.GetLogs(page, pageSize, startDate, endDate, model, virtualKeyId, status, statusGroup))
             .WithName("Analytics_GetLogs")
             .WithSummary("Gets paginated request logs")
             .WithParameterDescription("page", "The page number (1-based)")
@@ -55,7 +55,9 @@ public class AnalyticsEndpoints
             .WithParameterDescription("endDate", "Optional filter by end date")
             .WithParameterDescription("model", "Optional filter by model")
             .WithParameterDescription("virtualKeyId", "Optional filter by virtual key ID")
-            .WithParameterDescription("status", "Optional filter by status code").Produces<PagedResult<LogRequestDto>>().Produces(StatusCodes.Status400BadRequest);
+            .WithParameterDescription("status", "Optional exact HTTP status code. Omit when using statusGroup.")
+            .WithParameterDescription("statusGroup", "Optional HTTP status range. Use success for 200–299 or error for 400–599.")
+            .Produces<PagedResult<LogRequestDto>>().Produces<AdminProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json");
         group.MapGet("/logs/{id:int}", ([FromServices] AnalyticsEndpoints e, int id) => e.GetLogById(id))
             .WithName("Analytics_GetLogById")
             .WithSummary("Gets a single log entry by ID")
@@ -132,6 +134,7 @@ public class AnalyticsEndpoints
     /// <param name="model">Optional filter by model</param>
     /// <param name="virtualKeyId">Optional filter by virtual key ID</param>
     /// <param name="status">Optional filter by status code</param>
+    /// <param name="statusGroup">Optional status range, mutually exclusive with status</param>
     /// <returns>A paged result containing the request logs</returns>
     public async Task<IResult> GetLogs(
         [FromQuery] int page = 1,
@@ -140,12 +143,18 @@ public class AnalyticsEndpoints
         [FromQuery] DateTime? endDate = null,
         [FromQuery] string? model = null,
         [FromQuery] int? virtualKeyId = null,
-        [FromQuery] int? status = null)
+        [FromQuery] int? status = null,
+        [FromQuery] string? statusGroup = null)
     {
+        if (statusGroup is not null && (status.HasValue || statusGroup is not ("success" or "error")))
+        {
+            return AdminResults.BadRequest("Use either an exact status or a statusGroup of success or error.");
+        }
+
         (page, pageSize) = Pagination.Normalize(page, pageSize);
 
         var result = await _analyticsService.GetLogsAsync(
-            page, pageSize, startDate, endDate, model, virtualKeyId, status);
+            page, pageSize, startDate, endDate, model, virtualKeyId, status, statusGroup);
         return Results.Ok(result);
     }
 
