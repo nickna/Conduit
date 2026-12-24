@@ -103,15 +103,16 @@ internal static class FunctionPrice
                 using (var document = JsonDocument.Parse(json))
                 {
                     var root = document.RootElement;
-                    return HasRate(root, "contentExtractionCosts", "text")
+                    var hasExtractionRates = HasRate(root, "contentExtractionCosts", "text")
                         && HasRate(root, "contentExtractionCosts", "highlights")
-                        && HasRate(root, "contentExtractionCosts", "summary")
-                        && (price.Purpose == FunctionPurpose.ContentRetrieval ||
-                            (HasRate(root, "searchCosts", "neural", "tier1", "cost") &&
-                             HasRate(root, "searchCosts", "neural", "tier2", "cost") &&
-                             HasRate(root, "searchCosts", "keyword", "cost")))
-                        && (price.Purpose == FunctionPurpose.Search ||
-                            HasRate(root, "contentRetrievalCosts", "costPer1000Pages"));
+                        && HasRate(root, "contentExtractionCosts", "summary");
+                    var hasSearchRates = HasRate(root, "searchCosts", "neural", "tier1", "cost")
+                        && HasRate(root, "searchCosts", "neural", "tier2", "cost")
+                        && HasRate(root, "searchCosts", "keyword", "cost");
+                    var hasRetrievalRate = HasRate(root, "contentRetrievalCosts", "costPer1000Pages");
+                    return hasExtractionRates
+                        && (price.Purpose == FunctionPurpose.ContentRetrieval || hasSearchRates)
+                        && (price.Purpose == FunctionPurpose.Search || hasRetrievalRate);
                 }
             case FunctionProviderType.Tavily:
                 return JsonSerializer.Deserialize(json, context.TavilySearchPricingConfig) is
