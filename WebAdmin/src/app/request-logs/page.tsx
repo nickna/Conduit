@@ -70,7 +70,7 @@ export default function RequestLogsPage() {
   });
 
   // Fetch distinct models for filter
-  const { models } = useDistinctModels();
+  const { models, error: modelError, refetch: refreshModels } = useDistinctModels();
 
   // Fetch virtual keys for filters and request-log identity context.
   useEffect(() => {
@@ -313,6 +313,12 @@ export default function RequestLogsPage() {
         </Card.Section>
 
         <Card.Section p="md">
+          {modelError && (
+            <Alert color="yellow" mb="sm">
+              Could not load the list of models.
+              <Button variant="subtle" onClick={() => void refreshModels()}>Retry</Button>
+            </Alert>
+          )}
           <RequestLogsFilters
             filters={filters}
             onFiltersChange={handleFiltersChange}

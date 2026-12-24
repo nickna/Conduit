@@ -60,7 +60,8 @@ public partial class AnalyticsService : IAnalyticsService
         DateTime? endDate = null,
         string? model = null,
         int? virtualKeyId = null,
-        int? status = null)
+        int? status = null,
+        string? statusGroup = null)
     {
         var stopwatch = Stopwatch.StartNew();
         
@@ -75,60 +76,26 @@ public partial class AnalyticsService : IAnalyticsService
 
             // Use paginated repository method for better performance
             var fetchStopwatch = Stopwatch.StartNew();
-            var (logs, totalCount) = await _requestLogRepository.GetByDateRangePaginatedAsync(
-                startDate.Value, endDate.Value, page, pageSize, default);
-            _metrics?.RecordFetchDuration("RequestLogRepository.GetByDateRangePaginatedAsync", fetchStopwatch.ElapsedMilliseconds);
-
-            // Apply additional filters if needed
-            if (!string.IsNullOrEmpty(model) || virtualKeyId.HasValue || status.HasValue)
+            var (minStatus, maxStatus) = statusGroup switch
             {
-                var query = logs.AsEnumerable();
-                
-                if (!string.IsNullOrEmpty(model))
-                    query = query.Where(l => l.ModelName.Contains(model, StringComparison.OrdinalIgnoreCase));
-                
-                if (virtualKeyId.HasValue)
-                    query = query.Where(l => l.VirtualKeyId == virtualKeyId.Value);
-                
-                if (status.HasValue)
-                    query = query.Where(l => l.StatusCode == status.Value);
-
-                logs = query.ToList();
-                // Recalculate total count after filtering
-                totalCount = logs.Count;
-            }
-
-            // Map to DTOs
-            List<LogRequestDto> pagedLogs = [
-                ..logs
-                    .OrderByDescending(l => l.Timestamp)
-                    .Select(MapToLogRequestDto)
-            ];
-
-            _metrics?.RecordOperationDuration("GetLogsAsync", stopwatch.ElapsedMilliseconds);
+                "success" => (200, 299),
+                "error" => (400, 599),
+                null => (status, status),
+                _ => throw new ArgumentOutOfRangeException(nameof(statusGroup))
+            };
+            var (logs, totalCount) = await _requestLogRepository.GetByDateRangePaginatedAsync(
+                startDate.Value, endDate.Value, page, pageSize, model, virtualKeyId, minStatus, maxStatus);
+            _metrics?.RecordFetchDuration("RequestLogRepository.GetByDateRangePaginatedAsync", fetchStopwatch.ElapsedMilliseconds);
 
             return new PagedResult<LogRequestDto>
             {
-                Data = pagedLogs,
+                Data = logs.Select(MapToLogRequestDto).ToList(),
                 Pagination = PaginationMetadata.Create(page, pageSize, totalCount)
             };
         }
-        catch (Exception ex)
+        finally
         {
-            _logger.LogErrorSecure(ex, "Error getting logs");
             _metrics?.RecordOperationDuration("GetLogsAsync", stopwatch.ElapsedMilliseconds);
-            
-            return new PagedResult<LogRequestDto>
-            {
-                Data = new List<LogRequestDto>(),
-                Pagination = new PaginationMetadata
-                {
-                    Page = page,
-                    PageSize = pageSize,
-                    TotalItems = 0,
-                    TotalPages = 0
-                }
-            };
         }
     }
 

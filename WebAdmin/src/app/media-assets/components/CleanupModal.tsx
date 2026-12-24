@@ -1,26 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Checkbox, Group, Modal, NumberInput, Stack, Text, TextInput } from '@mantine/core';
-import { IconTrash, IconAlertCircle } from '@tabler/icons-react';
-import { useConfirmModal } from '@/hooks/useFormModal';
+import { useEffect, useState } from 'react';
+import { Alert, Button, Checkbox, Group, Loader, Modal, NumberInput, Stack, Text, TextInput } from '@mantine/core';
 import { withAdminClient } from '@/lib/client/adminClient';
-import type { MediaCleanupPreview } from '@/lib/admin-api/models/media';
+import type { MediaCleanupPreview, MediaCleanupRequest, MediaCleanupResponse, MediaCleanupStatus } from '@/lib/admin-api/models/media';
 import { formatters } from '@/lib/utils/formatters';
-
-async function runCleanup(
-  type: 'expired' | 'reconciliation' | 'prune',
-  daysToKeep?: number,
-  force = false
-): Promise<void> {
-  await withAdminClient(client =>
-    client.media.cleanupMedia({
-      type,
-      force,
-      ...(type === 'prune' && { daysToKeep }),
-    })
-  );
-}
+import { getErrorMessage } from '@/lib/utils/error-utils';
 
 interface CleanupModalProps {
   opened: boolean;
@@ -28,196 +13,172 @@ interface CleanupModalProps {
   onSuccess: () => void;
 }
 
-export default function CleanupModal({ opened, onClose, onSuccess }: CleanupModalProps) {
-  const [daysToKeep, setDaysToKeep] = useState(90);
+const operations = [
+  { type: 'expired', title: 'Clean expired media', scope: 'All tracked media past its expiration date.' },
+  { type: 'reconciliation', title: 'Reconcile storage', scope: 'All untracked storage objects older than the safety window. Live reconciliation permanently deletes these objects.' },
+  { type: 'prune', title: 'Prune old media', scope: 'All tracked media older than the selected age, subject to recent access policies.' },
+] as const;
+
+function CleanupResult({ result }: { result: MediaCleanupResponse }) {
+  const { isDryRun, failedCount } = result;
+  const deleted = isDryRun ? result.wouldDeleteCount : result.deletedCount;
+  const marked = isDryRun ? result.wouldTombstoneCount : result.tombstonedCount;
+  if (typeof isDryRun !== 'boolean' || [deleted, marked, failedCount].some(count => !Number.isInteger(count))) {
+    return <Alert color="orange">Incomplete result. Check Media Cleanup before starting another run.</Alert>;
+  }
+  return (
+    <Alert color={failedCount ? 'orange' : 'blue'} title={isDryRun ? 'Dry run results' : 'Live cleanup results'}>
+      <Text size="sm">{deleted} {isDryRun ? 'would be permanently deleted' : 'permanently deleted'}</Text>
+      <Text size="sm">{marked} {isDryRun ? 'would be marked for deletion' : 'marked for deletion'}</Text>
+      <Text size="sm">{failedCount} failed</Text>
+    </Alert>
+  );
+}
+
+export default function CleanupModal(props: CleanupModalProps) {
+  // A new session must load its own mode and discard any previous confirmation.
+  return props.opened ? <CleanupSession {...props} /> : null;
+}
+
+function CleanupSession({ onClose, onSuccess }: CleanupModalProps) {
+  const [status, setStatus] = useState<MediaCleanupStatus | null>(null);
+  const [operation, setOperation] = useState<MediaCleanupRequest['type'] | null>(null);
+  const [days, setDays] = useState<number | string>(90);
   const [force, setForce] = useState(false);
   const [confirmation, setConfirmation] = useState('');
   const [preview, setPreview] = useState<MediaCleanupPreview | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [dryRunMode, setDryRunMode] = useState(true);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<MediaCleanupResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!opened) return;
-
     let active = true;
-    setPreviewLoading(true);
-    setPreviewError(null);
-    setConfirmation('');
+    void withAdminClient(client => client.media.getCleanupServiceStatus()).then(next => {
+      if (!active) return;
+      if (typeof next.isDryRunMode === 'boolean') setStatus(next);
+      else setError('Cleanup mode is unknown. Close and reopen to check again.');
+    }).catch(() => {
+      if (active) setError('Unable to verify cleanup mode. Close and reopen to check again.');
+    });
+    return () => { active = false; };
+  }, []);
 
-    void Promise.all([
-      withAdminClient(client => client.media.previewPruneMedia(daysToKeep)),
-      withAdminClient(client => client.media.getCleanupServiceStatus()),
-    ])
-      .then(([nextPreview, status]) => {
-        if (!active) return;
-        setPreview(nextPreview);
-        setDryRunMode(status.isDryRunMode);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        setPreview(null);
-        setPreviewError(error instanceof Error ? error.message : 'Unable to load cleanup preview');
-      })
-      .finally(() => {
-        if (active) setPreviewLoading(false);
-      });
+  const validDays = typeof days === 'number' && Number.isInteger(days) && days >= 1 && days <= 365;
+  useEffect(() => {
+    if (operation !== 'prune' || !validDays) return;
+    let active = true;
+    void withAdminClient(client => client.media.previewPruneMedia(days)).then(next => {
+      if (!active) return;
+      if (Number.isInteger(next.fileCount) && next.confirmationPhrase) setPreview(next);
+      else setPreviewFailed(true);
+    }).catch(() => {
+      if (active) setPreviewFailed(true);
+    });
+    return () => { active = false; };
+  }, [days, validDays, operation]);
 
-    return () => {
-      active = false;
-    };
-  }, [daysToKeep, opened]);
+  const selected = operations.find(item => item.type === operation);
+  const dryRun = status?.isDryRunMode && !force;
+  const pruneConfirmed = validDays && preview !== null &&
+    (dryRun === true || (Boolean(preview.confirmationPhrase) && confirmation === preview.confirmationPhrase));
+  const canSubmit = status && selected && !running && !error && !result &&
+    (operation !== 'prune' || pruneConfirmed);
 
-  const { loading: expiredLoading, handleConfirm: handleExpired } = useConfirmModal({
-    onClose,
-    onSuccess,
-    confirmAction: () => runCleanup('expired'),
-    successMessage: 'Expired media cleaned up successfully',
-  });
-
-  const { loading: reconciliationLoading, handleConfirm: handleReconciliation } = useConfirmModal({
-    onClose,
-    onSuccess,
-    confirmAction: () => runCleanup('reconciliation'),
-    successMessage: 'Storage reconciliation completed successfully',
-  });
-
-  const { loading: pruneLoading, handleConfirm: handlePrune } = useConfirmModal({
-    onClose,
-    onSuccess,
-    confirmAction: () => runCleanup('prune', daysToKeep, force),
-    successMessage: dryRunMode && !force
-      ? `Dry run completed for media older than ${daysToKeep} days`
-      : `Media older than ${daysToKeep} days pruned successfully`,
-  });
-
-  const loading = useMemo(
-    () => expiredLoading || reconciliationLoading || pruneLoading || previewLoading,
-    [expiredLoading, reconciliationLoading, previewLoading, pruneLoading]
-  );
-  const destructivePrune = force || !dryRunMode;
-  const confirmationMatches = !destructivePrune ||
-    (preview !== null && confirmation === preview.confirmationPhrase);
-  let previewMessage = 'No preview is available.';
-  if (previewLoading) {
-    previewMessage = 'Calculating preview…';
-  } else if (preview) {
-    const outcome = destructivePrune
-      ? 'This run will permanently delete them.'
-      : 'This run will be a dry run.';
-    previewMessage = `${preview.fileCount.toLocaleString()} files (${formatters.fileSize(preview.sizeBytes)}) match. ${outcome}`;
-  }
+  const submit = async () => {
+    if (!canSubmit || !operation || dryRun === undefined) return;
+    setRunning(true);
+    try {
+      const response = await withAdminClient(client => client.media.cleanupMedia({
+        type: operation,
+        force,
+        expectedDryRun: dryRun,
+        ...(operation === 'prune' && validDays && { daysToKeep: days }),
+      }));
+      setResult(response);
+      onSuccess();
+    } catch (cause) {
+      setError(`${getErrorMessage(cause)} Check Media Cleanup before starting another run.`);
+    } finally {
+      setRunning(false);
+    }
+  };
 
   return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title="Media Cleanup Operations"
-      size="md"
-    >
+    <Modal opened onClose={() => { if (!running) onClose(); }} title="Media cleanup" size="md" withCloseButton={!running}>
       <Stack>
-        <Alert icon={<IconAlertCircle size={16} />} color="orange">
-          <Text size="sm">
-            Cleanup respects the configured dry-run mode, monthly deletion budget, and global cleanup lock.
-            A forced prune performs an audited permanent deletion and cannot be undone.
-          </Text>
-        </Alert>
-
-        <Stack gap="md">
-          <div>
-            <Text fw={500} mb="xs">Cleanup Expired Media</Text>
-            <Text size="sm" c="dimmed" mb="sm">
-              Remove all media files that have passed their expiration date.
-            </Text>
-            <Button
-              variant="light"
-              color="orange"
-              leftSection={<IconTrash size={16} />}
-              onClick={() => void handleExpired()}
-              loading={expiredLoading}
-              disabled={loading && !expiredLoading}
-              fullWidth
-            >
-              Clean Expired Media
-            </Button>
-          </div>
-
-          <div>
-            <Text fw={500} mb="xs">Reconcile Storage</Text>
-            <Text size="sm" c="dimmed" mb="sm">
-              Find storage objects without tracking records. Objects newer than the configured
-              safety window are always protected.
-            </Text>
-            <Button
-              variant="light"
-              color="orange"
-              leftSection={<IconTrash size={16} />}
-              onClick={() => void handleReconciliation()}
-              loading={reconciliationLoading}
-              disabled={loading && !reconciliationLoading}
-              fullWidth
-            >
-              Reconcile Storage
-            </Button>
-          </div>
-
-          <div>
-            <Text fw={500} mb="xs">Prune Old Media</Text>
-            <Text size="sm" c="dimmed" mb="sm">
-              Remove media files older than a specified number of days.
-            </Text>
-            <NumberInput
-              label="Days to keep"
-              value={daysToKeep}
-              onChange={(val) => setDaysToKeep(Number(val) || 90)}
-              min={1}
-              max={365}
-              mb="sm"
-            />
-            <Checkbox
-              label="Force a real deletion even when dry-run mode is enabled"
-              checked={force}
-              onChange={(event) => {
-                setForce(event.currentTarget.checked);
-                setConfirmation('');
-              }}
-              mb="sm"
-            />
-            {previewError ? (
-              <Alert color="red" mb="sm">
-                {previewError}
-              </Alert>
-            ) : (
-              <Alert color={destructivePrune ? 'red' : 'blue'} mb="sm">
-                {previewMessage}
-              </Alert>
+        {error && <Alert color="red">{error}</Alert>}
+        {result && <CleanupResult result={result} />}
+        {!error && !result && !status && <Loader aria-label="Checking cleanup mode" />}
+        {!error && !result && status && (
+          <>
+            <Alert color={dryRun ? 'blue' : 'red'} title={dryRun ? 'Dry run' : 'Live deletion'}>
+              These actions apply across all virtual keys. Gallery filters do not limit their scope.
+              {dryRun ? ' This run will leave files unchanged.' : ' Permanent deletions cannot be undone.'}
+            </Alert>
+            {operations.filter(item => !operation || item.type === operation).map(item => (
+              <Stack gap="xs" key={item.type}>
+                <Text fw={600}>{item.title}</Text>
+                <Text size="sm">{item.scope}</Text>
+                {!operation && (
+                  <Button
+                    variant="light"
+                    aria-label={`Review ${item.title.toLowerCase()}`}
+                    disabled={item.type === 'reconciliation' && status.testScopeActive}
+                    onClick={() => setOperation(item.type)}
+                  >
+                    Review
+                  </Button>
+                )}
+                {item.type === 'reconciliation' && status.testScopeActive && (
+                  <Text size="sm">Reconciliation is unavailable while test groups are configured.</Text>
+                )}
+              </Stack>
+            ))}
+            {operation === 'prune' && (
+              <>
+                <NumberInput label="Days to keep" value={days} disabled={running} clampBehavior="none"
+                  error={!validDays && 'Enter a whole number from 1 to 365.'}
+                  onChange={value => {
+                    setDays(value);
+                    setPreview(null);
+                    setPreviewFailed(false);
+                    setConfirmation('');
+                  }} />
+                {status.isDryRunMode && (
+                  <Checkbox label="Override dry run and delete matching media" checked={force} disabled={running}
+                    onChange={event => {
+                      setForce(event.currentTarget.checked);
+                      setConfirmation('');
+                    }} />
+                )}
+                {previewFailed && <Alert color="red">Could not load the prune preview.</Alert>}
+                {validDays && !previewFailed && !preview && <Text>Calculating preview…</Text>}
+                {preview && (
+                  <Text size="sm">
+                    {preview.fileCount.toLocaleString()} files ({formatters.fileSize(preview.sizeBytes)}) currently match.
+                  </Text>
+                )}
+                {!dryRun && preview && (
+                  <TextInput label={`Type ${preview.confirmationPhrase} to confirm`} value={confirmation} disabled={running}
+                    onChange={event => setConfirmation(event.currentTarget.value)} />
+                )}
+              </>
             )}
-            {destructivePrune && preview && (
-              <TextInput
-                label={`Type ${preview.confirmationPhrase} to confirm`}
-                value={confirmation}
-                onChange={(event) => setConfirmation(event.currentTarget.value)}
-                mb="sm"
-              />
+            {selected && !dryRun && operation !== 'reconciliation' && (
+              <Text size="sm">{status.isSoftDeleteEnabled
+                ? 'Matching media will be marked for deletion during the recovery window.'
+                : 'Matching files will be permanently deleted.'}</Text>
             )}
-            <Button
-              variant="light"
-              color="red"
-              leftSection={<IconTrash size={16} />}
-              onClick={() => void handlePrune()}
-              loading={pruneLoading}
-              disabled={(loading && !pruneLoading) || !preview || !confirmationMatches}
-              fullWidth
-            >
-              {destructivePrune ? 'Permanently Prune Old Media' : 'Run Prune Dry Run'}
+          </>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose} disabled={running}>{error || result ? 'Close' : 'Cancel'}</Button>
+          {selected && !error && !result && (
+            <Button color={dryRun ? 'blue' : 'red'} loading={running} disabled={!canSubmit} onClick={() => void submit()}>
+              {dryRun ? 'Start dry run' : 'Confirm live deletion'}
             </Button>
-          </div>
-        </Stack>
-
-        <Group justify="flex-end" mt="md">
-          <Button variant="default" onClick={onClose} disabled={loading}>
-            Cancel
-          </Button>
+          )}
         </Group>
       </Stack>
     </Modal>

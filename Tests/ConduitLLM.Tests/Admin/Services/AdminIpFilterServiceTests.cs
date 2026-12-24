@@ -412,11 +412,27 @@ namespace ConduitLLM.Tests.Admin.Services
                     It.IsAny<Func<It.IsAnyType, Exception, string>>()),
                 Times.Once);
 
-            // Verify all settings were persisted
-            _mockGlobalSettingRepo.Verify(r => r.UpsertAsync(
-                "IpFilter:Enabled", "True", It.IsAny<string>()), Times.Once);
-            _mockGlobalSettingRepo.Verify(r => r.UpsertAsync(
-                "IpFilter:DefaultAllow", "False", It.IsAny<string>()), Times.Once);
+            _mockGlobalSettingRepo.Verify(r => r.UpsertManyAsync(
+                It.Is<IReadOnlyList<GlobalSettingWrite>>(writes =>
+                    writes.Count == 4 &&
+                    writes.Any(item => item.Key == "IpFilter:Enabled" && item.Value == "True") &&
+                    writes.Any(item => item.Key == "IpFilter:DefaultAllow" && item.Value == "False") &&
+                    writes.Any(item => item.Key == "IpFilter:BypassForAdminUi" && item.Value == "True") &&
+                    writes.Any(item => item.Key == "IpFilter:ExcludedEndpoints" && item.Value == "[\"/health\"]")),
+                default), Times.Once);
+        }
+
+        [Fact]
+        public async Task UpdateIpFilterSettingsAsync_CommitFails_NoInvalidationPublished()
+        {
+            _mockGlobalSettingRepo.Setup(r => r.UpsertManyAsync(It.IsAny<IReadOnlyList<GlobalSettingWrite>>(), default))
+                .ThrowsAsync(new InvalidOperationException("DB unavailable"));
+
+            var (success, error) = await _service.UpdateIpFilterSettingsAsync(new IpFilterSettingsDto());
+
+            success.Should().BeFalse();
+            error.Should().NotBeNullOrEmpty();
+            _mockEventBus.VerifyNoOtherCalls();
         }
 
         #endregion
@@ -439,18 +455,14 @@ namespace ConduitLLM.Tests.Admin.Services
         }
 
         [Fact]
-        public async Task GetIpFilterSettingsAsync_RepositoryThrows_ReturnsDefaults()
+        public async Task GetIpFilterSettingsAsync_RepositoryThrows_SurfacesFailureAndPreservesEnforcementFallback()
         {
-            // Arrange
             _mockGlobalSettingRepo.Setup(r => r.GetByKeyAsync(It.IsAny<string>(), default))
-                .ThrowsAsync(new Exception("DB error"));
+                .ThrowsAsync(new InvalidOperationException("DB error"));
 
-            // Act
-            var settings = await _service.GetIpFilterSettingsAsync();
-
-            // Assert
-            settings.IsEnabled.Should().BeFalse();
-            settings.DefaultAllow.Should().BeTrue();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetIpFilterSettingsAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckIpAddressAsync("192.0.2.1"));
+            (await _service.IsIpAllowedAsync("192.0.2.1")).Should().BeTrue();
 
             _mockLogger.Verify(
                 x => x.Log(
@@ -460,6 +472,22 @@ namespace ConduitLLM.Tests.Admin.Services
                     It.IsAny<Exception>(),
                     It.IsAny<Func<It.IsAnyType, Exception, string>>()),
                 Times.Once);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task CheckIpAddressAsync_RulesUnavailable_OnlyEnforcementUsesDefault(bool defaultAllow)
+        {
+            _mockOptions.Setup(o => o.CurrentValue).Returns(new IpFilterOptions { Enabled = true, DefaultAllow = defaultAllow });
+            _mockIpFilterRepo.Setup(r => r.GetEnabledAsync(default)).ThrowsAsync(new InvalidOperationException());
+            _mockIpFilterRepo.Setup(r => r.ListAsync(default)).ThrowsAsync(new InvalidOperationException());
+            _mockIpFilterRepo.Setup(r => r.GetByVirtualKeyIdAsync(2, default)).ThrowsAsync(new InvalidOperationException());
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetAllFiltersAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetFiltersByVirtualKeyIdAsync(2));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckIpAddressAsync("192.0.2.1"));
+            (await _service.IsIpAllowedAsync("192.0.2.1")).Should().Be(defaultAllow);
         }
 
         #endregion

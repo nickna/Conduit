@@ -37,7 +37,7 @@ import { modals } from '@mantine/modals';
 import { fetchModelCostById, fetchModelCosts, useDeleteModelCost } from '../hooks/useModelCostsApi';
 import { ModelCost } from '../types/modelCost';
 import { PricingModel, ModelType } from '@/lib/admin-api';
-import { EditModelCostModal } from './EditModelCostModal';
+import { ModelCostEditorModal } from './ModelCostEditorModal';
 import { ViewModelCostModal } from './ViewModelCostModal';
 import { formatters } from '@/lib/utils/formatters';
 import { CallToActionEmpty } from './CallToActionEmpty';
@@ -412,7 +412,7 @@ export function ModelCostsTable({ hasProviders, hasModelMappings }: ModelCostsTa
                       <Table.Td>
                         <Menu position="bottom-end" withinPortal>
                           <Menu.Target>
-                            <ActionIcon variant="subtle" size="sm">
+                            <ActionIcon variant="subtle" size="sm" aria-label={`Actions for ${cost.costName}`}>
                               <IconDots size={16} />
                             </ActionIcon>
                           </Menu.Target>
@@ -461,13 +461,10 @@ export function ModelCostsTable({ hasProviders, hasModelMappings }: ModelCostsTa
       </Card>
 
       {editingCost && (
-        <EditModelCostModal
-          isOpen={!!editingCost}
-          modelCost={editingCost}
+        <ModelCostEditorModal
+          key={editingCost.id}
+          existingCost={editingCost}
           onClose={() => setEditingCost(null)}
-          onSuccess={() => {
-            setEditingCost(null);
-          }}
         />
       )}
 

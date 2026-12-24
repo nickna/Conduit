@@ -77,7 +77,7 @@ describe('single mapping mutations', () => {
       priority: 5,
       weight: 1.4,
       isEnabled: false,
-      providerOptions: undefined,
+      providerOptions: { route: null },
     };
     update.mockResolvedValue();
 

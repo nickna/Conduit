@@ -26,7 +26,8 @@ import {
   IconBolt,
   IconRefresh
 } from '@tabler/icons-react';
-import { useRouter, usePathname } from 'next/navigation';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 const navigationSections = [
   {
@@ -83,13 +84,13 @@ const navigationSections = [
   }
 ];
 
-export function Sidebar() {
-  const router = useRouter();
-  const pathname = usePathname();
+const destinations = navigationSections.flatMap(section => section.items)
+  .sort((a, b) => b.href.length - a.href.length);
 
-  const handleItemClick = (href: string) => {
-    router.push(href);
-  };
+export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const current = destinations.find(item =>
+    pathname === item.href || pathname.startsWith(`${item.href}/`));
 
   return (
     <ScrollArea h="100%" p="md">
@@ -103,14 +104,18 @@ export function Sidebar() {
               {section.items.map((item) => (
                 <NavLink
                   key={item.id}
+                  component={Link}
+                  href={item.href}
+                  prefetch={false}
+                  aria-current={current === item ? 'page' : undefined}
                   label={item.label}
                   leftSection={
-                    <ThemeIcon size="sm" variant={pathname === item.href ? 'filled' : 'light'}>
+                    <ThemeIcon size="sm" variant={current === item ? 'filled' : 'light'}>
                       <item.icon size={16} />
                     </ThemeIcon>
                   }
-                  active={pathname === item.href}
-                  onClick={() => handleItemClick(item.href)}
+                  active={current === item}
+                  onClick={onNavigate}
                 />
               ))}
             </Stack>

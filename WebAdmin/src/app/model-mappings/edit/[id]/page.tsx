@@ -31,6 +31,10 @@ import type {
 } from '@/lib/admin-api';
 
 import { findMappingAssociation, mappingChanges } from '../mappingEdit';
+import { parseJsonObject } from '@/lib/utils/jsonMergePatch';
+import { ProviderOptionsInput, supportsProviderOptions, validateProviderOptions } from '@/components/modelmappings/ProviderOptionsInput';
+import { createMappingFormValidation } from '@/components/modelmappings/mappingFormValidation';
+import { useUpdateModelMapping } from '@/hooks/useModelMappingsApi';
 
 interface AssociationDetails extends ModelProviderAvailabilityDto {
   modelId: number;
@@ -46,6 +50,8 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
   // Form state
   const [modelAlias, setModelAlias] = useState<string>('');
   const [providerId, setProviderId] = useState<string>('');
+  const [providerOptions, setProviderOptions] = useState('');
+  const [optionsError, setOptionsError] = useState<string | null>(null);
   const [priority, setPriority] = useState<number>(100);
   const [weight, setWeight] = useState<number>(1);
   const [isEnabled, setIsEnabled] = useState<boolean>(true);
@@ -57,9 +63,10 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
   
   // UI state
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isSaving, setIsSaving] = useState<boolean>(false);
+  const updateMapping = useUpdateModelMapping();
   const [error, setError] = useState<string>('');
   const [modelAliasError, setModelAliasError] = useState<string>('');
+  const showOptions = supportsProviderOptions(associationDetails ?? undefined, Number(providerId));
 
   useEffect(() => {
     if (!isValidId) return;
@@ -94,6 +101,7 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
         // Set form values
         setModelAlias(mappingData.modelAlias);
         setProviderId(mappingData.providerId.toString());
+        setProviderOptions(mappingData.providerOptions ? JSON.stringify(mappingData.providerOptions, null, 2) : '');
         setPriority(mappingData.priority ?? 100);
         setWeight(mappingData.weight ?? 1);
         setIsEnabled(mappingData.isEnabled);
@@ -111,25 +119,12 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
   }, [isValidId, mappingId]);
 
   const validateModelAlias = (value: string): boolean => {
-    if (!value?.trim()) {
-      setModelAliasError('Model alias is required');
-      return false;
-    }
-    
-    const duplicate = existingMappings.find(m => 
-      m.modelAlias === value && m.providerId.toString() === providerId && m.id !== mappingId
-    );
-    
-    if (duplicate) {
-      setModelAliasError('This alias/provider candidate already exists');
-      return false;
-    }
-    
-    setModelAliasError('');
-    return true;
+    const message = createMappingFormValidation(existingMappings, mappingId).modelAlias(value, { providerId });
+    setModelAliasError(message ?? '');
+    return message === null;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!validateModelAlias(modelAlias)) return;
@@ -142,6 +137,15 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
     if (!currentMapping) {
       notify.error('The current model mapping is unavailable');
       return;
+    }
+
+    // Keep a disable-only PATCH possible for old mappings with reserved options.
+    const originalOptions = currentMapping.providerOptions ? JSON.stringify(currentMapping.providerOptions, null, 2) : '';
+    const optionsChanged = showOptions && providerOptions !== originalOptions;
+    if (optionsChanged) {
+      const message = validateProviderOptions(providerOptions);
+      setOptionsError(message);
+      if (message) return;
     }
     
     // Validate that the selected provider is valid for this association
@@ -156,30 +160,15 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
       }
     }
     
-    try {
-      setIsSaving(true);
-
-      const updateData = mappingChanges(currentMapping, {
-        modelAlias, providerId: Number(providerId), priority, weight, isEnabled,
-      });
-      if (Object.keys(updateData).length === 0) {
-        router.push('/model-mappings');
-        return;
-      }
-
-      await withAdminClient((client: ConduitAdminClient) => 
-        client.modelMappings.update(mappingId, updateData)
-      );
-
-      notify.success('Model mapping updated successfully');
-
+    const data = mappingChanges(currentMapping, {
+      modelAlias, providerId: Number(providerId), priority, weight, isEnabled,
+      providerOptions: optionsChanged ? parseJsonObject(providerOptions) : undefined,
+    });
+    if (Object.keys(data).length === 0) {
       router.push('/model-mappings');
-    } catch (err) {
-      console.error('Error updating mapping:', err);
-      notify.error(err, 'Failed to update model mapping');
-    } finally {
-      setIsSaving(false);
+      return;
     }
+    updateMapping.mutate({ id: mappingId, data }, { onSuccess: () => router.push('/model-mappings') });
   };
 
   // Handle invalid ID case
@@ -279,7 +268,7 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
           </Card>
         )}
         
-        <form onSubmit={(e) => void handleSubmit(e)}>
+        <form onSubmit={handleSubmit}>
           <Stack>
             <TextInput
               label="Model Alias"
@@ -310,13 +299,22 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
               required
             />
 
+            {showOptions && (
+              <ProviderOptionsInput
+                value={providerOptions}
+                onChange={value => { setProviderOptions(value); setOptionsError(null); }}
+                error={optionsError}
+              />
+            )}
+
             <NumberInput
               label="Priority"
               description="Lower values have higher priority (0-1000)"
               min={0}
               max={1000}
               value={priority}
-              onChange={(val) => setPriority(Number(val) || 100)}
+              allowDecimal={false}
+              onChange={val => setPriority(val === '' ? 100 : Number(val))}
             />
 
             <NumberInput
@@ -340,7 +338,7 @@ export default function EditModelMappingPage({ params }: { params: Promise<{ id:
               <Button variant="subtle" onClick={() => router.push('/model-mappings')}>
                 Cancel
               </Button>
-              <Button type="submit" loading={isSaving} disabled={!associationDetails}>
+              <Button type="submit" loading={updateMapping.isPending} disabled={!associationDetails}>
                 Save Changes
               </Button>
             </Group>

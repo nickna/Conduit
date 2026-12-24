@@ -8,6 +8,9 @@ namespace ConduitLLM.Admin.Interfaces;
 /// </summary>
 public interface IMediaDeletionEngine
 {
+    /// <summary>Checks the effective mode on the replica executing the cleanup.</summary>
+    bool IsDryRun(bool force);
+
     /// <summary>
     /// Executes one named cleanup operation and records its status and metrics.
     /// </summary>

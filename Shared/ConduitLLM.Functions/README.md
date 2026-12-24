@@ -94,6 +94,8 @@ The Admin credential endpoints protect configuration-scoped secrets through `IFu
 
 Costs carry a pricing model, rates, JSONB pricing configuration, effective/expiry dates and priority. Configurations can map to several costs. `FunctionCostService.GetCostForConfigurationAsync` considers active mappings and eligible costs before selecting by priority and effective date.
 
+Use [WebAdmin or the Admin API](../../docs/api-guides/function-resources.md#assigning-and-checking-function-prices) to save a price and its configuration assignments together and check which price is effective.
+
 ### FunctionExecution
 
 The entity supports `Pending`, `Running`, `Completed`, `Failed`, `Cancelled` and `TimedOut` states. The inline service starts its normal record in `Running` and records the provider outcome.

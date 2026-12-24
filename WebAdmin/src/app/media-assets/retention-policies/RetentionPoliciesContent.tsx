@@ -35,6 +35,7 @@ import {
 } from '@tabler/icons-react';
 import { notify } from '@/lib/notifications';
 import { withAdminClient } from '@/lib/client/adminClient';
+import { DeletePolicyModal } from './DeletePolicyModal';
 import { formatters } from '@/lib/utils/formatters';
 import type { MediaRetentionPolicy, CreateMediaRetentionPolicyRequest, UpdateMediaRetentionPolicyRequest } from '@/lib/admin-api';
 
@@ -84,9 +85,7 @@ export default function RetentionPoliciesContent() {
   const [saving, setSaving] = useState(false);
 
   // Delete confirmation
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deletingPolicy, setDeletingPolicy] = useState<MediaRetentionPolicy | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   const fetchPolicies = useCallback(async () => {
     try {
@@ -171,7 +170,6 @@ export default function RetentionPoliciesContent() {
             : Math.round(formData.maxStorageSizeMb * 1024 * 1024),
           maxFileCount: formData.maxFileCount,
           quotaExceededBehavior: formData.quotaExceededBehavior,
-          // isActive removed from CreateMediaRetentionPolicyRequest in #1038 (create defaults active)
         };
         await withAdminClient(client =>
           client.media.createRetentionPolicy(createData)
@@ -205,25 +203,6 @@ export default function RetentionPoliciesContent() {
       notify.error(err, 'Failed to save policy');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!deletingPolicy) return;
-
-    setDeleting(true);
-    try {
-      await withAdminClient(client =>
-        client.media.deleteRetentionPolicy(deletingPolicy.id)
-      );
-      notify.success(`Policy "${deletingPolicy.name}" deleted`);
-      setDeleteModalOpen(false);
-      setDeletingPolicy(null);
-      void fetchPolicies();
-    } catch (err) {
-      notify.error(err, 'Failed to delete policy');
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -271,6 +250,9 @@ export default function RetentionPoliciesContent() {
         {policy.description && (
           <Text size="xs" c="dimmed" mt={4}>{policy.description}</Text>
         )}
+        {policy.virtualKeyGroupCount !== undefined && (
+          <Text size="xs" c="dimmed">{policy.virtualKeyGroupCount} assigned groups</Text>
+        )}
       </Table.Td>
       <Table.Td>
         <Badge color="green" variant="light">{policy.positiveBalanceRetentionDays}d</Badge>
@@ -309,7 +291,7 @@ export default function RetentionPoliciesContent() {
       <Table.Td>
         <Menu shadow="md" width={200}>
           <Menu.Target>
-            <ActionIcon variant="subtle" color="gray">
+            <ActionIcon variant="subtle" color="gray" aria-label={`Actions for ${policy.name}`}>
               <IconDotsVertical size={16} />
             </ActionIcon>
           </Menu.Target>
@@ -332,13 +314,10 @@ export default function RetentionPoliciesContent() {
             <Menu.Item
               color="red"
               leftSection={<IconTrash size={14} />}
-              onClick={() => {
-                setDeletingPolicy(policy);
-                setDeleteModalOpen(true);
-              }}
+              onClick={() => setDeletingPolicy(policy)}
               disabled={policy.isDefault}
             >
-              Delete
+              {policy.virtualKeyGroupCount ? 'Reassign or delete' : 'Delete'}
             </Menu.Item>
           </Menu.Dropdown>
         </Menu>
@@ -527,12 +506,16 @@ export default function RetentionPoliciesContent() {
               checked={formData.respectRecentAccess}
               onChange={(e) => setFormData({ ...formData, respectRecentAccess: e.currentTarget.checked })}
             />
-            <Switch
-              label="Active"
-              description="Policy can be assigned"
-              checked={formData.isActive}
-              onChange={(e) => setFormData({ ...formData, isActive: e.currentTarget.checked })}
-            />
+            {modalMode === 'edit' ? (
+              <Switch
+                label="Active"
+                description="Policy can be assigned"
+                checked={formData.isActive}
+                onChange={(e) => setFormData({ ...formData, isActive: e.currentTarget.checked })}
+              />
+            ) : (
+              <Text size="sm" c="dimmed">New policies are active when created.</Text>
+            )}
           </SimpleGrid>
 
           {formData.respectRecentAccess && publicMediaBaseUrlConfigured && (
@@ -571,35 +554,13 @@ export default function RetentionPoliciesContent() {
         </Stack>
       </Modal>
 
-      {/* Delete Confirmation Modal */}
-      <Modal
-        opened={deleteModalOpen}
-        onClose={() => setDeleteModalOpen(false)}
-        title="Delete Policy"
-        size="sm"
-      >
-        <Stack gap="md">
-          <Text>
-            Are you sure you want to delete the policy <strong>{deletingPolicy?.name}</strong>?
-          </Text>
-          <Text size="sm" c="dimmed">
-            This action cannot be undone. Virtual key groups using this policy will fall back to the default policy.
-          </Text>
-          <Group justify="flex-end">
-            <Button variant="subtle" onClick={() => setDeleteModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              color="red"
-              onClick={() => void handleDelete()}
-              loading={deleting}
-              leftSection={<IconTrash size={16} />}
-            >
-              Delete
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
+      {deletingPolicy && (
+        <DeletePolicyModal policy={deletingPolicy} policies={policies}
+          onClose={() => {
+            setDeletingPolicy(null);
+            void fetchPolicies();
+          }} />
+      )}
     </Stack>
   );
 }

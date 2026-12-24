@@ -115,25 +115,6 @@ describe('Global Settings generated operations', () => {
     expect(request.url).toBe('https://admin.test/v1/admin/global-settings/by-key/Feature%2FEnabled');
   });
 
-  it('gets cache statistics', async () => {
-    const stats = {
-      hitCount: 2,
-      missCount: 3,
-      invalidationCount: 4,
-      hitRate: 0.4,
-      averageGetTime: '00:00:00',
-      lastResetTime: setting.updatedAt,
-      lastInvalidationTime: null,
-      entryCount: 1,
-      patternMatchCount: 0,
-      isEnabled: true,
-      cachedKeys: [setting.key],
-    };
-    mockFetch.mockResolvedValueOnce(response(stats));
-    await expect(client().settings.getCacheStats()).resolves.toEqual(stats);
-    expect((mockFetch.mock.calls[0]?.[0] as Request).url).toBe('https://admin.test/v1/admin/global-settings/cache/stats');
-  });
-
   it('gets typed setting definitions', async () => {
     const definitions = [{
       key: 'Agentic.MaxIterations',

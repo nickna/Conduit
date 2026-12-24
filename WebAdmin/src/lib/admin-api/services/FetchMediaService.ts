@@ -1,4 +1,5 @@
 import { readAllPages } from '../client/pagination';
+import type { components } from '@/generated/admin-api';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { RequestConfig } from '../client/types';
 import { HttpMethod } from '../client/HttpMethod';
@@ -53,14 +54,15 @@ export class FetchMediaService {
 
   async cleanupMedia(request: MediaCleanupRequest, config?: RequestConfig): Promise<MediaCleanupResponse> {
     const force = request.force ?? false;
+    const { expectedDryRun } = request;
     if (request.type === 'expired') return this.client.executeContractOperation('/v1/admin/media-assets/cleanup/expired', HttpMethod.POST,
-      (c, o) => c.POST('/v1/admin/media-assets/cleanup/expired', { ...o, params: { query: { force } } }), config) as Promise<MediaCleanupResponse>;
+      (c, o) => c.POST('/v1/admin/media-assets/cleanup/expired', { ...o, params: { query: { force, expectedDryRun } } }), config);
     if (request.type === 'reconciliation') return this.client.executeContractOperation('/v1/admin/media-assets/cleanup/orphaned', HttpMethod.POST,
-      (c, o) => c.POST('/v1/admin/media-assets/cleanup/orphaned', { ...o, params: { query: { force } } }), config) as Promise<MediaCleanupResponse>;
+      (c, o) => c.POST('/v1/admin/media-assets/cleanup/orphaned', { ...o, params: { query: { force, expectedDryRun } } }), config);
     if (request.type !== 'prune') throw new Error('Invalid cleanup type');
     const body = { daysToKeep: request.daysToKeep, force };
     return this.client.executeContractOperation('/v1/admin/media-assets/cleanup/prune', HttpMethod.POST,
-      (c, o) => c.POST('/v1/admin/media-assets/cleanup/prune', { ...o, body }), config, body) as Promise<MediaCleanupResponse>;
+      (c, o) => c.POST('/v1/admin/media-assets/cleanup/prune', { ...o, params: { query: { expectedDryRun } }, body }), config, body);
   }
 
   async restoreMedia(id: string, config?: RequestConfig): Promise<MediaRestoreResponse> {
@@ -105,9 +107,15 @@ export class FetchMediaService {
     const rows = await readAllPages(paging => this.client.executeContractRead('/v1/admin/media-retention-policies', (c, o) => c.GET('/v1/admin/media-retention-policies', { ...o, params: { query: paging } }), config), config?.signal);
     return rows as MediaRetentionPolicy[];
   }
-  async getRetentionPolicy(id: number, config?: RequestConfig): Promise<MediaRetentionPolicy> {
+  async getRetentionPolicy(id: number, config?: RequestConfig): Promise<components['schemas']['MediaRetentionPolicyDetailDto']> {
     return this.client.executeContractRead(`/v1/admin/media-retention-policies/${id}`,
-      (c, o) => c.GET('/v1/admin/media-retention-policies/{id}', { ...o, params: { path: { id } } }), config) as Promise<MediaRetentionPolicy>;
+      (c, o) => c.GET('/v1/admin/media-retention-policies/{id}', { ...o, params: { path: { id } } }), config);
+  }
+  async assignRetentionPolicyToGroup(policyId: number, groupId: number, config?: RequestConfig): Promise<void> {
+    await this.client.executeContractOperation(`/v1/admin/media-retention-policies/${policyId}/group-assignments/${groupId}`, HttpMethod.POST,
+      (c, o) => c.POST('/v1/admin/media-retention-policies/{policyId}/group-assignments/{groupId}', {
+        ...o, params: { path: { policyId, groupId } },
+      }), config);
   }
   async createRetentionPolicy(data: CreateMediaRetentionPolicyRequest, config?: RequestConfig): Promise<MediaRetentionPolicy> {
     return this.client.executeContractOperation('/v1/admin/media-retention-policies', HttpMethod.POST,
