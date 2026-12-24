@@ -123,8 +123,19 @@ Send the JSON bodies with `Content-Type: application/json`.
 Admin fetches the selected files again, verifies their hashes and rechecks the
 preview before committing all selections together. Check `modelsCreated`,
 `modelsUpdated`, `pricesCreated`, `pricesUpdated` and `skipped` in the result.
-Model changes invalidate Gateway discovery. Price changes also invalidate billing
-[caches](../operations/application-cache.md).
+
+A successful apply confirms that Admin committed the changes. Gateway can
+still display or charge the previous rate. With PostgreSQL messaging, Gateway
+processes invalidation events asynchronously. Model changes invalidate
+discovery and price changes also invalidate billing caches. The `InMemory`
+transport used in development and CI keeps events in the Admin process, so
+a separate Gateway never receives them.
+
+If discovery caching and pricing are enabled, repeat
+`GET /v1/conduit/discovery/models` to check the displayed rate. Discovery
+reads prices independently of the billing cache.
+To verify billing, [check event delivery and the effective price](../operations/application-cache.md#mapping-and-price-changes)
+for the selected mapping.
 
 | HTTP status | Next step |
 | --- | --- |
