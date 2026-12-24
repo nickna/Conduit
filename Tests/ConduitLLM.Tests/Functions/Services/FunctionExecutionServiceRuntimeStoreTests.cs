@@ -286,10 +286,6 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
     [InlineData(true, "scoped-primary", "opaque-scoped-primary")]
     [InlineData(false, "scoped-first", "opaque-scoped-first")]
     [InlineData(true, "scoped-first", "opaque-scoped-first")]
-    [InlineData(false, "global-primary", "opaque-global-primary")]
-    [InlineData(true, "global-primary", "opaque-global-primary")]
-    [InlineData(false, "global-first", "opaque-global-first")]
-    [InlineData(true, "global-first", "opaque-global-first")]
     public async Task CredentialTierAndMcpToolInjectionPreserveOpaqueSecretsAndOriginalUsageArguments(
         bool runtime, string tier, string selectedSecret)
     {
@@ -300,16 +296,11 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
             Credential("opaque-other-owner", Fixture.ConfigurationId + 1, true),
             Credential("opaque-disabled", Fixture.ConfigurationId, true, false),
             Credential("opaque-global-first", null, false),
-            Credential("opaque-global-primary", null, true)
+            Credential("opaque-global-primary", null, true),
+            Credential("opaque-scoped-first", Fixture.ConfigurationId, false)
         ];
-        if (tier.StartsWith("scoped", StringComparison.Ordinal))
-        {
-            fixture.Credentials.Add(Credential("opaque-scoped-first", Fixture.ConfigurationId, false));
-            if (tier == "scoped-primary")
-                fixture.Credentials.Add(Credential("opaque-scoped-primary", Fixture.ConfigurationId, true));
-        }
-        if (tier == "global-first")
-            fixture.Credentials.RemoveAll(value => value.ApiKey == "opaque-global-primary");
+        if (tier == "scoped-primary")
+            fixture.Credentials.Add(Credential("opaque-scoped-primary", Fixture.ConfigurationId, true));
         fixture.Parameters[McpReservedParameterKeys.ToolName] = "model-supplied-value";
         var original = JsonSerializer.Serialize(fixture.Parameters, FunctionsJsonContext.Default.DictionaryStringObject);
 
@@ -328,6 +319,44 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
     }
 
     [Theory]
+    [InlineData(false, FunctionProviderType.Exa, false)]
+    [InlineData(true, FunctionProviderType.Exa, false)]
+    [InlineData(false, FunctionProviderType.Exa, true)]
+    [InlineData(true, FunctionProviderType.Exa, true)]
+    [InlineData(false, FunctionProviderType.Tavily, false)]
+    [InlineData(true, FunctionProviderType.Tavily, false)]
+    [InlineData(false, FunctionProviderType.Tavily, true)]
+    [InlineData(true, FunctionProviderType.Tavily, true)]
+    public async Task ProviderWideFallbackUsesPrimaryOrFirstEnabledCredentialWhenNoMatchingScope(
+        bool runtime, FunctionProviderType provider, bool hasPrimary)
+    {
+        using var fixture = new Fixture(runtime);
+        fixture.Configuration.ProviderType = provider;
+        fixture.Credentials =
+        [
+            Credential("opaque-other-owner", Fixture.ConfigurationId + 1, true, provider: provider),
+            Credential("opaque-disabled", Fixture.ConfigurationId, true, false, provider),
+            Credential("opaque-global-first", null, false, provider: provider),
+            Credential("opaque-global-second", null, hasPrimary, provider: provider)
+        ];
+        var original = JsonSerializer.Serialize(fixture.Parameters, FunctionsJsonContext.Default.DictionaryStringObject);
+
+        var result = await fixture.ExecuteAsync();
+
+        var selectedSecret = hasPrimary ? "opaque-global-second" : "opaque-global-first";
+        Assert.Equal(new[] { selectedSecret }, fixture.RevealedSecrets);
+        Assert.Equal("revealed:" + selectedSecret, fixture.ProviderSecret);
+        Assert.Equal(ExecutionState.Completed, result.State);
+        Assert.Equal(1, fixture.ProviderCalls);
+        Assert.Same(fixture.Parameters, fixture.ProviderParameters);
+        Assert.Same(fixture.Parameters, fixture.UsageParameters);
+        Assert.Equal(original, JsonSerializer.Serialize(fixture.Parameters, FunctionsJsonContext.Default.DictionaryStringObject));
+        AssertRequest(result.RequestJson, fixture.Parameters, null, null);
+        Assert.All(fixture.Credentials, value => Assert.StartsWith("opaque-", value.ApiKey));
+        fixture.AssertBoundary(1, 1);
+    }
+
+    [Theory]
     [InlineData(false, "missing")]
     [InlineData(true, "missing")]
     [InlineData(false, "disabled")]
@@ -338,6 +367,8 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
     [InlineData(true, "credentials")]
     [InlineData(false, "disabled-credentials")]
     [InlineData(true, "disabled-credentials")]
+    [InlineData(false, "global-mcp-credentials")]
+    [InlineData(true, "global-mcp-credentials")]
     public async Task PreProviderRejectionsRecordAnUnbilledFailureAndRethrow(bool runtime, string failure)
     {
         using var fixture = new Fixture(runtime);
@@ -615,7 +646,7 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
     {
         using var fixture = new Fixture(runtime);
         fixture.Configuration.ProviderType = FunctionProviderType.Mcp;
-        fixture.Credentials[0].ProviderType = FunctionProviderType.Mcp;
+        fixture.Credentials = [Credential("opaque-scoped", Fixture.ConfigurationId, true)];
         fixture.EstimateError = new InvalidOperationException("no optional MCP estimate");
         fixture.CostError = new InvalidOperationException("no optional MCP actual pricing");
         var result = await fixture.ExecuteAsync();
@@ -624,6 +655,7 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
         Assert.Equal(0m, result.ActualCost);
         AssertCost(result.CostCalculationDetails, 0m, 0m, 200);
         Assert.Equal(1, fixture.ProviderCalls);
+        Assert.Equal("revealed:opaque-scoped", fixture.ProviderSecret);
         fixture.AssertBoundary(1, 1);
     }
 
@@ -703,6 +735,16 @@ public sealed class FunctionExecutionServiceRuntimeStoreTests
             case "credentials":
                 fixture.Credentials.Clear();
                 return "No credentials configured for provider type Exa";
+            case "global-mcp-credentials":
+                fixture.Configuration.ProviderType = FunctionProviderType.Mcp;
+                fixture.Credentials =
+                [
+                    Credential("opaque-global-first", null, false),
+                    Credential("opaque-global-primary", null, true),
+                    Credential("opaque-other-server", Fixture.ConfigurationId + 1, true),
+                    Credential("opaque-disabled", Fixture.ConfigurationId, true, false)
+                ];
+                return "No enabled credentials found for provider type Mcp";
             case "disabled-credentials":
                 fixture.Credentials =
                 [

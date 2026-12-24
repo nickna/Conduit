@@ -296,22 +296,51 @@ public class FunctionExecutionRepository : RepositoryBase<FunctionExecution, Gui
 
     #region Cleanup Operations
 
-    /// <inheritdoc/>
-    public async Task<int> DeleteOldExecutionsAsync(DateTime olderThan, CancellationToken cancellationToken = default)
+    private static IQueryable<FunctionExecution> EligibleForCleanup(ConduitDbContext context, FunctionExecutionCleanup scope)
+    {
+        var query = context.FunctionExecutions.Where(e => e.RequestedAt < scope.Cutoff &&
+            (e.State == ExecutionState.Completed || e.State == ExecutionState.Cancelled ||
+             e.State == ExecutionState.Failed || e.State == ExecutionState.TimedOut) &&
+            e.NextRetryAt == null && e.LeasedBy == null && e.LeaseExpiryTime == null);
+        if (scope.ConfigurationId is int id)
+            query = query.Where(e => e.FunctionConfigurationId == id);
+        if (scope.State is ExecutionState state)
+            query = query.Where(e => e.State == state);
+        return query;
+    }
+
+    public async Task<int> CountForCleanupAsync(FunctionExecutionCleanup scope, CancellationToken cancellationToken = default)
     {
         await using var context = await DbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await EligibleForCleanup(context, scope).CountAsync(cancellationToken);
+    }
 
-        var oldExecutions = await GetDbSet(context)
-            .Where(e => e.RequestedAt < olderThan)
-            .ToListAsync(cancellationToken);
+    public async Task<int?> DeleteOldExecutionsAsync(FunctionExecutionCleanup scope, int? expectedCount = null,
+        CancellationToken cancellationToken = default)
+    {
+        await using var context = await DbContextFactory.CreateDbContextAsync(cancellationToken);
+        var query = EligibleForCleanup(context, scope);
+        if (!context.Database.IsRelational())
+        {
+            var rows = await query.ToListAsync(cancellationToken);
+            if (expectedCount.HasValue && rows.Count != expectedCount)
+                return null;
+            context.FunctionExecutions.RemoveRange(rows);
+            await context.SaveChangesAsync(cancellationToken);
+            return rows.Count;
+        }
 
-        GetDbSet(context).RemoveRange(oldExecutions);
-        int count = await context.SaveChangesAsync(cancellationToken);
+        return await ResourceMutationGuard.ExecuteOnceAsync<int?>(context, async () =>
+        {
+            // Reapply state and lease checks in the DELETE itself. Roll back on a stale preview.
+            await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            var count = await query.ExecuteDeleteAsync(cancellationToken);
+            if (expectedCount.HasValue && count != expectedCount)
+                return null;
+            await transaction.CommitAsync(cancellationToken);
 
-        Logger.LogInformation("Deleted {Count} old function executions older than {OlderThan}",
-            count, olderThan);
-
-        return count;
+            return count;
+        });
     }
 
     #endregion

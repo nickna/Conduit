@@ -21,7 +21,8 @@ public interface IAnalyticsService
         string? model = null,
         int? virtualKeyId = null,
         int? status = null,
-        string? statusGroup = null);
+        string? statusGroup = null,
+        bool exactModel = false);
 
     /// <summary>
     /// Gets a single log entry by ID

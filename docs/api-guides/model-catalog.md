@@ -30,6 +30,38 @@ before saving because several identifiers can share a price. Enter `0` for
 an explicit zero embedding or audio rate. Clearing an optional rate removes
 the override. Unchanged rates retain their stored precision.
 
+**Model Pricing → View Details** and **Models → View Pricing** show the same
+rates and units. For media, check the base rate and any resolution or quality
+multipliers. Token tiers depend on input context. Rules-based pricing requires
+a positive default rate for unmatched requests. The visual and JSON editors
+share the same draft. Correct malformed rules in the JSON editor before saving.
+
+## Exchange prices by CSV
+
+1. Use **Model Pricing → Export CSV** on the installation you plan to update.
+   Keep all columns, including **Pricing Model**, **Pricing Configuration**,
+   **Association IDs** and the audio rates. IDs refer to this installation.
+   The names in **Associated Model Aliases** are provider identifiers for these
+   IDs, including identifiers without a routing alias.
+2. Edit the prices in the CSV and review the assignment IDs. Use a new cost name
+   to create a price. Matching names replace the editable price fields and
+   assignments. A blank optional rate clears the override. Moving an identifier
+   to a different price changes billing for every route that uses it. Existing
+   effective and expiry dates stay in place.
+3. Choose **Import CSV**, check the preview, then import. Each price needs at
+   least one identifier. WebAdmin checks the names against the current catalog
+   and rejects conflicting assignments. Check the reported successes and errors
+   before retrying failed rows. Each price is saved independently.
+
+Legacy WebAdmin CSV files support standard chat rates only and require
+unambiguous mapping aliases. WebAdmin blocks numeric values that would lose
+precision in the browser. For those prices use a decimal-aware client with
+the Admin JSON API. Read the paginated `GET /v1/admin/model-costs` response
+and send complete price rows as `CreateModelCostDto` objects to
+`POST /v1/admin/model-costs/import?snapshot=true`, the same operation WebAdmin
+uses for complete CSV rows.
+Omitting `snapshot` keeps the merge behavior for older callers.
+
 ## Which prices change?
 
 New prices and changes to previously imported, unmodified rates are selected

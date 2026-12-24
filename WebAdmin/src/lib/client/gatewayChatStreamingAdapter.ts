@@ -10,11 +10,40 @@ import {
   isToolExecutingEvent,
   isToolResultEvent,
   buildMessageContent,
+  inferAttachmentKind,
+  type MessageContent,
   type StreamingCallbacks,
   type StreamMessageOptions,
   type StreamingError
 } from '@/lib/gateway-api';
 
+
+// Keep diagnostic shapes, never the prompt, credentials, signed URLs or inline files.
+function requestPreview(request: Record<string, unknown> & {
+  messages: Array<{ role: string; content: MessageContent }>;
+}) {
+  const redacted = '[redacted]';
+  const visibleFields = ['stream', 'temperature', 'max_tokens',
+    'top_p', 'frequency_penalty', 'presence_penalty', 'seed'];
+  const fields = Object.fromEntries(Object.entries(request).map(([key, value]) => {
+    if (value === undefined || key === 'model' || key === 'function_configuration_ids'
+      || (visibleFields.includes(key) && (typeof value === 'number' || typeof value === 'boolean'))) return [key, value];
+    if (key === 'plugins' && Array.isArray(value)) {
+      return [key, value.map((plugin: unknown) => plugin && typeof plugin === 'object'
+        && 'id' in plugin && plugin.id === 'file-parser' ? plugin : redacted)];
+    }
+    return [key, redacted];
+  }));
+  return {
+    ...fields,
+    messages: request.messages.map(({ role, content }) => ({
+      role,
+      content: Array.isArray(content)
+        ? content.map(({ type }) => ({ type, [type]: redacted }))
+        : redacted,
+    })),
+  };
+}
 
 /**
  * Delivers Gateway JSON responses and enhanced SSE streams to the same chat callbacks.
@@ -67,11 +96,25 @@ export class GatewayChatStreamingAdapter {
       const historyAttachments = (options.messages ?? []).flatMap(
         (historyMessage) => historyMessage.attachments ?? historyMessage.images ?? []
       );
-      const parser = [...historyAttachments, ...(attachments ?? [])].find(
-        (attachment) => attachment.kind === 'pdf' && attachment.parser && attachment.parser !== 'auto'
-      )?.parser;
+      const hasPdf = [...historyAttachments, ...(attachments ?? [])].some(item => inferAttachmentKind(item) === 'pdf');
       const dynamicParameters = options.dynamicParameters ?? {};
+      const plugins: unknown[] = Array.isArray(dynamicParameters.plugins)
+        ? dynamicParameters.plugins.filter((plugin: unknown) => !(plugin && typeof plugin === 'object'
+          && 'id' in plugin && plugin.id === 'file-parser'))
+        : [];
+      if (hasPdf && options.pdfParser && options.pdfParser !== 'auto') {
+        plugins.push({ id: 'file-parser', pdf: { engine: options.pdfParser } });
+      }
       const chatRequest = {
+        temperature: options.temperature,
+        max_tokens: options.maxTokens,
+        top_p: options.topP,
+        frequency_penalty: options.frequencyPenalty,
+        presence_penalty: options.presencePenalty,
+        seed: options.seed,
+        stop: options.stop,
+        response_format: options.responseFormat ? { type: options.responseFormat } : undefined,
+        ...dynamicParameters,
         messages: [
           ...(options.systemPrompt ? [{ role: 'system' as const, content: options.systemPrompt }] : []),
           ...(options.messages ?? []).map((historyMessage) => ({
@@ -87,22 +130,12 @@ export class GatewayChatStreamingAdapter {
           }
         ],
         model: options.model,
-        temperature: options.temperature,
-        max_tokens: options.maxTokens,
-        top_p: options.topP,
-        frequency_penalty: options.frequencyPenalty,
-        presence_penalty: options.presencePenalty,
-        seed: options.seed,
-        stop: options.stop,
-        response_format: options.responseFormat ? { type: options.responseFormat } : undefined,
-        ...dynamicParameters,
         stream: options.stream,
         function_configuration_ids: options.functionConfigurationIds,
-        ...(parser && !('plugins' in dynamicParameters)
-          ? { plugins: [{ id: 'file-parser', pdf: { engine: parser } }] }
-          : {})
+        plugins: plugins.length ? plugins : undefined,
       };
 
+      callbacks.onRequestPreview?.(requestPreview(chatRequest));
       // Start callback
       if (callbacks.onStart) {
         callbacks.onStart();

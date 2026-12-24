@@ -8,20 +8,14 @@ import {
   Group, 
   Text, 
   Button, 
-  Badge, 
   Progress, 
-  Collapse,
-  ActionIcon,
   Alert,
   List,
-  Box
 } from '@mantine/core';
 import { 
   IconVideo, 
   IconX, 
   IconAlertCircle,
-  IconChevronDown,
-  IconChevronUp,
   IconClock,
   IconHourglass,
   IconCircleCheck,
@@ -38,7 +32,11 @@ import { TimeDisplay } from '@/components/common/TimeDisplay';
 
 function CheckVideoStatus({ task }: { task: VideoTask }) {
   const [checking, setChecking] = useState(false);
-  const [message, setMessage] = useState<string>();
+  const [checks, setChecks] = useState<Array<{ timestamp: string; message: string }>>([]);
+  const recordCheck = (message: string) => {
+    const timestamp = new Date().toISOString();
+    setChecks(previous => [{ timestamp, message }, ...previous]);
+  };
   const { updateTask } = useVideoStore();
 
   const check = async () => {
@@ -54,12 +52,12 @@ function CheckVideoStatus({ task }: { task: VideoTask }) {
         updateTask(task.id, { status, error: response.error });
         notify.info(`Video task ${task.id} was ${status}.`);
       } else if (isActiveStatus(status)) {
-        setMessage(`Still in progress (${response.progress}%). Check again later.`);
+        recordCheck(`Still in progress (${response.progress}%). Check again later.`);
       } else {
-        setMessage('The Gateway has not confirmed an outcome. Check again later.');
+        recordCheck('The Gateway has not confirmed an outcome. Check again later.');
       }
     } catch {
-      setMessage('Status unavailable. Keep this task ID and check again later.');
+      recordCheck('Status unavailable. Keep this task ID and check again later.');
     } finally {
       setChecking(false);
     }
@@ -69,7 +67,19 @@ function CheckVideoStatus({ task }: { task: VideoTask }) {
     <Alert color="orange" title="Video outcome unknown">
       <Stack gap="xs" align="flex-start">
         <Text size="sm">Task {task.id}</Text>
-        <Text size="sm" role="status">{message ?? task.error}</Text>
+        <Text size="sm" role="status">{checks[0]?.message ?? task.error}</Text>
+        {checks.length > 1 && (
+          <details>
+            <summary>Previous status checks ({checks.length - 1})</summary>
+            <List size="sm" mt="xs">
+              {checks.slice(1).map(check => (
+                <List.Item key={check.timestamp}>
+                  <TimeDisplay date={check.timestamp} /> — {check.message}
+                </List.Item>
+              ))}
+            </List>
+          </details>
+        )}
         <Text size="sm">Check this task before submitting again. Your provider may have accepted the request.</Text>
         <Button size="xs" variant="light" loading={checking} onClick={() => void check()}>Check status</Button>
       </Stack>
@@ -80,7 +90,6 @@ function CheckVideoStatus({ task }: { task: VideoTask }) {
 export default function VideoQueue() {
   const { currentTask, taskHistory } = useVideoStore();
   const { cancelGeneration } = useEnhancedVideoGeneration();
-  const [retryHistoryOpen, setRetryHistoryOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
   const unresolved = taskHistory.filter(task => task.status === MediaGenerationStatus.Indeterminate)
@@ -120,12 +129,6 @@ export default function VideoQueue() {
             </Group>
           )}
           
-          {currentTask.retryCount > 0 && (
-            <Badge variant="light" size="sm">
-              Attempt {currentTask.retryCount + 1}/{3 + 1}
-            </Badge>
-          )}
-          
           {currentTask.progress > 0 && (
             <Progress 
               value={currentTask.progress} 
@@ -161,36 +164,6 @@ export default function VideoQueue() {
             >
               {currentTask.error}
             </Alert>
-          )}
-          
-          {currentTask.retryHistory.length > 0 && (
-            <Box>
-              <Group 
-                gap="xs" 
-                onClick={() => setRetryHistoryOpen(!retryHistoryOpen)}
-                style={{ cursor: 'pointer' }}
-              >
-                <ActionIcon variant="subtle" size="xs">
-                  {retryHistoryOpen ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
-                </ActionIcon>
-                <Text size="sm" c="dimmed">
-                  Retry History ({currentTask.retryHistory.length})
-                </Text>
-              </Group>
-              
-              <Collapse expanded={retryHistoryOpen}>
-                <List size="sm" mt="xs" spacing="xs">
-                  {currentTask.retryHistory.map((retry) => (
-                    <List.Item key={`${retry.attemptNumber}-${retry.timestamp}`}>
-                      <Text size="xs">
-                        <Text component="span" fw={500}>Attempt {retry.attemptNumber}:</Text> {retry.error}
-                        <Text component="span" c="dimmed"> (<TimeDisplay date={retry.timestamp} />)</Text>
-                      </Text>
-                    </List.Item>
-                  ))}
-                </List>
-              </Collapse>
-            </Box>
           )}
         </Stack>
       </Stack>

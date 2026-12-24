@@ -42,10 +42,10 @@ export function useEnhancedVideoGeneration() {
       
       // Prepare the video generation request - only model and dynamic parameters
       const request = {
-        prompt,
-        model: settings.model,
         // Include all dynamic parameters from the UI (duration, size, fps, style, etc.)
         ...dynamicParameters,
+        prompt,
+        model: settings.model,
       };
 
       // Track the task ID for use in callbacks
@@ -65,8 +65,7 @@ export function useEnhancedVideoGeneration() {
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
             settings,
-            retryCount: 0,
-            retryHistory: [],
+
           };
           addTask(task);
         },
@@ -110,7 +109,7 @@ export function useEnhancedVideoGeneration() {
       );
 
       // Wait for the result (this promise is already being tracked by callbacks)
-      await result;
+      return !!(await result);
       
     } catch (error) {
       // Use enhanced error handler with toast notifications
@@ -127,6 +126,7 @@ export function useEnhancedVideoGeneration() {
           'Please add credits to your account to generate videos.',
         ));
       }
+      return false;
     } finally {
       setActiveCount(count => count - 1);
     }

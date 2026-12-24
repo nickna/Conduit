@@ -15,6 +15,7 @@ import {
   type ChatErrorType,
   messageAttachments,
 } from '../types';
+import { compatible, historyAttachments, requestHistory, type AttachmentSupport, type PdfParser } from '../utils/chatContext';
 // Needs raw notifications API: .show is passed to the transport error handler,
 // .hide is used for dismissing retry notifications, and custom options (id, loading, autoClose,
 // withCloseButton) are used for retry notifications that notify doesn't support.
@@ -22,6 +23,9 @@ import { notifications } from '@mantine/notifications';
 
 interface ChatStreamingLogicParams {
   selectedModel: string | null;
+  support: AttachmentSupport;
+  pdfParser: PdfParser;
+  onParserChange: (parser: PdfParser) => void;
   messages: ChatMessage[];
   setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
   isLoading: boolean;
@@ -46,6 +50,9 @@ interface ChatStreamingLogicParams {
 
 export function useChatStreamingLogic({
   selectedModel,
+  support,
+  pdfParser,
+  onParserChange,
   messages,
   setMessages,
   isLoading,
@@ -87,45 +94,18 @@ export function useChatStreamingLogic({
     attachments?: ChatAttachment[],
     retry?: { userIndex: number; errorId: string },
   ) => {
-    // Get session parameters early (needed for both metadata and streaming options)
     const activeSession = getActiveSession();
     const sessionParams = activeSession?.parameters ?? {};
     const stream = supportsStreaming && (sessionParams.stream ?? true);
 
     // Retrying replaces the failed response in place. Later turns are not part of that request.
     const history = retry ? messages.slice(0, retry.userIndex) : messages;
-    const conversationHistory = (sendHistoryEnabled ? history : [])
-      .filter(m => m.role !== 'function' && !m.error)
+    const conversationHistory = requestHistory(history, sendHistoryEnabled)
       .map(m => ({
-        role: m.role as 'user' | 'assistant',
+        role: m.role,
         content: m.content,
         attachments: messageAttachments(m)
       }));
-
-    // Build the API request object that will be sent
-    const apiRequestData = {
-      messages: [
-        ...(sessionParams.systemPrompt ? [{ role: 'system' as const, content: sessionParams.systemPrompt }] : []),
-        ...conversationHistory,
-        {
-          role: 'user' as const,
-          content: inputMessage.trim(),
-          attachments
-        }
-      ],
-      model: selectedModel,
-      temperature: sessionParams.temperature,
-      max_tokens: sessionParams.maxTokens,
-      top_p: sessionParams.topP,
-      frequency_penalty: sessionParams.frequencyPenalty,
-      presence_penalty: sessionParams.presencePenalty,
-      seed: sessionParams.seed,
-      stop: sessionParams.stop && sessionParams.stop.length > 0 ? sessionParams.stop : undefined,
-      response_format: sessionParams.responseFormat === 'json_object' ? { type: 'json_object' } : undefined,
-      ...dynamicParameters,
-      stream,
-      function_configuration_ids: functionConfigurationIds,
-    };
 
     // Build function metadata if functions are selected
     const functionMetadata = functionConfigurationIds && functionConfigurationIds.length > 0 ? {
@@ -141,10 +121,7 @@ export function useChatStreamingLogic({
       content: inputMessage.trim(),
       attachments,
       timestamp: new Date(),
-      metadata: {
-        ...functionMetadata,
-        apiRequest: apiRequestData
-      }
+      metadata: functionMetadata
     };
 
     if (!retry) setMessages(prev => [...prev, userMessage]);
@@ -176,6 +153,7 @@ export function useChatStreamingLogic({
         model: selectedModel,
         stream,
         messages: conversationHistory,
+        pdfParser,
         attachments,
         systemPrompt: sessionParams.systemPrompt,
         temperature: sessionParams.temperature,
@@ -192,6 +170,12 @@ export function useChatStreamingLogic({
 
       // Create streaming callbacks
       const callbacks: StreamingCallbacks = {
+        onRequestPreview: requestPreview => {
+          const id = retry ? messages[retry.userIndex].id : userMessage.id;
+          setMessages(prev => prev.map(item => item.id === id
+            ? { ...item, metadata: { ...functionMetadata, requestPreview } }
+            : item));
+        },
         onStart: () => {
           // Dismiss retry notification if shown (retry succeeded)
           notifications.hide('chat-retry');
@@ -359,7 +343,7 @@ export function useChatStreamingLogic({
       inFlight.current = false;
       setTokensPerSecond(null);
     }
-  }, [messages, getActiveSession, performanceSettings, handleError, setMessages, setIsLoading, setStreamingContent, setStreamingChannel, setTokensPerSecond, setError, dynamicParameters, streamingAdapter, sendHistoryEnabled, functionConfigurationIds, availableFunctions, supportsStreaming, onFunctionDenied]);
+  }, [messages, pdfParser, getActiveSession, performanceSettings, handleError, setMessages, setIsLoading, setStreamingContent, setStreamingChannel, setTokensPerSecond, setError, dynamicParameters, streamingAdapter, sendHistoryEnabled, functionConfigurationIds, availableFunctions, supportsStreaming, onFunctionDenied]);
 
   const sendMessage = useCallback((
     input: string,
@@ -368,10 +352,16 @@ export function useChatStreamingLogic({
   ): boolean => {
     if (!input.trim() && !attachments?.length) return false;
     if (!selectedModel || isLoading || inFlight.current) return false;
+    const history = requestHistory(retry ? messages.slice(0, retry.userIndex) : messages, sendHistoryEnabled);
+    if (!compatible([...historyAttachments(history), ...(attachments ?? [])], support)) {
+      notifications.show({ color: 'orange', message: 'Select a model that supports all attachments in this request.' });
+      return false;
+    }
     inFlight.current = true;
     void dispatch(selectedModel, input, attachments, retry);
+    onParserChange('auto');
     return true;
-  }, [dispatch, selectedModel, isLoading]);
+  }, [dispatch, selectedModel, isLoading, messages, sendHistoryEnabled, support, onParserChange]);
 
   const retryMessage = useCallback((errorId: string) => {
     const index = messages.findIndex(message => message.id === errorId && message.error?.recoverable);

@@ -43,6 +43,32 @@ it('requests JSON when streaming is off and keeps selected grants authoritative'
   });
 });
 
+it('ignores a saved paid parser when Auto is selected and previews the outgoing request only', async () => {
+  const preview = jest.fn<void, [Record<string, unknown>]>();
+  send.mockResolvedValueOnce(Response.json({ choices: [{ message: { content: 'done' } }] }));
+  await new GatewayChatStreamingAdapter({}).streamMessage('private question', {
+    ...options, stream: false, systemPrompt: 'private instruction', pdfParser: 'auto',
+    messages: [{
+      role: 'user', content: 'private history',
+      attachments: [{ kind: 'pdf', parser: 'mistral-ocr', name: 'private.pdf', url: 'https://example.test/private.pdf',
+        size: 0, mimeType: 'application/pdf' }],
+    }],
+    dynamicParameters: { model: 'override', messages: [], plugins: [
+      { id: 'file-parser', pdf: { engine: 'mistral-ocr' } }, { id: 'other', token: 'private' },
+    ] },
+  }, { ...callbacks, onRequestPreview: preview });
+  const request = send.mock.calls[0][0] as Request;
+  const body: unknown = await request.json();
+  expect(body).toMatchObject({ model: 'model', plugins: [{ id: 'other', token: 'private' }], messages: [
+    { role: 'system' }, { role: 'user', content: [{ type: 'text' }, { type: 'file' }] }, { role: 'user' },
+  ] });
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(preview.mock.calls[0][0]).toMatchObject({ model: 'model', plugins: ['[redacted]'], messages: [
+    { role: 'system' }, { role: 'user', content: [{ type: 'text' }, { type: 'file' }] }, { role: 'user' },
+  ] });
+  expect(JSON.stringify(preview.mock.calls[0][0])).not.toContain('private');
+});
+
 it('keeps the enhanced SSE events and finishes once using final metrics', async () => {
   send.mockResolvedValueOnce(new Response([
     'event: reasoning\ndata: {"content":"Notes"}',

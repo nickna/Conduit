@@ -5,6 +5,7 @@ import { Select, JsonInput, Stack, Text, Alert, Tabs, Badge, Group } from '@mant
 import { IconInfoCircle, IconCode, IconSettings } from '@tabler/icons-react';
 import { PricingModel } from '@/lib/admin-api';
 import { modelCostFormValidation } from '../utils/modelCostForm';
+import presets from '../utils/pricingPresets.json';
 import { PricingRulesEditor } from './pricing-rules';
 
 interface PricingModelSelectorProps {
@@ -23,79 +24,6 @@ const PRICING_MODEL_OPTIONS = [
   { value: String(PricingModel.TieredTokens), label: 'Tiered Tokens' },
   { value: String(PricingModel.PerImage), label: 'Per Image' },
 ];
-
-const getDefaultConfiguration = (model: PricingModel): string => {
-  switch (model) {
-    case PricingModel.RulesBased:
-      return JSON.stringify({
-        version: '1.0',
-        pricingType: 'per_unit',
-        unitField: 'ImageCount',
-        defaultRate: 0.04,
-        rules: [
-          {
-            conditions: { resolution: '1080p' },
-            rate: 0.06,
-            priority: 1,
-            description: '1080p pricing'
-          }
-        ]
-      }, null, 2);
-
-    case PricingModel.PerVideo:
-      return JSON.stringify({
-        rates: {
-          resolution512p6s: 0.10,
-          resolution768p6s: 0.28,
-          resolution1080p6s: 0.49
-        }
-      }, null, 2);
-    
-    case PricingModel.PerSecondVideo:
-      return JSON.stringify({
-        baseRate: 0.09,
-        resolutionMultipliers: {
-          res480p: 0.5,
-          res720p: 1.0,
-          res1080p: 1.5
-        }
-      }, null, 2);
-    
-    case PricingModel.InferenceSteps:
-      return JSON.stringify({
-        costPerStep: 0.00035,
-        defaultSteps: 20,
-        modelSteps: {
-          modelFast: 10,
-          modelQuality: 30
-        }
-      }, null, 2);
-    
-    case PricingModel.TieredTokens:
-      return JSON.stringify({
-        tiers: [
-          { maxContext: 200000, inputCost: 400, outputCost: 2200 },
-          { maxContext: null, inputCost: 1300, outputCost: 2200 }
-        ]
-      }, null, 2);
-    
-    case PricingModel.PerImage:
-      return JSON.stringify({
-        baseRate: 0.04,
-        qualityMultipliers: {
-          standard: 1.0,
-          hd: 1.5
-        },
-        resolutionMultipliers: {
-          res1024x1024: 1.0,
-          res1792x1024: 1.5
-        }
-      }, null, 2);
-    
-    default:
-      return '';
-  }
-};
 
 const getPricingModelDescription = (model: PricingModel): string => {
   switch (model) {
@@ -133,7 +61,7 @@ export function PricingModelSelector({
 
       // Set default configuration for the selected model
       if (model !== PricingModel.Standard) {
-        onConfigurationChange(getDefaultConfiguration(model));
+        onConfigurationChange(JSON.stringify(presets[model], null, 2));
       } else {
         onConfigurationChange('');
       }
@@ -183,7 +111,7 @@ export function PricingModelSelector({
 
           <Tabs.Panel value="visual" pt="md">
             <PricingRulesEditor
-              initialConfig={pricingConfiguration}
+              value={pricingConfiguration}
               onChange={onConfigurationChange}
             />
           </Tabs.Panel>
@@ -197,7 +125,6 @@ export function PricingModelSelector({
               autosize
               minRows={10}
               maxRows={25}
-              formatOnBlur
               required
               error={configurationError}
             />
@@ -214,7 +141,6 @@ export function PricingModelSelector({
           autosize
           minRows={4}
           maxRows={15}
-          formatOnBlur
           required={requiresConfiguration}
           error={configurationError}
         />
@@ -231,7 +157,7 @@ export function PricingModelSelector({
               • Format: &quot;resolution_duration&quot; (e.g., &quot;768p_6&quot; for 768p 6-second video)
             </Text>
             <Text size="xs">
-              • Strict validation: exact match required for resolution and duration
+              • Missing durations use the highest rate for that resolution. Unknown resolutions use the highest configured rate.
             </Text>
           </Stack>
         </Alert>

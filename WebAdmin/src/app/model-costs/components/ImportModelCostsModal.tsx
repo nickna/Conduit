@@ -18,7 +18,8 @@ import {
 import { IconFileTypeCsv, IconAlertCircle, IconCheck } from '@tabler/icons-react';
 import { notify } from '@/lib/notifications';
 import { useImportModelCostsWithAliases } from '../hooks/useModelCostsApi';
-import { parseCSVContent, ParsedModelCost } from '../utils/csvHelpers';
+import { PriceSummary } from './PriceSummary';
+import { parseCSVContent, priceForImport, type ParsedModelCost } from '../utils/csvHelpers';
 
 interface ImportModelCostsModalProps {
   isOpen: boolean;
@@ -69,25 +70,7 @@ export function ImportModelCostsModal({ isOpen, onClose, onSuccess }: ImportMode
     }
 
     try {
-      const costsWithAliases = validData.map(cost => ({
-        costName: cost.costName,
-        modelAliases: cost.modelAliases,
-        modelType: cost.modelType,
-        inputCostPerMillionTokens: cost.inputCostPerMillion, // Already per million
-        outputCostPerMillionTokens: cost.outputCostPerMillion,
-        cachedInputCostPerMillionTokens: cost.cachedInputCostPerMillion,
-        cachedInputWriteCostPerMillionTokens: cost.cachedInputWriteCostPerMillion,
-        reasoningCostPerMillionTokens: cost.reasoningCostPerMillion,
-        embeddingCostPerMillionTokens: cost.embeddingCostPerMillion,
-        costPerSearchUnit: cost.searchUnitCostPer1K,
-        supportsBatchProcessing: cost.supportsBatchProcessing,
-        batchProcessingMultiplier: cost.batchProcessingMultiplier,
-        priority: cost.priority,
-        description: cost.description,
-        isActive: cost.active,
-      }));
-
-      const result = await importMutation.mutateAsync(costsWithAliases);
+      const result = await importMutation.mutateAsync(validData);
       
       if (result.success > 0) {
         onSuccess?.();
@@ -117,7 +100,7 @@ export function ImportModelCostsModal({ isOpen, onClose, onSuccess }: ImportMode
           Cost Name, Associated Model Aliases (comma-separated), Model Type, and relevant cost fields.
           Download the current data as CSV to see the expected format.
           <Text size="xs" mt="xs" c="dimmed">
-            Note: Model aliases will be matched to existing model mappings during import.
+            Use the latest export to retain formulas and assignment IDs. Older CSV files support standard chat rates only.
           </Text>
         </Alert>
 
@@ -128,6 +111,7 @@ export function ImportModelCostsModal({ isOpen, onClose, onSuccess }: ImportMode
           accept=".csv"
           value={file}
           onChange={handleFileChange}
+          disabled={isParsing || importMutation.isPending}
         />
 
         {parseError && (
@@ -140,7 +124,7 @@ export function ImportModelCostsModal({ isOpen, onClose, onSuccess }: ImportMode
           <>
             <Card withBorder>
               <Group justify="space-between">
-                <Text fw={600}>File Processed Successfully</Text>
+                <Text fw={600}>{invalidCount || skippedCount ? 'CSV preview' : 'File Processed Successfully'}</Text>
                 <Group gap="xs">
                   {validCount > 0 && (
                     <Badge color="green" variant="light">
@@ -171,7 +155,7 @@ export function ImportModelCostsModal({ isOpen, onClose, onSuccess }: ImportMode
                     <Table.Th>Cost Name</Table.Th>
                     <Table.Th>Model Aliases</Table.Th>
                     <Table.Th>Type</Table.Th>
-                    <Table.Th>Input/Output Cost</Table.Th>
+                    <Table.Th>Pricing</Table.Th>
                     <Table.Th>Priority</Table.Th>
                     <Table.Th>Status</Table.Th>
                   </Table.Tr>
@@ -207,14 +191,13 @@ export function ImportModelCostsModal({ isOpen, onClose, onSuccess }: ImportMode
                       </Table.Td>
                       <Table.Td>
                         <Text size="xs">{cost.modelAliases.join(', ') || '(none)'}</Text>
+                        {cost.associationIds && <Text size="xs" c="dimmed">IDs {cost.associationIds.join(', ')}</Text>}
                       </Table.Td>
                       <Table.Td>
                         <Badge variant="outline" size="sm">{cost.modelType}</Badge>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="xs">
-                          ${cost.inputCostPerMillion}/M • ${cost.outputCostPerMillion}/M
-                        </Text>
+                        {cost.isValid && <PriceSummary price={priceForImport(cost)} compact />}
                       </Table.Td>
                       <Table.Td>
                         <Text size="sm">{cost.priority}</Text>
@@ -237,7 +220,8 @@ export function ImportModelCostsModal({ isOpen, onClose, onSuccess }: ImportMode
             {validCount > 0 ? (
               <Alert icon={<IconCheck size={16} />} color="green">
                 Ready to import {validCount} valid pricing configuration{validCount !== 1 ? 's' : ''}.
-                This will create new entries and link them to the specified model aliases.
+                Existing prices with matching names will be updated. Assignments replace previous links and can move an identifier to a different price.
+                {parsedData[0]?.snapshot && ' Blank optional rates clear previous overrides.'}
               </Alert>
             ) : (
               <Alert icon={<IconAlertCircle size={16} />} color="orange">
@@ -268,7 +252,7 @@ export function ImportModelCostsModal({ isOpen, onClose, onSuccess }: ImportMode
             loading={importMutation.isPending}
             disabled={validCount === 0}
           >
-            Import {validCount > 0 ? `${validCount} Items` : ''}
+            Import {validCount > 0 && `${validCount} ${validCount === 1 ? 'item' : 'items'}`}
           </Button>
         </Group>
       </Stack>

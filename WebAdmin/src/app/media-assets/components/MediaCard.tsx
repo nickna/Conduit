@@ -1,6 +1,7 @@
 'use client';
 
 import { Card, Image, Text, Group, Badge, Checkbox, ActionIcon, Stack } from '@mantine/core';
+import { mediaUrlFor, startMediaDownload } from '../utils/download';
 import { IconDownload, IconEye, IconRestore, IconTrash } from '@tabler/icons-react';
 import { MediaRecord } from '../types';
 import { getProviderColor } from '../utils/formatters';
@@ -23,21 +24,10 @@ export default function MediaCard({
   onDelete,
   onRestore,
 }: MediaCardProps) {
-  const mediaUrl = media.publicUrl ?? media.storageUrl;
-  const isVideo = media.mediaType.toLowerCase() === 'video';
-  const isImage = media.mediaType.toLowerCase() === 'image';
+  const mediaUrl = mediaUrlFor(media);
+  const isVideo = media.mediaType === 'video';
+  const isImage = media.mediaType === 'image';
   const isDeleted = !!media.deletedAt;
-
-  const handleDownload = () => {
-    if (mediaUrl) {
-      const link = document.createElement('a');
-      link.href = mediaUrl;
-      link.download = `${media.mediaType}-${media.id}`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    }
-  };
 
   const renderPreview = () => {
     if (isDeleted) {
@@ -111,6 +101,7 @@ export default function MediaCard({
     <Card shadow="sm" radius="md" withBorder p={0} style={{ position: 'relative' }}>
       <div style={{ position: 'absolute', top: 8, left: 8, zIndex: 10 }}>
         <Checkbox
+          aria-label={`Select ${media.storageKey}`}
           checked={selected}
           onChange={() => onSelect(media.id)}
           disabled={isDeleted}
@@ -170,16 +161,19 @@ export default function MediaCard({
           <Group gap="xs">
             {!isDeleted && <ActionIcon
               size="sm"
+              aria-label="Download media"
+              disabled={!mediaUrl}
               variant="light"
               onClick={(e) => {
                 e.stopPropagation();
-                handleDownload();
+                startMediaDownload(media);
               }}
             >
               <IconDownload size={16} />
             </ActionIcon>}
             {!isDeleted && <ActionIcon
               size="sm"
+              aria-label="View media"
               variant="light"
               onClick={(e) => {
                 e.stopPropagation();
@@ -202,6 +196,7 @@ export default function MediaCard({
                 <IconRestore size={16} />
               </ActionIcon>
             ) : <ActionIcon
+              aria-label="Delete media"
               size="sm"
               variant="light"
               color="red"

@@ -43,6 +43,44 @@ describe('owned Gateway video tasks', () => {
     jest.useRealTimers();
   });
 
+  it.each([
+    { interval: '500', max: '800', timeout: '2500', expected: [500, 800, 800], deadline: 2500 },
+    { interval: 'bad', max: '0', timeout: '1', expected: [1000, 2000], deadline: 600_000 },
+    { interval: '500', max: '300', timeout: '100', expected: [1000, 2000], deadline: 600_000 },
+  ])('uses validated polling options ($interval, $max, $timeout) for reads only',
+    async ({ interval, max, timeout, expected, deadline }) => {
+      const env = jest.replaceProperty(process, 'env', {
+        ...process.env,
+        NEXT_PUBLIC_VIDEO_POLLING_INTERVAL_MS: interval,
+        NEXT_PUBLIC_VIDEO_MAX_POLLING_INTERVAL_MS: max,
+        NEXT_PUBLIC_VIDEO_POLLING_TIMEOUT_MS: timeout,
+      });
+      try {
+        fetchMock.mockResolvedValueOnce(created()).mockResolvedValue(progress('processing'));
+        const events = callbacks();
+        const { result } = await generate(new GatewayClient(config), events);
+        const rejected = expect(result).rejects.toThrow('Video tracking timed out');
+        await jest.advanceTimersByTimeAsync(0);
+        let elapsed = 0;
+        for (const [index, delay] of expected.entries()) {
+          await jest.advanceTimersByTimeAsync(delay - 1);
+          expect(events.onProgress).toHaveBeenCalledTimes(index + 1);
+          await jest.advanceTimersByTimeAsync(1);
+          expect(events.onProgress).toHaveBeenCalledTimes(index + 2);
+          elapsed += delay;
+        }
+        await jest.advanceTimersByTimeAsync(deadline - elapsed - 1);
+        expect(events.onIndeterminate).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(1);
+        await rejected;
+        expect(events.onIndeterminate).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls.filter(([request]) => (request as Request).method === 'POST')).toHaveLength(1);
+        expect(jest.getTimerCount()).toBe(0);
+      } finally {
+        env.restore();
+      }
+    });
+
   it.each([204, 409])('reconciles DELETE %i, ignoring obsolete reads and notifications', async (status) => {
     let release!: (response: Response) => void;
     const oldRead = new Promise<Response>(resolve => { release = resolve; });

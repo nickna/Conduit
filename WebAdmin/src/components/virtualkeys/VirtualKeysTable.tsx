@@ -1,5 +1,7 @@
 'use client';
 
+import { keyStatus } from '@/components/virtualkeys/keyStatus';
+
 import {
   Table,
   Group,
@@ -111,11 +113,11 @@ export function VirtualKeysTable({ onEdit, onView, data, groups, onDelete }: Vir
 
         <Table.Td>
           <Badge
-            color={key.isEnabled ? 'green' : 'gray'}
+            color={keyStatus(key) === 'Active' ? 'green' : 'gray'}
             variant="light"
             size="sm"
           >
-            {key.isEnabled ? 'Active' : 'Inactive'}
+            {keyStatus(key)}
           </Badge>
         </Table.Td>
 

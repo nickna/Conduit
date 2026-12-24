@@ -50,11 +50,20 @@ import { withAdminClient } from '@/lib/client/adminClient';
 import { formatters } from '@/lib/utils/formatters';
 import { getProviderDisplayName } from '@/lib/utils/providerTypeUtils';
 import Link from 'next/link';
+import { requiresCredentialField } from '@/components/providers/credentialRequirements';
+
+const emptyKey: CreateProviderKeyCredentialDto = {
+  apiKey: '', keyName: '', isPrimary: false, isEnabled: true, providerAccountGroup: 0, baseUrl: '',
+};
 
 export default function ProviderKeysPage() {
   const params = useParams();
-  const router = useRouter();
   const providerId = Number(params.id);
+  return <ProviderKeys key={providerId} providerId={providerId} />;
+}
+
+function ProviderKeys({ providerId }: { providerId: number }) {
+  const router = useRouter();
   
   const [provider, setProvider] = useState<ProviderDto | null>(null);
   const [keys, setKeys] = useState<ProviderKeyCredentialDto[]>([]);
@@ -62,14 +71,10 @@ export default function ProviderKeysPage() {
   const [isAddingKey, setIsAddingKey] = useState(false);
   const [testingKeys, setTestingKeys] = useState<Set<number>>(new Set());
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newKeyForm, setNewKeyForm] = useState<CreateProviderKeyCredentialDto>({
-    apiKey: '',
-    keyName: '',
-    isPrimary: false,
-    isEnabled: true,
-    providerAccountGroup: 0,
-    baseUrl: '',
-  });
+  const [newKeyForm, setNewKeyForm] = useState(emptyKey);
+  const [schemaReady, setSchemaReady] = useState(false);
+  const [keysFailed, setKeysFailed] = useState(false);
+  const [repairId, setRepairId] = useState<number | null>(null);
   // Secret-valued settings the provider type declares (for example an AWS secret access key).
   // They are held on the key credential, encrypted at rest, and never read back from the server.
   const [secretFields, setSecretFields] = useState<ProviderSettingField[]>([]);
@@ -96,10 +101,11 @@ export default function ProviderKeysPage() {
       setIsLoading(true);
       const data = await withAdminClient(client => 
         client.providers.listKeys(providerId)
-);
+      );
+      setKeysFailed(false);
       setKeys(data);
-    } catch (error) {
-      console.error('Error fetching provider keys:', error);
+    } catch {
+      setKeysFailed(true);
       notify.error(new Error('Failed to load provider keys'));
     } finally {
       setIsLoading(false);
@@ -119,7 +125,9 @@ export default function ProviderKeysPage() {
       try {
         const schema = await withAdminClient(client => client.providers.getConfigurationSchema());
         const configuration = schema[providerType];
-        setRequiresApiKey(configuration?.requiresApiKey ?? true);
+        if (!configuration) throw new Error('Unknown provider credential requirements');
+        setRequiresApiKey(configuration.requiresApiKey);
+        setSchemaReady(true);
         setSecretFields((configuration?.settings ?? []).filter(field => field.secret));
       } catch (error) {
         console.error('Error fetching provider settings schema:', error);
@@ -130,47 +138,48 @@ export default function ProviderKeysPage() {
     void loadSecretFields();
   }, [provider?.providerType]);
 
-  const handleAddKey = async () => {
-    if (requiresApiKey && !newKeyForm.apiKey) return;
-    if (secretFields.some(field =>
-      field.required && !(newKeySecrets[field.key]?.trim()))) return;
+  const closeCredential = () => {
+    setShowAddForm(false);
+    setRepairId(null);
+    setNewKeySecrets({});
+    setNewKeyForm(emptyKey);
+  };
+  const apiKey = newKeyForm.apiKey?.trim() ?? '';
+  const isIam = /^(AKIA|ASIA)/.test(apiKey);
+  const visibleSecrets = secretFields.filter(field =>
+    provider?.providerType !== 'bedrock' || requiresCredentialField(field, apiKey));
+  const formTitle = requiresApiKey ? 'Add New API Key' : 'Add New Credential';
+  const incomplete = !schemaReady || (requiresApiKey && !apiKey) || (repairId !== null && !isIam)
+    || visibleSecrets.some(field => requiresCredentialField(field, apiKey) && !newKeySecrets[field.key]?.trim());
 
+  const handleAddKey = async () => {
+    if (incomplete || isAddingKey) return;
     try {
       setIsAddingKey(true);
       const secretSettings: Record<string, string> = {};
-      for (const field of secretFields) {
+      for (const field of visibleSecrets) {
         const value = newKeySecrets[field.key]?.trim() ?? '';
         if (value) {
           secretSettings[field.key] = value;
         }
       }
 
-      await withAdminClient(client =>
-        client.providers.createKey(providerId, {
-          ...newKeyForm,
+      if (repairId !== null) {
+        await withAdminClient(client => client.providers.updateKey(providerId, repairId, { apiKey, secretSettings }));
+        notify.success('IAM credential updated');
+      } else {
+        await withAdminClient(client => client.providers.createKey(providerId, {
+          ...newKeyForm, apiKey,
           secretSettings: Object.keys(secretSettings).length > 0 ? secretSettings : undefined,
-        })
-      );
-      
-      notify.success('Provider key added successfully');
-      
-      // Reset form
-      setNewKeyForm({
-        apiKey: '',
-        keyName: '',
-        isPrimary: false,
-        isEnabled: true,
-        providerAccountGroup: 0,
-        baseUrl: '',
-      });
-      setNewKeySecrets({});
-      setShowAddForm(false);
-      
+        }));
+        notify.success('Provider key added successfully');
+      }
+      closeCredential();
+
       // Refresh keys
       void fetchKeys();
     } catch (error) {
-      console.error('Error adding key:', error);
-      notify.error(error, 'Failed to add provider key');
+      notify.error(error, 'Failed to save provider credential');
     } finally {
       setIsAddingKey(false);
     }
@@ -322,7 +331,7 @@ export default function ProviderKeysPage() {
           <Button
             leftSection={<IconPlus size={16} />}
             onClick={() => setShowAddForm(!showAddForm)}
-            disabled={showAddForm}
+            disabled={showAddForm || !schemaReady || keysFailed || isLoading}
           >
             Add New Credential
           </Button>
@@ -332,100 +341,99 @@ export default function ProviderKeysPage() {
       {showAddForm && (
         <Paper shadow="sm" p="lg" mb="xl" withBorder>
           <Title order={4} mb="md">
-            Add New {requiresApiKey ? 'API Key' : 'Credential'}
+            {repairId !== null ? `Repair IAM credential #${repairId}` : formTitle}
           </Title>
           <Stack>
             {requiresApiKey && (
-              <TextInput
-                label="API Key"
+              <PasswordInput
+                label={repairId === null ? 'API Key' : 'IAM access key ID'}
+                description={provider?.providerType === 'bedrock' ? 'Use a Bedrock bearer key or an IAM access key ID with its matching secrets.' : undefined}
+                autoComplete="off"
                 placeholder="Enter API key"
                 value={newKeyForm.apiKey}
-                onChange={(e) => setNewKeyForm({ ...newKeyForm, apiKey: e.target.value })}
+                onChange={(e) => {
+                  setNewKeySecrets({});
+                  setNewKeyForm({ ...newKeyForm, apiKey: e.target.value });
+                }}
                 required
               />
             )}
             
-            <TextInput
-              label="Key Name (optional)"
-              placeholder="e.g., Production Key"
-              value={newKeyForm.keyName}
-              onChange={(e) => setNewKeyForm({ ...newKeyForm, keyName: e.target.value })}
-            />
+            {repairId === null && (
+              <TextInput
+                label="Key Name (optional)"
+                placeholder="e.g., Production Key"
+                value={newKeyForm.keyName}
+                onChange={(e) => setNewKeyForm({ ...newKeyForm, keyName: e.target.value })}
+              />
+            )}
 
-            {secretFields.map((field) => (
+            {visibleSecrets.map((field) => (
               <PasswordInput
                 key={field.key}
                 label={field.label}
                 placeholder={field.placeholder ?? ''}
                 description={field.helpText}
-                required={field.required}
+                required={requiresCredentialField(field, apiKey)}
                 autoComplete="off"
                 value={newKeySecrets[field.key] ?? ''}
                 onChange={(e) => setNewKeySecrets({ ...newKeySecrets, [field.key]: e.target.value })}
               />
             ))}
 
-            <NumberInput
-              label="Account Group"
-              description="Group 0 means ungrouped (the key is treated independently). Keys in the same group (1-32) share one provider account balance, so balance exhaustion disables and re-enables all keys in the group together."
-              min={0}
-              max={32}
-              allowDecimal={false}
-              clampBehavior="strict"
-              value={newKeyForm.providerAccountGroup ?? 0}
-              onChange={(value) => setNewKeyForm({ ...newKeyForm, providerAccountGroup: typeof value === 'number' ? value : 0 })}
-            />
+            {repairId === null && (
+              <>
+                <NumberInput
+                  label="Account Group"
+                  description="Group 0 means ungrouped (the key is treated independently). Keys in the same group (1-32) share one provider account balance, so balance exhaustion disables and re-enables all keys in the group together."
+                  min={0}
+                  max={32}
+                  allowDecimal={false}
+                  clampBehavior="strict"
+                  value={newKeyForm.providerAccountGroup ?? 0}
+                  onChange={(value) => setNewKeyForm({ ...newKeyForm, providerAccountGroup: typeof value === 'number' ? value : 0 })}
+                />
 
-            <Group>
-              <Switch
-                label="Set as Primary"
-                checked={newKeyForm.isPrimary}
-                onChange={(e) => setNewKeyForm({ ...newKeyForm, isPrimary: e.currentTarget.checked })}
-              />
-              
-              <Switch
-                label="Enable Key"
-                checked={newKeyForm.isEnabled}
-                onChange={(e) => setNewKeyForm({ ...newKeyForm, isEnabled: e.currentTarget.checked })}
-              />
-            </Group>
-            
+                <Group>
+                  <Switch
+                    label="Set as Primary"
+                    checked={newKeyForm.isPrimary}
+                    onChange={(e) => setNewKeyForm({ ...newKeyForm, isPrimary: e.currentTarget.checked })}
+                  />
+
+                  <Switch
+                    label="Enable Key"
+                    checked={newKeyForm.isEnabled}
+                    onChange={(e) => setNewKeyForm({ ...newKeyForm, isEnabled: e.currentTarget.checked })}
+                  />
+                </Group>
+              </>
+            )}
             <Group>
               <Button
                 onClick={() => void handleAddKey()}
                 loading={isAddingKey}
-                disabled={(requiresApiKey && !newKeyForm.apiKey)
-                  || secretFields.some(field =>
-                    field.required && !(newKeySecrets[field.key]?.trim()))}
+                disabled={incomplete}
               >
-                Add Credential
+                {repairId !== null ? 'Save IAM credential' : 'Add Credential'}
               </Button>
-              <Button
-                variant="default"
-                onClick={() => {
-                  setShowAddForm(false);
-                  setNewKeyForm({
-                    apiKey: '',
-                    keyName: '',
-                    isPrimary: false,
-                    isEnabled: true,
-                    providerAccountGroup: 0,
-                    baseUrl: '',
-                  });
-                }}
-              >
-                Cancel
-              </Button>
+              <Button variant="default" disabled={isAddingKey} onClick={closeCredential}>Cancel</Button>
             </Group>
           </Stack>
         </Paper>
       )}
 
-      {keys.length === 0 && !isLoading ? (
+      {keysFailed && (
+        <Alert color="red" title="Unable to load credentials">
+          <Button variant="light" onClick={() => void fetchKeys()}>Retry</Button>
+        </Alert>
+      )}
+      {!keysFailed && keys.length === 0 && !isLoading && (
         <Alert icon={<IconAlertCircle size={16} />} title="No API keys configured">
           Add API keys to enable multiple keys for load balancing and failover.
         </Alert>
-      ) : (
+      )}
+      {!keysFailed && keys.length > 0 && (
         <Stack>
           {keys.map((key) => (
             <Card key={key.id} withBorder shadow="sm">
@@ -484,11 +492,17 @@ export default function ProviderKeysPage() {
                   
                   <Menu position="bottom-end" withinPortal>
                     <Menu.Target>
-                      <ActionIcon variant="subtle" color="gray">
+                      <ActionIcon variant="subtle" color="gray" aria-label={`Manage credential #${key.id}`}>
                         <IconDotsVertical style={{ width: rem(16), height: rem(16) }} />
                       </ActionIcon>
                     </Menu.Target>
                     <Menu.Dropdown>
+                      {provider?.providerType === 'bedrock' && !key.configuredSecretSettings?.includes('session_token') && (
+                        <Menu.Item disabled={showAddForm || !schemaReady} onClick={() => {
+                          setRepairId(key.id);
+                          setShowAddForm(true);
+                        }}>Repair IAM credential</Menu.Item>
+                      )}
                       <Menu.Item
                         leftSection={<IconTestPipe style={{ width: rem(14), height: rem(14) }} />}
                         onClick={() => void handleTestKey(key.id)}

@@ -8,36 +8,6 @@ import {
   isErrorLike,
 } from '@/lib/conduit-common';
 
-// Removed capabilities-related type guards as capabilities are now embedded directly in ModelDto
-
-/**
- * Type guard for provider mapping
- */
-export function isProviderMapping(obj: unknown): obj is {
-  id: number;
-  modelAlias: string;
-  providerModelId: string;
-  providerId: number;
-  modelId: number;
-  isEnabled: boolean;
-  provider?: {
-    id: number;
-    providerType: number;
-    providerName: string;
-  };
-} {
-  if (!obj || typeof obj !== 'object') return false;
-  
-  const mapping = obj as Record<string, unknown>;
-  
-  return typeof mapping.id === 'number' &&
-         typeof mapping.modelAlias === 'string' &&
-         typeof mapping.providerModelId === 'string' &&
-         typeof mapping.providerId === 'number' &&
-         typeof mapping.modelId === 'number' &&
-         typeof mapping.isEnabled === 'boolean';
-}
-
 /**
  * Safely extract capabilities from a model
  * Capabilities are now directly embedded in the model entity (flat structure)

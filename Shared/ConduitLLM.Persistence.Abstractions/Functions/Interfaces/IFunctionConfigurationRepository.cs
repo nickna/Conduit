@@ -1,5 +1,6 @@
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
+using ConduitLLM.Persistence;
 
 namespace ConduitLLM.Functions.Interfaces;
 
@@ -8,6 +9,8 @@ namespace ConduitLLM.Functions.Interfaces;
 /// </summary>
 public interface IFunctionConfigurationRepository
 {
+    Task<FunctionDeletionImpact?> GetDeletionImpactAsync(int id, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Gets a function configuration by ID
     /// </summary>

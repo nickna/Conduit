@@ -1,3 +1,6 @@
+using System.ComponentModel.DataAnnotations;
+using ConduitLLM.Functions.Enums;
+
 namespace ConduitLLM.Functions.DTOs;
 
 /// <summary>
@@ -7,6 +10,9 @@ namespace ConduitLLM.Functions.DTOs;
 /// </summary>
 public class FunctionCredentialDto
 {
+    [Required]
+    public FunctionProviderType ProviderType { get; set; }
+
     /// <summary>
     /// Unique identifier for the credential
     /// </summary>
