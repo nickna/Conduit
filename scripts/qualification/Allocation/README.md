@@ -27,8 +27,12 @@ runtime binary even if its version string matches.
 
 1. Check `calibration.json` from the [calibration script](../run-retired-calibration.ps1).
    Its [separate process](../ObserverV2/Calibration/Program.cs) sums thread
-   allocations during busy and quiet periods on the same host. Only this
-   process forces a collection. Retain every attempt.
+   allocations during busy and quiet periods on the same host and forces
+   a collection between them. Retain every attempt. The service runners
+   also force collections outside active measurement windows. The
+   [Gateway runner](../run-matched.ps1) does so before its idle window and
+   after each case. The [Admin runner](../AdminCache/run-admin-cache.ps1)
+   does so after its steady window.
 2. Require agreement within **1%** of the thread total on every corrected
    attempt. Within 12 attempts, a heap transition must restore a nonzero
    amount and the raw error must exceed 1%. Otherwise the calibration failed.

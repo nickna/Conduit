@@ -28,6 +28,30 @@ too. A reproduced failure remains a failure. Apply the
 [decision rule](../../docs/operations/dotnet11-streaming-qualification.md#decision-rule)
 across all blocks.
 
+### Index a new streaming block
+
+For a new `stream-control` or `stream-comparison` ZIP, check its SHA-256
+against the workflow artifact digest. Confirm the run, attempt, block,
+processor, workload, metric and revisions against the job and its receipts.
+Keep the published study index unchanged.
+
+1. Create a separate JSON file with a `nativeBlocks` array. Copy the entire
+   `stream-control.json` object from the ZIP into the array once. If the
+   job failed before writing it, investigate the incomplete block.
+2. Add three fields to that object. Set `digest` to `sha256:` followed by
+   the lowercase ZIP hash. Set `sourceBindingsSha256` and
+   `harnessBindingsSha256` to the lowercase SHA-256 hashes of the original
+   `source-bindings.json` and `harness-source-bindings.json` bytes respectively,
+   without prefixes.
+3. For `threads`, also set `outerCpuComponentsMilliseconds` to the result
+   of [thread_cpu.analyze](thread_cpu.py) with the extracted `measure`
+   directory as a Python `Path`, its parsed `manifest.json` and `components=True`.
+4. Review `summarySha256` against `summary.json`, each debit against its
+   financial receipt and both control directions against the decision rule.
+   Run the replay command above with `--index` pointing to the new file.
+   A local index checks reproducibility. It cannot independently establish
+   artifact provenance or grant performance acceptance.
+
 ## Summarize a full run
 
 For an extracted `main` run, select the directory containing `configuration.json`.
@@ -51,7 +75,10 @@ bindings, manifests, client and provider observations, warmups and observer
 windows. Exit code 2 indicates an evidence error. On exit 0, compare each
 report with its original `summary.json` or `core-summary.json`. The local
 `profileDirectoryScope` can differ. `collectionValidated` covers evidence
-integrity. Check `allWorkloadsPassed` separately.
+integrity. In the primary `main` summary, expect `allWorkloadsPassed=false`.
+Check `runs[].kind` for exactly one `known-legacy-failure` per repetition
+on the legacy `responses-json` case and no `failed` entries. The expanded
+core summary must have `allWorkloadsPassed=true`.
 
 | Measurement | How to read it |
 | --- | --- |
@@ -91,9 +118,11 @@ python scripts/qualification/reconcile.py --snapshot "$run/accounting/candidate/
   --output "$run/candidate-financial-replay.json"
 ```
 
-For the fixed control change all three `candidate` paths to `fixed`. For
-`legacy` omit `core-measure`. Use the [runner's](run-runtime-matrix.ps1)
-expectation file unchanged. It binds the cohort, source revision, ordered
+For the fixed control replace `candidate` with `fixed` in all three paths.
+For the legacy control replace `candidate` with `legacy` in the snapshot,
+expectation and output paths and omit `--directory "$run/core-measure"`.
+Use the [runner's](run-runtime-matrix.ps1) expectation file unchanged.
+It binds the cohort, source revision, ordered
 manifest hashes and `knownResponsesFailure` flag. The expanded profile
 starts with the primary profile's cumulative log counts.
 

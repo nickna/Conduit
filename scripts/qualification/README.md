@@ -164,7 +164,8 @@ provider instance. The fixed client and provider run on .NET 10 throughout.
    shutdown and the final financial receipt for each build. The main legacy
    control must reproduce its exact Responses failure. The fixed and
    candidate builds must pass financial checks.
-3. [Replay the evidence](README-analysis.md) before interpreting the
+3. For a new focused streaming ZIP, [prepare a block index](README-analysis.md#index-a-new-streaming-block).
+   [Replay the evidence](README-analysis.md) before interpreting the
    performance results. A successful collection leaves
    `performanceAcceptanceGranted=false`. Consult the [managed release
    evidence](../../evidence/dotnet11-qualification/managed-release.md) for
