@@ -1,98 +1,55 @@
 # ConduitLLM Admin API
 
-The Admin API manages Conduit's providers, virtual keys, model mappings, costs,
-routing, and media lifecycle. Operators and the WebAdmin UI use this service;
-inference clients use the separate [Gateway API](../ConduitLLM.Gateway/).
+Operators and WebAdmin use Admin to manage providers, model mappings, prices,
+virtual keys, routing and media. Send inference requests to [Gateway](../ConduitLLM.Gateway/).
 
-Find each [feature](Features/) in the [ownership map](../../docs/architecture/README.md).
-[Program.cs](Program.cs) lists the routes. [Program.Composition.cs](Program.Composition.cs)
-registers HTTP handlers for runtime and offline OpenAPI generation.
-
-Start with the root [architecture and quick start](../../README.md),
+See [how to run the APIs](../README.md#run-the-apis), the
 [configuration guide](../../docs/configuration.md), and
 [API contract guide](../../docs/api-guides/openapi-maintenance.md).
 
-Admin uses the same [Prometheus counter filter](../../docs/operations/dotnet11-managed-qualification.md#metrics-on-net-11)
-as Gateway. Scraping runtime metrics leaves async profiling available for
-explicit tracing sessions.
+## Authentication
 
-Managed Release builds keep tiered compilation on and default dynamic
-profile-guided optimization off. [Admin measurements](../../evidence/dotnet11-qualification/dotnet11-pooled-admin.md)
-show little ARM64 memory headroom. Keep Server GC enabled with its default
-heap policy. Verify peak memory, first launch and sustained traffic on
-the deployment hardware, especially if overriding runtime settings.
+Send the master key in `X-Master-Key` as defined by the
+[Admin contract](openapi-admin.json). Keep the permanent
+`CONDUIT_API_TO_API_BACKEND_AUTH_KEY` on trusted servers. Admin falls back to
+the deprecated `AdminApi__MasterKey` if the environment variable is absent.
 
-## Configuration and prerequisites
+Send just one credential. By default the [credential reader](Security/MasterKeyCredentialReader.cs)
+takes the first nonblank value from `X-API-Key`, `X-Master-Key`, then
+`Authorization: Bearer …`. An invalid earlier header masks later ones. To change the
+primary header or the comma-separated alternatives, set
+`CONDUIT_ADMIN_API_KEY_HEADER` or `CONDUIT_ADMIN_API_KEY_ALT_HEADERS`.
 
-- For a source checkout, install the .NET 11 SDK selected by
-  [`global.json`](../../global.json), with its configured stable roll-forward
-  policy. The services target `net11.0`. For schema changes, restore the pinned
-  [EF 11 migration tools](../../scripts/migrations/README.md).
-- Set `DATABASE_URL` to a reachable PostgreSQL database. PostgreSQL is the only
-  supported database; Wolverine messaging also uses it.
-- Set `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` to the shared backend/master secret.
-  This is the key used for operator access to the Admin API.
-- Redis is optional for a standalone Admin instance. Configure `REDIS_URL` for
-  shared ephemeral-key storage and Redis-backed provider-error monitoring. The
-  Gateway and the full local stack require Redis.
+### Browser requests
 
-Set deploy-time configuration through environment variables. The repository
-ships no `appsettings.json`; use double underscores for hierarchical settings,
-such as `AdminApi__AllowedOrigins__0=http://localhost:3000`.
-The annotated [`.env.example`](../../.env.example) and
-[configuration guide](../../docs/configuration.md) describe supported settings.
-Provider credentials and other runtime configuration are stored in PostgreSQL
-and managed through WebAdmin or this API.
+In production, the [WebAdmin server](../../WebAdmin/docs/ADMIN_API_BOUNDARY.md)
+authenticates the administrator and uses its permanent key to call
+[`POST /v1/admin/auth-tokens/ephemeral-master-key`](Endpoints/AuthEndpoints.cs)
+with no body. The returned `ephemeralMasterKey` starts with `emk_` and
+expires after five minutes. This endpoint requires a permanent key.
 
-## Running the Admin API
+Send the ephemeral key in `X-Master-Key` for one request. The
+[authentication handler](Security/MasterKeyAuthenticationHandler.cs) marks it
+consumed before the endpoint runs. Obtain a fresh key for each page or retry.
+Check whether a write succeeded before repeating it.
 
-Run the commands below from the **repository root**. For the complete stack,
-follow the root [Docker Compose quick start](../../README.md#run-with-docker-compose)
-or [development instructions](../../README.md#development-environment), including
-environment setup. The maintained local stack publishes Admin at
-**http://localhost:5002**; the container listens on port **8080**.
+**Keep local development private.** The [WebAdmin sign-in bypass](../../docs/configuration.md#webadmin-sign-in)
+can return the permanent key to the browser.
 
-For a direct source run, start PostgreSQL first and set variables in the invoking
-shell. `dotnet run` does not load the repository's `.env` file automatically.
-For example, with the reference local database credentials and published port:
+## List model mappings
+
+After [checking readiness](../README.md#check-readiness), supply the local
+backend key in your PowerShell environment. This request displays only the
+page metadata. An empty catalog can still return a successful response.
 
 ```powershell
-$env:DATABASE_URL = 'postgresql://conduit:conduitpass@localhost:5432/conduitdb'
-$env:CONDUIT_API_TO_API_BACKEND_AUTH_KEY = 'replace-with-your-secure-backend-key'
-$env:ASPNETCORE_URLS = 'http://localhost:5002'
-$env:ASPNETCORE_ENVIRONMENT = 'Development'
-$env:CONDUIT_ENABLE_HTTPS_REDIRECTION = 'false' # Local HTTP development only
-
-dotnet run --project tools/ConduitLLM.Migrator
+if (-not $env:CONDUIT_API_TO_API_BACKEND_AUTH_KEY) { throw 'Set the local Admin key first.' }
+$uri = 'http://localhost:5002/v1/admin/model-provider-mappings?page=1&pageSize=10'
+$page = Invoke-RestMethod -Uri $uri -NoProxy -MaximumRedirection 0 -Headers @{
+    'X-Master-Key' = $env:CONDUIT_API_TO_API_BACKEND_AUTH_KEY
+}
+$page.pagination
 ```
-
-Only after the migrator exits successfully, start the API in the same shell:
-
-```powershell
-dotnet run --project Services/ConduitLLM.Admin/ConduitLLM.Admin.csproj
-```
-
-The standalone migrator applies EF migrations, seeds initial data, and provisions
-Wolverine storage. Neither API changes the schema during normal startup. The
-default `CONDUIT_MIGRATION_MODE=Wait` keeps `/health/ready` unhealthy until the
-schema is current. Compose runs its one-shot `migrate` service before starting
-the APIs. See the
-[migration deployment strategy](../../docs/operations/deployment/migration-deployment-strategy.md)
-for release sequencing and recovery.
-
-## Authentication and API documentation
-
-Use the master key in the **`X-Master-Key`** header, as defined by the
-authoritative [`openapi-admin.json`](./openapi-admin.json) contract. For example:
-
-```bash
-curl http://localhost:5002/v1/admin/virtual-keys \
-  -H 'X-Master-Key: YOUR_MASTER_KEY'
-```
-
-WebAdmin signs administrators in through Clerk and obtains short-lived ephemeral
-master keys for browser requests. See the root
-[authentication overview](../../README.md#configuration) for the credential roles.
 
 The contract is the source of truth for current routes, request/response shapes,
 and security requirements. In **Development**, the host exposes
@@ -103,27 +60,69 @@ client generation, and contract maintenance.
 
 ### Reading collections
 
-Most list operations return `data` and `pagination`. Pages start at 1. An
-out-of-range page has empty `data` and keeps the matching total. Check the
-operation in OpenAPI for its page size and any additional limits.
+Most lists return `data` and `pagination`. Start with `page=1`, keep filters
+and `pageSize` fixed and advance until `pagination.page` reaches
+`pagination.totalPages`. An out-of-range page returns empty `data` and keeps
+the matching `totalItems`. Check the contract for route-specific limits and
+bounded arrays.
 
-Clients of `GET /v1/admin/webhook-deliveries` and its `/dead-letters` route
-should read the array from `data`. Both routes now return the published page
-envelope. The existing `limit` selects the window of records to page through
-(default 50, maximum 100). The totals describe that window.
+For [`GET /v1/admin/webhook-deliveries` and its `/dead-letters` route](Endpoints/WebhookRecoveryEndpoints.cs),
+`limit` selects the window of records to page through (default 50, maximum
+100). The totals describe that window.
+
+## Troubleshoot access
+
+For protected API routes the [security service](Services/SecurityService.cs)
+checks the credential, then the IP ban, request limit and IP filter. Verify
+the [client address](../README.md#client-addresses-and-response-headers) when
+several callers behind a proxy see the same rejection.
+
+| Status | What to check |
+| --- | --- |
+| `401` | Check for a missing or stale header or an expired or consumed ephemeral key. Correct it before retrying to avoid a ban. |
+| `403` | Check active bans, IP filters and whether the route requires a permanent key. |
+| `429` | Respect `Retry-After`. Requests from the same IP share a fixed window. |
+
+[Host defaults](../../Shared/ConduitLLM.Security/Options/AdminSecurityOptions.cs)
+differ from [root Compose settings](../../docs/configuration.md#security-settings-in-root-compose).
+
+| Setting | Direct host | Root Compose | Default behavior when enabled |
+| --- | --- | --- | --- |
+| `CONDUIT_ADMIN_RATE_LIMITING_ENABLED` | Off | On | 100 requests per IP in 60 seconds |
+| `CONDUIT_ADMIN_IP_BANNING_ENABLED` | On | Off | 30-minute ban after five failed authentications |
+| `CONDUIT_ADMIN_IP_FILTERING_ENABLED` | Off | Off | Apply configured IP rules |
+
+Admin can run without Redis. Point `REDIS_URL` on all replicas at Gateway's
+Redis store to share ephemeral keys and read [provider errors](../../docs/monitoring.md#provider-health)
+and [virtual key usage](../../docs/operations/rate-limiting.md).
+
+Distributed tracking shares Admin IP counters and bans across replicas by
+default. Without a Redis connection configured or with
+`CONDUIT_SECURITY_USE_DISTRIBUTED_TRACKING=false`, counters are local to each
+instance. During a Redis outage, [rate limits](../../Shared/ConduitLLM.Security/Services/FixedWindowCounter.cs)
+and [ban checks](../../Shared/ConduitLLM.Security/Services/FailedAuthTracker.cs)
+can fail open. Admin still rejects invalid credentials.
+
+For [Prometheus](../../docs/monitoring.md#metrics-and-tracing), send
+`X-Conduit-Metrics-Key` from a private address to exactly `GET /metrics`.
+Set `AdminApi__MetricsKey` (`CONDUIT_ADMIN_METRICS_KEY` in Compose) to a
+dedicated secret of at least 32 characters. `GET /metrics/` serves JSON and
+requires a master key. [Health probes](../README.md#check-readiness) have
+separate access checks.
 
 ## Development
 
-Start in [Features/](Features/) for the routes, use cases and response mapping
-owned by a feature. For example, [AdminFunctionsFeature](Features/Functions/AdminFunctionsFeature.cs)
-groups function routes and keeps HTTP registration separate from runtime dependencies.
-[Endpoints/](Endpoints/) contains shared HTTP helpers and routes outside the feature
-folders. [Services/](Services/) contains host services, and [Security/](Security/)
-owns authentication. Build and run the Admin tests from the repository root.
+Find the owning [feature](Features/) in the [architecture map](../../docs/architecture/README.md).
+[Program.cs](Program.cs) maps routes. [Program.Composition.cs](Program.Composition.cs)
+registers HTTP handlers for both runtime and offline OpenAPI generation.
+[AdminFunctionsFeature](Features/Functions/AdminFunctionsFeature.cs) shows
+how to separate HTTP registration from runtime dependencies.
 
-```bash
-dotnet build Services/ConduitLLM.Admin/ConduitLLM.Admin.csproj
-dotnet test Tests/ConduitLLM.Tests/ConduitLLM.Tests.csproj --filter 'FullyQualifiedName~ConduitLLM.Tests.Admin'
+From the repository root, build Admin and check key issuance and paging.
+
+```powershell
+dotnet build Services/ConduitLLM.Admin
+dotnet test Tests/ConduitLLM.Tests --filter 'FullyQualifiedName~EphemeralMasterKeyIntegrationTests|FullyQualifiedName~AdminCollectionContractTests'
 ```
 
 ### Adding or migrating a collection endpoint
@@ -142,3 +141,15 @@ the requested rows and the matching count. Register `PagedResult<T>` in
 - Mark a bounded bare array with `.WithMetadata(AdminCollectionResponse.FixedArray)`
   and declare its response type. Recent provider errors and the provider settings
   catalog use this form.
+
+### Managed runtime
+
+Managed Release builds keep tiered compilation on and default dynamic
+profile-guided optimization off. [Admin measurements](../../evidence/dotnet11-qualification/dotnet11-pooled-admin.md)
+show little ARM64 memory headroom. Keep Server GC enabled with its default
+heap policy. Verify peak memory, first launch and sustained traffic on
+the deployment hardware, especially if overriding runtime settings.
+
+Admin uses the same [Prometheus counter filter](../../docs/operations/dotnet11-managed-qualification.md#metrics-on-net-11)
+as Gateway. Scraping runtime metrics leaves async profiling available for
+explicit tracing sessions.
