@@ -1,58 +1,141 @@
 # EF Core migration tools
 
-Use the repository-pinned .NET and EF tools from PowerShell 7+. Normal service
-builds exclude EF design tooling, so prepare the Configuration project first.
+Use these scripts to create and validate migrations for PostgreSQL.
+To **apply** a migration, follow the [standalone migrator procedure](../../docs/operations/deployment/migration-deployment-strategy.md#run-the-migrator).
+The migrator also seeds defaults and provisions Wolverine storage. Both APIs
+check the exact schema version for readiness. Never edit migration history
+to make a host ready.
 
-The [release migrator](../../docs/operations/deployment/migration-deployment-strategy.md)
-owns schema changes. Run `docker compose run --rm migrate` to apply them locally.
-For a disposable development stack, `./scripts/dev.ps1 -Clean` deletes the local
-Compose volumes and starts over with the committed migrations. Never mark
-migrations as applied by hand to work around a failed upgrade.
+If an upgrade stops with PostgreSQL error `23514`, check the migration name.
+See [mapping aliases](#check-model-mapping-aliases-before-upgrading) or
+[function relationships](../../docs/operations/function-inverse-relationship-migration.md)
+before retrying.
 
-`global.json` selects the .NET 11 SDK for builds, and application projects target
-`net11.0`. EF Core, the Npgsql provider and driver, and the EF health-check
-adapter use 11.x versions pinned in
-[`Directory.Packages.props`](../../Directory.Packages.props).
-Restore the repository's `dotnet-ef` 11 tool from
-[`.config/dotnet-tools.json`](../../.config/dotnet-tools.json).
+## Prepare the EF tools
+
+Open a dedicated PowerShell 7 session at the repository root with the
+[.NET SDK](../../global.json) and [local EF tool](../../.config/dotnet-tools.json).
+Set `DATABASE_URL` in that session to a URI or Npgsql connection string for a
+disposable PostgreSQL instance. The [design-time factory](../../Shared/ConduitLLM.Configuration/Data/ConfigurationDbContextFactory.cs)
+reads it even for offline operations. Leave `CONDUIT_EF_COMPILED_MODEL` unset
+because that flag omits query filters.
 
 ```powershell
-dotnet --version
-dotnet --list-runtimes
 dotnet tool restore
 dotnet ef --version
 $env:ConduitEfTooling = 'true'
-dotnet build Shared/ConduitLLM.Configuration
-$env:DATABASE_URL = 'postgresql://conduit:conduitpass@localhost:5432/conduitdb'
 ```
 
-Remove `ConduitEfTooling` from the shell environment when finished.
+[Configuration](../../Shared/ConduitLLM.Configuration/ConduitLLM.Configuration.csproj)
+includes EF design packages only with `ConduitEfTooling=true`. To check
+existing migrations, go straight to [validation](#validate-migrations).
+Close this session before returning to normal service builds.
 
-When adding a migration, update `ConduitSchemaVersion.Current` in
-`Shared/ConduitLLM.Configuration/Data/SchemaVersionProbe.cs` to its full migration
-ID. The runtime schema probe and startup gate use this value. Verify
-`CompiledSchemaVersionMatchesLatestMigration` and the `Component=ReleaseMigration`
-tests against a disposable PostgreSQL database before committing.
+## Add a migration
 
-The [function inverse relationship migration guide](../../docs/operations/function-inverse-relationship-migration.md)
-describes the conflict checks and operator reconciliation required before removing
-the legacy function shadow foreign keys.
+Keep the previous release compatible. Add new structures first and defer
+drops and renames until deployed code no longer needs them. Replace
+`MigrationName` with a descriptive name in this example.
+
+```powershell
+Push-Location Shared/ConduitLLM.Configuration
+try {
+    ../../scripts/migrations/ef-wrapper.ps1 -Command @('migrations', 'add', 'MigrationName')
+} finally {
+    Pop-Location
+}
+```
+
+The [wrapper](ef-wrapper.ps1) requires that project directory. Pass each EF
+argument separately in `-Command`, including `'-o'` and its output path.
+Keep secrets out of arguments because the wrapper prints the command. It
+skips the TCP probe for `migrations script` and `--no-connect`. A failed
+probe warns and still lets EF run.
+
+1. Review the [migration, designer and snapshot](../../Shared/ConduitLLM.Configuration/Migrations/).
+   End each raw SQL statement in `migrationBuilder.Sql` with a semicolon so
+   EF can wrap it in an idempotent conditional block.
+2. Set [`ConduitSchemaVersion.Current`](../../Shared/ConduitLLM.Configuration/Data/SchemaVersionProbe.cs)
+   to the full new migration ID. Update the [expected history](../ci/managed-qualification/schema.json)
+   and choose a [rehearsal fallback](../ci/managed-qualification/README.md)
+   that expects the same final migration as the candidate.
+3. If the EF model changes, [regenerate the compiled model](../../docs/operations/native-publish-evidence.md#compiled-model)
+   in a separate session. Return to the migration session for validation.
+
+## Validate migrations
+
+Build the current sources first. Omit `-GenerateScript` if you only need
+the inventory and pending-model checks.
+
+```powershell
+dotnet build Shared/ConduitLLM.Configuration
+./scripts/migrations/validate-migrations.ps1 -CheckPending -GenerateScript
+```
+
+The [validator](validate-migrations.ps1) uses `--no-build` and writes to
+`artifacts/migrations/`. Check each command's exit code before using its output.
+The [active sources and designers](MigrationInventory.ps1) must match EF's
+inventory. A model snapshot is required. See [archived drafts](../../Shared/ConduitLLM.Configuration/Migrations/Archive/README.md)
+for historical discrepancies.
+
+| Check | What to inspect |
+| --- | --- |
+| Inventory | `inventory.log` records `dotnet ef migrations list --no-build --no-connect`. Failed, empty, timed-out or duplicate results stop validation. The verified IDs go in `migration-ids.txt`. |
+| Pending model changes | Every run checks for changes and writes `pending-model.log`. Use `-CheckPending` to fail on differences, tool errors or timeouts. Without it, a failed probe can produce only a warning. |
+| SQL for review | `-GenerateScript` writes `migration-script-<timestamp>.sql` without `--idempotent`. Discard any partial file if EF fails. |
+
+`-InventoryTimeoutSeconds` and `-PendingTimeoutSeconds` each default to
+30 seconds and accept 1–600 seconds. If the inventory fails, check that the
+build included EF design packages before increasing the timeout.
+
+The [migration workflow](../../.github/workflows/migration-validation.yml)
+generates the `conduit-migrations-idempotent` artifact separately with
+`--idempotent`. CI applies that SQL twice to the same initially empty
+PostgreSQL 16 database with `psql -X -v ON_ERROR_STOP=1`. In
+`migration-validation-evidence`, compare `applied-1.txt` and `applied-2.txt`
+to `migration-ids.txt`. Both histories must match the full ordered inventory.
+
+## Regression checks
+
+Run the [schema constant check](../../Tests/ConduitLLM.Tests/Architecture/AotDependencyBoundaryTests.cs)
+and [release tests](../../Tests/ConduitLLM.Tests/Configuration/Data/ReleaseMigrationCommandTests.cs).
+Use a disposable `DATABASE_URL` with access to `postgres` and permission to
+create and drop databases. Missing configuration can skip local tests.
+The [schema probe](../../Tests/ConduitLLM.IntegrationTests/Tests/SchemaVersionProbeTests.cs)
+uses a [separate fixture](../../Tests/ConduitLLM.IntegrationTests/Infrastructure/PostgresLockTestContainerFixture.cs)
+that starts PostgreSQL and Redis in Docker unless supplied through
+`CONDUIT_LOCK_TEST_POSTGRES` and `CONDUIT_LOCK_TEST_REDIS`.
+
+```powershell
+./scripts/test/test-dotnet.ps1 -Filter 'FullyQualifiedName~CompiledSchemaVersionMatchesLatestMigration'
+./scripts/test/test-dotnet.ps1 -Filter 'Component=ReleaseMigration'
+./scripts/test/test-dotnet.ps1 -Integration -Filter 'FullyQualifiedName~SchemaVersionProbeTests'
+```
+
+For changes to these scripts, run the same offline checks as CI. They need
+PowerShell 7 and loopback networking. The inherited-pipe check runs on Linux.
+
+```powershell
+./scripts/migrations/test-bounded-command.ps1
+./scripts/migrations/test-migration-inventory.ps1
+./scripts/migrations/test-ef-wrapper.ps1
+```
 
 ## Check model mapping aliases before upgrading
 
-`20261221013457_EnforceMappingAliasUniqueness` reserves each alias once per
-provider, including disabled mappings. Admin and the index compare the Unicode
-uppercase spelling under PostgreSQL's ICU root locale (`und-x-icu`) byte for
-byte. For example, `Straße` and `STRASSE` share a key. The original spelling and
-whitespace remain in `ModelAlias`. Bulk requests still trim input before saving.
-The database must provide the `und-x-icu` collation. Gateway considers every
-provider under the same key when routing a request. All mappings for a key
-must therefore refer to the same canonical model, even across providers.
+[`20261221013457_EnforceMappingAliasUniqueness`](../../Shared/ConduitLLM.Configuration/Migrations/20261221013457_EnforceMappingAliasUniqueness.cs)
+reserves each alias once per provider, including disabled mappings.
+PostgreSQL must support `und-x-icu`. The index compares the ICU root
+uppercase form byte for byte, so `Straße` and `STRASSE` share a key.
+The original spelling and whitespace remain in `ModelAlias`. Bulk requests
+still trim input before saving. Gateway considers providers sharing a key
+together. They must all serve the same canonical model.
 
-Follow the [production recovery requirements](../../docs/operations/deployment/migration-deployment-strategy.md#mapping-alias-upgrade)
-before migration. Pause mapping and model identifier edits through cutover.
-Run all three checks on the target database. First find conflicts that block
-the migration.
+Follow the [recovery requirements](../../docs/operations/deployment/migration-deployment-strategy.md#mapping-alias-upgrade)
+and pause mapping and identifier edits through cutover. Run all three
+read-only checks on the target database.
+
+### Find conflicts that block migration
 
 ```sql
 SELECT array_agg(m."Id" ORDER BY m."Id") AS mapping_ids,
@@ -65,20 +148,18 @@ GROUP BY upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C"
 HAVING count(*) > count(DISTINCT m."ProviderId") OR count(DISTINCT a."ModelId") > 1;
 ```
 
-Review each group. Consolidate duplicate provider entries or give them
-distinct keys. If the models differ, assign distinct aliases and update
-affected clients and routing policies before switching Gateway. Disabling
-a mapping leaves its key reserved. The migration repeats this check while
-holding an exclusive lock on mappings and a share lock on model identifiers. A conflict stops
-the upgrade with the first group of mapping IDs and leaves all rows intact.
-Retry after the query returns no rows. Allow time for PostgreSQL to rewrite
-the table when it adds the stored generated key.
+Consolidate duplicates or assign distinct keys. If the models differ, give
+them separate aliases and update clients and routing policies. Disabling
+a mapping leaves its key reserved. The migration repeats the check with an
+exclusive lock on mappings and a share lock on model identifiers. It reports
+the first conflicting group of IDs and preserves the rows on failure. Allow
+time for PostgreSQL to rewrite the table when it adds the stored key.
 
-Next, review provider destinations. Even when the canonical model is the
-same, a spelling that previously selected only one provider may start sending
-requests to another provider. This query lists multi-provider keys with
-different spellings, including disabled routes. The last column flags keys
-that combine distinct lowercase routes under the old database comparison.
+### Review destinations across providers
+
+A spelling may reach a different provider even if the model stays the same.
+Check all multi-provider keys with different spellings. The last column flags
+keys that merge formerly distinct lowercase routes.
 
 ```sql
 SELECT upper(m."ModelAlias" COLLATE "und-x-icu") COLLATE "C" AS alias_key,
@@ -92,17 +173,16 @@ HAVING count(DISTINCT m."ProviderId") > 1
    AND count(DISTINCT m."ModelAlias" COLLATE "C") > 1;
 ```
 
-For each group, confirm that every listed provider is approved to receive
-requests for every spelling. Review priorities and failover policies. If
-the destinations must stay separate, assign distinct keys and update clients.
+Confirm that each provider can receive requests for every listed spelling.
+Review priorities and failover policies. Assign distinct keys and update
+clients where destinations must stay separate.
 
-Finally, check the **spellings clients send**, including ones absent from
-the mapping table. Lowercase and ICU uppercase comparisons can split as well
-as combine routes. For example, a client spelling `K` (Kelvin sign) may
-previously have reached `K` but lose that route even with a single mapping.
-Replace the example rows below with the distinct spellings from client
-configuration and request inventories, paired with each spelling's .NET
-`ToLowerInvariant()` value. Use the target database's existing locale.
+### Compare client spellings
+
+Include spellings absent from the mapping table. For example, `K` (Kelvin sign)
+can lose a route to `K` even with a single mapping. Replace the sample rows
+with distinct client spellings and their .NET `ToLowerInvariant()` values.
+Use the target database's existing locale.
 
 ```sql
 WITH requests(spelling, invariant_lower) AS (
@@ -121,73 +201,7 @@ WHERE old_ef <> new_match OR old_npgsql <> new_match;
 
 Review each added or lost candidate against the reader in use. For a lost
 route, move clients to a supported spelling or add a distinct replacement
-alias pointing to the intended model and provider. Verify direct and chat
-selection for the client inventory on the candidate and recovery images.
-Repeat all checks after repairs. Proceed only when the first query returns
-no rows, every required route works and every changed destination is approved.
-
-## Validate migrations
-
-```powershell
-./scripts/migrations/validate-migrations.ps1
-./scripts/migrations/validate-migrations.ps1 -CheckPending
-./scripts/migrations/validate-migrations.ps1 -CheckPending -GenerateScript
-```
-
-Every mode obtains the authoritative inventory from `dotnet ef migrations list
---no-build --no-connect`. A failed, empty, or timed-out inventory stops validation;
-filesystem enumeration never substitutes additional migrations. Increase
-`-InventoryTimeoutSeconds` (default 30, maximum 600) for a slow local machine.
-The EF output is retained in `artifacts/migrations/inventory.log`.
-
-Active migration sources must match that inventory and have designers. See the
-[decisions on three unshipped drafts](../../Shared/ConduitLLM.Configuration/Migrations/Archive/README.md)
-before reconciling databases where operators may have applied them independently.
-
-`-CheckPending` also requires successful pending-model verification. Its timeout
-can be configured with `-PendingTimeoutSeconds`, and diagnostics are saved to
-`artifacts/migrations/pending-model.log`. Without `-CheckPending`, an unsuccessful
-pending-model probe produces a warning. `-GenerateScript` writes a timestamped
-SQL file under `artifacts/migrations/` and rejects a failed EF process, even if
-it wrote a partial file.
-
-Before publishing `conduit-migrations-idempotent`, the [migration workflow](../../.github/workflows/migration-validation.yml)
-applies the full idempotent script twice to the same disposable PostgreSQL 16
-database, starting empty. Each run uses `psql -X -v ON_ERROR_STOP=1` and must
-produce exactly the migration IDs reported by EF. The `migration-validation-evidence`
-artifact includes `migration-ids.txt` and the history from each completed pass
-(`applied-1.txt` and `applied-2.txt`).
-
-Terminate raw SQL statements in `migrationBuilder.Sql` with a semicolon. In an
-idempotent script EF wraps them in a conditional block, so the last statement
-must end before `END IF`.
-
-## Use the EF wrapper
-
-Run the wrapper from the Configuration project. EF options belong inside the
-explicit `-Command` array so PowerShell does not bind options such as `-o` as its
-own common parameters. Each array element is passed as one process argument,
-including paths containing spaces.
-
-```powershell
-cd Shared/ConduitLLM.Configuration
-../../scripts/migrations/ef-wrapper.ps1 -Command @('migrations', 'list', '--no-build', '--no-connect')
-../../scripts/migrations/ef-wrapper.ps1 -Command @('migrations', 'script', '--no-build', '-o', 'output with spaces.sql')
-../../scripts/migrations/ef-wrapper.ps1 -Command @('migrations', 'add', 'MigrationName')
-```
-
-The wrapper requires `DATABASE_URL`, validates the working directory and EF tool,
-and reports connectivity and command errors. SQL generation and `--no-connect`
-inventory skip the TCP probe. For other commands, a failed probe warns and
-lets EF handle the requested operation.
-
-## Regression checks
-
-The migration-validation CI workflow runs these local checks. They require
-PowerShell 7 and loopback networking. They run without EF tooling or a database.
-
-```powershell
-./scripts/migrations/test-bounded-command.ps1
-./scripts/migrations/test-migration-inventory.ps1
-./scripts/migrations/test-ef-wrapper.ps1
-```
+alias for the intended model and provider. Verify direct and chat selection
+on both candidate and recovery images. Repeat all checks after repairs.
+Proceed only when the first query returns no rows, every required route
+works and every changed destination is approved.
