@@ -35,16 +35,6 @@ jest.mock('@/app/config/mediaGeneration', () => ({
       MEDIUM: 20
     }
   },
-  VIDEO_POLLING_CONFIG: {
-    INTERVAL_MS: 1000,
-    TIMEOUT_MS: 300000,
-    MAX_INTERVAL_MS: 5000
-  },
-  MEDIA_RETRY_CONFIG: {
-    MAX_COUNT: 3,
-    MIN_DELAY_MS: 1000,
-    MAX_DELAY_MS: 10000
-  }
 }));
 jest.mock('@/components/common/TimeDisplay', () => ({
   TimeDisplay: ({ date }: { date: string }) => <span>{new Date(date).toLocaleString()}</span>
@@ -303,8 +293,7 @@ describe('VideoQueue', () => {
     progress: 50,
     message: 'Processing video',
     estimatedTimeToCompletion: 120,
-    retryCount: 0,
-    retryHistory: [],
+
     error: null,
     result: null,
     createdAt: new Date().toISOString(),
@@ -463,74 +452,6 @@ describe('VideoQueue', () => {
     });
   });
 
-  describe('Retry History', () => {
-    it('should display retry history when present', () => {
-      const task = createMockTask({
-        retryHistory: [
-          {
-            attemptNumber: 1,
-            error: 'First attempt failed',
-            timestamp: '2024-01-01T12:00:00Z'
-          },
-          {
-            attemptNumber: 2,
-            error: 'Second attempt failed',
-            timestamp: '2024-01-01T12:05:00Z'
-          }
-        ]
-      });
-      mockUseVideoStore.mockReturnValue({
-        currentTask: task,
-        taskHistory: [],
-        removeTask: jest.fn(),
-        clearHistory: jest.fn(),
-        addTask: jest.fn(),
-        updateTask: jest.fn(),
-        setCurrentTask: jest.fn()
-      });
-
-      render(<VideoQueue />);
-      
-      expect(screen.getByText('Retry History (2)')).toBeInTheDocument();
-    });
-
-    it('should toggle retry history visibility', () => {
-      const task = createMockTask({
-        retryHistory: [
-          {
-            attemptNumber: 1,
-            error: 'First attempt failed',
-            timestamp: '2024-01-01T12:00:00Z'
-          }
-        ]
-      });
-      mockUseVideoStore.mockReturnValue({
-        currentTask: task,
-        taskHistory: [],
-        removeTask: jest.fn(),
-        clearHistory: jest.fn(),
-        addTask: jest.fn(),
-        updateTask: jest.fn(),
-        setCurrentTask: jest.fn()
-      });
-
-      render(<VideoQueue />);
-      
-      // Initially collapsed
-      expect(screen.queryByTestId('collapse')).not.toBeInTheDocument();
-      
-      // Click to expand
-      fireEvent.click(screen.getByText('Retry History (1)'));
-      
-      // Should now be visible - check for the collapse component and list item
-      expect(screen.getByTestId('collapse')).toBeInTheDocument();
-      expect(screen.getByTestId('list-item')).toBeInTheDocument();
-      // Check for the text content separately
-      expect(screen.getByText(/Attempt 1:/)).toBeInTheDocument();
-      expect(screen.getByText(/First attempt failed/)).toBeInTheDocument();
-    });
-  });
-
   describe('Status Display', () => {
     it('should display correct status for pending task', () => {
       const task = createMockTask({ status: MediaGenerationStatus.Pending });
@@ -588,39 +509,10 @@ describe('VideoQueue', () => {
     });
   });
 
-  describe('Attempt Counter', () => {
-    it('should display attempt counter when retry count > 0', () => {
-      const task = createMockTask({ retryCount: 2 });
-      mockUseVideoStore.mockReturnValue({
-        currentTask: task,
-        taskHistory: [],
-        removeTask: jest.fn(),
-        clearHistory: jest.fn(),
-        addTask: jest.fn(),
-        updateTask: jest.fn(),
-        setCurrentTask: jest.fn()
-      });
-
-      render(<VideoQueue />);
-      
-      expect(screen.getByText('Attempt 3/4')).toBeInTheDocument();
-    });
-
-    it('should not display attempt counter when retry count is 0', () => {
-      const task = createMockTask({ retryCount: 0 });
-      mockUseVideoStore.mockReturnValue({
-        currentTask: task,
-        taskHistory: [],
-        removeTask: jest.fn(),
-        clearHistory: jest.fn(),
-        addTask: jest.fn(),
-        updateTask: jest.fn(),
-        setCurrentTask: jest.fn()
-      });
-
-      render(<VideoQueue />);
-      
-      expect(screen.queryByText(/Attempt/)).not.toBeInTheDocument();
-    });
+  it('does not invent generation attempts or status checks for an active video', () => {
+    const task = { ...createMockTask(), retryCount: 2, retryHistory: [{ attemptNumber: 2, error: 'legacy' }] };
+    mockUseVideoStore.mockReturnValue({ currentTask: task, taskHistory: [task] });
+    render(<VideoQueue />);
+    expect(screen.queryByText(/Attempt|Retry History|Previous status checks|legacy/)).not.toBeInTheDocument();
   });
 });

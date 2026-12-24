@@ -149,6 +149,14 @@ interface UseRequestLogsResult {
   refetch: () => Promise<void>;
 }
 
+// Admin has an inclusive upper bound. Include PostgreSQL's last microseconds of a local day.
+function inclusiveEnd(date?: Date) {
+  if (!date) return undefined;
+  const iso = date.toISOString();
+  return date.getHours() === 23 && date.getMinutes() === 59 && date.getSeconds() === 59
+    ? iso.replace('.999Z', '.999999Z') : iso;
+}
+
 export function requestLogFiltersToApiParams(
   filters: RequestLogFormFilters | undefined,
   page: number,
@@ -158,7 +166,7 @@ export function requestLogFiltersToApiParams(
     page,
     pageSize,
     startDate: filters?.startDate?.toISOString(),
-    endDate: filters?.endDate?.toISOString(),
+    endDate: inclusiveEnd(filters?.endDate),
     model: filters?.model,
     virtualKeyId: filters?.virtualKeyId?.toString(),
     statusCode: filters?.status,

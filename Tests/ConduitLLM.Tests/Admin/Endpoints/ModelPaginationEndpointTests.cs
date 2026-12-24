@@ -24,6 +24,31 @@ public sealed class ModelPaginationEndpointTests
     private readonly Mock<IModelRepository> _models = new(MockBehavior.Strict);
     private readonly Mock<IModelAuthorRepository> _authors = new(MockBehavior.Strict);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetByProvider_MixedIdentifiers_ReturnsPrimaryForRequestedProvider(bool reverse)
+    {
+        var model = new Model { Id = 41, Name = "Example" };
+        ModelProviderTypeAssociation[] identifiers =
+        [
+            new() { Id = 7, Provider = ProviderType.OpenRouter, Identifier = "vendor/other", IsPrimary = true },
+            new() { Id = 8, Provider = ProviderType.OpenAI, Identifier = "secondary" },
+            new() { Id = 9, Provider = ProviderType.OpenAI, Identifier = "preferred", IsPrimary = true }
+        ];
+        foreach (var identifier in reverse ? identifiers.Reverse() : identifiers.AsEnumerable())
+        {
+            model.Identifiers.Add(identifier);
+        }
+        _models.Setup(r => r.GetByProviderAsync(ProviderType.OpenAI, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([model]);
+
+        using var host = CreateHost();
+        var page = await AdminPaginationAssertions.ReadPageAsync(host.Client,
+            "/v1/admin/models/provider/models/openai", 1, 50, 1, 1);
+        Assert.Equal("preferred", Assert.Single(page.EnumerateArray()).GetProperty("providerModelId").GetString());
+    }
+
     [Fact]
     public async Task IdentifierWritesAndReadsReturnTheSameResourceWhileProviderViewsSelectOnlyTheIdentifier()
     {

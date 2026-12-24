@@ -100,15 +100,6 @@ export interface MediaData {
 }
 
 /**
- * Retry history entry for failed tasks
- */
-export interface RetryHistoryEntry {
-  attemptNumber: number;
-  timestamp: string;
-  error: string;
-}
-
-/**
  * Common response format options
  */
 export type ResponseFormat = 'url' | 'b64_json';

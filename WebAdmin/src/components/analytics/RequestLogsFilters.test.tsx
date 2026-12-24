@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import type { RequestLogFormFilters } from '@/hooks/useRequestLogs';
-import { RequestLogsFilters } from './RequestLogsFilters';
+import { logDayBoundary, RequestLogsFilters } from './RequestLogsFilters';
 
 it('uses a status range and refreshes relative dates while preserving custom dates', () => {
   const changed = jest.fn<void, [RequestLogFormFilters]>();
@@ -20,4 +20,9 @@ it('uses a status range and refreshes relative dates while preserving custom dat
   fireEvent.click(screen.getByText('Custom'));
   fireEvent.click(screen.getByText('Refresh'));
   expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it('includes the whole selected local calendar day', () => {
+  expect(logDayBoundary('2026-08-07')).toEqual(new Date(2026, 7, 7));
+  expect(logDayBoundary('2026-08-07', true)).toEqual(new Date(2026, 7, 7, 23, 59, 59, 999));
 });

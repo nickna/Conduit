@@ -153,13 +153,11 @@ public interface IFunctionExecutionRepository
     /// <param name="cancellationToken">Cancellation token</param>
     Task UpdateProgressAsync(Guid executionId, int progressPercentage, string? statusMessage = null, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Deletes old executions (for cleanup)
-    /// </summary>
-    /// <param name="olderThan">Delete executions older than this date</param>
-    /// <param name="cancellationToken">Cancellation token</param>
-    /// <returns>Number of executions deleted</returns>
-    Task<int> DeleteOldExecutionsAsync(DateTime olderThan, CancellationToken cancellationToken = default);
+    Task<int> CountForCleanupAsync(FunctionExecutionCleanup scope, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes eligible terminal executions. Returns null if the preview count has changed.</summary>
+    Task<int?> DeleteOldExecutionsAsync(FunctionExecutionCleanup scope, int? expectedCount = null,
+        CancellationToken cancellationToken = default);
 
     #endregion
 }

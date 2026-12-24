@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Container, Title, Text, Button, Group, Stack } from '@mantine/core';
 import { IconPlus, IconRefresh } from '@tabler/icons-react';
 import { ProviderToolsTable } from '@/components/provider-tools/ProviderToolsTable';
-import { CreateProviderToolModal } from '@/components/provider-tools/CreateProviderToolModal';
+import { ProviderToolFormModal } from '@/components/provider-tools/ProviderToolFormModal';
 import { ImportProviderToolsModal } from '@/components/provider-tools/ImportProviderToolsModal';
 import { notify } from '@/lib/notifications';
 import { useAdminClient } from '@/lib/client/adminClient';
@@ -12,12 +13,12 @@ import { downloadBlob } from '@/lib/utils/export';
 
 export default function ProviderToolsPage() {
   const { executeWithAdmin } = useAdminClient();
-  const [refreshKey, setRefreshKey] = useState(0);
+  const queryClient = useQueryClient();
   const [createToolOpen, setCreateToolOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
   const handleRefresh = () => {
-    setRefreshKey(prev => prev + 1);
+    void queryClient.invalidateQueries({ queryKey: ['provider-tools'] });
   };
 
   const handleExport = async () => {
@@ -30,9 +31,8 @@ export default function ProviderToolsPage() {
       downloadBlob(blob, `provider-tools-${new Date().toISOString().split('T')[0]}.json`);
 
 
-      notify.success(`Exported ${(tools as unknown[]).length} provider tools`, 'Export Successful');
+      notify.success(`Exported ${tools.length} provider tools`, 'Export Successful');
     } catch (error) {
-      console.error('Failed to export tools:', error);
       notify.error(error, 'Failed to export provider tools');
     }
   };
@@ -76,20 +76,12 @@ export default function ProviderToolsPage() {
           </Group>
         </Group>
 
-        <ProviderToolsTable 
-          key={`tools-${refreshKey}`}
-          onRefresh={handleRefresh}
-        />
+        <ProviderToolsTable onRefresh={handleRefresh} />
       </Stack>
 
-      <CreateProviderToolModal
-        isOpen={createToolOpen}
-        onClose={() => setCreateToolOpen(false)}
-        onSuccess={() => {
-          setCreateToolOpen(false);
-          handleRefresh();
-        }}
-      />
+      {createToolOpen && (
+        <ProviderToolFormModal onClose={() => setCreateToolOpen(false)} onSuccess={handleRefresh} />
+      )}
 
       <ImportProviderToolsModal
         isOpen={importOpen}

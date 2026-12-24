@@ -52,6 +52,8 @@ export interface DiscoveredFunction {
   isEnabled: boolean;
 }
 
+export type PdfParser = "auto" | "native" | "cloudflare-ai" | "mistral-ocr";
+
 export interface ImageAttachment {
   url: string;
   base64?: string;
@@ -60,7 +62,8 @@ export interface ImageAttachment {
   name: string;
   detail?: "auto" | "low" | "high";
   kind?: "image" | "pdf" | "audio" | "video";
-  parser?: "auto" | "native" | "cloudflare-ai" | "mistral-ocr";
+  /** @deprecated Legacy session data only. The request-level PDF parser takes precedence. */
+  parser?: PdfParser;
 }
 export type ChatAttachment = ImageAttachment;
 
@@ -190,6 +193,7 @@ export interface RetryInfo {
 }
 
 export interface StreamMessageOptions {
+  pdfParser?: PdfParser;
   model: string;
   stream: boolean;
   messages?: Array<{
@@ -214,6 +218,7 @@ export interface StreamMessageOptions {
 }
 
 export interface StreamingCallbacks {
+  onRequestPreview?: (preview: Record<string, unknown>) => void;
   onChunk?: (chunk: ChatCompletionChunk) => void;
   onContent?: (content: string, totalContent: string) => void;
   onReasoning?: (reasoning: string, totalReasoning: string) => void;

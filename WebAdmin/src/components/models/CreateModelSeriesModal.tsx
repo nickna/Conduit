@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { TextInput, Select, Switch, Textarea } from '@mantine/core';
-import { CodeHighlight } from '@mantine/code-highlight';
+import { TextInput, Select, Textarea } from '@mantine/core';
+import { ParameterPreview } from '@/components/parameters/ParameterPreview';
+import { parseJsonObject } from '@/lib/utils/jsonMergePatch';
 import { useForm } from '@mantine/form';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { useFormModal } from '@/hooks/useFormModal';
@@ -20,18 +21,20 @@ interface CreateModelSeriesModalProps {
 
 type CreateModelSeriesFormValues = Omit<CreateModelSeriesDto, 'parameters'> & {
   parameters?: string;
-  displayName?: string;
-  isActive?: boolean;
 };
 
 const DEFAULT_PARAMETERS = JSON.stringify({
   temperature: {
+    type: 'slider',
+    label: 'Temperature',
     min: 0,
     max: 2,
     default: 1,
     step: 0.1
   },
-  maxTokens: {
+  max_tokens: {
+    type: 'number',
+    label: 'Max tokens',
     min: 1,
     max: 4096,
     default: 2048
@@ -45,11 +48,9 @@ export function CreateModelSeriesModal({ isOpen, onClose, onSuccess }: CreateMod
   const form = useForm<CreateModelSeriesFormValues>({
     initialValues: {
       name: '',
-      // displayName field doesn't exist in CreateModelSeriesDto
       authorId: 0,
       description: '',
       parameters: DEFAULT_PARAMETERS,
-      // isActive field doesn't exist in CreateModelSeriesDto
     },
     validate: {
       name: (value) => !value ? 'Name is required' : null,
@@ -57,7 +58,7 @@ export function CreateModelSeriesModal({ isOpen, onClose, onSuccess }: CreateMod
       parameters: (value) => {
         if (value) {
           try {
-            JSON.parse(value);
+            parseJsonObject(value);
             return null;
           } catch {
             return 'Invalid JSON format';
@@ -74,7 +75,7 @@ export function CreateModelSeriesModal({ isOpen, onClose, onSuccess }: CreateMod
         name: values.name,
         authorId: values.authorId,
         description: values.description,
-        parameters: values.parameters ? JSON.parse(values.parameters) as Record<string, unknown> : undefined
+        parameters: values.parameters ? parseJsonObject(values.parameters) : undefined
       };
       await withAdminClient(client => client.modelSeries.create(dto));
     },
@@ -133,12 +134,6 @@ export function CreateModelSeriesModal({ isOpen, onClose, onSuccess }: CreateMod
         {...form.getInputProps('name')}
       />
 
-      <TextInput
-        label="Display Name"
-        placeholder="e.g., GPT-4 Series"
-        {...form.getInputProps('displayName')}
-      />
-
       <Select
         label="Author"
         required
@@ -161,15 +156,7 @@ export function CreateModelSeriesModal({ isOpen, onClose, onSuccess }: CreateMod
         onChange={(v) => form.setFieldValue('parameters', v)}
         onValidityChange={setJsonValid}
         placeholder="JSON parameters for UI generation..."
-        collapsiblePreview
-        renderPreview={(v) => (
-          <CodeHighlight code={v} language="json" withCopyButton={false} />
-        )}
-      />
-
-      <Switch
-        label="Active"
-        {...form.getInputProps('isActive', { type: 'checkbox' })}
+        renderPreview={v => <ParameterPreview parametersJson={v} context="chat" />}
       />
     </EntityFormModal>
   );

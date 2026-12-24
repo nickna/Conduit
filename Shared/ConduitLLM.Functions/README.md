@@ -20,7 +20,7 @@ configurations can share a provider type and have different settings.
 Check [CredentialSelector](Services/CredentialSelector.cs) when changing how
 a configuration selects a provider credential.
 
-Selection prefers an enabled credential for the current configuration, then an enabled provider-global credential. Within each scope, a primary credential takes precedence. Credentials scoped to a different configuration are not selected.
+Selection prefers an enabled credential for the current configuration. Exa and Tavily can fall back to an enabled provider-global credential. MCP requires a credential scoped to the server, even for an open server with an empty token. Within each scope, a primary credential takes precedence. See the [setup and recovery guide](../../docs/api-guides/function-resources.md#manage-functions-in-webadmin).
 
 The [Admin endpoints](../../Services/ConduitLLM.Admin/Features/Functions/FunctionCredentialsEndpoints.cs)
 protect configuration-scoped secrets before storage. Direct repository callers

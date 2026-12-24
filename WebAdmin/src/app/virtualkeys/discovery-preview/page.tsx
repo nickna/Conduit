@@ -1,5 +1,7 @@
 'use client';
 
+import { keyStatus } from '@/components/virtualkeys/keyStatus';
+
 import {
   Stack,
   Title,
@@ -179,8 +181,8 @@ export default function VirtualKeyDiscoveryPreviewPage() {
               placeholder="Choose a virtual key"
               data={virtualKeys.map(key => ({
                 value: key.id?.toString() ?? '',
-                label: `${key.keyName} ${key.isEnabled ? '' : '(Inactive)'}`,
-                disabled: !key.isEnabled,
+                label: `${key.keyName} ${keyStatus(key) === 'Active' ? '' : `(${keyStatus(key)})`}`,
+                disabled: keyStatus(key) !== 'Active',
               }))}
               value={selectedKeyId}
               onChange={handleKeyChange}
@@ -223,8 +225,8 @@ export default function VirtualKeyDiscoveryPreviewPage() {
                     Allowed Models: {describeModelGrants(selectedKey.allowedModels)}
                   </Text>
                 </div>
-                <Badge color={selectedKey.isEnabled ? 'green' : 'red'}>
-                  {selectedKey.isEnabled ? 'Active' : 'Inactive'}
+                <Badge color={keyStatus(selectedKey) === 'Active' ? 'green' : 'red'}>
+                  {keyStatus(selectedKey)}
                 </Badge>
               </Group>
             </Paper>

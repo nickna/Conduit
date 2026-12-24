@@ -371,8 +371,7 @@ describe('useImageStore', () => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         settings: { model: 'dall-e-3' },
-        retryCount: 0,
-        retryHistory: [],
+
         result: {
           created: Date.now(),
           data: [{ url: 'https://example.com/result.jpg' }]
@@ -439,8 +438,7 @@ describe('useImageStore', () => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         settings: result.current.settings,
-        retryCount: 0,
-        retryHistory: []
+
       };
 
       act(() => {
@@ -463,8 +461,7 @@ describe('useImageStore', () => {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         settings: { model: 'dall-e-3' },
-        retryCount: 0,
-        retryHistory: []
+
       };
 
       act(() => {

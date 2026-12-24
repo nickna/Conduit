@@ -47,11 +47,11 @@ it('retains preview URLs as attachments are added and revokes them on removal an
 it('counts just images in new and legacy history and includes an image-only draft', () => {
   const image = { name: 'test.png', url: 'blob:a', size: 1, mimeType: 'image/png' };
   const messages: ChatMessage[] = [
-    { id: '1', timestamp: new Date(), role: 'user', content: '', images: [image] },
+    { id: '1', metadata: { promptTokens: 100000, completionTokens: 10000 }, timestamp: new Date(), role: 'user', content: '', images: [image] },
     { id: '2', timestamp: new Date(), role: 'user', content: '',
       attachments: [{ ...image, kind: 'image' }, { ...image, kind: 'pdf', mimeType: 'application/pdf' }] },
   ];
-  render(<MantineProvider env="test"><TokenCounter messages={messages} currentInputImages={1} /></MantineProvider>);
+  render(<MantineProvider env="test"><TokenCounter maxTokens={128000} messages={messages} currentInputImages={1} /></MantineProvider>);
   expect(screen.getByText(/Current input: ~769 tokens/)).toBeInTheDocument();
   expect(screen.getByText(`${(2307).toLocaleString()} / ${(128000).toLocaleString()}`)).toBeInTheDocument();
 });

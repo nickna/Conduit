@@ -44,9 +44,20 @@ public static class FunctionExecutionsEndpoints
         group.MapGet("/ready-for-retry", GetReadyForRetry).WithName("FunctionExecutions_GetReadyForRetry")
             .WithSummary("List function executions ready for retry")
             .ProducesAdminPage<AdminFunctionExecutionDto>();
-        group.MapDelete("/cleanup", Cleanup).WithName("FunctionExecutions_Cleanup")
-            .WithSummary("Delete old function execution records")
+        group.MapGet("/cleanup", PreviewCleanup).WithName("FunctionExecutions_PreviewCleanup")
+            .WithSummary("Count old terminal executions eligible for cleanup within the selected scope.")
             .WithParameterDescription("olderThanDays", "Minimum record age in days for cleanup.")
+            .WithParameterDescription("functionConfigurationId", "Limit cleanup to this configuration.")
+            .WithParameterDescription("state", "Limit cleanup to this execution state.")
+            .Produces<FunctionExecutionCleanupPreviewDto>().Produces<AdminProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json");
+        group.MapDelete("/cleanup", Cleanup).WithName("FunctionExecutions_Cleanup")
+            .WithSummary("Delete old terminal executions without a lease or scheduled retry.")
+            .WithParameterDescription("olderThanDays", "Minimum record age in days for cleanup.")
+            .WithParameterDescription("functionConfigurationId", "Limit cleanup to this configuration.")
+            .WithParameterDescription("state", "Limit cleanup to this execution state.")
+            .WithParameterDescription("cutoff", "Exact UTC cutoff returned by the preview.")
+            .WithParameterDescription("expectedCount", "Roll back if the affected count differs from the preview.")
+            .Produces<AdminProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")
             .Produces<FunctionExecutionCleanupResultDto>().Produces<AdminProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json");
         return app;
     }
@@ -88,27 +99,58 @@ public static class FunctionExecutionsEndpoints
         return Results.Ok(page.Result(items.ConvertAll(execution => execution.ToDto()), total));
     }
 
+    private static FunctionExecutionCleanup? CleanupScope(
+        int olderThanDays, int? configurationId, string? state, DateTimeOffset? cutoff = null)
+    {
+        var now = DateTime.UtcNow;
+        if (olderThanDays < 1 || olderThanDays > (now - DateTime.MinValue).Days || configurationId is <= 0)
+            return null;
+        var latest = now.AddDays(-olderThanDays);
+        if (cutoff?.UtcDateTime > latest)
+            return null;
+        ExecutionState? filter = null;
+        if (state is not null)
+        {
+            if (!Enum.TryParse<ExecutionState>(state, true, out var parsed) || !Enum.IsDefined(parsed))
+                return null;
+            filter = parsed;
+        }
+        return new(cutoff?.UtcDateTime ?? latest, configurationId, filter);
+    }
+
+    private static async Task<IResult> PreviewCleanup(
+        [FromServices] IFunctionExecutionRepository repository, HttpContext context,
+        [FromQuery] int olderThanDays = 30, [FromQuery] int? functionConfigurationId = null, [FromQuery] string? state = null)
+    {
+        var scope = CleanupScope(olderThanDays, functionConfigurationId, state);
+        if (scope is null)
+            return AdminResults.BadRequest("Invalid retention period, configuration or execution state.");
+        var count = await repository.CountForCleanupAsync(scope, context.RequestAborted);
+        return Results.Ok(new FunctionExecutionCleanupPreviewDto(scope.Cutoff, count));
+    }
+
     private static async Task<IResult> Cleanup(
         [FromServices] IFunctionExecutionRepository repository,
         HttpContext httpContext,
         ILoggerFactory loggerFactory,
-        [FromQuery] int olderThanDays = 30)
+        [FromQuery] int olderThanDays = 30, [FromQuery] int? functionConfigurationId = null,
+        [FromQuery] string? state = null, [FromQuery] DateTimeOffset? cutoff = null, [FromQuery] int? expectedCount = null)
     {
-        if (olderThanDays < 1)
-        {
-            return AdminResults.BadRequest("olderThanDays must be at least 1");
-        }
-
-        var deletedCount = await repository.DeleteOldExecutionsAsync(DateTime.UtcNow.AddDays(-olderThanDays));
+        var scope = CleanupScope(olderThanDays, functionConfigurationId, state, cutoff);
+        if (scope is null || expectedCount is < 0)
+            return AdminResults.BadRequest("Invalid retention period, configuration, execution state or preview.");
+        var deletedCount = await repository.DeleteOldExecutionsAsync(scope, expectedCount, httpContext.RequestAborted);
+        if (!deletedCount.HasValue)
+            return AdminResults.Conflict("The execution history changed. Preview the cleanup again.");
         AdminAudit.Log(
             httpContext,
             loggerFactory.CreateLogger("ConduitLLM.Admin.Endpoints.FunctionExecutions"),
             "Cleanup",
             "FunctionExecution",
-            detail: $"OlderThanDays: {olderThanDays}, DeletedCount: {deletedCount}");
+            detail: $"Cutoff: {scope.Cutoff:o}, Configuration: {scope.ConfigurationId}, State: {scope.State}, DeletedCount: {deletedCount}");
         return Results.Ok(new FunctionExecutionCleanupResultDto
         {
-            DeletedCount = deletedCount,
+            DeletedCount = deletedCount.Value,
             Message = $"Deleted {deletedCount} executions older than {olderThanDays} days"
         });
     }

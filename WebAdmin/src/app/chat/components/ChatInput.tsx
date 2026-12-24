@@ -1,7 +1,10 @@
 'use client';
 
+import { inferAttachmentKind } from '@/lib/gateway-api';
 import {
   Textarea,
+  Alert,
+  Select,
   Button,
   Group,
   ActionIcon,
@@ -16,7 +19,8 @@ import {
   IconHistory
 } from '@tabler/icons-react';
 import { useState, KeyboardEvent, useEffect } from 'react';
-import { countImages, type ModelWithCapabilities, type ChatAttachment } from '../types';
+import { countImages, type ChatAttachment } from '../types';
+import { compatible, type AttachmentSupport, type PdfParser } from '../utils/chatContext';
 import { AttachmentUpload } from './AttachmentUpload';
 
 interface ChatInputProps {
@@ -24,7 +28,10 @@ interface ChatInputProps {
   isStreaming: boolean;
   onStopStreaming: () => void;
   disabled?: boolean;
-  model?: ModelWithCapabilities;
+  support: AttachmentSupport;
+  history: ChatAttachment[];
+  parser: PdfParser;
+  onParserChange: (parser: PdfParser) => void;
   onInputChange?: (text: string) => void;
   onImagesChange?: (count: number) => void;
   onClearChat?: () => void;
@@ -37,7 +44,7 @@ export function ChatInput({
   isStreaming,
   onStopStreaming,
   disabled = false,
-  model,
+  support, history, parser, onParserChange,
   onInputChange,
   onImagesChange,
   onClearChat,
@@ -56,7 +63,14 @@ export function ChatInput({
     onImagesChange?.(countImages(attachments));
   }, [attachments, onImagesChange]);
 
-  const canSend = !disabled && !isStreaming && (!!message.trim() || attachments.length > 0);
+  const draftOk = compatible(attachments, support);
+  const historyOk = compatible(history, support);
+  const hasPdf = [...history, ...attachments].some(item => inferAttachmentKind(item) === 'pdf');
+  useEffect(() => {
+    if (!hasPdf) onParserChange('auto');
+  }, [hasPdf, onParserChange]);
+
+  const canSend = draftOk && historyOk && !disabled && !isStreaming && (!!message.trim() || attachments.length > 0);
 
   const handleSend = () => {
     if (canSend && onSendMessage(message.trim(), attachments)) {
@@ -72,30 +86,43 @@ export function ChatInput({
     }
   };
 
-  const supportsAttachments = [
-    model?.supportsVision,
-    model?.supportsPdfInput,
-    model?.supportsFileInput,
-    model?.supportsAudioInput,
-    model?.supportsVideoInput,
-  ].some((supported) => supported === true);
-
   return (
     <Stack gap="xs">
-      {supportsAttachments && (
+      <AttachmentUpload
+        attachments={attachments}
+        onAttachmentsChange={setAttachments}
+        disabled={disabled}
+        supportsImage={support.image}
+        supportsPdf={support.pdf}
+        supportsAudio={support.audio}
+        supportsVideo={support.video}
+      />
+      {!draftOk && <Alert color="orange">Remove unsupported attachments or select a compatible model.</Alert>}
+      {!historyOk && <Alert color="orange">
+        History contains attachments this model cannot use. Turn off history or select a compatible model.
+      </Alert>}
+      {hasPdf && support.pdf && (
         <>
-          <AttachmentUpload
-            attachments={attachments}
-            onAttachmentsChange={setAttachments}
-            disabled={disabled}
-            supportsImage={model?.supportsVision === true}
-            supportsPdf={model?.supportsPdfInput === true || model?.supportsFileInput === true}
-            supportsAudio={model?.supportsAudioInput === true}
-            supportsVideo={model?.supportsVideoInput === true}
+          <Select
+            label="PDF parser"
+            description="Applies to every PDF sent with this request, including history."
+            size="xs"
+            value={parser}
+            allowDeselect={false}
+            onChange={value => onParserChange(value as PdfParser)}
+            data={[
+              { value: 'auto', label: 'Auto (native, then Cloudflare AI)' },
+              { value: 'native', label: 'Native model processing' },
+              { value: 'cloudflare-ai', label: 'Cloudflare AI (free text extraction)' },
+              { value: 'mistral-ocr', label: 'Mistral OCR (paid per page)' },
+            ]}
           />
-          {attachments.length > 0 && <Divider />}
+          {parser === 'mistral-ocr' && (
+            <Alert color="yellow">Mistral OCR adds OpenRouter per-page charges for all included PDFs, including BYOK requests.</Alert>
+          )}
         </>
       )}
+      {attachments.length > 0 && <Divider />}
 
       <Group gap="xs" align="flex-end">
         <Textarea
@@ -131,6 +158,8 @@ export function ChatInput({
                 size="lg"
                 variant={sendHistoryEnabled ? 'filled' : 'default'}
                 color={sendHistoryEnabled ? 'blue' : 'gray'}
+                aria-label="Send with history"
+                aria-pressed={sendHistoryEnabled}
                 onClick={onToggleSendHistory}
                 disabled={disabled || isStreaming}
               >

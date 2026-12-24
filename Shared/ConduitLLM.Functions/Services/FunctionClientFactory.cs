@@ -10,6 +10,10 @@ using Microsoft.Extensions.Logging;
 
 namespace ConduitLLM.Functions.Services;
 
+/// <summary>Setup requirements for providers implemented by the runtime.</summary>
+public sealed record FunctionProviderCapabilities(
+    FunctionProviderType ProviderType, bool RequiresConfiguration, bool RequiresApiKey, bool RequiresBaseUrl);
+
 /// <summary>
 /// Factory for creating function provider clients.
 /// </summary>
@@ -19,6 +23,13 @@ namespace ConduitLLM.Functions.Services;
 /// </remarks>
 public class FunctionClientFactory : IFunctionClientFactory
 {
+    public static IReadOnlyList<FunctionProviderCapabilities> SupportedProviders { get; } =
+    [
+        new(FunctionProviderType.Exa, false, true, false),
+        new(FunctionProviderType.Tavily, false, true, false),
+        new(FunctionProviderType.Mcp, true, false, true)
+    ];
+
     private readonly IFunctionExecutionConfigurationStore _configurationStore;
     private readonly IFunctionCredentialProtector _credentialProtector;
     private readonly IHttpClientFactory? _httpClientFactory;
@@ -80,7 +91,23 @@ public class FunctionClientFactory : IFunctionClientFactory
         // credential is a fresh, untracked read, so mutating it here does not persist.
         credential.ApiKey = _credentialProtector.Reveal(credential.ApiKey);
 
-        // Create provider-specific client
+        return CreateClient(providerType, configuration, credential);
+    }
+
+    public IFunctionClient CreateForCredentialTest(FunctionConfiguration configuration, FunctionCredential credential)
+    {
+        if (configuration.ProviderType != credential.ProviderType ||
+            (credential.FunctionConfigurationId.HasValue && credential.FunctionConfigurationId != configuration.Id) ||
+            (credential.ProviderType == FunctionProviderType.Mcp && credential.FunctionConfigurationId is null))
+        {
+            throw new InvalidOperationException("Credential scope does not match the function configuration.");
+        }
+        return CreateClient(configuration.ProviderType, configuration, credential);
+    }
+
+    private IFunctionClient CreateClient(FunctionProviderType providerType,
+        FunctionConfiguration configuration, FunctionCredential credential)
+    {
         return providerType switch
         {
             FunctionProviderType.Exa => CreateExaClient(configuration, credential),

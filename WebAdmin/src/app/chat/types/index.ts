@@ -1,41 +1,5 @@
-// ImageAttachment moved to SDK - import from the local Gateway API boundary
-import type { ChatAttachment, ImageAttachment, TextContent, ImageContent, MessageContent } from '@/lib/gateway-api';
+import { inferAttachmentKind, type ChatAttachment, type ImageAttachment } from '@/lib/gateway-api';
 export type { ChatAttachment, ImageAttachment };
-
-// Content types for chat messages - re-exported from the Gateway API boundary
-export type {
-  TextContent,
-  ImageContent,
-  VideoContent,
-  AudioContent,
-  FileContent,
-  MessageContentPart,
-  MessageContent,
-} from '@/lib/gateway-api';
-
-// Content helpers
-export const ContentHelpers = {
-  text: (text: string): TextContent => ({
-    type: 'text',
-    text,
-  }),
-  
-  imageUrl: (url: string, detail?: 'auto' | 'low' | 'high'): ImageContent => ({
-    type: 'image_url',
-    image_url: {
-      url,
-      detail,
-    },
-  }),
-  
-  imageBase64: (base64: string, mimeType: string, detail?: 'auto' | 'low' | 'high'): ImageContent => ({
-    type: 'image_url',
-    image_url: {
-      url: `data:${mimeType};base64,${base64}`,
-      detail,
-    },
-  }),
-};
 
 export type ChatErrorType = 'rate_limit' | 'model_not_found' | 'auth_error' | 'network_error' | 'server_error';
 
@@ -86,27 +50,7 @@ export interface ChatMessage {
       error_message?: string;
       timestamp: number;
     }>;
-    // API request data (for user messages)
-    apiRequest?: {
-      messages: Array<{
-        role: 'system' | 'user' | 'assistant';
-        content: string;
-        attachments?: ChatAttachment[];
-        images?: ImageAttachment[];
-      }>;
-      model: string;
-      temperature?: number;
-      max_tokens?: number;
-      top_p?: number;
-      frequency_penalty?: number;
-      presence_penalty?: number;
-      seed?: number;
-      stop?: string[];
-      response_format?: { type: string };
-      stream?: boolean;
-      function_configuration_ids?: number[];
-      [key: string]: unknown; // For dynamic parameters
-    };
+    requestPreview?: Record<string, unknown>;
   };
   error?: {
     type: ChatErrorType;
@@ -125,7 +69,7 @@ export function messageAttachments(message: ChatMessage) {
 }
 
 export function countImages(attachments: ChatAttachment[] = []) {
-  return attachments.filter(item => (item.kind ?? 'image') === 'image').length;
+  return attachments.filter(item => inferAttachmentKind(item) === 'image').length;
 }
 
 export interface ChatSession {
@@ -151,67 +95,10 @@ export interface ChatParameters {
   stream?: boolean;
 }
 
-// Re-export ChatPreset type from Core SDK
-export type { ChatPreset, ChatPresetParameters } from '@/lib/gateway-api';
-
 export interface ConversationStarter {
   id: string;
   title: string;
   prompt: string;
   category: string;
   icon: string;
-}
-
-export interface ModelWithCapabilities {
-  id: string;
-  providerId: string;
-  providerName?: string;
-  displayName: string;
-  maxContextTokens?: number;
-  supportsVision?: boolean;
-  supportsVideoInput?: boolean;
-  supportsAudioInput?: boolean;
-  supportsFileInput?: boolean;
-  supportsPdfInput?: boolean;
-  supportsJsonMode?: boolean;
-  supportsStreaming?: boolean;
-}
-
-export interface ChatCompletionRequest {
-  messages: Array<{
-    role: 'system' | 'user' | 'assistant';
-    content: MessageContent;
-  }>;
-  model: string;
-  stream?: boolean;
-  temperature?: number;
-  max_tokens?: number;
-  top_p?: number;
-  frequency_penalty?: number;
-  presence_penalty?: number;
-  seed?: number;
-  stop?: string[];
-  response_format?: {
-    type: 'json_object';
-  };
-}
-
-export interface ChatCompletionResponse {
-  id: string;
-  object: string;
-  created: number;
-  model: string;
-  choices: Array<{
-    index: number;
-    message: {
-      role: string;
-      content: string;
-    };
-    ['finish_reason']: string;
-  }>;
-  usage?: {
-    ['prompt_tokens']: number;
-    ['completion_tokens']: number;
-    ['total_tokens']: number;
-  };
 }

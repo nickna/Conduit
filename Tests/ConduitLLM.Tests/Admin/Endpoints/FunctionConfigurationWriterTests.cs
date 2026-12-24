@@ -10,6 +10,7 @@ using ConduitLLM.Core.Services;
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Interfaces;
+using ConduitLLM.Persistence;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -38,7 +39,7 @@ public sealed class FunctionConfigurationWriterTests
         _configurations.Setup(r => r.UpdateAsync(config, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         _configurations.Setup(r => r.DeleteAsync(config.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         using var host = CreateHost();
-        using var created = await host.Client.PostAsJsonAsync(Path, new { configurationName = "search" });
+        using var created = await host.Client.PostAsJsonAsync(Path, new { configurationName = "search", providerType = "exa" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal($"{Path}/7", created.Headers.Location?.OriginalString);
 
@@ -78,13 +79,56 @@ public sealed class FunctionConfigurationWriterTests
     }
 
     [Fact]
+    public async Task DeleteWithHistory_ReturnsImpactAndConflictWithoutPublishing()
+    {
+        _configurations.Setup(r => r.GetDeletionImpactAsync(7, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FunctionDeletionImpact("search", 1, 2, 3, 4));
+        _configurations.Setup(r => r.GetByIdAsync(7, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FunctionConfiguration { Id = 7, ConfigurationName = "search" });
+        _configurations.Setup(r => r.DeleteAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        using var host = CreateHost();
+        var preview = await host.Client.GetFromJsonAsync<JsonElement>($"{Path}/deletion-preview/7");
+        Assert.Equal("search", preview.GetProperty("configurationName").GetString());
+        Assert.Equal(3, preview.GetProperty("executions").GetInt32());
+        Assert.Equal(4, preview.GetProperty("callAudits").GetInt32());
+        using var response = await host.Client.DeleteAsync($"{Path}/7");
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Empty(_events);
+    }
+
+    [Theory]
+    [InlineData("mcp", "")]
+    [InlineData("mcp", "file:///fixture")]
+    [InlineData("custom", "")]
+    public async Task CreateWithUnavailableProviderOrMissingServer_RejectsBeforePersistence(string providerType, string baseUrl)
+    {
+        using var host = CreateHost();
+        using var response = await host.Client.PostAsJsonAsync(Path, new { configurationName = "lookup", providerType, baseUrl });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        _configurations.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task GetSupportedProviders_ExposesOnlyImplementedClientsAndTheirRequirements()
+    {
+        using var host = CreateHost();
+        var providers = await host.Client.GetFromJsonAsync<JsonElement>($"{Path}/providers");
+        Assert.Equal(new[] { "exa", "tavily", "mcp" },
+            providers.EnumerateArray().Select(p => p.GetProperty("providerType").GetString()));
+        var mcp = providers[2];
+        Assert.True(mcp.GetProperty("requiresConfiguration").GetBoolean());
+        Assert.True(mcp.GetProperty("requiresBaseUrl").GetBoolean());
+        Assert.False(mcp.GetProperty("requiresApiKey").GetBoolean());
+    }
+
+    [Fact]
     public async Task CreateWithoutReadBack_PreservesErrorCodeAndDoesNotPublish()
     {
         _configurations.Setup(r => r.CreateAsync(It.IsAny<FunctionConfiguration>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(5);
         _configurations.Setup(r => r.GetByIdAsync(5, It.IsAny<CancellationToken>())).ReturnsAsync((FunctionConfiguration)null);
         using var host = CreateHost();
-        using var response = await host.Client.PostAsJsonAsync(Path, new { configurationName = "search" });
+        using var response = await host.Client.PostAsJsonAsync(Path, new { configurationName = "search", providerType = "exa" });
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("function_configuration_reload_failed", problem.GetProperty("code").GetString());
