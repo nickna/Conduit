@@ -135,6 +135,10 @@ For `POST /v1/conduit/functions/execute`, follow the request across four steps.
 
 ### Pricing
 
+Use [WebAdmin or the Admin API](../../docs/api-guides/function-resources.md#assigning-and-checking-function-prices)
+to save a price with its configuration assignments and check which price is
+effective without running the function.
+
 [Gateway's reader](Services/StoreBackedFunctionCostService.cs) caches the
 [eligible cost](../ConduitLLM.Configuration/Repositories/EfFunctionPricingRuntimeStore.cs)
 for a configuration. Active mappings select active, effective, unexpired

@@ -51,7 +51,7 @@ export default function IpFilteringPage() {
   const [selectedTemplate, setSelectedTemplate] = useState<IpFilterTemplate | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   
-  const { isLoading, rules, stats, fetchIpRules } = useIpFilteringData();
+  const { isLoading, rules, settings, stats, fetchIpRules } = useIpFilteringData();
 
   // Filter rules based on active tab
   const filteredRules = rules.filter(rule => {
@@ -119,7 +119,7 @@ export default function IpFilteringPage() {
             </Text>
           </div>
           
-          <Group gap="sm">
+          {settings && !isLoading && <Group gap="sm">
             <Button
               variant="light"
               leftSection={<IconTestPipe size={16} />}
@@ -198,12 +198,13 @@ export default function IpFilteringPage() {
                 </Menu.Dropdown>
               </Menu>
             </Button.Group>
-          </Group>
+          </Group>}
         </Group>
       </Card>
 
+      <IpFilterPolicyBanner rules={rules} settings={settings} isLoading={isLoading} reload={fetchIpRules} />
 
-      {/* Statistics Cards */}
+      {settings && <>
       <IpFilteringStats stats={stats} isLoading={isLoading} />
 
       {/* Rules Table Container */}
@@ -298,15 +299,10 @@ export default function IpFilteringPage() {
               />
             </Card.Section>
 
-            {/* Effective Policy Banner */}
-            {!isLoading && (
-              <Card.Section p="md">
-                <IpFilterPolicyBanner rules={rules} />
-              </Card.Section>
-            )}
           </div>
         </Tabs>
       </Card>
+      </>}
     </Stack>
 
     {/* IP Rule Modal */}

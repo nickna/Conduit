@@ -77,13 +77,35 @@ const executionFromWire = (value: ExecutionWire): FunctionExecutionDto => ({
     statusMessage: value.admin?.statusMessage,
   },
 });
-const costFromWire = (value: CostWire): FunctionCostDto => ({
-  ...value,
-  baseCost: value.baseCost ?? undefined,
-  pricingConfiguration: JSON.stringify(value.pricingConfiguration ?? {}),
-  expiryDate: value.expiryDate ?? undefined,
-  description: value.description ?? undefined,
-}) as unknown as FunctionCostDto;
+function costFromWire(value: CostWire): FunctionCostDto {
+  if (!value.id || !value.providerType || !value.pricingModel || !value.effectiveDate) {
+    throw new ValidationError('Incomplete function price returned by Admin');
+  }
+  return {
+    ...value,
+    id: value.id,
+    providerType: value.providerType,
+    pricingModel: value.pricingModel,
+    purpose: value.purpose ?? undefined,
+    isActive: value.isActive ?? false,
+    priority: value.priority ?? 0,
+    effectiveDate: value.effectiveDate,
+    functionConfigurationIds: value.functionConfigurationIds ?? [],
+    tieredPricing: stringifyStructuredJson(value.tieredPricing) ?? undefined,
+    pricingConfiguration: JSON.stringify(value.pricingConfiguration ?? {}),
+    expiryDate: value.expiryDate ?? undefined,
+    description: value.description ?? undefined,
+    createdAt: value.createdAt ?? '',
+    updatedAt: value.updatedAt ?? '',
+  };
+}
+
+function structuredRates(data: UpdateFunctionCostDto) {
+  return {
+    pricingConfiguration: parseStructuredJson(data.pricingConfiguration, 'pricingConfiguration'),
+    tieredPricing: parseStructuredJson(data.tieredPricing, 'tieredPricing'),
+  };
+}
 
 function validateCreateConfiguration(data: CreateFunctionConfigurationDto): void {
   validateRequired(data, ['configurationName', 'providerType', 'purpose']);
@@ -96,9 +118,8 @@ function validateCreateCredential(data: CreateFunctionCredentialDto): void {
   validateStringLength(data.apiKey, 1, 1000, 'apiKey');
 }
 function validateCreateCost(data: CreateFunctionCostDto): void {
-  validateRequired(data, ['costName', 'providerType', 'pricingModel', 'pricingConfiguration']);
+  validateRequired(data, ['costName', 'providerType', 'pricingModel']);
   validateStringLength(data.costName, 1, 255, 'costName');
-  parseStructuredJson(data.pricingConfiguration, 'pricingConfiguration');
 }
 
 export class FetchFunctionConfigurationsService {
@@ -182,8 +203,23 @@ export class FetchFunctionCostsService {
   }
   async getById(id: number, config?: RequestConfig): Promise<FunctionCostDto> { const data = await this.client.executeContractRead(`/v1/admin/function-costs/${id}`, (c, o) => c.GET('/v1/admin/function-costs/{id}', { ...o, params: { path: { id } } }), config); return costFromWire(data); }
   async getByConfiguration(functionConfigurationId: number, config?: RequestConfig): Promise<FunctionCostDto> { const data = await this.client.executeContractRead(`/v1/admin/function-costs/configuration/${functionConfigurationId}`, (c, o) => c.GET('/v1/admin/function-costs/configuration/{functionConfigurationId}', { ...o, params: { path: { functionConfigurationId } } }), config); return costFromWire(data); }
-  async create(data: CreateFunctionCostDto, config?: RequestConfig): Promise<FunctionCostDto> { validateCreateCost(data); const body = { ...data, pricingConfiguration: parseStructuredJson(data.pricingConfiguration, 'pricingConfiguration') } as unknown as CreateCostWire; const result = await this.client.executeContractOperation<CostWire, CreateCostWire>('/v1/admin/function-costs', HttpMethod.POST, (c, o) => c.POST('/v1/admin/function-costs', { ...o, body }), config, body); return costFromWire(result); }
-  async update(id: number, data: UpdateFunctionCostDto, config?: RequestConfig): Promise<FunctionCostDto> { const body = { ...data, pricingConfiguration: parseStructuredJson(data.pricingConfiguration, 'pricingConfiguration') } as unknown as UpdateCostWire; const result = await this.client.executeContractOperation<CostWire, UpdateCostWire>(`/v1/admin/function-costs/${id}`, HttpMethod.PATCH, (c, o) => c.PATCH('/v1/admin/function-costs/{id}', { ...o, params: { path: { id } }, body }), config, body); return costFromWire(result); }
+  async create(data: CreateFunctionCostDto, config?: RequestConfig): Promise<FunctionCostDto> {
+    validateCreateCost(data);
+    const body: CreateCostWire = { ...data, ...structuredRates(data) };
+    const result = await this.client.executeContractOperation<CostWire, CreateCostWire>(
+      '/v1/admin/function-costs', HttpMethod.POST,
+      (c, o) => c.POST('/v1/admin/function-costs', { ...o, body }), config, body,
+    );
+    return costFromWire(result);
+  }
+  async update(id: number, data: UpdateFunctionCostDto, config?: RequestConfig): Promise<FunctionCostDto> {
+    const body: UpdateCostWire = { ...data, ...structuredRates(data) };
+    const result = await this.client.executeContractOperation<CostWire, UpdateCostWire>(
+      `/v1/admin/function-costs/${id}`, HttpMethod.PATCH,
+      (c, o) => c.PATCH('/v1/admin/function-costs/{id}', { ...o, params: { path: { id } }, body }), config, body,
+    );
+    return costFromWire(result);
+  }
   async deleteById(id: number, config?: RequestConfig): Promise<void> { return this.client.executeContractOperation(`/v1/admin/function-costs/${id}`, HttpMethod.DELETE, (c, o) => c.DELETE('/v1/admin/function-costs/{id}', { ...o, params: { path: { id } } }), config); }
   async clearCache(config?: RequestConfig): Promise<{ message: string }> { return this.client.executeContractOperation('/v1/admin/function-costs/cache/clear', HttpMethod.POST, (c, o) => c.POST('/v1/admin/function-costs/cache/clear', o), config); }
 }

@@ -75,6 +75,16 @@ describe('useRequestLogs', () => {
     expect(result.current.isLoading).toBe(false);
   });
 
+  it('counts only 2xx statuses as successes for the displayed page', async () => {
+    const data = [201, 301, null, 429, 503].map((statusCode, id) => ({ id, statusCode }));
+    mockedWithAdminClient.mockResolvedValueOnce({ data, pagination: { totalItems: data.length } });
+    const client = new QueryClient();
+    const { result } = renderHook(() => useRequestLogs({ page: 1, pageSize: 25 }), {
+      wrapper: ({ children }: PropsWithChildren) => createElement(QueryClientProvider, { client }, children),
+    });
+    await waitFor(() => expect(result.current.stats).toMatchObject({ successRate: 20, successCount: 1, errorCount: 2 }));
+  });
+
   it('adapts form-state dates and status to the API contract', () => {
     expect(requestLogFiltersToApiParams({
       startDate: new Date('2026-07-01T00:00:00Z'),

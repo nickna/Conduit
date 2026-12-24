@@ -6,7 +6,6 @@ import type {
   GlobalSettingDto,
   CreateGlobalSettingDto,
   UpdateGlobalSettingByKeyDto,
-  GlobalSettingCacheStats,
   GlobalSettingDefinitionDto,
   GlobalSettingsReloadAcceptedResponse,
 } from '../models/settings';
@@ -159,17 +158,6 @@ export class FetchSettingsService {
       }
       throw error;
     }
-  }
-
-  /**
-   * Get global settings cache statistics
-   */
-  async getCacheStats(config?: RequestConfig): Promise<GlobalSettingCacheStats> {
-    return this.client.executeContractRead(
-      '/v1/admin/global-settings/cache/stats',
-      (contractClient, options) => contractClient.GET('/v1/admin/global-settings/cache/stats', options),
-      config,
-    );
   }
 
   /**

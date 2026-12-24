@@ -30,6 +30,26 @@ and [configure a chat route](../docs/configuration.md#configure-your-first-chat-
 [Chat](docs/chat-features.md) and media generation can incur charges.
 Keep the original task ID to [check a video outcome](docs/websocket-integration.md).
 
+After a reload, use **Check status** on an unresolved video. **Clear History**
+keeps outstanding task IDs. Save a copy of the ID before clearing browser
+storage or switching devices. Resubmitting can incur a second charge.
+
+## Administration and diagnostics
+
+- In **IP Filtering**, review the saved global policy before changing rules.
+  Disabling filtering also disables per-key IP rules. Test failures mean the
+  decision is unknown. Confirm policy changes after reviewing the default
+  behavior for requests without matching rules.
+- In **Provider Errors**, select **Review keys**. Clearing recorded errors and
+  re-enabling credentials are separate actions. Check the affected keys,
+  including any sharing an account, before confirming recovery.
+- **Request Logs** filters successes (200–299) and errors (400–599) before
+  pagination. **Refresh** advances relative date ranges and preserves custom
+  dates. The Admin API accepts either `status` or `statusGroup`
+  (`success` or `error`) on a request.
+- Review [media cleanup](../docs/operations/deployment/media-cleanup-configuration.md#manual-cleanup)
+  before changing retention or deleting stored files.
+
 ## Batch jobs
 
 In **Core Management → Batch Jobs**, select **Only jobs needing attention**

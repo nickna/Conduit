@@ -19,14 +19,29 @@ up a model, follow [configure your first chat route](../../docs/configuration.md
    metrics. A `tool_calls` finish reason can occur midstream. See the
    [Gateway stream contract](../../docs/api-guides/openapi-maintenance.md#gateway-streaming).
 
+## Stop and retry
+
+You can prepare the next message and its attachments during generation. Enter
+keeps the draft until the active request ends. **Stop** aborts the browser's
+request. Work already performed can still incur charges.
+
+After a rate limit response, **Retry** sends the failed prompt and attachments
+once, using only the earlier turns if history is enabled. The answer replaces
+the error in the conversation. A retry uses the current model and function
+grants. The token counter estimates image attachments in drafts and history
+until the provider reports usage.
+
 ## Functions
 
-The selected model must support function calling. The
+Choose granted functions under **Chat Settings → Functions**. The selected
+model must support function calling. The
 [discovery hook](../src/hooks/useDiscoveredFunctions.ts) uses the WebAdmin
 virtual key's [function grants](VIRTUAL-KEY-MANAGEMENT.md#function-access).
 See [agentic workflows](../../docs/api-guides/agentic-workflows.md) for
 execution modes, progress events and costs.
 
 When changing chat, test the [UI](../src/app/chat/components/ChatInterface.test.tsx),
+[send and retry flow](../src/app/chat/components/ChatFlow.test.tsx),
+[attachments](../src/app/chat/components/AttachmentUpload.test.tsx),
 [adapter](../src/lib/client/__tests__/gatewayChatStreamingAdapter.test.ts)
 and [parser](../src/lib/gateway-api/__tests__/streaming.test.ts) as applicable.

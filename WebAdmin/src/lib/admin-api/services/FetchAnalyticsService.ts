@@ -1,5 +1,6 @@
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { RequestConfig } from '../client/types';
+import { readAllPages } from '../client/pagination';
 import type {
   RequestLogParams,
 } from '../models/analytics';
@@ -59,6 +60,7 @@ export class FetchAnalyticsService {
       model: params?.model,
       virtualKeyId: params?.virtualKeyId ? Number(params.virtualKeyId) : undefined,
       status: params?.statusCode,
+      statusGroup: params?.statusGroup,
     };
 
     return this.client.executeContractRead(
@@ -69,6 +71,14 @@ export class FetchAnalyticsService {
       }),
       config,
     );
+  }
+
+  getDistinctModels(config?: RequestConfig): Promise<string[]> {
+    return readAllPages<string>(query => this.client.executeContractRead(
+      '/v1/admin/analytics/logs/models',
+      (client, options) => client.GET('/v1/admin/analytics/logs/models', { ...options, params: { query } }),
+      config,
+    ), config?.signal);
   }
 
   /**

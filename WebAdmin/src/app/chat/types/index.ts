@@ -119,6 +119,15 @@ export interface ChatMessage {
   };
 }
 
+/** Conversations saved before mixed attachments used a separate image array. */
+export function messageAttachments(message: ChatMessage) {
+  return message.attachments ?? message.images;
+}
+
+export function countImages(attachments: ChatAttachment[] = []) {
+  return attachments.filter(item => (item.kind ?? 'image') === 'image').length;
+}
+
 export interface ChatSession {
   id: string;
   title: string;
@@ -153,23 +162,6 @@ export interface ConversationStarter {
   icon: string;
 }
 
-export interface FunctionDefinition {
-  name: string;
-  description?: string;
-  parameters?: {
-    type: 'object';
-    properties: Record<string, unknown>;
-    required?: string[];
-  };
-}
-
-export interface ToolDefinition {
-  type: 'function';
-  function: FunctionDefinition;
-}
-
-export type ToolChoice = 'auto' | 'none' | 'required' | { type: 'function'; function: { name: string } };
-
 export interface ModelWithCapabilities {
   id: string;
   providerId: string;
@@ -181,8 +173,6 @@ export interface ModelWithCapabilities {
   supportsAudioInput?: boolean;
   supportsFileInput?: boolean;
   supportsPdfInput?: boolean;
-  supportsFunctionCalling?: boolean;
-  supportsToolUsage?: boolean;
   supportsJsonMode?: boolean;
   supportsStreaming?: boolean;
 }

@@ -1,6 +1,7 @@
 import { ModelType, PricingModel, type ModelCostDto } from '@/lib/admin-api';
 import { withAdminClient } from '@/lib/client/adminClient';
-import { checkModelCategoriesMapping, checkModelCosts, checkS3Configuration } from './check-functions';
+import { checkEnabledProviderKeys, checkModelCategoriesMapping, checkModelCosts, checkS3Configuration } from './check-functions';
+import { fetchConfigData } from './data-fetcher';
 import type { ConfigData } from './types';
 
 jest.mock('@/lib/client/adminClient', () => ({ withAdminClient: jest.fn() }));
@@ -36,8 +37,31 @@ const route = {
   }
 };
 const config: ConfigData = {
-  providers: [], allProviderKeys: [], modelMappings: [route], settings: [], modelCosts: [],
+  providers: [], providersWithCredentials: new Set(), modelMappings: [route], modelCosts: [],
 };
+
+it('matches enabled credentials to the provider instance serving each route', () => {
+  const mismatch = checkEnabledProviderKeys({ ...config, providersWithCredentials: new Set([2]) });
+  expect(mismatch.status).toBe('error');
+  expect(mismatch.details).toEqual([expect.stringContaining('(#1)')]);
+  expect(checkEnabledProviderKeys({ ...config, providersWithCredentials: new Set([1]) }).status).toBe('success');
+});
+
+it('loads credentials once per routed provider and accepts non-API-key credentials', async () => {
+  const listKeys = jest.fn().mockResolvedValue([{ providerId: 1, isEnabled: true, configuredSecretSettings: ['service_account'] }]);
+  jest.mocked(withAdminClient).mockImplementation(callback => callback({
+    providers: {
+      listAll: async () => [{ id: 1, isEnabled: true }, { id: 2, isEnabled: false }, { id: 3, isEnabled: true }],
+      listKeys,
+    },
+    modelMappings: { list: async () => [route, { ...route, id: 2 }, { ...route, providerId: 2 }] },
+    modelCosts: { list: async () => ({ items: [cost], totalCount: 1, page: 1, pageSize: 100, totalPages: 1 }) },
+  } as never));
+  const data = await fetchConfigData();
+  expect(listKeys).toHaveBeenCalledTimes(1);
+  expect(listKeys).toHaveBeenCalledWith(1);
+  expect(checkEnabledProviderKeys(data).status).toBe('success');
+});
 
 function check(...modelCosts: ModelCostDto[]) {
   return checkModelCosts({ ...config, modelCosts });

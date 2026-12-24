@@ -21,6 +21,8 @@ public class FunctionCostDto
     public decimal? CostPerMinute { get; set; }
     public Dictionary<string, JsonElement>? TieredPricing { get; set; }
     public Dictionary<string, JsonElement>? PricingConfiguration { get; set; }
+    /// <summary>IDs of function configurations actively assigned to this price.</summary>
+    public int[] FunctionConfigurationIds { get; set; } = [];
     public bool IsActive { get; set; }
     public DateTime EffectiveDate { get; set; }
     public DateTime? ExpiryDate { get; set; }

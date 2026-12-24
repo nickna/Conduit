@@ -1,6 +1,6 @@
 import { ScrollArea, Stack, Text, Group, Badge, Paper, Code, Collapse, ActionIcon, HoverCard, CopyButton, Tooltip } from '@mantine/core';
 import { IconUser, IconRobot, IconClock, IconBolt, IconChevronDown, IconChevronUp, IconInfoCircle, IconCopy, IconCheck, IconCode, IconEye } from '@tabler/icons-react';
-import { ChatMessage } from '../types';
+import { type ChatMessage, messageAttachments } from '../types';
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -64,7 +64,7 @@ export function ChatMessages({ messages, isLoading, streamingContent, streamingC
     const copyLabel = isRawView ? 'Copy JSON' : 'Copy message';
     const hasReasoning = !isUser && message.metadata?.hasReasoning && message.metadata?.reasoning;
     const reasoningText = hasReasoning ? message.metadata?.reasoning : null;
-    const attachments = message.attachments ?? message.images ?? [];
+    const attachments = messageAttachments(message) ?? [];
     const hasAttachments = attachments.length > 0;
 
     // Error messages get a dedicated card
@@ -370,14 +370,14 @@ export function ChatMessages({ messages, isLoading, streamingContent, streamingC
                 if (!isRawView) return content;
                 if (isUser) {
                   return JSON.stringify({
-                    message_data: { id: message.id, role: message.role, timestamp: message.timestamp, content: message.content, attachments: message.attachments ?? message.images, function_ids: message.metadata?.functionIds, function_names: message.metadata?.functionNames },
+                    message_data: { id: message.id, role: message.role, timestamp: message.timestamp, content: message.content, attachments, function_ids: message.metadata?.functionIds, function_names: message.metadata?.functionNames },
                     api_request: message.metadata?.apiRequest
                   }, null, 2);
                 }
                 return JSON.stringify({
                   id: message.id, timestamp: message.timestamp, model: message.model ?? message.metadata?.model,
                   content: message.content, metadata: message.metadata, function_call: message.functionCall,
-                  tool_calls: message.toolCalls, attachments: message.attachments ?? message.images
+                  tool_calls: message.toolCalls, attachments
                 }, null, 2);
               })()} timeout={2000}>
                 {({ copied, copy }) => (

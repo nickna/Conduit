@@ -16,6 +16,31 @@ namespace ConduitLLM.Tests.Admin.Services;
 
 public partial class AdminVirtualKeyServiceTests
 {
+    [Fact]
+    public async Task PatchVirtualKey_ExplicitModelSelectionAndRepair_EnforcesSavedAliases()
+    {
+        var condition = await ArrangePatchTargetAsync(conditional: true);
+
+        async Task<VirtualKey> PatchAndReadAsync(string json)
+        {
+            var result = await _service.PatchVirtualKeyAsync(1, ParsePatch(json), condition, CancellationToken.None);
+            Assert.NotNull(result);
+            await using var db = _database.CreateContext();
+            return Assert.IsType<VirtualKey>(await db.VirtualKeys.FindAsync(1));
+        }
+
+        var legacy = await PatchAndReadAsync("""{"allowedModels":["*"]}""");
+        Assert.False(VirtualKeyUtilities.IsModelAllowed("reports", legacy.AllowedModels!));
+
+        var selected = await PatchAndReadAsync("""{"allowedModels":["reports"]}""");
+        Assert.True(VirtualKeyUtilities.IsModelAllowed("reports", selected.AllowedModels!));
+        Assert.False(VirtualKeyUtilities.IsModelAllowed("unlisted", selected.AllowedModels!));
+
+        var unrestricted = await PatchAndReadAsync("""{"allowedModels":null}""");
+        Assert.Null(unrestricted.AllowedModels);
+        Assert.Equal("3,7", unrestricted.AllowedFunctionConfigurationIds);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

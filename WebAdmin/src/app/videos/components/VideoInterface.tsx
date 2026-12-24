@@ -58,6 +58,8 @@ export default function VideoInterface() {
 
     return (
       <Stack gap="xl">
+        <VideoQueue />
+        <VideoGallery />
         <ErrorDisplay 
           error={errorInstance}
           variant="card"

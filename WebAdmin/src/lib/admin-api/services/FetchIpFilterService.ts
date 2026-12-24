@@ -1,13 +1,12 @@
 import { readAllPages } from '../client/pagination';
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import { HttpMethod } from '../client/HttpMethod';
-import type { components, paths } from '@/generated/admin-api';
+import type { components } from '@/generated/admin-api';
 import type {
   IpFilterDto,
   CreateIpFilterDto,
   UpdateIpFilterDto,
   IpFilterSettingsDto,
-  UpdateIpFilterSettingsDto,
   IpCheckResult,
 } from '../models/ipFilter';
 import { ValidationError } from '../utils/errors';
@@ -106,7 +105,7 @@ export class FetchIpFilterService {
   }
 
   async update(id: number, request: UpdateIpFilterDto): Promise<void> {
-    const body = request as unknown as components['schemas']['UpdateIpFilterDto'];
+    const body: components['schemas']['UpdateIpFilterDto'] = request;
     await this.client.executeContractOperation(`/v1/admin/ip-filters/${id}`, HttpMethod.PATCH,
       (client, options) => client.PATCH('/v1/admin/ip-filters/{id}', {
         ...options, params: { path: { id }, header: { ['If-Match']: '*' } }, body,
@@ -123,14 +122,16 @@ export class FetchIpFilterService {
   }
 
   async getSettings(): Promise<IpFilterSettingsDto> {
-    return this.client.withCache('ip-filter-settings', () => this.client.executeContractRead('/v1/admin/ip-filters/settings',
-      (client, options) => client.GET('/v1/admin/ip-filters/settings', options)) as Promise<IpFilterSettingsDto>, CACHE_TTL_SECONDS);
+    const settings = await this.client.executeContractRead('/v1/admin/ip-filters/settings',
+      (client, options) => client.GET('/v1/admin/ip-filters/settings', options));
+    if (typeof settings.isEnabled !== 'boolean' || typeof settings.defaultAllow !== 'boolean' ||
+        typeof settings.bypassForAdminUi !== 'boolean' || !Array.isArray(settings.excludedEndpoints)) {
+      throw new Error('Incomplete IP filtering settings');
+    }
+    return settings;
   }
 
-  async updateSettings(request: UpdateIpFilterSettingsDto): Promise<void> {
-    type SettingsBody = paths['/v1/admin/ip-filters/settings']['put']['requestBody']['content']['application/json'];
-    // Preserve the partial facade until the backend stops binding the full settings response model.
-    const body = request as SettingsBody;
+  async updateSettings(body: IpFilterSettingsDto): Promise<void> {
     await this.client.executeContractOperation('/v1/admin/ip-filters/settings', HttpMethod.PUT,
       (client, options) => client.PUT('/v1/admin/ip-filters/settings', { ...options, body }), undefined, body);
     await this.invalidateCache();
