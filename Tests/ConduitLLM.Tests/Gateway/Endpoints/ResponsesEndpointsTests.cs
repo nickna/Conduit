@@ -15,6 +15,7 @@ using ConduitLLM.Gateway.Options;
 using ConduitLLM.Gateway.RateLimiting;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Gateway.UsageTracking;
+using ConduitLLM.Persistence.Interfaces;
 
 using AwesomeAssertions;
 
@@ -239,7 +240,8 @@ public sealed class ResponsesEndpointsTests
         var windows = new Mock<ISlidingWindowRateLimiter>(MockBehavior.Strict);
         windows.Setup(limiter => limiter.CheckAsync(It.IsAny<IReadOnlyList<RateLimitWindow>>(), It.IsAny<long>(), null))
             .ReturnsAsync(new MultiWindowRateLimitResult { IsAllowed = true, EntryId = "test-entry" });
-        var limits = new TokenRateLimitService(windows.Object, options, NullLogger<TokenRateLimitService>.Instance);
+        var limits = new TokenRateLimitService(windows.Object, options, NullLogger<TokenRateLimitService>.Instance,
+            Mock.Of<IModelAliasKeyReader>(MockBehavior.Strict));
         var filter = new TokenRateLimitFilter(limits, estimator, Mock.Of<IRateLimitFailurePolicy>());
 
         await filter.InvokeAsync(EndpointFilterInvocationContext.Create(context, request),

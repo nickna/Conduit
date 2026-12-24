@@ -1,16 +1,16 @@
-# Migrate an Admin API client
+# Migrate an Admin client to Conduit 3.0
 
-The [contract reset](https://github.com/nickna/Conduit/issues/1155) breaks
-existing management clients. Update the client and WebAdmin with the Admin
-service. Generate bindings from the matching
-[Admin OpenAPI document](../../Services/ConduitLLM.Admin/openapi-admin.json)
-and set the server URL to the Admin origin. The paths already include
-`/v1/admin`. Keep sending the Admin credential in `X-Master-Key`.
+Upgrade management clients and WebAdmin with the Admin service. Generate
+bindings from the release's [Admin contract](../../Services/ConduitLLM.Admin/openapi-admin.json)
+and set the server URL to the Admin origin. Send `X-Master-Key` on every
+`/v1/admin` request, including key validation. Keep the credential on a
+trusted server. See [API access and errors](README.md#access-and-errors) for
+handling endpoint, security and rate-limit failures.
 
 ## Change routes and payloads
 
-Check the method and full path for each operation. Some resources moved or
-changed names beyond the new prefix.
+Check the method and full path for each operation. Several resources changed
+names as well as prefixes.
 
 | Previous request | Replacement |
 | --- | --- |
@@ -21,87 +21,97 @@ changed names beyond the new prefix.
 | `POST /api/ProviderCredentials/test/{id}` | `POST /v1/admin/providers/{id}/test` |
 | `POST /api/FunctionConfigurations` | `POST /v1/admin/function-configurations` |
 | `GET /api/admin/Media/stats` | `GET /v1/admin/media-assets/stats` |
-| `POST /api/Model/bundled-catalog/import` | [Preview then apply](model-catalog.md) with `POST /v1/admin/model-catalogs/preview` and `POST /v1/admin/model-catalogs/apply` |
+| `POST /api/Model/bundled-catalog/import` | [Preview and apply](model-catalog.md#admin-api) through `POST /v1/admin/model-catalogs/preview` and `POST /v1/admin/model-catalogs/apply`. |
 
-Keep Prometheus scrapes on [`/metrics`](openapi-maintenance.md#access-and-errors).
-Admin JSON uses camelCase. Use the enum strings from the schema, such as
-`"openAI"` for a provider type or `"synchronous"` for an execution mode.
-Task cleanup retains `cleaned_up` and `older_than_hours`.
+Keep Prometheus scrapes on [`/metrics`](../monitoring.md#metrics-and-tracing).
+Use camelCase fields and the enum strings from the schema, such as `"openAI"`
+and `"synchronous"`. Task cleanup retains `cleaned_up` and `older_than_hours`.
 
-Send the operation's request fields only. For example, virtual keys accept
-`"allowedModels": ["chat", "embed"]` and `"metadata": {"team": "reports"}`.
-Replace CSV lists and JSON-encoded strings with these arrays and objects.
-[Function configurations](function-resources.md) take `parameterSchema`
-and `providerSettings` as objects.
+Replace CSV lists and JSON-encoded strings with arrays and objects. For
+example, virtual keys take `"allowedModels": ["chat", "embed"]` and
+`"metadata": {"team": "reports"}`. Function configurations take
+`parameterSchema` and `providerSettings` as objects.
 
-Review each key that needs function access. The
-[entitlement migration](../../Shared/ConduitLLM.Configuration/Migrations/20261207000000_AddVirtualKeyFunctionEntitlements.cs)
-adds a nullable column without granting access to existing keys.
-Set `functionConfigurationIds` to the complete array of approved numeric
-IDs. An empty allowlist grants no functions.
+Review keys that need [function access](agentic-workflows.md#grant-access).
+The [entitlement migration](../../Shared/ConduitLLM.Configuration/Migrations/20261207000000_AddVirtualKeyFunctionEntitlements.cs)
+grants existing keys no functions. On PATCH, omit an allowlist to keep its
+current value or send the complete replacement array.
+
+| Field | Values | Effect of `[]` |
+| --- | --- | --- |
+| `allowedModels` | Model aliases | [Removes model restrictions](../../Shared/ConduitLLM.Persistence.Abstractions/Configuration/Utilities/VirtualKeyUtilities.cs) |
+| `functionConfigurationIds` | Positive configuration IDs | [Revokes all function access](../../Shared/ConduitLLM.Persistence.Abstractions/Models/VirtualKeyFunctionAccess.cs) |
 
 ## Read every page
 
-For `GET /v1/admin/virtual-keys?page=1&pageSize=25`, read the rows from
-`data`. An empty result looks like this.
+Load `ADMIN_KEY` from your secret store and set `ADMIN_ORIGIN` to the trusted
+Admin origin without a trailing slash. This Bash request reads the first page.
+
+```bash
+curl "$ADMIN_ORIGIN/v1/admin/virtual-keys?page=1&pageSize=25" \
+  -H "X-Master-Key: $ADMIN_KEY"
+```
+
+An empty result has this shape.
 
 ```json
 {"data":[],"pagination":{"page":1,"pageSize":25,"totalItems":0,"totalPages":0}}
 ```
 
-Start at page 1. Keep the filters and returned `pageSize` fixed and increment
-`page` while it is below `totalPages`. Virtual keys and models default to 50
-rows and cap the page size at 100. Both `/v1/admin/models` and
-`/v1/admin/models/paged` use this envelope. Check individual schemas before
-applying a shared decoder. For example, `GET /v1/admin/provider-errors/recent`
-returns an array bounded by `limit`, and `GET /v1/admin/batches` returns
-`items`, `page`, `pageSize` and `totalCount`.
+Read `data` and increment `page` while `pagination.page` is below
+`pagination.totalPages`. Keep filters and the returned `pageSize` fixed.
+For virtual keys and models, the default page size is 50 items and the maximum is 100.
+`GET /v1/admin/models` falls back to defaults for malformed page numbers.
+`GET /v1/admin/models/paged` rejects non-integers with 400.
+
+Check the schema before sharing a decoder. `GET /v1/admin/provider-errors/recent`
+returns an array bounded by `limit`. `GET /v1/admin/batches` uses `items`,
+`page`, `pageSize` and `totalCount`.
 
 ## Update a resource
 
-Use `PATCH` with `Content-Type: application/merge-patch+json` for partial
-updates. Put the ID in the path. Send a JSON object containing just the
-changes. Omitted members keep their values, objects merge recursively and
-arrays and scalars replace the previous value. For example,
-`{"expiresAt":null,"metadata":{"obsolete":null}}` clears a virtual key's
-expiration and removes one metadata member. Unknown top-level fields and
-clearing required values fail validation. A successful PATCH returns HTTP
-200 with the updated representation. Keep PUT where specified, such as
-`PUT /v1/admin/ip-filters/settings`, which returns 204 with no body.
+Use `PATCH` with `Content-Type: application/merge-patch+json` and put the ID
+in the path. Omitted fields keep their values, nested objects merge and
+arrays and scalars replace their previous values. This example clears a
+virtual key's expiration and removes one metadata entry.
 
-Virtual keys, virtual key groups and IP filters support conditional writes.
+```json
+{"expiresAt":null,"metadata":{"obsolete":null}}
+```
 
-1. GET the individual resource and save the complete `ETag` header, including
-   the quotes. A list response cannot supply this validator.
-2. Send it as `If-Match` on PATCH and DELETE. Group balance adjustments and
-   refunds also require it. Use `Idempotency-Key` on refunds to identify
-   retries of the same operation.
-3. Save the returned ETag after an update. HTTP 428 means the condition was
-   missing. On 412, refetch and reconcile the latest state with the intended
-   change before retrying. `If-Match: *` accepts any current version.
+Unknown top-level fields and attempts to clear required values fail
+validation. PATCH returns 200 with the updated representation. Keep PUT
+where specified, such as `PUT /v1/admin/ip-filters/settings` (204, no body).
 
-## Parse failures by status and content type
+**Virtual keys, virtual key groups and IP filters require conditional writes.**
 
-Admin endpoint errors use RFC 9457 `application/problem+json`. Read
-`title`, `status` and `detail` plus `code`, `traceId` and field-level
-`errors` when present. Authentication and IP middleware can return
-`application/json` with a string `error` and numeric `code`. Rate limiting
-can return a nested `error` object. Handle empty bodies, honor `Retry-After`
-when present and record `x-request-id` for support.
+1. GET the individual resource. Save its complete `ETag` header, including
+   quotes. Lists cannot supply this validator.
+2. Send that value as `If-Match` on PATCH and DELETE. Group balance
+   adjustments and refunds require it too. [Refunds](../../Services/ConduitLLM.Admin/Features/VirtualKeys/VirtualKeyGroupsEndpoints.cs)
+   also require the original transaction ID and a nonblank `Idempotency-Key`
+   of at most 100 characters. Preserve that key for the same refund.
+3. Save the new ETag after a change. A missing condition returns 428.
+   On 412, refetch and reconcile the latest state before retrying. Using
+   `If-Match: *` allows any existing version and loses stale-write protection.
 
 ## Check the beta with a disposable key
 
-In WebAdmin, open **Virtual Keys**, find a disabled disposable key in an
-isolated test group, edit its name to `contract-soak-1903` and reload to
-verify the change. Use a fixture with empty metadata. WebAdmin's
-[virtual key client](../../WebAdmin/src/lib/admin-api/services/FetchVirtualKeyService.ts)
-uses `If-Match: *` on updates. Check stale writes separately over HTTP.
+In WebAdmin, open **Virtual Keys**. Choose a disabled disposable key with
+empty metadata in an isolated test group. Rename it to `contract-soak-1903`
+and reload to verify the change. The [WebAdmin client](../../WebAdmin/src/lib/admin-api/services/FetchVirtualKeyService.ts)
+uses `If-Match: *`, so check stale writes separately over HTTP.
 
-Set `ADMIN_ORIGIN` to the trusted beta Admin origin, `ADMIN_KEY` to its
-master key and `FIXTURE_ID` to the numeric ID of the disposable key.
-From the repository root, run
-[`node tools/openapi/sdk-smoke/admin-beta.mjs`](../../tools/openapi/sdk-smoke/admin-beta.mjs)
-with Node 22 or later. Use HTTPS or a loopback address. Expect 200, 200,
-428, 200, 412 and 200 in order. Keep the request IDs for the soak report.
-The check adds and removes a `contractProbe` metadata field. If interrupted,
+Set `ADMIN_ORIGIN` to the trusted beta origin (HTTPS or loopback),
+`ADMIN_KEY` to its master key and `FIXTURE_ID` to the numeric ID of the
+disposable key. Run [the probe](../../tools/openapi/sdk-smoke/admin-beta.mjs)
+from the repository root with Node.js 22.
+
+```sh
+node tools/openapi/sdk-smoke/admin-beta.mjs
+```
+
+Expect 200, 200, 428, 200, 412 and 200 in order. Keep the request IDs for
+[beta validation](../operations/contract-beta.md#exercise-the-deployed-contracts).
+The probe adds and removes a `contractProbe` metadata field. If interrupted,
 inspect the fixture before reuse.

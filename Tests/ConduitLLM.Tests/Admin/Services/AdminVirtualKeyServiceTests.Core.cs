@@ -26,7 +26,6 @@ namespace ConduitLLM.Tests.Admin.Services
         private readonly Mock<IMediaDeletionEngine> _mockMediaDeletionEngine;
         private readonly Mock<IDistributedLockProvider> _mockMediaCleanupLockService;
         private readonly Mock<IDistributedLockOwnership> _mockMediaCleanupLock;
-        private readonly Mock<IModelProviderMappingRepository> _mockModelProviderMappingRepository;
         private readonly Mock<IModelCapabilityService> _mockModelCapabilityService;
         private readonly SqliteTestDatabase _database;
         private readonly DbContextOptions<ConduitDbContext> _dbContextOptions;
@@ -46,7 +45,6 @@ namespace ConduitLLM.Tests.Admin.Services
             _mockMediaDeletionEngine = new Mock<IMediaDeletionEngine>();
             _mockMediaCleanupLockService = new Mock<IDistributedLockProvider>();
             _mockMediaCleanupLock = new Mock<IDistributedLockOwnership>();
-            _mockModelProviderMappingRepository = new Mock<IModelProviderMappingRepository>();
             _mockModelCapabilityService = new Mock<IModelCapabilityService>();
             _mockMediaCleanupLockService
                 .Setup(service => service.TryAcquireAsync(
@@ -75,7 +73,6 @@ namespace ConduitLLM.Tests.Admin.Services
                 _mockSpendHistoryRepository.Object,
                 _mockGroupRepository.Object,
                 _mockLogger.Object,
-                _mockModelProviderMappingRepository.Object,
                 _mockModelCapabilityService.Object,
                 _dbContextFactory,
                 _mockCache.Object,

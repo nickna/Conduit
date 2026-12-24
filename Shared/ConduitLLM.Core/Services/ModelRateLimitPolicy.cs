@@ -1,5 +1,9 @@
+using System.Data.Common;
+using System.Text;
 using System.Text.Json;
+using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Serialization;
+using ConduitLLM.Persistence.Interfaces;
 
 namespace ConduitLLM.Core.Services
 {
@@ -13,6 +17,9 @@ namespace ConduitLLM.Core.Services
 
         public bool IsEmpty => Rpm is not > 0 && Tpm is not > 0;
     }
+
+    /// <summary>The winning ceilings and the full routing alias key to charge, even for a prefix.</summary>
+    public sealed record ModelRateLimitMatch(string AliasKey, int? Rpm, int? Tpm);
 
     /// <summary>
     /// Resolves a virtual key's per-model rate limit overrides for the alias a request names.
@@ -30,10 +37,10 @@ namespace ConduitLLM.Core.Services
     /// </remarks>
     public static class ModelRateLimitPolicy
     {
-        private static readonly JsonSerializerOptions SerializerOptions = new()
+        private static readonly CoreInternalJsonContext JsonContext = new(new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true
-        };
+        });
 
         /// <summary>
         /// Parses the stored override document. Returns null for absent or malformed JSON — a
@@ -48,9 +55,7 @@ namespace ConduitLLM.Core.Services
 
             try
             {
-                var context = new CoreInternalJsonContext(
-                    new JsonSerializerOptions(SerializerOptions));
-                var parsed = JsonSerializer.Deserialize(json, context.DictionaryStringModelRateLimitRule);
+                var parsed = JsonSerializer.Deserialize(json, JsonContext.DictionaryStringModelRateLimitRule);
                 return parsed is { Count: > 0 } ? parsed : null;
             }
             catch (JsonException)
@@ -63,40 +68,85 @@ namespace ConduitLLM.Core.Services
         /// Finds the rule governing <paramref name="modelAlias"/>, or null when none applies —
         /// including when the alias is unknown, in which case only the key and group ceilings do.
         /// </summary>
-        public static ModelRateLimitRule? Resolve(
+        public static async ValueTask<ModelRateLimitMatch?> ResolveAsync(
             IReadOnlyDictionary<string, ModelRateLimitRule>? rules,
-            string? modelAlias)
+            string? modelAlias,
+            IModelAliasKeyReader aliasKeys,
+            CancellationToken cancellationToken = default)
         {
-            if (rules is null || rules.Count == 0 || string.IsNullOrEmpty(modelAlias))
+            if (rules is null || rules.Count == 0 || string.IsNullOrEmpty(modelAlias) || modelAlias.Contains('\0'))
             {
                 return null;
             }
 
-            if (rules.TryGetValue(modelAlias, out var exact))
-            {
-                return exact.IsEmpty ? null : exact;
-            }
+            string[] names = [modelAlias, .. rules.Keys];
+            var keys = await GetAliasKeysAsync(names, aliasKeys, cancellationToken);
+            var aliasKey = keys[0];
+            var bestLength = -1;
+            int? rpm = null, tpm = null;
 
-            ModelRateLimitRule? best = null;
-            var bestPrefixLength = -1;
-
-            foreach (var (pattern, rule) in rules)
+            for (var i = 1; i < keys.Length; i++)
             {
-                if (pattern.Length < 2 || pattern[^1] != '*')
+                var pattern = keys[i];
+                var rule = rules[names[i]];
+                if (rule is null || rule.IsEmpty)
                 {
                     continue;
                 }
 
-                var prefix = pattern[..^1];
-                if (prefix.Length > bestPrefixLength &&
-                    modelAlias.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                var length = MatchLength(pattern, aliasKey);
+                if (length < 0 || length < bestLength)
                 {
-                    best = rule;
-                    bestPrefixLength = prefix.Length;
+                    continue;
                 }
+
+                // Equal specificity means equivalent legacy patterns. JSONB ordering must
+                // never decide which ceiling applies or discard a limit on the other dimension.
+                if (length > bestLength)
+                {
+                    bestLength = length;
+                    rpm = tpm = null;
+                }
+                rpm = Stricter(rpm, rule.Rpm);
+                tpm = Stricter(tpm, rule.Tpm);
             }
 
-            return best is null || best.IsEmpty ? null : best;
+            return bestLength < 0 ? null : new ModelRateLimitMatch(aliasKey, rpm, tpm);
         }
+
+        private static int MatchLength(string pattern, string aliasKey)
+        {
+            if (!pattern.EndsWith('*'))
+            {
+                return pattern == aliasKey ? int.MaxValue : -1;
+            }
+
+            var prefix = pattern.AsSpan(..^1);
+            return !prefix.IsEmpty && aliasKey.AsSpan().StartsWith(prefix, StringComparison.Ordinal)
+                ? prefix.Length : -1;
+        }
+
+        private static async ValueTask<string[]> GetAliasKeysAsync(string[] names, IModelAliasKeyReader reader,
+            CancellationToken cancellationToken)
+        {
+            // Only ASCII is guaranteed to uppercase identically in .NET and PostgreSQL ICU.
+            if (Array.TrueForAll(names, name => Ascii.IsValid(name)))
+            {
+                return Array.ConvertAll(names, name => name.ToUpperInvariant());
+            }
+
+            try
+            {
+                return await reader.GetKeysAsync(names, cancellationToken);
+            }
+            catch (Exception ex) when (ex is DbException or TimeoutException && !cancellationToken.IsCancellationRequested)
+            {
+                // A fallback comparison could admit a request against the wrong ceiling.
+                throw new ServiceUnavailableException("The model alias could not be resolved for rate limiting.", ex);
+            }
+        }
+
+        private static int? Stricter(int? current, int? candidate) =>
+            candidate is > 0 && (current is null || candidate < current) ? candidate : current;
     }
 }

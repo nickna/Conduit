@@ -35,7 +35,7 @@ disable/re-enable transitions also appear in the admin notification feed.
 Messages include the provider, key or account group, classified error type, and
 a bounded copy of the upstream error.
 
-Use the [Admin master key](../api-guides/openapi-maintenance.md) for these calls.
+Use the [Admin master key](../api-guides/README.md) for these calls.
 
 ```bash
 ADMIN=http://localhost:5002

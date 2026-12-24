@@ -1,26 +1,34 @@
 # Import models and review prices
 
-Conduit starts with an empty catalog on a new database. Upgrades preserve installed
-models, prices and links. Deployment, startup and Gateway billing use no public
-catalog downloads. PostgreSQL remains authoritative for billing.
+A new database starts with an empty catalog. Admin downloads the
+[public manifest](https://oss.conduit.im/catalog/v1/manifest.json) and selected
+provider files over HTTPS only when you request a catalog check or import.
+The [catalog client](../../Shared/ConduitLLM.Configuration/ModelCatalogs/ModelCatalogClient.cs)
+keeps provider credentials, local prices and model identifiers on your server.
+Startup and Gateway billing use local records. You can also add models and
+prices manually on an offline installation.
 
 ## First import
 
-1. In WebAdmin open **Models** and choose **Check for catalog updates**.
-2. Choose **Models and pricing**, select the providers to import and click
-   **Preview changes**. Provider selection uses the provider type and exact
-   case-sensitive identifier. Different providers can charge different amounts for
-   the same model.
-3. Review each selection and the USD rates and units. Use **Apply selected changes**.
-   For a new identifier, selecting its price requires also selecting the model.
-4. Configure provider credentials and mappings separately. Check the effective
-   price for each route before sending traffic. You can also add models and prices
-   manually, including on networks without outbound HTTPS.
+1. In WebAdmin, open **Models → Check for catalog updates**. Choose **Models
+   and pricing**. All providers start selected, so clear any you do not need.
+2. Choose **Preview changes**. Review the provider and exact, case-sensitive
+   model identifier on each row. Different providers can price the same model
+   differently.
+3. Check the proposed USD rates against the provider's terms. Token and
+   embedding rates are per million tokens. Audio rates are per minute or per
+   thousand characters.
+4. Review the **Selected** filter before choosing **Apply selected changes**.
+   Bulk controls affect all matching pages. Filtering alone leaves earlier
+   selections in place.
+5. Check the effective price in **Model Pricing**, then [configure credentials,
+   a mapping and a funded key](../configuration.md#configure-your-first-chat-route)
+   before sending traffic.
 
-For later updates, **Model Pricing → Check for pricing updates** defaults to prices
-for existing identifiers only. **Models only** leaves prices untouched. Model
-updates preserve manual capabilities. The importer never deletes a model or
-price just because a later release omits it.
+For later updates, **Model Pricing → Check for pricing updates** defaults to
+pricing for existing identifiers only. **Models only** leaves prices untouched.
+Imports preserve manually configured capabilities and keep local records when
+a later catalog omits them.
 
 ## Edit a price manually
 
@@ -64,80 +72,85 @@ Omitting `snapshot` keeps the merge behavior for older callers.
 
 ## Which prices change?
 
-New prices and changes to previously imported, unmodified rates are selected
-by default. All existing prices on upgrade are local until an administrator
-explicitly adopts a catalog price. An edit to a managed price also makes it local.
-Bulk selection cannot replace a local or shared price. Selecting one individually
-links only that identifier to a separate catalog price. The original cost record,
-including schedules, discounts, rules and any other links, stays intact.
+| Preview action | Effect |
+| --- | --- |
+| `create` or `update` | WebAdmin preselects new prices and changes to unedited catalog rates. For a new identifier, select the model as well as its price. |
+| `local` or `shared` | Requires individual approval in WebAdmin. The selected identifier switches to a separate catalog price. Rules, discounts, schedules and other links stay on the original price. |
+| `free`, `dynamic` or `unavailable` | No new rate. Any existing price stays in place. Review it manually before routing traffic. |
+| `unchanged` or `skip` | No price change to apply. Check the preview detail for missing model associations. |
 
-Only entries with a supported positive rate supply billable pricing. Free,
-dynamic and unavailable entries create no cost record and leave existing prices
-active. Review those cases manually. Token rates are per million, embedding rates
-are per million embedding tokens, and audio rates use minutes or thousands of
-characters. Verify vendor terms before relying on a snapshot.
+Editing a catalog price makes it local. Prices that predate catalog tracking
+also require approval. Check the **Conflicts** filter for model metadata that
+needs manual review, such as an unknown tokenizer or multiple matching models.
 
 ## Admin API
 
-All three operations use the Admin master key policy. The Admin service needs
-outbound HTTPS access to [oss.conduit.im](https://oss.conduit.im/catalog/v1/manifest.json)
-when the administrator uses this workflow. It sends no credentials, local prices
-or model identifiers to the public site. The site receives requests for the
-manifest and selected provider files.
+Use [Admin authentication](README.md) for all three calls.
+Send the JSON bodies with `Content-Type: application/json`.
 
-| Method and path | Purpose |
+1. Call `GET /v1/admin/model-catalogs/manifest`. Choose one or more distinct
+   `providers[].id` strings. Each represents a catalog provider type, separate
+   from the numeric ID of a configured provider instance.
+2. Call `POST /v1/admin/model-catalogs/preview` with those IDs and a mode of
+   `all`, `models` or `pricing`. The preview compares local and proposed values
+   without writing. This example assumes the manifest lists `groq`.
+
+   ```json
+   {"providers":["groq"],"mode":"all"}
+   ```
+
+3. Review `items[].current`, `proposed` and `detail`. For each selected pair
+   of `provider` and `identifier`, set at least one flag to `true`.
+   - Set `model` only for a `modelAction` of `create` or `update`.
+   - Set `price` only for a `priceAction` of `create`, `update`, `local` or
+     `shared`. Selecting `local` or `shared` explicitly approves the switch.
+     An existing identifier can receive a price with `"model":false`.
+4. Call `POST /v1/admin/model-catalogs/apply` with the same providers and mode,
+   the returned `token` and 1–10,000 distinct selections. This example assumes
+   both actions are `create`. Replace the token and identifier from the preview.
+
+   ```json
+   {
+     "providers": ["groq"],
+     "mode": "all",
+     "token": "<preview token>",
+     "selections": [
+       {"provider":"groq","identifier":"<exact identifier>","model":true,"price":true}
+     ]
+   }
+   ```
+
+Admin fetches the selected files again, verifies their hashes and rechecks the
+preview before committing all selections together. Check `modelsCreated`,
+`modelsUpdated`, `pricesCreated`, `pricesUpdated` and `skipped` in the result.
+
+A successful apply confirms that Admin committed the changes. Gateway can
+still display or charge the previous rate. With PostgreSQL messaging, Gateway
+processes invalidation events asynchronously. Model changes invalidate
+discovery and price changes also invalidate billing caches. The `InMemory`
+transport used in development and CI keeps events in the Admin process, so
+a separate Gateway never receives them.
+
+If discovery caching and pricing are enabled, repeat
+`GET /v1/conduit/discovery/models` to check the displayed rate. Discovery
+reads prices independently of the billing cache.
+To verify billing, [check event delivery and the effective price](../operations/application-cache.md#mapping-and-price-changes)
+for the selected mapping.
+
+| HTTP status | Next step |
 | --- | --- |
-| `GET /v1/admin/model-catalogs/manifest` | List supported providers and catalog version |
-| `POST /v1/admin/model-catalogs/preview` | Compare the selected files with local records without writing |
-| `POST /v1/admin/model-catalogs/apply` | Recheck the preview and commit the selected changes atomically |
+| 400 `invalid_catalog_request` | Check provider IDs, mode, flags and duplicate selections. |
+| 409 `stale_catalog_preview` | The catalog or local records changed. Generate and review a new preview. |
+| 502 `catalog_unavailable` | Check Admin's outbound HTTPS access and the catalog's availability and integrity. |
 
-These operations replace the former one-step bundled import. For example,
-preview a provider using the following JSON body. Modes are `all`, `models`
-and `pricing`.
-
-```json
-{"providers":["groq"],"mode":"all"}
-```
-
-Send the same providers and mode, the returned token and at least one reviewed
-selection to apply. Include each provider and identifier pair at most once.
-Set at least one flag to `true` per selection.
-
-| Flag | When you can set it to `true` |
-| --- | --- |
-| `model` | `modelAction` is `create` or `update`. |
-| `price` | `priceAction` is `create`, `update`, `local` or `shared`. For `local` or `shared`, this explicitly approves switching that identifier to a separate catalog price. |
-
-Leave `model` false for unchanged models and `price` false for free, dynamic or
-unavailable prices. If `modelAction` is `create`, importing the first price requires both flags.
-An existing identifier can receive its first price with `"model":false`.
-To apply only a model change and leave pricing untouched, use the following
-body with the token and exact identifier from the preview.
-
-```json
-{
-  "providers": ["groq"],
-  "mode": "all",
-  "token": "<preview token>",
-  "selections": [
-    {"provider":"groq","identifier":"<exact identifier>","model":true,"price":false}
-  ]
-}
-```
-
-A 400 response indicates an invalid selection, 409 requires a new preview,
-and 502 indicates that the server could not download or verify the catalog.
-No changes commit on these failures. Applying a preview refetches the selected
-documents and verifies their SHA-256 hashes. With the PostgreSQL transport,
-the import saves a Gateway cache invalidation event in the same transaction.
-Model-only changes invalidate discovery. Price changes also invalidate billing.
+If the connection drops during apply, check local records and get a fresh
+preview before deciding whether to submit more changes.
 
 ## Maintaining the catalog
 
-Sources, schemas, refresh adapters, and the PowerShell publisher live in
-[oss.conduit.im](https://github.com/nickna/oss.conduit.im). Catalog releases
-can ship independently of Conduit within the v1 schema. To test a local website
-checkout, set `CONDUIT_TEST_CATALOG_ROOT` to its `dist/catalog/v1` directory
-and run the model catalog tests. The database tests require a disposable
-PostgreSQL server with database creation privileges via `DATABASE_URL`.
-Without a website checkout the tests use a small offline fixture.
+The [catalog repository](https://github.com/nickna/oss.conduit.im) owns the v1
+schema and publisher. Set `CONDUIT_TEST_CATALOG_ROOT` to a checkout's
+`dist/catalog/v1` directory to test a published snapshot. The
+[catalog client tests](../../Tests/ConduitLLM.Tests/Configuration/ModelCatalogs/ModelCatalogClientTests.cs)
+use an offline fixture by default. The [import tests](../../Tests/ConduitLLM.Tests/Admin/Services/ModelCatalogServiceTests.cs)
+need a disposable PostgreSQL server with database creation rights via `DATABASE_URL`.

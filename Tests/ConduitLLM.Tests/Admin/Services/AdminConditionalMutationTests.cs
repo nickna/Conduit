@@ -19,7 +19,6 @@ using ConduitLLM.Configuration.Utilities;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Tests.TestInfrastructure;
-using ConduitLLM.Tests.Helpers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -30,7 +29,7 @@ using Moq;
 
 namespace ConduitLLM.Tests.Admin.Services;
 
-public sealed class AdminConditionalMutationTests
+public sealed partial class AdminConditionalMutationTests
 {
     [Theory]
     [InlineData("FK_BatchBillingOwners_Key", false)]
@@ -254,19 +253,8 @@ public sealed class AdminConditionalMutationTests
     public async Task WildcardKeyPatch_MergesMetadataAndLimitsFromLockedWinnerAndValidatesAliases()
     {
         await using var fixture = await Fixture.CreateAsync("key-patch");
-        fixture.KeyPatch = """{"metadata":{"added":"request"},"modelRateLimits":{"known":{"rpm":7}}}""";
-        await fixture.Database.SeedAsync(async db =>
-        {
-            var provider = new Provider { ProviderName = "test", ProviderType = ProviderType.OpenAI };
-            var model = ModelTestHelper.CreateCompleteTestModel("known");
-            db.ModelProviderMappings.Add(new ModelProviderMapping
-            {
-                ModelAlias = "known", ProviderModelId = "known", Provider = provider,
-                ModelProviderTypeAssociation = new ModelProviderTypeAssociation
-                { Model = model, Identifier = "known", Provider = ProviderType.OpenAI }
-            });
-            await db.SaveChangesAsync();
-        });
+        fixture.KeyPatch = """{"metadata":{"added":"request"},"modelRateLimits":{"KNOWN":{"rpm":7}}}""";
+        await SeedAliasAsync(fixture);
         fixture.Race.Arm(async () =>
         {
             await fixture.CommitWinnerAsync();
@@ -450,6 +438,7 @@ public sealed class AdminConditionalMutationTests
         public Mock<ICostCalculationService> Cost { get; } = new();
         public string KeyPatch { get; set; } = """{"keyName":"patched"}""";
         public IRefundService RefundService => _refundService;
+        public IAdminVirtualKeyService KeyService => _keyService;
 
         private Fixture(string operation)
         {
@@ -485,7 +474,7 @@ public sealed class AdminConditionalMutationTests
                 .ReturnsAsync(Mock.Of<IDistributedLockOwnership>());
             var keyService = new AdminVirtualKeyService(keys, new VirtualKeySpendHistoryRepository(factory,
                 NullLogger<VirtualKeySpendHistoryRepository>.Instance), groups, NullLogger<AdminVirtualKeyService>.Instance,
-                Mock.Of<IModelProviderMappingRepository>(), Mock.Of<IModelCapabilityService>(), factory,
+                Mock.Of<IModelCapabilityService>(), factory,
                 mediaLifecycleService: Mock.Of<IMediaLifecycleService>(), mediaDeletionEngine: engine,
                 mediaCleanupLockService: locks.Object);
             var ipService = new AdminIpFilterService(new IpFilterRepository(factory, NullLogger<IpFilterRepository>.Instance),

@@ -1,19 +1,59 @@
-# Provider observation version2
+# Check provider cancellation observations
 
-This standalone net10 fixture uses exact SDK10.0.404 and no production references or external packages. One fixed DLL/runtime serves both unchanged Workload and Pressure clients. Their original provider/client source files and original datasets remain frozen.
+The [runtime matrix](../README.md) uses this [loopback provider](Provider.cs)
+for both the frozen workload client and the [pressure client](../Pressure/PHASE2.md).
+It keeps the original wire format and pacing while recording where and when
+the provider first observed cancellation. Keep earlier version 1 evidence
+separate.
 
-The wire schema remains1 so frozen clients still validate content/tools/usage/DONE/EOF. /identity declares providerObservationVersion=2, actual runtime/architecture/PID, compile-time SourceSdk assembly metadata and assembly SHA256. The runner checks all fields before each cohort and hashes the full published provider folder before/after. Raw /observations adds version2 and per-request cancellationEvidence alongside the unchanged cancellationTicks field.
+## Run the fixture tests
 
-First observation atomically publishes timestamp and source. Callback evidence is request-aborted-callback; raw callback time remains separate. If the callback registration was disposed during cancellation unwinding, catch records request-aborted-observed-at-catch ONLY when public HttpContext.RequestAborted.IsCancellationRequested is true. It records the current clock, never reconstructs initiation or backdates the observation. OCE or IOException alone is insufficient. Later callbacks cannot overwrite the first source/time. Wire payloads and pacing retain original behavior.
+From the repository root in PowerShell 7, switch to this directory so the
+[local SDK pin](global.json) selects exactly 10.0.404. The [test executable](Tests/Program.cs)
+needs no running Gateway, database or provider credentials.
 
-This defines a new observation cohort. Earlier validated version1 observations remain their own evidence, and version1 failures are not relabeled. Provider write/flush times remain application observations, not socket completion.
+```powershell
+Push-Location scripts/qualification/ProviderV2
+try {
+    dotnet run --project Tests/Conduit.ProviderV2.Tests.csproj -c Release -p:UseSharedCompilation=false
+} finally {
+    Pop-Location
+}
+```
 
-Run framework tests from this directory for exact SDK selection:
+Check for a zero exit code and `"passed": true` in the JSON output. To save
+a copy, append `--` and a fresh absolute file path to the `dotnet run`
+command. The parent directory must exist. The tests reproduce callback
+removal during cancellation, check concurrent updates and serialize
+snapshots taken before and after completion.
 
-    dotnet run --project Tests/Conduit.ProviderV2.Tests.csproj -c Release -p:UseSharedCompilation=false -- /absolute/provider-v2-tests.json
+## Inspect a matrix run
 
-Tests deterministically reproduce LIFO removal of the callback registration, verify public-token catch fallback/current-clock boundaries, retain missing raw callbacks, reject nonrequested/None tokens and OCE-only claims, and check atomic publication. Local Windows10.0.15 identity/HTTP cancellation smoke is functionality evidence; Linux/native application/financial/performance qualification remains a separate hosted gate.
+1. Match the retained `*-provider-identity.json` to the process started by
+   [run-matched.ps1](../run-matched.ps1). It checks the PID, architecture,
+   runtime 10.0.15, SDK 10.0.404 and assembly SHA-256. Each cohort and run
+   gets a fresh provider process. The [matrix](../run-runtime-matrix.ps1)
+   also checks for missing, changed or extra published files.
+2. Check `/observations?prefix=<logicalCaseId>` in the retained
+   `*-provider.json`. The wire `schemaVersion` remains 1. The response
+   and each request carry `providerObservationVersion=2`. The
+   [validator](../qualification.py) compares these observations with the
+   ones embedded in the client report.
+3. Read `handlerEndTicks` before interpreting [snapshot fields](Models.cs).
+   A zero value marks a request still in progress. Only the ID and accepted
+   time describe progress. A final snapshot includes the completed handler's
+   results and one consistent copy of its cancellation evidence.
 
-The observations endpoint serializes detached immutable DTOs. The handler release-publishes its final timestamp only after all mutable fields and registration disposal finish. A snapshot acquire-reads that timestamp once: progress DTOs contain stable ID/accepted time with all mutable completion/error/cancellation fields unset; final DTOs copy a single cancellation snapshot and all final fields. Capturing progress before completion and serializing later cannot create a zero-end/positive-cancel mixture. No per-chunk lock is introduced.
+[CancellationEvidence](CancellationEvidence.cs) records the first timestamp
+and source together. A later callback can fill `rawCallbackTicks` without
+changing that first observation.
 
-Final local validation:19 pure-framework checks,45 analyzer tests,4 published-folder mutation cases, and actual Windows10.0.15 identity/before-usage HTTP cancellation. Strict replay binds the V2 identity to PID/architecture/runtime/SDK/assembly hash, requires root/per-request version/provenance, and cross-checks retained versus embedded provider observations. Extra, missing or changed published files fail integrity. Linux/native V2 execution is a separate hosted cohort, still required.
+| `cancellationEvidence.source` | Interpretation |
+| --- | --- |
+| `request-aborted-callback` | The callback ran first. Its raw timestamp must equal `cancellationTicks`. |
+| `request-aborted-observed-at-catch` | The handler caught an `OperationCanceledException` or `IOException` and confirmed `RequestAborted.IsCancellationRequested`. The timestamp is the observation time at catch. The raw callback time can remain zero if the registration was disposed. |
+| `null` | No observed cancellation. Both timestamps must be zero. |
+
+An exception alone cannot establish cancellation. The timestamp does not
+tell when the client initiated cancellation. Use the full matrix to verify
+protocol results and charges.

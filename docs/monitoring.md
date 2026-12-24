@@ -47,6 +47,13 @@ The [prometheus-net registry](../Shared/ConduitLLM.Core/Extensions/PrometheusMet
 collects native Prometheus metrics and instruments bridged from .NET meters.
 Gateway serves `GET /metrics` to private-network or authenticated callers.
 
+For Admin, use `GET /metrics` for Prometheus or OpenMetrics text. A
+[private-network scraper](../Services/ConduitLLM.Admin/Security/MetricsScrapeAuthorization.cs)
+can send `X-Conduit-Metrics-Key` when `AdminApi:MetricsKey` contains at least
+32 characters. Compose reads `CONDUIT_ADMIN_METRICS_KEY` and mounts it as a
+file for [Prometheus](../grafana/prometheus.yml). The Admin master key also
+works for scrapes. The legacy JSON route `/metrics/` requires the master key.
+
 > Operator note: metrics are recorded across two instrumentation stacks, and not every metric family
 > appears in every build. Verify the series you use for alerts after deployment.
 
@@ -129,7 +136,7 @@ SignalR security-event feed or in-memory event history.
 Disable proxy buffering and set idle timeouts long enough for pauses between
 events. See the [nginx example](../nginx/gateway-sse.conf) for the standard
 chat route. Apply the same streaming settings to other SSE routes you expose. Test through the deployed ingress and confirm that clients receive
-incremental output and the expected [stream ending](api-guides/openapi-maintenance.md#gateway-streaming).
+incremental output and the expected [stream ending](api-guides/README.md#gateway-streaming).
 Drain in-flight requests during shutdown and verify billing separately.
 If usage is missing, follow [unresolved provider usage and pricing](operations/indeterminate-streaming-usage.md).
 For load and slow-reader tests, see [streaming qualification](operations/dotnet11-streaming-qualification.md).

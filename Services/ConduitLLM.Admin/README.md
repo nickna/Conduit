@@ -5,7 +5,7 @@ virtual keys, routing and media. Send inference requests to [Gateway](../Conduit
 
 See [how to run the APIs](../README.md#run-the-apis), the
 [configuration guide](../../docs/configuration.md), and
-[API contract guide](../../docs/api-guides/openapi-maintenance.md).
+[API guides](../../docs/api-guides/README.md).
 
 ## Authentication
 
@@ -54,9 +54,9 @@ $page.pagination
 The contract is the source of truth for current routes, request/response shapes,
 and security requirements. In **Development**, the host exposes
 `/openapi/v1.json` and Scalar interactive documentation at `/scalar/v1`.
-Production consumers can use the committed contract. Follow the
-[API contract guide](../../docs/api-guides/openapi-maintenance.md) for usage,
-client generation, and contract maintenance.
+Production consumers can use the committed contract. See
+[Admin client updates](../../docs/api-guides/admin-contract-migration.md)
+and [OpenAPI generation and verification](../../docs/api-guides/openapi-maintenance.md).
 
 ### Reading collections
 

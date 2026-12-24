@@ -21,6 +21,19 @@ namespace ConduitLLM.SerializationTests;
 public sealed class GeneratedHttpContractGraphTests
 {
     [Fact]
+    public void AdminModelRateLimits_WebOptions_PreserveAliasSpellingAndNumericBinding()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        AdminJsonOptions.Configure(options);
+        var type = (JsonTypeInfo<UpdateVirtualKeyRequestDto>)options.GetTypeInfo(typeof(UpdateVirtualKeyRequestDto));
+        var request = JsonSerializer.Deserialize("""{"modelRateLimits":{"Chat-A":{"rpm":"7"}}}""", type);
+        Assert.Equal(7, request!.ModelRateLimits!["Chat-A"].Rpm);
+
+        var json = JsonSerializer.SerializeToElement(request, type);
+        Assert.Equal(7, json.GetProperty("modelRateLimits").GetProperty("Chat-A").GetProperty("rpm").GetInt32());
+    }
+
+    [Fact]
     public void AdminPatch_PreservesExactAliasKeysWhenMergingLimitsWithoutReflection()
     {
         Assert.False(JsonSerializer.IsReflectionEnabledByDefault);
