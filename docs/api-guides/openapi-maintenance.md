@@ -4,7 +4,7 @@ Conduit publishes two OpenAPI 3.1.1 contracts:
 
 | API | Authoritative contract | Authentication |
 | --- | --- | --- |
-| Admin | [openapi-admin.json](../../Services/ConduitLLM.Admin/openapi-admin.json) | `X-Master-Key` header |
+| Admin | [openapi-admin.json](../../Services/ConduitLLM.Admin/openapi-admin.json) | `X-Master-Key` for management or a dedicated bearer credential for [wallet funding](funding.md) |
 | Gateway | [openapi-gateway.json](../../Services/ConduitLLM.Gateway/openapi-gateway.json) | `Authorization: Bearer <virtual-key>` |
 
 Use the Gateway's `/v1` base URL with OpenAI SDKs. Conduit extensions live under
@@ -132,7 +132,7 @@ to compatible providers; availability depends on the selected provider and model
 
 ### Access and errors
 
-All published Admin operations require a master key, including routes whose endpoint metadata says `AllowAnonymous`: the Admin security middleware still validates the key. Gateway media GET/HEAD routes permit anonymous retrieval by storage key, but IP bans, filtering, and rate limits can still deny access.
+Admin security middleware validates each route's credential. The five wallet operations use `FundingService` with a [dedicated service credential](../../Services/ConduitLLM.Admin/README.md#wallet-service-requests). All other published Admin operations require `MasterKey`, including endpoints marked `AllowAnonymous`. Gateway media GET/HEAD routes permit anonymous retrieval by storage key, but IP bans, filtering, and rate limits can still deny access.
 
 Admin endpoint and exception errors use `application/problem+json` with `AdminProblemDetails`. Security middleware uses `application/json` with a string `error` and numeric `code` for authentication/IP failures. Rate-limit errors use the OpenAI-compatible object `error` envelope. Gateway endpoint errors also use that envelope; IP security failures can use the simple string envelope, and authentication/authorization or parameter binding can return an empty body. Check status and Content-Type before parsing errors. HTTP HEAD responses have no body, including failures.
 

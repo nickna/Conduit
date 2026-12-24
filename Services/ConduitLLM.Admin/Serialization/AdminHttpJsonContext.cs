@@ -13,6 +13,8 @@ namespace ConduitLLM.Admin.Serialization;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     PropertyNameCaseInsensitive = true,
     UseStringEnumConverter = true)]
+[JsonSerializable(typeof(FundingRequest))]
+[JsonSerializable(typeof(FundingHealthRequest))]
 [JsonSerializable(typeof(AdminProblemDetails))]
 [JsonSerializable(typeof(global::ConduitLLM.Admin.Endpoints.CatalogPreviewRequest))]
 [JsonSerializable(typeof(global::ConduitLLM.Admin.Endpoints.CatalogApplyRequest))]

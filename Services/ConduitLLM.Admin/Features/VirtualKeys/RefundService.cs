@@ -144,7 +144,8 @@ public class RefundService : IRefundService
         }
 
         if (originalTransaction.VirtualKeyGroupId != virtualKeyGroupId ||
-            originalTransaction.TransactionType != TransactionType.Debit)
+            originalTransaction.TransactionType != TransactionType.Debit ||
+            originalTransaction.IdempotencyKey?.StartsWith("funding:", StringComparison.Ordinal) == true)
         {
             throw new ArgumentException(
                 $"Transaction {originalTransactionId} is not a debit for virtual key group {virtualKeyGroupId}.",

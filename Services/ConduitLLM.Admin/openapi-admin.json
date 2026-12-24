@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "ConduitLLM Admin API",
-    "description": "Administrative API for ConduitLLM - Requires X-Master-Key header for authentication",
+    "description": "ConduitLLM Admin requires X-Master-Key except on funding routes, which require a dedicated service bearer credential.",
     "contact": {
       "name": "Conduit maintainers",
       "url": "https://github.com/nickna/Conduit/issues"
@@ -30353,6 +30353,24 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
           "412": {
             "description": "Precondition Failed",
             "headers": {
@@ -30893,6 +30911,24 @@
           },
           "404": {
             "description": "Not Found",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "headers": {
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
@@ -32659,6 +32695,24 @@
           },
           "404": {
             "description": "Not Found",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "headers": {
               "x-request-id": {
                 "description": "Request identifier for support and distributed tracing.",
@@ -54755,6 +54809,1199 @@
           }
         ]
       }
+    },
+    "/v1/admin/virtual-key-groups/{id}/funding-operations": {
+      "post": {
+        "tags": [
+          "Virtual Key Groups"
+        ],
+        "summary": "Apply one signed USD wallet operation or return its original receipt",
+        "description": "Use a stable operation ID and the next wallet sequence. One USD is 100000000 units. A new posting pauses paid admissions until the wallet service confirms funding health.",
+        "operationId": "Funding_PostOperation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Virtual key group bound to the authenticated wallet service.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingReceiptDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The funding service bearer credential is missing or invalid. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The request exceeded an applicable rate limit.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds before retrying.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Maximum requests in the applicable rate-limit window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests remaining in the applicable window.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "UTC Unix timestamp in seconds when the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-RateLimit-Scope": {
+                "description": "Scope of the exceeded limit (for example ip).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request Content-Type is not supported.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "FundingService": [ ]
+          }
+        ]
+      }
+    },
+    "/v1/admin/virtual-key-groups/{id}/funding-operations/{operationId}": {
+      "get": {
+        "tags": [
+          "Virtual Key Groups"
+        ],
+        "summary": "Read the immutable receipt for a wallet operation",
+        "operationId": "Funding_GetReceipt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Virtual key group bound to the authenticated wallet service.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "operationId",
+            "in": "path",
+            "description": "Original wallet operation ID, including its environment prefix if used.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingReceiptDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The funding service bearer credential is missing or invalid. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The request exceeded an applicable rate limit.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds before retrying.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Maximum requests in the applicable rate-limit window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests remaining in the applicable window.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "UTC Unix timestamp in seconds when the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-RateLimit-Scope": {
+                "description": "Scope of the exceeded limit (for example ip).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "FundingService": [ ]
+          }
+        ]
+      }
+    },
+    "/v1/admin/virtual-key-groups/{id}/postings": {
+      "get": {
+        "tags": [
+          "Virtual Key Groups"
+        ],
+        "summary": "Read committed group postings in ascending sequence order",
+        "operationId": "Funding_GetPostings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Virtual key group bound to the authenticated wallet service.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Exclusive sequence as a decimal string. Defaults to the binding opening sequence.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "through",
+            "in": "query",
+            "description": "Inclusive sequence. Omit on first page and reuse the returned value for the entire export.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum postings to return, 1 to 100. Defaults to 100.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostingPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The funding service bearer credential is missing or invalid. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The request exceeded an applicable rate limit.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds before retrying.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Maximum requests in the applicable rate-limit window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests remaining in the applicable window.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "UTC Unix timestamp in seconds when the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-RateLimit-Scope": {
+                "description": "Scope of the exceeded limit (for example ip).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "FundingService": [ ]
+          }
+        ]
+      }
+    },
+    "/v1/admin/virtual-key-groups/{id}/balance-snapshot": {
+      "get": {
+        "tags": [
+          "Virtual Key Groups"
+        ],
+        "summary": "Observe the posted balance, sequence, and availability of pending spend",
+        "operationId": "Funding_GetBalance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Virtual key group bound to the authenticated wallet service.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceSnapshotDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The funding service bearer credential is missing or invalid. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The request exceeded an applicable rate limit.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds before retrying.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Maximum requests in the applicable rate-limit window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests remaining in the applicable window.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "UTC Unix timestamp in seconds when the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-RateLimit-Scope": {
+                "description": "Scope of the exceeded limit (for example ip).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "FundingService": [ ]
+          }
+        ]
+      }
+    },
+    "/v1/admin/virtual-key-groups/{id}/funding-health": {
+      "post": {
+        "tags": [
+          "Virtual Key Groups"
+        ],
+        "summary": "Pause paid admissions or set a short absolute funding deadline",
+        "description": "Confirm the current wallet sequence and next health sequence. Send null to pause or a UTC deadline within 60 seconds.",
+        "operationId": "Funding_SetHealth",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Virtual key group bound to the authenticated wallet service.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundingHealthRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingHealthDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The funding service bearer credential is missing or invalid. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The request exceeded an applicable rate limit.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Minimum delay in seconds before retrying.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Maximum requests in the applicable rate-limit window.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests remaining in the applicable window.",
+                "schema": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "UTC Unix timestamp in seconds when the window resets.",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-RateLimit-Scope": {
+                "description": "Scope of the exceeded limit (for example ip).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request Content-Type is not supported.",
+            "headers": {
+              "x-request-id": {
+                "description": "Request identifier for support and distributed tracing.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "FundingService": [ ]
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -55433,6 +56680,82 @@
           }
         },
         "description": "A configured provider instance that can serve a model identifier."
+      },
+      "BalanceSnapshotDto": {
+        "required": [
+          "groupId",
+          "bindingId",
+          "bindingVersion",
+          "externalGroupId",
+          "currency",
+          "walletSequence",
+          "postingSequence",
+          "balanceUnits",
+          "openingSequence",
+          "openingBalanceUnits",
+          "healthSequence",
+          "admissionUntil",
+          "observedAt",
+          "pendingStatus",
+          "pendingUnits"
+        ],
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bindingId": {
+            "type": "string"
+          },
+          "bindingVersion": {
+            "type": "string"
+          },
+          "externalGroupId": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "walletSequence": {
+            "type": "string"
+          },
+          "postingSequence": {
+            "type": "string"
+          },
+          "balanceUnits": {
+            "type": "string"
+          },
+          "openingSequence": {
+            "type": "string"
+          },
+          "openingBalanceUnits": {
+            "type": "string"
+          },
+          "healthSequence": {
+            "type": "string"
+          },
+          "admissionUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pendingStatus": {
+            "type": "string"
+          },
+          "pendingUnits": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "BatchSpendingArchitectureResponse": {
         "required": [
@@ -58703,6 +60026,188 @@
           "rag",
           null
         ]
+      },
+      "FundingHealthDto": {
+        "required": [
+          "groupId",
+          "healthSequence",
+          "walletSequence",
+          "admissionUntil"
+        ],
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "healthSequence": {
+            "type": "string"
+          },
+          "walletSequence": {
+            "type": "string"
+          },
+          "admissionUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "FundingHealthRequest": {
+        "required": [
+          "bindingId",
+          "bindingVersion",
+          "externalGroupId",
+          "walletSequence",
+          "healthSequence",
+          "admissionUntil"
+        ],
+        "type": "object",
+        "properties": {
+          "bindingId": {
+            "type": "string"
+          },
+          "bindingVersion": {
+            "type": "string"
+          },
+          "externalGroupId": {
+            "type": "string"
+          },
+          "walletSequence": {
+            "type": "string"
+          },
+          "healthSequence": {
+            "type": "string"
+          },
+          "admissionUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FundingReceiptDto": {
+        "required": [
+          "groupId",
+          "bindingId",
+          "bindingVersion",
+          "externalGroupId",
+          "operationId",
+          "walletSequence",
+          "currency",
+          "amountUnits",
+          "reason",
+          "sourceReference",
+          "correlationId",
+          "transactionId",
+          "postingSequence",
+          "balanceAfterUnits",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bindingId": {
+            "type": "string"
+          },
+          "bindingVersion": {
+            "type": "string"
+          },
+          "externalGroupId": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "walletSequence": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "amountUnits": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "sourceReference": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          },
+          "transactionId": {
+            "type": "string"
+          },
+          "postingSequence": {
+            "type": "string"
+          },
+          "balanceAfterUnits": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FundingRequest": {
+        "required": [
+          "bindingId",
+          "bindingVersion",
+          "externalGroupId",
+          "operationId",
+          "walletSequence",
+          "currency",
+          "amountUnits",
+          "reason",
+          "sourceReference",
+          "correlationId"
+        ],
+        "type": "object",
+        "properties": {
+          "bindingId": {
+            "type": "string"
+          },
+          "bindingVersion": {
+            "type": "string"
+          },
+          "externalGroupId": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": "string"
+          },
+          "walletSequence": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "amountUnits": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "sourceReference": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Signed USD units (100,000,000 per dollar). All integers except the group ID are canonical decimal strings."
       },
       "GlobalSettingDefinitionDto": {
         "type": "object",
@@ -62258,6 +63763,142 @@
           "totalPages": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PostingDto": {
+        "required": [
+          "sequence",
+          "transactionId",
+          "amountUnits",
+          "balanceAfterUnits",
+          "origin",
+          "operationId",
+          "walletSequence",
+          "usageReference",
+          "referenceId",
+          "originalTransactionId",
+          "billingWindowStartUtc",
+          "createdAt",
+          "reason",
+          "correlationId",
+          "actor"
+        ],
+        "type": "object",
+        "properties": {
+          "sequence": {
+            "type": "string"
+          },
+          "transactionId": {
+            "type": "string"
+          },
+          "amountUnits": {
+            "type": "string"
+          },
+          "balanceAfterUnits": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "operationId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "walletSequence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "usageReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "referenceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "originalTransactionId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "billingWindowStartUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "correlationId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actor": {
+            "type": "string"
+          }
+        }
+      },
+      "PostingPageDto": {
+        "required": [
+          "groupId",
+          "bindingId",
+          "bindingVersion",
+          "currency",
+          "through",
+          "nextAfter",
+          "hasMore",
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bindingId": {
+            "type": "string"
+          },
+          "bindingVersion": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "through": {
+            "type": "string"
+          },
+          "nextAfter": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostingDto"
+            }
           }
         }
       },
@@ -66992,6 +68633,12 @@
       }
     },
     "securitySchemes": {
+      "FundingService": {
+        "type": "http",
+        "description": "Dedicated server credential scoped to the service and environment of the wallet binding.",
+        "scheme": "bearer",
+        "bearerFormat": "opaque funding service key"
+      },
       "MasterKey": {
         "type": "apiKey",
         "description": "ConduitLLM Admin API master key.",

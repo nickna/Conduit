@@ -9,7 +9,7 @@ See [how to run the APIs](../README.md#run-the-apis), the
 
 ## Authentication
 
-Send the master key in `X-Master-Key` as defined by the
+For standard management operations, send the master key in `X-Master-Key` as defined by the
 [Admin contract](openapi-admin.json). Keep the permanent
 `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` on trusted servers. Admin falls back to
 the deprecated `AdminApi__MasterKey` if the environment variable is absent.
@@ -19,6 +19,26 @@ takes the first nonblank value from `X-API-Key`, `X-Master-Key`, then
 `Authorization: Bearer …`. An invalid earlier header masks later ones. To change the
 primary header or the comma-separated alternatives, set
 `CONDUIT_ADMIN_API_KEY_HEADER` or `CONDUIT_ADMIN_API_KEY_ALT_HEADERS`.
+
+### Wallet service requests
+
+The [funding policy](Security/FundingAuthentication.cs) protects only the funding
+operation, receipt, postings, balance snapshot and funding health routes. Use
+`Authorization: Bearer <service key>` over HTTPS from a trusted worker. Admin
+rejects master keys, ephemeral keys and mixed credentials on these routes.
+The funding credential grants no other management access.
+
+Configure these values on Admin before enabling a [wallet binding](../../docs/api-guides/funding.md).
+
+- `CONDUIT_FUNDING_SERVICE_KEY` holds an independent, randomly generated secret.
+  Use 32–512 bearer token characters, for example 32 random bytes encoded as
+  base64url. Keep the `emk_` prefix reserved for ephemeral Admin keys.
+- `CONDUIT_FUNDING_SERVICE_ID` names the service (1–50 characters).
+- `CONDUIT_FUNDING_ENVIRONMENT` names the deployment (1–100 characters).
+
+Both identifiers are case-sensitive and accept ASCII letters, digits, dots,
+hyphens and underscores. Each group needs a matching wallet binding. Missing
+or invalid configuration denies access.
 
 ### Browser requests
 
