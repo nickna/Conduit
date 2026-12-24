@@ -61,12 +61,26 @@ before another submission.
    handler for request and response conversion, cancellation and failures.
    If the public API changes, [regenerate and verify contracts](../../docs/api-guides/openapi-maintenance.md#maintaining-documentation).
 
-From the repository root, check that the catalog, defaults, factories and HTTP
-registration agree.
+Run the defaults and HTTP registration tests from the repository root.
 
 ```powershell
 dotnet test Tests/ConduitLLM.Tests --filter 'FullyQualifiedName~ProviderDefaultsRegistryTests|FullyQualifiedName~ProviderHttpClientRegistrationTests'
 ```
+
+The [registration tests](../../Tests/ConduitLLM.Tests/Providers/Http/ProviderHttpClientRegistrationTests.cs)
+check policy handlers for `ProviderHttpClientNames.RegisteredTypes`. Only the
+cases listed in `ClientCreatedViaRegistry_RequestsTheRegisteredClientName`
+also check the name the adapter requests.
+
+To check every adapter, create a client for each entry in
+`ProviderTypeCatalog.ConfigurableTypes` with its required settings. Follow
+the test's example to run a chat request with a fake handler and capture the
+name passed to `IHttpClientFactory.CreateClient` on the mock factory. Compare
+it exactly with `ProviderHttpClientNames.Chat(type)`.
+
+[OpenAICompatibleGenericClient](OpenAICompatibleGenericClient.cs) currently
+requests `openai-compatibleLLMClient`. The registered name is
+`OpenAICompatibleLLMClient`, so this adapter misses the configured retry policy.
 
 ## Native chat batches
 

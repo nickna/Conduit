@@ -38,8 +38,10 @@ permits all advertised tools. Invalid settings can fall back to that default.
 
 To update an existing [Exa search](Providers/Exa/ExaClient.cs) configuration,
 send `PATCH /v1/admin/function-configurations/{id}` with an Admin key and
-`Content-Type: application/merge-patch+json`. This example limits the search
-to ten results.
+`Content-Type: application/merge-patch+json`. This example accepts `numResults`
+from 1 to 10. Gateway enforces that range only for new direct executions.
+[Agentic chat](../ConduitLLM.Core/Services/AgenticOrchestrationService.cs)
+passes tool arguments directly to the execution service and bypasses this check.
 
 ```json
 {
@@ -83,7 +85,9 @@ error before provider dispatch.
 - `string` and `boolean` require matching types. `select` requires a string
   and checks the supplied `options` case-sensitively. `number` uses inclusive
   `min` and `max` and compares decimal digits within the finite double range.
-  The provider adapter handles any integer conversion.
+  Send Exa's `numResults` as a JSON integer. The example accepts `3.5`, but
+  the Exa adapter silently omits `numResults` from the upstream request when
+  [integer conversion](Utilities/JsonElementConverter.cs) fails.
 - `array` and `object` check the outer shape. Use a CLR array, `IList`,
   `JsonArray` or a `JsonElement` array for lists. Materialize other sequences
   first. For objects, use a string-keyed dictionary, `JsonObject` or a

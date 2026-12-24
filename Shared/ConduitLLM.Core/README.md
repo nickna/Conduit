@@ -42,10 +42,17 @@ check which mapping reaches billing and logs.
 
 ## Account for each provider call
 
-- An agentic turn can switch mappings between calls. Use `ProviderCallMappings`
-  to associate each invocation with its route. `SelectedMappingId` alone
-  describes only the latest selection. Pending tool calls at the iteration
-  limit can trigger one more model call. Include its usage.
+- An agentic turn can switch mappings between calls. `SelectedMappingId`
+  shows only the latest selection. With function configurations, Core records
+  the selected mapping in `ProviderCallMappings` when each invocation returns
+  a response or its first stream chunk. Earlier failures leave no entry.
+  Without function configurations, the dictionary stays null.
+- [Gateway accounting](../../Services/ConduitLLM.Gateway/Usage/RequestAccountingContext.cs)
+  tracks the invocation through `ProviderInvocationStarting` and records the
+  route through `ProviderRouteSelected` before each attempt. This preserves
+  the route even if the call is interrupted before a response arrives.
+  Pending tool calls at the iteration limit can trigger one more model call.
+  Include its usage.
 - Within one stream, [`Usage.WithStreamingUpdate`](Models/Usage.cs) merges
   snapshots. A provider can revise an earlier count to zero. Sum usage
   across calls and avoid counting repeated snapshots twice.
