@@ -136,7 +136,19 @@ Keep the approved plan and supporting evidence under your audit policy. Omit sec
 prompt text. The command checks every row and records the plan digest, actor, execution
 identity and approval time. After interruption, replay the **same plan**. The command rejects
 changes to the pinned plan or conflicts with confirmed outcomes, charges or ledger amounts.
-Use your audited ledger adjustment process for discrepancies with confirmed charges.
 
-Run `inspect` again and verify the settlement, ledger amount and remaining hold against
-the approved evidence.
+### Verify settlement and the ledger
+
+1. Run [`inspect`](#inspect-the-hold) again. In the first record, check that `Settlement`
+   is `Settled`, `SettledAmount` equals the approved total and `Receipt.HeldAmount` is
+   zero. Record the original `GroupId` and `BillingRequestId`.
+2. Read the ledger separately through Admin with
+   `GET /v1/admin/virtual-key-groups/{GroupId}/transactions?page=1&pageSize=100`.
+   [Read every page](admin-contract-migration.md#read-every-page) and match
+   `data[].referenceId` to `BillingRequestId`.
+3. For an invoked batch, expect `Receipt.State` to be `settled` and one matching
+   transaction. Compare its `amount` to `SettledAmount` as decimal USD, including
+   zero. A positive charge has `transactionType` set to `debit`. For `NoInvocation`,
+   expect `Receipt.State` to be `released` and no matching debit.
+
+Investigate discrepancies through your audited adjustment process before closing the case.

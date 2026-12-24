@@ -60,7 +60,7 @@ An empty result has this shape.
 
 Read `data` and increment `page` while `pagination.page` is below
 `pagination.totalPages`. Keep filters and the returned `pageSize` fixed.
-Virtual keys and models default to 50 rows and cap pages at 100.
+For virtual keys and models, the default page size is 50 items and the maximum is 100.
 `GET /v1/admin/models` falls back to defaults for malformed page numbers.
 `GET /v1/admin/models/paged` rejects non-integers with 400.
 

@@ -95,7 +95,7 @@ while job.status in {"validating", "in_progress", "finalizing", "cancelling"}:
     time.sleep(30)
     job = client.batches.retrieve(job.id)
 
-print(job.status, job.request_counts)
+print(job.status, job.request_counts, job.errors)
 for result_id, path in [(job.output_file_id, "output.jsonl"), (job.error_file_id, "errors.jsonl")]:
     if result_id:
         with client.files.with_streaming_response.content(result_id) as response:

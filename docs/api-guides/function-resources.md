@@ -13,8 +13,13 @@ Use a [Gateway virtual key](README.md#using-the-api) with a funded group and
    allowed for this key.
 2. Read its `parameter_schema` or call
    `GET /v1/conduit/discovery/functions/{functionConfigurationId}/parameters`
-   for the schema and optional `example_request`. This lookup returns `404`
+   for the schema and optional `example_request`. A fresh lookup returns `404`
    for a missing, disabled or inaccessible configuration.
+
+After an administrator disables a function, cached discovery results can
+still list it and the parameter lookup can return `200` until the cache
+refreshes. A new execution checks the current configuration and rejects a
+disabled function with `400 invalid_request`.
 
 Admin accepts `providerSettings` and `parameterSchema` as JSON objects.
 Validate inputs in your application. Given a usable schema, the
