@@ -2,6 +2,7 @@ using ConduitLLM.Configuration.Options;
 using ConduitLLM.Core.Constants;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Gateway.Metrics;
+using ConduitLLM.Persistence.Interfaces;
 
 namespace ConduitLLM.Gateway.RateLimiting;
 
@@ -82,15 +83,18 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
     private readonly ISlidingWindowRateLimiter _limiter;
     private readonly RateLimitOptions _options;
     private readonly ILogger<TokenRateLimitService> _logger;
+    private readonly IModelAliasKeyReader _aliasKeys;
 
     public TokenRateLimitService(
         ISlidingWindowRateLimiter limiter,
         RateLimitOptions options,
-        ILogger<TokenRateLimitService> logger)
+        ILogger<TokenRateLimitService> logger,
+        IModelAliasKeyReader aliasKeys)
     {
         _limiter = limiter;
         _options = options;
         _logger = logger;
+        _aliasKeys = aliasKeys;
     }
 
     public async Task<TokenRateLimitDecision?> ReserveAsync(
@@ -106,7 +110,8 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
         var keyTpm = Positive(limits.Tpm);
         var groupId = limits.GroupId;
         var groupTpm = groupId is null ? null : Positive(limits.GroupTpm);
-        var modelRule = ResolveModelRule(limits.ModelRateLimits, modelAlias);
+        var modelRule = await ModelRateLimitPolicy.ResolveAsync(
+            ModelRateLimitPolicy.Parse(limits.ModelRateLimits), modelAlias, _aliasKeys, context.RequestAborted);
         var modelTpm = Positive(modelRule?.Tpm);
         var modelRpm = Positive(modelRule?.Rpm);
 
@@ -157,7 +162,7 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
         {
             // Request counting for this alias: weight 1, and never reconciled.
             windows.Add(new RateLimitWindow(
-                RedisKeys.RateLimit.VirtualKeyModelRpm(keyHash, modelAlias!),
+                RedisKeys.RateLimit.VirtualKeyModelRpm(keyHash, modelRule!.AliasKey),
                 $"model:{modelAlias}:rpm",
                 MinuteWindowMs,
                 requestLimit));
@@ -165,7 +170,7 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
 
         if (modelTpm is int modelLimit)
         {
-            AddTokenWindow(RedisKeys.RateLimit.VirtualKeyModelTpm(keyHash, modelAlias!),
+            AddTokenWindow(RedisKeys.RateLimit.VirtualKeyModelTpm(keyHash, modelRule!.AliasKey),
                 $"model:{modelAlias}:tpm", modelLimit);
         }
 
@@ -241,20 +246,6 @@ public sealed class TokenRateLimitService : ITokenRateLimitService
                     reservation.EntryId, key, actualTokens);
             }
         }
-    }
-
-    /// <summary>
-    /// Resolves the per-model override for the alias this request names, if the key has one.
-    /// </summary>
-    private static ModelRateLimitRule? ResolveModelRule(string? modelRateLimits, string? modelAlias)
-    {
-        if (string.IsNullOrEmpty(modelAlias))
-        {
-            return null;
-        }
-
-        var rules = ModelRateLimitPolicy.Parse(modelRateLimits);
-        return ModelRateLimitPolicy.Resolve(rules, modelAlias);
     }
 
     private static int? Positive(int? limit) => limit is > 0 ? limit : null;
