@@ -1,3 +1,4 @@
+import { needsCredentialStep } from './credentialRequirements';
 import { useRouter } from 'next/navigation';
 import { notify } from '@/lib/notifications';
 import { withAdminClient } from '@/lib/client/adminClient';
@@ -82,7 +83,7 @@ function validateProviderConfiguration(
   mode: 'add' | 'edit'
 ): Record<string, string> {
   const errors: Record<string, string> = {};
-  if (mode === 'add' && configuration?.requiresApiKey !== false && !values.apiKey.trim()) {
+  if (mode === 'add' && !needsCredentialStep(configuration) && configuration?.requiresApiKey !== false && !values.apiKey.trim()) {
     errors.apiKey = 'API key is required';
   }
   if (configuration?.requiresEndpoint && !values.apiEndpoint?.trim()) {
@@ -102,7 +103,7 @@ export function useProviderFormHandlers({ mode, providerId, logic }: UseProvider
     settingFields,
     providerConfiguration,
   } = logic;
-  const setupInKeys = mode === 'add' && providerConfiguration?.settings.some(field => field.secret && field.required);
+  const setupInKeys = mode === 'add' && needsCredentialStep(providerConfiguration);
   const savedConnectionChanged = mode === 'edit' && (form.isDirty('apiEndpoint') || form.isDirty('settings'));
 
   const handleSubmit = async (values: ProviderFormData) => {

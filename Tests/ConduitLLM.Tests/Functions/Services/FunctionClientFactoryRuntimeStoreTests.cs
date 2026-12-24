@@ -22,6 +22,32 @@ namespace ConduitLLM.Tests.Functions.Services;
 public sealed class FunctionClientFactoryRuntimeStoreTests
 {
     [Fact]
+    public void SupportedProviders_OnlyAdvertisesRunnableClientsWithCorrectCredentialScope()
+    {
+        var factory = new Fixture(scoped: true).Factory(runtime: true);
+        Assert.Equal(new[] { FunctionProviderType.Exa, FunctionProviderType.Tavily, FunctionProviderType.Mcp },
+            FunctionClientFactory.SupportedProviders.Select(p => p.ProviderType));
+        foreach (var provider in FunctionClientFactory.SupportedProviders)
+        {
+            var configuration = new FunctionConfiguration
+            {
+                Id = 5, ConfigurationName = "fixture", ProviderType = provider.ProviderType,
+                BaseUrl = provider.RequiresBaseUrl ? "https://fixture.test/tools" : null
+            };
+            var credential = new FunctionCredential
+            {
+                ProviderType = provider.ProviderType,
+                FunctionConfigurationId = provider.RequiresConfiguration ? 5 : null,
+                ApiKey = provider.RequiresApiKey ? "fixture" : null
+            };
+            var client = factory.CreateForCredentialTest(configuration, credential);
+            Assert.Equal(provider.ProviderType, client.ProviderType);
+            credential.FunctionConfigurationId = 7;
+            Assert.Throws<InvalidOperationException>(() => factory.CreateForCredentialTest(configuration, credential));
+        }
+    }
+
+    [Fact]
     public async Task GatewayRegistrationKeepsClientAndCredentialReadsOnTheSamePersistenceAdapter()
     {
         var fixture = new Fixture(scoped: true);

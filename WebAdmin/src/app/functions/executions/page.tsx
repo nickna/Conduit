@@ -28,8 +28,7 @@ import {
   IconEye,
   IconTrash
 } from '@tabler/icons-react';
-import { notify } from '@/lib/notifications';
-import { modals } from '@mantine/modals';
+import { CleanupModal } from './CleanupModal';
 import { useAdminClient } from '@/lib/client/adminClient';
 import {
   FunctionExecutionDto,
@@ -88,37 +87,7 @@ export default function FunctionExecutionsPage() {
     return () => clearInterval(interval);
   }, [autoRefresh, loadExecutions]);
 
-  const handleCleanup = () => {
-    modals.openConfirmModal({
-      title: 'Cleanup Old Executions',
-      children: (
-        <Stack gap="md">
-          <Text size="sm">
-            Enter the number of days. Executions older than this will be permanently deleted.
-          </Text>
-          <Text size="sm" c="dimmed">
-            Default: 30 days
-          </Text>
-        </Stack>
-      ),
-      labels: { confirm: 'Delete', cancel: 'Cancel' },
-      confirmProps: { color: 'red' },
-      onConfirm: () => {
-        void (async () => {
-          try {
-            const result = await executeWithAdmin(client =>
-              client.functionExecutions.cleanup(30)
-            );
-            notify.success(`Deleted ${(result as { deletedCount?: number }).deletedCount ?? 0} executions`);
-            await loadExecutions();
-          } catch (err) {
-            console.warn('Error cleaning up executions:', err);
-            notify.error(err, 'Failed to cleanup executions');
-          }
-        })();
-      },
-    });
-  };
+  const [cleanupOpen, setCleanupOpen] = useState(false);
 
   const getConfigurationName = (configId: number): string => {
     const config = configurations.find((c) => c.id === configId);
@@ -151,7 +120,8 @@ export default function FunctionExecutionsPage() {
             <Button
               leftSection={<IconTrash size={16} />}
               color="red"
-              onClick={() => void handleCleanup()}
+              disabled={filterState === ExecutionState.Pending || filterState === ExecutionState.Running}
+              onClick={() => setCleanupOpen(true)}
             >
               Cleanup Old
             </Button>
@@ -205,7 +175,7 @@ export default function FunctionExecutionsPage() {
 
         <Card withBorder>
           <LoadingOverlay visible={loading} />
-          {(error || configError) && <Text c="red">Failed to load execution history or configuration names.</Text>}
+          {(error ?? configError) && <Text c="red">Failed to load execution history or configuration names.</Text>}
           <Table striped highlightOnHover>
             <Table.Thead>
               <Table.Tr>
@@ -277,6 +247,15 @@ export default function FunctionExecutionsPage() {
           {pagination.total > 0 && <TablePagination {...pagination} />}
         </Card>
       </Stack>
+
+      {cleanupOpen && <CleanupModal
+        key={`${filterConfigId}-${filterState}`}
+        functionConfigurationId={filterConfigId === 'all' ? undefined : Number(filterConfigId)}
+        configurationName={filterConfigId === 'all' ? undefined : getConfigurationName(Number(filterConfigId))}
+        state={filterState === 'all' ? undefined : filterState}
+        close={() => setCleanupOpen(false)}
+        refresh={loadExecutions}
+      />}
 
       <Modal
         opened={!!selectedExecution}

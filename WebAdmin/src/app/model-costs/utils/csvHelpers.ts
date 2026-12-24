@@ -1,4 +1,8 @@
 import { isBatchTokenRate, isChatPriceType } from './batchTokenRate';
+import { ModelTypeUtils } from '@/lib/admin-api/models/modelType';
+import { PricingModel, type CreateModelCostDto } from '@/lib/admin-api/models/modelCost';
+import { decimalIdentity } from '@/lib/admin-api/utils/exactPricing';
+import { modelCostFormValidation } from './modelCostForm';
 import type { ModelCost } from '../types/modelCost';
 import { downloadBlob } from '@/lib/utils/export';
 
@@ -6,6 +10,12 @@ export interface ParsedModelCost {
   costName: string;
   modelAliases: string[];
   modelType: string;
+  pricingModel: PricingModel;
+  pricingConfiguration?: string;
+  associationIds?: number[];
+  snapshot: boolean;
+  audioCostPerMinute?: number;
+  audioCostPerThousandCharacters?: number;
   inputCostPerMillion: number;
   outputCostPerMillion: number;
   cachedInputCostPerMillion?: number;
@@ -53,32 +63,39 @@ export const parseCSVLine = (line: string): string[] => {
   return result;
 };
 
-// Compare exact decimal values without expanding the exponent or converting the
-// source significand to a JS number. Formatting differences are immaterial.
-function decimalIdentity(text: string): string | undefined {
-  const match = /^([+-]?)([0-9]*)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]+))?$/.exec(text);
-  if (!match || !(match[2] || match[3])) return undefined;
-  const fraction = match[3] ?? '';
-  const digits = (match[2] + fraction).replace(/^0+/, '');
-  if (!digits) return '0';
-  const significant = digits.replace(/0+$/, '');
-  const power = Number(match[4] ?? 0) - fraction.length + digits.length - significant.length;
-  return `${match[1] === '-' ? '-' : ''}${significant}e${power}`;
+// Split records only outside quoted fields. Descriptions and JSON may span lines.
+function csvRecords(text: string) {
+  const lines: string[] = [];
+  let start = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '"') quoted = !quoted;
+    if (!quoted && text[i] === '\n') {
+      if (text.slice(start, i).trim()) lines.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  if (quoted) throw new Error('Unclosed quoted field in pricing CSV.');
+  if (text.slice(start).trim()) lines.push(text.slice(start));
+  return lines;
 }
 
 export const parseCSVContent = (text: string): ParsedModelCost[] => {
-  const lines = text.split('\n').filter(line => line.trim());
-  
+  const lines = csvRecords(text);
   if (lines.length < 2) {
     throw new Error('CSV file must contain headers and at least one data row');
   }
 
   // Parse headers
   const headers = parseCSVLine(lines[0]).map(h => h.trim().toLowerCase());
-  const requiredHeaders = ['cost name', 'associated model aliases', 'model type'];
+  if (new Set(headers).size !== headers.length) throw new Error('Duplicate CSV column.');
+  const snapshot = headers.some(h => ['pricing model', 'pricing configuration', 'association ids',
+    'audio cost (per minute)', 'audio cost (per thousand characters)'].includes(h));
+  const requiredHeaders = snapshot ? MODEL_COST_EXPORT_HEADERS.map(h => h.toLowerCase())
+    : ['cost name', 'associated model aliases', 'model type', 'input cost (per million tokens)', 'output cost (per million tokens)'];
   
   for (const required of requiredHeaders) {
-    if (!headers.some(h => h.includes(required))) {
+    if (!headers.includes(required)) {
       throw new Error(`Missing required column: ${required}`);
     }
   }
@@ -96,6 +113,8 @@ export const parseCSVContent = (text: string): ParsedModelCost[] => {
         costName: '',
         modelAliases: [],
         modelType: '',
+        pricingModel: PricingModel.Standard,
+        snapshot,
         inputCostPerMillion: 0,
         outputCostPerMillion: 0,
         priority: 0,
@@ -124,21 +143,35 @@ export const parseCSVContent = (text: string): ParsedModelCost[] => {
       if (exact === undefined || !Number.isFinite(value)) {
         errors.push(`Invalid decimal in ${column}.`);
       } else if (exact !== decimalIdentity(JSON.stringify(value))) {
-        errors.push(`The browser cannot preserve the exact amount in ${column}. Use the Admin API model-cost file import for full precision.`);
+        errors.push(`The browser cannot preserve the exact amount in ${column}. Use a decimal-aware client with the Admin JSON API.`);
       } else return value;
       return defaultValue;
     };
 
-    // Priority is not a monetary input.
-    const parseNumericValue = (value: string | undefined, defaultValue?: number): number | undefined => {
-      if (!value || value.trim() === '') return defaultValue;
-      const parsed = parseFloat(value);
-      return isNaN(parsed) ? defaultValue : parsed;
-    };
-
+    const pricingModel = Object.values(PricingModel).find(m => m === row['pricing model']) ?? PricingModel.Standard;
+    if (snapshot && pricingModel !== row['pricing model']) errors.push('Unknown or missing pricing model.');
+    const pricingConfiguration = row['pricing configuration'] || undefined;
+    const configError = modelCostFormValidation.pricingConfiguration(pricingConfiguration ?? '', { pricingModel });
+    if (configError) errors.push(configError);
+    const associationIds = row['association ids']?.split(',').map(id => Number(id.trim()));
+    if (associationIds?.some(id => !Number.isSafeInteger(id) || id < 1)) errors.push('Invalid association IDs.');
+    for (const column of ['active', 'supports batch processing']) {
+      if ((snapshot || row[column]) && !['true', 'yes', 'false', 'no'].includes(row[column].toLowerCase())) {
+        errors.push(`Invalid ${column}. Use true or false.`);
+      }
+    }
+    if (!row['input cost (per million tokens)'] || !row['output cost (per million tokens)']) {
+      errors.push('Input and output token rates are required. Enter zero when unused.');
+    }
     const cost: ParsedModelCost = {
+      snapshot,
+      pricingModel,
+      pricingConfiguration,
+      associationIds,
+      audioCostPerMinute: parseRate('audio cost (per minute)'),
+      audioCostPerThousandCharacters: parseRate('audio cost (per thousand characters)'),
       costName: row['cost name']?.trim() ?? '',
-      modelAliases: row['associated model aliases']?.split(',').map(a => a.trim()).filter(a => a) ?? [],
+      modelAliases: parseCSVLine(row['associated model aliases']).filter(Boolean),
       modelType: isChatPriceType(row['model type'] ?? 'chat') ? 'chat' : row['model type']?.trim().toLowerCase(),
       inputCostPerMillion: parseRate('input cost (per million tokens)', 0) ?? 0,
       outputCostPerMillion: parseRate('output cost (per million tokens)', 0) ?? 0,
@@ -149,8 +182,8 @@ export const parseCSVContent = (text: string): ParsedModelCost[] => {
       batchProcessingMultiplier: parseRate('batch processing multiplier'),
       supportsBatchProcessing: row['supports batch processing']?.toLowerCase() === 'yes' || row['supports batch processing']?.toLowerCase() === 'true',
       searchUnitCostPer1K: parseRate('search unit cost (per 1k units)'),
-      priority: parseNumericValue(row['priority'], 0) ?? 0,
-      active: row['active']?.toLowerCase() === 'yes' || row['active']?.toLowerCase() === 'true',
+      priority: Number(row['priority'] || 0),
+      active: !row['active'] || row['active']?.toLowerCase() === 'yes' || row['active']?.toLowerCase() === 'true',
       description: row['description']?.trim(),
       isValid: true,
       errors: [],
@@ -163,26 +196,21 @@ export const parseCSVContent = (text: string): ParsedModelCost[] => {
     if (!['chat', 'embedding', 'image', 'audio', 'video'].includes(cost.modelType)) {
       errors.push(`Invalid model type: ${cost.modelType}. Must be one of: chat, embedding, image, audio, video`);
     }
-    if (cost.priority < 0) errors.push('Priority must be non-negative');
-    
-    // Cost validation
-    if (cost.inputCostPerMillion < 0) errors.push('Input cost cannot be negative');
-    if (cost.outputCostPerMillion < 0) errors.push('Output cost cannot be negative');
-    if (cost.cachedInputCostPerMillion !== undefined && cost.cachedInputCostPerMillion < 0) errors.push('Cached input cost cannot be negative');
-    if (cost.cachedInputWriteCostPerMillion !== undefined && cost.cachedInputWriteCostPerMillion < 0) errors.push('Cache write cost cannot be negative');
-    if (cost.embeddingCostPerMillion !== undefined && cost.embeddingCostPerMillion < 0) errors.push('Embedding cost cannot be negative');
+    if (!Number.isInteger(cost.priority) || cost.priority < 0 || cost.priority > 2147483647) errors.push('Priority must be a non-negative integer.');
+    if (!snapshot && cost.modelType !== 'chat') errors.push('Use the current CSV export to include the full pricing configuration.');
+    const tokenRates = [cost.inputCostPerMillion, cost.outputCostPerMillion, cost.cachedInputCostPerMillion,
+      cost.cachedInputWriteCostPerMillion, cost.reasoningCostPerMillion, cost.embeddingCostPerMillion];
+    if (tokenRates.some(rate => rate !== undefined && !isBatchTokenRate(rate))) {
+      errors.push('Token rates must be nonnegative, below 100,000,000 and have at most ten decimals.');
+    }
+    const otherRates = [cost.audioCostPerMinute, cost.audioCostPerThousandCharacters, cost.searchUnitCostPer1K];
+    if (otherRates.some(rate => rate !== undefined && (rate < 0 || rate >= 1e10 || Number(rate.toFixed(8)) !== rate))) {
+      errors.push('Audio and search rates must be nonnegative, below 10,000,000,000 and have at most eight decimals.');
+    }
     if (cost.batchProcessingMultiplier !== undefined && (!(cost.batchProcessingMultiplier > 0 && cost.batchProcessingMultiplier < 1) ||
         Number(cost.batchProcessingMultiplier.toFixed(4)) !== cost.batchProcessingMultiplier)) errors.push('Batch multiplier must be strictly between 0 and 1 with at most four decimals.');
-    if (cost.searchUnitCostPer1K !== undefined && cost.searchUnitCostPer1K < 0) errors.push('Search unit cost cannot be negative');
-    
-    // Batch-enabled token prices follow the same database bounds as the API.
-    const native = cost.supportsBatchProcessing && cost.modelType === 'chat';
-    if (native && (!(cost.inputCostPerMillion > 0 && cost.outputCostPerMillion > 0) ||
-        ![cost.inputCostPerMillion, cost.outputCostPerMillion, cost.cachedInputCostPerMillion,
-          cost.cachedInputWriteCostPerMillion, cost.reasoningCostPerMillion].every(n => n === undefined || isBatchTokenRate(n))))
-      errors.push('Invalid batch token rate. Use positive input/output and nonnegative rates below 100,000,000 with at most ten decimals.');
-    if (!native && cost.inputCostPerMillion > 1000000) errors.push('Input cost seems unreasonably high (>$1,000,000 per million tokens)');
-    if (!native && cost.outputCostPerMillion > 1000000) errors.push('Output cost seems unreasonably high (>$1,000,000 per million tokens)');
+    if (cost.supportsBatchProcessing && cost.modelType === 'chat' && pricingModel === PricingModel.Standard &&
+      (!cost.inputCostPerMillion || !cost.outputCostPerMillion)) errors.push('Batch token prices require positive input and output rates.');
 
     cost.isValid = errors.length === 0;
     cost.errors = errors;
@@ -224,6 +252,11 @@ const MODEL_COST_EXPORT_HEADERS = [
   'Active',
   'Description',
   'Reasoning Cost (per million tokens)',
+  'Pricing Model',
+  'Pricing Configuration',
+  'Association IDs',
+  'Audio Cost (per minute)',
+  'Audio Cost (per thousand characters)',
 ] as const;
 
 function escapeCsvValue(value: unknown): string {
@@ -238,7 +271,7 @@ function escapeCsvValue(value: unknown): string {
 export function serializeModelCostsToCsv(costs: ModelCost[]): string {
   const rows = costs.map(cost => [
     cost.costName,
-    cost.associatedModelAliases.join(','),
+    cost.associatedModelAliases.map(escapeCsvValue).join(','),
     cost.modelType,
     cost.inputCostPerMillionTokens,
     cost.outputCostPerMillionTokens,
@@ -252,9 +285,38 @@ export function serializeModelCostsToCsv(costs: ModelCost[]): string {
     cost.isActive,
     cost.description,
     cost.reasoningCostPerMillionTokens,
+    cost.pricingModel,
+    cost.pricingConfiguration,
+    cost.modelProviderTypeAssociationIds.join(','),
+    cost.audioCostPerMinute,
+    cost.audioCostPerThousandCharacters,
   ]);
 
   return [MODEL_COST_EXPORT_HEADERS, ...rows]
     .map(row => row.map(escapeCsvValue).join(','))
     .join('\r\n');
+}
+
+export function priceForImport(item: ParsedModelCost): CreateModelCostDto {
+  if (!item.isValid || !ModelTypeUtils.isValidModelType(item.modelType)) throw new Error('Correct invalid CSV rows before importing.');
+  return {
+    costName: item.costName,
+    modelType: item.modelType,
+    pricingModel: item.pricingModel,
+    pricingConfiguration: item.pricingConfiguration,
+    inputCostPerMillionTokens: item.inputCostPerMillion,
+    outputCostPerMillionTokens: item.outputCostPerMillion,
+    cachedInputCostPerMillionTokens: item.cachedInputCostPerMillion,
+    cachedInputWriteCostPerMillionTokens: item.cachedInputWriteCostPerMillion,
+    reasoningCostPerMillionTokens: item.reasoningCostPerMillion,
+    embeddingCostPerMillionTokens: item.embeddingCostPerMillion,
+    audioCostPerMinute: item.audioCostPerMinute,
+    audioCostPerThousandCharacters: item.audioCostPerThousandCharacters,
+    costPerSearchUnit: item.searchUnitCostPer1K,
+    supportsBatchProcessing: item.supportsBatchProcessing,
+    batchProcessingMultiplier: item.batchProcessingMultiplier,
+    priority: item.priority,
+    description: item.description,
+    isActive: item.active,
+  };
 }

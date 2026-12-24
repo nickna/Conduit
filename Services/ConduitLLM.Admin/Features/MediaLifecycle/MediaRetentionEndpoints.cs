@@ -62,10 +62,10 @@ namespace ConduitLLM.Admin.Endpoints
             group.MapPost("/{policyId}/group-assignments/{groupId}", ([FromServices] MediaRetentionEndpoints e, int groupId, int policyId) => e.AssignPolicyToGroup(groupId, policyId)).WithName("MediaRetention_AssignPolicyToGroup")
                 .WithSummary("Assign a retention policy to a virtual key group.")
                 .WithParameterDescription("groupId", "Virtual key group ID")
-                .WithParameterDescription("policyId", "Retention policy ID").Produces<MessageResponse>().Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("policyId", "Retention policy ID").Produces<MessageResponse>().Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status400BadRequest);
             group.MapPost("/{id}/set-default", ([FromServices] MediaRetentionEndpoints e, int id) => e.SetDefaultPolicy(id)).WithName("MediaRetention_SetDefaultPolicy")
                 .WithSummary("Sets a policy as the new default retention policy. Only one policy can be the default at a time.")
-                .WithParameterDescription("id", "Policy ID to set as default").Produces<MessageResponse>().Produces(StatusCodes.Status404NotFound);
+                .WithParameterDescription("id", "Policy ID to set as default").Produces<MessageResponse>().Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status400BadRequest);
             group.MapPost("/{groupId}/cleanup-jobs", ([FromServices] MediaRetentionEndpoints e, int groupId, bool dryRun = true) => e.TriggerCleanup(groupId, dryRun)).WithName("MediaRetention_TriggerCleanup")
                 .WithSummary("Check manual media cleanup availability")
                 .WithDescription("Manual cleanup is not implemented. This operation returns 501; use the scheduled cleanup system. No successful response is advertised.")
@@ -247,6 +247,17 @@ namespace ConduitLLM.Admin.Endpoints
 
             var isDefaultDefined = patch.TryGetPatchedProperty(
                 nameof(request.IsDefault), policy.IsDefault, out bool isDefault);
+            var isActiveDefined = patch.TryGetPatchedProperty(
+                nameof(request.IsActive), policy.IsActive, out bool isActive);
+            if (policy.IsDefault && !isDefault)
+            {
+                return AdminResults.BadRequest("Select another active default retention policy first.");
+            }
+            if (!isActive && (isDefault || policy.VirtualKeyGroups.Count > 0))
+            {
+                return AdminResults.BadRequest(
+                    "A default or assigned retention policy must be active. Change the default and reassign its groups first.");
+            }
             if (isDefaultDefined && isDefault && !policy.IsDefault)
             {
                 // Ensure only one default policy exists
@@ -293,7 +304,7 @@ namespace ConduitLLM.Admin.Endpoints
                 policy.MaxFileCount = request.MaxFileCount;
             if (patch.TryGetPatchedProperty(nameof(request.QuotaExceededBehavior), policy.QuotaExceededBehavior, out MediaQuotaExceededBehavior quotaBehavior))
                 policy.QuotaExceededBehavior = quotaBehavior;
-            if (patch.TryGetPatchedProperty(nameof(request.IsActive), policy.IsActive, out bool isActive))
+            if (isActiveDefined)
                 policy.IsActive = isActive;
             policy.UpdatedAt = DateTime.UtcNow;
 
@@ -376,6 +387,11 @@ namespace ConduitLLM.Admin.Endpoints
             if (policy == null)
             {
                 return AdminResults.NotFoundEntity("Retention policy", policyId);
+            }
+
+            if (!policy.IsActive)
+            {
+                return AdminResults.BadRequest("Cannot assign an inactive retention policy.");
             }
 
             group.MediaRetentionPolicyId = policyId;

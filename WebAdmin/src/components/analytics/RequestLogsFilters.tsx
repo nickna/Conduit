@@ -24,6 +24,13 @@ interface RequestLogsFiltersProps {
   onRefresh?: () => void;
 }
 
+/** Mantine returns local calendar dates. The Admin upper bound is inclusive. */
+export function logDayBoundary(value: string, end = false) {
+  const day = new Date(`${value}T00:00:00`);
+  if (end) day.setHours(23, 59, 59, 999);
+  return day;
+}
+
 type DatePreset = 'today' | '7days' | '30days' | 'custom';
 
 export function RequestLogsFilters({
@@ -170,7 +177,7 @@ export function RequestLogsFilters({
                   onChange={(value) =>
                     onFiltersChange({
                       ...filters,
-                      startDate: value ? new Date(value) : undefined,
+                      startDate: value ? logDayBoundary(value) : undefined,
                     })
                   }
                   clearable
@@ -183,7 +190,7 @@ export function RequestLogsFilters({
                   onChange={(value) =>
                     onFiltersChange({
                       ...filters,
-                      endDate: value ? new Date(value) : undefined,
+                      endDate: value ? logDayBoundary(value, true) : undefined,
                     })
                   }
                   clearable

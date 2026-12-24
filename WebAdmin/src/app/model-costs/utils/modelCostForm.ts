@@ -1,3 +1,5 @@
+import { readPricingRules } from './pricingRules';
+import { parseExactPricingJson } from '@/lib/admin-api/utils/exactPricing';
 import { isBatchTokenRate, isChatPriceType } from './batchTokenRate';
 import { jsonMergePatch, parseJsonObject } from '@/lib/utils/jsonMergePatch';
 import { validators } from '@/lib/utils/form-validators';
@@ -95,7 +97,17 @@ export const modelCostFormValidation = {
     if (values.pricingModel !== PricingModel.Standard && !value.trim()) {
       return 'Configuration is required for this pricing model';
     }
-    return validators.jsonObject('Pricing configuration')(value);
+    const error = validators.jsonObject('Pricing configuration')(value);
+    if (error || !value.trim()) return error;
+    if (values.pricingModel === PricingModel.RulesBased) {
+      return readPricingRules(value).validationErrors[0]?.message ?? null;
+    }
+    try {
+      parseExactPricingJson(value);
+      return null;
+    } catch (reason) {
+      return reason instanceof Error ? reason.message : 'Invalid pricing configuration.';
+    }
   },
 };
 

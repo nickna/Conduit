@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Button,
   Modal,
   Stack,
   Group,
@@ -21,7 +22,8 @@ import {
   IconArrowDown,
   IconRefresh,
 } from '@tabler/icons-react';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { formatters } from '@/lib/utils/formatters';
 import { getBalanceColor, getBalanceBadgeVariant } from '@/lib/utils/badge-helpers';
 import { withAdminClient } from '@/lib/client/adminClient';
@@ -29,7 +31,6 @@ import {
   TransactionType,
   ReferenceType,
   type VirtualKeyGroupDto,
-  type VirtualKeyGroupTransactionDto,
 } from '@/lib/admin-api';
 
 interface TransactionHistoryModalProps {
@@ -41,48 +42,23 @@ interface TransactionHistoryModalProps {
 const ITEMS_PER_PAGE = 50; // Match API default
 
 export function TransactionHistoryModal({ opened, onClose, group }: TransactionHistoryModalProps) {
-  const [transactions, setTransactions] = useState<VirtualKeyGroupTransactionDto[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-
-  useEffect(() => {
-    if (opened && group) {
-      void fetchTransactions(1);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened, group?.id]);
-
-  const fetchTransactions = async (pageNumber: number) => {
-    if (!group) return;
-
-    try {
-      setIsLoading(true);
-      setError(null);
-
-      const data = await withAdminClient(client =>
-        client.virtualKeyGroups.getTransactionHistory(
-          group.id,
-          {
-            page: pageNumber,
-            pageSize: ITEMS_PER_PAGE
-          }
-        )
-      );
-
-      setTransactions(data.data ?? []);
-      setTotalPages(data.pagination?.totalPages ?? 1);
-      setTotalCount(data.pagination?.totalItems ?? 0);
-      setPage(pageNumber);
-    } catch (error) {
-      console.error('Failed to fetch transactions:', error);
-      setError(error instanceof Error ? error.message : 'Failed to fetch transaction history');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const groupId = group?.id;
+  const { data, error, isLoading, refetch } = useQuery({
+    queryKey: ['virtual-key-transactions', groupId, page],
+    staleTime: 0,
+    gcTime: 0,
+    enabled: opened && groupId !== undefined,
+    queryFn: ({ signal }) => {
+      if (groupId === undefined) throw new Error('Select a group.');
+      return withAdminClient(client => client.virtualKeyGroups.getTransactionHistory(
+        groupId, { page, pageSize: ITEMS_PER_PAGE }, { signal },
+      ));
+    },
+  });
+  const transactions = data?.data ?? [];
+  const totalCount = data?.pagination.totalItems ?? 0;
+  const totalPages = data?.pagination.totalPages ?? 1;
 
   const getTransactionIcon = (type: TransactionType) => {
     switch (type) {
@@ -187,7 +163,8 @@ export function TransactionHistoryModal({ opened, onClose, group }: TransactionH
 
           {error && (
             <Alert icon={<IconAlertCircle size={16} />} color="red">
-              {error}
+              Unable to load this group’s transactions.
+              <Button variant="light" onClick={() => void refetch()}>Retry</Button>
             </Alert>
           )}
           
@@ -262,14 +239,14 @@ export function TransactionHistoryModal({ opened, onClose, group }: TransactionH
                   <Pagination
                     total={totalPages}
                     value={page}
-                    onChange={(value) => void fetchTransactions(value)}
+                    onChange={setPage}
                   />
                 </Group>
               )}
             </>
           )}
           
-          {!error && transactions.length === 0 && (
+          {!error && !isLoading && transactions.length === 0 && (
             <Text c="dimmed" ta="center" py="xl">
               No transaction history available
             </Text>

@@ -87,7 +87,8 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithSummary("Gets model cost overview data for a specific time period")
                 .WithParameterDescription("startDate", "The start date for the period (inclusive)")
                 .WithParameterDescription("endDate", "The end date for the period (inclusive)").ProducesInMemoryPage<ModelCostOverviewDto>().Produces(StatusCodes.Status400BadRequest);
-            g.MapPost("/import", ([FromServices] ModelCostsEndpoints e,IEnumerable<CreateModelCostDto> d)=>e.ImportModelCosts(d)).WithName("ModelCosts_Import")
+            g.MapPost("/import", ([FromServices] ModelCostsEndpoints e, [FromBody] IEnumerable<CreateModelCostDto> d, [FromQuery] bool snapshot = false) => e.ImportModelCosts(d, snapshot)).WithName("ModelCosts_Import")
+                .WithParameterDescription("snapshot", "Replace all pricing fields and assignments from complete rows. Requires at least one provider identifier per row. Omit for legacy merge behavior.")
                 .WithSummary("Imports model costs from a list of DTOs").Accepts<IEnumerable<CreateModelCostDto>>("application/json").Produces<BulkImportResult>().Produces(StatusCodes.Status400BadRequest);
             g.MapGet("/export/csv", ([FromServices] ModelCostsEndpoints e,int? providerId=null)=>e.ExportCsv(providerId)).WithName("ModelCosts_ExportCsv")
                 .WithSummary("Exports model costs in CSV format")
@@ -273,15 +274,16 @@ namespace ConduitLLM.Admin.Endpoints
         /// Imports model costs from a list of DTOs
         /// </summary>
         /// <param name="modelCosts">The list of model costs to import</param>
+        /// <param name="snapshot">Replace all price fields and associations from each complete row.</param>
         /// <returns>The number of model costs imported</returns>
-        public async Task<IResult> ImportModelCosts(IEnumerable<CreateModelCostDto> modelCosts)
+        public async Task<IResult> ImportModelCosts(IEnumerable<CreateModelCostDto> modelCosts, bool snapshot = false)
         {
             if (modelCosts == null || !modelCosts.Any())
             {
                 return AdminResults.BadRequest("No model costs provided for import");
             }
 
-            var result = await _modelCostService.ImportModelCostsAsync(modelCosts);
+            var result = await _modelCostService.ImportModelCostsAsync(modelCosts, snapshot);
             LogAdminAuditBulk("Imported", "ModelCost", result.SuccessCount, result.FailureCount);
             return Results.Ok(result);
         }

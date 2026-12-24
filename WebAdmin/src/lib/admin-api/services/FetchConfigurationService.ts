@@ -10,21 +10,11 @@ import type {
   UpdatePromptCachingConfigDto,
 } from '../models/promptCaching';
 
-type RoutingConfigurationDto = components['schemas']['RoutingConfigurationDto'];
 type RoutingDefaultsDto = components['schemas']['RoutingDefaultsDto'];
-type RoutePolicyDto = components['schemas']['RoutePolicyDto'];
 
 /** Contract-native Configuration and prompt-caching operations. */
 export class FetchConfigurationService {
   constructor(private readonly client: FetchBaseApiClient) {}
-
-  async getRoutingConfiguration(config?: RequestConfig): Promise<RoutingConfigurationDto> {
-    return this.client.executeContractRead(
-      '/v1/admin/routing-configurations/routing',
-      (client, options) => client.GET('/v1/admin/routing-configurations/routing', options),
-      config,
-    );
-  }
 
   async getRoutingDefaults(config?: RequestConfig): Promise<RoutingDefaultsDto> {
     return this.client.executeContractRead(
@@ -42,35 +32,6 @@ export class FetchConfigurationService {
       '/v1/admin/routing-configurations/routing/defaults',
       HttpMethod.PUT,
       (client, options) => client.PUT('/v1/admin/routing-configurations/routing/defaults', { ...options, body: data }),
-      config,
-      data,
-    );
-  }
-
-  async getAliasRouting(alias: string, config?: RequestConfig): Promise<RoutePolicyDto> {
-    return this.client.executeContractRead(
-      `/v1/admin/routing-configurations/routing/aliases/${encodeURIComponent(alias)}`,
-      (client, options) => client.GET('/v1/admin/routing-configurations/routing/aliases/{alias}', {
-        ...options,
-        params: { path: { alias } },
-      }),
-      config,
-    );
-  }
-
-  async updateAliasRouting(
-    alias: string,
-    data: RoutePolicyDto,
-    config?: RequestConfig,
-  ): Promise<RoutePolicyDto> {
-    return this.client.executeContractOperation(
-      `/v1/admin/routing-configurations/routing/aliases/${encodeURIComponent(alias)}`,
-      HttpMethod.PUT,
-      (client, options) => client.PUT('/v1/admin/routing-configurations/routing/aliases/{alias}', {
-        ...options,
-        params: { path: { alias } },
-        body: data,
-      }),
       config,
       data,
     );

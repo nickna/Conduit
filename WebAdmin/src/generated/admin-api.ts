@@ -604,10 +604,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** Count old terminal executions eligible for cleanup within the selected scope. */
+    get: operations["FunctionExecutions_PreviewCleanup"];
     put?: never;
     post?: never;
-    /** Delete old function execution records */
+    /** Delete old terminal executions without a lease or scheduled retry. */
     delete: operations["FunctionExecutions_Cleanup"];
     options?: never;
     head?: never;
@@ -2569,6 +2570,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/admin/function-configurations/providers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Lists function providers implemented by the runtime and their setup requirements. */
+    get: operations["FunctionConfigurations_GetSupportedProviders"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/function-configurations/deletion-preview/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Counts dependent records before deleting an unused configuration. */
+    get: operations["FunctionConfigurations_PreviewDeletion"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/admin/function-configurations/{id}": {
     parameters: {
       query?: never;
@@ -2580,7 +2615,7 @@ export interface paths {
     get: operations["FunctionConfigurations_GetById"];
     put?: never;
     post?: never;
-    /** Deletes a function configuration. */
+    /** Deletes a configuration without executions or call audits. */
     delete: operations["FunctionConfigurations_Delete"];
     options?: never;
     head?: never;
@@ -4783,6 +4818,7 @@ export interface components {
       updatedAt?: string;
     };
     FunctionCredentialDto: {
+      providerType: components["schemas"]["FunctionProviderType"];
       /** Format: int32 */
       id?: number;
       /** Format: int32 */
@@ -4808,6 +4844,17 @@ export interface components {
       /** Format: double */
       durationMs?: number;
     };
+    FunctionDeletionImpact: {
+      configurationName: string;
+      /** Format: int32 */
+      scopedCredentials: number;
+      /** Format: int32 */
+      costMappings: number;
+      /** Format: int32 */
+      executions: number;
+      /** Format: int32 */
+      callAudits: number;
+    };
     FunctionExecutionAdminDetailsDto: {
       /** Format: int32 */
       virtualKeyId?: number;
@@ -4826,6 +4873,13 @@ export interface components {
       /** Format: int32 */
       progressPercentage?: null | number;
       statusMessage?: null | string;
+    };
+    /** @description Terminal records eligible for cleanup at this exact cutoff. */
+    FunctionExecutionCleanupPreviewDto: {
+      /** Format: date-time */
+      cutoff: string;
+      /** Format: int32 */
+      affectedCount: number;
     };
     /** @description Result returned after cleaning up old function executions. */
     FunctionExecutionCleanupResultDto: {
@@ -4869,6 +4923,12 @@ export interface components {
     /** @enum {unknown} */
     FunctionPricingModel:
       "flatRate" | "perResult" | "perToken" | "tiered" | "timeBased" | "hybrid";
+    FunctionProviderCapabilities: {
+      providerType: components["schemas"]["FunctionProviderType"];
+      requiresConfiguration: boolean;
+      requiresApiKey: boolean;
+      requiresBaseUrl: boolean;
+    };
     /** @enum {unknown} */
     FunctionProviderType:
       "exa" | "perplexity" | "customRAG" | "tavily" | "mcp" | "custom";
@@ -12786,11 +12846,116 @@ export interface operations {
       };
     };
   };
+  FunctionExecutions_PreviewCleanup: {
+    parameters: {
+      query?: {
+        /** @description Minimum record age in days for cleanup. */
+        olderThanDays?: number;
+        /** @description Limit cleanup to this configuration. */
+        functionConfigurationId?: number;
+        /** @description Limit cleanup to this execution state. */
+        state?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FunctionExecutionCleanupPreviewDto"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The master key is missing, invalid, or expired. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description The request exceeded an applicable rate limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Minimum delay in seconds before retrying. */
+          "Retry-After"?: number;
+          /** @description Maximum requests in the applicable rate-limit window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (for example ip). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+    };
+  };
   FunctionExecutions_Cleanup: {
     parameters: {
       query?: {
         /** @description Minimum record age in days for cleanup. */
         olderThanDays?: number;
+        /** @description Limit cleanup to this configuration. */
+        functionConfigurationId?: number;
+        /** @description Limit cleanup to this execution state. */
+        state?: string;
+        /** @description Exact UTC cutoff returned by the preview. */
+        cutoff?: null | string;
+        /** @description Roll back if the affected count differs from the preview. */
+        expectedCount?: number;
       };
       header?: never;
       path?: never;
@@ -12842,6 +13007,17 @@ export interface operations {
         content: {
           "application/problem+json": components["schemas"]["AdminProblemDetails"];
           "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
         };
       };
       /** @description The request exceeded an applicable rate limit. */
@@ -26920,6 +27096,8 @@ export interface operations {
         status?: number;
         /** @description Optional HTTP status range. Use success for 200–299 or error for 400–599. */
         statusGroup?: string;
+        /** @description Match the whole model alias. Defaults to case-insensitive substring search. */
+        exactModel?: boolean;
       };
       header?: never;
       path?: never;
@@ -28391,6 +28569,189 @@ export interface operations {
       };
     };
   };
+  FunctionConfigurations_GetSupportedProviders: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FunctionProviderCapabilities"][];
+        };
+      };
+      /** @description The master key is missing, invalid, or expired. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description The request exceeded an applicable rate limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Minimum delay in seconds before retrying. */
+          "Retry-After"?: number;
+          /** @description Maximum requests in the applicable rate-limit window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (for example ip). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+    };
+  };
+  FunctionConfigurations_PreviewDeletion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Function configuration ID. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FunctionDeletionImpact"];
+        };
+      };
+      /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
+      400: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The master key is missing, invalid, or expired. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      401: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Access was denied by an authorization or IP access policy. Security middleware returns application/json; endpoint errors use application/problem+json. Authorization may return an empty body. */
+      403: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["SecurityErrorResponse"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description The request exceeded an applicable rate limit. */
+      429: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          /** @description Minimum delay in seconds before retrying. */
+          "Retry-After"?: number;
+          /** @description Maximum requests in the applicable rate-limit window. */
+          "X-RateLimit-Limit"?: number;
+          /** @description Requests remaining in the applicable window. */
+          "X-RateLimit-Remaining"?: number;
+          /** @description UTC Unix timestamp in seconds when the window resets. */
+          "X-RateLimit-Reset"?: number;
+          /** @description Scope of the exceeded limit (for example ip). */
+          "X-RateLimit-Scope"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+          "application/json": components["schemas"]["OpenAIErrorResponse"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+    };
+  };
   FunctionConfigurations_GetById: {
     parameters: {
       query?: never;
@@ -28553,6 +28914,17 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           /** @description Request identifier for support and distributed tracing. */
           "x-request-id"?: string;
@@ -30293,7 +30665,7 @@ export interface operations {
           "application/json": components["schemas"]["MessageResponse"];
         };
       };
-      /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
+      /** @description Bad Request */
       400: {
         headers: {
           /** @description Request identifier for support and distributed tracing. */
@@ -30397,7 +30769,7 @@ export interface operations {
           "application/json": components["schemas"]["MessageResponse"];
         };
       };
-      /** @description Invalid request parameters or body. Parameter binding may return an empty body. */
+      /** @description Bad Request */
       400: {
         headers: {
           /** @description Request identifier for support and distributed tracing. */
@@ -34450,7 +34822,10 @@ export interface operations {
   };
   ModelCosts_Import: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Replace all pricing fields and assignments from complete rows. Requires at least one provider identifier per row. Omit for legacy merge behavior. */
+        snapshot?: boolean;
+      };
       header?: never;
       path?: never;
       cookie?: never;

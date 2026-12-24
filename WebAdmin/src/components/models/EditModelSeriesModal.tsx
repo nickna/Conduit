@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { TextInput, Textarea } from '@mantine/core';
+import { parseJsonObject, jsonMergePatch } from '@/lib/utils/jsonMergePatch';
 import { useForm } from '@mantine/form';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { useFormModal } from '@/hooks/useFormModal';
@@ -37,7 +38,7 @@ export function EditModelSeriesModal({ isOpen, series, onClose, onSuccess }: Edi
       parameters: (value) => {
         if (value) {
           try {
-            JSON.parse(value);
+            parseJsonObject(value);
             return null;
           } catch {
             return 'Invalid JSON format';
@@ -62,15 +63,16 @@ export function EditModelSeriesModal({ isOpen, series, onClose, onSuccess }: Edi
 
   const submitAction = useCallback(
     async (values: EditModelSeriesFormValues) => {
-      if (!series.id) throw new Error('Series ID is required');
+      const id = series.id;
+      if (!id) throw new Error('Series ID is required');
       const dto: UpdateModelSeriesDto = {
         name: values.name,
         description: values.description,
-        parameters: values.parameters ? JSON.parse(values.parameters) as Record<string, unknown> : undefined
+        parameters: jsonMergePatch(series.parameters, parseJsonObject(values.parameters ?? ''))
       };
-      await withAdminClient(client => client.modelSeries.update(series.id as number, dto));
+      await withAdminClient(client => client.modelSeries.update(id, dto));
     },
-    [series.id]
+    [series.id, series.parameters]
   );
 
   const { loading, handleSubmit, handleClose: baseHandleClose } = useFormModal({

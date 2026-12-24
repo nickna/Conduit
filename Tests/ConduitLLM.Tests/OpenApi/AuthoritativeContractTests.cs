@@ -894,6 +894,7 @@ public sealed class AuthoritativeContractTests : IDisposable
         }
 
         bounded.Should().BeEquivalentTo(
+            "/v1/admin/function-configurations/providers",
             "/v1/admin/provider-errors/recent",
             "/v1/admin/providers/settings-schema");
     }

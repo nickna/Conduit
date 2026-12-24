@@ -12,7 +12,6 @@ import {
   getProviderTypeName,
   providerTypeToOrdinal
 } from '../types/providers';
-import { ProviderType } from '../models/providerType';
 import {
   applyProviderAssociationDefaults,
   validateProviderTypeAssociation
@@ -36,6 +35,19 @@ type CatalogPreviewRequest = components['schemas']['CatalogPreviewRequest'];
 type CatalogPreview = components['schemas']['CatalogPreview'];
 type CatalogApplyRequest = components['schemas']['CatalogApplyRequest'];
 type CatalogApplyResult = components['schemas']['CatalogApplyResult'];
+
+function catalogIdentifier(identifier: ModelIdentifierDto) {
+  const normalizedProvider = identifier.provider ? normalizeProviderType(identifier.provider) ?? null : null;
+  return {
+    ...identifier,
+    normalizedProvider,
+    providerName: normalizedProvider ? getProviderTypeName(normalizedProvider) : null,
+  };
+}
+
+export type CatalogModel = Omit<ModelDto, 'identifiers'> & {
+  identifiers: ReturnType<typeof catalogIdentifier>[];
+};
 
 /**
  * Type-safe Model service using native fetch
@@ -109,18 +121,7 @@ export class FetchModelService {
       config,
     ), config?.signal);
 
-    // Normalize provider types in the response
-    return identifiers.map(identifier => {
-      // Provider is now a number from the API
-      const normalizedProvider = identifier.provider
-        ? normalizeProviderType(identifier.provider) ?? null
-        : null;
-      return {
-        ...identifier,
-        normalizedProvider: normalizedProvider ?? null,
-        providerName: normalizedProvider ? getProviderTypeName(normalizedProvider) : null
-      };
-    });
+    return identifiers.map(catalogIdentifier);
   }
 
   /**
@@ -222,48 +223,6 @@ export class FetchModelService {
   }
 
   /**
-   * Get models with their provider mapping status and details.
-   * Uses identifiers already included in the model response (single API call).
-   */
-  async listWithMappingStatus(config?: RequestConfig): Promise<Array<ModelDto & {
-    hasProviderMappings: boolean;
-    providerCount: number;
-    providers: Array<{
-      id: number;
-      identifier: string;
-      provider: number | null;
-      isPrimary: boolean;
-      normalizedProvider: ProviderType | null;
-      providerName: string | null;
-    }>;
-  }>> {
-    const models = await this.list(config);
-
-    return models.map(model => {
-      const identifiers = model.identifiers ?? [];
-
-      const providers = identifiers.map(i => {
-        const normalizedProvider = i.provider ? normalizeProviderType(i.provider) ?? null : null;
-        return {
-          id: i.id ?? 0,
-          identifier: i.identifier ?? '',
-          provider: i.provider ?? null,
-          isPrimary: i.isPrimary ?? false,
-          normalizedProvider: normalizedProvider ?? null,
-          providerName: normalizedProvider ? getProviderTypeName(normalizedProvider) : null
-        };
-      });
-
-      return {
-        ...model,
-        hasProviderMappings: providers.length > 0,
-        providerCount: providers.length,
-        providers
-      };
-    });
-  }
-
-  /**
    * Get models with server-side pagination, search, and filtering.
    * Returns a paginated result with total count for UI pagination.
    */
@@ -274,18 +233,7 @@ export class FetchModelService {
     capability?: string;
     hasProviders?: boolean;
   } = {}, config?: RequestConfig): Promise<{
-    items: Array<ModelDto & {
-      hasProviderMappings: boolean;
-      providerCount: number;
-      providers: Array<{
-        id: number;
-        identifier: string;
-        provider: number | null;
-        isPrimary: boolean;
-        normalizedProvider: ProviderType | null;
-        providerName: string | null;
-      }>;
-    }>;
+    items: CatalogModel[];
     totalCount: number;
     currentPage: number;
     pageSize: number;
@@ -310,29 +258,10 @@ export class FetchModelService {
       config,
     );
 
-    // Enrich items with provider mapping status from included identifiers
-    const items = (response.data ?? []).map(model => {
-      const identifiers = model.identifiers ?? [];
-
-      const providers = identifiers.map(i => {
-        const normalizedProvider = i.provider ? normalizeProviderType(i.provider) ?? null : null;
-        return {
-          id: i.id ?? 0,
-          identifier: i.identifier ?? '',
-          provider: i.provider ?? null,
-          isPrimary: i.isPrimary ?? false,
-          normalizedProvider: normalizedProvider ?? null,
-          providerName: normalizedProvider ? getProviderTypeName(normalizedProvider) : null
-        };
-      });
-
-      return {
-        ...model,
-        hasProviderMappings: providers.length > 0,
-        providerCount: providers.length,
-        providers
-      };
-    });
+    const items = response.data.map(model => ({
+      ...model,
+      identifiers: (model.identifiers ?? []).map(catalogIdentifier),
+    }));
 
     return {
       items,
@@ -509,12 +438,10 @@ export class FetchModelService {
       data.provider = providerTypeId;
     }
 
-    const dataWithDefaults = applyProviderAssociationDefaults(data);
+    // Applying creation defaults here would overwrite inherited token limits.
     const requestBody: ModelIdentifierRequestDto = {
-      ...dataWithDefaults,
-      provider: typeof dataWithDefaults.provider === 'number'
-        ? dataWithDefaults.provider
-        : undefined,
+      ...data,
+      provider: typeof data.provider === 'number' ? data.provider : undefined,
     };
 
     return this.client.executeContractOperation(

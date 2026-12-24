@@ -197,6 +197,7 @@ namespace ConduitLLM.Configuration.Repositories
             int? virtualKeyId = null,
             int? minStatus = null,
             int? maxStatus = null,
+            bool exactModel = false,
             CancellationToken cancellationToken = default)
         {
             // Ensure dates are UTC for PostgreSQL timestamp with time zone
@@ -208,7 +209,11 @@ namespace ConduitLLM.Configuration.Repositories
             {
                 var query = context.RequestLogs.AsNoTracking()
                     .Where(r => r.Timestamp >= utcStartDate && r.Timestamp <= utcEndDate);
-                if (!string.IsNullOrEmpty(model))
+                if (exactModel && !string.IsNullOrEmpty(model))
+                {
+                    query = query.Where(r => r.ModelName == model);
+                }
+                else if (!string.IsNullOrEmpty(model))
                 {
                     var modelFilter = model.ToLowerInvariant();
                     query = query.Where(r => r.ModelName.ToLower().Contains(modelFilter));

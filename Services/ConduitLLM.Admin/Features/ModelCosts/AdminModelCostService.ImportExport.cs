@@ -1,6 +1,7 @@
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Interfaces;
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Extensions;
@@ -15,10 +16,10 @@ namespace ConduitLLM.Admin.Services
     public partial class AdminModelCostService
     {
         /// <inheritdoc />
-        public Task<BulkImportResult> ImportModelCostsAsync(IEnumerable<CreateModelCostDto> modelCosts)
+        public Task<BulkImportResult> ImportModelCostsAsync(IEnumerable<CreateModelCostDto> modelCosts, bool snapshot = false)
         {
             ArgumentNullException.ThrowIfNull(modelCosts);
-            return ImportRowsAsync(modelCosts.Select(dto => new ImportRow(dto)));
+            return ImportRowsAsync(modelCosts.Select(dto => new ImportRow(dto)), snapshot);
         }
 
         // Ordinary DTO imports preserve unspecified optional fields. File snapshots also
@@ -26,7 +27,7 @@ namespace ConduitLLM.Admin.Services
         private sealed record ImportRow(CreateModelCostDto Cost, bool HasMultiplier = false,
             bool HasCacheRead = false, bool HasCacheWrite = false, bool HasReasoning = false);
 
-        private async Task<BulkImportResult> ImportRowsAsync(IEnumerable<ImportRow> rows)
+        private async Task<BulkImportResult> ImportRowsAsync(IEnumerable<ImportRow> rows, bool snapshot = false)
         {
             var result = new BulkImportResult();
             int totalCount = 0;
@@ -43,8 +44,28 @@ namespace ConduitLLM.Admin.Services
                     // Check if a model cost with the same name already exists
                     var existingModelCost = await _modelCostRepository.GetByCostNameAsync(modelCost.CostName);
 
-                    if (existingModelCost != null)
+                    var associations = modelCost.ModelProviderTypeAssociationIds is { Count: > 0 } ids ? ids : null;
+                    if (snapshot && associations is null)
+                        throw new ArgumentException("A price snapshot needs at least one provider identifier.");
+
+                    if (existingModelCost != null && snapshot)
                     {
+                        ValidateBatchPrice(modelCost);
+                        // Keep identity and scheduling outside the imported pricing snapshot.
+                        var replacement = modelCost.ToEntity();
+                        replacement.Id = existingModelCost.Id;
+                        replacement.CreatedAt = existingModelCost.CreatedAt;
+                        replacement.EffectiveDate = existingModelCost.EffectiveDate;
+                        replacement.ExpiryDate = existingModelCost.ExpiryDate;
+                        await SavePriceAsync(existingModelCost, replacement, associations, ["ImportUpdated"]);
+                    }
+                    else if (existingModelCost != null)
+                    {
+                        // Older WebAdmin rows have assignments but no formula. Admin's separate
+                        // CSV/JSON file formats include the formula and omit assignments.
+                        if (associations is not null && modelCost.PricingModel == PricingModel.Standard &&
+                            existingModelCost.PricingModel != PricingModel.Standard)
+                            throw new ArgumentException("Use a complete price snapshot or the pricing editor to change the pricing model.");
                         ValidateBatchPrice(modelCost.SupportsBatchProcessing,
                             row.HasMultiplier ? modelCost.BatchProcessingMultiplier : modelCost.BatchProcessingMultiplier ?? existingModelCost.BatchProcessingMultiplier,
                             modelCost.PricingModel, existingModelCost.ModelType, modelCost.InputCostPerMillionTokens, modelCost.OutputCostPerMillionTokens,
@@ -74,12 +95,12 @@ namespace ConduitLLM.Admin.Services
                         if (row.HasCacheRead) existingModelCost.CachedInputCostPerMillionTokens = modelCost.CachedInputCostPerMillionTokens;
                         if (row.HasCacheWrite) existingModelCost.CachedInputWriteCostPerMillionTokens = modelCost.CachedInputWriteCostPerMillionTokens;
                         if (row.HasReasoning) existingModelCost.ReasoningCostPerMillionTokens = modelCost.ReasoningCostPerMillionTokens;
-                        await SavePriceAsync(original, existingModelCost, null, ["ImportUpdated"]);
+                        await SavePriceAsync(original, existingModelCost, associations, ["ImportUpdated"]);
                     }
                     else
                     {
                         ValidateBatchPrice(modelCost);
-                        await SavePriceAsync(null, modelCost.ToEntity(), null, ["ImportCreated"]);
+                        await SavePriceAsync(null, modelCost.ToEntity(), associations, ["ImportCreated"]);
                     }
 
                     result.SuccessCount++;

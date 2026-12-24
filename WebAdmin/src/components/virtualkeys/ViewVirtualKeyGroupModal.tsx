@@ -1,5 +1,7 @@
 'use client';
 
+import { keyStatus } from '@/components/virtualkeys/keyStatus';
+
 import {
   Modal,
   Stack,
@@ -17,10 +19,10 @@ import {
   IconKey,
   IconAlertCircle,
 } from '@tabler/icons-react';
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { formatters } from '@/lib/utils/formatters';
 import { getBalanceColor, getBalanceBadgeVariant } from '@/lib/utils/badge-helpers';
-import type { VirtualKeyGroupDto, VirtualKeyDto } from '@/lib/admin-api';
+import type { VirtualKeyGroupDto } from '@/lib/admin-api';
 import { withAdminClient } from '@/lib/client/adminClient';
 
 interface ViewVirtualKeyGroupModalProps {
@@ -30,30 +32,16 @@ interface ViewVirtualKeyGroupModalProps {
 }
 
 export function ViewVirtualKeyGroupModal({ opened, onClose, group }: ViewVirtualKeyGroupModalProps) {
-  const [keys, setKeys] = useState<VirtualKeyDto[]>([]);
-  const [isLoadingKeys, setIsLoadingKeys] = useState(false);
-
-  useEffect(() => {
-    const fetchKeys = async () => {
-      if (!group) return;
-
-      try {
-        setIsLoadingKeys(true);
-        const data = await withAdminClient(client => 
-          client.virtualKeyGroups.getKeys(group.id)
-        );
-        setKeys(data);
-      } catch (error) {
-        console.warn('Failed to fetch keys:', error);
-      } finally {
-        setIsLoadingKeys(false);
-      }
-    };
-    
-    if (opened && group) {
-      void fetchKeys();
-    }
-  }, [opened, group]);
+  const groupId = group?.id;
+  const { data: keys = [], isLoading: isLoadingKeys, error, refetch } = useQuery({
+    queryKey: ['virtual-key-group-keys', groupId],
+    gcTime: 0,
+    enabled: opened && groupId !== undefined,
+    queryFn: ({ signal }) => {
+      if (groupId === undefined) throw new Error('Select a group.');
+      return withAdminClient(client => client.virtualKeyGroups.getKeys(groupId, { signal }));
+    },
+  });
 
   if (!group) return null;
 
@@ -134,7 +122,12 @@ export function ViewVirtualKeyGroupModal({ opened, onClose, group }: ViewVirtual
             <div style={{ position: 'relative' }}>
               <LoadingOverlay visible={isLoadingKeys} />
               
-              {keys.length > 0 ? (
+              {error && (
+                <Alert color="red" title="Unable to load this group’s keys">
+                  <Button variant="light" onClick={() => void refetch()}>Retry</Button>
+                </Alert>
+              )}
+              {!error && !isLoadingKeys && keys.length > 0 && (
                 <Table>
                   <Table.Thead>
                     <Table.Tr>
@@ -148,8 +141,8 @@ export function ViewVirtualKeyGroupModal({ opened, onClose, group }: ViewVirtual
                       <Table.Tr key={key.id}>
                         <Table.Td>{key.keyName}</Table.Td>
                         <Table.Td>
-                          <Badge color={key.isEnabled ? 'green' : 'red'} variant="light" size="sm">
-                            {key.isEnabled ? 'Active' : 'Disabled'}
+                          <Badge color={keyStatus(key) === 'Active' ? 'green' : 'red'} variant="light" size="sm">
+                            {keyStatus(key)}
                           </Badge>
                         </Table.Td>
                         <Table.Td>
@@ -161,7 +154,8 @@ export function ViewVirtualKeyGroupModal({ opened, onClose, group }: ViewVirtual
                     ))}
                   </Table.Tbody>
                 </Table>
-              ) : (
+              )}
+              {!error && !isLoadingKeys && !keys.length && (
                 <Text c="dimmed" ta="center" py="md">
                   No virtual keys in this group
                 </Text>

@@ -4,7 +4,7 @@
 
 import { StateCreator } from 'zustand';
 import { persist, PersistOptions } from 'zustand/middleware';
-import { MediaGenerationStatus, RetryHistoryEntry } from '@/app/types/media';
+import { MediaGenerationStatus } from '@/app/types/media';
 import { STORAGE_CONFIG } from '@/app/config/mediaGeneration';
 
 /**
@@ -21,9 +21,6 @@ export interface MediaTask<TResult = unknown> {
   updatedAt: string;
   result?: TResult;
   error?: string;
-  retryCount: number;
-  lastRetryAt?: string;
-  retryHistory: RetryHistoryEntry[];
 }
 
 /**
@@ -189,8 +186,7 @@ export function createMediaStore<
             progress: 0,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
-            retryCount: 0,
-            retryHistory: [],
+
             ...updates,
           } as unknown as TTask;
           updatedHistory = [newTask, ...state.taskHistory];

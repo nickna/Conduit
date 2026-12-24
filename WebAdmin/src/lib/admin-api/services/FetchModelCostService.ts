@@ -1,6 +1,8 @@
 import type { FetchBaseApiClient } from '../client/FetchBaseApiClient';
 import type { RequestConfig } from '../client/types';
 import type { components } from '@/generated/admin-api';
+import { parseExactPricingJson } from '../utils/exactPricing';
+import { readAllPages } from '../client/pagination';
 import { HttpMethod } from '../client/HttpMethod';
 import {
   ModelCostDto,
@@ -32,7 +34,7 @@ const parsePricingConfiguration = (
   value: string | undefined,
 ): Record<string, unknown> | undefined => {
   if (!value?.trim()) return undefined;
-  const parsed: unknown = JSON.parse(value);
+  const parsed = parseExactPricingJson(value);
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new ValidationError('pricingConfiguration must be a valid JSON object');
   }
@@ -119,6 +121,18 @@ export class FetchModelCostService {
     };
   }
 
+  /** Inspect the original decimal tokens before exporting any rows. */
+  async listForExport(config?: RequestConfig): Promise<ModelCostDto[]> {
+    return readAllPages(async query => {
+      const raw = await this.client.executeContractRead<string>('/v1/admin/model-costs',
+        (client, options) => client.GET('/v1/admin/model-costs', { ...options, params: { query }, parseAs: 'text' }),
+        config);
+      const page = parseExactPricingJson(raw) as ContractPagedModelCosts;
+      if (!page?.pagination || !Array.isArray(page.data)) throw new Error('Incomplete model pricing export.');
+      return { data: page.data.map(modelCostFromWire), pagination: page.pagination };
+    }, config?.signal);
+  }
+
   /**
    * Get a specific model cost by ID
    */
@@ -178,12 +192,20 @@ export class FetchModelCostService {
    */
   async import(
     modelCosts: CreateModelCostDto[],
-    config?: RequestConfig
+    config?: RequestConfig & { snapshot?: boolean }
   ): Promise<ModelCostImportResult> {
+    const body: ContractCreateModelCost[] = modelCosts.map(cost => ({
+      ...cost,
+      pricingModel: cost.pricingModel ?? 'standard',
+      modelType: cost.modelType ?? 'chat',
+      pricingConfiguration: parsePricingConfiguration(cost.pricingConfiguration),
+    }));
+    const query = config?.snapshot ? { snapshot: true } : {};
     const result: ContractBulkImportResult = await this.client.executeContractOperation('/v1/admin/model-costs/import', HttpMethod.POST,
-      (contractClient, options) => contractClient.POST('/v1/admin/model-costs/import', { ...options, body: modelCosts as ContractCreateModelCost[] }), config, modelCosts);
-    return { success: result.successCount ?? 0, failed: result.failureCount ?? 0,
-      errors: (result.errors ?? []).map((error, index) => ({ row: index + 1, error })) };
+      (contractClient, options) => contractClient.POST('/v1/admin/model-costs/import', {
+        ...options, params: { query }, body,
+      }), config, body);
+    return { success: result.successCount ?? 0, failed: result.failureCount ?? 0, errors: result.errors ?? [] };
   }
 
 }

@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { useAdminMutation } from '@/hooks/useAdminMutation';
 import { notify } from '@/lib/notifications';
-import { downloadFile, serializeModelCostsToCsv } from '../utils/csvHelpers';
+import { downloadFile, priceForImport, serializeModelCostsToCsv, type ParsedModelCost } from '../utils/csvHelpers';
 import type {
   ModelCost,
   CreateModelCostDto,
@@ -12,7 +12,7 @@ import type {
   ModelCostListResponse,
   ModelCostFilters,
 } from '../types/modelCost';
-import { ModelType, type ModelProviderMappingDto } from '@/lib/admin-api';
+import { type ModelDto, type ModelProviderMappingDto } from '@/lib/admin-api';
 import { readAllPages } from '@/lib/admin-api/client/pagination';
 
 /**
@@ -69,30 +69,6 @@ export function useDeleteModelCost() {
   });
 }
 
-export interface ModelCostImportInput {
-  costName: string;
-  modelAliases: string[];
-  modelType: string;
-  inputCostPerMillionTokens: number;
-  outputCostPerMillionTokens: number;
-  cachedInputCostPerMillionTokens?: number;
-  cachedInputWriteCostPerMillionTokens?: number;
-  reasoningCostPerMillionTokens?: number;
-  embeddingCostPerMillionTokens?: number;
-  costPerSearchUnit?: number;
-  supportsBatchProcessing?: boolean;
-  batchProcessingMultiplier?: number;
-  priority?: number;
-  description?: string;
-  isActive?: boolean;
-}
-
-export interface ModelCostImportSummary {
-  success: number;
-  failed: number;
-  errors: Array<{ costName: string; error: string }>;
-}
-
 export function indexPricingAliases(mappings: Pick<ModelProviderMappingDto,
   'modelAlias' | 'providerModelId' | 'modelProviderTypeAssociationId'>[]) {
   const byAlias = new Map<string, number | null>();
@@ -107,80 +83,73 @@ export function indexPricingAliases(mappings: Pick<ModelProviderMappingDto,
   return byAlias;
 }
 
+function catalogIdentifiers(models: ModelDto[]) {
+  return new Map(models.flatMap(model => (model.identifiers ?? []).map(link => [link.id, link.identifier] as const)));
+}
+
+type PriceLookup = { identifiers: Map<number, string> } | { aliases: Map<string, number | null> };
+
+export function preparePriceImport(items: ParsedModelCost[], lookup: PriceLookup) {
+  const costs: CreateModelCostDto[] = [];
+  const errors: { costName: string; error: string }[] = [];
+  const assigned = new Set<number>();
+  for (const item of items) {
+    const ids = new Set<number>();
+    let error: string | undefined;
+    if ('identifiers' in lookup) {
+      // Current exports carry provider identifiers (not necessarily routed aliases).
+      // Verify the exact set of names even when providers share an identifier string.
+      const expected = [...item.modelAliases].sort();
+      const current = (item.associationIds ?? []).map(id => lookup.identifiers.get(id)).sort();
+      for (const id of item.associationIds ?? []) ids.add(id);
+      if (!ids.size || ids.size !== current.length || current.length !== expected.length ||
+          current.some((name, index) => name !== expected[index])) {
+        error = 'Model identifiers do not match the exported association IDs. Review the assignments first.';
+      }
+    } else {
+      for (const alias of item.modelAliases) {
+        const id = lookup.aliases.get(alias.toLowerCase());
+        if (!id) {
+          error = id === null ? `Multiple model associations match “${alias}”.` : `No mapping matches “${alias}”.`;
+          break;
+        }
+        ids.add(id);
+      }
+    }
+    if (error) {
+      errors.push({ costName: item.costName, error });
+      continue;
+    }
+    for (const id of ids) {
+      if (assigned.has(id)) throw new Error(`More than one price claims provider identifier #${id}.`);
+      assigned.add(id);
+    }
+    costs.push({ ...priceForImport(item), modelProviderTypeAssociationIds: [...ids] });
+  }
+  return { costs, errors };
+}
+
 export function useImportModelCostsWithAliases() {
-  return useMutation<ModelCostImportSummary, Error, ModelCostImportInput[]>({
-    mutationFn: async items => withAdminClient(async client => {
-      const mappings = await client.modelMappings.list();
-      const associationIdByAlias = indexPricingAliases(mappings);
-
-      const preflightErrors: ModelCostImportSummary['errors'] = [];
-      const importable: CreateModelCostDto[] = [];
-      for (const item of items) {
-        const ambiguous = item.modelAliases.filter(alias => associationIdByAlias.get(alias.trim().toLowerCase()) === null);
-        if (ambiguous.length) {
-          preflightErrors.push({
-            costName: item.costName,
-            error: `Multiple model associations match ${ambiguous.join(', ')}. Use a unique alias.`,
-          });
-          continue;
-        }
-        const associationIds = [...new Set(
-          item.modelAliases
-            .map(alias => associationIdByAlias.get(alias.trim().toLowerCase()))
-            .filter((id): id is number => typeof id === 'number'),
-        )];
-        const unresolvedAliases = item.modelAliases.filter(
-          alias => !associationIdByAlias.has(alias.trim().toLowerCase()),
-        );
-        if (associationIds.length === 0 || unresolvedAliases.length > 0) {
-          preflightErrors.push({
-            costName: item.costName,
-            error: unresolvedAliases.length > 0
-              ? `No model mapping found for: ${unresolvedAliases.join(', ')}`
-              : 'No model mappings were resolved',
-          });
-          continue;
-        }
-
-        importable.push({
-          costName: item.costName,
-          modelProviderTypeAssociationIds: associationIds,
-          modelType: item.modelType as ModelType,
-          inputCostPerMillionTokens: item.inputCostPerMillionTokens,
-          outputCostPerMillionTokens: item.outputCostPerMillionTokens,
-          cachedInputCostPerMillionTokens: item.cachedInputCostPerMillionTokens,
-          cachedInputWriteCostPerMillionTokens: item.cachedInputWriteCostPerMillionTokens,
-          reasoningCostPerMillionTokens: item.reasoningCostPerMillionTokens,
-          embeddingCostPerMillionTokens: item.embeddingCostPerMillionTokens,
-          costPerSearchUnit: item.costPerSearchUnit,
-          supportsBatchProcessing: item.supportsBatchProcessing,
-          batchProcessingMultiplier: item.batchProcessingMultiplier,
-          priority: item.priority,
-          description: item.description,
-          isActive: item.isActive,
-        });
-      }
-
-      if (importable.length === 0) {
-        return { success: 0, failed: preflightErrors.length, errors: preflightErrors };
-      }
-
-      const result = await client.modelCosts.import(importable);
-      const apiErrors = (result.errors ?? []).map(error => ({
-        costName: importable[error.row - 1]?.costName ?? 'Unknown',
-        error: error.error,
-      }));
+  return useMutation({
+    mutationFn: (items: ParsedModelCost[]) => withAdminClient(async client => {
+      const snapshot = items[0]?.snapshot ?? false;
+      const lookup = snapshot
+        ? { identifiers: catalogIdentifiers(await client.models.list()) }
+        : { aliases: indexPricingAliases(await client.modelMappings.list()) };
+      const { costs, errors } = preparePriceImport(items, lookup);
+      if (!costs.length) return { success: 0, failed: errors.length, errors };
+      const result = await client.modelCosts.import(costs, { snapshot });
       return {
-        success: result.success ?? 0,
-        failed: (result.failed ?? 0) + preflightErrors.length,
-        errors: [...preflightErrors, ...apiErrors],
+        success: result.success, failed: result.failed + errors.length,
+        errors: [...errors, ...result.errors.map(error => ({ costName: '', error }))],
       };
     }),
     onSuccess: result => {
-      if (result.success > 0) notify.success(`Successfully imported ${result.success} model costs`);
-      if (result.failed > 0) {
-        notify.warning(result.errors.map(error => `${error.costName}: ${error.error}`).join('\n'));
-      }
+      const summary = `Imported ${result.success} model ${result.success === 1 ? 'price' : 'prices'}.`;
+      if (result.failed) {
+        const details = result.errors.map(({ costName, error }) => [costName, error].filter(Boolean).join(' – '));
+        notify.warning(`${summary} ${result.failed} failed. ${details.join(' ')}`);
+      } else notify.success(summary);
     },
     onError: error => notify.error(error, 'Failed to import model costs'),
   });
@@ -196,7 +165,21 @@ export async function fetchAllModelCosts(signal?: AbortSignal): Promise<ModelCos
 export function useExportModelCosts() {
   return useMutation<void, Error, 'csv' | 'json'>({
     mutationFn: async format => {
-      const costs = await fetchAllModelCosts();
+      const costs = await withAdminClient(async client => {
+        const prices = await client.modelCosts.listForExport();
+        // The normal price response omits disabled aliases but keeps their IDs.
+        if (prices.some(p => p.associatedModelAliases.length !== p.modelProviderTypeAssociationIds.length)) {
+          const identifiers = catalogIdentifiers(await client.models.list());
+          for (const price of prices) {
+            price.associatedModelAliases = price.modelProviderTypeAssociationIds.map(id => {
+              const name = identifiers.get(id);
+              if (!name) throw new Error(`Provider identifier #${id} is unavailable. Refresh before exporting.`);
+              return name;
+            });
+          }
+        }
+        return prices;
+      });
       const contents = format === 'csv'
         ? serializeModelCostsToCsv(costs)
         : JSON.stringify(costs, null, 2);

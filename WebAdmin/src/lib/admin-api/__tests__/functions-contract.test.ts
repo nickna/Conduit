@@ -36,6 +36,54 @@ function requestBody(): Record<string, unknown> {
 beforeEach(() => mockFetch.mockReset());
 
 describe('canonical function contracts', () => {
+  it('edits masked provider credentials with a route ID and no secret or unrelated fields', async () => {
+    const credential = { id: 4, providerType: 'exa', functionConfigurationId: 0,
+      keyName: 'Lookup', maskedApiKey: '********', isEnabled: true, isPrimary: false, functionAccountGroup: 0 };
+    mockFetch.mockResolvedValueOnce(response(credential))
+      .mockResolvedValueOnce(response({ ...credential, keyName: 'Renamed' }));
+    const service = client().functionCredentials;
+    const original = await service.getById(4);
+    expect(original.providerType).toBe('exa');
+    await service.update(original.id, { keyName: 'Renamed' });
+    const request = mockFetch.mock.calls[1][0];
+    expect(request).toMatchObject({ method: 'PATCH', url: 'https://admin.test/v1/admin/function-credentials/4' });
+    expect(requestBody()).toEqual({ keyName: 'Renamed' });
+  });
+
+  it('rejects a credential without a provider instead of crashing the editor', async () => {
+    mockFetch.mockResolvedValueOnce(response({ id: 8, keyName: 'Legacy', maskedApiKey: '********' }));
+    await expect(client().functionCredentials.getById(8)).rejects.toThrow('without an ID or provider');
+  });
+
+  it('keeps the reviewed scope and exact preview cutoff through the cleanup request', async () => {
+    const cutoff = '2026-06-05T10:00:00.1234567Z';
+    mockFetch.mockResolvedValueOnce(response({ affectedCount: 2, cutoff }))
+      .mockResolvedValueOnce(response({ deletedCount: 2, message: 'Removed two' }));
+    const service = client().functionExecutions;
+    const scope = { olderThanDays: 14, state: 'timedOut', functionConfigurationId: 7 };
+    const preview = await service.previewCleanup(scope);
+    const result = await service.cleanup({ ...scope, expectedCount: preview.affectedCount, cutoff: preview.cutoff });
+    expect(result.deletedCount).toBe(2);
+    for (const [index, [request]] of mockFetch.mock.calls.entries()) {
+      if (typeof request === 'string' || !('url' in request)) throw new Error('Expected contract request');
+      expect(request.method).toBe(index === 0 ? 'GET' : 'DELETE');
+      expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({
+        olderThanDays: '14', state: 'timedOut', functionConfigurationId: '7',
+        ...(index === 1 && { expectedCount: '2', cutoff }),
+      });
+    }
+  });
+
+  it('sends nested null deletion markers without touching other configuration fields', async () => {
+    mockFetch.mockResolvedValueOnce(response({ id: 7, configurationName: 'Weather', providerType: 'exa',
+      purpose: 'search', defaultExecutionMode: 'synchronous', isEnabled: true, providerSettings: { nested: { keep: 1 } } }));
+    const saved = await client().functionConfigurations.update(7, {
+      providerSettings: '{"nested":{"removed":null}}', parameterSchema: '{"required":null}',
+    });
+    expect(requestBody()).toEqual({ providerSettings: { nested: { removed: null } }, parameterSchema: { required: null } });
+    expect(saved.providerSettings).toEqual('{"nested":{"keep":1}}');
+  });
+
   it('sends assignments and scalar rates to the fields used by the calculator', async () => {
     const price = {
       costName: 'Search', providerType: FunctionProviderType.Exa, pricingModel: FunctionPricingModel.FlatRate,

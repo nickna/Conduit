@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { usePaginatedData } from '@/hooks/usePaginatedData';
 import { TablePagination } from '@/components/common/TablePagination';
@@ -40,7 +41,6 @@ import { modals } from '@mantine/modals';
 import {
   FunctionConfigurationDto,
   CreateFunctionConfigurationDto,
-  UpdateFunctionConfigurationDto,
   FunctionProviderType,
   FunctionPurpose,
   FunctionExecutionMode,
@@ -49,6 +49,9 @@ import {
   getExecutionModeName,
   getAvailableFunctionProviders,
 } from '../types';
+import { configurationChanges, initialConfiguration, validateConfiguration } from './configurationForm';
+import { useFunctionProviders } from '../useFunctionProviders';
+import { FunctionDeletionModal } from '../FunctionDeletionModal';
 import { TestFunctionModal } from '@/components/functions/TestFunctionModal';
 
 export default function FunctionConfigurationsPage() {
@@ -65,82 +68,44 @@ export default function FunctionConfigurationsPage() {
   const [showTestModal, setShowTestModal] = useState(false);
   const [invalidatingCache, setInvalidatingCache] = useState(false);
 
-  // Form state
-  const [formData, setFormData] = useState<CreateFunctionConfigurationDto>({
-    configurationName: '',
-    providerType: FunctionProviderType.Exa,
-    purpose: FunctionPurpose.Search,
-    description: '',
-    defaultExecutionMode: FunctionExecutionMode.Synchronous,
-    timeoutSeconds: 30,
-    isEnabled: true,
-    baseUrl: '',
-    providerSettings: '',
-    parameterSchema: '',
-  });
-
+  const [formData, setFormData] = useState<CreateFunctionConfigurationDto>(() => initialConfiguration());
+  const [deleting, setDeleting] = useState<FunctionConfigurationDto | null>(null);
+  const [saving, setSaving] = useState(false);
+  const providers = useFunctionProviders(formData.providerType, !!editingConfig);
   const isMcp = formData.providerType === FunctionProviderType.Mcp;
+  const requiresUrl = providers.selected?.requiresBaseUrl ?? isMcp;
+  const validation = validateConfiguration(formData, requiresUrl);
 
-
-  const handleCreate = async () => {
+  const handleSave = async () => {
+    if (saving || validation || (!editingConfig && !providers.selected)) return;
+    setSaving(true);
     try {
-      await executeWithAdmin(client =>
-        client.functionConfigurations.create(formData)
-      );
-      notify.success('Configuration created successfully');
-      setShowModal(false);
-      resetForm();
-
-      // Reset filters to ensure the new configuration is visible
-      setFilterProvider('all');
-      setFilterPurpose('all');
-
-      await loadConfigurations();
-    } catch (err) {
-      console.warn('Error creating configuration:', err);
-      notify.error(err, 'Failed to create configuration');
-    }
-  };
-
-  const handleUpdate = async () => {
-    if (!editingConfig) return;
-
-    try {
-      const updateData: UpdateFunctionConfigurationDto = {
-        configurationName: formData.configurationName,
-        purpose: formData.purpose,
-        description: formData.description,
-        defaultExecutionMode: formData.defaultExecutionMode,
-        timeoutSeconds: formData.timeoutSeconds,
-        isEnabled: formData.isEnabled,
-        baseUrl: formData.baseUrl,
-        providerSettings: formData.providerSettings,
-        parameterSchema: formData.parameterSchema,
-      };
-      await executeWithAdmin(client =>
-        client.functionConfigurations.update(editingConfig.id, updateData)
-      );
-      notify.success('Configuration updated successfully');
+      if (editingConfig) {
+        const changes = configurationChanges(editingConfig, formData);
+        if (Object.keys(changes).length > 0) {
+          await executeWithAdmin(client => client.functionConfigurations.update(editingConfig.id, changes));
+          notify.success('Configuration updated successfully');
+        }
+      } else {
+        await executeWithAdmin(client => client.functionConfigurations.create({
+          ...formData,
+          configurationName: formData.configurationName.trim(),
+          baseUrl: requiresUrl ? formData.baseUrl?.trim() : undefined,
+          parameterSchema: isMcp ? undefined : formData.parameterSchema,
+        }));
+        notify.success('Configuration created successfully');
+        setFilterProvider('all');
+        setFilterPurpose('all');
+        paging.handlePageChange(1);
+      }
       setShowModal(false);
       setEditingConfig(null);
       resetForm();
       await loadConfigurations();
-    } catch (err) {
-      console.warn('Error updating configuration:', err);
-      notify.error(err, 'Failed to update configuration');
-    }
-  };
-
-  const handleDelete = async (id: number) => {
-    try {
-      await executeWithAdmin(client =>
-        client.functionConfigurations.deleteById(id)
-      );
-      notify.success('Configuration deleted successfully');
-      await loadConfigurations();
-    } catch (err) {
-      console.warn('Error deleting configuration:', err);
-      notify.error(err, 'Failed to delete configuration');
+    } catch (error) {
+      notify.error(error, 'Failed to save configuration');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -154,7 +119,6 @@ export default function FunctionConfigurationsPage() {
       notify.success(`Configuration ${config.isEnabled ? 'disabled' : 'enabled'}`);
       await loadConfigurations();
     } catch (err) {
-      console.warn('Error toggling configuration:', err);
       notify.error(err, 'Failed to toggle configuration');
     }
   };
@@ -187,20 +151,7 @@ export default function FunctionConfigurationsPage() {
     setShowTestModal(true);
   };
 
-  const resetForm = () => {
-    setFormData({
-      configurationName: '',
-      providerType: FunctionProviderType.Exa,
-      purpose: FunctionPurpose.Search,
-      description: '',
-      defaultExecutionMode: FunctionExecutionMode.Synchronous,
-      timeoutSeconds: 30,
-      isEnabled: true,
-      baseUrl: '',
-      providerSettings: '',
-      parameterSchema: '',
-    });
-  };
+  const resetForm = () => setFormData(initialConfiguration(providers.options[0]?.value));
 
   const filteredConfigurations = (configurations ?? []).filter((config) => {
     if (filterProvider !== 'all' && config.providerType.toString() !== filterProvider) return false;
@@ -265,6 +216,7 @@ export default function FunctionConfigurationsPage() {
             <Button
               leftSection={<IconPlus size={16} />}
               onClick={openCreateModal}
+              disabled={!providers.options.length || providers.isError}
             >
               Create Configuration
             </Button>
@@ -315,6 +267,7 @@ export default function FunctionConfigurationsPage() {
 
         <Card withBorder>
           <LoadingOverlay visible={loading} />
+          {providers.isError && <Alert color="red">Unable to load supported providers. <Button onClick={() => void providers.refetch()}>Retry</Button></Alert>}
           {loadError && <Text c="red">Failed to load function configurations. {loadError.message}</Text>}
           <Table striped highlightOnHover>
             <Table.Thead>
@@ -371,17 +324,15 @@ export default function FunctionConfigurationsPage() {
                     <Table.Td>
                       <Menu shadow="md" width={200}>
                         <Menu.Target>
-                          <ActionIcon variant="subtle" color="gray">
+                          <ActionIcon aria-label={`Actions for configuration #${config.id}`} variant="subtle" color="gray">
                             <IconDots size={16} />
                           </ActionIcon>
                         </Menu.Target>
                         <Menu.Dropdown>
-                          <Menu.Item
-                            leftSection={<IconTestPipe size={14} />}
-                            onClick={() => openTestModal(config)}
-                          >
-                            Test
-                          </Menu.Item>
+                          {config.isEnabled && providers.data?.some(p => p.providerType === config.providerType) &&
+                            (config.providerType === FunctionProviderType.Mcp
+                              ? <Menu.Item component={Link} href="/chat" leftSection={<IconTestPipe size={14} />}>Test MCP tools in Chat</Menu.Item>
+                              : <Menu.Item leftSection={<IconTestPipe size={14} />} onClick={() => openTestModal(config)}>Test</Menu.Item>)}
                           <Menu.Item
                             leftSection={<IconEdit size={14} />}
                             onClick={() => openEditModal(config)}
@@ -391,7 +342,7 @@ export default function FunctionConfigurationsPage() {
                           <Menu.Item
                             leftSection={<IconTrash size={14} />}
                             color="red"
-                            onClick={() => void handleDelete(config.id)}
+                            onClick={() => setDeleting(config)}
                           >
                             Delete
                           </Menu.Item>
@@ -410,9 +361,11 @@ export default function FunctionConfigurationsPage() {
         </Card>
       </Stack>
 
+      {deleting && <FunctionDeletionModal target={{ configuration: deleting }} close={() => setDeleting(null)} reload={loadConfigurations} />}
       <Modal
         opened={showModal}
         onClose={() => {
+          if (saving) return;
           setShowModal(false);
           setEditingConfig(null);
           resetForm();
@@ -432,11 +385,15 @@ export default function FunctionConfigurationsPage() {
           <Select
             label="Provider Type"
             value={formData.providerType.toString()}
-            onChange={(value) => setFormData({ ...formData, providerType: value as FunctionProviderType })}
-            data={getAvailableFunctionProviders().map(p => ({
-              value: p.value.toString(),
-              label: p.label
-            }))}
+            onChange={(value) => {
+              const selected = providers.options.find(option => option.value === value);
+              if (selected && selected.value !== formData.providerType) {
+                setFormData({ ...initialConfiguration(selected.value), configurationName: formData.configurationName,
+                  description: formData.description, isEnabled: formData.isEnabled });
+              }
+            }}
+            data={providers.options}
+            allowDeselect={false}
             disabled={!!editingConfig}
             required
           />
@@ -446,7 +403,7 @@ export default function FunctionConfigurationsPage() {
             </Alert>
           )}
 
-          {isMcp && (
+          {requiresUrl && (
             <TextInput
               label="MCP Server URL"
               placeholder="https://mcp.example.com/sse"
@@ -460,6 +417,7 @@ export default function FunctionConfigurationsPage() {
           <Select
             label="Purpose"
             value={formData.purpose.toString()}
+            allowDeselect={false}
             onChange={(value) => setFormData({ ...formData, purpose: value as FunctionPurpose })}
             data={[
               { value: FunctionPurpose.Search.toString(), label: 'Search' },
@@ -478,21 +436,21 @@ export default function FunctionConfigurationsPage() {
             rows={3}
           />
 
-          <Select
-            label="Execution Mode"
-            value={formData.defaultExecutionMode?.toString() ?? FunctionExecutionMode.Synchronous.toString()}
-            onChange={(value) => setFormData({ ...formData, defaultExecutionMode: value as FunctionExecutionMode })}
-            data={[
-              { value: FunctionExecutionMode.Synchronous.toString(), label: 'Synchronous' },
-              { value: FunctionExecutionMode.Asynchronous.toString(), label: 'Asynchronous' },
-            ]}
-          />
+          {editingConfig?.defaultExecutionMode === FunctionExecutionMode.Asynchronous && (
+            <Alert color="yellow">
+              This configuration has a legacy asynchronous setting. Gateway waits for the result.
+              <Checkbox label="Change stored mode to synchronous"
+                checked={formData.defaultExecutionMode === FunctionExecutionMode.Synchronous}
+                onChange={event => setFormData({ ...formData, defaultExecutionMode: event.currentTarget.checked
+                  ? FunctionExecutionMode.Synchronous : FunctionExecutionMode.Asynchronous })} />
+            </Alert>
+          )}
 
           <NumberInput
             label="Timeout (seconds)"
             value={formData.timeoutSeconds}
             onChange={(value) => setFormData({ ...formData, timeoutSeconds: Number(value) })}
-            min={1}
+            min={1} max={3600} allowDecimal={false}
           />
 
           <Checkbox
@@ -527,9 +485,11 @@ export default function FunctionConfigurationsPage() {
             />
           )}
 
+          {validation && (formData.configurationName || editingConfig) && <Alert color="red">{validation}</Alert>}
           <Group justify="flex-end" mt="md">
             <Button
               variant="subtle"
+              disabled={saving}
               onClick={() => {
                 setShowModal(false);
                 setEditingConfig(null);
@@ -539,7 +499,9 @@ export default function FunctionConfigurationsPage() {
               Cancel
             </Button>
             <Button
-              onClick={() => void (editingConfig ? handleUpdate() : handleCreate())}
+              loading={saving}
+              disabled={!!validation || (!editingConfig && !providers.selected)}
+              onClick={() => void handleSave()}
             >
               {editingConfig ? 'Update' : 'Create'}
             </Button>

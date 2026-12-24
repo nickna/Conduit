@@ -108,18 +108,21 @@ export interface DriftWarning {
   message: string;
 }
 
-/**
- * Compute review warnings for a drift item. Capability drift mutates shared model flags,
- * and zero-price proposals will zero out billing — both deserve an explicit admin warning.
- */
+/** Describe what applying the proposed change does immediately. */
 export function driftWarnings(item: DriftItemDto): DriftWarning[] {
   const warnings: DriftWarning[] = [];
+
+  if (item.driftType === 'ModelRemoved' || item.driftType === 'ModelDeprecated') {
+    warnings.push({
+      color: 'red',
+      message: `Applying immediately disables the ${item.modelAlias} mapping on ${item.providerName} (provider #${item.providerId}, mapping #${item.modelProviderMappingId}), even if the expiration date is in the future.`,
+    });
+  }
 
   if (item.driftType === 'Capabilities') {
     warnings.push({
       color: 'orange',
-      message:
-        'Applying writes shared model capability flags — this affects every provider whose mappings route this model, not just this one.',
+      message: `Applying updates the OpenRouter identifier ${item.openRouterModelId} and the routes using that identifier.`,
     });
   }
 

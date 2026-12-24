@@ -1,3 +1,4 @@
+import { keyStatus, localExpiry, expiryIso } from './keyStatus';
 import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -165,4 +166,22 @@ it('shows the new secret once, then only the prefix and grants on the saved key'
   expect(screen.getByText('prefix')).toBeInTheDocument();
   expect(screen.getByText('#1, #2')).toBeInTheDocument();
   expect(screen.queryByDisplayValue('only-visible-once')).not.toBeInTheDocument();
+});
+
+it('distinguishes expiration from enabling and round-trips a local time', () => {
+  const expiresAt = '2025-05-10T07:00:00.000Z';
+  const boundary = Date.parse(expiresAt);
+  expect(keyStatus({ ...key, expiresAt }, boundary - 1)).toBe('Active');
+  expect(keyStatus({ ...key, expiresAt }, boundary)).toBe('Active');
+  expect(keyStatus({ ...key, expiresAt }, boundary + 1)).toBe('Expired');
+  expect(keyStatus({ ...key, expiresAt, isEnabled: false }, boundary + 1)).toBe('Disabled');
+  expect(expiryIso(localExpiry(expiresAt))).toBe(expiresAt);
+});
+
+it('explicitly clears an existing key expiry', async () => {
+  render(<EditVirtualKeyModal opened virtualKey={{ ...key, expiresAt: '2026-05-07T10:00:00Z' }}
+    onClose={jest.fn()} />, { wrapper: Wrapper });
+  fireEvent.change(screen.getByLabelText('Expires at (local time)'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await waitFor(() => expect(mockAdmin.virtualKeys.update).toHaveBeenCalledWith('8', { expiresAt: null }));
 });

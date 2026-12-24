@@ -1,3 +1,4 @@
+import { requiresCredentialField } from './credentialRequirements';
 import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { notify } from '@/lib/notifications';
@@ -115,3 +116,24 @@ it('discards a late connection result and clears only the edited setting in the 
   fireEvent.click(screen.getByRole('button', { name: 'Save Provider' }));
   await waitFor(() => expect(mockProviders.update).toHaveBeenCalledWith(42, { settings: { organization: '' } }));
 });
+
+it('defers optional-secret Bedrock setup to the credential step', async () => {
+  mockProviders.getConfigurationSchema.mockResolvedValue({
+    bedrock: { providerType: 'bedrock', displayName: 'Bedrock', requiresEndpoint: false, requiresApiKey: true,
+      settings: [{ key: 'secret_access_key', label: 'IAM secret', secret: true, required: false }] },
+  });
+  render(<MantineProvider env="test"><ProviderForm mode="add" /></MantineProvider>);
+  await selectType('Bedrock');
+  expect(screen.queryByPlaceholderText('Enter API key')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Create Provider' }));
+  await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith('/llm-providers/42/keys'));
+  expect(mockProviders.createKey).not.toHaveBeenCalled();
+});
+
+it.each([['bearer-example', false, false], ['AKIA-example', true, false], ['ASIA-example', true, true]] as const)(
+  'validates credential requirements for %s', (apiKey, secret, session) => {
+    const field = { label: 'Secret', required: false };
+    expect(requiresCredentialField({ ...field, key: 'secret_access_key' }, apiKey)).toBe(secret);
+    expect(requiresCredentialField({ ...field, key: 'session_token' }, apiKey)).toBe(session);
+  },
+);

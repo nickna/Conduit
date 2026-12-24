@@ -1,4 +1,5 @@
 using ConduitLLM.Functions.Enums;
+using ConduitLLM.Functions.Entities;
 
 namespace ConduitLLM.Functions.Interfaces;
 
@@ -7,6 +8,9 @@ namespace ConduitLLM.Functions.Interfaces;
 /// </summary>
 public interface IFunctionClientFactory
 {
+    /// <summary>Builds a probe client for the exact credential under test, including its own endpoint.</summary>
+    IFunctionClient CreateForCredentialTest(FunctionConfiguration configuration, FunctionCredential credential);
+
     /// <summary>
     /// Gets a function client for the specified provider type asynchronously.
     /// </summary>

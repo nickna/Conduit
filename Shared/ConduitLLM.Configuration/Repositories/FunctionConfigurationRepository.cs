@@ -2,6 +2,7 @@ using ConduitLLM.Configuration.Utilities;
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Interfaces;
+using ConduitLLM.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -25,6 +26,46 @@ public class FunctionConfigurationRepository : RepositoryBase<FunctionConfigurat
 
     protected override IQueryable<FunctionConfiguration> ApplyDefaultOrdering(IQueryable<FunctionConfiguration> query)
         => query.OrderBy(f => f.ConfigurationName);
+
+    public async Task<FunctionDeletionImpact?> GetDeletionImpactAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await using var db = await DbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.FunctionConfigurations.Where(c => c.Id == id)
+            .Select(c => new FunctionDeletionImpact(c.ConfigurationName,
+                db.FunctionCredentials.Count(k => k.FunctionConfigurationId == c.Id),
+                c.CostMappings.Count, c.Executions.Count,
+                db.FunctionCallAudits.Count(a => a.FunctionConfigurationId == c.Id)))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public override async Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await using var db = await DbContextFactory.CreateDbContextAsync(cancellationToken);
+        return await ResourceMutationGuard.ExecuteOnceAsync(db, async () =>
+        {
+            // PostgreSQL foreign key inserts take a key-share lock. Lock the parent before checking
+            // history so an execution cannot be inserted between the check and the cascading delete.
+            await using var transaction = db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+            var configuration = db.Database.IsNpgsql()
+                ? await db.FunctionConfigurations.FromSql(
+                    $"""SELECT * FROM "FunctionConfigurations" WHERE "Id" = {id} FOR UPDATE""")
+                    .SingleOrDefaultAsync(cancellationToken)
+                : await db.FunctionConfigurations.SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
+            if (configuration is null ||
+                await db.FunctionExecutions.AnyAsync(e => e.FunctionConfigurationId == id, cancellationToken) ||
+                await db.FunctionCallAudits.AnyAsync(a => a.FunctionConfigurationId == id, cancellationToken))
+            {
+                return false;
+            }
+
+            db.FunctionConfigurations.Remove(configuration);
+            await db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+                await transaction.CommitAsync(cancellationToken);
+            return true;
+        });
+    }
 
     public async Task<List<FunctionConfiguration>> GetByIdsAsync(List<int> ids, CancellationToken cancellationToken = default)
     {

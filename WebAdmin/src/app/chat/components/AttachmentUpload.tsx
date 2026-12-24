@@ -28,12 +28,12 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
+import { inferAttachmentKind } from '@/lib/gateway-api';
 import { formatters } from '@/lib/utils/formatters';
 
 import type { ChatAttachment } from '../types';
 
 type AttachmentKind = NonNullable<ChatAttachment['kind']>;
-type PdfParser = NonNullable<ChatAttachment['parser']>;
 
 const MAX_BYTES: Record<AttachmentKind, number> = {
   image: 10 * 1024 * 1024,
@@ -91,7 +91,7 @@ export function AttachmentPreview({
   return (
     <Group gap="xs">
       {attachments.map((attachment, index) => {
-        const kind = attachment.kind ?? 'image';
+        const kind = inferAttachmentKind(attachment);
         return (
           <Paper key={`${attachment.name}-${index}`} p="xs" withBorder radius="sm">
             <Group gap="xs" wrap="nowrap">
@@ -144,7 +144,7 @@ export function AttachmentUpload({
 }: AttachmentUploadProps) {
   const [urlOpened, { open: openUrl, close: closeUrl }] = useDisclosure(false);
   const [url, setUrl] = useState('');
-  const [urlKind, setUrlKind] = useState<AttachmentKind>('image');
+  const [chosenKind, setUrlKind] = useState<AttachmentKind>();
   const [urlName, setUrlName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const objectUrls = useRef(new Set<string>());
@@ -158,9 +158,11 @@ export function AttachmentUpload({
     supportsPdf && { value: 'pdf', label: 'PDF' },
     supportsAudio && { value: 'audio', label: 'Audio' },
     supportsVideo && { value: 'video', label: 'Video' },
-  ].filter(Boolean) as Array<{ value: string; label: string }>;
+  ].filter(Boolean) as Array<{ value: AttachmentKind; label: string }>;
   // OpenRouter accepts audio as raw base64 rather than as a remote URL.
   const urlKinds = supportedKinds.filter(({ value }) => value !== 'audio');
+
+  const urlKind = urlKinds.find(option => option.value === chosenKind)?.value ?? urlKinds[0]?.value;
 
   const addFiles = async (files: File[]) => {
     setError(null);
@@ -195,7 +197,6 @@ export function AttachmentUpload({
         size: file.size,
         name: file.name,
         detail: kind === 'image' ? 'auto' : undefined,
-        parser: kind === 'pdf' ? 'auto' : undefined,
       });
     }
     if (additions.length) onAttachmentsChange([...attachments, ...additions]);
@@ -211,6 +212,7 @@ export function AttachmentUpload({
   };
 
   const addUrl = () => {
+    if (!urlKind) return;
     if (!url.startsWith('https://')) {
       setError('Attachment URLs must use HTTPS.');
       return;
@@ -230,7 +232,6 @@ export function AttachmentUpload({
         size: 0,
         name: displayName,
         detail: urlKind === 'image' ? 'auto' : undefined,
-        parser: urlKind === 'pdf' ? 'auto' : undefined,
       },
     ]);
     setUrl('');
@@ -238,14 +239,9 @@ export function AttachmentUpload({
     closeUrl();
   };
 
-  const parser = attachments.find((attachment) => attachment.kind === 'pdf')?.parser ?? 'auto';
-  const setParser = (value: string | null) => {
-    const selected = (value ?? 'auto') as PdfParser;
-    onAttachmentsChange(attachments.map((attachment) =>
-      attachment.kind === 'pdf' ? { ...attachment, parser: selected } : attachment));
-  };
-
-  if (supportedKinds.length === 0) return null;
+  if (supportedKinds.length === 0) {
+    return attachments.length ? <AttachmentPreview attachments={attachments} onRemove={remove} /> : null;
+  }
 
   return (
     <Stack gap="xs">
@@ -277,28 +273,6 @@ export function AttachmentUpload({
 
       {attachments.length > 0 && <AttachmentPreview attachments={attachments} onRemove={remove} />}
 
-      {attachments.some((attachment) => attachment.kind === 'pdf') && (
-        <>
-          <Select
-            label="PDF parser"
-            size="xs"
-            value={parser}
-            onChange={setParser}
-            data={[
-              { value: 'auto', label: 'Auto (native, then Cloudflare AI)' },
-              { value: 'native', label: 'Native model processing' },
-              { value: 'cloudflare-ai', label: 'Cloudflare AI (free text extraction)' },
-              { value: 'mistral-ocr', label: 'Mistral OCR (paid per page)' },
-            ]}
-          />
-          {parser === 'mistral-ocr' && (
-            <Alert color="yellow" p="xs">
-              <Text size="xs">Mistral OCR adds OpenRouter per-page charges, including for BYOK requests.</Text>
-            </Alert>
-          )}
-        </>
-      )}
-
       {error && <Alert color="red" p="xs"><Text size="xs">{error}</Text></Alert>}
 
       <Modal opened={urlOpened} onClose={closeUrl} title="Attach URL" size="sm">
@@ -306,14 +280,15 @@ export function AttachmentUpload({
           <Select
             label="Attachment type"
             data={urlKinds}
-            value={urlKind}
-            onChange={(value) => setUrlKind((value ?? urlKinds[0]?.value ?? 'image') as AttachmentKind)}
+            value={urlKind ?? null}
+            allowDeselect={false}
+            onChange={(value) => setUrlKind(value ?? undefined)}
           />
           <TextInput label="HTTPS URL" value={url} onChange={(event) => setUrl(event.currentTarget.value)} />
           <TextInput label="Display name" value={urlName} onChange={(event) => setUrlName(event.currentTarget.value)} />
           <Group justify="flex-end">
             <Button variant="default" onClick={closeUrl}>Cancel</Button>
-            <Button onClick={addUrl}>Attach</Button>
+            <Button disabled={!urlKind} onClick={addUrl}>Attach</Button>
           </Group>
         </Stack>
       </Modal>

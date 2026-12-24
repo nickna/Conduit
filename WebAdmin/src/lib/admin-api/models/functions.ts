@@ -1,3 +1,5 @@
+import type { components } from '@/generated/admin-api';
+
 /** Function provider type (e.g., Exa, Tavily) */
 export const FunctionProviderType = {
   Exa: 'exa',
@@ -98,54 +100,13 @@ export interface UpdateFunctionConfigurationDto {
 // Function Credential
 // ============================================================================
 
-export interface FunctionCredentialDto {
-  id: number;
-  providerType: FunctionProviderType;
-  functionConfigurationId?: number | null;
-  keyName?: string | null;
-  apiKey?: string | null;
-  baseUrl?: string | null;
-  organization?: string | null;
-  functionAccountGroup: number;
-  isPrimary: boolean;
-  isEnabled: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateFunctionCredentialDto {
-  providerType: FunctionProviderType;
-  keyName: string;
-  apiKey: string;
-  baseUrl?: string; // Optional per-credential base URL override
-  functionConfigurationId?: number; // Set to scope this credential to a single config (MCP tokens)
-  functionAccountGroup?: number; // Default: 0
-  isPrimary?: boolean; // Default: false
-  isEnabled?: boolean; // Default: true
-}
-
-export interface UpdateFunctionCredentialDto {
-  id: number;
-  keyName?: string;
-  apiKey?: string;
-  baseUrl?: string | null;
-  organization?: string | null;
-  functionAccountGroup?: number;
-  isPrimary?: boolean;
-  isEnabled?: boolean;
-}
-
-export interface TestCredentialRequestDto {
-  credentialId: number;
-  apiKeyOverride?: string;
-}
-
-export interface TestCredentialResponseDto {
-  success: boolean;
-  message?: string;
-  details?: Record<string, unknown>;
-  durationMs: number;
-}
+type Credential = components['schemas']['FunctionCredentialDto'];
+export type FunctionCredentialDto = Credential & Required<Pick<Credential,
+  'id' | 'providerType' | 'isPrimary' | 'isEnabled' | 'functionAccountGroup'>>;
+export type CreateFunctionCredentialDto = components['schemas']['CreateFunctionCredentialRequest'];
+export type UpdateFunctionCredentialDto = components['schemas']['UpdateFunctionCredentialRequest'];
+export type TestCredentialRequestDto = components['schemas']['TestFunctionCredentialRequest'];
+export type TestCredentialResponseDto = components['schemas']['FunctionCredentialTestResultDto'];
 
 // ============================================================================
 // Function Cost
