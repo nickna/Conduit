@@ -2,6 +2,7 @@ using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Repositories;
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
+using ConduitLLM.Persistence;
 using ConduitLLM.Tests.TestInfrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -225,12 +226,12 @@ public sealed class FunctionExecutionRepositoryLifecycleTests : IAsyncLifetime
     public async Task DeleteOldExecutionsAsync_UsesStrictCutoffAndPreservesNewerRows()
     {
         var cutoff = DateTime.UtcNow.AddDays(-7);
-        var old = DurableLifecycleTestData.NewFunctionExecution(cutoff.AddHours(-1));
-        var boundary = DurableLifecycleTestData.NewFunctionExecution(cutoff);
-        var recent = DurableLifecycleTestData.NewFunctionExecution(cutoff.AddHours(1));
+        var old = DurableLifecycleTestData.NewFunctionExecution(cutoff.AddHours(-1), ExecutionState.Completed);
+        var boundary = DurableLifecycleTestData.NewFunctionExecution(cutoff, ExecutionState.Completed);
+        var recent = DurableLifecycleTestData.NewFunctionExecution(cutoff.AddHours(1), ExecutionState.Completed);
         await SeedExecutionsAsync(old, boundary, recent);
 
-        Assert.Equal(1, await _repository.DeleteOldExecutionsAsync(cutoff));
+        Assert.Equal(1, await _repository.DeleteOldExecutionsAsync(new(cutoff)));
 
         await using var verification = _database.CreateContext();
         var ids = await verification.FunctionExecutions.AsNoTracking()
@@ -241,6 +242,49 @@ public sealed class FunctionExecutionRepositoryLifecycleTests : IAsyncLifetime
         Assert.Contains(recent.Id, ids);
         Assert.True(await verification.FunctionConfigurations.AnyAsync(
             c => c.Id == DurableLifecycleTestData.FunctionConfigurationId));
+    }
+
+    [Fact]
+    public async Task Cleanup_RollsBackStalePreviewsAndProtectsOtherScopesAndUnfinishedWork()
+    {
+        var old = DateTime.UtcNow.AddDays(-42);
+        var completed = DurableLifecycleTestData.NewFunctionExecution(old, ExecutionState.Completed);
+        var retry = DurableLifecycleTestData.NewFunctionExecution(old, ExecutionState.Failed);
+        retry.NextRetryAt = DateTime.UtcNow;
+        await SeedExecutionsAsync(completed, retry,
+            DurableLifecycleTestData.NewFunctionExecution(old),
+            DurableLifecycleTestData.NewFunctionExecution(old, ExecutionState.Running),
+            NewLeasedExecution(old, ExecutionState.Failed, DateTime.UtcNow.AddDays(-1)),
+            DurableLifecycleTestData.NewFunctionExecution(old, ExecutionState.Cancelled));
+        var scope = new FunctionExecutionCleanup(DateTime.UtcNow.AddDays(-30));
+        Assert.Equal(2, await _repository.CountForCleanupAsync(scope));
+        Assert.Equal(0, await _repository.CountForCleanupAsync(scope with { ConfigurationId = 999 }));
+        Assert.Null(await _repository.DeleteOldExecutionsAsync(scope, 3));
+        Assert.Equal(2, await _repository.CountForCleanupAsync(scope));
+        Assert.Equal(1, await _repository.DeleteOldExecutionsAsync(scope with
+        {
+            ConfigurationId = DurableLifecycleTestData.FunctionConfigurationId, State = ExecutionState.Completed
+        }, 1));
+        await using var db = _database.CreateContext();
+        Assert.Equal(5, await db.FunctionExecutions.CountAsync());
+        Assert.False(await db.FunctionExecutions.AnyAsync(e => e.Id == completed.Id));
+    }
+
+    [Fact]
+    public async Task DeleteConfiguration_RefusesNewHistoryAfterPreviewAndDeletesUnusedConfiguration()
+    {
+        var repository = new FunctionConfigurationRepository(
+            _database.CreateDbContextFactory(), NullLogger<FunctionConfigurationRepository>.Instance);
+        var id = DurableLifecycleTestData.FunctionConfigurationId;
+        var preview = await repository.GetDeletionImpactAsync(id);
+        Assert.Equal(0, preview!.Executions);
+        var execution = DurableLifecycleTestData.NewFunctionExecution(DateTime.UtcNow.AddDays(-40), ExecutionState.Completed);
+        await SeedExecutionsAsync(execution);
+        Assert.False(await repository.DeleteAsync(id));
+        Assert.Equal(1, (await repository.GetDeletionImpactAsync(id))!.Executions);
+        Assert.Equal(1, await _repository.DeleteOldExecutionsAsync(new(DateTime.UtcNow.AddDays(-30))));
+        Assert.True(await repository.DeleteAsync(id));
+        Assert.Null(await repository.GetDeletionImpactAsync(id));
     }
 
     private async Task SeedExecutionsAsync(params FunctionExecution[] executions)

@@ -84,7 +84,7 @@ export default function ModelCostsPage() {
         isOpen={importModalOpen}
         onClose={() => setImportModalOpen(false)}
         onSuccess={() => {
-          setImportModalOpen(false);
+          void queryClient.invalidateQueries({ queryKey: ['models'] });
           handleRefresh();
         }}
       />

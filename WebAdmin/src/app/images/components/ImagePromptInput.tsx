@@ -8,10 +8,11 @@ import { MediaPromptInput } from '@/app/components/media';
 import { MediaGenerationStatus } from '@/app/types/media';
 
 interface ImagePromptInputProps {
+  modelAvailable: boolean;
   dynamicParameters?: Record<string, unknown>;
 }
 
-export default function ImagePromptInput({ dynamicParameters }: ImagePromptInputProps) {
+export default function ImagePromptInput({ dynamicParameters, modelAvailable }: ImagePromptInputProps) {
   const { 
     prompt, 
     status, 
@@ -28,11 +29,11 @@ export default function ImagePromptInput({ dynamicParameters }: ImagePromptInput
   }, [setPrompt]);
 
   const handleGenerate = useCallback(() => {
-    if (!localPrompt.trim()) {
+    if (!modelAvailable || !localPrompt.trim() || status === MediaGenerationStatus.Generating) {
       return;
     }
     void generateImages(dynamicParameters);
-  }, [localPrompt, generateImages, dynamicParameters]);
+  }, [localPrompt, generateImages, dynamicParameters, modelAvailable, status]);
 
   const handleClear = useCallback(() => {
     clearResults();
@@ -68,7 +69,7 @@ export default function ImagePromptInput({ dynamicParameters }: ImagePromptInput
         
         <Button
           onClick={() => void handleGenerate()}
-          disabled={!localPrompt.trim() || isGenerating}
+          disabled={!modelAvailable || !localPrompt.trim() || isGenerating}
           leftSection={<IconPalette size={16} />}
           loading={isGenerating}
         >

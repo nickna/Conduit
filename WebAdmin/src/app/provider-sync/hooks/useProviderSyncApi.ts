@@ -50,7 +50,7 @@ export function useApplyDrift() {
   return useAdminMutation<DriftActionResultDto, number>({
     mutationFn: (id) => (client) => client.providerSync.apply(id),
     onSuccess: result => reportReview('Applied', result),
-    invalidateKeys: [DRIFT_QUERY_KEY],
+    invalidateKeys: [DRIFT_QUERY_KEY, 'model-mappings', 'models', 'model-costs'],
   });
 }
 
@@ -66,7 +66,7 @@ export function useBulkApplyDrift() {
   return useAdminMutation<BulkDriftActionResponse, number[]>({
     mutationFn: (ids) => (client) => client.providerSync.applyBulk(ids),
     onSuccess: result => reportReview('Applied', result),
-    invalidateKeys: [DRIFT_QUERY_KEY],
+    invalidateKeys: [DRIFT_QUERY_KEY, 'model-mappings', 'models', 'model-costs'],
   });
 }
 

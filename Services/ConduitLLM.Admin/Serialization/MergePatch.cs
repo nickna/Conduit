@@ -62,6 +62,12 @@ public sealed class MergePatch<T> where T : class
 
     public bool IsDefined(string clrPropertyName) => _fields.ContainsKey(JsonName(clrPropertyName));
 
+    // Some dictionary keys have domain-specific identities. Their merge needs the original
+    // member names and the distinction between an omitted member and an explicit null.
+    internal JsonElement? GetObjectPatch(string clrPropertyName) =>
+        _mergeObjects && _fields.TryGetValue(JsonName(clrPropertyName), out var field) &&
+        field.ValueKind == JsonValueKind.Object ? field : null;
+
     public bool TryGetPatchedProperty<TValue>(string clrPropertyName, TValue currentValue, out TValue patchedValue)
     {
         var name = JsonName(clrPropertyName);

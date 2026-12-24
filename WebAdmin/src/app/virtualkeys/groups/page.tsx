@@ -31,7 +31,7 @@ import {
 import { TablePagination } from '@/components/common/TablePagination';
 import { usePaginatedData } from '@/hooks/usePaginatedData';
 import { StatCardGrid } from '@/components/common/StatCardGrid';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useDisclosure } from '@mantine/hooks';
 import { useSearchParams } from 'next/navigation';
@@ -55,28 +55,29 @@ export default function VirtualKeyGroupsPage() {
     queryFn: ({ signal }) => withAdminClient(client => client.virtualKeyGroups.listAll({ signal })),
   });
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedGroup, setSelectedGroup] = useState<VirtualKeyGroupDto | null>(null);
-  const searchParams = useSearchParams();
-
-  // Modal states
+  const [dialog, setDialog] = useState<{
+    kind: 'view' | 'edit' | 'credits' | 'history';
+    group: VirtualKeyGroupDto;
+  } | null>(null);
   const [createModalOpened, { open: openCreateModal, close: closeCreateModal }] = useDisclosure(false);
-  const [viewModalOpened, { open: openViewModal, close: closeViewModal }] = useDisclosure(false);
-  const [editModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
-  const [creditsModalOpened, { open: openCreditsModal, close: closeCreditsModal }] = useDisclosure(false);
-  const [transactionHistoryOpened, { open: openTransactionHistory, close: closeTransactionHistory }] = useDisclosure(false);
+  const linkedId = useSearchParams().get('groupId');
+  const consumedLink = useRef<string | null>(null);
 
-  // Handle groupId parameter to auto-open modal
+  // A background list refresh must never retarget an open operation.
   useEffect(() => {
-    const groupIdParam = searchParams.get('groupId');
-    if (groupIdParam && groups?.length) {
-      const groupId = parseInt(groupIdParam, 10);
-      const group = groups.find(g => g.id === groupId);
-      if (group) {
-        setSelectedGroup(group);
-        openViewModal();
-      }
+    if (!linkedId) {
+      consumedLink.current = null;
+      return;
     }
-  }, [searchParams, groups, openViewModal]);
+    if (consumedLink.current === linkedId || dialog || createModalOpened) return;
+    const group = groups?.find(g => String(g.id) === linkedId);
+    if (group) {
+      consumedLink.current = linkedId;
+      setDialog({ kind: 'view', group });
+    }
+  }, [linkedId, groups, dialog, createModalOpened]);
+
+  const closeDialog = () => setDialog(null);
 
   // Filter groups based on search
   const filteredGroups = (groups ?? []).filter((group) => {
@@ -97,21 +98,6 @@ export default function VirtualKeyGroupsPage() {
     totalGroups: filteredGroups.length,
     totalBalance: filteredGroups.reduce((sum, g) => sum + g.balance, 0),
     zeroBalanceGroups: filteredGroups.filter(g => g.balance <= 0).length,
-  };
-
-  const handleViewGroup = (group: VirtualKeyGroupDto) => {
-    setSelectedGroup(group);
-    openViewModal();
-  };
-
-  const handleAddCredits = (group: VirtualKeyGroupDto) => {
-    setSelectedGroup(group);
-    openCreditsModal();
-  };
-
-  const handleViewTransactionHistory = (group: VirtualKeyGroupDto) => {
-    setSelectedGroup(group);
-    openTransactionHistory();
   };
 
   const statCards = [
@@ -135,7 +121,7 @@ export default function VirtualKeyGroupsPage() {
     },
   ];
 
-  if (error) {
+  if (error && !groups) {
     return (
       <Stack gap="xl">
         <div>
@@ -148,7 +134,7 @@ export default function VirtualKeyGroupsPage() {
           title="Error loading virtual key groups"
           color="red"
         >
-          {error.message}
+          <Button variant="light" onClick={() => void fetchGroups()}>Retry</Button>
         </Alert>
       </Stack>
     );
@@ -156,6 +142,11 @@ export default function VirtualKeyGroupsPage() {
 
   return (
     <Stack gap="xl">
+      {error && (
+        <Alert color="orange" title="Could not refresh group balances">
+          <Button variant="light" onClick={() => void fetchGroups()}>Retry</Button>
+        </Alert>
+      )}
       <Group justify="space-between">
         <div>
           <Title order={1}>Virtual Key Groups</Title>
@@ -244,28 +235,25 @@ export default function VirtualKeyGroupsPage() {
                           <Menu.Dropdown>
                             <Menu.Item
                               leftSection={<IconEye style={{ width: rem(14), height: rem(14) }} />}
-                              onClick={() => handleViewGroup(group)}
+                              onClick={() => setDialog({ kind: 'view', group })}
                             >
                               View Details
                             </Menu.Item>
                             <Menu.Item
                               leftSection={<IconPencil style={{ width: rem(14), height: rem(14) }} />}
-                              onClick={() => {
-                                setSelectedGroup(group);
-                                openEditModal();
-                              }}
+                              onClick={() => setDialog({ kind: 'edit', group })}
                             >
                               Edit Group &amp; Limits
                             </Menu.Item>
                             <Menu.Item
                               leftSection={<IconHistory style={{ width: rem(14), height: rem(14) }} />}
-                              onClick={() => handleViewTransactionHistory(group)}
+                              onClick={() => setDialog({ kind: 'history', group })}
                             >
                               Transaction History
                             </Menu.Item>
                             <Menu.Item
                               leftSection={<IconCash style={{ width: rem(14), height: rem(14) }} />}
-                              onClick={() => handleAddCredits(group)}
+                              onClick={() => setDialog({ kind: 'credits', group })}
                               color={group.balance <= 0 ? 'red' : undefined}
                             >
                               Add Credits
@@ -301,31 +289,23 @@ export default function VirtualKeyGroupsPage() {
         onSuccess={() => void fetchGroups()}
       />
 
-      <ViewVirtualKeyGroupModal
-        opened={viewModalOpened}
-        onClose={closeViewModal}
-        group={selectedGroup}
-      />
-
-      <EditVirtualKeyGroupModal
-        opened={editModalOpened}
-        onClose={closeEditModal}
-        group={selectedGroup}
-        onSuccess={() => void fetchGroups()}
-      />
-
-      <AddCreditsModal
-        opened={creditsModalOpened}
-        onClose={closeCreditsModal}
-        group={selectedGroup}
-        onSuccess={() => void fetchGroups()}
-      />
-
-      <TransactionHistoryModal
-        opened={transactionHistoryOpened}
-        onClose={closeTransactionHistory}
-        group={selectedGroup}
-      />
+      {dialog?.kind === 'view' && (
+        <ViewVirtualKeyGroupModal opened onClose={closeDialog} group={dialog.group} />
+      )}
+      {dialog?.kind === 'edit' && (
+        <EditVirtualKeyGroupModal opened onClose={closeDialog} group={dialog.group} onSuccess={() => void fetchGroups()} />
+      )}
+      {dialog?.kind === 'credits' && (
+        <AddCreditsModal
+          opened
+          onClose={closeDialog}
+          group={groups?.find(group => group.id === dialog.group.id) ?? dialog.group}
+          onSuccess={() => void fetchGroups()}
+        />
+      )}
+      {dialog?.kind === 'history' && (
+        <TransactionHistoryModal opened onClose={closeDialog} group={dialog.group} />
+      )}
     </Stack>
   );
 }

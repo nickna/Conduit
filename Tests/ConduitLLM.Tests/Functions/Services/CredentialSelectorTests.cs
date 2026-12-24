@@ -8,15 +8,29 @@ public class CredentialSelectorTests
 {
     private const int ConfigId = 7;
 
-    private static FunctionCredential Cred(int id, int? configId, bool primary = false, bool enabled = true) => new()
+    private static FunctionCredential Cred(int id, int? configId, bool primary = false, bool enabled = true,
+        FunctionProviderType provider = FunctionProviderType.Exa) => new()
     {
         Id = id,
-        ProviderType = FunctionProviderType.Mcp,
+        ProviderType = provider,
         FunctionConfigurationId = configId,
         IsPrimary = primary,
         IsEnabled = enabled,
         ApiKey = $"key-{id}"
     };
+
+    [Fact]
+    public void SelectForConfiguration_McpNeverFallsBackToOtherServersOrGlobalCredentials()
+    {
+        var credentials = new[]
+        {
+            Cred(1, null, primary: true, provider: FunctionProviderType.Mcp),
+            Cred(2, ConfigId + 1, provider: FunctionProviderType.Mcp),
+            Cred(3, ConfigId, enabled: false, provider: FunctionProviderType.Mcp)
+        };
+        Assert.Null(CredentialSelector.SelectForConfiguration(credentials, ConfigId));
+        Assert.Equal(2, CredentialSelector.SelectForConfiguration(credentials, ConfigId + 1)!.Id);
+    }
 
     [Fact]
     public void PrefersConfigScopedOverGlobal()

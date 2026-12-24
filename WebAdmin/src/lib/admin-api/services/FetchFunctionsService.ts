@@ -17,8 +17,6 @@ type ConfigurationWire = components['schemas']['FunctionConfigurationDto'];
 type CreateConfigurationWire = components['schemas']['CreateFunctionConfigurationRequest'];
 type UpdateConfigurationWire = components['schemas']['UpdateFunctionConfigurationRequest'];
 type CredentialWire = components['schemas']['FunctionCredentialDto'];
-type CreateCredentialWire = components['schemas']['CreateFunctionCredentialRequest'];
-type UpdateCredentialWire = components['schemas']['UpdateFunctionCredentialRequest'];
 type CostWire = components['schemas']['FunctionCostDto'];
 type CreateCostWire = components['schemas']['CreateFunctionCostDto'];
 type UpdateCostWire = components['schemas']['UpdateFunctionCostDto'];
@@ -40,12 +38,39 @@ const parseStructuredJson = (value: string | null | undefined, field: string): R
   }
 };
 
-const configurationFromWire = (value: ConfigurationWire): FunctionConfigurationDto => ({
-  ...value,
-  providerSettings: stringifyStructuredJson(value.providerSettings),
-  parameterSchema: stringifyStructuredJson(value.parameterSchema),
-}) as unknown as FunctionConfigurationDto;
-const credentialFromWire = (value: CredentialWire): FunctionCredentialDto => value as unknown as FunctionCredentialDto;
+function configurationFromWire(value: ConfigurationWire): FunctionConfigurationDto {
+  if (!value.id || !value.providerType || !value.purpose || !value.defaultExecutionMode) {
+    throw new ValidationError('Incomplete function configuration returned by Admin');
+  }
+  return {
+    ...value,
+    id: value.id,
+    providerType: value.providerType,
+    purpose: value.purpose,
+    defaultExecutionMode: value.defaultExecutionMode,
+    description: value.description ?? undefined,
+    isEnabled: value.isEnabled ?? false,
+    providerSettings: stringifyStructuredJson(value.providerSettings),
+    parameterSchema: stringifyStructuredJson(value.parameterSchema),
+    createdAt: value.createdAt ?? '',
+    updatedAt: value.updatedAt ?? '',
+  };
+}
+
+function credentialFromWire(value: CredentialWire): FunctionCredentialDto {
+  if (!value.id || !value.providerType) {
+    throw new ValidationError('Admin returned a credential without an ID or provider. Check the Admin API version.');
+  }
+  return {
+    ...value,
+    id: value.id,
+    providerType: value.providerType,
+    isPrimary: value.isPrimary ?? false,
+    isEnabled: value.isEnabled ?? false,
+    functionAccountGroup: value.functionAccountGroup ?? 0,
+  };
+}
+
 const executionFromWire = (value: ExecutionWire): FunctionExecutionDto => ({
   id: value.id ?? '',
   functionId: value.functionId ?? 0,
@@ -113,9 +138,9 @@ function validateCreateConfiguration(data: CreateFunctionConfigurationDto): void
   if (data.timeoutSeconds !== undefined && data.timeoutSeconds < 1) throw new ValidationError('timeoutSeconds must be at least 1');
 }
 function validateCreateCredential(data: CreateFunctionCredentialDto): void {
-  validateRequired(data, ['providerType', 'keyName', 'apiKey']);
-  validateStringLength(data.keyName, 1, 255, 'keyName');
-  validateStringLength(data.apiKey, 1, 1000, 'apiKey');
+  validateRequired(data, ['providerType', 'keyName']);
+  validateStringLength(data.keyName ?? '', 1, 255, 'keyName');
+  if (data.apiKey) validateStringLength(data.apiKey, 1, 1000, 'apiKey');
 }
 function validateCreateCost(data: CreateFunctionCostDto): void {
   validateRequired(data, ['costName', 'providerType', 'pricingModel']);
@@ -124,6 +149,16 @@ function validateCreateCost(data: CreateFunctionCostDto): void {
 
 export class FetchFunctionConfigurationsService {
   constructor(private readonly client: FetchBaseApiClient) {}
+  async getSupportedProviders(config?: RequestConfig) {
+    return this.client.executeContractRead('/v1/admin/function-configurations/providers',
+      (c, o) => c.GET('/v1/admin/function-configurations/providers', o), config);
+  }
+  async previewDeletion(id: number, config?: RequestConfig) {
+    return this.client.executeContractRead(`/v1/admin/function-configurations/deletion-preview/${id}`,
+      (c, o) => c.GET('/v1/admin/function-configurations/deletion-preview/{id}', {
+        ...o, params: { path: { id } },
+      }), config);
+  }
   async list(config?: RequestConfig): Promise<FunctionConfigurationDto[]> {
     const rows = await readAllPages(query => this.client.executeContractRead(
       '/v1/admin/function-configurations',
@@ -148,7 +183,7 @@ export class FetchFunctionConfigurationsService {
       ...data,
       providerSettings: parseStructuredJson(data.providerSettings, 'providerSettings'),
       parameterSchema: parseStructuredJson(data.parameterSchema, 'parameterSchema'),
-    } as unknown as CreateConfigurationWire;
+    } satisfies CreateConfigurationWire;
     const result = await this.client.executeContractOperation<ConfigurationWire, CreateConfigurationWire>('/v1/admin/function-configurations', HttpMethod.POST, (c, o) => c.POST('/v1/admin/function-configurations', { ...o, body }), config, body);
     return configurationFromWire(result);
   }
@@ -157,7 +192,7 @@ export class FetchFunctionConfigurationsService {
       ...data,
       providerSettings: parseStructuredJson(data.providerSettings, 'providerSettings'),
       parameterSchema: parseStructuredJson(data.parameterSchema, 'parameterSchema'),
-    } as unknown as UpdateConfigurationWire;
+    } satisfies UpdateConfigurationWire;
     const result = await this.client.executeContractOperation<ConfigurationWire, UpdateConfigurationWire>(`/v1/admin/function-configurations/${id}`, HttpMethod.PATCH, (c, o) => c.PATCH('/v1/admin/function-configurations/{id}', { ...o, params: { path: { id } }, body }), config, body);
     return configurationFromWire(result);
   }
@@ -186,10 +221,21 @@ export class FetchFunctionCredentialsService {
     ), config?.signal);
     return rows.map(credentialFromWire);
   }
-  async create(data: CreateFunctionCredentialDto, config?: RequestConfig): Promise<FunctionCredentialDto> { validateCreateCredential(data); const body = data as unknown as CreateCredentialWire; const result = await this.client.executeContractOperation<CredentialWire, CreateCredentialWire>('/v1/admin/function-credentials', HttpMethod.POST, (c, o) => c.POST('/v1/admin/function-credentials', { ...o, body }), config, body); return credentialFromWire(result); }
-  async update(id: number, data: UpdateFunctionCredentialDto, config?: RequestConfig): Promise<FunctionCredentialDto> { const body = data as unknown as UpdateCredentialWire; const result = await this.client.executeContractOperation<CredentialWire, UpdateCredentialWire>(`/v1/admin/function-credentials/${id}`, HttpMethod.PATCH, (c, o) => c.PATCH('/v1/admin/function-credentials/{id}', { ...o, params: { path: { id } }, body }), config, body); return credentialFromWire(result); }
+  async create(body: CreateFunctionCredentialDto, config?: RequestConfig): Promise<FunctionCredentialDto> {
+    validateCreateCredential(body);
+    const saved = await this.client.executeContractOperation<CredentialWire, CreateFunctionCredentialDto>(
+      '/v1/admin/function-credentials', HttpMethod.POST,
+      (c, o) => c.POST('/v1/admin/function-credentials', { ...o, body }), config, body);
+    return credentialFromWire(saved);
+  }
+  async update(id: number, body: UpdateFunctionCredentialDto, config?: RequestConfig): Promise<FunctionCredentialDto> {
+    const saved = await this.client.executeContractOperation<CredentialWire, UpdateFunctionCredentialDto>(
+      `/v1/admin/function-credentials/${id}`, HttpMethod.PATCH,
+      (c, o) => c.PATCH('/v1/admin/function-credentials/{id}', { ...o, params: { path: { id } }, body }), config, body);
+    return credentialFromWire(saved);
+  }
   async deleteById(id: number, config?: RequestConfig): Promise<void> { return this.client.executeContractOperation(`/v1/admin/function-credentials/${id}`, HttpMethod.DELETE, (c, o) => c.DELETE('/v1/admin/function-credentials/{id}', { ...o, params: { path: { id } } }), config); }
-  async testCredential(data: TestCredentialRequestDto, config?: RequestConfig): Promise<TestCredentialResponseDto> { return this.client.executeContractOperation('/v1/admin/function-credentials/test', HttpMethod.POST, (c, o) => c.POST('/v1/admin/function-credentials/test', { ...o, body: data }), config, data) as Promise<TestCredentialResponseDto>; }
+  async testCredential(data: TestCredentialRequestDto, config?: RequestConfig): Promise<TestCredentialResponseDto> { return this.client.executeContractOperation('/v1/admin/function-credentials/test', HttpMethod.POST, (c, o) => c.POST('/v1/admin/function-credentials/test', { ...o, body: data }), config, data); }
 }
 
 export class FetchFunctionCostsService {
@@ -247,5 +293,18 @@ export class FetchFunctionExecutionsService {
     );
     return { ...result, data: result.data.map(executionFromWire) };
   }
-  async cleanup(olderThanDays = 30, config?: RequestConfig): Promise<{ deletedCount: number; message: string }> { return this.client.executeContractOperation(`/v1/admin/function-executions/cleanup?olderThanDays=${olderThanDays}`, HttpMethod.DELETE, (c, o) => c.DELETE('/v1/admin/function-executions/cleanup', { ...o, params: { query: { olderThanDays } } }), config) as Promise<{ deletedCount: number; message: string }>; }
+  async previewCleanup(query: ExecutionCleanupScope, config?: RequestConfig) {
+    return this.client.executeContractRead('/v1/admin/function-executions/cleanup',
+      (c, o) => c.GET('/v1/admin/function-executions/cleanup', { ...o, params: { query } }), config);
+  }
+  async cleanup(query: ExecutionCleanupScope & { cutoff: string; expectedCount: number }, config?: RequestConfig) {
+    return this.client.executeContractOperation('/v1/admin/function-executions/cleanup', HttpMethod.DELETE,
+      (c, o) => c.DELETE('/v1/admin/function-executions/cleanup', { ...o, params: { query } }), config);
+  }
+}
+
+interface ExecutionCleanupScope {
+  olderThanDays: number;
+  functionConfigurationId?: number;
+  state?: string;
 }

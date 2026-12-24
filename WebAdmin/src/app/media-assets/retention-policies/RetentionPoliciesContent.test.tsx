@@ -12,13 +12,13 @@ const policy = {
   softDeleteGracePeriodDays: 7, respectRecentAccess: true, recentAccessWindowDays: 3,
   quotaExceededBehavior: 'reject', isDefault: false,
 };
-async function setup() {
+async function setup(overrides = {}) {
   const assignRetentionPolicyToGroup = jest.fn().mockResolvedValue(undefined);
   const deleteRetentionPolicy = jest.fn().mockResolvedValue(undefined);
   const getRetentionPolicy = jest.fn().mockResolvedValue({ ...policy, virtualKeyGroups: [{ id: 7 }] });
   jest.mocked(withAdminClient).mockImplementation(callback => callback({
     media: {
-      getRetentionPolicies: async () => [policy, { ...policy, id: 3, name: 'Long retention' }, { ...policy, id: 4, name: 'Inactive', isActive: false }],
+      getRetentionPolicies: async () => [{ ...policy, ...overrides }, { ...policy, id: 3, name: 'Long retention' }, { ...policy, id: 4, name: 'Inactive', isActive: false }],
       getCleanupServiceStatus: async () => ({ isPublicMediaBaseUrlConfigured: false }),
       getRetentionPolicy, assignRetentionPolicyToGroup, deleteRetentionPolicy,
     },
@@ -35,11 +35,22 @@ it('explains that policies are created active', async () => {
   expect(screen.queryByRole('switch', { name: /^Active/ })).toBeNull();
 });
 
-it('offers Active when editing', async () => {
-  const { actions } = await setup();
+it.each([
+  { isDefault: true, virtualKeyGroupCount: 0 },
+  { isDefault: false, virtualKeyGroupCount: 1 },
+])('requires reassignment before deactivating %j', async overrides => {
+  const { actions } = await setup(overrides);
+  fireEvent.click(actions);
+  fireEvent.click(await screen.findByText('Edit'));
+  expect(await screen.findByRole('switch', { name: /^Active/ })).toBeDisabled();
+});
+
+it('offers Active when editing an unused policy', async () => {
+  const { actions } = await setup({ virtualKeyGroupCount: 0 });
   fireEvent.click(actions);
   fireEvent.click(await screen.findByText('Edit'));
   expect(await screen.findByRole('switch', { name: /^Active/ })).toBeChecked();
+  expect(screen.getByRole('switch', { name: /^Active/ })).toBeEnabled();
 });
 
 it('requires reassignment and a separate delete after verifying the new group list', async () => {

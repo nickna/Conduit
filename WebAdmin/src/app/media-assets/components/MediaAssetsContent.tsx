@@ -1,14 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Stack, Group, Button, Select, Text } from '@mantine/core';
+import { useState } from 'react';
+import { Alert, Stack, Group, Button, Select, Text, Modal } from '@mantine/core';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { IconRefresh, IconTrash } from '@tabler/icons-react';
 import { notify } from '@/lib/notifications';
-import { modals } from '@mantine/modals';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { useMediaAssets } from '../hooks/useMediaAssets';
 import { useBulkSelection } from '@/hooks/useBulkSelection';
-import { MediaRecord, VirtualKeyInfo } from '../types';
+import type { MediaRecord } from '../types';
+import { startMediaDownload } from '../utils/download';
 import MediaStatsCards from './MediaStatsCards';
 import MediaFilterBar from './MediaFilterBar';
 import MediaGallery from './MediaGallery';
@@ -17,24 +18,112 @@ import BulkActionsBar from './BulkActionsBar';
 import CleanupModal from './CleanupModal';
 
 export default function MediaAssetsContent() {
-  const [selectedVirtualKey, setSelectedVirtualKey] = useState<number | undefined>();
-  const [selectedKeyGroup, setSelectedKeyGroup] = useState<number | undefined>();
-  const [virtualKeys, setVirtualKeys] = useState<VirtualKeyInfo[]>([]);
-  const [keyGroups, setKeyGroups] = useState<Array<{ id: number; name: string }>>([]);
-  const [loadingVirtualKeys, setLoadingVirtualKeys] = useState(true);
-  const [loadingKeyGroups, setLoadingKeyGroups] = useState(true);
-  const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
-  const [cleanupModalOpened, setCleanupModalOpened] = useState(false);
+  const [groupId, setGroupId] = useState<number>();
+  const [keyId, setKeyId] = useState<number>();
+  const [cleanupOpened, setCleanupOpened] = useState(false);
+  const queryClient = useQueryClient();
+  const groups = useQuery({
+    queryKey: ['media-key-groups'],
+    queryFn: ({ signal }) => withAdminClient(client => client.virtualKeyGroups.listAll({ signal })),
+  });
+  const keys = useQuery({
+    queryKey: ['media-keys', groupId],
+    queryFn: async ({ signal }) => {
+      const rows = await withAdminClient(client => client.virtualKeys.listAll({ signal }, groupId));
+      if (groupId !== undefined && rows.some(key => key.virtualKeyGroupId !== groupId)) {
+        throw new Error('Virtual keys did not match the requested group.');
+      }
+      return rows;
+    },
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  // Never expose cached data from a previous scope during a failed or pending lookup.
+  const available = keys.isSuccess && !keys.isFetching ? keys.data : [];
+  const current = keyId === undefined ? available[0] : available.find(key => key.id === keyId);
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['media-stats'] });
+    void queryClient.invalidateQueries({ queryKey: ['media-assets'] });
+  };
 
-  const {
-    media,
-    isLoading,
-    filters,
-    applyFilters,
-    deleteMedia,
-    restoreMedia,
-    refetch,
-  } = useMediaAssets(selectedVirtualKey);
+  return (
+    <Stack gap="xl">
+      <MediaStatsCards />
+      <Group justify="space-between">
+        <Group>
+          <Select
+            aria-label="Key group"
+            placeholder={groups.isPending ? 'Loading groups...' : 'All Key Groups'}
+            data={[
+              { value: '', label: 'All Key Groups' },
+              ...(groups.data ?? []).map(group => ({ value: String(group.id), label: group.groupName })),
+            ]}
+            value={groupId?.toString() ?? ''}
+            onChange={value => {
+              setCleanupOpened(false);
+              setKeyId(undefined);
+              setGroupId(value ? Number(value) : undefined);
+            }}
+            w={200}
+            disabled={groups.isPending}
+            clearable
+          />
+          <Select
+            aria-label="Virtual key"
+            placeholder={keys.isFetching ? 'Loading virtual keys...' : 'Select a virtual key'}
+            data={available.map(key => ({
+              value: String(key.id),
+              label: `${key.keyName} (${(key.keyPrefix ?? `vk_${key.id}`).slice(0, 8)}...)`,
+            }))}
+            value={current?.id?.toString() ?? null}
+            onChange={value => setKeyId(value ? Number(value) : undefined)}
+            w={350}
+            disabled={!available.length}
+            allowDeselect={false}
+          />
+        </Group>
+        <Group>
+          <Button variant="light" leftSection={<IconRefresh size={16} />}
+            loading={keys.isFetching}
+            onClick={() => {
+              refresh();
+              if (!current || keys.isError) void keys.refetch();
+              if (groups.isError) void groups.refetch();
+            }}>
+            Refresh
+          </Button>
+          <Button variant="light" color="orange" leftSection={<IconTrash size={16} />}
+            disabled={!keys.isSuccess || keys.isFetching}
+            onClick={() => setCleanupOpened(true)}>
+            Cleanup Tools
+          </Button>
+        </Group>
+      </Group>
+      {groups.isError && <Alert color="red">Failed to load key groups. Refresh to try again.</Alert>}
+      {keys.isError && <Alert color="red">Failed to load virtual keys. Refresh to try again.</Alert>}
+      {keys.isSuccess && !keys.isFetching && !current && (
+        <Text c="dimmed">Select an available virtual key to view media.</Text>
+      )}
+      {current?.id !== undefined && (
+        <KeyMedia key={`${groupId}-${current.id}`} id={current.id} name={current.keyName} />
+      )}
+      <CleanupModal opened={cleanupOpened && keys.isSuccess && !keys.isFetching} onClose={() => setCleanupOpened(false)} onSuccess={refresh} />
+    </Stack>
+  );
+}
+
+function KeyMedia({ id, name }: { id: number; name: string }) {
+  const assets = useMediaAssets(id);
+  if (assets.error) return <Alert color="red">Failed to load media for {name}. Refresh to try again.</Alert>;
+  return <MediaResults id={id} name={name} assets={assets} />;
+}
+
+function MediaResults({ id, name, assets }: { id: number; name: string; assets: ReturnType<typeof useMediaAssets> }) {
+  const [selectedMedia, setSelectedMedia] = useState<MediaRecord | null>(null);
+  const [targets, setTargets] = useState<MediaRecord[]>([]);
+  const [deleting, setDeleting] = useState(false);
+  const { media, providers, isLoading, filters, applyFilters, deleteMedia, restoreMedia } = assets;
 
   const {
     selectedKeys: selectedIds,
@@ -43,252 +132,78 @@ export default function MediaAssetsContent() {
     clearSelection: deselectAll,
     getSelectedItems: getSelectedMedia,
   } = useBulkSelection({
-    items: media,
+    items: isLoading ? [] : media,
+    isSelectable: item => !item.deletedAt,
     getKey: (item) => item.id,
   });
 
-  // Fetch key groups
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const fetchKeyGroups = async () => {
-      try {
-        setLoadingKeyGroups(true);
-        const result = await withAdminClient(client =>
-          client.virtualKeyGroups.listAll({ signal })
-        );
-        const groups = result.map((group) => ({
-          id: group.id,
-          name: group.groupName
-        }));
-        setKeyGroups(groups);
-      } catch (error) {
-        console.error('Failed to fetch key groups:', error);
-        notify.error('Failed to load key groups');
-      } finally {
-        if (!signal.aborted) setLoadingKeyGroups(false);
-      }
-    };
-
-    void fetchKeyGroups();
-    return () => controller.abort();
-  }, []);
-
-  // Fetch virtual keys based on selected group
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const fetchVirtualKeys = async () => {
-      try {
-        setLoadingVirtualKeys(true);
-        const items = await withAdminClient(client => client.virtualKeys.listAll({ signal }, selectedKeyGroup));
-          
-        const virtualKeysData: VirtualKeyInfo[] = items.map(item => ({
-          id: item.id ?? 0,
-          name: item.keyName,
-          key: item.keyPrefix ?? `vk_${item.id ?? 'unknown'}`
-        }));
-        
-        setVirtualKeys(virtualKeysData);
-        
-        // Select first virtual key by default
-        if (virtualKeysData.length > 0) {
-          setSelectedVirtualKey(virtualKeysData[0].id);
-        } else {
-          setSelectedVirtualKey(undefined);
-        }
-      } catch (error) {
-        console.error('Failed to fetch virtual keys:', error);
-        notify.error('Failed to load virtual keys');
-      } finally {
-        if (!signal.aborted) setLoadingVirtualKeys(false);
-      }
-    };
-
-    void fetchVirtualKeys();
-    return () => controller.abort();
-  }, [selectedKeyGroup]);
-
-  const handleDeleteMedia = async (id: string) => {
-    modals.openConfirmModal({
-      title: 'Delete Media',
-      children: (
-        <Text size="sm">
-          Delete this media? When soft delete is enabled, it can be restored during
-          the configured recovery window; otherwise deletion is permanent.
-        </Text>
-      ),
-      labels: { confirm: 'Delete', cancel: 'Cancel' },
-      confirmProps: { color: 'red' },
-      onConfirm: () => {
-        void deleteMedia(id);
-      },
-    });
-  };
-
-  const handleBulkDelete = () => {
-    const count = selectedCount;
-    modals.openConfirmModal({
-      title: 'Delete Multiple Items',
-      children: (
-        <Text size="sm">
-          Delete {count} media items? Items can be restored during the configured
-          recovery window when soft delete is enabled.
-        </Text>
-      ),
-      labels: { confirm: 'Delete All', cancel: 'Cancel' },
-      confirmProps: { color: 'red' },
-      onConfirm: () => {
-        void (async () => {
-          const selectedMedia = getSelectedMedia();
-          let successCount = 0;
-          let failCount = 0;
-
-          for (const media of selectedMedia) {
-            const success = await deleteMedia(media.id, false);
-            if (success) {
-              successCount++;
-            } else {
-              failCount++;
-            }
-          }
-
-          deselectAll();
-
-          if (failCount === 0) {
-            notify.success(`Deleted ${successCount} media items`);
-          } else if (successCount === 0) {
-            notify.error(`Failed to delete ${failCount} media items`);
-          } else {
-            notify.warning(`Deleted ${successCount} of ${count} items. ${failCount} failed.`, 'Partial Success');
-          }
-        })();
-      },
-    });
+  const confirmDelete = async () => {
+    setDeleting(true);
+    let deleted = 0;
+    for (const target of targets) {
+      if (await deleteMedia(target.id, targets.length === 1)) deleted++;
+    }
+    if (targets.length > 1) {
+      if (deleted === targets.length) notify.success(`Deleted ${deleted} media items`);
+      else notify.error(`Deleted ${deleted} of ${targets.length} media items. Check the remaining selection.`);
+    }
+    setDeleting(false);
+    setTargets([]);
   };
 
   const handleBulkDownload = async () => {
-    const selectedMedia = getSelectedMedia();
-    
-    for (const media of selectedMedia) {
-      if (media.publicUrl) {
-        const link = document.createElement('a');
-        link.href = media.publicUrl;
-        link.download = `${media.mediaType}-${media.id}`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        
-        // Small delay between downloads
+    const selected = getSelectedMedia();
+    let started = 0;
+    for (const item of selected) {
+      if (startMediaDownload(item)) {
+        started++;
         await new Promise(resolve => setTimeout(resolve, 100));
       }
     }
-    
-    notify.success(`Downloaded ${selectedCount} files`);
+    const summary = `Started ${started} of ${selected.length} downloads`;
+    if (started === selected.length) notify.success(summary);
+    else notify.warning(`${summary}. Some files have no download URL.`);
   };
 
-  // Get unique providers from media
-  const providers = Array.from(new Set(media.map(m => m.provider).filter(Boolean))) as string[];
-
   return (
-    <Stack gap="xl">
-      <MediaStatsCards />
-
-      <Group justify="space-between">
-        <Group>
-          <Select
-            placeholder={loadingKeyGroups ? "Loading groups..." : "All Key Groups"}
-            data={[
-              { value: '', label: 'All Key Groups' },
-              ...keyGroups.map(group => ({
-                value: group.id.toString(),
-                label: group.name,
-              }))
-            ]}
-            value={selectedKeyGroup?.toString() ?? ''}
-            onChange={(value) => setSelectedKeyGroup(value ? parseInt(value) : undefined)}
-            w={200}
-            disabled={loadingKeyGroups}
-            clearable
-          />
-          <Select
-            placeholder={loadingVirtualKeys ? "Loading virtual keys..." : "Select a virtual key"}
-            data={virtualKeys.map(vk => ({
-              value: vk.id.toString(),
-              label: `${vk.name} (${vk.key.substring(0, 8)}...)`,
-            }))}
-            value={selectedVirtualKey?.toString()}
-            onChange={(value) => setSelectedVirtualKey(value ? parseInt(value) : undefined)}
-            w={350}
-            disabled={loadingVirtualKeys || virtualKeys.length === 0}
-            nothingFoundMessage="No virtual keys found"
-          />
-        </Group>
-
-        <Group>
-          <Button
-            variant="light"
-            leftSection={<IconRefresh size={16} />}
-            onClick={() => void refetch()}
-            loading={isLoading}
-          >
-            Refresh
-          </Button>
-          <Button
-            variant="light"
-            color="orange"
-            leftSection={<IconTrash size={16} />}
-            onClick={() => setCleanupModalOpened(true)}
-          >
-            Cleanup Tools
-          </Button>
-        </Group>
-      </Group>
-
-      <MediaFilterBar
-        filters={filters}
-        onFiltersChange={applyFilters}
-        providers={providers}
-        virtualKeyId={selectedVirtualKey}
-      />
-
+    <>
+      <MediaFilterBar filters={filters} onFiltersChange={applyFilters} providers={providers} />
       <BulkActionsBar
         selectedCount={selectedCount}
-        onDeleteSelected={() => void handleBulkDelete()}
+        onDeleteSelected={() => setTargets(getSelectedMedia())}
         onDownloadSelected={() => void handleBulkDownload()}
         onClearSelection={deselectAll}
       />
-
       <div>
-        <Group justify="space-between" mb="md">
-          <Text c="dimmed">
-            {media.length} media item{media.length !== 1 ? 's' : ''} found
-          </Text>
-        </Group>
-
+        {!isLoading && <Text mb="md" c="dimmed">
+          {media.length} media item{media.length !== 1 ? 's' : ''} found
+        </Text>}
         <MediaGallery
           media={media}
           loading={isLoading}
           selectedIds={selectedIds}
           onSelectMedia={toggleSelection}
           onViewMedia={setSelectedMedia}
-          onDeleteMedia={(id) => void handleDeleteMedia(id)}
-          onRestoreMedia={(id) => void restoreMedia(id)}
+          onDeleteMedia={mediaId => setTargets(media.filter(item => item.id === mediaId))}
+          onRestoreMedia={mediaId => void restoreMedia(mediaId)}
         />
       </div>
-
       <MediaDetailModal
         media={selectedMedia}
         opened={!!selectedMedia}
         onClose={() => setSelectedMedia(null)}
-        onDelete={(id) => void handleDeleteMedia(id)}
+        onDelete={mediaId => setTargets(media.filter(item => item.id === mediaId))}
       />
-
-      <CleanupModal
-        opened={cleanupModalOpened}
-        onClose={() => setCleanupModalOpened(false)}
-        onSuccess={() => void refetch()}
-      />
-    </Stack>
+      <Modal opened={targets.length > 0} onClose={() => { if (!deleting) setTargets([]); }}
+        title="Delete media" withCloseButton={!deleting}>
+        <Text>Delete {targets.length} selected {targets.length === 1 ? 'item' : 'items'} for {name} (key #{id})?
+          With soft delete enabled, you can restore them during the recovery window.
+          Otherwise deletion is permanent.</Text>
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" disabled={deleting} onClick={() => setTargets([])}>Cancel</Button>
+          <Button color="red" loading={deleting} onClick={() => void confirmDelete()}>Delete</Button>
+        </Group>
+      </Modal>
+    </>
   );
 }

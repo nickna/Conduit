@@ -1,6 +1,6 @@
 'use client';
 
-import { Stack, Paper, LoadingOverlay, Text } from '@mantine/core';
+import { Alert, Stack, Paper, LoadingOverlay, Text } from '@mantine/core';
 import { useRouter } from 'next/navigation';
 import { useVideoStore } from '../hooks/useVideoStore';
 import { ErrorDisplay } from '@/components/common/ErrorDisplay';
@@ -124,8 +124,10 @@ export default function VideoInterface() {
       <Paper p="md" withBorder>
         <Stack gap="md">
           <Text fw={600}>Model Selection</Text>
+          {!selectedDiscoveryModel && <Alert color="orange">Select an available model before generating video.</Alert>}
           <select
-            value={settings.model}
+            aria-label="Model"
+            value={selectedDiscoveryModel?.id ?? ''}
             onChange={(e) => updateSettings({ model: e.target.value })}
             className="form-select"
             style={{ 
@@ -165,7 +167,8 @@ export default function VideoInterface() {
       <VideoQueue />
 
       {/* Prompt Input */}
-      <EnhancedVideoPromptInput 
+      <EnhancedVideoPromptInput
+        modelAvailable={!!selectedDiscoveryModel}
         dynamicParameters={parameterState.getSubmitValues()}
       />
 

@@ -8,6 +8,7 @@ export {
   GatewayClient,
   ConduitGatewayClient,
   buildMessageContent,
+  inferAttachmentKind,
 } from "./client";
 export {
   isConduitError,

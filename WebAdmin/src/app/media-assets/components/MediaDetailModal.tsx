@@ -2,6 +2,7 @@
 
 import { Modal, Image, Stack, Group, Text, Badge, Button, CopyButton, Divider, Anchor } from '@mantine/core';
 import { IconDownload, IconCopy, IconExternalLink } from '@tabler/icons-react';
+import { mediaUrlFor, startMediaDownload } from '../utils/download';
 import { MediaRecord } from '../types';
 import { getProviderColor } from '../utils/formatters';
 import { formatters } from '@/lib/utils/formatters';
@@ -21,15 +22,9 @@ export default function MediaDetailModal({
 }: MediaDetailModalProps) {
   if (!media) return null;
 
-  const mediaUrl = media.publicUrl ?? media.storageUrl;
-  const isVideo = media.mediaType.toLowerCase() === 'video';
-  const isImage = media.mediaType.toLowerCase() === 'image';
-
-  const handleDownload = () => {
-    if (mediaUrl) {
-      window.open(mediaUrl, '_blank');
-    }
-  };
+  const mediaUrl = mediaUrlFor(media);
+  const isVideo = media.mediaType === 'video';
+  const isImage = media.mediaType === 'image';
 
   return (
     <Modal
@@ -84,7 +79,8 @@ export default function MediaDetailModal({
               leftSection={<IconDownload size={16} />}
               variant="light"
               size="sm"
-              onClick={handleDownload}
+              disabled={!mediaUrl}
+              onClick={() => startMediaDownload(media)}
             >
               Download
             </Button>
@@ -92,6 +88,7 @@ export default function MediaDetailModal({
               {({ copied, copy }) => (
                 <Button
                   leftSection={<IconCopy size={16} />}
+                  disabled={!mediaUrl}
                   variant="light"
                   size="sm"
                   color={copied ? 'green' : 'blue'}

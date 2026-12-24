@@ -16,7 +16,6 @@ import {
   Text,
   Card,
   LoadingOverlay,
-  Stack,
   Pagination,
   Center,
   Tooltip,
@@ -38,6 +37,7 @@ import { fetchModelCostById, fetchModelCosts, useDeleteModelCost } from '../hook
 import { ModelCost } from '../types/modelCost';
 import { PricingModel, ModelType } from '@/lib/admin-api';
 import { ModelCostEditorModal } from './ModelCostEditorModal';
+import { PriceSummary } from './PriceSummary';
 import { ViewModelCostModal } from './ViewModelCostModal';
 import { formatters } from '@/lib/utils/formatters';
 import { CallToActionEmpty } from './CallToActionEmpty';
@@ -186,46 +186,6 @@ export function ModelCostsTable({ hasProviders, hasModelMappings }: ModelCostsTa
     );
   };
 
-  const getCostDisplay = (cost: ModelCost): React.ReactNode => {
-    if (cost.inputCostPerMillionTokens !== undefined && cost.outputCostPerMillionTokens !== undefined) {
-      const hasCachedRates = cost.cachedInputCostPerMillionTokens !== undefined || 
-                            cost.cachedInputWriteCostPerMillionTokens !== undefined;
-      
-      return (
-        <Stack gap={2}>
-          <Text size="xs">
-            Input: {formatters.currency(cost.inputCostPerMillionTokens, { currency: 'USD', precision: 2 })}/M
-          </Text>
-          <Text size="xs">
-            Output: {formatters.currency(cost.outputCostPerMillionTokens, { currency: 'USD', precision: 2 })}/M
-          </Text>
-          {hasCachedRates && (
-            <Group gap="xs">
-              <Badge size="xs" variant="light" color="blue">Cached</Badge>
-            </Group>
-          )}
-        </Stack>
-      );
-    }
-    // Image, video, and inference-step pricing were removed from ModelCostDto as flat fields in
-    // #1038 (now carried in pricingConfiguration, which this table does not parse). Those summary
-    // branches are dropped; the pricingConfiguration fallback below flags such rows as configured.
-    if (cost.costPerSearchUnit !== undefined) {
-      return (
-        <Stack gap={2}>
-          <Text size="xs">
-            Search: {formatters.currency(cost.costPerSearchUnit, { currency: 'USD', precision: 4 })}/1K units
-          </Text>
-          <Badge size="xs" variant="light" color="violet">Rerank</Badge>
-        </Stack>
-      );
-    }
-    if (cost.pricingConfiguration && cost.pricingConfiguration !== '{}') {
-      return <Badge size="xs" variant="light" color="teal">Configured</Badge>;
-    }
-    return <Text size="xs" c="dimmed">No pricing set</Text>;
-  };
-
   return (
     <>
       <Card>
@@ -366,24 +326,22 @@ export function ModelCostsTable({ hasProviders, hasModelMappings }: ModelCostsTa
                           <Badge variant="outline" size="sm">
                             {getCostTypeLabel(cost.modelType)}
                           </Badge>
-                          {(cost.cachedInputCostPerMillionTokens ?? cost.cachedInputWriteCostPerMillionTokens) && (
+                          {(Number.isFinite(cost.cachedInputCostPerMillionTokens) || Number.isFinite(cost.cachedInputWriteCostPerMillionTokens)) && (
                             <Tooltip label="Supports prompt caching">
                               <IconDatabase size={14} style={{ opacity: 0.7 }} />
                             </Tooltip>
                           )}
-                          {cost.costPerSearchUnit && (
+                          {Number.isFinite(cost.costPerSearchUnit) && (
                             <Tooltip label="Search/rerank model">
                               <IconSearch size={14} style={{ opacity: 0.7 }} />
                             </Tooltip>
                           )}
-                          {/* Step-based pricing indicator removed: costPerInferenceStep is no longer
-                              a flat field on ModelCostDto (#1038); it lives in pricingConfiguration. */}
                         </Group>
                       </Table.Td>
                       <Table.Td>
                         {getPricingModelBadge(cost.pricingModel)}
                       </Table.Td>
-                      <Table.Td>{getCostDisplay(cost)}</Table.Td>
+                      <Table.Td><PriceSummary price={cost} compact /></Table.Td>
                       <Table.Td>
                         {cost.supportsBatchProcessing ? (
                           <Badge color="green" size="sm">

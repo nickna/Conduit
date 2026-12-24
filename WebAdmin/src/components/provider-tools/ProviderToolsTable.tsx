@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Table, Badge, Group, Text, ActionIcon, LoadingOverlay } from '@mantine/core';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Table, Badge, Group, Text, ActionIcon, Alert, LoadingOverlay } from '@mantine/core';
 import { IconEdit, IconTrash } from '@tabler/icons-react';
 import { notify } from '@/lib/notifications';
 import { useAdminClient } from '@/lib/client/adminClient';
-import { EditProviderToolModal } from './EditProviderToolModal';
+import { ProviderToolFormModal } from './ProviderToolFormModal';
 import { modals } from '@mantine/modals';
 import type { ProviderTool } from '@/lib/admin-api';
 
@@ -15,43 +16,11 @@ interface ProviderToolsTableProps {
 
 export function ProviderToolsTable({ onRefresh }: ProviderToolsTableProps) {
   const { executeWithAdmin } = useAdminClient();
-  const [tools, setTools] = useState<ProviderTool[]>([]);
-  const [loading, setLoading] = useState(true);
   const [editingTool, setEditingTool] = useState<ProviderTool | null>(null);
-
-  useEffect(() => {
-    const fetchTools = async () => {
-      try {
-        setLoading(true);
-        const data = await executeWithAdmin(client =>
-          client.providerTools.getProviderTools()
-        );
-        setTools(data);
-      } catch (error) {
-        console.error('Failed to load provider tools:', error);
-        notify.error(error, 'Failed to load provider tools');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void fetchTools();
-  }, [executeWithAdmin]);
-
-  const loadTools = async () => {
-    try {
-      setLoading(true);
-      const data = await executeWithAdmin(client =>
-        client.providerTools.getProviderTools()
-      );
-      setTools(data);
-    } catch (error) {
-      console.error('Failed to load provider tools:', error);
-      notify.error(error, 'Failed to load provider tools');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data: tools = [], isPending: loading, isError } = useQuery({
+    queryKey: ['provider-tools'],
+    queryFn: () => executeWithAdmin(client => client.providerTools.getProviderTools()),
+  });
 
   const handleDelete = (tool: ProviderTool) => {
     modals.openConfirmModal({
@@ -71,9 +40,7 @@ export function ProviderToolsTable({ onRefresh }: ProviderToolsTableProps) {
             );
             notify.success(`Successfully deleted ${tool.toolName}`);
             onRefresh();
-            void loadTools();
           } catch (error) {
-            console.error('Failed to delete tool:', error);
             notify.error(error, 'Failed to delete provider tool');
           }
         })();
@@ -82,9 +49,8 @@ export function ProviderToolsTable({ onRefresh }: ProviderToolsTableProps) {
   };
 
   const formatCostPerUnit = (costPerUnit?: number | null, billingUnit?: string | null) => {
-    if (!costPerUnit) return 'Not configured';
-    const formattedCost = costPerUnit < 0.01 ? costPerUnit.toExponential(2) : costPerUnit.toFixed(4);
-    return `$${formattedCost}${billingUnit ? ` per ${billingUnit}` : ''}`;
+    if (typeof costPerUnit !== 'number') return 'Not configured';
+    return `$${costPerUnit}${billingUnit ? ` per ${billingUnit}` : ''}`;
   };
 
   const rows = tools.map((tool) => (
@@ -107,6 +73,7 @@ export function ProviderToolsTable({ onRefresh }: ProviderToolsTableProps) {
         <Group gap="xs">
           <ActionIcon
             variant="subtle"
+            aria-label={`Edit ${tool.toolName}`}
             onClick={() => setEditingTool(tool)}
           >
             <IconEdit size={16} />
@@ -114,6 +81,7 @@ export function ProviderToolsTable({ onRefresh }: ProviderToolsTableProps) {
           <ActionIcon
             variant="subtle"
             color="red"
+            aria-label={`Delete ${tool.toolName}`}
             onClick={() => handleDelete(tool)}
           >
             <IconTrash size={16} />
@@ -127,11 +95,15 @@ export function ProviderToolsTable({ onRefresh }: ProviderToolsTableProps) {
     <>
       <div style={{ position: 'relative', minHeight: 200 }}>
         <LoadingOverlay visible={loading} />
-        {!loading && tools.length === 0 ? (
+        {isError && (
+          <Alert color="red">Could not load provider tools. Select Refresh to try again.</Alert>
+        )}
+        {!isError && !loading && tools.length === 0 && (
           <Text ta="center" py="xl" c="dimmed">
             No provider tools configured yet
           </Text>
-        ) : (
+        )}
+        {!isError && tools.length > 0 && (
           <Table striped highlightOnHover>
             <Table.Thead>
               <Table.Tr>
@@ -150,15 +122,11 @@ export function ProviderToolsTable({ onRefresh }: ProviderToolsTableProps) {
       </div>
 
       {editingTool && (
-        <EditProviderToolModal
-          isOpen={!!editingTool}
+        <ProviderToolFormModal
+          key={editingTool.id}
           tool={editingTool}
           onClose={() => setEditingTool(null)}
-          onSuccess={() => {
-            setEditingTool(null);
-            onRefresh();
-            void loadTools();
-          }}
+          onSuccess={onRefresh}
         />
       )}
     </>

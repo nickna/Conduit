@@ -2,9 +2,11 @@ using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 
 using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Interfaces;
+using ConduitLLM.Admin.Serialization;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.DTOs;
@@ -18,6 +20,7 @@ using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Core.Models;
 using ConduitLLM.Gateway.Consumers;
 using ConduitLLM.Tests.Admin.Endpoints;
 using ConduitLLM.Tests.Core.Caching;
@@ -74,6 +77,7 @@ public sealed class ModelCostRepricingTests : RepositoryTestBase
     private AdminEndpointTestHost Host(IAdminModelCostService? service = null) => AdminEndpointTestHost.Create(services =>
     {
         services.AddHttpContextAccessor();
+        services.ConfigureHttpJsonOptions(options => AdminJsonOptions.Configure(options.SerializerOptions));
         services.AddSingleton(service ?? Service());
         services.AddSingleton(CreateDbContextFactory());
         services.AddSingleton<IPricingRulesValidator, PricingRulesValidator>();
@@ -209,6 +213,91 @@ public sealed class ModelCostRepricingTests : RepositoryTestBase
         await AssertUnchangedAsync();
     }
 
+    [Theory]
+    [InlineData("perVideo", "0.28")]
+    [InlineData("perSecondVideo", "0.045")]
+    [InlineData("perImage", "0.06")]
+    [InlineData("inferenceSteps", "0.007")]
+    [InlineData("tieredTokens", "0.4")]
+    [InlineData("rulesBased", "0.06")]
+    public async Task ImportSnapshot_WebAdminPreset_SavesAndPricesBothNewAndReassignedRows(
+        string formula, string expectedCost)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory != null && !File.Exists(Path.Join(directory.FullName, "Conduit.slnx")))
+            directory = directory.Parent;
+        Assert.NotNull(directory);
+        var path = Path.Join(directory.FullName, "WebAdmin", "src", "app", "model-costs", "utils", "pricingPresets.json");
+        using var presets = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+        var configuration = presets.RootElement.GetProperty(formula);
+        using var host = Host();
+        foreach (var associationId in new[] { 20, 10 })
+        {
+            using var response = await host.Client.PostAsJsonAsync("/v1/admin/model-costs/import?snapshot=true", new[]
+            {
+                new
+                {
+                    costName = "imported",
+                    pricingModel = formula,
+                    pricingConfiguration = configuration,
+                    modelProviderTypeAssociationIds = new[] { associationId },
+                    modelType = formula switch
+                    {
+                        "perVideo" or "perSecondVideo" => "video",
+                        "tieredTokens" => "chat",
+                        _ => "image"
+                    },
+                    isActive = true,
+                    priority = associationId,
+                    description = "Price snapshot",
+                    inputCostPerMillionTokens = 0m,
+                    outputCostPerMillionTokens = 0m,
+                    cachedInputCostPerMillionTokens = associationId == 20 ? 0.1234567891m : (decimal?)null
+                }
+            });
+            var content = await response.Content.ReadAsStringAsync();
+            Assert.True(response.IsSuccessStatusCode, content);
+            using var result = JsonDocument.Parse(content);
+            Assert.Equal(1, result.RootElement.GetProperty("successCount").GetInt32());
+
+            var saved = await _repository.GetByCostNameAsync("imported");
+            Assert.NotNull(saved);
+            Assert.Equal(associationId, Assert.Single(saved.ModelProviderTypeAssociations).Id);
+            Assert.Equal(associationId, saved.Priority);
+            Assert.Equal("Price snapshot", saved.Description);
+            Assert.Equal(associationId == 20 ? 0.1234567891m : (decimal?)null, saved.CachedInputCostPerMillionTokens);
+            Assert.Equal(Enum.Parse<PricingModel>(formula, true), saved.PricingModel);
+            ModelPricingConfigurationValidator.Validate(saved.PricingModel, saved.PricingConfiguration);
+            var reader = new Mock<IModelCostReader>();
+            reader.Setup(x => x.GetCostByIdAsync(saved.Id, It.IsAny<CancellationToken>())).ReturnsAsync(saved);
+            var calculator = new CostCalculationService(reader.Object, NullLogger<CostCalculationService>.Instance,
+                new PricingRulesEvaluator(NullLogger<PricingRulesEvaluator>.Instance));
+            var usage = formula switch
+            {
+                "perVideo" => new Usage { VideoResolution = "768p", VideoDurationSeconds = 6 },
+                "perSecondVideo" => new Usage { VideoResolution = "480p", VideoDurationSeconds = 1 },
+                "perImage" => new Usage { ImageCount = 1, ImageResolution = "1792x1024" },
+                "inferenceSteps" => new Usage { ImageCount = 1, InferenceSteps = 20 },
+                "tieredTokens" => new Usage { PromptTokens = 1000, TotalTokens = 1000 },
+                _ => new Usage { ImageCount = 1, ImageResolution = "1080p" }
+            };
+            var amount = await calculator.CalculateCostByIdAsync(saved.Id, usage);
+            Assert.Equal(decimal.Parse(expectedCost, System.Globalization.CultureInfo.InvariantCulture), amount);
+            Assert.Null(usage.PricingFallbackReason);
+        }
+    }
+
+    [Fact]
+    public async Task ImportSnapshot_UnresolvedIdentifier_RejectsWithoutChangingPriceOrLinks()
+    {
+        var result = await Service().ImportModelCostsAsync([
+            new CreateModelCostDto { CostName = "original", ModelProviderTypeAssociationIds = [20, 999] },
+            new CreateModelCostDto { CostName = "original" }
+        ], snapshot: true);
+        Assert.Equal(2, result.FailureCount);
+        await AssertUnchangedAsync();
+    }
+
     [Fact]
     public async Task ImportUsesTheSnapshotBeforeApplyingUpdatedFieldsAndPreservesLinks()
     {
@@ -253,7 +342,7 @@ public sealed class ModelCostRepricingTests : RepositoryTestBase
             Encoding.UTF8, "application/merge-patch+json");
         using var response = create
             ? await host.Client.PostAsJsonAsync(route, new CreateModelCostDto
-                { CostName = "new price", ModelProviderTypeAssociationIds = [20, 999] })
+                { CostName = "new price", ModelProviderTypeAssociationIds = [20, 999] }, AdminJsonOptions.Create())
             : await host.Client.PatchAsync(route + "/1", body);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         await AssertUnchangedAsync();

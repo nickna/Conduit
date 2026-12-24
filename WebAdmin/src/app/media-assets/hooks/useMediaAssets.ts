@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { withAdminClient } from '@/lib/client/adminClient';
 import { MediaRecord, MediaFilters } from '../types';
 import { notify } from '@/lib/notifications';
 
-export function useMediaAssets(virtualKeyId?: number) {
+export function useMediaAssets(virtualKeyId: number) {
   const queryClient = useQueryClient();
   const queryKey = useMemo(
     () => ['media-assets', virtualKeyId] as const,
@@ -19,28 +19,15 @@ export function useMediaAssets(virtualKeyId?: number) {
 
   const mediaQuery = useQuery({
     queryKey,
-    enabled: virtualKeyId !== undefined,
-    queryFn: () => {
-      if (virtualKeyId === undefined) {
-        throw new Error('A virtual key is required to load media assets');
-      }
-      return withAdminClient(client =>
-        client.media.getMediaByVirtualKey(virtualKeyId, true)
-      );
-    },
-  });
-
-  const searchMutation = useMutation({
-    mutationFn: (pattern: string) =>
-      withAdminClient(client => client.media.searchMedia(pattern)),
-    onSuccess: data => {
-      queryClient.setQueryData(queryKey, data);
-    },
+    queryFn: ({ signal }) => withAdminClient(client =>
+      client.media.getMediaByVirtualKey(virtualKeyId, true, { signal })
+    ),
   });
 
   const updateMedia = useCallback(
     (updater: (media: MediaRecord[]) => MediaRecord[]) => {
       queryClient.setQueryData<MediaRecord[]>(queryKey, current => updater(current ?? []));
+      void queryClient.invalidateQueries({ queryKey: ['media-stats'] });
     },
     [queryClient, queryKey],
   );
@@ -72,7 +59,7 @@ export function useMediaAssets(virtualKeyId?: number) {
     try {
       await withAdminClient(client => client.media.restoreMedia(mediaId));
       updateMedia(prev => prev.map(m => m.id === mediaId
-        ? { ...m, deletedAt: undefined }
+        ? { ...m, deletedAt: null }
         : m));
       notify.success('Media restored successfully');
       return true;
@@ -82,25 +69,12 @@ export function useMediaAssets(virtualKeyId?: number) {
     }
   };
 
-  const searchMedia = async (pattern: string): Promise<void> => {
-    if (!pattern) {
-      await mediaQuery.refetch();
-      return;
-    }
-
-    try {
-      await searchMutation.mutateAsync(pattern);
-    } catch (err) {
-      notify.error(err, 'Failed to search media');
-    }
-  };
-
   const applyFilters = useCallback((newFilters: Partial<MediaFilters>) => {
     setFilters(prev => ({ ...prev, ...newFilters }));
   }, []);
 
   const getFilteredMedia = useCallback(() => {
-    let filtered = [...(mediaQuery.data ?? [])];
+    let filtered = (mediaQuery.data ?? []).filter(item => item.virtualKeyId === virtualKeyId);
 
     // Filter by media type
     if (filters.mediaType && filters.mediaType !== 'all') {
@@ -118,14 +92,15 @@ export function useMediaAssets(virtualKeyId?: number) {
       filtered = filtered.filter(m => m.provider === filters.provider);
     }
 
-    // Filter by date range
+    // DatePicker supplies local calendar dates. Advance by one calendar day, including DST.
     if (filters.fromDate) {
-      const fromDate = filters.fromDate instanceof Date ? filters.fromDate : new Date(filters.fromDate);
-      filtered = filtered.filter(m => new Date(m.createdAt) >= fromDate);
+      const start = localMidnight(filters.fromDate);
+      filtered = filtered.filter(m => new Date(m.createdAt) >= start);
     }
     if (filters.toDate) {
-      const toDate = filters.toDate instanceof Date ? filters.toDate : new Date(filters.toDate);
-      filtered = filtered.filter(m => new Date(m.createdAt) <= toDate);
+      const end = localMidnight(filters.toDate);
+      end.setDate(end.getDate() + 1);
+      filtered = filtered.filter(m => new Date(m.createdAt) < end);
     }
 
     // Filter by prompt search
@@ -150,19 +125,22 @@ export function useMediaAssets(virtualKeyId?: number) {
     });
 
     return filtered;
-  }, [mediaQuery.data, filters]);
+  }, [mediaQuery.data, filters, virtualKeyId]);
 
   return {
     media: getFilteredMedia(),
-    isLoading: mediaQuery.isFetching || searchMutation.isPending,
+    providers: Array.from(new Set((mediaQuery.data ?? []).flatMap(item => item.provider ? [item.provider] : []))),
+    isLoading: mediaQuery.isFetching,
     error: mediaQuery.error instanceof Error ? mediaQuery.error.message : null,
     filters,
     applyFilters,
     deleteMedia,
     restoreMedia,
-    searchMedia,
-    refetch: async () => {
-      await mediaQuery.refetch();
-    },
   };
+}
+
+function localMidnight(value: string | Date): Date {
+  const date = value instanceof Date ? new Date(value) : new Date(`${value}T00:00:00`);
+  date.setHours(0, 0, 0, 0);
+  return date;
 }

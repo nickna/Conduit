@@ -66,12 +66,12 @@ describe('ImagePromptInput', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseImageStore.mockReturnValue(defaultMockStore as unknown);
+    mockUseImageStore.mockReturnValue(defaultMockStore);
   });
 
   describe('Rendering', () => {
     it('should render with default props', () => {
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       expect(screen.getByTestId('media-prompt-input')).toBeInTheDocument();
       expect(screen.getByTestId('prompt-textarea')).toBeInTheDocument();
@@ -82,23 +82,23 @@ describe('ImagePromptInput', () => {
       mockUseImageStore.mockReturnValue({
         ...defaultMockStore,
         prompt: 'A beautiful sunset'
-      } as unknown);
+      });
 
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const textarea = screen.getByTestId('prompt-textarea');
       expect(textarea).toHaveValue('A beautiful sunset');
     });
 
     it('should show placeholder text', () => {
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const textarea = screen.getByTestId('prompt-textarea');
       expect(textarea).toHaveAttribute('placeholder', expect.stringContaining('Describe'));
     });
 
     it('should display keyboard shortcut hint', () => {
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       expect(screen.getByTestId('shortcut-hint')).toHaveTextContent('ctrl+cmd+enter');
     });
@@ -106,7 +106,7 @@ describe('ImagePromptInput', () => {
 
   describe('User Interactions', () => {
     it('should update prompt when typing', async () => {
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const textarea = screen.getByTestId('prompt-textarea');
       fireEvent.change(textarea, { target: { value: 'New prompt text' } });
@@ -118,9 +118,9 @@ describe('ImagePromptInput', () => {
       mockUseImageStore.mockReturnValue({
         ...defaultMockStore,
         prompt: 'Generate this image'
-      } as unknown);
+      });
 
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const submitButton = screen.getByTestId('submit-button');
       fireEvent.click(submitButton);
@@ -131,7 +131,7 @@ describe('ImagePromptInput', () => {
     });
 
     it('should not generate if prompt is empty', () => {
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const submitButton = screen.getByTestId('submit-button');
       fireEvent.click(submitButton);
@@ -144,9 +144,9 @@ describe('ImagePromptInput', () => {
         ...defaultMockStore,
         prompt: 'Generate this',
         settings: { model: '' }
-      } as unknown);
+      });
 
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const submitButton = screen.getByTestId('submit-button');
       fireEvent.click(submitButton);
@@ -162,9 +162,9 @@ describe('ImagePromptInput', () => {
       mockUseImageStore.mockReturnValue({
         ...defaultMockStore,
         status: MediaGenerationStatus.Generating
-      } as unknown);
+      });
 
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const textarea = screen.getByTestId('prompt-textarea');
       const submitButton = screen.getByTestId('submit-button');
@@ -177,9 +177,9 @@ describe('ImagePromptInput', () => {
       mockUseImageStore.mockReturnValue({
         ...defaultMockStore,
         status: MediaGenerationStatus.Generating
-      } as unknown);
+      });
 
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       expect(screen.getByText('Generating...')).toBeInTheDocument();
     });
@@ -190,9 +190,9 @@ describe('ImagePromptInput', () => {
       mockUseImageStore.mockReturnValue({
         ...defaultMockStore,
         error: 'Failed to generate image'
-      } as unknown);
+      });
 
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       // The actual error display might be in a different component
       // This test ensures the component handles error state properly
@@ -204,9 +204,9 @@ describe('ImagePromptInput', () => {
         ...defaultMockStore,
         status: MediaGenerationStatus.Failed,
         error: 'Generation failed'
-      } as unknown);
+      });
 
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const textarea = screen.getByTestId('prompt-textarea');
       const submitButton = screen.getByTestId('submit-button');
@@ -221,9 +221,9 @@ describe('ImagePromptInput', () => {
       mockUseImageStore.mockReturnValue({
         ...defaultMockStore,
         prompt: 'Test prompt'
-      } as unknown);
+      });
 
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const textarea = screen.getByTestId('prompt-textarea');
       
@@ -242,9 +242,9 @@ describe('ImagePromptInput', () => {
       mockUseImageStore.mockReturnValue({
         ...defaultMockStore,
         prompt: 'Test prompt'
-      } as unknown);
+      });
 
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const textarea = screen.getByTestId('prompt-textarea');
       
@@ -263,9 +263,9 @@ describe('ImagePromptInput', () => {
       mockUseImageStore.mockReturnValue({
         ...defaultMockStore,
         prompt: 'This is a test prompt'
-      } as unknown);
+      });
 
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       // Character count might be displayed in the MediaPromptInput component
       expect(screen.getByTestId('media-prompt-input')).toBeInTheDocument();
@@ -274,20 +274,20 @@ describe('ImagePromptInput', () => {
 
   describe('Accessibility', () => {
     it('should have proper label for textarea', () => {
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       expect(screen.getByText(/Image Prompt/i)).toBeInTheDocument();
     });
 
     it('should have proper ARIA attributes', () => {
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const textarea = screen.getByTestId('prompt-textarea');
       expect(textarea).toHaveAttribute('placeholder');
     });
 
     it('should be keyboard navigable', () => {
-      render(<ImagePromptInput />);
+      render(<ImagePromptInput modelAvailable />);
       
       const textarea = screen.getByTestId('prompt-textarea');
       // Test tab navigation

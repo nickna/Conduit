@@ -1,92 +1,64 @@
-# Conduit Routing System Documentation
+# Configure and verify chat routing
 
-## Overview
+WebAdmin lets you choose which providers can serve an alias, adjust the
+default scoring policy and inspect a decision. Start with a [working chat
+route](../../../../docs/configuration.md#configure-your-first-chat-route).
+You can investigate an existing request without starting another paid call.
 
-The Conduit routing system provides intelligent request routing capabilities that allow administrators to configure sophisticated routing rules, manage provider priorities, and implement advanced routing strategies to optimize cost, performance, and reliability.
+## Give an alias a second route
 
-## Quick Start
+1. In **LLM Providers**, check the credentials for the second provider.
+   Record its ID. Two instances can share a provider type.
+2. In [**Model Mappings**](../../../src/app/model-mappings/page.tsx), find the
+   existing alias. Choose **Add Mapping** and select the same canonical model.
+   Set **Model Alias** to the exact alias your clients use, such as `support-chat`.
+3. Under **Provider Configuration**, select the model identifier and second
+   provider. If the provider is missing, check the [available configurations](../../../src/hooks/useModelAssociations.ts)
+   and the model's association with that provider type. Check the identifier's
+   [price](../../../../docs/api-guides/model-catalog.md) before enabling traffic.
+4. The [creation form](../../../src/components/modelmappings/CreateModelMappingModal.tsx)
+   starts at priority 100 and sends weight 1. Review **Enabled** before
+   choosing **Create Mapping**. Check both entries in the table. A disabled
+   mapping still reserves its alias on that provider.
 
-1. **Navigate to Routing Settings**: Access the routing configuration interface from the admin dashboard
-2. **Configure Provider Priorities**: Set up your provider priority order in the Provider Priority tab
-3. **Create Routing Rules**: Define custom routing rules in the Routing Rules tab
-4. **Test Your Configuration**: Use the Testing & Validation tab to verify your routing logic
+Use [Bulk Import](../../BULK_MAPPING_FEATURE.md) when the provider model IDs
+are the aliases you want. Use individual mappings to give different upstream
+identifiers the same client-facing alias.
 
-## Key Features
+## Adjust the selection policy
 
-### Intelligent Request Routing
-- **Rule-based routing**: Create custom rules based on model, region, cost, and other parameters
-- **Provider priorities**: Define fallback chains and load balancing strategies
-- **Real-time evaluation**: Test routing decisions with sample requests
+Open [**Settings → Structured routing defaults**](../../../src/app/settings/page.tsx).
+Record the current values before editing. **Save routing defaults** updates the
+switch and the complete default policy together. An enabled [alias policy](../../../../docs/routing.md#turning-routing-off-and-configuring-it)
+overrides the default scoring and affinity settings. Use the Admin API for
+individual alias policies.
 
-### Advanced Configuration
-- **Condition-based rules**: Support for multiple condition types (equals, contains, greater than, etc.)
-- **Action-based routing**: Route to specific providers, apply cost thresholds, or use fallback chains
-- **Priority management**: Fine-grained control over rule evaluation order
+| Control | Effect |
+| --- | --- |
+| **Chat routing enabled** | Enables Balanced scoring. Turning it off selects only the configured mapping with the lowest ID and removes cross-mapping fallback. |
+| **Cost weight**, **Speed weight**, **Quality weight** | Each accepts 0–1. At least one must be positive. Higher cost weight favors a lower estimated price. |
+| **Cache affinity** | Lets a session reuse a successful mapping. **Affinity TTL (seconds)** accepts 1–86400. **Max affinity penalty** sets the allowed score gap from 0 to 1. |
+| **Mapping priority**, **Mapping weight** | Stored with the defaults. Saving here leaves existing mappings unchanged. |
 
-### Testing and Debugging
-- **Rule testing interface**: Test routing rules with custom request parameters
-- **Evaluation timeline**: Step-by-step breakdown of routing decisions
-- **Provider selection analysis**: Understand why specific providers were chosen
+To tune one route, edit the mapping from the table. [**Balanced score weight**](../../../src/app/model-mappings/edit/%5Bid%5D/page.tsx)
+multiplies its score by 0.1–2. Lower **Priority** breaks ties. For example, if
+two mappings score 0.70 and 0.30, even priority 1 on the second mapping
+leaves it behind the first. See [how Gateway ranks candidates](../../../../docs/routing.md#how-candidates-are-scored).
 
-## Documentation Structure
+## Check which route ran
 
-- **[Concepts](./concepts.md)** - Core routing concepts and terminology
-- **[Rules Guide](./rules-guide.md)** - Creating and managing routing rules
-- **[Providers Guide](./providers-guide.md)** - Managing provider priorities and configurations
-- **[Testing Guide](./testing-guide.md)** - Testing and validating routing rules
-- **[Examples](./examples/)** - Common routing patterns and use cases
-- **[Troubleshooting](./troubleshooting.md)** - Common issues and solutions
+Open **Core Management → Request Logs** and choose **View request details**
+for the request. Compare these [detail fields](../../../src/components/analytics/RequestLogDetailsDrawer.tsx).
 
-## Getting Started
+- **Decision reason** and **Affinity used** explain the initial selection.
+  Check for an alias policy or session reuse if changing defaults had no effect.
+- **Provider ID** and **Provider mapping ID** identify the recorded route.
+  Check **Failovers** before attributing the result to the initial selection.
+  A streaming request cannot switch routes after the first provider chunk.
+- If a route disappears, check **Provider Errors**, the provider's enabled
+  credentials and the [mapping circuit](../../../../docs/routing.md#failover-and-circuit-breaking).
+  If settings look stale across replicas, follow [global settings reloads](../../../../docs/configuration.md#global-settings-reload-requests).
 
-### Understanding Routing in Conduit
-
-Conduit's routing system works by evaluating incoming requests against a set of configurable rules. Each rule contains:
-
-1. **Conditions**: Criteria that must be met for the rule to match
-2. **Actions**: What to do when the rule matches (route to provider, apply settings, etc.)
-3. **Priority**: The order in which rules are evaluated
-
-### When to Use Routing Rules
-
-Routing rules are beneficial when you need to:
-
-- **Optimize costs** by routing expensive models to specific providers
-- **Implement geographic routing** for compliance or performance reasons
-- **Set up intelligent fallbacks** for high availability
-- **Apply different configurations** based on request characteristics
-- **Balance load** across multiple providers
-
-### Basic vs Advanced Routing Strategies
-
-**Basic Routing** (Provider Priority Only):
-- Simple priority-based provider selection
-- Automatic fallback to next available provider
-- Good for simple setups with consistent routing needs
-
-**Advanced Routing** (Custom Rules + Provider Priority):
-- Complex condition-based routing decisions
-- Multiple routing strategies per request type
-- Fine-grained control over routing behavior
-- Ideal for complex environments with diverse requirements
-
-### Performance Considerations
-
-- **Rule Evaluation**: Rules are evaluated in priority order (lower numbers first)
-- **Caching**: Routing decisions can be cached to improve performance
-- **Condition Optimization**: Simpler conditions evaluate faster
-- **Rule Count**: Keep the number of rules reasonable for optimal performance
-
-## Next Steps
-
-1. Read the [Concepts Guide](./concepts.md) to understand routing terminology
-2. Follow the [Rules Guide](./rules-guide.md) to create your first routing rule
-3. Check out [Common Examples](./examples/) for typical routing patterns
-4. Use the [Testing Guide](./testing-guide.md) to validate your configuration
-
-## Support
-
-For additional help:
-- Check the [Troubleshooting Guide](./troubleshooting.md)
-- Review the [Examples](./examples/) for similar use cases
-- Contact your system administrator for environment-specific questions
+The settings page has no rule simulator, geographic filters or ordered fallback
+chains. Changing weights cannot enforce a geographic restriction. Limit the
+eligible mappings to providers that meet the deployment's requirements.

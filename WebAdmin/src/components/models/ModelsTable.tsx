@@ -24,22 +24,10 @@ import { useModelMappings } from '@/hooks/useModelMappingsApi';
 import type { ModelDto } from '@/lib/admin-api';
 import { extractCapabilities, getErrorMessage } from '@/utils/typeGuards';
 import { CapabilityIcons } from '@/components/common/CapabilityIcons';
+import type { CatalogModel } from '@/lib/admin-api/services/FetchModelService';
 import { getTokenizerDisplayName } from '@/lib/utils/tokenizerTypes';
 
-// Extended model type with provider mapping status and details
-type ModelWithMappingStatus = ModelDto & { 
-  hasProviderMappings: boolean;
-  providerCount: number;
-  providers: Array<{
-    id: number;
-    identifier: string;
-    provider: number | null;
-    isPrimary: boolean;
-    normalizedProvider?: string | null;
-    providerName?: string | null;
-  }>;
-  seriesParameters?: string | null;
-};
+type ModelWithSeries = CatalogModel & { seriesParameters?: string | null };
 
 
 interface ModelsTableProps {
@@ -47,7 +35,7 @@ interface ModelsTableProps {
 }
 
 export function ModelsTable({ onRefresh }: ModelsTableProps) {
-  const [models, setModels] = useState<ModelWithMappingStatus[]>([]);
+  const [models, setModels] = useState<ModelWithSeries[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebouncedValue(search, 300);
@@ -169,7 +157,7 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
     onRefresh?.();
   };
 
-  const renderParameterWarning = (model: ModelWithMappingStatus) => {
+  const renderParameterWarning = (model: ModelWithSeries) => {
     const hasModelParameters = model.modelParameters !== null && model.modelParameters !== undefined;
     const hasSeriesParameters = model.seriesParameters !== null && 
                                model.seriesParameters !== undefined && 
@@ -213,11 +201,11 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
     );
   };
 
-  const renderProviderInfo = (model: ModelWithMappingStatus) => {
-    if (model.providerCount === 0) {
+  const renderProviderInfo = (model: ModelWithSeries) => {
+    if (model.identifiers.length === 0) {
       return (
         <Badge color="orange" variant="light">
-          No Providers
+          No identifiers
         </Badge>
       );
     }
@@ -231,14 +219,14 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
             leftSection={<IconLink size={14} />}
             style={{ cursor: 'pointer' }}
           >
-            {model.providerCount} {model.providerCount === 1 ? 'Provider' : 'Providers'}
+            {model.identifiers.length} {model.identifiers.length === 1 ? 'identifier' : 'identifiers'}
           </Badge>
         </HoverCard.Target>
         <HoverCard.Dropdown>
           <Stack gap="xs">
-            <Text size="sm" fw={500}>Provider Mappings:</Text>
-            {model.providers.map((provider, index) => (
-              <Group key={index} gap="xs">
+            <Text size="sm" fw={500}>Provider identifiers</Text>
+            {model.identifiers.map(provider => (
+              <Group key={provider.id} gap="xs">
                 <Badge 
                   size="sm" 
                   color={provider.isPrimary ? 'green' : 'gray'} 
@@ -273,8 +261,8 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
   ];
 
   const providerOptions = [
-    { value: 'with-provider', label: 'With Provider' },
-    { value: 'without-provider', label: 'Without Provider' }
+    { value: 'with-provider', label: 'With identifiers' },
+    { value: 'without-provider', label: 'Without identifiers' }
   ];
 
   return (
@@ -296,7 +284,7 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
           w={200}
         />
         <Select
-          placeholder="Provider mapping"
+          placeholder="Provider identifiers"
           data={providerOptions}
           value={providerFilter}
           onChange={setProviderFilter}
@@ -312,7 +300,7 @@ export function ModelsTable({ onRefresh }: ModelsTableProps) {
             <Table.Th>Capabilities</Table.Th>
             <Table.Th>Series</Table.Th>
             <Table.Th>Tokenizer</Table.Th>
-            <Table.Th>Provider</Table.Th>
+            <Table.Th>Identifiers</Table.Th>
             <Table.Th>Status</Table.Th>
             <Table.Th>Actions</Table.Th>
           </Table.Tr>

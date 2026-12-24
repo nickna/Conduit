@@ -2,6 +2,7 @@ using ConduitLLM.Configuration.Options;
 using ConduitLLM.Core.Constants;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Gateway.RateLimiting;
+using ConduitLLM.Persistence.Interfaces;
 
 using AwesomeAssertions;
 
@@ -28,7 +29,8 @@ public class TokenRateLimitServiceTests
     public TokenRateLimitServiceTests()
     {
         _service = new TokenRateLimitService(
-            _limiter.Object, new RateLimitOptions(), NullLogger<TokenRateLimitService>.Instance);
+            _limiter.Object, new RateLimitOptions(), NullLogger<TokenRateLimitService>.Instance,
+            Mock.Of<IModelAliasKeyReader>(MockBehavior.Strict));
     }
 
     [Fact]

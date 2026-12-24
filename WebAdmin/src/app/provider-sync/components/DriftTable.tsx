@@ -133,22 +133,22 @@ export function DriftTable() {
   };
 
   const handleBulkApply = () => {
-    const ids = Array.from(selectedIds);
-    const hasWarnings = actionableItems
-      .filter((i) => selectedIds.has(i.id))
-      .some((i) => driftWarnings(i).length > 0);
+    const selected = actionableItems.filter(i => selectedIds.has(i.id));
+    const ids = selected.map(item => item.id);
+    if (!ids.length) return;
+    const warnings = selected.flatMap(driftWarnings);
     modals.openConfirmModal({
       title: `Apply ${ids.length} drift item${ids.length > 1 ? 's' : ''}`,
       children: (
-        <Text size="sm">
-          {hasWarnings
-            ? 'Some selected items carry warnings (zero-price or capability drift). '
-            : ''}
-          Apply the proposed changes for {ids.length} item{ids.length > 1 ? 's' : ''}?
-        </Text>
+        <Stack gap="xs">
+          {warnings.map((warning, index) => (
+            <Text key={index} size="sm" c={warning.color}>{warning.message}</Text>
+          ))}
+          <Text size="sm">Apply the selected changes?</Text>
+        </Stack>
       ),
       labels: { confirm: 'Apply', cancel: 'Cancel' },
-      confirmProps: { color: hasWarnings ? 'orange' : undefined },
+      confirmProps: { color: warnings.length ? 'orange' : undefined },
       onConfirm: () => bulkApplyMutation.mutate(ids, { onSuccess: deselectSuccessful }),
     });
   };

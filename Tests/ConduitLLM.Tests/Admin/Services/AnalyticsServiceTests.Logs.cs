@@ -25,7 +25,7 @@ namespace ConduitLLM.Tests.Admin.Services
                     It.IsAny<DateTime>(), 
                     It.IsAny<int>(), 
                     It.IsAny<int>(), 
-                    null, null, null, null, default(CancellationToken)))
+                    null, null, null, null, false, default(CancellationToken)))
                 .ReturnsAsync((pagedLogs, 25));
 
             // Act
@@ -53,7 +53,7 @@ namespace ConduitLLM.Tests.Admin.Services
                     It.IsAny<DateTime>(), 
                     It.IsAny<int>(), 
                     It.IsAny<int>(), 
-                    null, 999, null, null, default(CancellationToken)))
+                    null, 999, null, null, false, default(CancellationToken)))
                 .ReturnsAsync(([testLogs[3]], 1));
 
             // Act
@@ -83,7 +83,7 @@ namespace ConduitLLM.Tests.Admin.Services
                     It.IsAny<DateTime>(), 
                     It.IsAny<int>(), 
                     It.IsAny<int>(), 
-                    "gpt-4", null, null, null, default(CancellationToken)))
+                    "gpt-4", null, null, null, false, default(CancellationToken)))
                 .ReturnsAsync(([testLogs[2], testLogs[3]], 2));
 
             // Act
@@ -102,7 +102,7 @@ namespace ConduitLLM.Tests.Admin.Services
         {
             _mockRequestLogRepository
                 .Setup(x => x.GetByDateRangePaginatedAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(),
-                    2, 10, null, null, min, max, default))
+                    2, 10, null, null, min, max, false, default))
                 .ReturnsAsync((GenerateTestLogs(1), 11));
             var page = await _service.GetLogsAsync(2, 10, status: status, statusGroup: group);
             Assert.Equal(11, page.TotalCount);

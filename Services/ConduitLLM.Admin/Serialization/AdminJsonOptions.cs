@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using ConduitLLM.Configuration.DTOs.VirtualKey;
 using ConduitLLM.Core.Converters;
 using ConduitLLM.Core.Serialization;
 
@@ -21,6 +22,7 @@ public static class AdminJsonOptions
         options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
         options.DictionaryKeyPolicy = JsonNamingPolicy.CamelCase;
         options.PropertyNameCaseInsensitive = true;
+        options.Converters.Add(new ModelRateLimitsConverter(options.NumberHandling));
         AddStringEnumConverter<ConduitLLM.Configuration.DTOs.ApiKeyTestResult>(options);
         AddStringEnumConverter<ConduitLLM.Configuration.DTOs.BulkModelMappingErrorType>(options);
         AddStringEnumConverter<ConduitLLM.Functions.Enums.ExecutionMode>(options);
@@ -49,6 +51,25 @@ public static class AdminJsonOptions
         var options = new JsonSerializerOptions();
         Configure(options);
         return options;
+    }
+
+    // The generated Admin context camel-cases DTO properties but leaves dictionary keys intact.
+    // A GET must expose both spellings of a legacy collision so PATCH can remove either one.
+    private sealed class ModelRateLimitsConverter(JsonNumberHandling numberHandling)
+        : JsonConverter<Dictionary<string, ModelRateLimitDto>>
+    {
+        private readonly AdminHttpJsonContext _context = new(new JsonSerializerOptions(AdminHttpJsonContext.Default.Options)
+        {
+            NumberHandling = numberHandling
+        });
+
+        public override Dictionary<string, ModelRateLimitDto>? Read(
+            ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            JsonSerializer.Deserialize(ref reader, _context.DictionaryStringModelRateLimitDto);
+
+        public override void Write(Utf8JsonWriter writer, Dictionary<string, ModelRateLimitDto> value,
+            JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value, _context.DictionaryStringModelRateLimitDto);
     }
 
     private static void AddStringEnumConverter<TEnum>(JsonSerializerOptions options)

@@ -52,10 +52,11 @@ public partial class AdminVirtualKeyService
         if (patch.TryGetPatchedProperty(nameof(request.Metadata), before.Metadata,
                 out Dictionary<string, JsonElement>? metadata))
             request.Metadata = metadata;
-        if (patch.TryGetPatchedProperty(nameof(request.ModelRateLimits), before.ModelRateLimits,
-                out Dictionary<string, ModelRateLimitDto>? limits))
-            request.ModelRateLimits = limits;
-        await ValidateModelRateLimitsAsync(request.ModelRateLimits, context, cancellationToken);
+        if (request.HasModelRateLimits)
+        {
+            request.ModelRateLimits = await PrepareModelRateLimitsAsync(request.ModelRateLimits,
+                context, cancellationToken, before.ModelRateLimits, patch.GetObjectPatch(nameof(request.ModelRateLimits)));
+        }
         return request;
     }
 

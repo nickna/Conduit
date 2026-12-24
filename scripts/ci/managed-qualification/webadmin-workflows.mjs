@@ -158,7 +158,7 @@ async function exerciseKeyAndImportWorkflows(page, origin) {
       ),
     });
     await upload.getByText('File Processed Successfully').waitFor();
-    await upload.getByRole('button', { name: 'Import 1 Items' }).click();
+    await upload.getByRole('button', { name: 'Import 1 item', exact: true }).click();
     await upload.waitFor({ state: 'hidden' });
     assert.equal(imports.length, 1);
     assert.equal(imports[0].length, 1);

@@ -272,7 +272,7 @@ export default function RequestLogsPage() {
         <Menu shadow="md" width={200}>
           <Menu.Target>
             <Button variant="light" leftSection={<IconDownload size={16} />}>
-              Export
+              Export current page
             </Button>
           </Menu.Target>
 
@@ -281,13 +281,13 @@ export default function RequestLogsPage() {
               leftSection={<IconFileTypeCsv style={{ width: rem(14), height: rem(14) }} />}
               onClick={handleExportCSV}
             >
-              Export as CSV
+              Current page as CSV
             </Menu.Item>
             <Menu.Item
               leftSection={<IconJson style={{ width: rem(14), height: rem(14) }} />}
               onClick={handleExportJSON}
             >
-              Export as JSON
+              Current page as JSON
             </Menu.Item>
           </Menu.Dropdown>
         </Menu>

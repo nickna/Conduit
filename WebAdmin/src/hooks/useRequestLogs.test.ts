@@ -85,6 +85,12 @@ describe('useRequestLogs', () => {
     await waitFor(() => expect(result.current.stats).toMatchObject({ successRate: 20, successCount: 1, errorCount: 2 }));
   });
 
+  it('includes the final microseconds of the selected local day', () => {
+    const endDate = new Date(2026, 6, 2, 23, 59, 59, 999);
+    expect(requestLogFiltersToApiParams({ endDate }, 1, 25).endDate)
+      .toBe(endDate.toISOString().replace('.999Z', '.999999Z'));
+  });
+
   it('adapts form-state dates and status to the API contract', () => {
     expect(requestLogFiltersToApiParams({
       startDate: new Date('2026-07-01T00:00:00Z'),

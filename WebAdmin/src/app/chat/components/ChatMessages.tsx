@@ -114,10 +114,11 @@ export function ChatMessages({ messages, isLoading, streamingContent, streamingC
 
             {/* Raw view toggle + metadata badges */}
             {isUser && (
-              <Tooltip label={isRawView ? 'Show formatted view' : 'Show raw request'} withArrow>
+              <Tooltip label={isRawView ? 'Show formatted view' : 'Show request preview'} withArrow>
                 <ActionIcon
                   variant="subtle"
                   size="sm"
+                  aria-label={isRawView ? 'Show formatted view' : 'Show request preview'}
                   onClick={() => toggleSet(setRawViewMessages, message.id)}
                   color={isRawView ? 'blue' : 'gray'}
                 >
@@ -213,7 +214,7 @@ export function ChatMessages({ messages, isLoading, streamingContent, streamingC
           </Group>
 
           {/* Attachments */}
-          {hasAttachments && (
+          {hasAttachments && !isRawView && (
             <AttachmentPreview attachments={attachments} />
           )}
 
@@ -286,34 +287,16 @@ export function ChatMessages({ messages, isLoading, streamingContent, streamingC
           {/* Message content: raw JSON or formatted markdown */}
           {(() => {
             if (isRawView && !isStreaming && isUser) {
+              if (!message.metadata?.requestPreview) return <Text size="xs">Request preview unavailable.</Text>;
               return (
-                <Stack gap="md">
-                  <div>
-                    <Text size="xs" fw={600} mb={4} c="dimmed">Message Data:</Text>
-                    <div style={{ maxHeight: '300px', overflow: 'auto' }}>
-                      <SyntaxHighlighter language="json" style={vscDarkPlus} customStyle={{ margin: 0, fontSize: '0.85rem', borderRadius: '4px' }}>
-                        {JSON.stringify({
-                          id: message.id, role: message.role, timestamp: message.timestamp, content: message.content,
-                          ...(hasAttachments && {
-                            attachments
-                          }),
-                          ...(message.metadata?.functionIds && { function_ids: message.metadata.functionIds }),
-                          ...(message.metadata?.functionNames && { function_names: message.metadata.functionNames })
-                        }, null, 2)}
-                      </SyntaxHighlighter>
-                    </div>
+                <div>
+                  <Text size="xs" fw={600} mb={4} c="dimmed">Request preview (redacted)</Text>
+                  <div style={{ maxHeight: '400px', overflow: 'auto' }}>
+                    <SyntaxHighlighter language="json" style={vscDarkPlus} customStyle={{ margin: 0, fontSize: '0.85rem', borderRadius: '4px' }}>
+                      {JSON.stringify(message.metadata.requestPreview, null, 2)}
+                    </SyntaxHighlighter>
                   </div>
-                  {message.metadata?.apiRequest && (
-                    <div>
-                      <Text size="xs" fw={600} mb={4} c="dimmed">API Request Sent to Conduit:</Text>
-                      <div style={{ maxHeight: '400px', overflow: 'auto' }}>
-                        <SyntaxHighlighter language="json" style={vscDarkPlus} customStyle={{ margin: 0, fontSize: '0.85rem', borderRadius: '4px' }}>
-                          {JSON.stringify(message.metadata.apiRequest, null, 2)}
-                        </SyntaxHighlighter>
-                      </div>
-                    </div>
-                  )}
-                </Stack>
+                </div>
               );
             }
 
@@ -364,16 +347,11 @@ export function ChatMessages({ messages, isLoading, streamingContent, streamingC
           })()}
 
           {/* Copy button */}
-          {content && (
+          {(isUser && isRawView ? !!message.metadata?.requestPreview : !!content) && (
             <Group justify="flex-end" mt="xs">
               <CopyButton value={(() => {
                 if (!isRawView) return content;
-                if (isUser) {
-                  return JSON.stringify({
-                    message_data: { id: message.id, role: message.role, timestamp: message.timestamp, content: message.content, attachments, function_ids: message.metadata?.functionIds, function_names: message.metadata?.functionNames },
-                    api_request: message.metadata?.apiRequest
-                  }, null, 2);
-                }
+                if (isUser) return JSON.stringify(message.metadata?.requestPreview, null, 2);
                 return JSON.stringify({
                   id: message.id, timestamp: message.timestamp, model: message.model ?? message.metadata?.model,
                   content: message.content, metadata: message.metadata, function_call: message.functionCall,
