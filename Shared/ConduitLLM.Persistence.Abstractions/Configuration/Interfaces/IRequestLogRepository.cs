@@ -122,6 +122,7 @@ namespace ConduitLLM.Configuration.Interfaces
         /// <param name="model">Case-insensitive model substring</param>
         /// <param name="virtualKeyId">Optional key ID</param>
         /// <param name="minStatus">Inclusive lower HTTP status bound</param>
+        /// <param name="exactModel">Use an exact alias match in place of substring search.</param>
         /// <param name="maxStatus">Inclusive upper HTTP status bound</param>
         /// <returns>Matching page and count after applying all filters</returns>
         Task<(List<RequestLog> Logs, int TotalCount)> GetByDateRangePaginatedAsync(
@@ -133,6 +134,7 @@ namespace ConduitLLM.Configuration.Interfaces
             int? virtualKeyId = null,
             int? minStatus = null,
             int? maxStatus = null,
+            bool exactModel = false,
             CancellationToken cancellationToken = default);
 
         /// <summary>

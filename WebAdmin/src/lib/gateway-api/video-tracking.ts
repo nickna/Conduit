@@ -1,6 +1,17 @@
 import { createVideoSignalRClient, disconnectVideoSignalRClient } from '@/lib/client/videoSignalRClient';
 import type { VideoGenerationResponse, VideoProgressCallbacks, VideoTaskResponse } from './types';
 
+function pollingOptions() {
+  const defaults = { initial: 1000, maximum: 10_000, timeout: 600_000 };
+  const initial = Number(process.env.NEXT_PUBLIC_VIDEO_POLLING_INTERVAL_MS ?? defaults.initial);
+  const maximum = Number(process.env.NEXT_PUBLIC_VIDEO_MAX_POLLING_INTERVAL_MS ?? defaults.maximum);
+  const timeout = Number(process.env.NEXT_PUBLIC_VIDEO_POLLING_TIMEOUT_MS ?? defaults.timeout);
+  // Browsers convert timeout values to a signed 32-bit integer.
+  if (![initial, maximum, timeout].every(ms => Number.isInteger(ms) && ms > 0 && ms <= 2_147_483_647)
+    || initial > maximum || initial >= timeout) return defaults;
+  return { initial, maximum, timeout };
+}
+
 // The cancel button and the prompt can have different client instances after token renewal.
 const activeReads = new Map<string, () => Promise<void>>();
 
@@ -22,8 +33,9 @@ export function trackVideoTask(
     let settled = false;
     let reading: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let delay = 1000;
-    const deadline = setTimeout(() => unavailable(new Error('Video tracking timed out')), 600_000);
+    const polling = pollingOptions();
+    let delay = polling.initial;
+    const deadline = setTimeout(() => unavailable(new Error('Video tracking timed out')), polling.timeout);
 
     function finish() {
       settled = true;
@@ -90,7 +102,7 @@ export function trackVideoTask(
             percentage: status.progress, status: status.status, message: status.message,
           });
           timer = setTimeout(() => void poll(), delay);
-          delay = Math.min(delay * 2, 10_000);
+          delay = Math.min(delay * 2, polling.maximum);
           return;
         default:
           unavailable(new Error(`Unrecognized Gateway video status: ${status.status}`));

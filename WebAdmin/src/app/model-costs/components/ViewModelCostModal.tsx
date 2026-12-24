@@ -21,15 +21,16 @@ import {
   IconMicrophone,
   IconVectorBezier,
   IconCurrencyDollar,
-  IconDatabase,
 } from '@tabler/icons-react';
 import { ModelCost } from '../types/modelCost';
 import { ModelType, PricingModel } from '@/lib/admin-api';
 import { formatters } from '@/lib/utils/formatters';
+import { PriceSummary } from './PriceSummary';
 import { useEnrichedModelCosts } from '../hooks/useEnrichedModelCosts';
 
 interface ViewModelCostModalProps {
   isOpen: boolean;
+  title?: string;
   modelCost: ModelCost;
   onClose: () => void;
 }
@@ -62,179 +63,7 @@ const MODEL_TYPE_CONFIG: Record<ModelType, { label: string; icon: React.ReactNod
   },
 };
 
-function PricingRow({ label, value, unit }: { label: string; value: number | undefined; unit: string }) {
-  if (value === undefined) return null;
-  return (
-    <Group justify="space-between">
-      <Text size="sm">{label}</Text>
-      <Group gap="xs">
-        <Text fw={500}>{formatters.currency(value, { currency: 'USD', precision: 4 })}</Text>
-        <Text size="xs" c="dimmed">{unit}</Text>
-      </Group>
-    </Group>
-  );
-}
-
-function ChatPricingSection({ modelCost }: { modelCost: ModelCost }) {
-  const hasBasicTokenCosts = modelCost.inputCostPerMillionTokens !== undefined ||
-                              modelCost.outputCostPerMillionTokens !== undefined;
-  const hasCachedCosts = modelCost.cachedInputCostPerMillionTokens !== undefined ||
-                         modelCost.cachedInputWriteCostPerMillionTokens !== undefined;
-  const hasSearchCosts = modelCost.costPerSearchUnit !== undefined;
-
-  if (!hasBasicTokenCosts && !hasCachedCosts && !hasSearchCosts) {
-    return (
-      <Text size="sm" c="dimmed" ta="center" py="md">
-        No pricing configured
-      </Text>
-    );
-  }
-
-  return (
-    <Stack gap="md">
-      {hasBasicTokenCosts && (
-        <Card withBorder>
-          <Group gap="xs" mb="sm">
-            <IconCurrencyDollar size={16} />
-            <Text size="sm" fw={600}>Token Pricing</Text>
-          </Group>
-          <Stack gap="xs">
-            <PricingRow label="Input" value={modelCost.inputCostPerMillionTokens} unit="per 1M tokens" />
-            <PricingRow label="Output" value={modelCost.outputCostPerMillionTokens} unit="per 1M tokens" />
-          </Stack>
-        </Card>
-      )}
-
-      {hasCachedCosts && (
-        <Card withBorder>
-          <Group gap="xs" mb="sm">
-            <IconDatabase size={16} />
-            <Text size="sm" fw={600}>Prompt Caching</Text>
-            <Badge size="xs" variant="light" color="blue">Enabled</Badge>
-          </Group>
-          <Stack gap="xs">
-            <PricingRow label="Cache Read" value={modelCost.cachedInputCostPerMillionTokens} unit="per 1M tokens" />
-            <PricingRow label="Cache Write" value={modelCost.cachedInputWriteCostPerMillionTokens} unit="per 1M tokens" />
-          </Stack>
-        </Card>
-      )}
-
-      {hasSearchCosts && (
-        <Card withBorder>
-          <Group gap="xs" mb="sm">
-            <Text size="sm" fw={600}>Search / Rerank</Text>
-          </Group>
-          <PricingRow label="Search Unit" value={modelCost.costPerSearchUnit} unit="per 1K units" />
-          <Text size="xs" c="dimmed" mt="xs">1 search unit = 1 query + up to 100 documents</Text>
-        </Card>
-      )}
-    </Stack>
-  );
-}
-
-function EmbeddingPricingSection({ modelCost }: { modelCost: ModelCost }) {
-  const hasCosts = modelCost.inputCostPerMillionTokens !== undefined ||
-                   modelCost.embeddingCostPerMillionTokens !== undefined;
-
-  if (!hasCosts) {
-    return (
-      <Text size="sm" c="dimmed" ta="center" py="md">
-        No pricing configured
-      </Text>
-    );
-  }
-
-  return (
-    <Card withBorder>
-      <Group gap="xs" mb="sm">
-        <IconCurrencyDollar size={16} />
-        <Text size="sm" fw={600}>Embedding Pricing</Text>
-      </Group>
-      <Stack gap="xs">
-        {modelCost.embeddingCostPerMillionTokens !== undefined ? (
-          <PricingRow label="Embedding" value={modelCost.embeddingCostPerMillionTokens} unit="per 1M tokens" />
-        ) : (
-          <PricingRow label="Input" value={modelCost.inputCostPerMillionTokens} unit="per 1M tokens" />
-        )}
-      </Stack>
-    </Card>
-  );
-}
-
-function ImagePricingSection({ modelCost }: { modelCost: ModelCost }) {
-  // Flat image pricing fields (imageCostPerImage, costPerInferenceStep, defaultInferenceSteps,
-  // image quality/resolution multipliers) were removed from ModelCostDto in #1038 — image pricing
-  // now lives in pricingConfiguration, which this read-only view does not decode.
-  const hasConfig = modelCost.pricingConfiguration !== undefined &&
-    modelCost.pricingConfiguration !== '' && modelCost.pricingConfiguration !== '{}';
-
-  return (
-    <Text size="sm" c="dimmed" ta="center" py="md">
-      {hasConfig
-        ? 'Image pricing is defined in the pricing configuration.'
-        : 'No pricing configured'}
-    </Text>
-  );
-}
-
-function AudioPricingSection({ modelCost }: { modelCost: ModelCost }) {
-  const hasMinuteCost = modelCost.audioCostPerMinute !== undefined;
-  const hasCharacterCost = modelCost.audioCostPerThousandCharacters !== undefined;
-  // The per-input/output audio splits (audioInputCostPerMinute/audioOutputCostPerMinute) were
-  // removed from ModelCostDto in #1038; only the top-level per-minute and per-1K-character rates
-  // remain flat (any split pricing lives in pricingConfiguration).
-
-  if (!hasMinuteCost && !hasCharacterCost) {
-    return (
-      <Text size="sm" c="dimmed" ta="center" py="md">
-        No pricing configured
-      </Text>
-    );
-  }
-
-  return (
-    <Stack gap="md">
-      {hasMinuteCost && (
-        <Card withBorder>
-          <Group gap="xs" mb="sm">
-            <IconCurrencyDollar size={16} />
-            <Text size="sm" fw={600}>Per Minute Pricing</Text>
-          </Group>
-          <PricingRow label="Audio" value={modelCost.audioCostPerMinute} unit="per minute" />
-        </Card>
-      )}
-
-      {hasCharacterCost && (
-        <Card withBorder>
-          <Group gap="xs" mb="sm">
-            <IconCurrencyDollar size={16} />
-            <Text size="sm" fw={600}>Character-Based Pricing</Text>
-            <Badge size="xs" variant="light">TTS</Badge>
-          </Group>
-          <PricingRow label="Characters" value={modelCost.audioCostPerThousandCharacters} unit="per 1K chars" />
-        </Card>
-      )}
-    </Stack>
-  );
-}
-
-function VideoPricingSection({ modelCost }: { modelCost: ModelCost }) {
-  // Flat video pricing fields (videoCostPerSecond, videoResolutionMultipliers) were removed from
-  // ModelCostDto in #1038 — video pricing now lives in pricingConfiguration, which this read-only
-  // view does not decode.
-  const hasConfig = modelCost.pricingConfiguration !== undefined &&
-    modelCost.pricingConfiguration !== '' && modelCost.pricingConfiguration !== '{}';
-
-  return (
-    <Text size="sm" c="dimmed" ta="center" py="md">
-      {hasConfig
-        ? 'Video pricing is defined in the pricing configuration.'
-        : 'No pricing configured'}
-    </Text>
-  );
-}
-
-export function ViewModelCostModal({ isOpen, modelCost, onClose }: ViewModelCostModalProps) {
+export function ViewModelCostModal({ isOpen, modelCost, onClose, title = 'Model Pricing Details' }: ViewModelCostModalProps) {
   // Enrich the single model cost with provider information
   const { enrichedCosts } = useEnrichedModelCosts([modelCost]);
   const enrichedCost = enrichedCosts[0] ?? modelCost;
@@ -245,28 +74,11 @@ export function ViewModelCostModal({ isOpen, modelCost, onClose }: ViewModelCost
     color: 'gray'
   };
 
-  const renderPricingSection = () => {
-    switch (modelCost.modelType) {
-      case ModelType.Chat:
-        return <ChatPricingSection modelCost={modelCost} />;
-      case ModelType.Embedding:
-        return <EmbeddingPricingSection modelCost={modelCost} />;
-      case ModelType.Image:
-        return <ImagePricingSection modelCost={modelCost} />;
-      case ModelType.Audio:
-        return <AudioPricingSection modelCost={modelCost} />;
-      case ModelType.Video:
-        return <VideoPricingSection modelCost={modelCost} />;
-      default:
-        return <ChatPricingSection modelCost={modelCost} />;
-    }
-  };
-
   return (
     <Modal
       opened={isOpen}
       onClose={onClose}
-      title="Model Pricing Details"
+      title={title}
       size="lg"
     >
       <Stack gap="md">
@@ -326,9 +138,8 @@ export function ViewModelCostModal({ isOpen, modelCost, onClose }: ViewModelCost
           </Stack>
         </Card>
 
-        {/* Pricing Section - Type-specific */}
         <Divider label="Pricing" labelPosition="center" />
-        {renderPricingSection()}
+        <PriceSummary price={modelCost} />
 
         {/* Batch Processing */}
         {modelCost.supportsBatchProcessing && (

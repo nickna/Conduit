@@ -225,6 +225,12 @@ export class GatewayClient extends ContractApiClient<paths> {
   };
 
   readonly functions = {
+    getExecution: async (executionId: string): Promise<FunctionExecutionResponse> => {
+      const response = await this.gatewayRequest<GatewaySchemas["FunctionExecutionDto"]>(
+        materializeContractPath(GATEWAY_CONTRACT_ROUTES.functionExecution, { executionId }),
+      );
+      return parseCriticalResponse(gatewayFunctionExecutionSchema, response, "Gateway function status");
+    },
     execute: async (body: JsonRecord, idempotencyKey?: string) => {
       const response = await this.gatewayRequest<FunctionExecutionResponse>(GATEWAY_CONTRACT_ROUTES.executeFunction, {
         method: "POST",
@@ -450,7 +456,7 @@ export class GatewayClient extends ContractApiClient<paths> {
 
 export const ConduitGatewayClient = GatewayClient;
 
-function inferAttachmentKind(attachment: ChatAttachment): NonNullable<ChatAttachment["kind"]> {
+export function inferAttachmentKind(attachment: ChatAttachment): NonNullable<ChatAttachment["kind"]> {
   if (attachment.kind) return attachment.kind;
   if (attachment.mimeType === "application/pdf") return "pdf";
   if (attachment.mimeType.startsWith("audio/")) return "audio";

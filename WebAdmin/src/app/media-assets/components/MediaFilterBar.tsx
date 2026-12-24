@@ -20,7 +20,6 @@ interface MediaFilterBarProps {
   filters: MediaFilters;
   onFiltersChange: (filters: Partial<MediaFilters>) => void;
   providers: string[];
-  virtualKeyId?: number;
 }
 
 export default function MediaFilterBar({ 
@@ -40,7 +39,7 @@ export default function MediaFilterBar({
     <Group>
       <SegmentedControl
         value={filters.mediaType ?? 'all'}
-        onChange={(value) => onFiltersChange({ mediaType: value as 'all' | 'image' | 'video' })}
+        onChange={(value) => onFiltersChange({ mediaType: value })}
         data={[
           { label: 'All', value: 'all' },
           { label: 'Images', value: 'image' },
@@ -52,7 +51,7 @@ export default function MediaFilterBar({
         aria-label="Deletion state"
         value={filters.deletionState ?? 'active'}
         onChange={(value) => onFiltersChange({
-          deletionState: (value ?? 'active') as 'active' | 'deleted' | 'all',
+          deletionState: value ?? 'active',
         })}
         data={[
           { label: 'Active', value: 'active' },
@@ -95,20 +94,14 @@ export default function MediaFilterBar({
             <DatePickerInput
               label="From"
               placeholder="Start date"
-              value={(() => {
-                if (!filters.fromDate) return null;
-                return filters.fromDate instanceof Date ? filters.fromDate : new Date(filters.fromDate);
-              })()}
+              value={filters.fromDate ?? null}
               onChange={(value) => onFiltersChange({ fromDate: value ?? undefined })}
               clearable
             />
             <DatePickerInput
               label="To"
               placeholder="End date"
-              value={(() => {
-                if (!filters.toDate) return null;
-                return filters.toDate instanceof Date ? filters.toDate : new Date(filters.toDate);
-              })()}
+              value={filters.toDate ?? null}
               onChange={(value) => onFiltersChange({ toDate: value ?? undefined })}
               clearable
             />

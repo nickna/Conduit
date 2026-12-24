@@ -1,5 +1,7 @@
 'use client';
 
+import { expiryIso, localExpiry } from '@/components/virtualkeys/keyStatus';
+
 import {
   Modal,
   TextInput,
@@ -33,6 +35,7 @@ interface EditVirtualKeyModalProps {
 
 interface EditVirtualKeyForm {
   keyName: string;
+  expiresAt: string;
   metadata: string;
   virtualKeyGroupId?: number;
   isEnabled: boolean;
@@ -53,6 +56,7 @@ export function EditVirtualKeyModal(props: EditVirtualKeyModalProps) {
 function EditKeyForm({ opened, onClose, virtualKey, onSuccess }: EditVirtualKeyModalProps & { virtualKey: VirtualKeyDto }) {
   const form = useForm<EditVirtualKeyForm>({
     initialValues: {
+      expiresAt: localExpiry(virtualKey.expiresAt),
       keyName: virtualKey.keyName,
       metadata: virtualKey.metadata ? JSON.stringify(virtualKey.metadata, null, 2) : '',
       virtualKeyGroupId: virtualKey.virtualKeyGroupId,
@@ -93,6 +97,7 @@ function EditKeyForm({ opened, onClose, virtualKey, onSuccess }: EditVirtualKeyM
     onSuccess,
     submitAction: (values) => {
       const payload: UpdateVirtualKeyRequest = rateLimitPatch(values, form.isDirty);
+      if (form.isDirty('expiresAt')) payload.expiresAt = expiryIso(values.expiresAt);
       if (form.isDirty('keyName')) payload.keyName = values.keyName.trim();
       if (form.isDirty('virtualKeyGroupId')) payload.virtualKeyGroupId = values.virtualKeyGroupId;
       if (form.isDirty('isEnabled')) payload.isEnabled = values.isEnabled;
@@ -133,6 +138,9 @@ function EditKeyForm({ opened, onClose, virtualKey, onSuccess }: EditVirtualKeyM
           {...form.getInputProps('keyName')}
         />
 
+        <TextInput type="datetime-local" step={1} label="Expires at (local time)"
+          description="Leave blank for no expiration." {...form.getInputProps('expiresAt')} />
+
         <ModelGrants
           value={form.values.allowedModels}
           onChange={models => form.setFieldValue('allowedModels', models)}
@@ -155,7 +163,7 @@ function EditKeyForm({ opened, onClose, virtualKey, onSuccess }: EditVirtualKeyM
 
         <Switch
           label="Enabled"
-          description="Whether this key can be used for API requests"
+          description="An enabled key still stops working after its expiration time."
           {...form.getInputProps('isEnabled', { type: 'checkbox' })}
         />
 

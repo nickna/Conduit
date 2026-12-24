@@ -1,6 +1,7 @@
 using ConduitLLM.Admin.Models.ModelAuthors;
 using ConduitLLM.Admin.Models.Models;
 using ConduitLLM.Admin.Models.ModelSeries;
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Models;
 using ConduitLLM.Functions.Utilities;
@@ -36,11 +37,16 @@ namespace ConduitLLM.Admin.Extensions
             return dto;
         }
 
-        // The provider query already filters identifiers. This view exposes only the selected ID.
-        public static ModelWithProviderIdDto ToProviderDto(this Model model)
+        // The repository filters models but includes identifiers for every provider.
+        public static ModelWithProviderIdDto ToProviderDto(this Model model, ProviderType providerType)
         {
             var dto = MapModel<ModelWithProviderIdDto>(model);
-            dto.ProviderModelId = model.Identifiers?.FirstOrDefault()?.Identifier ?? model.Name;
+            dto.ProviderModelId = model.Identifiers?
+                .Where(identifier => identifier.Provider == providerType)
+                .OrderByDescending(identifier => identifier.IsPrimary)
+                .ThenBy(identifier => identifier.Id)
+                .Select(identifier => identifier.Identifier)
+                .FirstOrDefault() ?? model.Name;
             return dto;
         }
 

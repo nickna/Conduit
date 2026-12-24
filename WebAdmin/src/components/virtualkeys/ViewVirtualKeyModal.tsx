@@ -1,5 +1,7 @@
 'use client';
 
+import { keyStatus } from '@/components/virtualkeys/keyStatus';
+
 import {
   Modal,
   Stack,
@@ -95,14 +97,19 @@ export function ViewVirtualKeyModal({
 
             <Group justify="space-between">
               <Text size="sm" c="dimmed">Status</Text>
-              <Badge color={virtualKey.isEnabled ? 'green' : 'red'}>
-                {virtualKey.isEnabled ? 'Active' : 'Disabled'}
+              <Badge color={keyStatus(virtualKey) === 'Active' ? 'green' : 'red'}>
+                {keyStatus(virtualKey)}
               </Badge>
             </Group>
 
             <Group justify="space-between">
               <Text size="sm" c="dimmed">Created</Text>
               <Text size="sm"><TimeDisplay date={virtualKey.createdAt} format="datetime" /></Text>
+            </Group>
+
+            <Group justify="space-between">
+              <Text size="sm" c="dimmed">Enabled</Text>
+              <Text size="sm">{virtualKey.isEnabled ? 'Yes' : 'No'}</Text>
             </Group>
 
             {virtualKey.expiresAt && (

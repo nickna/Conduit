@@ -32,6 +32,7 @@ export default function ImageInterface() {
     updateSettings,
     toggleSettings,
     setError,
+    clearResults,
   } = useImageStore();
 
   // Use shared media interface hook for model discovery and parameter management
@@ -132,8 +133,11 @@ export default function ImageInterface() {
           error={error}
           variant="inline"
           showDetails={true}
-          onRetry={() => setError(null)}
           actions={[
+            {
+              label: 'Dismiss',
+              onClick: () => status === MediaGenerationStatus.Failed ? clearResults() : setError(null),
+            },
             {
               label: 'Configure Providers',
               onClick: () => router.push('/llm-providers'),
@@ -145,7 +149,7 @@ export default function ImageInterface() {
       )}
 
       {/* Status Display */}
-      {status !== MediaGenerationStatus.Idle && (
+      {!error && status !== MediaGenerationStatus.Idle && (
         <Alert
           color={(() => {
             if (status === MediaGenerationStatus.Generating) return 'blue';
@@ -161,7 +165,8 @@ export default function ImageInterface() {
       )}
 
       {/* Settings Panel */}
-      {settingsVisible && (
+      {!selectedDiscoveryModel && <Alert color="orange">Select an available model before generating images.</Alert>}
+      {(settingsVisible || !selectedDiscoveryModel) && (
         <Paper p="md" withBorder>
           <ImageSettings models={discoveryData?.data || []} />
         </Paper>
@@ -182,7 +187,7 @@ export default function ImageInterface() {
 
       {/* Prompt Input */}
       <Paper p="md" withBorder>
-        <ImagePromptInput dynamicParameters={parameterState.getSubmitValues()} />
+        <ImagePromptInput modelAvailable={!!selectedDiscoveryModel} dynamicParameters={parameterState.getSubmitValues()} />
       </Paper>
 
       {/* Image Gallery */}

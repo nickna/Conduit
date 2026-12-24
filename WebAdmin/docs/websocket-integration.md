@@ -52,6 +52,24 @@ again on reconnect. A failed subscription leaves polling in place.
    [media reconciliation](../../docs/operations/indeterminate-media-tasks.md).
    Never resubmit generation to recover a status read.
 
+**Check status** reads the original task. If the outcome remains unknown,
+the card keeps the latest message and lists earlier manual checks for the
+current page session.
+
+The tracker reads status immediately, then doubles the delay up to its
+maximum. WebAdmin accepts these build-time settings in milliseconds.
+
+| Variable | Default |
+| --- | ---: |
+| `NEXT_PUBLIC_VIDEO_POLLING_INTERVAL_MS` | 1000 |
+| `NEXT_PUBLIC_VIDEO_MAX_POLLING_INTERVAL_MS` | 10000 |
+| `NEXT_PUBLIC_VIDEO_POLLING_TIMEOUT_MS` | 600000 |
+
+Use positive integers within the browser timer limit of 2,147,483,647.
+The initial delay must be at most the maximum and shorter than the timeout.
+Invalid combinations use all three defaults. The timeout ends tracking and
+leaves the original task available to check.
+
 Test [reconnection](../src/lib/client/videoSignalRClient.test.ts) and
 [status reconciliation](../src/lib/gateway-api/__tests__/video-tracking.test.ts)
 when changing this flow. Check [reload recovery](../src/app/videos/components/__tests__/VideoRecovery.test.tsx)

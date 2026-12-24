@@ -1,6 +1,6 @@
 import { NotFoundError } from '@/lib/conduit-common';
 
-import { ConduitAdminClient } from '..';
+import { ConduitAdminClient, ModelType } from '..';
 import type { RequestConfigInfo, ResponseInfo } from '../client/types';
 import { modelCostToFormValues, toUpdateModelCostDto } from '@/app/model-costs/utils/modelCostForm';
 
@@ -133,7 +133,6 @@ describe('contract-native model-family mutations', () => {
       name: 'models.updateIdentifier', method: 'PATCH', path: '/v1/admin/models/41/identifiers/17',
       body: {
         identifier: 'provider/nova-chat', provider: 2, isPrimary: true,
-        maxInputTokens: 32768, maxOutputTokens: 8192,
       },
       payload: {
         id: 17, identifier: 'provider/nova-chat', provider: 2, isPrimary: true,
@@ -343,4 +342,32 @@ describe('contract-native model-family mutations', () => {
     );
     expect(requestSignal?.aborted).toBe(true);
   });
+});
+
+it('imports structured formula snapshots and reports real Admin row errors', async () => {
+  const row = {
+    costName: 'Video', pricingModel: 'perSecondVideo' as const, modelType: ModelType.Video,
+    pricingConfiguration: '{"baseRate":0.09}', modelProviderTypeAssociationIds: [12],
+    inputCostPerMillionTokens: 0, outputCostPerMillionTokens: 0,
+  };
+  mockFetch.mockResolvedValueOnce(response({ successCount: 0, failureCount: 1, errors: ['Unknown identifier'] }));
+  const result = await createClient().modelCosts.import([row], { snapshot: true });
+  const request = mockFetch.mock.calls[0][0] as Request;
+  expect(request.url).toContain('/v1/admin/model-costs/import?snapshot=true');
+  expect(requestBody(request)).toEqual([{ ...row, pricingConfiguration: { baseRate: 0.09 } }]);
+  expect(result).toEqual({ success: 0, failed: 1, errors: ['Unknown identifier'] });
+});
+
+it('checks raw decimal tokens before exporting prices', async () => {
+  const page = {
+    data: [{ id: 1, costName: 'Video', pricingModel: 'perSecondVideo', pricingConfiguration: { baseRate: 0.09 } }],
+    pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1, hasNextPage: false },
+  };
+  mockFetch.mockResolvedValueOnce(response(page));
+  expect(await createClient().modelCosts.listForExport()).toMatchObject([{ pricingConfiguration: '{"baseRate":0.09}' }]);
+  mockFetch.mockResolvedValueOnce({
+    ...response(page),
+    text: async () => JSON.stringify(page).replace('0.09', '12345678.1234567891'),
+  });
+  await expect(createClient().modelCosts.listForExport()).rejects.toThrow(/cannot preserve the exact amount/);
 });

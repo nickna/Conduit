@@ -11,6 +11,23 @@ import type {
   UpdateMediaRetentionPolicyRequest, MediaCleanupPreview,
 } from '../models/media';
 
+function normalizeMedia(record: MediaRecord): MediaRecord {
+  return { ...record, mediaType: record.mediaType.toLowerCase() };
+}
+
+function normalizeStats<T extends MediaStorageStats | OverallMediaStorageStats>(stats: T): T {
+  const totals = new Map<string, { fileCount: number; sizeBytes: number }>();
+  for (const [key, value] of Object.entries(stats.byMediaType ?? {})) {
+    const type = key.toLowerCase();
+    const prior = totals.get(type);
+    totals.set(type, {
+      fileCount: (prior?.fileCount ?? 0) + value.fileCount,
+      sizeBytes: (prior?.sizeBytes ?? 0) + value.sizeBytes,
+    });
+  }
+  return { ...stats, byMediaType: Object.fromEntries(totals) };
+}
+
 /** Contract-native media, cleanup, and retention operations with UI-facing adapters. */
 export class FetchMediaService {
   constructor(private readonly client: FetchBaseApiClient) {}
@@ -22,7 +39,7 @@ export class FetchMediaService {
         ...o,
         params: { path: { virtualKeyId: id }, query: { includeDeleted, ...paging } },
       }), config), config?.signal);
-    return rows as MediaRecord[];
+    return rows.map(normalizeMedia);
   }
 
   async getMediaStats(type: 'overall', virtualKeyId?: never, groupId?: number, config?: RequestConfig): Promise<OverallMediaStorageStats>;
@@ -31,20 +48,22 @@ export class FetchMediaService {
   async getMediaStats(type: 'overall' | 'virtual-key' | 'by-provider' | 'by-type' = 'overall', virtualKeyId?: number, groupId?: number, config?: RequestConfig): Promise<OverallMediaStorageStats | MediaStorageStats | Record<string, number>> {
     if (type === 'virtual-key') {
       if (!virtualKeyId) throw new Error('virtualKeyId is required for virtual-key stats');
-      return this.client.executeContractRead(`/v1/admin/media-assets/stats/virtual-key/${virtualKeyId}`,
-        (c, o) => c.GET('/v1/admin/media-assets/stats/virtual-key/{virtualKeyId}', { ...o, params: { path: { virtualKeyId } } }), config) as Promise<MediaStorageStats>;
+      const stats = await this.client.executeContractRead(`/v1/admin/media-assets/stats/virtual-key/${virtualKeyId}`,
+        (c, o) => c.GET('/v1/admin/media-assets/stats/virtual-key/{virtualKeyId}', { ...o, params: { path: { virtualKeyId } } }), config) as MediaStorageStats;
+      return normalizeStats(stats);
     }
     if (type === 'by-provider') return this.client.executeContractRead('/v1/admin/media-assets/stats/by-provider', (c, o) => c.GET('/v1/admin/media-assets/stats/by-provider', o), config) as Promise<Record<string, number>>;
     if (type === 'by-type') return this.client.executeContractRead('/v1/admin/media-assets/stats/by-type', (c, o) => c.GET('/v1/admin/media-assets/stats/by-type', o), config) as Promise<Record<string, number>>;
     const suffix = groupId === undefined ? '' : `?virtualKeyGroupId=${groupId}`;
-    return this.client.executeContractRead(`/v1/admin/media-assets/stats${suffix}`,
-      (c, o) => c.GET('/v1/admin/media-assets/stats', { ...o, params: { query: { virtualKeyGroupId: groupId } } }), config) as Promise<OverallMediaStorageStats>;
+    const stats = await this.client.executeContractRead(`/v1/admin/media-assets/stats${suffix}`,
+      (c, o) => c.GET('/v1/admin/media-assets/stats', { ...o, params: { query: { virtualKeyGroupId: groupId } } }), config) as OverallMediaStorageStats;
+    return normalizeStats(stats);
   }
 
   async searchMedia(pattern: string, config?: RequestConfig): Promise<MediaRecord[]> {
     const rows = await readAllPages(paging => this.client.executeContractRead(`/v1/admin/media-assets/search?pattern=${encodeURIComponent(pattern)}`,
       (c, o) => c.GET('/v1/admin/media-assets/search', { ...o, params: { query: { pattern, ...paging } } }), config), config?.signal);
-    return rows as MediaRecord[];
+    return rows.map(normalizeMedia);
   }
 
   async deleteMedia(id: string, config?: RequestConfig): Promise<MediaDeleteResponse> {

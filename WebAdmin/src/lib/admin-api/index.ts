@@ -92,12 +92,6 @@ export { FetchConfigurationService } from './services/FetchConfigurationService'
 export { FetchIpFilterService } from './services/FetchIpFilterService';
 export { FetchMediaService } from './services/FetchMediaService';
 export { FetchModelCostService } from './services/FetchModelCostService';
-export type {
-  CostDashboardDto,
-  CostTrendDto,
-  CostTrendDataDto,
-  DetailedCostDataDto,
-} from './services/FetchAnalyticsService';
 export { FetchModelService } from './services/FetchModelService';
 export { FetchModelSeriesService } from './services/FetchModelSeriesService';
 export { FetchModelAuthorService } from './services/FetchModelAuthorService';

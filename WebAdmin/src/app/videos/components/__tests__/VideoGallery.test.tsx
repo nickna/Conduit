@@ -303,8 +303,7 @@ describe('VideoGallery', () => {
     progress: 100,
     error: undefined,
     settings: { model: 'test-model' },
-    retryCount: 0,
-    retryHistory: [],
+
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     ...overrides

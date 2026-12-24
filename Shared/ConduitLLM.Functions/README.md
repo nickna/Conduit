@@ -86,7 +86,7 @@ Function discovery returns enabled configurations. Purpose and provider filters 
 
 Credentials have `ProviderType`, optional `FunctionConfigurationId`, `ApiKey`, `BaseUrl`, `Organization`, `FunctionAccountGroup`, `IsPrimary`, `IsEnabled` and `KeyName`.
 
-Selection prefers an enabled credential for the current configuration, then an enabled provider-global credential. Within each scope, a primary credential takes precedence. Credentials scoped to a different configuration are not selected.
+Selection prefers an enabled credential for the current configuration. Exa and Tavily can fall back to an enabled provider-global credential. MCP requires a credential scoped to the server, even for an open server with an empty token. Within each scope, a primary credential takes precedence. See the [setup and recovery guide](../../docs/api-guides/function-resources.md#manage-functions-in-webadmin).
 
 The Admin credential endpoints protect configuration-scoped secrets through `IFunctionCredentialProtector`. The execution service reveals the selected secret in memory. Direct repository writes do not encrypt automatically; legacy provider-global plaintext credentials remain readable.
 

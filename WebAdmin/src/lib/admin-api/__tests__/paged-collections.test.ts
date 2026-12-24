@@ -16,6 +16,7 @@ function page(pageNumber: number, totalItems: number, pageSize = 100) {
   const offset = (pageNumber - 1) * pageSize;
   return {
     data: Array.from({ length: Math.min(pageSize, totalItems - offset) }, (item, i) => ({
+      providerType: 'exa', purpose: 'search', defaultExecutionMode: 'synchronous',
       id: offset + i + 1, identifiers: [{ id: offset + i + 300 }],
     })),
     pagination: { page: pageNumber, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize) },
@@ -33,6 +34,14 @@ it('reads distinct model names beyond the first page and sends error ranges inde
   expect((mockFetch.mock.calls[1][0] as Request).url).toContain('/analytics/logs/models?page=2&pageSize=1');
   await client.analytics.getRequestLogs({ statusGroup: 'error' });
   expect((mockFetch.mock.calls[2][0] as Request).url).toMatch(/logs\?statusGroup=error$/);
+});
+
+it('requests a full alias match when a model is selected', async () => {
+  mockFetch.mockResolvedValueOnce(response(page(1, 0)));
+  await client.analytics.getRequestLogs({ model: 'gpt-4' });
+  const url = new URL((mockFetch.mock.calls[0][0] as Request).url);
+  expect(url.searchParams.get('model')).toBe('gpt-4');
+  expect(url.searchParams.get('exactModel')).toBe('true');
 });
 
 it.each([

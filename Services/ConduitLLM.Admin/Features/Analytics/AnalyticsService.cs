@@ -61,7 +61,8 @@ public partial class AnalyticsService : IAnalyticsService
         string? model = null,
         int? virtualKeyId = null,
         int? status = null,
-        string? statusGroup = null)
+        string? statusGroup = null,
+        bool exactModel = false)
     {
         var stopwatch = Stopwatch.StartNew();
         
@@ -84,7 +85,7 @@ public partial class AnalyticsService : IAnalyticsService
                 _ => throw new ArgumentOutOfRangeException(nameof(statusGroup))
             };
             var (logs, totalCount) = await _requestLogRepository.GetByDateRangePaginatedAsync(
-                startDate.Value, endDate.Value, page, pageSize, model, virtualKeyId, minStatus, maxStatus);
+                startDate.Value, endDate.Value, page, pageSize, model, virtualKeyId, minStatus, maxStatus, exactModel);
             _metrics?.RecordFetchDuration("RequestLogRepository.GetByDateRangePaginatedAsync", fetchStopwatch.ElapsedMilliseconds);
 
             return new PagedResult<LogRequestDto>
