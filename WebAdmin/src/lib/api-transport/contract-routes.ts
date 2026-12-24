@@ -20,6 +20,7 @@ export const GATEWAY_CONTRACT_ROUTES = {
   discoveryFunctions: '/v1/conduit/discovery/functions',
   functionParameters: '/v1/conduit/discovery/functions/{functionConfigurationId}/parameters',
   executeFunction: '/v1/conduit/functions/execute',
+  functionExecution: '/v1/conduit/functions/executions/{executionId}',
   imageGenerations: '/v1/images/generations',
   mediaUpload: '/v1/conduit/media/upload',
   createVideoTask: '/v1/conduit/videos/generations/async',

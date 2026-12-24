@@ -79,8 +79,10 @@ to pruning. Live reconciliation can permanently remove untracked objects
 throughout storage. Check the result counts, including failures, before
 deciding whether further action is needed.
 
-New retention policies start active. Edit an existing policy to change its
-active state. To delete a non-default policy, choose an active replacement
+New retention policies start active. A policy must stay active while it is
+assigned to a group or is the default. Before deactivating it, select another
+active default if needed and move all assigned groups to active policies.
+To delete a non-default policy, choose an active replacement
 and move each assigned group first. Reassignment immediately changes the
 group's retention and quota rules, even if you later cancel deletion.
 

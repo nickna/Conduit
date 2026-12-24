@@ -5,15 +5,11 @@ import {
   ResponseFormat
 } from '@/app/types/media';
 import type { MediaTask, MediaSettings } from '@/app/hooks/createMediaStore';
-import {
-  MEDIA_RETRY_CONFIG,
-  VIDEO_POLLING_CONFIG,
-} from '@/app/config/mediaGeneration';
 
 // Same shape as the shared MediaSettings
 export type VideoSettings = MediaSettings;
 
-// Shared media task shape (includes lastRetryAt) plus video settings
+// Shared media task shape plus video settings
 export interface VideoTask extends MediaTask<VideoGenerationResult> {
   settings: VideoSettings;
 }
@@ -96,15 +92,6 @@ export const VideoResolutions = {
   VERTICAL_FULL_HD: '1080x1920',
   SQUARE: '720x720',
   CUSTOM_720_480: '720x480'
-} as const;
-
-export const VideoDefaults = {
-  POLLING_INTERVAL_MS: VIDEO_POLLING_CONFIG.INTERVAL_MS,
-  POLLING_TIMEOUT_MS: VIDEO_POLLING_CONFIG.TIMEOUT_MS,
-  MAX_POLLING_INTERVAL_MS: VIDEO_POLLING_CONFIG.MAX_INTERVAL_MS,
-  MAX_RETRY_COUNT: MEDIA_RETRY_CONFIG.MAX_COUNT,
-  MIN_RETRY_DELAY_MS: MEDIA_RETRY_CONFIG.MIN_DELAY_MS,
-  MAX_RETRY_DELAY_MS: MEDIA_RETRY_CONFIG.MAX_DELAY_MS
 } as const;
 
 // Re-export the live store type so consumers (and test mocks) stay in sync

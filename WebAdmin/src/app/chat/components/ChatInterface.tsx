@@ -40,6 +40,7 @@ import { useParameterState } from '@/components/parameters/hooks/useParameterSta
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useDiscoveredFunctions } from '@/hooks/useDiscoveredFunctions';
+import { attachmentSupport, historyAttachments, requestHistory, type PdfParser } from '../utils/chatContext';
 import { useChatLayout } from '../hooks/useChatLayout';
 
 export function ChatInterface() {
@@ -57,6 +58,7 @@ export function ChatInterface() {
   const [currentInputText, setCurrentInputText] = useState('');
   const [currentInputImages, setCurrentInputImages] = useState(0);
   const [sendHistoryEnabled, setSendHistoryEnabled] = useState(true); // Default to sending history
+  const [pdfParser, setPdfParser] = useState<PdfParser>('auto');
   const [selectedFunctionIds, setSelectedFunctionIds] = useState<number[]>([]);
 
   // Layout state management
@@ -90,7 +92,10 @@ export function ChatInterface() {
   const currentDiscoveryModel = discoveryData?.data?.find(m => m.id === selectedModel);
   
   // Use max_tokens from discovery API
-  const maxContextTokens = currentDiscoveryModel?.max_tokens ?? 128000;
+  const maxContextTokens = currentDiscoveryModel?.max_tokens;
+  const support = attachmentSupport(currentDiscoveryModel);
+  const history = requestHistory(messages, sendHistoryEnabled);
+  const systemPrompt = getActiveSession()?.parameters?.systemPrompt;
   
   // Use parameters from discovery model
   const modelParameters = currentDiscoveryModel?.parameters ?? '{}';
@@ -117,7 +122,10 @@ export function ChatInterface() {
 
   // Use streaming logic hook
   const { sendMessage, retryMessage, abortMessage } = useChatStreamingLogic({
-    selectedModel,
+    selectedModel: currentDiscoveryModel?.id ?? null,
+    support,
+    pdfParser,
+    onParserChange: setPdfParser,
     messages,
     setMessages,
     isLoading,
@@ -221,7 +229,8 @@ export function ChatInterface() {
               )}
               {!chatLayout.compactMode && currentDiscoveryModel && (
                 <TokenCounter
-                  messages={messages}
+                  messages={history}
+                  systemPrompt={systemPrompt}
                   maxTokens={maxContextTokens}
                   compact={true}
                   currentInputText={currentInputText}
@@ -297,18 +306,11 @@ export function ChatInterface() {
             onSendMessage={sendMessage}
             isStreaming={isLoading}
             onStopStreaming={abortMessage}
-            disabled={!selectedModel || (selectedFunctionIds.length > 0 && grants.isFetching)}
-            model={currentDiscoveryModel ? {
-              id: currentDiscoveryModel.id,
-              providerId: '',
-              displayName: currentDiscoveryModel.display_name ?? currentDiscoveryModel.id,
-              supportsVision: currentDiscoveryModel.capabilities?.image_input === true
-                || currentDiscoveryModel.capabilities?.vision === true,
-              supportsVideoInput: currentDiscoveryModel.capabilities?.video_input === true,
-              supportsAudioInput: currentDiscoveryModel.capabilities?.audio_input === true,
-              supportsFileInput: currentDiscoveryModel.capabilities?.file_input === true,
-              supportsPdfInput: currentDiscoveryModel.capabilities?.pdf_input === true
-            } : undefined}
+            disabled={!currentDiscoveryModel || (selectedFunctionIds.length > 0 && grants.isFetching)}
+            support={support}
+            history={historyAttachments(history)}
+            parser={pdfParser}
+            onParserChange={setPdfParser}
             onInputChange={setCurrentInputText}
             onImagesChange={setCurrentInputImages}
             sendHistoryEnabled={sendHistoryEnabled}
@@ -354,7 +356,8 @@ export function ChatInterface() {
             {/* Token Counter */}
             {currentDiscoveryModel && (
               <TokenCounter
-                messages={messages}
+                messages={history}
+                systemPrompt={systemPrompt}
                 maxTokens={maxContextTokens}
                 compact={false}
                 currentInputText={currentInputText}

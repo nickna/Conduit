@@ -28,7 +28,9 @@ export default function ImageSettings({ models }: ImageSettingsProps) {
         <Grid.Col span={{ base: 12, sm: 6, md: 4 }}>
           <Select
             label="Model"
-            value={settings.model}
+            value={models.some(model => model.id === settings.model) ? settings.model : null}
+            placeholder="Select a model..."
+            allowDeselect={false}
             onChange={handleModelChange}
             data={modelOptions}
             required

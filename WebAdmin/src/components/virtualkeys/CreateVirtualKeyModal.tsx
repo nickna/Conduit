@@ -1,5 +1,7 @@
 'use client';
 
+import { expiryIso } from '@/components/virtualkeys/keyStatus';
+
 import {
   Modal,
   TextInput,
@@ -34,6 +36,7 @@ interface CreateVirtualKeyModalProps {
 
 interface CreateVirtualKeyForm {
   keyName: string;
+  expiresAt: string;
   virtualKeyGroupId?: number;
   rateLimitRpm?: number;
   rateLimitRpd?: number;
@@ -63,6 +66,7 @@ function CreateKeyForm({ opened, onClose, onSuccess }: CreateVirtualKeyModalProp
 
   const form = useForm<CreateVirtualKeyForm>({
     initialValues: {
+      expiresAt: '',
       keyName: '',
       virtualKeyGroupId: undefined,
       rateLimitRpm: undefined,
@@ -111,6 +115,7 @@ function CreateKeyForm({ opened, onClose, onSuccess }: CreateVirtualKeyModalProp
 
       const payload = {
         keyName: values.keyName.trim(),
+        expiresAt: values.expiresAt ? expiryIso(values.expiresAt) : undefined,
         virtualKeyGroupId: values.virtualKeyGroupId, // Now guaranteed to be number
         rateLimitRpm: values.rateLimitRpm ?? undefined,
         rateLimitRpd: values.rateLimitRpd ?? undefined,
@@ -174,6 +179,9 @@ function CreateKeyForm({ opened, onClose, onSuccess }: CreateVirtualKeyModalProp
         required
         {...form.getInputProps('keyName')}
       />
+
+        <TextInput type="datetime-local" step={1} label="Expires at (local time)"
+          description="Leave blank for no expiration." {...form.getInputProps('expiresAt')} />
 
       {groupsQuery.isError && (
         <Alert color="red">

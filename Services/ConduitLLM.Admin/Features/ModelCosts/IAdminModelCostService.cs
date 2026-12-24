@@ -71,8 +71,9 @@ namespace ConduitLLM.Admin.Interfaces
         /// Imports model costs from a list of DTOs
         /// </summary>
         /// <param name="modelCosts">The list of model costs to import</param>
+        /// <param name="snapshot">Replace all editable price fields and associations in each complete row.</param>
         /// <returns>The number of model costs imported</returns>
-        Task<BulkImportResult> ImportModelCostsAsync(IEnumerable<CreateModelCostDto> modelCosts);
+        Task<BulkImportResult> ImportModelCostsAsync(IEnumerable<CreateModelCostDto> modelCosts, bool snapshot = false);
 
         /// <summary>
         /// Exports model costs in the specified format

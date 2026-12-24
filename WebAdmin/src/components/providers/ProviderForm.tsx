@@ -169,7 +169,7 @@ export function ProviderForm({ mode, providerId }: ProviderFormProps) {
                       </Text>
                     </Alert>
                   )}
-                  {mode === 'add' && providerConfiguration?.requiresApiKey !== false && (
+                  {mode === 'add' && !setupInKeys && providerConfiguration?.requiresApiKey !== false && (
                     <PasswordInput
                       label="API Key"
                       placeholder="Enter API key"

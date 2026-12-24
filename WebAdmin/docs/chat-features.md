@@ -28,8 +28,18 @@ request. Work already performed can still incur charges.
 After a rate limit response, **Retry** sends the failed prompt and attachments
 once, using only the earlier turns if history is enabled. The answer replaces
 the error in the conversation. A retry uses the current model and function
-grants. The token counter estimates image attachments in drafts and history
-until the provider reports usage.
+grants. If a draft contains attachments the model cannot accept, remove
+them or select another model. If earlier turns contain incompatible files,
+turn off **Send with history** or select a compatible model.
+
+**PDF parser** applies to every PDF in the outgoing request, including
+history. Mistral OCR incurs per-page charges. The setting resets to **Auto**
+after sending. Auto omits the explicit parser plugin.
+
+**Show request preview** displays the request structure with prompts,
+file data and URLs redacted. The context estimate uses the current system
+prompt, included history and draft. It estimates text and images only.
+Each response displays its own reported usage separately.
 
 ## Functions
 

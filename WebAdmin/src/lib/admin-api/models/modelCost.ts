@@ -176,5 +176,5 @@ export interface CostTrend {
 export interface ModelCostImportResult {
   success: number;
   failed: number;
-  errors: Array<{ row: number; error: string }>;
+  errors: string[];
 }

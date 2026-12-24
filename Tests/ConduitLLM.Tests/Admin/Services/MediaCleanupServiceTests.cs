@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using ConduitLLM.Admin.DTOs;
+using ConduitLLM.Admin.Endpoints;
+using ConduitLLM.Admin.Serialization;
+using Microsoft.AspNetCore.Http;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration;
@@ -197,6 +200,66 @@ namespace ConduitLLM.Tests.Admin.Services
                 CreatedAt = DateTime.UtcNow
             });
             _context.SaveChanges();
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task UpdatePolicy_ActiveDefaultOrAssigned_RejectsDeactivationAndKeepsQuotaAndRetention(bool isDefault)
+        {
+            SeedDefaultRetentionPolicy();
+            SeedTestGroup(1);
+            SeedVirtualKey(1, 1);
+            SeedMediaRecords(1, 1, 100);
+            var policy = await _context.MediaRetentionPolicies.SingleAsync();
+            policy.MaxFileCount = 5;
+            if (!isDefault)
+            {
+                policy.IsDefault = false;
+                (await _context.VirtualKeyGroups.SingleAsync()).MediaRetentionPolicyId = policy.Id;
+            }
+            await _context.SaveChangesAsync();
+            var endpoints = new MediaRetentionEndpoints(_context,
+                new HttpContextAccessor { HttpContext = new DefaultHttpContext() }, Mock.Of<ILogger<MediaRetentionEndpoints>>());
+            var patch = MergePatch<UpdateMediaRetentionPolicyRequest>.FromValue(new()
+            {
+                IsActive = false, MaxFileCount = 100, PositiveBalanceRetentionDays = 365
+            });
+            var result = await endpoints.UpdatePolicy(policy.Id, patch);
+
+            Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+            Assert.True(policy.IsActive);
+            Assert.Equal(60, policy.PositiveBalanceRetentionDays);
+            var store = _serviceProvider.GetRequiredService<IMediaRuntimeStore>();
+            Assert.Equal(5, (await store.GetQuotaSnapshotAsync(1))?.MaxFileCount);
+            ArrangeLockAcquired();
+            var options = CreateExecutionOptions();
+            options.DryRunMode = true;
+            options.EnableReconciliation = false;
+            options.EnableQuotaCleanup = false;
+            await CreateService(options).RunScheduledCleanupAsync(CancellationToken.None);
+            VerifyOperationStatus(MediaCleanupTypes.Retention, "Dry run completed");
+            VerifyBulkDelete("storage-key-1-0", Times.Never());
+        }
+
+        [Fact]
+        public async Task AssignPolicyToGroup_InactivePolicy_RejectsAssignmentAndDefaultPromotion()
+        {
+            SeedTestGroup(1);
+            SeedDefaultRetentionPolicy();
+            _context.MediaRetentionPolicies.Add(new MediaRetentionPolicy { Id = 2, Name = "Inactive", IsActive = false });
+            await _context.SaveChangesAsync();
+            var endpoints = new MediaRetentionEndpoints(_context,
+                new HttpContextAccessor { HttpContext = new DefaultHttpContext() }, Mock.Of<ILogger<MediaRetentionEndpoints>>());
+
+            var assignment = await endpoints.AssignPolicyToGroup(1, 2);
+            var promotion = await endpoints.UpdatePolicy(2,
+                MergePatch<UpdateMediaRetentionPolicyRequest>.FromValue(new() { IsDefault = true }));
+
+            Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(assignment).StatusCode);
+            Assert.Equal(400, Assert.IsAssignableFrom<IStatusCodeHttpResult>(promotion).StatusCode);
+            Assert.Null((await _context.VirtualKeyGroups.SingleAsync()).MediaRetentionPolicyId);
+            Assert.Equal(1, (await _context.MediaRetentionPolicies.SingleAsync(p => p.IsDefault)).Id);
         }
 
         private void SeedVirtualKey(int keyId, int groupId)

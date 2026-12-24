@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Modal, TextInput, Select, Switch, Button, Stack, Group, Textarea, Alert, Text, Tabs, Checkbox, Paper, SimpleGrid, Tooltip, ActionIcon, MultiSelect, Badge } from '@mantine/core';
+import { parseJsonObject, jsonMergePatch } from '@/lib/utils/jsonMergePatch';
 import { useForm } from '@mantine/form';
 import { notify } from '@/lib/notifications';
 import { IconAlertCircle, IconSettings, IconLink, IconTransform } from '@tabler/icons-react';
@@ -47,6 +48,10 @@ export function EditModelModal({ isOpen, model, onClose, onSuccess }: EditModelM
   const [associations, setAssociations] = useState<NormalizedProviderTypeAssociation[]>([]);
   const [loadingAssociations, setLoadingAssociations] = useState(false);
   const [editingAssociation, setEditingAssociation] = useState<NormalizedProviderTypeAssociation | null>(null);
+  const associationDraft = useMemo(() => editingAssociation ? {
+    ...editingAssociation,
+    provider: editingAssociation.provider ?? undefined,
+  } : null, [editingAssociation]);
   const [deletingAssociation, setDeletingAssociation] = useState<NormalizedProviderTypeAssociation | null>(null);
   const [showAddAssociation, setShowAddAssociation] = useState(false);
   const [deletingAssociationLoading, setDeletingAssociationLoading] = useState(false);
@@ -105,7 +110,7 @@ export function EditModelModal({ isOpen, model, onClose, onSuccess }: EditModelM
       modelParameters: (value) => {
         if (value) {
           try {
-            JSON.parse(value);
+            parseJsonObject(value);
             setJsonError(null);
             return null;
           } catch {
@@ -210,18 +215,17 @@ export function EditModelModal({ isOpen, model, onClose, onSuccess }: EditModelM
         supportsRerank: values.supportsRerank,
       };
       
-      // Only include optional string fields if they have content
-      if (values.modelParameters && values.modelParameters.trim() !== '') {
-        dto.modelParameters = JSON.parse(values.modelParameters) as Record<string, unknown>;
+      const changes = jsonMergePatch(model.modelParameters, parseJsonObject(values.modelParameters));
+      if (Object.keys(changes).length || (model.modelParameters && !values.modelParameters.trim())) {
+        dto.modelParameters = changes;
       }
-      
+
       // Include token fields - null means "clear the value"
       // Backend validates that values must be >= 1024 or null
       dto.maxInputTokens = values.maxInputTokens;
       dto.maxOutputTokens = values.maxOutputTokens;
       
-      // Cast to unknown first to bypass type checking until SDK is updated
-      await executeWithAdmin(client => client.models.update(modelId, dto as unknown as UpdateModelDto));
+      await executeWithAdmin(client => client.models.update(modelId, dto));
       notify.success('Model updated successfully');
       onSuccess();
       handleClose();
@@ -574,17 +578,7 @@ export function EditModelModal({ isOpen, model, onClose, onSuccess }: EditModelM
       <EditProviderTypeModal
         isOpen={showAddAssociation || !!editingAssociation}
         modelId={model?.id ?? 0}
-        association={editingAssociation ? {
-          id: editingAssociation.id,
-          identifier: editingAssociation.identifier,
-          provider: editingAssociation.provider ?? undefined,
-          isPrimary: editingAssociation.isPrimary,
-          maxInputTokens: editingAssociation.maxInputTokens,
-          maxOutputTokens: editingAssociation.maxOutputTokens,
-          speedScore: editingAssociation.speedScore,
-          qualityScore: editingAssociation.qualityScore,
-          providerVariation: editingAssociation.providerVariation ?? undefined
-        } : null}
+        association={associationDraft}
         onClose={() => {
           setShowAddAssociation(false);
           setEditingAssociation(null);

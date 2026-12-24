@@ -4,7 +4,9 @@ using ConduitLLM.Functions.DTOs;
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Interfaces;
+using ConduitLLM.Functions.Services;
 using ConduitLLM.Functions.Utilities;
+using ConduitLLM.Persistence;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ConduitLLM.Admin.Endpoints;
@@ -23,6 +25,16 @@ public class FunctionConfigurationsEndpoints(
         group.MapGet("/", ([FromServices] FunctionConfigurationsEndpoints e) => e.GetAllConfigurations())
             .WithName("FunctionConfigurations_GetAll")
             .WithSummary("Gets all function configurations.").ProducesInMemoryPage<FunctionConfigurationDto>();
+        group.MapGet("/providers", () => Results.Ok(FunctionClientFactory.SupportedProviders.ToArray()))
+            .WithName("FunctionConfigurations_GetSupportedProviders")
+            .WithMetadata(AdminCollectionResponse.FixedArray)
+            .WithSummary("Lists function providers implemented by the runtime and their setup requirements.")
+            .Produces<FunctionProviderCapabilities[]>();
+        group.MapGet("/deletion-preview/{id}", ([FromServices] FunctionConfigurationsEndpoints e, int id) => e.PreviewDeletion(id))
+            .WithName("FunctionConfigurations_PreviewDeletion")
+            .WithSummary("Counts dependent records before deleting an unused configuration.")
+            .WithParameterDescription("id", "Function configuration ID.")
+            .Produces<FunctionDeletionImpact>().Produces(StatusCodes.Status404NotFound);
         group.MapGet("/{id}", ([FromServices] FunctionConfigurationsEndpoints e, int id) => e.GetConfigurationById(id))
             .WithName("FunctionConfigurations_GetById")
             .WithSummary("Gets a function configuration by ID.")
@@ -45,9 +57,16 @@ public class FunctionConfigurationsEndpoints(
             .WithParameterDescription("id", "The ID of the function configuration to update").Produces<FunctionConfigurationDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
         group.MapDelete("/{id}", ([FromServices] FunctionConfigurationsEndpoints e, int id) => e.DeleteConfiguration(id))
             .WithName("FunctionConfigurations_Delete")
-            .WithSummary("Deletes a function configuration.")
+            .WithSummary("Deletes a configuration without executions or call audits.")
+            .Produces(StatusCodes.Status409Conflict)
             .WithParameterDescription("id", "The ID of the function configuration to delete").Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status404NotFound);
         return app;
+    }
+
+    private async Task<IResult> PreviewDeletion(int id)
+    {
+        var impact = await configurationRepository.GetDeletionImpactAsync(id);
+        return impact is null ? AdminResults.NotFoundEntity("FunctionConfiguration", id) : Results.Ok(impact);
     }
 
     /// <summary>
@@ -119,6 +138,11 @@ public class FunctionConfigurationsEndpoints(
             return AdminResults.BadRequest("Function configuration data is required");
         }
 
+        var provider = FunctionClientFactory.SupportedProviders.SingleOrDefault(p => p.ProviderType == request.ProviderType);
+        if (provider is null)
+            return AdminResults.BadRequest("This function provider is unavailable.");
+        if (provider.RequiresBaseUrl && !ValidServerUrl(request.BaseUrl))
+            return AdminResults.BadRequest("Enter the MCP server's HTTP or HTTPS URL.");
         var created = await writer.CreateAsync(request);
         return created is null
             ? AdminResults.Problem(
@@ -150,6 +174,10 @@ public class FunctionConfigurationsEndpoints(
             return AdminResults.NotFoundEntity("FunctionConfiguration", id);
         }
 
+        if (existing.ProviderType == FunctionProviderType.Mcp &&
+            patch.IsDefined(nameof(existing.BaseUrl)) && !ValidServerUrl(patch.Value.BaseUrl))
+            return AdminResults.BadRequest("Enter the MCP server's HTTP or HTTPS URL.");
+
         var updated = await writer.UpdateAsync(existing, patch);
         if (updated == null)
         {
@@ -172,9 +200,13 @@ public class FunctionConfigurationsEndpoints(
             return AdminResults.NotFoundEntity("FunctionConfiguration", id);
         }
 
-        await writer.DeleteAsync(toDelete);
+        if (!await writer.DeleteAsync(toDelete))
+            return AdminResults.Conflict("A configuration with execution or call history cannot be deleted. Disable it instead.");
         return Results.NoContent();
     }
+
+    private static bool ValidServerUrl(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
 
     private static FunctionConfigurationDto ToDto(FunctionConfiguration configuration) => new()
     {

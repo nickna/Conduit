@@ -81,6 +81,7 @@ export default function RetentionPoliciesContent() {
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create');
   const [editingPolicy, setEditingPolicy] = useState<MediaRetentionPolicy | null>(null);
+  const requiresActive = editingPolicy?.isDefault === true || (editingPolicy?.virtualKeyGroupCount ?? 0) > 0;
   const [formData, setFormData] = useState<PolicyFormData>(DEFAULT_FORM_DATA);
   const [saving, setSaving] = useState(false);
 
@@ -509,7 +510,10 @@ export default function RetentionPoliciesContent() {
             {modalMode === 'edit' ? (
               <Switch
                 label="Active"
-                description="Policy can be assigned"
+                description={requiresActive
+                  ? 'Select another default and reassign any groups before deactivating this policy.'
+                  : 'Only active policies can be assigned to groups.'}
+                disabled={requiresActive && formData.isActive}
                 checked={formData.isActive}
                 onChange={(e) => setFormData({ ...formData, isActive: e.currentTarget.checked })}
               />
@@ -533,7 +537,7 @@ export default function RetentionPoliciesContent() {
           {modalMode === 'create' && (
             <Switch
               label="Set as Default"
-              description="New groups use this policy"
+              description="Groups without an assigned policy use this policy"
               checked={formData.isDefault}
               onChange={(e) => setFormData({ ...formData, isDefault: e.currentTarget.checked })}
             />
@@ -546,6 +550,7 @@ export default function RetentionPoliciesContent() {
             <Button
               onClick={() => void handleSave()}
               loading={saving}
+              disabled={requiresActive && !formData.isActive}
               leftSection={<IconCheck size={16} />}
             >
               {modalMode === 'create' ? 'Create' : 'Save'}

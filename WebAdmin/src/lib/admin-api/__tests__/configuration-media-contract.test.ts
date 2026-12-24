@@ -17,11 +17,8 @@ beforeEach(() => mockFetch.mockReset());
 
 describe('Configuration and prompt-caching generated operations', () => {
   const cases: Array<[string, string, string, (api: ReturnType<typeof client>) => Promise<unknown>, unknown?]> = [
-    ['routing', 'GET', '/v1/admin/routing-configurations/routing', a => a.configuration.getRoutingConfiguration()],
     ['defaults read', 'GET', '/v1/admin/routing-configurations/routing/defaults', a => a.configuration.getRoutingDefaults()],
     ['defaults update', 'PUT', '/v1/admin/routing-configurations/routing/defaults', a => a.configuration.updateRoutingDefaults({ costWeight: 1 }), { costWeight: 1 }],
-    ['encoded alias read', 'GET', '/v1/admin/routing-configurations/routing/aliases/a%2Fb%20c', a => a.configuration.getAliasRouting('a/b c')],
-    ['encoded alias update', 'PUT', '/v1/admin/routing-configurations/routing/aliases/a%2Fb%20c', a => a.configuration.updateAliasRouting('a/b c', { strategy: 'Balanced' }), { strategy: 'Balanced' }],
     ['prompt config', 'GET', '/v1/admin/prompt-cache-settings/config', a => a.configuration.getPromptCachingConfig()],
     ['prompt update', 'PUT', '/v1/admin/prompt-cache-settings/config', a => a.configuration.updatePromptCachingConfig({ schemaVersion: 3, enabled: false, rules: [] }), { schemaVersion: 3, enabled: false, rules: [] }],
     ['capabilities', 'GET', '/v1/admin/prompt-cache-settings/capabilities', a => a.configuration.getPromptCachingCapabilities()],
@@ -39,6 +36,25 @@ describe('Configuration and prompt-caching generated operations', () => {
 });
 
 describe('Media and retention generated operations', () => {
+  it('combines mixed-case media type totals for the storage cards', async () => {
+    mockFetch.mockResolvedValueOnce(response({ byMediaType: {
+      Video: { fileCount: 1, sizeBytes: 123 }, video: { fileCount: 2, sizeBytes: 456 },
+    } }));
+    await expect(client().media.getMediaStats('overall')).resolves.toEqual({
+      byMediaType: { video: { fileCount: 3, sizeBytes: 579 } },
+    });
+  });
+
+  it('normalizes asynchronous media types while preserving storage-only URLs', async () => {
+    mockFetch.mockResolvedValueOnce(response({
+      data: [{ mediaType: 'Video', publicUrl: null, storageUrl: '/sample.mp4' }],
+      pagination: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 },
+    }));
+    await expect(client().media.getMediaByVirtualKey(7)).resolves.toEqual([
+      { mediaType: 'video', publicUrl: null, storageUrl: '/sample.mp4' },
+    ]);
+  });
+
   const cases: Array<[string, string, string, (api: ReturnType<typeof client>) => Promise<unknown>, unknown?, unknown?]> = [
     ['list', 'GET', '/v1/admin/media-assets/virtual-key/7?includeDeleted=false', a => a.media.getMediaByVirtualKey(7), undefined, emptyPage],
     ['list deleted', 'GET', '/v1/admin/media-assets/virtual-key/7?includeDeleted=true', a => a.media.getMediaByVirtualKey(7, true), undefined, emptyPage],

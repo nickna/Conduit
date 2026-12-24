@@ -4,37 +4,6 @@
  */
 
 /**
- * Video generation polling configuration
- */
-export const VIDEO_POLLING_CONFIG = {
-  /** Interval between polling requests in milliseconds */
-  INTERVAL_MS: Number(process.env.NEXT_PUBLIC_VIDEO_POLLING_INTERVAL_MS ?? 2000),
-  
-  /** Maximum time to poll before timeout in milliseconds */
-  TIMEOUT_MS: Number(process.env.NEXT_PUBLIC_VIDEO_POLLING_TIMEOUT_MS ?? 600000), // 10 minutes
-  
-  /** Maximum polling interval for exponential backoff */
-  MAX_INTERVAL_MS: Number(process.env.NEXT_PUBLIC_VIDEO_MAX_POLLING_INTERVAL_MS ?? 30000),
-} as const;
-
-/**
- * Retry configuration for failed requests
- */
-export const MEDIA_RETRY_CONFIG = {
-  /** Maximum number of retry attempts */
-  MAX_COUNT: Number(process.env.NEXT_PUBLIC_MAX_RETRY_COUNT ?? 3),
-  
-  /** Minimum delay between retries in milliseconds */
-  MIN_DELAY_MS: Number(process.env.NEXT_PUBLIC_MIN_RETRY_DELAY_MS ?? 1000),
-  
-  /** Maximum delay between retries in milliseconds */
-  MAX_DELAY_MS: Number(process.env.NEXT_PUBLIC_MAX_RETRY_DELAY_MS ?? 10000),
-  
-  /** Exponential backoff multiplier */
-  BACKOFF_MULTIPLIER: Number(process.env.NEXT_PUBLIC_RETRY_BACKOFF_MULTIPLIER ?? 2),
-} as const;
-
-/**
  * History and storage limits
  */
 export const STORAGE_CONFIG = {
@@ -158,24 +127,6 @@ export const DEV_CONFIG = {
  * Validation helpers
  */
 export const validateConfig = (): void => {
-  // Validate polling configuration
-  if (VIDEO_POLLING_CONFIG.INTERVAL_MS <= 0) {
-    console.error('Invalid VIDEO_POLLING_INTERVAL_MS: must be positive');
-  }
-  
-  if (VIDEO_POLLING_CONFIG.TIMEOUT_MS <= VIDEO_POLLING_CONFIG.INTERVAL_MS) {
-    console.error('Invalid VIDEO_POLLING_TIMEOUT_MS: must be greater than INTERVAL_MS');
-  }
-  
-  // Validate retry configuration
-  if (MEDIA_RETRY_CONFIG.MAX_COUNT < 0) {
-    console.error('Invalid MAX_RETRY_COUNT: must be non-negative');
-  }
-  
-  if (MEDIA_RETRY_CONFIG.MIN_DELAY_MS > MEDIA_RETRY_CONFIG.MAX_DELAY_MS) {
-    console.error('Invalid retry delays: MIN_DELAY_MS must be less than MAX_DELAY_MS');
-  }
-  
   // Validate storage configuration
   if (STORAGE_CONFIG.MAX_HISTORY_SIZE <= 0) {
     console.error('Invalid MAX_HISTORY_SIZE: must be positive');
@@ -189,8 +140,6 @@ export const validateConfig = (): void => {
   // Log configuration in development
   if (DEV_CONFIG.DEBUG_ENABLED) {
     console.warn('Media Generation Configuration:', {
-      VIDEO_POLLING_CONFIG,
-      MEDIA_RETRY_CONFIG,
       STORAGE_CONFIG,
       REALTIME_CONFIG,
       UI_CONFIG,
@@ -212,8 +161,6 @@ if (process.env.NODE_ENV === 'development') {
 export const MEDIA_GENERATION_CONFIG = {
   video: VIDEO_CONFIG,
   image: IMAGE_CONFIG,
-  polling: VIDEO_POLLING_CONFIG,
-  retry: MEDIA_RETRY_CONFIG,
   storage: STORAGE_CONFIG,
   realtime: REALTIME_CONFIG,
   ui: UI_CONFIG,

@@ -28,6 +28,9 @@ the services running. Use `./scripts/dev.ps1 -Status` to check them or
 On an empty installation, [import models and prices](../docs/api-guides/model-catalog.md#first-import)
 and [configure a chat route](../docs/configuration.md#configure-your-first-chat-route).
 [Chat](docs/chat-features.md) and media generation can incur charges.
+If a saved image or video model has been retired, select an available model
+before generating. Rejected drafts stay editable. **Dismiss** clears the image
+error. Submitting again starts a new request.
 Keep the original task ID to [check a video outcome](docs/websocket-integration.md).
 
 After a reload, use **Check status** on an unresolved video. **Clear History**
@@ -43,10 +46,29 @@ storage or switching devices. Resubmitting can incur a second charge.
 - In **Provider Errors**, select **Review keys**. Clearing recorded errors and
   re-enabling credentials are separate actions. Check the affected keys,
   including any sharing an account, before confirming recovery.
-- **Request Logs** filters successes (200–299) and errors (400–599) before
-  pagination. **Refresh** advances relative date ranges and preserves custom
-  dates. The Admin API accepts either `status` or `statusGroup`
-  (`success` or `error`) on a request.
+- **Virtual Keys** shows expiration separately from the enabled setting. Enter
+  expiration in local time or clear the field to remove it. Check the selected
+  group and balance in **Add Credits** before saving.
+- For providers with secret settings, finish setup in **Add New Credential**.
+  Bedrock bearer keys need no AWS secret. IAM access key IDs require the matching
+  secret, plus a session token for temporary credentials. To complete an
+  existing ID, use **Repair IAM credential** on its credential menu.
+- **Models** lists configured mappings separately from catalog support. Leave
+  provider overrides at **Inherit** to follow the model defaults. Clearing
+  model parameters restores the series defaults.
+- In **Provider Sync**, applying a removal or deprecation disables the indicated
+  mapping immediately, including when the provider lists a future expiration.
+- **Prompt Caching** keeps policy edits while you filter or retry analytics.
+  Review any unreadable stored policy before confirming replacement.
+- **Request Logs** matches the selected alias exactly and filters successes
+  (200–299) and errors (400–599) before pagination. Custom dates include the
+  entire last local day. **Refresh** advances relative date ranges and preserves
+  custom dates. CSV and JSON exports contain the current page. Admin API
+  callers can opt in with `exactModel=true` and use either `status` or
+  `statusGroup` (`success` or `error`) on a request.
+- **Media Assets** scopes selections to one key. Changing the group clears
+  the selection immediately. Both dates in the filter include the full local
+  calendar day. Download counts reflect files handed to the browser.
 - Review [media cleanup](../docs/operations/deployment/media-cleanup-configuration.md#manual-cleanup)
   before changing retention or deleting stored files.
 

@@ -1,4 +1,5 @@
 using ConduitLLM.Functions.Entities;
+using ConduitLLM.Functions.Enums;
 
 namespace ConduitLLM.Functions.Services;
 
@@ -28,7 +29,8 @@ public static class CredentialSelector
             return scoped.FirstOrDefault(c => c.IsPrimary) ?? scoped[0];
         }
 
-        var global = enabled.Where(c => c.FunctionConfigurationId == null).ToList();
+        // Never send a legacy provider-wide MCP token to a different server.
+        var global = enabled.Where(c => c.FunctionConfigurationId == null && c.ProviderType != FunctionProviderType.Mcp).ToList();
         if (global.Count > 0)
         {
             return global.FirstOrDefault(c => c.IsPrimary) ?? global[0];

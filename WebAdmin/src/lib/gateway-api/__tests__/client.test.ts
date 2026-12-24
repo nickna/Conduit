@@ -181,6 +181,13 @@ describe("GatewayClient", () => {
     expect(response.durationMs).toBe(12);
     expect(response.cost.actual).toBe(0.001);
     expect(response.cost.currency).toBe("USD");
+    const refreshed = await client.functions.getExecution(response.id);
+    expect(refreshed.id).toBe(response.id);
+    const statusRequest = fetchMock.mock.calls[1][0];
+    expect(statusRequest).toMatchObject({
+      method: "GET",
+      url: `https://gateway.test/v1/conduit/functions/executions/${response.id}`,
+    });
   });
 
   it("validates media limits without issuing a request", () => {

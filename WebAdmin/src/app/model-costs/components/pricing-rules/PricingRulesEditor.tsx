@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
 import {
   Stack,
   Card,
@@ -11,18 +10,15 @@ import {
   Text,
 } from '@mantine/core';
 import { IconAlertCircle, IconCheck, IconPlus } from '@tabler/icons-react';
-import type { PricingRulesConfig } from '@/lib/admin-api';
-import { usePricingRules } from '../../hooks/usePricingRules';
+import { pricingRuleActions, readPricingRules } from '../../utils/pricingRules';
 import { RuleConfigHeader } from './RuleConfigHeader';
 import { RuleRow, type ParameterOption } from './RuleRow';
 import { RulePreview } from './RulePreview';
 import { ConstraintsEditor } from './ConstraintsEditor';
 
 interface PricingRulesEditorProps {
-  /** Initial configuration JSON string */
-  initialConfig?: string;
-  /** Callback when configuration changes */
-  onChange?: (configJson: string) => void;
+  value: string;
+  onChange: (configJson: string) => void;
   /** Whether the editor is in read-only mode */
   readOnly?: boolean;
   /** Available parameter options from model series */
@@ -33,26 +29,21 @@ interface PricingRulesEditorProps {
  * Visual editor for pricing rules configuration
  */
 export function PricingRulesEditor({
-  initialConfig,
+  value,
   onChange,
   readOnly = false,
   parameterOptions = [],
 }: PricingRulesEditorProps) {
-  // Parse initial config
-  let parsedInitialConfig: PricingRulesConfig | undefined;
-  if (initialConfig) {
-    try {
-      parsedInitialConfig = JSON.parse(initialConfig) as PricingRulesConfig;
-    } catch (error) {
-      // Fall back to the default config, but surface that stored config is corrupt
-      console.warn('Failed to parse stored pricing rules config; using defaults:', error);
-    }
+  const { config, validationErrors, warnings } = readPricingRules(value);
+  if (!config) {
+    return (
+      <Alert color="red" title="Correct the configuration in the JSON Editor">
+        {validationErrors[0]?.message}
+      </Alert>
+    );
   }
 
   const {
-    config,
-    validationErrors,
-    warnings,
     setPricingType,
     setUnitField,
     setDefaultRate,
@@ -62,17 +53,7 @@ export function PricingRulesEditor({
     removeRule,
     addCondition,
     removeCondition,
-    getJson,
-  } = usePricingRules({ initialConfig: parsedInitialConfig });
-
-  // Use ref to store onChange to avoid it being a dependency in useEffect
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
-
-  // Notify parent of changes - use ref to prevent infinite loops
-  useEffect(() => {
-    onChangeRef.current?.(getJson());
-  }, [config, getJson]);
+  } = pricingRuleActions(config, onChange);
 
   const isValid = validationErrors.length === 0;
 

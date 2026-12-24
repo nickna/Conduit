@@ -1,27 +1,6 @@
 import type { components } from '@/generated/admin-api';
 
-// Reconciled to wire shape — issue #1038 (dropped client-only virtualKeyGroupId/Name; added virtualKey)
-export interface MediaRecord {
-  id: string;
-  storageKey: string;
-  virtualKeyId: number;
-  /** Wire references the VirtualKey schema; typed loosely on the client. */
-  virtualKey?: unknown;
-  mediaType: 'image' | 'video';
-  contentType?: string;
-  sizeBytes?: number;
-  contentHash?: string;
-  provider?: string;
-  model?: string;
-  prompt?: string;
-  storageUrl?: string;
-  publicUrl?: string;
-  expiresAt?: string;
-  createdAt: string;
-  deletedAt?: string | null;
-  lastAccessedAt?: string;
-  accessCount: number;
-}
+export type MediaRecord = components['schemas']['MediaRecordResponse'];
 
 export interface MediaTypeStats {
   fileCount: number;

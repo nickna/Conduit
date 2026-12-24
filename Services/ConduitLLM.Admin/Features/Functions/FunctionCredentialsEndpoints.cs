@@ -4,8 +4,10 @@ using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Functions.DTOs;
 using ConduitLLM.Functions.Entities;
+using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Interfaces;
 using ConduitLLM.Functions.Security;
+using ConduitLLM.Functions.Services;
 
 using Microsoft.AspNetCore.Mvc;
 
@@ -66,7 +68,10 @@ public static class FunctionCredentialsEndpoints
     {
         var configuration = await configurations.GetByIdAsync(functionConfigurationId)
             ?? throw new KeyNotFoundException();
-        return Results.Ok((await credentials.GetByProviderTypeAsync(configuration.ProviderType)).Select(ToDto).ToList());
+        var candidates = await credentials.GetByProviderTypeAsync(configuration.ProviderType);
+        return Results.Ok(candidates.Where(c => c.FunctionConfigurationId == functionConfigurationId ||
+            (c.FunctionConfigurationId == null && configuration.ProviderType != FunctionProviderType.Mcp))
+            .Select(ToDto).ToList());
     }
 
     private static async Task<IResult> GetById(int id, [FromServices] IFunctionCredentialRepository repository)
@@ -79,11 +84,23 @@ public static class FunctionCredentialsEndpoints
 
     private static async Task<IResult> Create(
         [FromBody] CreateFunctionCredentialRequest request,
+        [FromServices] IFunctionConfigurationRepository configurations,
         [FromServices] IFunctionCredentialRepository repository,
         [FromServices] IFunctionCredentialProtector protector,
         HttpContext httpContext,
         ILoggerFactory loggerFactory)
     {
+        var provider = FunctionClientFactory.SupportedProviders.SingleOrDefault(p => p.ProviderType == request.ProviderType);
+        if (provider is null)
+            return AdminResults.BadRequest("This function provider is unavailable.");
+        if (provider.RequiresApiKey && string.IsNullOrWhiteSpace(request.ApiKey))
+            return AdminResults.BadRequest("An API key is required for this provider.");
+        if (provider.RequiresConfiguration && request.FunctionConfigurationId is null)
+            return AdminResults.BadRequest("Select the server configuration for this credential.");
+        if (request.FunctionConfigurationId is int configurationId &&
+            (await configurations.GetByIdAsync(configurationId))?.ProviderType != request.ProviderType)
+            return AdminResults.BadRequest("The credential must belong to a configuration of the selected provider.");
+
         var credential = new FunctionCredential
         {
             ProviderType = request.ProviderType,
@@ -137,6 +154,7 @@ public static class FunctionCredentialsEndpoints
     private static FunctionCredentialDto ToDto(FunctionCredential credential) => new()
     {
         Id = credential.Id,
+        ProviderType = credential.ProviderType,
         FunctionConfigurationId = credential.FunctionConfigurationId ?? 0,
         MaskedApiKey = string.IsNullOrEmpty(credential.ApiKey) ? null : "********",
         BaseUrl = credential.BaseUrl,
@@ -180,13 +198,17 @@ public static class FunctionCredentialsEndpoints
 
         // Prefer the credential's own configuration (config-scoped/MCP); fall back to any config of
         // the provider type (provider-global Exa/Tavily).
-        var configuration = (credential.FunctionConfigurationId is int scopedConfigId
+        if (credential.ProviderType == FunctionProviderType.Mcp && credential.FunctionConfigurationId is null)
+            return AdminResults.BadRequest("Replace this global credential with one scoped to an MCP server.");
+        var configuration = credential.FunctionConfigurationId is int scopedConfigId
                 ? await configurations.GetByIdAsync(scopedConfigId)
-                : null)
-            ?? (await configurations.GetByProviderTypeAsync(credential.ProviderType)).FirstOrDefault()
-            ?? throw new KeyNotFoundException();
+                : (await configurations.GetByProviderTypeAsync(credential.ProviderType)).FirstOrDefault();
+        if (configuration is null)
+            throw new KeyNotFoundException();
+        if (configuration.ProviderType != credential.ProviderType)
+            return AdminResults.BadRequest("Credential provider does not match its configuration.");
 
-        var client = await clientFactory.GetClientAsync(credential.ProviderType, configuration.Id);
+        var client = clientFactory.CreateForCredentialTest(configuration, credential);
         var apiKey = testRequest.ApiKeyOverride ?? protector.Reveal(credential.ApiKey);
         var result = await client.VerifyAuthenticationAsync(apiKey);
         return Results.Ok(new FunctionCredentialTestResultDto
