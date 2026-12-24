@@ -193,19 +193,36 @@ namespace ConduitLLM.Configuration.Repositories
             DateTime endDate,
             int pageNumber,
             int pageSize,
+            string? model = null,
+            int? virtualKeyId = null,
+            int? minStatus = null,
+            int? maxStatus = null,
             CancellationToken cancellationToken = default)
         {
             // Ensure dates are UTC for PostgreSQL timestamp with time zone
             var utcStartDate = DateTime.SpecifyKind(startDate, DateTimeKind.Utc);
             var utcEndDate = DateTime.SpecifyKind(endDate, DateTimeKind.Utc);
 
-            return await GetFilteredPaginatedAsync(
-                r => r.Timestamp >= utcStartDate && r.Timestamp <= utcEndDate,
-                pageNumber,
-                pageSize,
-                q => q.OrderByDescending(r => r.Timestamp),
-                cancellationToken,
-                $"getting paginated by date range {startDate:d} to {endDate:d}");
+            (pageNumber, pageSize) = NormalizePagination(pageNumber, pageSize);
+            return await ExecuteAsync(context =>
+            {
+                var query = context.RequestLogs.AsNoTracking()
+                    .Where(r => r.Timestamp >= utcStartDate && r.Timestamp <= utcEndDate);
+                if (!string.IsNullOrEmpty(model))
+                {
+                    var modelFilter = model.ToLowerInvariant();
+                    query = query.Where(r => r.ModelName.ToLower().Contains(modelFilter));
+                }
+                if (virtualKeyId.HasValue)
+                    query = query.Where(r => r.VirtualKeyId == virtualKeyId.Value);
+                if (minStatus.HasValue)
+                    query = query.Where(r => r.StatusCode >= minStatus.Value);
+                if (maxStatus.HasValue)
+                    query = query.Where(r => r.StatusCode <= maxStatus.Value);
+
+                return query.OrderByDescending(r => r.Timestamp).ThenByDescending(r => r.Id)
+                    .ReadPageAsync(pageNumber, pageSize, cancellationToken);
+            }, cancellationToken, $"getting paginated by date range {startDate:d} to {endDate:d}");
         }
 
         /// <inheritdoc/>

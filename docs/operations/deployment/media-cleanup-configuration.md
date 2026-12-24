@@ -66,6 +66,24 @@ before enabling retention, quota eviction or manual pruning.
 including soft-deleted objects. If dry-run mode, budget exhaustion or a
 storage failure prevents cleanup, key deletion stops.
 
+## Manual cleanup
+
+Deploy Admin before WebAdmin. The manual cleanup endpoints accept
+`expectedDryRun` and return HTTP 409 if the effective mode differs from
+the reviewed mode. Older Admin versions ignore this parameter.
+
+In **Media Assets → Cleanup Tools**, verify the mode and review the scope
+before starting a dry run or confirming live deletion. If WebAdmin cannot
+verify the mode, close and reopen the dialog. The age preview applies only
+to pruning. Live reconciliation can permanently remove untracked objects
+throughout storage. Check the result counts, including failures, before
+deciding whether further action is needed.
+
+New retention policies start active. Edit an existing policy to change its
+active state. To delete a non-default policy, choose an active replacement
+and move each assigned group first. Reassignment immediately changes the
+group's retention and quota rules, even if you later cancel deletion.
+
 ## Enable scheduled deletion safely
 
 1. Set `MediaLifecycle__Enabled=true` and `MediaLifecycle__DryRunMode=true`.

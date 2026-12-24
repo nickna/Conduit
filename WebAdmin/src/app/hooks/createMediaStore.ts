@@ -93,6 +93,8 @@ export interface CreateMediaStoreOptions<TSettings extends MediaSettings, TTask 
   maxHistorySize?: number;
   persistHistory?: boolean;
   partializeState?: (state: MediaStore<TTask, TSettings>) => Partial<MediaStore<TTask, TSettings>>;
+  /** Keep recoverable operations even when clearing the gallery or trimming old history. */
+  preserveTask?: (task: TTask) => boolean;
 }
 
 /**
@@ -113,8 +115,15 @@ export function createMediaStore<
     initialSettings,
     maxHistorySize = STORAGE_CONFIG.MAX_HISTORY_SIZE,
     persistHistory = true,
-    partializeState
+    partializeState,
+    preserveTask
   } = options;
+
+  const trimHistory = (tasks: TTask[], limit: number) => {
+    if (!preserveTask) return tasks.slice(0, limit);
+    let resolved = 0;
+    return tasks.filter(task => preserveTask(task) || ++resolved <= limit);
+  };
 
   const baseStore: StateCreator<MediaStore<TTask, TSettings>> = (set, get) => ({
     // Initial state
@@ -147,7 +156,7 @@ export function createMediaStore<
           newHistory[existingTaskIndex] = task;
         } else {
           // Add new task to the beginning
-          newHistory = [task, ...state.taskHistory].slice(0, state.maxHistorySize);
+          newHistory = trimHistory([task, ...state.taskHistory], state.maxHistorySize);
         }
         
         return {
@@ -158,17 +167,19 @@ export function createMediaStore<
 
     updateTask: (taskId: string, updates: Partial<TTask>) =>
       set((state) => {
-        // Check if task exists in history
-        const taskExists = state.taskHistory.some(task => task.id === taskId);
-        
-        let updatedHistory;
-        if (taskExists) {
-          // Update existing task
-          updatedHistory = state.taskHistory.map((task) =>
-            task.id === taskId 
-              ? { ...task, ...updates, updatedAt: new Date().toISOString() } as TTask
-              : task
-          );
+        const index = state.taskHistory.findIndex(task => task.id === taskId);
+        let updatedHistory: TTask[];
+        if (index >= 0) {
+          const task = state.taskHistory[index];
+          const updated = { ...task, ...updates, updatedAt: new Date().toISOString() };
+          updatedHistory = [...state.taskHistory];
+          // A recovered result may be older than every entry in the bounded gallery.
+          if (index > 0 && preserveTask?.(task) && !preserveTask(updated)) {
+            updatedHistory.splice(index, 1);
+            updatedHistory.unshift(updated);
+          } else {
+            updatedHistory[index] = updated;
+          }
         } else {
           // Add as new task if it doesn't exist (shouldn't happen normally)
           const newTask = {
@@ -182,7 +193,7 @@ export function createMediaStore<
             retryHistory: [],
             ...updates,
           } as unknown as TTask;
-          updatedHistory = [newTask, ...state.taskHistory].slice(0, state.maxHistorySize);
+          updatedHistory = [newTask, ...state.taskHistory];
         }
         
         let updatedCurrent = state.currentTask?.id === taskId
@@ -196,7 +207,7 @@ export function createMediaStore<
 
         return {
           currentTask: updatedCurrent,
-          taskHistory: updatedHistory,
+          taskHistory: trimHistory(updatedHistory, state.maxHistorySize),
         };
       }),
 
@@ -206,7 +217,10 @@ export function createMediaStore<
         taskHistory: state.taskHistory.filter((task) => task.id !== taskId),
       })),
 
-    clearHistory: () => set({ taskHistory: [], currentTask: null }),
+    clearHistory: () => set(state => ({
+      taskHistory: preserveTask ? state.taskHistory.filter(preserveTask) : [],
+      currentTask: state.currentTask && preserveTask?.(state.currentTask) ? state.currentTask : null,
+    })),
 
     // Task queries
     getTaskById: (taskId: string) => {

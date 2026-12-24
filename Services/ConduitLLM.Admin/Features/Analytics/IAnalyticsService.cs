@@ -20,7 +20,8 @@ public interface IAnalyticsService
         DateTime? endDate = null,
         string? model = null,
         int? virtualKeyId = null,
-        int? status = null);
+        int? status = null,
+        string? statusGroup = null);
 
     /// <summary>
     /// Gets a single log entry by ID

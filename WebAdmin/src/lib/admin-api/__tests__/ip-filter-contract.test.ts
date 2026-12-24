@@ -69,19 +69,26 @@ describe('IP filter generated operations', () => {
     expect(body(request)).toEqual(create);
   });
 
-  it('preserves partial update and settings bodies and accepts 204', async () => {
+  it('patches a rule and sends a complete settings replacement including exclusions', async () => {
     mockFetch.mockResolvedValue(response(undefined, 204));
     const api = client();
     const update = { isEnabled: false };
     await api.ipFilters.update(7, update);
-    await api.ipFilters.updateSettings({ defaultAllow: false });
+    const policy = { isEnabled: true, defaultAllow: false, bypassForAdminUi: true, excludedEndpoints: ['/health'], filterMode: 'restrictive', whitelistFilters: [], blacklistFilters: [] };
+    await api.ipFilters.updateSettings(policy);
     const first = mockFetch.mock.calls[0]?.[0] as Request;
     const second = mockFetch.mock.calls[1]?.[0] as Request;
     expect(first.url).toBe('https://admin.test/v1/admin/ip-filters/7');
     expect(first.method).toBe('PATCH');
     expect(body(first)).toEqual({ isEnabled: false });
     expect(second.url).toBe('https://admin.test/v1/admin/ip-filters/settings');
-    expect(body(second)).toEqual({ defaultAllow: false });
+    expect(second.method).toBe('PUT');
+    expect(body(second)).toEqual(policy);
+  });
+
+  it('rejects incomplete settings before they can become a replacement policy', async () => {
+    mockFetch.mockResolvedValueOnce(response({ isEnabled: true }));
+    await expect(client().ipFilters.getSettings()).rejects.toThrow('Incomplete IP filtering settings');
   });
 
   it('deletes a rule and accepts 204', async () => {

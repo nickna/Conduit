@@ -165,12 +165,17 @@ key securely.
    Check the rates and units under **Model Pricing**.
 2. Under **LLM Providers**, choose **Add Provider**. Configure the account
    settings and a working provider credential for the imported model.
+   For Google Vertex AI, continue to **Manage Keys** to add the service account
+   credential. When editing a provider, save endpoint or account changes before
+   using **Test saved connection**.
 3. Open **Model Mappings → Add Mapping**. Select the model, give it a client
    alias such as `support-chat`, and select the provider configuration. If the
    provider is missing, check the model's association with that provider type.
+   For OpenRouter, use **Provider request options (JSON)** to set routing
+   options for this mapping. Edit the mapping to change or clear those options.
 4. In **Virtual Key Groups**, create a group with a positive initial balance
    or add credits to an existing group. In **Virtual Keys**, create a key
-   for that group and allow access to the alias.
+   for that group and [allow access to the alias](../WebAdmin/docs/VIRTUAL-KEY-MANAGEMENT.md#model-access).
 5. [List models and send a chat request](api-guides/README.md#using-the-api)
    with the virtual key and alias. Chat can incur provider charges. Check
    **Request Logs** for the selected model and recorded usage.

@@ -119,12 +119,20 @@ namespace ConduitLLM.Configuration.Interfaces
         /// <param name="pageNumber">The page number (1-based)</param>
         /// <param name="pageSize">The page size</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        /// <returns>A paginated list of request logs within the specified date range</returns>
+        /// <param name="model">Case-insensitive model substring</param>
+        /// <param name="virtualKeyId">Optional key ID</param>
+        /// <param name="minStatus">Inclusive lower HTTP status bound</param>
+        /// <param name="maxStatus">Inclusive upper HTTP status bound</param>
+        /// <returns>Matching page and count after applying all filters</returns>
         Task<(List<RequestLog> Logs, int TotalCount)> GetByDateRangePaginatedAsync(
             DateTime startDate,
             DateTime endDate,
             int pageNumber,
             int pageSize,
+            string? model = null,
+            int? virtualKeyId = null,
+            int? minStatus = null,
+            int? maxStatus = null,
             CancellationToken cancellationToken = default);
 
         /// <summary>

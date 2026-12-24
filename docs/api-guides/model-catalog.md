@@ -30,6 +30,14 @@ pricing for existing identifiers only. **Models only** leaves prices untouched.
 Imports preserve manually configured capabilities and keep local records when
 a later catalog omits them.
 
+## Edit a price manually
+
+Open **Models → Edit Pricing** and choose the provider identifier, or use
+**Model Pricing → Edit** on the price itself. Review **Associated Models**
+before saving because several identifiers can share a price. Enter `0` for
+an explicit zero embedding or audio rate. Clearing an optional rate removes
+the override. Unchanged rates retain their stored precision.
+
 ## Which prices change?
 
 | Preview action | Effect |

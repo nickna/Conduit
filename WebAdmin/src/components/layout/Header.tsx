@@ -4,11 +4,7 @@ import {
   Group,
   Burger,
   Text,
-  ActionIcon,
 } from '@mantine/core';
-import {
-  IconBell,
-} from '@tabler/icons-react';
 import { UserButton } from '@clerk/nextjs';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuth } from '@/contexts/AuthContext';
@@ -32,12 +28,16 @@ export function Header({
     <Group h="100%" px="md" justify="space-between">
       <Group>
         <Burger
+          aria-label="Toggle mobile navigation"
+          aria-expanded={mobileOpened}
           opened={mobileOpened}
           onClick={toggleMobile}
           hiddenFrom="sm"
           size="sm"
         />
         <Burger
+          aria-label="Toggle desktop navigation"
+          aria-expanded={desktopOpened}
           opened={desktopOpened}
           onClick={toggleDesktop}
           visibleFrom="sm"
@@ -52,10 +52,6 @@ export function Header({
       <Group>
         <ThemeToggle />
         
-        <ActionIcon variant="light" size="lg">
-          <IconBell size={18} />
-        </ActionIcon>
-
         {!isAuthDisabled && <UserButton />}
       </Group>
     </Group>

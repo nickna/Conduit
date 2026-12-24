@@ -15,38 +15,22 @@ interface UseProviderFormHandlersParams {
   logic: ProviderFormLogicResult;
 }
 
-/**
- * Collects the structured settings map sent to the backend, or undefined to leave the stored value
- * untouched (the update endpoint treats null as "no change" and any supplied map as a wholesale
- * replace).
- *
- * Edit mode seeds the map from the values loaded off the provider rather than building it from
- * scratch, so keys the running backend does not declare survive that wholesale replace.
- * Clearing a declared field removes its key, which is how a value gets unset.
- */
+function customEndpoint(value: string | undefined) {
+  const trimmed = value?.trim();
+  return trimmed === '' ? undefined : trimmed;
+}
+
+// Admin merges settings by key. Send just edited fields, including intentional
+// blanks, which the adapter resolves to its defaults. Never resend hidden fields.
 function collectSettings(
   values: ProviderFormData,
   fields: ProviderSettingField[],
-  mode: 'add' | 'edit'
+  original?: Record<string, string>,
 ): Record<string, string> | undefined {
-  const result: Record<string, string> = mode === 'edit' ? { ...(values.settings ?? {}) } : {};
-
+  const result: Record<string, string> = {};
   for (const field of fields) {
-    const raw = values.settings?.[field.key]?.trim() ?? '';
-    if (raw) {
-      result[field.key] = raw;
-    } else if (field.key === 'batch_models' && mode === 'edit' && values.settings[field.key] !== undefined) {
-      // An omitted dictionary member survives a JSON merge patch. Persist an empty list.
-      result[field.key] = '';
-    } else {
-      delete result[field.key];
-    }
-  }
-
-  if (mode === 'edit') {
-    // Only manage settings for provider types that declare them; otherwise send nothing so an
-    // unrecognized type's stored settings are left alone.
-    return fields.length > 0 ? result : undefined;
+    const raw = values.settings[field.key]?.trim() ?? '';
+    if (raw !== (original?.[field.key]?.trim() ?? '')) result[field.key] = raw;
   }
   return Object.keys(result).length > 0 ? result : undefined;
 }
@@ -118,6 +102,8 @@ export function useProviderFormHandlers({ mode, providerId, logic }: UseProvider
     settingFields,
     providerConfiguration,
   } = logic;
+  const setupInKeys = mode === 'add' && providerConfiguration?.settings.some(field => field.secret && field.required);
+  const savedConnectionChanged = mode === 'edit' && (form.isDirty('apiEndpoint') || form.isDirty('settings'));
 
   const handleSubmit = async (values: ProviderFormData) => {
     setIsSubmitting(true);
@@ -142,8 +128,8 @@ export function useProviderFormHandlers({ mode, providerId, logic }: UseProvider
         const providerPayload = {
           providerType: values.providerType as ProviderType,
           providerName: providerName,
-          baseUrl: values.apiEndpoint ?? undefined,
-          settings: collectSettings(values, settingFields, 'add'),
+          baseUrl: customEndpoint(values.apiEndpoint),
+          settings: collectSettings(values, settingFields),
           isEnabled: values.isEnabled,
           trustProviderReportedCosts: values.trustProviderReportedCosts,
           providerCostMarkupMultiplier: values.providerCostMarkupMultiplier,
@@ -153,8 +139,13 @@ export function useProviderFormHandlers({ mode, providerId, logic }: UseProvider
           client.providers.create(providerPayload)
         );
 
-        // Then add the API key to the created provider
-        if (values.apiKey) {
+        if (setupInKeys) {
+          notify.success('Provider created. Add the required credential in Manage Keys to finish setup.');
+          router.push(`/llm-providers/${createdProvider.id}/keys`);
+          return;
+        }
+
+        if (providerConfiguration?.requiresApiKey !== false && values.apiKey) {
           try {
             await withAdminClient(client =>
               client.providers.createKey(createdProvider.id, {
@@ -164,25 +155,25 @@ export function useProviderFormHandlers({ mode, providerId, logic }: UseProvider
                 isEnabled: true,
               })
             );
-          } catch (keyError) {
-            // If key creation fails, we should inform the user
-            console.warn('Failed to create API key:', keyError);
-            notify.warning('Provider created but failed to save API key. Please add it manually in the provider settings.');
-            router.push('/llm-providers');
+          } catch {
+            notify.warning('Provider created. Check Manage Keys to verify whether the API key was saved before adding another.');
+            router.push(`/llm-providers/${createdProvider.id}/keys`);
             return;
           }
+          notify.success('Provider and API key created successfully');
+        } else {
+          notify.success('Provider created successfully');
         }
-
-        notify.success('Provider and API key created successfully');
       } else {
         // Edit mode - Note: API keys cannot be updated here, only through the keys management page
+        const settings = collectSettings(values, settingFields, logic.initialFormValues.settings);
         const payload = {
-          providerName: values.providerName ?? undefined,
-          baseUrl: values.apiEndpoint ?? undefined,
-          settings: collectSettings(values, settingFields, 'edit'),
-          isEnabled: values.isEnabled,
-          trustProviderReportedCosts: values.trustProviderReportedCosts,
-          providerCostMarkupMultiplier: values.providerCostMarkupMultiplier,
+          ...(form.isDirty('providerName') && { providerName: values.providerName.trim() }),
+          ...(form.isDirty('apiEndpoint') && { baseUrl: customEndpoint(values.apiEndpoint) ?? null }),
+          ...(settings && { settings }),
+          ...(form.isDirty('isEnabled') && { isEnabled: values.isEnabled }),
+          ...(form.isDirty('trustProviderReportedCosts') && { trustProviderReportedCosts: values.trustProviderReportedCosts }),
+          ...(form.isDirty('providerCostMarkupMultiplier') && { providerCostMarkupMultiplier: values.providerCostMarkupMultiplier }),
         };
 
         await withAdminClient(client => 
@@ -196,17 +187,15 @@ export function useProviderFormHandlers({ mode, providerId, logic }: UseProvider
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : `Failed to ${mode} provider`;
       
-      if (mode === 'add' && errorMessage.includes('already exists')) {
-        notify.warning(`A provider of type "${values.providerType}" already exists. Please edit the existing provider or delete it first.`, 'Provider Already Exists');
-      } else {
-        notify.error(errorMessage);
-      }
+      notify.error(errorMessage);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleTestConnection = async () => {
+    if (setupInKeys || savedConnectionChanged) return;
+    const testedValues = form.getValues();
     const validation = form.validate();
     if (validation.hasErrors) {
       return;
@@ -232,8 +221,8 @@ export function useProviderFormHandlers({ mode, providerId, logic }: UseProvider
           client.providers.testConfig({
             providerType: form.values.providerType as ProviderType,
             apiKey: form.values.apiKey,
-            baseUrl: form.values.apiEndpoint ?? undefined,
-            settings: collectSettings(form.values, settingFields, 'add'),
+            baseUrl: customEndpoint(form.values.apiEndpoint),
+            settings: collectSettings(form.values, settingFields),
           })
         );
       } else {
@@ -245,12 +234,13 @@ export function useProviderFormHandlers({ mode, providerId, logic }: UseProvider
       // Handle response format with proper enum comparison
       const isSuccess = result.result === ApiKeyTestResult.SUCCESS;
 
+      if (testedValues !== form.getValues()) return;
       setTestResult({
         success: isSuccess,
         message: result.message ?? (isSuccess ? 'Connection successful' : 'Connection failed'),
       });
-    } catch (error) {
-      console.error('Connection test error:', error);
+    } catch {
+      if (testedValues !== form.getValues()) return;
       setTestResult({
         success: false,
         message: 'Failed to test connection',
@@ -269,6 +259,8 @@ export function useProviderFormHandlers({ mode, providerId, logic }: UseProvider
   };
 
   return {
+    setupInKeys,
+    savedConnectionChanged,
     handleSubmit,
     handleTestConnection,
     handleBack,

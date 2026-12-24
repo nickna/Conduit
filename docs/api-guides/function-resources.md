@@ -62,6 +62,52 @@ and states (for example, `durationMs` and `timedOut` in place of `duration_ms`
 and `timed_out`). Its `admin` object adds key, retry, lease, webhook and progress
 details.
 
+## Assigning and checking function prices
+
+In WebAdmin open **Functions → Cost Management → Create Cost**. Choose a provider,
+select the matching configurations under **Assigned functions**, and enter a
+rate. A price with no assignments cannot apply to an execution. **Effective
+price by function** checks the current selection after saving. A different
+price can win if it has higher priority or a later effective date at the same
+priority. A non-negative cost reported by the provider takes precedence over
+the calculated amount.
+
+For example, to configure a flat rate for Exa search configuration 7, send
+this JSON to `POST /v1/admin/function-costs` with the actual configuration ID.
+
+```json
+{
+  "costName": "Search",
+  "providerType": "exa",
+  "purpose": "search",
+  "pricingModel": "flatRate",
+  "costPerExecution": 0.002,
+  "functionConfigurationIds": [7],
+  "isActive": true
+}
+```
+
+| Pricing model | Admin rate field | Unit |
+| --- | --- | --- |
+| `flatRate` | `costPerExecution` | USD per execution |
+| `perResult` | `costPerResult` | USD per result |
+| `perToken` | `costPerToken` | USD per token |
+| `timeBased` | `costPerMinute` | USD per minute |
+| `tiered` | `tieredPricing` | Result tiers with `minThreshold`, `maxThreshold` and `costPerUnit` |
+| `hybrid` | `pricingConfiguration` | Provider-specific JSON for Exa, Tavily or Perplexity |
+
+Scalar rates accept zero and up to eight decimal places. For a price saved by
+an older editor with a missing rate, review the amount and unit before setting
+the rate and assigning it. Existing JSON values are never automatically
+converted into billable rates.
+
+Use `PATCH /v1/admin/function-costs/{id}` with `application/merge-patch+json`.
+Omitting `functionConfigurationIds` preserves assignments. An array replaces
+them and `[]` removes all assignments. Changing the pricing model requires a
+new rate for that model. Check the current selection using
+`GET /v1/admin/function-costs/configuration/{functionConfigurationId}`. A 404
+means there is no eligible price. This lookup does not execute a function.
+
 ## Retrying an execution
 
 **Reuse the original virtual key, idempotency key and request body.** Supply
