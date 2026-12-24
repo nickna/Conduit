@@ -15,19 +15,17 @@ WebAdmin or the Admin API to choose providers, set prices and fund access.
    fit together. Check [which settings require a restart](configuration.md).
 3. [Configure a billable chat route](configuration.md#configure-your-first-chat-route)
    in WebAdmin, from importing prices to funding a key group.
-4. [List model aliases and send a chat request](api-guides/openapi-maintenance.md#using-the-api).
+4. [List model aliases and send a chat request](api-guides/README.md#using-the-api).
    Use [model routing](routing.md) to understand which provider served it.
 
 ## Use the APIs
 
-The [Gateway contract](../Services/ConduitLLM.Gateway/openapi-gateway.json)
-and [Admin contract](../Services/ConduitLLM.Admin/openapi-admin.json) define
-the endpoints and schemas. The [API guide](api-guides/openapi-maintenance.md)
-covers authentication, streaming, stateless Responses, conditional updates
-and error handling.
+Start with the [API guides](api-guides/README.md) for the Gateway and Admin
+contracts, authentication, streaming, stateless Responses and error handling.
 
 - Migrate existing clients using the [Gateway](api-guides/gateway-contract-migration.md)
   and [Admin](api-guides/admin-contract-migration.md) guides for the 3.0 API changes.
+- [Import models and prices](api-guides/model-catalog.md) or [update an Admin resource](api-guides/admin-contract-migration.md#update-a-resource).
 - [Multimodal chat](api-guides/multimodal-chat.md) covers ordered content parts, file limits and capability checks.
 - The [agentic workflows guide](api-guides/agentic-workflows.md) explains how to grant
   tool access, choose who executes calls and monitor the chat loop.

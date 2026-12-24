@@ -1,39 +1,71 @@
-# Function resources
+# Execute a function directly
 
-Function configuration, discovery, and execution use structured JSON throughout their public
-contracts. JSON Schema and provider settings are JSON objects, not JSON-encoded strings.
-For tool calls within chat, see [agentic workflows](agentic-workflows.md).
+Use the Gateway to call a configured function without a model turn. For
+model-selected tools, see [functions in chat](agentic-workflows.md).
 
-## Canonical execution
+## Find a function
 
-Gateway and Admin publish the same `FunctionExecutionDto` lifecycle fields:
+Use a [Gateway virtual key](README.md#using-the-api) with a funded group and
+[access to the configuration](agentic-workflows.md#grant-access).
+
+1. Call `GET /v1/conduit/discovery/functions`. Choose an enabled configuration
+   from `functions` and keep its integer `id`. The list only includes functions
+   allowed for this key.
+2. Read its `parameter_schema` or call
+   `GET /v1/conduit/discovery/functions/{functionConfigurationId}/parameters`
+   for the schema and optional `example_request`. A fresh lookup returns `404`
+   for a missing, disabled or inaccessible configuration.
+
+After an administrator disables a function, cached discovery results can
+still list it and the parameter lookup can return `200` until the cache
+refreshes. A new execution checks the current configuration and rejects a
+disabled function with `400 invalid_request`.
+
+Admin accepts `providerSettings` and `parameterSchema` as JSON objects.
+Validate inputs in your application. Given a usable schema, the
+[Gateway validator](../../Shared/ConduitLLM.Functions/Services/FunctionParameterValidationService.cs)
+checks that fields listed in `required` are present and checks types declared
+under `optional`.
+
+## Run a search
+
+Send `POST /v1/conduit/functions/execute` with `Content-Type: application/json`.
+Replace `7` with your Exa search configuration ID. This call can incur a charge.
+For safe retries, generate a unique operation ID before sending the request and
+include it as `Idempotency-Key: <operation-id>`. Save the ID and original body.
 
 ```json
 {
-  "id": "85f88aa3-a3e3-43d3-9e12-f33c4f6dcb36",
-  "function_id": 7,
-  "status": "completed",
-  "input": { "query": "weather" },
-  "output": { "answer": "sunny" },
-  "error": null,
-  "created_at": "2026-07-23T20:00:00Z",
-  "started_at": "2026-07-23T20:00:00Z",
-  "completed_at": "2026-07-23T20:00:01Z",
-  "duration_ms": 1000,
-  "cost": {
-    "estimated": 0.001,
-    "actual": 0.001,
-    "currency": "USD",
-    "breakdown": {}
-  }
+  "function_configuration_id": 7,
+  "parameters": { "query": "PostgreSQL release notes" },
+  "metadata": { "source": "release-review" }
 }
 ```
 
-The Gateway renders snake_case. Admin renders the same fields in camelCase. `status` uses the
-shared `ExecutionState` string enum. Duration is always an integer number of milliseconds.
+Gateway checks function access before dispatch and reserves the estimated
+cost against the group balance. A denied configuration returns
+`403 function_not_allowed`. For `402 insufficient_balance`, fund the group
+before retrying with the same key.
 
-Admin responses extend the base schema with an `admin` object containing virtual-key, retry,
-lease, webhook, and progress diagnostics. Those operational details are not exposed by Gateway.
+## Inspect an execution
+
+Save the execution UUID from the response `id` or `Function-Execution-Id`
+header. Call `GET /v1/conduit/functions/executions/{executionId}` with the
+original virtual key. An unknown ID or an execution owned by a different key
+returns `404`.
+
+Check `status` even on HTTP `200`. A `failed` execution can still incur a charge.
+In the [Gateway response](../../Services/ConduitLLM.Gateway/openapi-gateway.json),
+`function_id` identifies the configuration. The structured `input` includes
+`parameters` and any supplied `metadata`. Read `output` on success and
+`error` on failure. When available, `duration_ms` is an integer and
+`cost` reports `estimated`, `actual`, `currency` and a provider-specific `breakdown`.
+
+Operators can use [Admin](../../Services/ConduitLLM.Admin/openapi-admin.json)
+at `GET /v1/admin/function-executions/{id}`. Admin uses camelCase for fields
+and states (for example, `durationMs` and `timedOut` in place of `duration_ms`
+and `timed_out`). Its `admin` object adds key, retry, lease, webhook and progress
+details.
 
 ## Assigning and checking function prices
 
@@ -139,69 +171,48 @@ count returns HTTP 409 and rolls back the deletion. Refresh and preview again.
 
 ## Retrying an execution
 
-`POST /v1/conduit/functions/execute` accepts an optional `Idempotency-Key` header containing
-1 to 200 nonblank characters. The key is opaque and case-sensitive, and belongs to the
-authenticated virtual key. Another virtual key using the same text creates its own operation
-and cannot retrieve the original result. Authentication and key access restrictions still apply
-to retries. Omit the header or use distinct keys for independent operations.
+**Reuse the original virtual key, idempotency key and request body.** Supply
+one `Idempotency-Key` header with a nonblank, case-sensitive value of 1–200
+characters. Changing either key or omitting the header creates an independent
+operation that can repeat side effects and charges. Gateway checks current
+function permissions before replay.
 
-The Gateway durably claims the key in PostgreSQL before dispatching the provider. Its fingerprint
-includes the function configuration ID, parameters, metadata and provider tool name. JSON object
-property order is ignored recursively; array order and scalar values remain significant. Reusing
-a scoped key with a different fingerprint returns `409` with `idempotency_conflict` before
-another provider call. Changing a configuration does not turn a previously claimed operation
-into a new one.
+Gateway [claims the operation](../../Shared/ConduitLLM.Functions/Services/FunctionExecutionService.Idempotency.cs)
+in PostgreSQL before dispatch. It compares the configuration ID, parameters
+and metadata on retry. Property order in JSON objects is irrelevant at any
+depth. Array order and scalar values matter. Keep metadata stable across attempts.
 
-Identical completed retries return the original execution identity, result and cost, including
-after a Gateway restart. `Idempotency-Replayed: true` identifies a replay. Settlement uses a
-durable execution-specific ledger key; retrying settlement after a crash cannot debit twice.
-The original billing group and usage hour are retained. Replays remain readable if that debit
-depletes the balance and do not add another request charge.
+| Response | Next step |
+| --- | --- |
+| `Idempotency-Replayed: true` | Use the stored outcome and execution ID. A definitive provider error can also replay. |
+| `409 idempotency_in_progress` | Wait three seconds (`Retry-After: 3`), then repeat the original POST. |
+| `409 idempotency_conflict` | Compare the body with the original request. Restore the original inputs to recover that result. |
+| `409 idempotency_outcome_unknown` | Stop retrying and reconcile with the operator. Gateway blocks another dispatch for this claim. |
+| `503 idempotency_unavailable` or `503 billing_unavailable` | Retry the same POST and key once service recovers. A saved result can still need settlement. |
 
-Concurrent requests across Gateway instances share the claim. While the winner is running,
-losers receive `409` with `idempotency_in_progress` and `Retry-After: 3`. Successful responses
-and idempotency errors expose `Function-Execution-Id`; errors with an execution identity also
-include its `/v1/conduit/functions/executions/{id}` in `Location`. Retry the original POST to
-recover the stored result and any pending settlement.
+Idempotency errors with an execution ID include `Function-Execution-Id` and
+the lookup URL in `Location`. GET only reads the record. Repeating the
+original POST can resume pending settlement without repeating a completed
+provider call. Replay works across Gateway instances and restarts, even if
+the original debit depleted the balance. Settlement uses the execution ID
+to prevent duplicate debits.
 
-After a claim is accepted, the server continues the operation with its own bounded cancellation
-token if the client disconnects. If the provider outcome or final persistence is uncertain,
-retries receive `409` with `idempotency_outcome_unknown` instead of invoking the provider again.
-A process crash can also leave a claim in progress. Claims and results have no automatic expiry
-or reassignment; operator reconciliation is required for abandoned or uncertain claims. A new
-key is an independent operation and can repeat external side effects. This protocol cannot
-guarantee exactly-once effects at a provider that lacks its own durable idempotency support.
-
-If durable idempotency or settlement is unavailable, the request fails rather than executing
-an unprotected retry. A completed result can be retained while settlement is unavailable;
-retrying the same key resumes settlement without provider dispatch. Requests without the header
-retain their existing inline execution and accounting behavior.
+A disconnect does not cancel a claimed request. Gateway applies a server-side
+deadline. Unfinished claims can become uncertain after a crash. Claims have no
+automatic expiry or reassignment. An unused claim can be released if billing
+admission fails before dispatch.
 
 ### Provider transport retries and uncertain charges
 
-The Exa and Tavily named HTTP clients automatically retry only GET, HEAD and
-OPTIONS requests. Function execution and credential verification use POST and
-are not automatically retried by this policy, including after transient HTTP
-responses or transport errors. Credential verification still performs its
-provider request; its minimal search POST is not assumed free or safe to repeat.
-Keyed executions retain their dedicated transport without request retries, and
-MCP retains its separate stateful transport.
+Exa and Tavily execution and credential checks use POST. Their HTTP clients
+automatically retry only GET, HEAD and OPTIONS. Credential verification itself
+can incur a search charge. MCP uses a separate transport.
 
-These adapters do not model or forward a provider idempotency contract. The
-Gateway's `Idempotency-Key` protects Conduit claims and settlement; it does not
-establish exactly-once remote effects. A provider can accept and charge a request
-before its response is lost. An unkeyed Exa/Tavily call can then return a failed
-execution while normal configured usage/cost calculation still runs. Its locally
-recorded cost is not confirmation of the provider's charge or absence of one.
-
-Reconcile the execution identity, time, parameters and available provider usage
-or request records before dispatching another unkeyed call or using a new key.
-Uncertain keyed claims require operator reconciliation and remain blocked from
-redispatch; repeating an unkeyed call is a new operation. Disabling transport
-retries does not supply durable replay protection for unkeyed requests.
-
-## Configuration and discovery
-
-`providerSettings` and `parameterSchema` in Admin configuration requests and responses are
-open-ended JSON objects. Gateway function discovery returns `parameter_schema` as the same kind of
-object, both in the function list and the per-function parameter endpoint.
+The `Idempotency-Key` protects Conduit retries and billing. Exa and Tavily do not
+receive it. A provider can charge for a call even if its response never
+arrives. A failed execution or zero local cost cannot rule out a remote charge.
+Before repeating an unkeyed request or starting a new operation, reconcile
+the execution ID, time and inputs with provider usage and request records.
+For a direct call with an [unresolved spend hold](../operations/indeterminate-streaming-usage.md#inspect-a-hold),
+look up the [reservation](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionExecutionBilling.cs)
+by `function-execution:` followed by the execution UUID without hyphens.

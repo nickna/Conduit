@@ -68,7 +68,7 @@ provider outcomes [reconcile the task](indeterminate-media-tasks.md).
 
 ## Recovery and retention
 
-Use the [Admin API](../api-guides/openapi-maintenance.md) with `X-Master-Key`.
+Use the [Admin API](../api-guides/README.md) with `X-Master-Key`.
 All routes below require Admin's `MasterKeyPolicy`. They expose safe receipt
 metadata and omit request JSON, callback URLs, custom headers, and payloads.
 The receipt and dead-letter lists return `data` and `pagination`. The `limit`

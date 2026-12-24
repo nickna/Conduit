@@ -20,7 +20,7 @@ route and the tests that cover it.
    [AgenticOrchestrationService](Services/AgenticOrchestrationService.cs)
    delegates tool execution to [Functions](../ConduitLLM.Functions/README.md).
    Preserve cancellation and the virtual key identity across iterations.
-4. Gateway owns the [HTTP stream](../../docs/api-guides/openapi-maintenance.md#gateway-streaming),
+4. Gateway owns the [HTTP stream](../../docs/api-guides/README.md#gateway-streaming),
    [usage tracking](../../Services/ConduitLLM.Gateway/Usage/) and
    [billing](../../Services/ConduitLLM.Gateway/Billing/). Check
    [pricing rules](../../docs/architecture/pricing-rules.md) when changing
