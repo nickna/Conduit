@@ -5,6 +5,7 @@ using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Persistence.Interfaces;
+using ConduitLLM.Persistence.Npgsql;
 using Microsoft.Extensions.Options;
 
 namespace ConduitLLM.Gateway.Extensions;
@@ -26,6 +27,9 @@ internal static class SpendProcessingExtensions
         services.AddHostedService(sp => new RedisVirtualKeyCacheLifecycleHostedService(
             sp.GetService<IVirtualKeyCache>() as RedisVirtualKeyCache));
 
+        // Both managed and native hosts authorize new work against the same durable binding.
+        services.AddSingleton<IFundingAdmissionReader, NpgsqlFundingAdmissionReader>();
+        services.AddSingleton<RedisPendingSpendReader>();
         services.AddSingleton<IBatchSpendUpdateService>(CreateSpendQueue);
         services.AddSingleton<IBatchJobSpendService>(sp => GetQueue(sp).JobSpend);
         services.AddSingleton<BatchSpendLeaderWorker>(sp => new(GetQueue(sp)));

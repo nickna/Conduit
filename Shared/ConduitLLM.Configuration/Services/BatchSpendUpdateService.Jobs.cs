@@ -60,12 +60,7 @@ public partial class BatchSpendUpdateService
             return units;
         }
 
-        private RedisKey[] Totals(int group) =>
-        [
-            $"{owner._redisKeyPrefix}{group}", $"{owner._redisUnitsKeyPrefix}{group}",
-            $"{owner._reservedSpendPrefix}{group}", $"{owner._windowedPendingTotalUnitsPrefix}{group}",
-            JobHoldTotal(group), GroupGeneration(group)
-        ];
+        private static RedisKey[] Totals(int group) => [.. PendingSpendKeys(group), GroupGeneration(group)];
 
         private static decimal Pending(RedisValue[] totals)
         {
@@ -80,7 +75,7 @@ public partial class BatchSpendUpdateService
             // A group using only batches must still reclaim expired ordinary reservations.
             await db.ScriptEvaluateAsync(ExpireOrdinaryReservations +
                 "expire(KEYS[1], KEYS[2], KEYS[3], KEYS[4], KEYS[5], ARGV[1])",
-                [ $"{owner._reservedSpendPrefix}{group}", $"{owner._reservationPrefix}{group}",
+                [ $"{_reservedSpendPrefix}{group}", $"{owner._reservationPrefix}{group}",
                   $"{owner._reservationExpiryPrefix}{group}", $"{owner._reservationOwnerPrefix}{group}",
                   $"{owner._reservationBoundPrefix}{group}" ],
                 [DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()]);
