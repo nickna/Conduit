@@ -1,42 +1,70 @@
 # Admin API boundary
 
-WebAdmin owns its Admin HTTP integration under `src/lib/admin-api`. Application code must not import
-external Admin client packages or source trees.
+Use [withAdminClient](../src/lib/client/adminClient.ts) in browser code to
+manage configuration, access and billing. This example loads one page of
+model mappings with the metadata needed to render pagination controls.
 
-`src/generated/admin-api.ts` is regenerated from
-`Services/ConduitLLM.Admin/openapi-admin.json` by the repository's offline OpenAPI generator. The
-local feature adapters preserve the domain-oriented methods used by WebAdmin's hooks and components,
-but ordinary HTTP requests flow through an `openapi-fetch` client parameterized by the generated
-`paths` type. Contract route constants use `satisfies keyof paths`, so renamed or removed routes fail
-WebAdmin type-checking.
+```ts
+import { withAdminClient } from '@/lib/client/adminClient';
 
-All Admin services are contract-native. Reads and mutations invoke literal generated paths, including
-generated path and query parameters, through a shared executor that retains the Admin request
-lifecycle. The boundary check prevents services from returning to generic URL calls or protected-method
-bracket access.
+export function loadMappingPage(page: number, signal: AbortSignal) {
+  return withAdminClient(client =>
+    client.modelMappings.listPage({ page, pageSize: 50 }, { signal })
+  );
+}
+```
 
-In production, each outgoing browser request obtains a fresh single-use master key from
-`/api/auth/ephemeral-master-key`, including each page and parallel call inside a single
-`withAdminClient` callback. Browser clients disable transport retries. Server operations use
-`CONDUIT_API_TO_API_BACKEND_AUTH_KEY`. Both paths send `X-Master-Key`. Binary analytics
-exports use the same transport with `arrayBuffer` parsing.
+The production browser client calls `POST /api/auth/ephemeral-master-key`
+for the Admin URL and a single-use credential. Each outgoing request needs
+its own `X-Master-Key`, even for [parallel calls and later pages](../src/lib/client/__tests__/adminClient.test.ts)
+inside one callback. The client disables transport retries. Keep the
+[development bypass](../../docs/configuration.md#webadmin-sign-in) private.
 
-For a paged table, retain the server's pagination metadata. For an export, local filter or
-selector that requires every record, use [readAllPages](../src/lib/admin-api/client/pagination.ts)
-with the caller's abort signal. It loads pages sequentially and rejects incomplete results,
-changing totals or more than 1,000 pages.
+Use a [server route](API_ROUTE_STANDARD.md) for deployment credentials,
+operator attribution or private batch files. The [server Admin client](../src/lib/server/api-client-config.ts)
+can retry transient read failures. A lost write response requires checking
+the original operation before submitting again.
 
-Credential issuance, virtual-key issuance and validation, and virtual-key-group state mutations are
-validated with Zod before reaching application code. Routine read DTOs rely on generated compile-time
-types.
+## Paged results and exports
 
-All 28 Functions operations and all nine Provider Tools operations are contract-native. Their local
-adapters retain enum conversion, encoded paths, partial update bodies, request options, nullable cost
-normalization, and existing success-status handling. The boundary guard covers both services.
+For a table, use the returned `data` and `pagination`. A large `pageSize`
+can still yield a single page of a larger collection.
 
-The retired Admin Node package is no longer built or published by this repository; existing npm
-versions remain available. Run `npm run check:api-boundary` to enforce the dependency boundary.
-Contract generation and CI also fail when the WebAdmin-local generated types drift from the
-authoritative Admin document.
+For a complete selector, export or local search, use the service's full-list
+method. For example, [modelMappings.list](../src/lib/admin-api/services/FetchModelMappingsService.ts)
+calls [readAllPages](../src/lib/admin-api/client/pagination.ts) sequentially.
+Pass the abort signal to both the helper and each read. Surface failures
+when the page number, size or totals change unexpectedly, the result is
+incomplete or the operation would need more than 1,000 pages.
 
-See [Admin contract transport](./ADMIN_CONTRACT_READ_MIGRATION.md) for the current maintenance rules.
+[CSV pricing imports](../src/app/model-costs/hooks/useModelCostsApi.ts)
+need all mappings to detect ambiguous or missing aliases. The
+[pricing dialog](../src/components/models/ModelPricingDialog.tsx) looks up
+the selected identifier's `modelCostId`. Matching on display name can pick
+another provider's price.
+
+## Changing a service
+
+1. If the [Admin contract](../../Services/ConduitLLM.Admin/openapi-admin.json)
+   changes, [regenerate the contracts and clients](../../docs/api-guides/openapi-maintenance.md#maintaining-documentation)
+   together. Use [generated types](../src/generated/admin-api.ts) for wire
+   data and keep any conversion to UI models in the owning [service](../src/lib/admin-api/services/).
+2. Use [executeContractRead or executeContractOperation](../src/lib/admin-api/client/FetchBaseApiClient.ts)
+   with the literal `openapi-fetch` operation, generated path and query parameters,
+   headers and request options. The shared executor handles cancellation,
+   timeouts, callbacks and errors. [Analytics exports](../src/lib/admin-api/services/FetchAnalyticsService.ts)
+   use the same executor with `parseAs: 'arrayBuffer'`.
+3. Send only changed fields in merge patches. Preserve the endpoint's
+   [preconditions](../../docs/api-guides/admin-contract-migration.md#update-a-resource).
+   For example, omitting a [function grant list](VIRTUAL-KEY-MANAGEMENT.md#function-access)
+   preserves grants. Sending `[]` revokes them all.
+4. Keep [Zod checks](../src/lib/api-transport/critical-response-validation.ts)
+   for credential issuance, virtual key validation and balance adjustments.
+   Preserve HTTP status, problem details and trace IDs on failures. The
+   [error tests](../src/lib/api-transport/operation-safety.test.ts) distinguish
+   a generic 404 from a confirmed missing setting.
+5. Add [contract tests](../src/lib/admin-api/__tests__/) for the request and
+   response, including later pages and aborts where relevant. Run the
+   [WebAdmin checks](../README.md#checks). The [boundary check](../scripts/check-api-boundary.mjs)
+   rejects external SDK imports, direct `fetch` in Admin services and
+   selected forms of access to internal client methods.

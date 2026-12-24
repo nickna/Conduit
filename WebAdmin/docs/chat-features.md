@@ -1,19 +1,44 @@
 # Chat in WebAdmin
 
-[ChatInterface](../src/app/chat/components/ChatInterface.tsx) selects a model
-from Gateway discovery and exposes its parameters and capabilities. To set
-up a model, follow [configure your first chat route](../../docs/configuration.md#configure-your-first-chat-route).
+Open `/chat` to try a model with the [WebAdmin virtual key](VIRTUAL-KEY-MANAGEMENT.md).
+Chat requests can incur model and tool charges. [Model discovery](../src/app/chat/hooks/useDiscoveryModels.ts)
+asks Gateway for models with the `chat` capability.
+
+- **Could not load chat models** means discovery failed. Retry the lookup
+  and check [Gateway access](GATEWAY_API_BOUNDARY.md).
+- **No models available** means discovery returned an empty list. Check
+  [model mappings](../../docs/configuration.md#configure-your-first-chat-route)
+  and the key's allowed models.
+
+Use **Expand Controls** to leave compact mode. **Chat Settings** contains
+the system prompt, output limits, response format and streaming switch.
+[Model Parameters](../src/app/chat/components/ChatInterface.tsx) appears when
+the selected model publishes additional controls.
+
+## Attachments and history
+
+[Chat input](../src/app/chat/components/ChatInput.tsx) sends on Enter. Use
+Shift+Enter for a new line. **Send with history** is on by default, so
+subsequent requests include prior turns and their attachments, even after
+switching models. Turn history off to send only the current turn and the
+configured system prompt. **Clear chat history** removes the visible conversation.
+
+The [attachment picker](../src/app/chat/components/AttachmentUpload.tsx) follows
+model capabilities. **Attach** limits each image or audio file to 10 MiB
+and each PDF or video to 20 MiB. **URL** accepts public HTTPS links for
+images, PDFs and video. Audio uses a local file. For PDFs, review **PDF parser**
+before sending. Mistral OCR can add per-page charges. Gateway and providers
+also enforce [multimodal input limits](../../docs/api-guides/multimodal-chat.md).
 
 ## Follow a message
 
-1. [Chat input](../src/app/chat/components/ChatInput.tsx) collects the
-   prompt and attachments. [ChatStreamingLogic](../src/app/chat/components/ChatStreamingLogic.ts)
-   uses the active session's parameters and history setting and checks
-   whether the selected model supports streaming.
+1. [ChatStreamingLogic](../src/app/chat/components/ChatStreamingLogic.ts)
+   combines session settings, model parameters and selected functions.
+   If discovery reports `chat_stream: false`, the streaming switch is disabled.
 2. The [chat adapter](../src/lib/client/gatewayChatStreamingAdapter.ts)
-   builds the request, including [multimodal content](../../docs/api-guides/multimodal-chat.md).
-   It sends JSON or requests server-sent events from
-   `/v1/conduit/chat/completions` through the [Gateway client](GATEWAY_API_BOUNDARY.md).
+   sends `POST /v1/conduit/chat/completions` through the [Gateway client](GATEWAY_API_BOUNDARY.md).
+   With **Streaming** off, it reads one JSON response. With streaming on,
+   it consumes server-sent events.
 3. The [stream parser](../src/lib/gateway-api/streaming.ts) handles chunks
    and named events. Preserve reasoning, tool progress, errors and final
    metrics. A `tool_calls` finish reason can occur midstream. See the
@@ -43,15 +68,30 @@ Each response displays its own reported usage separately.
 
 ## Functions
 
-Choose granted functions under **Chat Settings → Functions**. The selected
-model must support function calling. The
-[discovery hook](../src/hooks/useDiscoveredFunctions.ts) uses the WebAdmin
-virtual key's [function grants](VIRTUAL-KEY-MANAGEMENT.md#function-access).
-See [agentic workflows](../../docs/api-guides/agentic-workflows.md) for
-execution modes, progress events and costs.
+Open **Chat Settings → Functions** on a model with `function_calling` enabled.
+[Function discovery](../src/hooks/useDiscoveredFunctions.ts) lists enabled
+configurations granted to the WebAdmin key. If discovery fails, ordinary
+chat remains available. A `function_not_allowed` response clears the selection
+and refreshes discovery. Check the [key's function grants](VIRTUAL-KEY-MANAGEMENT.md#function-access)
+before selecting functions again.
 
-When changing chat, test the [UI](../src/app/chat/components/ChatInterface.test.tsx),
+The adapter sends the selected `function_configuration_ids`. When the
+request omits `enable_agentic_mode`, [Gateway](../../Services/ConduitLLM.Gateway/Features/Chat/ChatEndpoints.cs)
+uses [`Agentic.DefaultEnabled`](../../Shared/ConduitLLM.Configuration/Services/GlobalSettingsCacheService.cs).
+It defaults to true, so Gateway can run tools and call the model again.
+With execution disabled, WebAdmin displays returned tool calls. For
+application-controlled execution, see [agentic workflows](../../docs/api-guides/agentic-workflows.md).
+
+## Incomplete responses
+
+The adapter uses `metrics-final` for usage and timing. If the stream ends
+without those metrics, the UI can show text without token counts. An in-stream
+error goes to the error card. Observe `Retry-After` for a 429. **Retry** sends
+a new request. If the provider may have run, [check usage](../../docs/operations/indeterminate-streaming-usage.md)
+before repeating the work.
+
+When changing chat, test [model and function selection](../src/app/chat/components/ChatInterface.test.tsx),
 [send and retry flow](../src/app/chat/components/ChatFlow.test.tsx),
 [attachments](../src/app/chat/components/AttachmentUpload.test.tsx),
-[adapter](../src/lib/client/__tests__/gatewayChatStreamingAdapter.test.ts)
-and [parser](../src/lib/gateway-api/__tests__/streaming.test.ts) as applicable.
+[JSON and streaming responses](../src/lib/client/__tests__/gatewayChatStreamingAdapter.test.ts)
+and [SSE parsing](../src/lib/gateway-api/__tests__/streaming.test.ts).
