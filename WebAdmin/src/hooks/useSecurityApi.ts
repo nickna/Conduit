@@ -10,7 +10,6 @@ export interface IpStats {
   allowRules: number;
   blockRules: number;
   activeRules: number;
-  lastRuleUpdate: string | null;
 }
 
 export function useSecurityApi() {
@@ -90,19 +89,6 @@ export function useSecurityApi() {
     }
   }, [run]);
 
-  const getIpStats = useCallback(async (): Promise<IpStats> => {
-    const filters = await getIpRules();
-    return {
-      totalRules: filters.length,
-      allowRules: filters.filter(filter => filter.filterType === 'whitelist').length,
-      blockRules: filters.filter(filter => filter.filterType === 'blacklist').length,
-      activeRules: filters.filter(filter => filter.isEnabled).length,
-      lastRuleUpdate: filters.length > 0
-        ? new Date(Math.max(...filters.map(filter => new Date(filter.updatedAt).getTime()))).toISOString()
-        : null,
-    };
-  }, [getIpRules]);
-
   return {
     getIpRules,
     getIpRulesForKey,
@@ -110,7 +96,6 @@ export function useSecurityApi() {
     createIpRuleForKey,
     updateIpRule,
     deleteIpRule,
-    getIpStats,
     isLoading,
     error,
   };

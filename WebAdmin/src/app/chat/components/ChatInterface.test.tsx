@@ -21,7 +21,7 @@ jest.mock('@/components/parameters/hooks/useParameterState', () => ({
 jest.mock('./ChatStreamingLogic', () => ({
   useChatStreamingLogic: (params: unknown) => {
     mockChat(params);
-    return { abortControllerRef: { current: null } };
+    return { abortMessage: jest.fn(), sendMessage: jest.fn(), retryMessage: jest.fn() };
   },
 }));
 jest.mock('./ModelSelector', () => ({ ModelSelector: () => null }));

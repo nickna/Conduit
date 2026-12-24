@@ -54,6 +54,8 @@ export function ProviderForm({ mode, providerId }: ProviderFormProps) {
     handleTestConnection,
     handleBack,
     handleCancel,
+    setupInKeys,
+    savedConnectionChanged,
   } = handlers;
 
   const providerHelp = providerConfiguration?.helpText ? (
@@ -121,6 +123,11 @@ export function ProviderForm({ mode, providerId }: ProviderFormProps) {
                       required
                       disabled={isLoadingProviders || availableProviders.length === 0}
                       {...form.getInputProps('providerType')}
+                      onChange={(providerType: string | null) => {
+                        if (providerType !== form.values.providerType) {
+                          form.setValues({ providerType: providerType ?? '', apiKey: '', apiEndpoint: '', settings: {} });
+                        }
+                      }}
                       size="md"
                     />
                   ) : (
@@ -200,7 +207,7 @@ export function ProviderForm({ mode, providerId }: ProviderFormProps) {
                         label={field.label}
                         placeholder={field.placeholder ?? ''}
                         description={field.helpText}
-                        required={field.required}
+                        required={mode === 'add' && field.required}
                         autoComplete="off"
                         aria-autocomplete="none"
                         list="autocompleteOff"
@@ -257,12 +264,15 @@ export function ProviderForm({ mode, providerId }: ProviderFormProps) {
 
               {providerHelp}
 
-              {mode === 'edit' && (
+              {setupInKeys && (
                 <Alert icon={<IconInfoCircle size={16} />} color="blue" variant="light">
                   <Text size="sm">
-                    Updating provider credentials will automatically refresh the available models list.
+                    Next, add the required credential in Manage Keys. You can test it there after saving.
                   </Text>
                 </Alert>
+              )}
+              {savedConnectionChanged && (
+                <Text size="sm" c="dimmed">Save your changes before testing the updated connection.</Text>
               )}
 
               {testResult && (
@@ -277,16 +287,18 @@ export function ProviderForm({ mode, providerId }: ProviderFormProps) {
 
               <Divider />
 
-              <Group justify="space-between">
-                <Button
-                  variant="subtle"
-                  onClick={() => void handleTestConnection()}
-                  loading={isTesting}
-                  disabled={isSubmitting}
-                  size="md"
-                >
-                  Test Connection
-                </Button>
+              <Group justify={setupInKeys ? 'flex-end' : 'space-between'}>
+                {!setupInKeys && (
+                  <Button
+                    variant="subtle"
+                    onClick={() => void handleTestConnection()}
+                    loading={isTesting}
+                    disabled={isSubmitting || isLoading || savedConnectionChanged}
+                    size="md"
+                  >
+                    {mode === 'edit' ? 'Test saved connection' : 'Test Connection'}
+                  </Button>
+                )}
                 <Group>
                   <Button 
                     variant="light" 

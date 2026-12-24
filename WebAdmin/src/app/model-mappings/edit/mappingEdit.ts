@@ -1,6 +1,7 @@
 import type { ConduitAdminClient, ModelProviderMappingDto, UpdateModelProviderMappingDto } from '@/lib/admin-api';
+import { jsonMergePatch } from '@/lib/utils/jsonMergePatch';
 
-type EditableMapping = Pick<ModelProviderMappingDto, 'modelAlias' | 'providerId' | 'priority' | 'weight' | 'isEnabled'>;
+type EditableMapping = Pick<ModelProviderMappingDto, 'modelAlias' | 'providerId' | 'priority' | 'weight' | 'isEnabled' | 'providerOptions'>;
 
 export function mappingChanges(original: EditableMapping, values: EditableMapping): UpdateModelProviderMappingDto {
   const changes: UpdateModelProviderMappingDto = {};
@@ -9,6 +10,10 @@ export function mappingChanges(original: EditableMapping, values: EditableMappin
   if (values.priority !== original.priority) changes.priority = values.priority;
   if (values.weight !== original.weight) changes.weight = values.weight;
   if (values.isEnabled !== original.isEnabled) changes.isEnabled = values.isEnabled;
+  if (values.providerOptions !== undefined) {
+    const patch = jsonMergePatch(original.providerOptions, values.providerOptions);
+    if (Object.keys(patch).length) changes.providerOptions = patch;
+  }
   return changes;
 }
 

@@ -2,6 +2,7 @@ import { NotFoundError } from '@/lib/conduit-common';
 
 import { ConduitAdminClient } from '..';
 import type { RequestConfigInfo, ResponseInfo } from '../client/types';
+import { modelCostToFormValues, toUpdateModelCostDto } from '@/app/model-costs/utils/modelCostForm';
 
 const mockFetch: jest.MockedFunction<typeof fetch> = jest.fn();
 const TEST_HEADER = 'X-Test-Header';
@@ -178,6 +179,32 @@ describe('contract-native model-family mutations', () => {
       method === 'PATCH' ? 'application/merge-patch+json' : 'application/json',
     );
     expect(requestBody(request)).toEqual(body);
+  });
+
+  it('round trips zero rates and a cleared override without sending unchanged decimals', async () => {
+    const admin = createClient();
+    const original = {
+      id: 8, costName: 'Fixture', modelType: 'chat', pricingModel: 'standard', pricingConfiguration: {},
+      modelProviderTypeAssociationIds: [17], associatedModelAliases: ['nova'], isActive: true, priority: 1,
+      supportsBatchProcessing: false, batchProcessingMultiplier: 1, inputCostPerMillionTokens: 98765432.12345678,
+      embeddingCostPerMillionTokens: 3, audioCostPerMinute: 1, audioCostPerThousandCharacters: 2,
+      reasoningCostPerMillionTokens: 1,
+    };
+    mockFetch.mockResolvedValueOnce(response(original));
+    const loaded = await admin.modelCosts.getById(8);
+    const values = modelCostToFormValues(loaded);
+    values.embeddingCostPerMillion = values.audioCostPerMinute = values.audioCostPerKCharacters = 0;
+    values.reasoningCostPerMillion = '';
+    mockFetch.mockImplementationOnce(async request => {
+      const changes = requestBody(request as Request);
+      expect(changes).toEqual({
+        embeddingCostPerMillionTokens: 0, audioCostPerMinute: 0, audioCostPerThousandCharacters: 0,
+        reasoningCostPerMillionTokens: null,
+      });
+      return response(Object.assign({}, original, changes));
+    });
+    const saved = await admin.modelCosts.update(8, toUpdateModelCostDto(values, loaded));
+    expect(modelCostToFormValues(saved)).toEqual(values);
   });
 
   it('creates identifiers with validation, defaults, numeric provider normalization, and normalized output', async () => {

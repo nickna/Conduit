@@ -156,10 +156,10 @@ export class FetchModelCostService {
     config?: RequestConfig
   ): Promise<ModelCostDto> {
     validateBatchMultiplier(data.batchProcessingMultiplier);
-    const body = {
+    const body: ContractUpdateModelCost = {
       ...data,
       pricingConfiguration: parsePricingConfiguration(data.pricingConfiguration),
-    } as unknown as ContractUpdateModelCost;
+    };
     const result = await this.client.executeContractOperation<ContractModelCost, ContractUpdateModelCost>(`/v1/admin/model-costs/${id}`, HttpMethod.PATCH,
       (contractClient, options) => contractClient.PATCH('/v1/admin/model-costs/{id}', { ...options, params: { path: { id } }, body }), config, body);
     return modelCostFromWire(result);

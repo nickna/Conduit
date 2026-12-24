@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Select, JsonInput, Stack, Text, Alert, Tabs, Badge, Group } from '@mantine/core';
 import { IconInfoCircle, IconCode, IconSettings } from '@tabler/icons-react';
 import { PricingModel } from '@/lib/admin-api';
+import { modelCostFormValidation } from '../utils/modelCostForm';
 import { PricingRulesEditor } from './pricing-rules';
 
 interface PricingModelSelectorProps {
@@ -140,6 +141,7 @@ export function PricingModelSelector({
   };
 
   const requiresConfiguration = pricingModel !== PricingModel.Standard;
+  const configurationError = modelCostFormValidation.pricingConfiguration(pricingConfiguration, { pricingModel });
   const isRulesBased = pricingModel === PricingModel.RulesBased;
   const description = getPricingModelDescription(pricingModel);
 
@@ -197,17 +199,7 @@ export function PricingModelSelector({
               maxRows={25}
               formatOnBlur
               required
-              error={(() => {
-                if (!pricingConfiguration) {
-                  return 'Configuration is required';
-                }
-                try {
-                  JSON.parse(pricingConfiguration);
-                  return null;
-                } catch {
-                  return 'Invalid JSON format';
-                }
-              })()}
+              error={configurationError}
             />
           </Tabs.Panel>
         </Tabs>
@@ -224,19 +216,7 @@ export function PricingModelSelector({
           maxRows={15}
           formatOnBlur
           required={requiresConfiguration}
-          error={(() => {
-            if (!pricingConfiguration && requiresConfiguration) {
-              return 'Configuration is required for this pricing model';
-            }
-            try {
-              if (pricingConfiguration) {
-                JSON.parse(pricingConfiguration);
-              }
-              return null;
-            } catch {
-              return 'Invalid JSON format';
-            }
-          })()}
+          error={configurationError}
         />
       )}
 

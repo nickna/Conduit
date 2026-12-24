@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Container,
   Paper,
@@ -116,7 +116,7 @@ export function ChatInterface() {
   }, [modelSupportsFunctionCalling, grants.data, grants.isError]);
 
   // Use streaming logic hook
-  const { sendMessage, abortControllerRef } = useChatStreamingLogic({
+  const { sendMessage, retryMessage, abortMessage } = useChatStreamingLogic({
     selectedModel,
     messages,
     setMessages,
@@ -138,36 +138,6 @@ export function ChatInterface() {
     availableFunctions,
     supportsStreaming,
   });
-
-  // Handle retry for error messages
-  const handleRetryMessage = useCallback((errorMessageId: string) => {
-    // Find the error message index
-    const errorIndex = messages.findIndex(m => m.id === errorMessageId);
-    if (errorIndex <= 0) return;
-
-    // Find the preceding user message
-    for (let i = errorIndex - 1; i >= 0; i--) {
-      if (messages[i].role === 'user') {
-        const userMessage = messages[i];
-        // Remove the error message before retrying
-        setMessages(prev => prev.filter(m => m.id !== errorMessageId));
-        // Resend the user message
-        void sendMessage(userMessage.content, userMessage.attachments ?? userMessage.images);
-        return;
-      }
-    }
-  }, [messages, setMessages, sendMessage]);
-
-  // Cleanup on unmount - abort any pending requests
-  useEffect(() => {
-    return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-        abortControllerRef.current = null;
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Empty dependency array - only run on unmount
 
   if (modelsLoading) {
     return (
@@ -317,21 +287,16 @@ export function ChatInterface() {
             streamingChannel={isLoading ? streamingChannel : null}
             tokensPerSecond={performanceSettings.showTokensPerSecond ? tokensPerSecond : null}
             reasoningExpanded={reasoningExpanded}
-            onRetryMessage={handleRetryMessage}
+            onRetryMessage={selectedFunctionIds.length && grants.isFetching ? undefined : retryMessage}
           />
         </Paper>
 
         {/* Input Section */}
         <Paper p="md" withBorder>
           <ChatInput
-            onSendMessage={(message, attachments) => {
-              // Clear input state when message is sent
-              setCurrentInputText('');
-              setCurrentInputImages(0);
-              void sendMessage(message, attachments);
-            }}
+            onSendMessage={sendMessage}
             isStreaming={isLoading}
-            onStopStreaming={() => {}}
+            onStopStreaming={abortMessage}
             disabled={!selectedModel || (selectedFunctionIds.length > 0 && grants.isFetching)}
             model={currentDiscoveryModel ? {
               id: currentDiscoveryModel.id,
@@ -349,19 +314,13 @@ export function ChatInterface() {
             sendHistoryEnabled={sendHistoryEnabled}
             onToggleSendHistory={() => setSendHistoryEnabled(!sendHistoryEnabled)}
             onClearChat={() => {
-              // Abort any ongoing streaming
-              if (abortControllerRef.current) {
-                abortControllerRef.current.abort();
-              }
-              // Clear all chat state
+              abortMessage();
               setMessages([]);
               setStreamingContent('');
               setStreamingChannel(null);
               setTokensPerSecond(null);
               setError(null);
               setIsLoading(false);
-              setCurrentInputText('');
-              setCurrentInputImages(0);
             }}
           />
         </Paper>

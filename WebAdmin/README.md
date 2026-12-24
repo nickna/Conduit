@@ -1,44 +1,141 @@
 # Conduit WebAdmin
 
-WebAdmin is the Next.js administration interface for Conduit. It uses
-TypeScript, Mantine, React Query and Zustand. See the [architecture](docs/ARCHITECTURE.md)
-for request flow and the [documentation index](docs/README.md) for feature guides.
+WebAdmin is Conduit's Next.js administration interface. Manage providers,
+model mappings, prices and access through Admin, then try the configured
+models through Gateway. Browse the [feature guides](docs/README.md) or
+[troubleshoot a failed request](docs/TROUBLESHOOTING.md).
 
 ## Quick start
 
-**Keep development private.** The development overlay bypasses Clerk and can
-return the backend master key to the browser. For shared access follow the
-[production sign-in instructions](../docs/configuration.md#webadmin-sign-in).
+**Keep the development stack private.** The development overlay bypasses
+Clerk. Anyone who can reach WebAdmin can obtain the backend master key.
+For shared access, follow [production sign-in](../docs/configuration.md#webadmin-sign-in).
 
-Follow the [local setup](../README.md#quick-start) and run `./scripts/dev.ps1`
-from the repository root in PowerShell 7. Open [WebAdmin](http://localhost:3000).
-Compose Watch syncs source changes and rebuilds when dependencies change. Use
-the [development script](../scripts/README.md) for status, logs and rebuilds.
+Check the [Docker and PowerShell prerequisites](../scripts/README.md#start-a-local-stack).
+Run commands from the repository root in PowerShell 7.
+
+```powershell
+./scripts/dev.ps1
+```
+
+The script creates a missing root `.env`, preserves existing settings and
+starts both APIs and WebAdmin. Open [WebAdmin](http://localhost:3000).
+Compose Watch syncs source edits and rebuilds on changes to `package.json`,
+`package-lock.json` or the Dockerfile. Ctrl+C stops the watcher and leaves
+the services running. Use `./scripts/dev.ps1 -Status` to check them or
+`./scripts/dev.ps1 -Down` to stop them and keep the data.
+
+On an empty installation, [import models and prices](../docs/api-guides/model-catalog.md#first-import)
+and [configure a chat route](../docs/configuration.md#configure-your-first-chat-route).
+[Chat](docs/chat-features.md) and media generation can incur charges.
+Keep the original task ID to [check a video outcome](docs/websocket-integration.md).
+
+After a reload, use **Check status** on an unresolved video. **Clear History**
+keeps outstanding task IDs. Save a copy of the ID before clearing browser
+storage or switching devices. Resubmitting can incur a second charge.
+
+## Administration and diagnostics
+
+- In **IP Filtering**, review the saved global policy before changing rules.
+  Disabling filtering also disables per-key IP rules. Test failures mean the
+  decision is unknown. Confirm policy changes after reviewing the default
+  behavior for requests without matching rules.
+- In **Provider Errors**, select **Review keys**. Clearing recorded errors and
+  re-enabling credentials are separate actions. Check the affected keys,
+  including any sharing an account, before confirming recovery.
+- **Request Logs** filters successes (200–299) and errors (400–599) before
+  pagination. **Refresh** advances relative date ranges and preserves custom
+  dates. The Admin API accepts either `status` or `statusGroup`
+  (`success` or `error`) on a request.
+- Review [media cleanup](../docs/operations/deployment/media-cleanup-configuration.md#manual-cleanup)
+  before changing retention or deleting stored files.
+
+## Batch jobs
+
+In **Core Management → Batch Jobs**, select **Only jobs needing attention**
+and **Apply filters**. Open a job ID to inspect request outcomes and download
+retained files. **Actual settled cost** shows the charge to the original
+billing group. **Estimated standard cost** and **Estimated savings** are
+[comparisons](../docs/api-guides/batch-billing.md#monitoring-in-webadmin).
+
+For an eligible job, choose **Request cancellation → Confirm cancellation**,
+then **Refresh status**. Completed work can still be billed. Keep the job ID
+for [settlement and recovery](../docs/api-guides/batch-billing.md#operator-recovery).
+The [batch proxy](src/lib/server/batch-proxy.ts) sends the verified operator
+ID to Admin. The development bypass records `development-siteadmin`.
+
+## Environment variables
+
+For Compose, use the [root template](../.env.example). The [base service](../docker-compose.yml)
+sets the internal addresses directly. The [development overlay](../docker-compose.dev.yml)
+changes the WebAdmin image target and sign-in mode.
+
+| Caller | Gateway | Admin |
+| --- | --- | --- |
+| WebAdmin server | `CONDUIT_API_BASE_URL` → `http://api:8080` in Compose | `CONDUIT_ADMIN_API_BASE_URL` → `http://admin:8080` in Compose |
+| Browser | `CONDUIT_API_EXTERNAL_URL` → `http://localhost:5000` locally | `CONDUIT_ADMIN_API_EXTERNAL_URL` → `http://localhost:5002` locally |
+
+Set external URLs to service roots the browser can reach. Allow the WebAdmin
+origin on both APIs. The [production server client](src/lib/server/api-client-config.ts)
+rejects loopback base URLs.
+
+- Share `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` between the two APIs and
+  server-side WebAdmin. Keep it out of public variables and browser logs.
+- Base Compose sets `CLERK_AUTH_ENABLED=true`. Supply
+  `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` and include
+  the boolean `metadata.siteadmin` claim set to `true` in the session. The overlay
+  sets `CLERK_AUTH_ENABLED=false` even when Clerk keys are present.
+  [Check access](docs/SECURITY-CONSIDERATIONS.md) before sharing a deployment.
+
+### Run Next.js on the host
+
+If Admin and Gateway already run separately and port 3000 is free, install
+the [host dependencies](#checks). Use [WebAdmin/.env.example](.env.example)
+to create `WebAdmin/.env.development.local` if absent. Set the local backend
+secret and both Clerk keys. Bind the server to loopback.
+
+```powershell
+npm --prefix WebAdmin run dev -- --hostname 127.0.0.1 --port 3000
+```
+
+Open `http://localhost:3000` to match the default allowed origin. This
+command runs only Next.js. The Compose proxy already uses port 3000 when
+the full stack is running.
+
+### Grafana and error reporting
+
+The [Compose proxy](../nginx/webadmin.conf) checks [operator access](src/app/api/auth/grafana/route.ts)
+before forwarding `/grafana/`. Keep Grafana private because it allows
+anonymous viewing internally. Set `CONDUIT_GRAFANA_ADMIN_PASSWORD` and
+use the full public URL ending in `/grafana/` for `CONDUIT_GRAFANA_ROOT_URL`.
+
+The [production browser reporter](src/lib/utils/error-reporting.ts) scrubs
+errors, deduplicates them for ten seconds and posts to `/api/error-reports`.
+Keep credentials, prompts and raw payloads out of diagnostics. The
+[server route](src/app/api/error-reports/route.ts) scrubs reports again.
+
+| Server setting | Behavior |
+| --- | --- |
+| `ERROR_REPORTING_URL` and optional `ERROR_REPORTING_TOKEN` | Destination and Bearer token for forwarding. An empty URL disables forwarding and returns 204. |
+| `ERROR_REPORTING_SAMPLE_RATE` | Fraction from 0 to 1, default 1. A 202 can mean the report was sampled out. Verify delivery at the receiver. |
+| `ERROR_REPORTING_RELEASE` and `ERROR_REPORTING_ENVIRONMENT` | Compose defaults to `unknown` and `development` even for the production image. Set both for each deployment. |
+
+[Production builds](next.config.js) emit browser source maps. Keep them
+private and match them to `ERROR_REPORTING_RELEASE`. The bundled proxy
+returns 404 for WebAdmin `.map` requests.
 
 ## Development
 
-### API integration
-
-Use the application clients under [src/lib/client](src/lib/client/). They
-manage credentials and use generated Admin and Gateway types with `openapi-fetch`.
-
-- Call [withAdminClient](src/lib/client/adminClient.ts) for
-  [Admin operations](docs/ADMIN_API_BOUNDARY.md). In production each outgoing
-  browser request uses a fresh, single-use master key.
-- Await [getBrowserGatewayClient](src/lib/client/browserGatewayClient.ts) for
-  [Gateway operations](docs/GATEWAY_API_BOUNDARY.md). Browser requests use a
-  short-lived token for the WebAdmin virtual key. See [virtual key management](docs/VIRTUAL-KEY-MANAGEMENT.md)
-  for first use and function permissions.
-- Keep application code independent of external SDK packages and workspaces.
-  Use [Next.js routes](docs/API_ROUTE_STANDARD.md) for server-only work.
-  Regenerate [contracts and wire types together](../docs/api-guides/openapi-maintenance.md#maintaining-documentation)
-  when an HTTP shape changes.
+Follow the [application architecture](docs/ARCHITECTURE.md) and use
+[Admin](docs/ADMIN_API_BOUNDARY.md) for management, [Gateway](docs/GATEWAY_API_BOUNDARY.md)
+for inference and [Next.js routes](docs/API_ROUTE_STANDARD.md) for server-only
+operations. When an HTTP shape changes, [regenerate both contracts and clients](../docs/api-guides/openapi-maintenance.md#maintaining-documentation).
 
 ### Checks
 
-Run checks on the host from the repository root. The development container
-manages its own dependencies and `.next` volume. Use a separate environment
-for production builds.
+Use [Node 22 as in CI](../.github/workflows/ci.yml) on the host. Run
+`npm ci` on first use and after lockfile changes. Compose manages its own
+dependencies and `.next` volume. Use a separate environment for production builds.
 
 ```powershell
 npm ci --prefix WebAdmin
@@ -48,74 +145,10 @@ npm --prefix WebAdmin run check:api-boundary
 npm --prefix WebAdmin test -- --runInBand
 ```
 
-Add tests for changed behavior and check the affected screen in a browser.
-See [contributor guidance](../AGENTS.md), [package scripts](package.json)
-and [CI validation](../docs/operations/ci-validation.md) for additional checks.
-
-### Dependency maintenance
-
-When changing dependency overrides, follow the [verified lockfile refresh procedure](../docs/operations/npm-lockfile-overrides.md).
-`npm --prefix WebAdmin run check:dependency-overrides` checks both the locked
-coverage parser and the installed consumer. A lockfile-only refresh can retain
-an obsolete nested dependency.
-
-## Features
-
-### Chat and video generation
-
-[Chat](docs/chat-features.md) supports JSON and server-sent events. Video
-generation uses [SignalR for progress](docs/websocket-integration.md) and an
-authenticated status read for the final outcome. Keep the original task ID
-when a status read fails. Resubmitting generation can incur a second charge.
-
-### Batch jobs
-
-Open **Core Management → Batch Jobs** to filter history, inspect request outcomes and billing, request cancellation, or download retained private files. Actual costs are settled amounts from the original billing group. The detail view labels the standard-price comparison and estimated savings. See [operator recovery](../docs/api-guides/batch-billing.md#operator-recovery) for jobs that need reconciliation.
-
-The [batch proxy](src/lib/server/batch-proxy.ts) verifies site administrator
-access and sends the operator identity and deployment credentials to Admin.
-The local development bypass records the actor as `development-siteadmin`.
-
-## Environment Variables
-
-Use [Compose](../docker-compose.yml) and the [environment template](../.env.example)
-to configure the services. In production WebAdmin verifies the signed-in
-user's `siteadmin: true` claim through Clerk. See [security considerations](docs/SECURITY-CONSIDERATIONS.md)
-for credential handling.
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `CONDUIT_ADMIN_API_EXTERNAL_URL` | Browser-facing Admin endpoint | `http://localhost:5002` |
-| `CONDUIT_API_EXTERNAL_URL` | Browser-facing Gateway endpoint | `http://localhost:5000` |
-| `CONDUIT_ADMIN_API_BASE_URL` | Server-facing Admin endpoint | `http://admin:8080` in Compose |
-| `CONDUIT_API_BASE_URL` | Server-facing Gateway endpoint | `http://api:8080` in Compose |
-| `CONDUIT_API_TO_API_BACKEND_AUTH_KEY` | Backend service authentication key | Required |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key for authentication | Required with Clerk |
-| `CLERK_SECRET_KEY` | Clerk secret key for authentication | Required with Clerk |
-| `CLERK_AUTH_ENABLED` | Set to `true` for shared access | `true` in base Compose, `false` in the development overlay |
-| `ERROR_REPORTING_URL` | Server-side ingestion URL for scrubbed browser errors. Leave empty to disable reporting. | Disabled |
-| `ERROR_REPORTING_TOKEN` | Optional bearer token used only by the same-origin reporting proxy | None |
-| `ERROR_REPORTING_SAMPLE_RATE` | Deterministic fraction of unique errors forwarded (`0`-`1`) | `1` |
-| `ERROR_REPORTING_RELEASE` | Release/build identifier attached by the server proxy | `unknown` |
-| `ERROR_REPORTING_ENVIRONMENT` | Deployment environment attached by the server proxy | `development` in Compose |
-
-Browser errors are deduplicated and scrubbed before being posted to `/api/error-reports`. The
-proxy scrubs them again and never exposes its backend URL or token to the browser. Prompts,
-generated content, request/response bodies, credentials, authorization data, and URL query strings
-are removed. Reporting and transport failures are best-effort and never interrupt the UI.
-
-Production builds emit browser source maps for operator symbolication. The bundled Nginx
-edge denies public `.map` requests. Retain or upload the maps from the build artifact to the
-configured reporting system under the same `ERROR_REPORTING_RELEASE` value.
-
-## Docker deployment
-
-The Compose Nginx edge serves WebAdmin on port 3000 and routes `/grafana/` to
-the private Grafana service. The edge checks administrator access through the
-[Grafana authorization route](src/app/api/auth/grafana/route.ts). Set the
-private `CONDUIT_GRAFANA_ADMIN_PASSWORD` and configure `CONDUIT_GRAFANA_ROOT_URL`
-for the public subpath. See [monitoring](../docs/monitoring.md).
+Exercise changed screens in a browser. For [dependency overrides](../docs/operations/npm-lockfile-overrides.md),
+run `npm --prefix WebAdmin run check:dependency-overrides` after installation.
+See the [package scripts](package.json) and [CI checks](../docs/operations/ci-validation.md).
 
 ## License
 
-ISC
+The [WebAdmin package](package.json) declares ISC. The [repository license](../LICENSE) is MIT.

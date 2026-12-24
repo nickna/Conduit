@@ -98,10 +98,7 @@ export function BulkMappingModal({ isOpen, onClose, onSuccess }: BulkMappingModa
       const providerType = getProviderTypeFromDto(provider);
       const providerName = providerTypeToName(providerType);
       const result = await discoverModels(providerId, providerName);
-      setDiscoveredModels(result.models.map(model => ({
-        ...model,
-        existingMapping: model.existingMapping as Record<string, unknown> | null
-      })));
+      setDiscoveredModels(result.models);
       
       // Auto-select models without conflicts
       const newSelected = new Set<string>();
@@ -214,7 +211,8 @@ export function BulkMappingModal({ isOpen, onClose, onSuccess }: BulkMappingModa
                 <NumberInput
                   label="Default Priority"
                   value={defaultPriority}
-                  onChange={(value) => setDefaultPriority(Number(value) || 50)}
+                  allowDecimal={false}
+                  onChange={value => setDefaultPriority(value === '' ? 50 : Number(value))}
                   min={0}
                   max={100}
                   style={{ width: 120 }}

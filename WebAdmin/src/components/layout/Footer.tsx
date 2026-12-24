@@ -26,7 +26,7 @@ export function Footer() {
             </Anchor>
             
             <Anchor
-              href="https://github.com/nickna/Conduit/issues"
+              href="https://github.com/nickna/Conduit/blob/master/docs/README.md"
               target="_blank"
               size="sm"
               c="dimmed"

@@ -10,6 +10,7 @@ export interface RequestLogParams {
   provider?: string;
   model?: string;
   statusCode?: number;
+  statusGroup?: 'success' | 'error';
   minLatency?: number;
   maxLatency?: number;
   sortBy?: 'timestamp' | 'latency' | 'cost' | 'tokens';

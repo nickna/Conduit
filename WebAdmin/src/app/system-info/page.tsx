@@ -146,8 +146,18 @@ export default function SystemInfoPage() {
 
   const fetchDiagnostics = useCallback(async () => {
     const [metadataResult, healthResult] = await Promise.allSettled([
-      withAdminClient(client => client.system.getSystemInfo()),
-      withAdminClient(client => client.system.getServiceHealth()),
+      withAdminClient(async client => {
+        const metadata = await client.system.getSystemInfo();
+        if (!metadata?.version && !metadata?.runtime && !metadata?.recordCounts && !metadata?.operatingSystem && !metadata?.database) {
+          throw new Error('Missing system metadata');
+        }
+        return metadata;
+      }),
+      withAdminClient(async client => {
+        const snapshot = await client.system.getServiceHealth();
+        if (!Array.isArray(snapshot?.services)) throw new Error('Missing service health data');
+        return snapshot;
+      }),
     ]);
 
     if (metadataResult.status === 'fulfilled') {
@@ -168,6 +178,7 @@ export default function SystemInfoPage() {
         : 'Service health is unavailable');
     }
     setLoading(false);
+    return { metadataLoaded: metadataResult.status === 'fulfilled', healthLoaded: healthResult.status === 'fulfilled' };
   }, []);
 
   useEffect(() => {
@@ -176,9 +187,15 @@ export default function SystemInfoPage() {
 
   const refresh = async () => {
     setRefreshing(true);
-    await fetchDiagnostics();
+    const { metadataLoaded, healthLoaded } = await fetchDiagnostics();
     setRefreshing(false);
-    notify.success('System metadata and service health refreshed');
+    if (metadataLoaded && healthLoaded) {
+      notify.success('System metadata and service health refreshed');
+    } else if (metadataLoaded || healthLoaded) {
+      notify.warning(metadataLoaded ? 'Only system metadata refreshed' : 'Only service health refreshed');
+    } else {
+      notify.error('Unable to refresh system metadata or service health');
+    }
   };
 
   const services = useMemo(() => health?.services ?? [], [health?.services]);
@@ -223,7 +240,8 @@ export default function SystemInfoPage() {
             >
               Refresh
             </Button>
-            <Button leftSection={<IconDownload size={16} />} onClick={exportBundle}>
+            <Button leftSection={<IconDownload size={16} />} onClick={exportBundle}
+              disabled={!health || !systemInfo || !!healthError || !!metadataError || refreshing}>
               Export diagnostics
             </Button>
           </Group>
@@ -231,12 +249,12 @@ export default function SystemInfoPage() {
 
         {healthError && (
           <Alert color="red" icon={<IconAlertTriangle size={16} />}>
-            Service health could not be refreshed: {healthError}. Runtime metadata is still shown.
+            Service health could not be refreshed: {healthError}. {health && 'Showing the last known service health.'}
           </Alert>
         )}
         {metadataError && (
           <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
-            Runtime metadata could not be refreshed: {metadataError}. Live service health is still shown.
+            Runtime metadata could not be refreshed: {metadataError}. {systemInfo && 'Showing the last known metadata.'}
           </Alert>
         )}
 
@@ -364,7 +382,7 @@ export default function SystemInfoPage() {
                   color={systemInfo?.runtime?.customerMode === 'Internal' ? 'orange' : 'teal'}
                   variant="light"
                 >
-                  {systemInfo?.runtime?.customerMode ?? 'External'}
+                  {systemInfo?.runtime?.customerMode ?? 'Unknown'}
                 </Badge>
               </Group>
             </Stack>

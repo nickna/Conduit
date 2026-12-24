@@ -1,164 +1,121 @@
-# Reconciling indeterminate media tasks
+# Reconcile an indeterminate media task
 
-An image or video task becomes `indeterminate` when Conduit started a provider
-invocation but lost the definitive outcome. Automatic retry is disabled because
-the provider may have completed and charged for the original operation.
-
-An unwinding worker releases its unspent customer reservation on this path.
-Resolution itself creates no customer debit or refund. A new generation started
-by an operator-approved `retry` is billed normally if it succeeds. Recovery of the
-original operation uses `completed_no_charge`: Conduit absorbs any known provider
-cost and records the disposition. Retrospective billing corrections require a
-separate audited, idempotent workflow.
+An image or video task marked `indeterminate` may already have incurred a
+provider charge. [Automatic recovery](durable-media-dispatch.md#automatic-recovery)
+stops. **Keep the original task ID and verify the provider outcome before
+retrying.** A new generation can charge again.
 
 ## Detection
 
-Grafana raises **Indeterminate Media Task** when
-`media_task_indeterminate_total` increases. The metric's `source` label identifies
-whether the task was detected by lease recovery, cancellation, or an exception.
+Grafana's **Indeterminate Media Task** alert tracks `media_task_indeterminate_total`.
+Check `source` for lease recovery, cancellation or an exception.
 
-List unresolved tasks with a master key:
+Use [managed Admin](../../Services/ConduitLLM.Admin/Endpoints/TasksEndpoints.cs)
+with `X-Master-Key` and `MasterKeyPolicy`. Start with this read.
 
-```bash
-curl -sS "https://CONDUIT_ADMIN/v1/admin/tasks?state=indeterminate&page=1&pageSize=50" \
-  -H "X-Master-Key: MASTER_KEY"
+```http
+GET /v1/admin/tasks?state=indeterminate&page=1&pageSize=50
 ```
 
-The response intentionally excludes task payload and metadata because those fields
-may contain a virtual key or customer input.
+This list only supports `indeterminate`. It omits private requests and task
+metadata. Check `reconciliationOutcome` and `reconciliationDispatchId`
+before acting. If recovery is already `accepted`, track that dispatch.
 
 ## Provider reconciliation
 
-For each task:
+Match the task ID, owning virtual key ID, provider instance, model alias,
+provider model and operation ID with the provider's records. Some historical
+tasks and providers lack a captured operation ID. Confirm the exact operation
+and ownership independently. A timestamp alone is insufficient.
 
-1. Record the task ID, provider operation ID when present, model, and timestamps.
-2. Search the provider dashboard or API for an operation in that time window.
-3. Confirm one of these outcomes:
-   - the provider did not accept or execute the operation;
-   - the provider definitively failed it; or
-   - the provider completed it or the outcome is still unknown.
-4. Save the provider evidence in the incident record and put a concise reference in
-   the resolution `reason`.
+| Evidence | Decision |
+| --- | --- |
+| Unknown, still running or ambiguous | Leave the task indeterminate and escalate. |
+| Success with verified output | [Import the original media](#recover-confirmed-provider-success-without-charge). |
+| Confirmed non-execution | [Request a retry](#retry-after-confirmed-non-execution) only if a new generation is authorized. |
+| Definitive failure, or confirmed success with unrecoverable output | [Close without charging](#close-as-failed-without-charge) and document the provider outcome. |
 
-If the outcome remains unknown, do not retry; leave it indeterminate and escalate.
-If the provider confirms success, recover its original output using the workflow
-below. This imports the verified result without invoking generation again.
+Use `POST /v1/admin/tasks/{taskId}/resolve` with `Content-Type: application/json`
+and **one** of the bodies below. Replace example values. Reference the
+incident in `reason`. Keep credentials, prompts and signed URLs out of the
+audit text, logs and tickets. Never edit `AsyncTasks` directly.
+
+Resolution itself creates no customer debit or refund. An unwinding worker
+releases its own unspent reservation claim. Handle any retrospective billing
+correction separately with audited, idempotent accounting.
 
 ## Recover confirmed provider success without charge
 
-Verify the provider operation, original provider/model, owning virtual key, and
-each output against the incident record. For Replicate image/video, MiniMax video,
-and OpenRouter video, Conduit captures the operation ID before polling. Credential
-failover cannot submit another job after acceptance of an asynchronous operation.
-The listing includes the original provider/model and recovery status. Other providers and
-historical tasks may lack captured IDs: manually confirm the exact original
-operation and ownership with the provider; a timestamp match alone is insufficient.
-Conduit imports verified output references rather than submitting another provider
-job or guessing provider-specific status URLs.
+Supply a new, nonempty UUID as `dispatchId`. Obtain one distinct public HTTPS
+URL per requested image or one for a video (up to ten URLs). The
+[download policy](../../Shared/ConduitLLM.Core/Utilities/MediaRecoveryDestination.cs)
+requires port 443 and excludes credentials, fragments, local or private
+addresses and redirects. [Media validation](../../Shared/ConduitLLM.Core/Utilities/RecoveryMediaValidation.cs)
+rejects malformed or empty files, images over 20 MiB and videos over 500 MiB.
 
-Obtain public HTTPS URLs for the original media from the provider. Supply one URL
-per originally requested image, or one video URL. Downloads must use port 443;
-private/local addresses, URL credentials, redirects, empty/malformed media, images
-over 20 MiB, and videos over 500 MiB are rejected. Output is validated and copied
-through the normal media storage pipeline; an unavailable provider URL is never
-returned as a successful fallback. URLs may be signed; treat request bodies and
-the private reconciliation metadata as sensitive and do not copy them into logs or tickets.
-
-```bash
-curl -sS -X POST "https://CONDUIT_ADMIN/v1/admin/tasks/TASK_ID/resolve" \
-  -H "X-Master-Key: MASTER_KEY" -H "Content-Type: application/json" \
-  -d '{
-    "resolution": "completed_no_charge",
-    "dispatchId": "7c030ad5-7767-474c-842c-f70b74e5948c",
-    "virtualKeyId": 42,
-    "providerId": 3,
-    "model": "original-model-alias",
-    "providerModelId": "original-provider-model",
-    "providerOperationId": "original-provider-operation",
-    "evidence": "Provider incident ABC-123 confirms output ownership and success",
-    "reason": "Recover original output; provider cost absorbed by Conduit",
-    "resultUrls": ["https://provider.example/original-output.png"],
-    "providerCost": 0.75
-  }'
+```json
+{
+  "resolution": "completed_no_charge",
+  "dispatchId": "7c030ad5-7767-474c-842c-f70b74e5948c",
+  "virtualKeyId": 42,
+  "providerId": 3,
+  "model": "original-model-alias",
+  "providerModelId": "original-provider-model",
+  "providerOperationId": "original-provider-operation",
+  "evidence": "Provider incident ABC-123 confirms output ownership and success",
+  "reason": "Recover original output at Conduit's expense",
+  "resultUrls": ["https://provider.example/original-output.png"],
+  "providerCost": 0.75
+}
 ```
 
-`providerCost` is optional: omit it when unknown rather than inventing a zero cost.
-The stable `dispatchId` is required. Reuse it with exactly the same evidence and
-output references after a lost HTTP response; changed evidence with the same ID
-returns a conflict. Acceptance atomically reserves the task and commits the
-recovery command. Competing recovery, retry, and failure decisions cannot take
-the reserved task. The response is `202 Accepted`; the task stays indeterminate
-while recovery runs, with `reconciliationOutcome=accepted` in the listing.
+Omit `providerCost` if unknown. [Acceptance](../../Shared/ConduitLLM.Messaging.Wolverine/MediaTaskReconciliationStore.cs)
+reserves the task and commits the recovery command together. HTTP 202 means
+the [worker](../../Services/ConduitLLM.Gateway/EventHandlers/IndeterminateMediaTaskRecoveryRequestedHandler.cs)
+can import the original files without invoking generation again.
 
-Verify that the original task reaches Completed with usable stored media and that
-its original webhook arrives. Result, completed audit disposition, media lifecycle
-tracking, and terminal notification/webhook intents commit together. Command redelivery and process
-restarts cannot repeat generation or create a customer debit/refund. Inspect
-`media_task_reconciliations_total{outcome="completed"}` and, when cost is known,
-`media_task_provider_cost_written_off_total`, plus outgoing/dead-letter diagnostics.
-
-Failed validation or storage leaves the task indeterminate with a sanitized
-`Recovery blocked:` error and `reconciliationOutcome=blocked`. Its reservation is
-released so an operator can correct the output references and submit a **new**
-dispatch ID. Old blocked commands cannot execute again; earlier decisions remain
-in the private audit history. Do not use `retry` for a confirmed provider success.
-If the original media is expired or cannot be recovered, close it with
-`failed_no_charge`, recording the confirmed provider success, failed delivery,
-and deliberate cost write-off in the reason. This means customer delivery failed;
-it does not claim the provider failed.
+- **Lost response.** Reuse the same `dispatchId` and identical body, including
+  URL order. HTTP 409 indicates conflicting evidence or a competing decision.
+  Inspect the current state before proceeding.
+- **Accepted.** The task stays indeterminate during import. Verify completion,
+  usable stored media and the [original callback](webhook-delivery.md#recovery-and-retention)
+  if configured. Check `media_task_reconciliations_total{outcome="completed"}`
+  and `media_task_provider_cost_written_off_total` for positive known cost.
+- **Blocked.** Validation or storage failed. Confirm `reconciliationOutcome=blocked`
+  and `Recovery blocked` in the error. Correct the cause and use a **new**
+  dispatch ID for the revised evidence. Old blocked commands cannot run.
+  If recovery is impossible, document the failed delivery and write-off
+  and close without charge. Never regenerate a confirmed success.
 
 ## Retry after confirmed non-execution
 
-Only retry after the provider confirms it did not perform the work:
-
-```bash
-curl -sS -X POST \
-  "https://CONDUIT_ADMIN/v1/admin/tasks/TASK_ID/resolve" \
-  -H "X-Master-Key: MASTER_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "resolution": "retry",
-    "reason": "Provider incident ABC-123 confirms the operation was never accepted"
-  }'
+```json
+{
+  "resolution": "retry",
+  "reason": "Provider incident ABC-123 confirms the operation was never accepted"
+}
 ```
 
-The API returns `202 Accepted` with a `dispatchId`. Admin publishes a durable
-reconciliation command; Gateway idempotently moves the task back to pending and
-publishes the stored media request through its transactional handler outbox. A
-redelivered command with the same dispatch ID is safe, and duplicate generation
-events are rejected by the task claim.
+Only image and video generation tasks below their retry limit qualify.
+A successful new generation is billed normally. Admin assigns the retry
+`dispatchId` and returns HTTP 202. Do not supply a dispatch or provider
+operation ID. A second HTTP request creates a fresh dispatch ID, so check
+the audit and task state after a lost response before taking further action.
 
-Verify that the task leaves the indeterminate listing and reaches `processing`,
-then a terminal state. Also check
-`media_task_operator_retries_total{task_type=...}` and logs containing the dispatch
-ID.
+Track the returned ID and `media_task_operator_retries_total`. Gateway
+returns the task to pending and publishes the saved request. Verify its
+terminal state through [Gateway task status](durable-media-dispatch.md#trace-the-original-task).
 
 ## Close as failed without charge
 
-When the provider definitively failed and retry is not appropriate, or confirmed
-successful media cannot be recovered after investigation:
-
-```bash
-curl -i -X POST \
-  "https://CONDUIT_ADMIN/v1/admin/tasks/TASK_ID/resolve" \
-  -H "X-Master-Key: MASTER_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "resolution": "failed_no_charge",
-    "reason": "Provider incident ABC-123 confirms a terminal failure",
-    "providerOperationId": "optional-provider-operation-id"
-  }'
+```json
+{
+  "resolution": "failed_no_charge",
+  "reason": "Provider incident ABC-123 confirms a terminal failure",
+  "providerOperationId": "original-provider-operation"
+}
 ```
 
-A successful resolution returns `204 No Content`, marks the task failed and
-non-retryable, and publishes the normal task lifecycle update. No customer charge
-or refund is created.
-
-## Audit and safety
-
-- All actions require `MasterKeyPolicy` and are recorded by Admin operation and
-  audit logging.
-- Retry is rejected after the task's retry limit.
-- Never put a master key, virtual key, prompt, or provider secret in `reason`.
-- Do not update `AsyncTasks` directly; doing so bypasses durable dispatch, cache
-  invalidation, lifecycle events, and audit logging.
+`providerOperationId` is optional. HTTP 204 marks the task failed and
+non-retryable. Verify the lifecycle update and audit record. If the provider
+succeeded but delivery failed, record both facts and the cost write-off.

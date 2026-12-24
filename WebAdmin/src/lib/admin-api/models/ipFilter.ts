@@ -1,5 +1,6 @@
+import type { components } from '@/generated/admin-api';
+
 export type FilterType = 'whitelist' | 'blacklist';
-export type FilterMode = 'permissive' | 'restrictive';
 
 export interface IpFilterDto {
   id: number;
@@ -32,24 +33,7 @@ export interface UpdateIpFilterDto {
   description?: string;
 }
 
-export interface IpFilterSettingsDto {
-  isEnabled: boolean;
-  defaultAllow: boolean;
-  bypassForAdminUi: boolean;
-  excludedEndpoints: string[];
-  filterMode: FilterMode;
-  whitelistFilters: IpFilterDto[];
-  blacklistFilters: IpFilterDto[];
-}
-
-export interface UpdateIpFilterSettingsDto {
-  isEnabled?: boolean;
-  defaultAllow?: boolean;
-  bypassForAdminUi?: boolean;
-  excludedEndpoints?: string[];
-  filterMode?: FilterMode;
-  ipv6Enabled?: boolean;
-}
+export type IpFilterSettingsDto = components['schemas']['IpFilterSettingsDto'];
 
 export interface IpCheckResult {
   isAllowed: boolean;

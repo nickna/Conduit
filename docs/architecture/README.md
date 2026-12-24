@@ -1,97 +1,208 @@
-# Gateway and Admin ownership
+# Conduit architecture and feature map
 
-Start with the host that receives the request. [Admin](../../Services/ConduitLLM.Admin/Program.cs)
-and [Gateway](../../Services/ConduitLLM.Gateway/Endpoints/GatewayApiEndpoints.cs) list their routes explicitly.
-Keep each feature's HTTP binding, use cases and response mapping together. Host startup owns
-authentication, error formats, infrastructure requirements and native feature availability.
+Start with the host that receives the request. For a Gateway change, trace the
+selected provider through [request accounting](#follow-a-request). For an
+Admin write, trace the commit, event and [next Gateway read](#follow-a-change).
+See the [repository layout](../../README.md#repository-layout) and
+[core concepts](../concepts.md#the-core-objects) for orientation.
 
-## Follow a change
-
-| Feature | Admin writer | Event | Gateway consumer | Next read | Regression tests |
-| --- | --- | --- | --- | --- | --- |
-| Virtual keys | [Key service](../../Services/ConduitLLM.Admin/Features/VirtualKeys/AdminVirtualKeyService.cs) and [shared writes](../../Shared/ConduitLLM.Core/Services/VirtualKeyServiceBase.cs) | [Key events](../../Shared/ConduitLLM.Core/Events/DomainEvents.VirtualKey.cs) | [Invalidation handler](../../Services/ConduitLLM.Gateway/EventHandlers/VirtualKeyCacheInvalidationHandler.cs) and [batch queue](../../Shared/ConduitLLM.Core/Services/BatchCacheInvalidationService.cs) | [Cached key lookup](../../Services/ConduitLLM.Gateway/Services/CachedApiVirtualKeyService.cs) | [Delivery](../../Tests/ConduitLLM.Tests/Gateway/EventHandlers/VirtualKeyCacheInvalidationHandlerTests.cs), [queue](../../Tests/ConduitLLM.Tests/Core/Services/BatchCacheInvalidationServiceTests.cs) |
-| Model mappings | [Mapping service](../../Services/ConduitLLM.Admin/Features/ModelMappings/AdminModelProviderMappingService.cs) | [ModelMappingChanged](../../Shared/ConduitLLM.Core/Events/DomainEvents.ModelConfiguration.cs) | [Mapping and discovery expiration](../../Services/ConduitLLM.Gateway/Consumers/ModelMappingCacheInvalidationHandler.cs) | [Cached mappings](../../Shared/ConduitLLM.Core/Services/FusionModelProviderMappingService.cs) over [the routing reader](../../Shared/ConduitLLM.Configuration/ModelProviderMappingReader.cs) | [Both routes](../../Tests/ConduitLLM.Tests/Admin/Endpoints/ModelProviderMappingEndpointsTests.cs), [cache](../../Tests/ConduitLLM.Tests/Core/Caching/FusionMappingCacheTests.cs) |
-| Model prices | [Cost service](../../Services/ConduitLLM.Admin/Features/ModelCosts/AdminModelCostService.cs) and [outbox](../../Shared/ConduitLLM.Messaging.Wolverine/ModelCatalogOutbox.cs) | [ModelCostChanged](../../Shared/ConduitLLM.Core/Events/DomainEvents.ModelConfiguration.cs) | [Price invalidation](../../Services/ConduitLLM.Gateway/Consumers/ModelCostCacheInvalidationHandler.cs) | [Billing reader](../../Shared/ConduitLLM.Core/Services/FusionModelCostReader.cs) | [Warm Gateway](../../Tests/ConduitLLM.Tests/Admin/Services/ModelCostRepricingTests.cs), [PostgreSQL rollback](../../Tests/ConduitLLM.IntegrationTests/Tests/ModelCostOutboxTests.cs) |
-| Function configuration | [Configuration endpoints](../../Services/ConduitLLM.Admin/Features/Functions/FunctionConfigurationsEndpoints.cs) | [FunctionConfigurationChanged](../../Shared/ConduitLLM.Core/Events/DomainEvents.FunctionConfiguration.cs) | [Discovery expiration on both hosts](../../Shared/ConduitLLM.Core/Consumers/FunctionConfigurationCacheInvalidationHandler.cs) | [Tool discovery](../../Shared/ConduitLLM.Core/Services/FunctionDiscoveryService.cs) and [Chat validation](../../Services/ConduitLLM.Gateway/Features/Chat/ChatEndpoints.Validation.cs) | [Access order](../../Tests/ConduitLLM.Tests/HostCompositionTests.Functions.cs), [store parity](../../Tests/ConduitLLM.IntegrationTests/Tests/FunctionExecutionConfigurationPersistenceParityTests.cs) |
-
-Gateway wires its [cache subscriptions](../../Services/ConduitLLM.Gateway/Extensions/CacheInvalidationMessagingExtensions.cs)
-alongside [subscriptions shared with Admin](../../Shared/ConduitLLM.Messaging.Wolverine/SharedCacheInvalidationMessagingExtensions.cs).
-See [cache operations](../operations/application-cache.md) for delivery and expiration behavior.
-
-## Follow a request
-
-| Request | Where the decision lives | Regression tests |
-| --- | --- | --- |
-| Admin pricing simulation and Gateway settlement | [Rule inputs and compatibility](pricing-rules.md) describes how [Core](../../Shared/ConduitLLM.Core/Services/PricingRuleInputs.cs) derives condition keys from requested or delivered usage. | [Template, preview and charge parity](../../Tests/ConduitLLM.Tests/Admin/Endpoints/PricingRuleParityTests.cs) |
-| Scheduled billing price | [Managed selection](../../Shared/ConduitLLM.Configuration/Services/ModelCostReader.cs) returns the current price and the next transition. [Cache reads](../../Shared/ConduitLLM.Core/Services/FusionModelCostReader.cs) honor that deadline even for a missing price. Admin catalog listings retain inactive rows. | [Price transitions](../../Tests/ConduitLLM.Tests/Admin/Services/ModelCostRepricingTests.cs), [cache behavior](../../Tests/ConduitLLM.Tests/Core/Caching/FusionPricingCacheTests.cs) |
-| Discovery by capability | [Gateway discovery](../../Services/ConduitLLM.Gateway/Features/Discovery/) and [Admin preview](../../Services/ConduitLLM.Admin/Features/VirtualKeys/AdminVirtualKeyService.Discovery.cs) use the [projector](../../Shared/ConduitLLM.Persistence.Composition/Services/DiscoveryModelProjector.cs). [Capabilities](../../Shared/ConduitLLM.Core/Services/DiscoveryCapabilities.cs) defines public filter names, aliases and matching rules. | [Gateway catalog](../../Tests/ConduitLLM.Tests/Gateway/Endpoints/DiscoveryEndpointsPricingTests.cs), [Admin preview](../../Tests/ConduitLLM.Tests/Admin/Services/AdminVirtualKeyServiceTests.Discovery.cs) |
-| Direct function execution | [Admission](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionExecutionAdmissionFilter.cs) looks up a retry once. [The endpoint](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionsEndpoints.cs) checks current access before replay. [The execution service](../../Shared/ConduitLLM.Functions/Services/FunctionExecutionService.Idempotency.cs) owns claims and fingerprint checks. | [Replay and contention](../../Tests/ConduitLLM.IntegrationTests/Tests/FunctionIdempotencyPersistenceParityTests.cs) |
-| Admin notification and execution history | [Notifications](../../Services/ConduitLLM.Admin/Features/Notifications/) and [Functions](../../Services/ConduitLLM.Admin/Features/Functions/) request one page and a count. The repositories apply a stable sort before paging. | [HTTP responses](../../Tests/ConduitLLM.Tests/Admin/Endpoints/AdminHistoryEndpointTests.cs), [repository paging](../../Tests/ConduitLLM.Tests/Configuration/Repositories/AdminPaginationRepositoryTests.cs) |
+For shared code, check [which project compiles it](#which-project-compiles-it),
+[persistence and schema ownership](persistence.md) and
+[pricing rules and duration precision](pricing-rules.md).
 
 ## Feature entry points
 
-Each host lists its routes and registrations explicitly. Existing namespaces remain stable
-when a file moves into a feature folder. Shared accounting stays in Gateway's
-[Billing](../../Services/ConduitLLM.Gateway/Billing/) and [Usage](../../Services/ConduitLLM.Gateway/Usage/) folders.
-
-| Host | Feature folders | Where to start |
+| Where to look | Gateway | Admin |
 | --- | --- | --- |
-| Gateway | [Chat](../../Services/ConduitLLM.Gateway/Features/Chat/), [Responses](../../Services/ConduitLLM.Gateway/Features/Responses/), [Images](../../Services/ConduitLLM.Gateway/Features/Images/), [Functions](../../Services/ConduitLLM.Gateway/Features/Functions/), [Batches](../../Services/ConduitLLM.Gateway/Features/Batches/), [Discovery](../../Services/ConduitLLM.Gateway/Features/Discovery/), [Videos](../../Services/ConduitLLM.Gateway/Features/Videos/), [Audio](../../Services/ConduitLLM.Gateway/Features/Audio/), [Tasks](../../Services/ConduitLLM.Gateway/Features/Tasks/), [Spend notifications](../../Services/ConduitLLM.Gateway/Features/SpendNotifications/) | [HTTP handlers](../../Services/ConduitLLM.Gateway/Endpoints/GatewayEndpointServiceCollectionExtensions.cs) and [runtime services](../../Services/ConduitLLM.Gateway/Program.RuntimeServices.cs) |
-| Admin | [Virtual keys](../../Services/ConduitLLM.Admin/Features/VirtualKeys/), [Model mappings](../../Services/ConduitLLM.Admin/Features/ModelMappings/), [Model costs](../../Services/ConduitLLM.Admin/Features/ModelCosts/), [Providers](../../Services/ConduitLLM.Admin/Features/Providers/), [Media lifecycle](../../Services/ConduitLLM.Admin/Features/MediaLifecycle/), [Models](../../Services/ConduitLLM.Admin/Features/Models/), [Functions](../../Services/ConduitLLM.Admin/Features/Functions/), [IP filters](../../Services/ConduitLLM.Admin/Features/IpFilters/), [Notifications](../../Services/ConduitLLM.Admin/Features/Notifications/), [Analytics](../../Services/ConduitLLM.Admin/Features/Analytics/) | [HTTP handlers](../../Services/ConduitLLM.Admin/Program.Composition.cs) and [runtime services](../../Services/ConduitLLM.Admin/Program.Services.cs) |
+| Route registration | [`MapGatewayApiEndpoints`](../../Services/ConduitLLM.Gateway/Endpoints/GatewayApiEndpoints.cs) | [`MapApiEndpoints`](../../Services/ConduitLLM.Admin/Program.cs) |
+| HTTP handler registration | [`AddGatewayEndpointHandlers`](../../Services/ConduitLLM.Gateway/Endpoints/GatewayEndpointServiceCollectionExtensions.cs) | [`ConfigureHttpServices`](../../Services/ConduitLLM.Admin/Program.Composition.cs) |
+| Runtime dependencies | [Gateway services](../../Services/ConduitLLM.Gateway/Program.RuntimeServices.cs) | [Admin services](../../Services/ConduitLLM.Admin/Program.Services.cs) |
+| Feature code | [Inference and tasks](../../Services/ConduitLLM.Gateway/Features/) · [Other endpoints](../../Services/ConduitLLM.Gateway/Endpoints/) | [Configuration and operations](../../Services/ConduitLLM.Admin/Features/) · [Other endpoints](../../Services/ConduitLLM.Admin/Endpoints/) |
 
-- **Admin model mappings** — [ModelMappingsFeature](../../Services/ConduitLLM.Admin/Features/ModelMappings/ModelMappingsFeature.cs)
-  registers standalone routes and attaches model-scoped routes to the existing [models group](../../Services/ConduitLLM.Admin/Features/Models/ModelEndpoints.cs).
-  Both use the same [typed PATCH binding](../../Services/ConduitLLM.Admin/Features/ModelMappings/ModelProviderMappingMergePatch.cs).
-  [Provider sync](../../Services/ConduitLLM.Admin/Features/Providers/AdminProviderSyncService.cs)
-  also uses the conditional mapping writer. The approval ID belongs to one provider, model and proposal.
-  A changed proposal gets a new ID. [Identifier overrides](../../Services/ConduitLLM.Admin/Features/Models/ModelIdentifierChanges.cs)
-  apply to the provider association and publish a model change for discovery and routing caches.
-- **Provider credentials** — Admin and the provider service use the [credential writer](../../Shared/ConduitLLM.Configuration/Services/ProviderCredentialWriter.cs).
-  The store promotes and demotes keys in a transaction. The caller sends the returned event after success.
-- **Task cancellation** — [AsyncTaskCancellation](../../Services/ConduitLLM.Gateway/Features/Tasks/AsyncTaskCancellation.cs)
-  verifies ownership and asks the task service to commit the transition before signalling workers.
-  The [terminal writer](../../Shared/ConduitLLM.Messaging.Wolverine/MediaTaskTerminalWriter.cs) commits the
-  remote cancellation message in the same transaction as the task state. Workers check persisted state
-  before interrupting a job. A lost lease also stops the specific execution on its next heartbeat.
-  An unresolved provider call stays [indeterminate](../operations/indeterminate-media-tasks.md).
-  [Retention settings](../../Shared/ConduitLLM.Core/Options/AsyncTaskRetentionOptions.cs) apply to
-  scheduled cleanup in Gateway and manual cleanup in Admin.
-- **Media spending** — [Workers](../../Shared/ConduitLLM.Core/Services/Abstractions/MediaGenerationOrchestrator.cs)
-  share one [spending reservation](../../Shared/ConduitLLM.Configuration/Services/BatchSpendUpdateService.cs)
-  per task. Each worker releases only its own claim. If a task fails or stops before provider invocation,
-  the terminal writer captures the current claims under the task lock and releases them after commit.
-  A later retry keeps its own claim. A committed debit clears the reservation.
-- **Gateway images** — [ImageEndpointsRegistration](../../Services/ConduitLLM.Gateway/Features/Images/ImageEndpointsRegistration.cs)
-  owns both route prefixes. [Generation](../../Services/ConduitLLM.Gateway/Features/Images/ImageGeneration.cs)
-  invokes a provider or submits [ImageGenerationRequested](../../Shared/ConduitLLM.Core/Events/DomainEvents.ImageGeneration.cs)
-  to the [worker](../../Shared/ConduitLLM.Core/Services/ImageGenerationOrchestrator.cs).
-  [ImageMappings](../../Services/ConduitLLM.Gateway/Features/Images/ImageMappings.cs) builds usage and task responses.
-  See [HTTP tests](../../Tests/ConduitLLM.Tests/Gateway/Endpoints/ImageEndpointsTests.cs).
-- **Function persistence** — [Gateway registration](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionServicesExtensions.cs)
-  uses EF for managed requests. [Native registration](../../Services/ConduitLLM.Gateway/Extensions/NativeRuntimePersistenceExtensions.cs)
-  selects Npgsql for the same operations. See [persistence and schema ownership](persistence.md)
-  for parity tests and release requirements.
+Keep HTTP binding, use cases and response mapping together in the owning
+feature. Check the route registration before searching by namespace. For
+example, [Gateway batch submission](../../Services/ConduitLLM.Gateway/Features/Batches/)
+and [Admin batch management](../../Services/ConduitLLM.Admin/Endpoints/BatchManagementEndpoints.cs)
+live in different parts of their hosts.
+
+When the wire format changes, follow [OpenAPI generation](../api-guides/openapi-maintenance.md#maintaining-documentation)
+and trace the [WebAdmin clients](../../WebAdmin/docs/ARCHITECTURE.md#api-boundaries).
+Check the [Gateway](../operations/gateway-native-aot-feature-matrix.md) and
+[Admin](../operations/native-aot-admin-feature-matrix.md) matrices for NativeAOT
+canaries. The published contract includes operations that a canary may omit.
+
+## Follow a request
+
+### Chat and Responses
+
+1. **Check access and spending.** [Gateway middleware](../../Services/ConduitLLM.Gateway/Program.Middleware.cs)
+   authenticates the [virtual key](../../Services/ConduitLLM.Gateway/Authentication/VirtualKeyAuthenticationHandler.cs).
+   Both [chat routes](../../Services/ConduitLLM.Gateway/Features/Chat/ChatEndpoints.cs)
+   share content validation, balance and token filters. [Responses](../../Services/ConduitLLM.Gateway/Features/Responses/ResponseTranslation.cs)
+   translates text input to chat. Both features use [spend admission](../../Services/ConduitLLM.Gateway/Billing/ChatSpendAdmission.cs)
+   to estimate and reserve funds when configured. [Admission tests](../../Tests/ConduitLLM.Tests/Gateway/Endpoints/ChatSpendAdmissionTests.cs)
+   cover rejection before dispatch.
+2. **Identify the provider that ran the call.** [Core](../../Shared/ConduitLLM.Core/Conduit.cs)
+   asks the [client factory](../../Shared/ConduitLLM.Providers/DatabaseAwareLLMClientFactory.cs)
+   to resolve the alias. A provider ID identifies an instance. Several instances
+   can share a provider type. The [router](../../Shared/ConduitLLM.Providers/ProviderAwareChatRouter.cs)
+   records the selected mapping for billing. [Failover](../routing.md#failover-and-circuit-breaking)
+   stops at the first stream chunk. See the [streaming tests](../../Tests/ConduitLLM.Tests/Providers/RoutedChatClientStreamingTests.cs).
+3. **Settle the work performed.** The initial alias lookup is provisional.
+   [Gateway](../../Services/ConduitLLM.Gateway/Usage/ChatProviderRouting.cs)
+   associates usage with the selected route, including changes between model
+   calls in an agentic loop. [Request accounting](../../Services/ConduitLLM.Gateway/Usage/RequestAccountingContext.cs)
+   retains provider and tool usage even if the response fails. [Usage middleware](../../Services/ConduitLLM.Gateway/Middleware/UsageTrackingMiddleware.cs)
+   finalizes tracked requests and [handles open reservations](../../Services/ConduitLLM.Gateway/Middleware/UsageTrackingMiddleware.Reservations.cs).
+   Check [failover charges](../../Tests/ConduitLLM.Tests/Gateway/Endpoints/ResponsesRouteAccountingTests.cs)
+   and [unresolved usage](../operations/indeterminate-streaming-usage.md) after a disconnect.
+
+### Direct function retries
+
+With an idempotency key, [admission](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionExecutionAdmissionFilter.cs)
+checks for an existing claim so a depleted balance can still allow replay.
+The [endpoint](../../Services/ConduitLLM.Gateway/Features/Functions/FunctionsEndpoints.cs)
+checks current grants. The [execution service](../../Shared/ConduitLLM.Functions/Services/FunctionExecutionService.Idempotency.cs)
+claims the operation and verifies the request fingerprint. See the
+[concurrent replay tests](../../Tests/ConduitLLM.IntegrationTests/Tests/FunctionIdempotencyPersistenceParityTests.cs).
+
+### Media dispatch and cancellation
+
+Both [image route prefixes](../../Services/ConduitLLM.Gateway/Features/Images/ImageEndpointsRegistration.cs)
+use the same [generation handler](../../Services/ConduitLLM.Gateway/Features/Images/ImageGeneration.cs)
+for synchronous and queued work. Check the [HTTP tests](../../Tests/ConduitLLM.Tests/Gateway/Endpoints/ImageEndpointsTests.cs)
+when changing either response.
+
+For queued images and videos, [submission](../../Shared/ConduitLLM.Messaging.Wolverine/MediaTaskSubmission.cs)
+commits the task and outgoing command together. [Workers](../../Shared/ConduitLLM.Core/Services/Abstractions/MediaGenerationOrchestrator.cs)
+record provider invocation under a lease. [Automatic recovery](../operations/durable-media-dispatch.md#automatic-recovery)
+can redispatch only tasks without a provider start or completion marker.
+
+[Cancellation](../../Services/ConduitLLM.Gateway/Features/Tasks/AsyncTaskCancellation.cs)
+checks ownership. The [terminal writer](../../Shared/ConduitLLM.Messaging.Wolverine/MediaTaskTerminalWriter.cs)
+commits the remote cancellation message with the state change before local
+signalling. For cancellation before provider invocation, it captures reservation
+attempts under the task lock and releases only those attempts after commit.
+This preserves a replacement worker's claim. If completion is unknown after
+invocation, [reconcile the original task](../operations/indeterminate-media-tasks.md).
+See the [recovery and cancellation tests](../../Tests/ConduitLLM.IntegrationTests/Tests/MediaDurableRecoveryTests.cs).
+
+### Batch inference
+
+[Admission](../../Services/ConduitLLM.Gateway/Features/Batches/BatchRoutingService.cs)
+pins the route and prices for the whole file. The [worker](../../Services/ConduitLLM.Gateway/Features/Batches/BatchJobProcessor.cs)
+uses [PostgreSQL leases and state transitions](persistence.md#batch-transactions)
+to protect submission. [Settlement](../../Services/ConduitLLM.Gateway/Features/Batches/BatchBilling.cs)
+can resume independently. Check both [worker recovery](../../Tests/ConduitLLM.IntegrationTests/Tests/BatchWorkerRecoveryTests.cs)
+and [billing](../../Tests/ConduitLLM.IntegrationTests/Tests/BatchBillingLifecycleTests.cs).
+
+## Follow a change
+
+In a regression test, read through Gateway once to populate its cache. Edit
+the record through Admin, verify the commit and event delivery, then repeat
+the same read. To investigate a [stale result](../operations/application-cache.md#fusioncache-freshness-and-failure-behavior),
+compare [Gateway subscriptions](../../Services/ConduitLLM.Gateway/Extensions/CacheInvalidationMessagingExtensions.cs)
+with [shared subscriptions](../../Shared/ConduitLLM.Messaging.Wolverine/SharedCacheInvalidationMessagingExtensions.cs).
+
+### Virtual keys and provider credentials
+
+- **Virtual keys.** [Admin conditional updates](../../Services/ConduitLLM.Admin/Features/VirtualKeys/AdminVirtualKeyService.Conditional.cs)
+  use the [shared key service](../../Shared/ConduitLLM.Core/Services/VirtualKeyServiceBase.cs)
+  to publish [key events](../../Shared/ConduitLLM.Core/Events/DomainEvents.VirtualKey.cs) after persistence.
+  The [Gateway handler](../../Services/ConduitLLM.Gateway/EventHandlers/VirtualKeyCacheInvalidationHandler.cs)
+  [queues invalidation](../../Shared/ConduitLLM.Core/Services/BatchCacheInvalidationService.cs)
+  by key hash. Check the [managed lookup](../../Services/ConduitLLM.Gateway/Services/CachedApiVirtualKeyService.cs),
+  [delivery tests](../../Tests/ConduitLLM.Tests/Gateway/EventHandlers/VirtualKeyCacheInvalidationHandlerTests.cs)
+  and [queue tests](../../Tests/ConduitLLM.Tests/Core/Services/BatchCacheInvalidationServiceTests.cs).
+- **Provider credentials.** The [credential writer](../../Shared/ConduitLLM.Configuration/Services/ProviderCredentialWriter.cs)
+  promotes and demotes keys in a transaction. [Admin](../../Services/ConduitLLM.Admin/Features/Providers/ProviderCredentialsEndpoints.Keys.cs)
+  publishes the returned event after success. The [consumer](../../Services/ConduitLLM.Gateway/EventHandlers/ProviderKeyCredentialCacheInvalidationHandler.cs)
+  expires a legacy provider entry. Check the provider ID and enabled credentials
+  the [client factory](../../Shared/ConduitLLM.Providers/DatabaseAwareLLMClientFactory.cs)
+  actually reads. Test [primary key changes](../../Tests/ConduitLLM.Tests/Configuration/Repositories/ProviderKeyCredentialRepositoryTests.SetPrimary.cs)
+  and [client selection](../../Tests/ConduitLLM.Tests/Providers/DatabaseAwareLLMClientFactoryTests.cs).
+
+### Mappings and discovery
+
+Both [mapping routes](../../Services/ConduitLLM.Admin/Features/ModelMappings/ModelMappingsFeature.cs)
+share [merge patch binding](../../Services/ConduitLLM.Admin/Features/ModelMappings/ModelProviderMappingMergePatch.cs).
+The [writer](../../Services/ConduitLLM.Admin/Features/ModelMappings/AdminModelProviderMappingService.cs)
+checks the original row before saving a patch, then publishes `ModelMappingChanged`.
+The [handler](../../Services/ConduitLLM.Gateway/Consumers/ModelMappingCacheInvalidationHandler.cs)
+expires [routing mappings](../../Shared/ConduitLLM.Core/Services/FusionModelProviderMappingService.cs)
+and discovery. Check [both PATCH paths](../../Tests/ConduitLLM.Tests/Admin/Endpoints/ModelProviderMappingEndpointsTests.cs)
+and [cached reads](../../Tests/ConduitLLM.Tests/Core/Caching/FusionMappingCacheTests.cs).
+
+[Provider sync](../../Services/ConduitLLM.Admin/Features/Providers/AdminProviderSyncService.cs)
+binds approval to the provider, model and proposal. A changed proposal needs a
+new approval ID. [Identifier overrides](../../Services/ConduitLLM.Admin/Features/Models/ModelIdentifierChanges.cs)
+change the provider association and trigger `ModelUpdated`.
+
+For capability changes, compare [Gateway discovery](../../Services/ConduitLLM.Gateway/Features/Discovery/DiscoveryCacheLoader.cs)
+with [Admin preview](../../Services/ConduitLLM.Admin/Features/VirtualKeys/AdminVirtualKeyService.Discovery.cs).
+They share the [projector](../../Shared/ConduitLLM.Persistence.Composition/Services/DiscoveryModelProjector.cs)
+and [filter definitions](../../Shared/ConduitLLM.Core/Services/DiscoveryCapabilities.cs).
+Run the [Gateway catalog](../../Tests/ConduitLLM.Tests/Gateway/Endpoints/DiscoveryEndpointsPricingTests.cs)
+and [Admin preview](../../Tests/ConduitLLM.Tests/Admin/Services/AdminVirtualKeyServiceTests.Discovery.cs) tests.
+
+### Model prices
+
+With PostgreSQL transport, [Admin](../../Services/ConduitLLM.Admin/Features/ModelCosts/AdminModelCostService.cs)
+commits the price, links and `ModelCostChanged` together through the
+[outbox](../../Shared/ConduitLLM.Messaging.Wolverine/ModelCatalogOutbox.cs).
+[Gateway](../../Services/ConduitLLM.Gateway/Consumers/ModelCostCacheInvalidationHandler.cs)
+expires costs, mappings, discovery and pricing rules. Check [rollback](../../Tests/ConduitLLM.IntegrationTests/Tests/ModelCostOutboxTests.cs)
+and [repricing on a warm Gateway](../../Tests/ConduitLLM.Tests/Admin/Services/ModelCostRepricingTests.cs).
+
+A scheduled price can change without a write. The [managed reader](../../Shared/ConduitLLM.Configuration/Services/ModelCostReader.cs)
+returns the active price and next transition. The [cache](../../Shared/ConduitLLM.Core/Services/FusionModelCostReader.cs)
+honors this deadline even for a missing price and returns a [private copy](../decisions/0010-gateway-pricing-ownership.md)
+to each caller. Use the [cache tests](../../Tests/ConduitLLM.Tests/Core/Caching/FusionPricingCacheTests.cs)
+for activation and expiry, and [pricing rules](pricing-rules.md) for rate
+selection, quantities and rounding.
+
+### Function configuration
+
+After a change, the [Admin writer](../../Services/ConduitLLM.Admin/Features/Functions/FunctionConfigurationWriter.cs)
+publishes `FunctionConfigurationChanged`. The [shared handler](../../Shared/ConduitLLM.Core/Consumers/FunctionConfigurationCacheInvalidationHandler.cs)
+expires [tool discovery](../../Shared/ConduitLLM.Core/Services/FunctionDiscoveryService.cs)
+on both hosts. [Public function discovery](../../Services/ConduitLLM.Gateway/Features/Discovery/DiscoveryEndpoints.cs)
+reads the runtime store. [Chat validation](../../Services/ConduitLLM.Gateway/Features/Chat/ChatEndpoints.Validation.cs)
+checks the key's current grants before loading configurations. See the
+[writer tests](../../Tests/ConduitLLM.Tests/Admin/Endpoints/FunctionConfigurationWriterTests.cs),
+[host tests](../../Tests/ConduitLLM.Tests/HostCompositionTests.Functions.cs) and
+[store parity example](persistence.md#example-from-gateway-functions).
 
 ## Shared host setup
 
 [Admin](../../Services/ConduitLLM.Admin/Program.Messaging.cs) and
-[Gateway](../../Services/ConduitLLM.Gateway/Program.Messaging.cs) select their listeners and handlers.
-[Wolverine startup](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineStartupExtensions.cs)
-configures the shared transport, subscriptions, serializer and messaging readiness check.
-[Migration readiness](../../Shared/ConduitLLM.Configuration/Data/MigrationExtensions.cs)
-and messaging share a [readiness predicate](../../Shared/ConduitLLM.Core/Diagnostics/ReadinessChecks.cs)
-with the heartbeat publishers. [Host composition tests](../../Tests/ConduitLLM.Tests/HostCompositionTests.Messaging.cs)
-check both transports against the generated handlers.
+[Gateway](../../Services/ConduitLLM.Gateway/Program.Messaging.cs) register
+listeners and handlers. Use [`IEventBus` and `IEventHandler<T>`](../../Shared/ConduitLLM.Contracts/Messaging/)
+and [regenerate both hosts](../operations/wolverine-static-code-generation.md)
+when subscriptions change. [Composition tests](../../Tests/ConduitLLM.Tests/HostCompositionTests.Messaging.cs)
+compare registrations, bridges and generated handlers.
+
+For startup failures, check [schema and messaging readiness](persistence.md#schema-changes-and-readiness)
+and [Gateway Redis checks](../../Services/ConduitLLM.Gateway/Program.Monitoring.cs).
+The [shared readiness predicate](../../Shared/ConduitLLM.Core/Diagnostics/ReadinessChecks.cs)
+includes untagged checks and those tagged `ready` for both HTTP probes and
+heartbeats. See the [readiness tests](../../Tests/ConduitLLM.Tests/HostCompositionTests.Readiness.cs).
 
 ## Which project compiles it?
 
+Some types retain earlier namespaces. Check the project file and
+[allowed references](../../scripts/architecture/project-edges.json) before
+adding a dependency. Follow the [dependency checks](../operations/aot-dependency-boundaries.md#verify-a-change)
+and [test guide](../../Tests/README.md#choose-a-suite) for verification.
+
 | Source or namespace | Compiling project |
 | --- | --- |
-| `ConduitLLM.Core.OpenApi` | [ConduitLLM.OpenApi](../../Shared/ConduitLLM.OpenApi/ConduitLLM.OpenApi.csproj) |
-| Wolverine transport, readiness, topology and shared subscriptions, including `ConduitLLM.Configuration.Messaging.Wolverine` | [ConduitLLM.Messaging.Wolverine](../../Shared/ConduitLLM.Messaging.Wolverine/ConduitLLM.Messaging.Wolverine.csproj) |
-| [Messaging backend selection](../../Shared/ConduitLLM.Contracts/Messaging/MessagingBackend.cs) and transport-neutral contracts | [ConduitLLM.Contracts](../../Shared/ConduitLLM.Contracts/ConduitLLM.Contracts.csproj) |
-| [Mapping DTO conversions](../../Shared/ConduitLLM.Persistence.Abstractions/Configuration/Extensions/ProviderMappingExtensions.cs), mapping repository interfaces and function entities | [ConduitLLM.Persistence.Abstractions](../../Shared/ConduitLLM.Persistence.Abstractions/ConduitLLM.Persistence.Abstractions.csproj) |
-| [Discovery projection](../../Shared/ConduitLLM.Persistence.Composition/Services/DiscoveryModelProjector.cs) and managed persistence registration | [ConduitLLM.Persistence.Composition](../../Shared/ConduitLLM.Persistence.Composition/) |
-| [S3 media storage](../../Shared/ConduitLLM.Media/Services/S3MediaStorageService.Core.cs) | [ConduitLLM.Media](../../Shared/ConduitLLM.Media/) |
-| [Batch operations, rows, admission and billing](../../Shared/ConduitLLM.Persistence.Npgsql/Batches/) | Shared compilation in [Persistence.Npgsql](../../Shared/ConduitLLM.Persistence.Npgsql/) and [Configuration](../../Shared/ConduitLLM.Configuration/ConduitLLM.Configuration.csproj) keeps fencing consistent across the two stores. |
-| [Tracing helper](../../Shared/Hosting/HostMonitoringExtensions.cs) | Linked internally into [Admin](../../Services/ConduitLLM.Admin/ConduitLLM.Admin.csproj) and [Gateway](../../Services/ConduitLLM.Gateway/ConduitLLM.Gateway.csproj). Gateway owns [Redis readiness](../../Services/ConduitLLM.Gateway/Program.Monitoring.cs) and [additional instrumentation](../../Services/ConduitLLM.Gateway/Extensions/ObservabilityExtensions.cs). |
+| [`ConduitLLM.Configuration.Messaging` interfaces](../../Shared/ConduitLLM.Contracts/Messaging/) and [`ConduitLLM.Configuration.Events` credential events](../../Shared/ConduitLLM.Contracts/Events/ProviderKeyCredentialEvents.cs) | [Contracts](../../Shared/ConduitLLM.Contracts/ConduitLLM.Contracts.csproj) |
+| [Mapping and price events](../../Shared/ConduitLLM.Core/Events/DomainEvents.ModelConfiguration.cs) | [Core](../../Shared/ConduitLLM.Core/ConduitLLM.Core.csproj) |
+| [Wolverine startup](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineStartupExtensions.cs) in `ConduitLLM.Configuration.Messaging.Wolverine` | [Messaging.Wolverine](../../Shared/ConduitLLM.Messaging.Wolverine/) |
+| [`ConduitLLM.Core.OpenApi` extensions](../../Shared/ConduitLLM.OpenApi/ApiDocumentationExtensions.cs) | [OpenApi](../../Shared/ConduitLLM.OpenApi/) |
+| [Mapping DTO conversions](../../Shared/ConduitLLM.Persistence.Abstractions/Configuration/Extensions/ProviderMappingExtensions.cs) and repository contracts | [Persistence.Abstractions](../../Shared/ConduitLLM.Persistence.Abstractions/) |
+| [`DiscoveryModelProjector`](../../Shared/ConduitLLM.Persistence.Composition/Services/DiscoveryModelProjector.cs) in `ConduitLLM.Core.Services` | [Persistence.Composition](../../Shared/ConduitLLM.Persistence.Composition/) |
+| [`S3MediaStorageService`](../../Shared/ConduitLLM.Media/Services/S3MediaStorageService.Core.cs) in `ConduitLLM.Core.Services` | [Media](../../Shared/ConduitLLM.Media/) |
+| [Shared batch SQL](persistence.md#batch-transactions) | Persistence.Npgsql and Configuration |
+| [Host monitoring extensions](../../Shared/Hosting/HostMonitoringExtensions.cs) | Linked into [Admin](../../Services/ConduitLLM.Admin/ConduitLLM.Admin.csproj) and [Gateway](../../Services/ConduitLLM.Gateway/ConduitLLM.Gateway.csproj) |

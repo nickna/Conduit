@@ -40,6 +40,7 @@ public class FunctionCostMapping : IIdentifiableEntity<int>
     /// Navigation property to the cost configuration
     /// </summary>
     [ForeignKey(nameof(FunctionCostId))]
+    [System.Text.Json.Serialization.JsonIgnore] // EF fixes up this back-reference on cached prices.
     public FunctionCost? FunctionCost { get; set; }
 
     /// <summary>

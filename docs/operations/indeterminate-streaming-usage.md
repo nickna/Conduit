@@ -1,149 +1,113 @@
-# Unresolved provider usage and pricing
+# Reconcile unresolved provider usage and pricing
 
-When a chat provider stream ends without usage and bounded estimation fails or
-times out, Gateway marks accounting indeterminate. Completed function results are
-retained before their SSE notification is attempted, including failed notification
-writes and cancellation. A notification does not determine whether an invocation
-incurred a cost.
-
-## When usage is incomplete
-
-Streaming records actual provider starts before the first stream advance, and raw
-usage before yielding chunks to client transport. Repeated usage and hosted-tool
-snapshots replace the current invocation's cumulative evidence. Each invocation
-must exhaust and dispose successfully before reported usage is complete: a finish
-reason can precede a revised usage snapshot. Interrupted calls retain their latest
-priced subtotal and leave the parent hold open. Cancellation before the next
-provider call creates no invocation, and fully completed earlier work can settle.
-Only the existing single-call bounded estimator can resolve missing usage;
-multi-call output and conversation history never stand in for a missing report.
-
-Nonstreaming chat records each actual provider invocation before the call and
-retains its reported usage and hosted-tool evidence immediately after completion.
-Completed function batches remain available if a later call fails. A missing usage
-report on any invocation leaves the combined provider total unresolved, even when
-earlier calls returned usage. A successful single call may use the existing usage
-estimator; the final conversation and output cannot estimate a missing call in a
-multi-call request. HTTP errors and thrown request failures still finalize recorded
-work. Cancellation before a future call adds no invocation, so completely measured
-earlier work can settle normally. Failures before any provider work release an
-unstarted reservation.
-
-Pricing failures use the same reconciliation path for streaming and nonstreaming
-requests. Each provider call and provider-hosted tool is priced independently;
-successful prices remain known even when another call or tool has no price. A
-failed complete-price calculation is recorded as unknown, rather than zero. The
-request log records the known total, and function metadata uses null `llmCost` or
-`providerToolCost` for an unresolved component, with `knownLlmCost` or
-`knownProviderToolCost` identifying its independently priced portion. Response
-summaries omit monetary totals that cannot be established completely.
-
-For requests admitted with a parent spend reservation, finalization atomically
-queues cumulative known provider, hosted-tool and function spend and retains the unused reservation as an
-invocation-started hold. For example, a 0.25 reservation with 0.05 known function
-cost queues 0.05 and holds 0.20. The held 0.20 is a bound, not a measured provider
-charge. The request remains open and indeterminate; ordinary settlement and
-reservation release cannot discard that state.
-For example, known provider calls of 0.05, configured hosted tools of 0.03, and
-functions of 0.05 accept 0.13 once and retain 0.12 of a 0.25 reservation when another
-provider call or hosted tool cannot be priced. No unresolved price is substituted
-with the reservation bound or a different call's reported price.
+Use this procedure for streaming or nonstreaming chat when Gateway cannot
+establish the total charge. **Keep the original billing request ID. Never
+replay provider or function work to discover its cost.** For a batch job,
+use [batch recovery](../api-guides/batch-billing.md#operator-recovery).
 
 ## Inspect a hold
 
-The atomic transition persists a reconciliation record in the Redis hash
-`spend_reservations_indeterminate:group:{groupId}`, indexed by the billing request
-ID returned in `x-request-id`. Records include the Virtual Key identity, known
-spend, held amount, original billing window, failure reason, observation time,
-and disposition/audit data when resolved. Neither these records nor started
-holds expire. Configure Redis persistence and backups with the same requirements
-as the pending spend queue. A service restart preserves the record, hold, and
-exactly-once acceptance of known spend. Retrying finalization does not invoke the
-function or provider again.
+1. Match the billing request ID, owning virtual key and billing group to the
+   request audit. Chat and Responses set `x-request-id` from the billing ID.
+   An error handler can supply a trace ID instead. Confirm the ID against the
+   [accounting record](../../Services/ConduitLLM.Gateway/Usage/RequestAccountingContext.cs).
+2. In restricted operator tooling, use
+   [`IBatchSpendUpdateService`](../../Shared/ConduitLLM.Persistence.Abstractions/Configuration/Interfaces/IBatchSpendUpdateService.cs).
+   Call `GetSpendReservationReconciliationAsync(virtualKeyId, reservationId)`
+   with the original billing ID as `reservationId`. This is an internal
+   service operation. For a group inventory, inspect the Redis hash
+   `spend_reservations_indeterminate:group:{groupId}` by request ID and filter
+   for `resolved=false`. Use the typed amounts when calculating cost.
+3. Check `VirtualKeyId`, `BillingWindowStartUtc`, `Reason`, `KnownAmount`,
+   `HeldAmount` and `Resolved`. A resolved record retains the disposition,
+   provider amount, actor and note. Verify it against the ledger before
+   closing the incident.
+4. If there is no record, verify the key and group before proceeding. A
+   [legacy hold](#verify-ownership-of-legacy-holds) can lack an owner. If
+   [finalization](../../Services/ConduitLLM.Gateway/Middleware/UsageTrackingMiddleware.Reservations.cs)
+   logged a critical persistence failure, restore Redis and reconstruct the
+   evidence before resolving anything. A request admitted without a parent
+   reservation can still bill known spend, but has no hold to reconcile.
 
-To inspect unresolved requests, enumerate this hash and select `resolved=false`;
-use `IBatchSpendUpdateService.GetSpendReservationReconciliationAsync(keyId,
-requestId)` to read a typed record. Restricted operator tooling can resolve a
-record through `ReconcileSpendReservationAsync` after verifying its request and
-provider evidence. There is no automatic inference of missing provider charges.
-Reservations now bind their original Virtual Key atomically in
-`spend_reservation_owners:group:{groupId}`, indexed by request ID. Reserve replays,
-invocation start, settlement, release, reconciliation recording, and typed queries
-verify that identity. Ownership survives started, indeterminate, and settled states,
-including zero-cost holds. Ordinary pre-invocation release or expiry removes the
-owner; settled owners remain for the same replay horizon as their settlement records.
+Started holds and reconciliation records have no automatic expiry. Back up
+Redis with the pending spend queue, including reservation ownership, original
+bounds and recovery evidence. Never delete a hold to clear an alert.
 
-The immutable original maximum is stored separately in
-`spend_reservation_bounds:group:{groupId}`. Reserve replay requires both the same
-owner and the same original maximum, even when known spend has reduced the held
-amount or the request has settled. Decimal values with equivalent numeric values
-match. A changed maximum is rejected without changing the hold or accepting a new
-invocation bound. Bound metadata follows owner retention and pre-invocation cleanup.
+## When usage is incomplete
 
-## Verify ownership of legacy holds
+Gateway records actual provider starts and preserves completed work across
+cancellation, HTTP errors and failed server-sent event writes. Cancellation
+before a future call adds no invocation. If no provider work began, Gateway
+can release the unstarted reservation.
 
-Legacy numeric holds and settled hashes remain readable without a data-format
-migration, but ordinary lifecycle operations reject records with no owner. They
-never infer ownership from a supplied sibling key in the same group. Before recovering
-a legacy record, confirm its original Virtual Key and request ID from request audit
-evidence, and check any existing reconciliation record, whose key identity cannot be
-replaced. Restricted operator tooling may then call
-`IBatchSpendUpdateService.RecoverLegacySpendReservationOwnerAsync(keyId, requestId,
-auditActor, auditNote)`. Provide the operator identity and a note identifying the
-verified request/provider or ledger evidence. This only binds ownership: it does
-not invoke a provider, change the held amount, extend its expiry, or queue a charge.
+- **Streaming.** Later cumulative usage and hosted-tool snapshots replace
+  earlier ones. A finish reason can precede revised usage. The stream must
+  finish and dispose successfully before usage is complete.
+- **Nonstreaming.** A missing report on any call leaves the request unresolved.
+  The bounded estimator can cover a single call where supported. A final
+  conversation or combined response cannot establish missing multi-call usage.
+- **Partial pricing.** Gateway prices each call and hosted tool independently.
+  Check function metadata for a null `llmCost` or `providerToolCost` and
+  partial values in `knownLlmCost` or `knownProviderToolCost`. The request
+  log retains known cost. Client summaries omit unverified totals.
 
-Recovery returns `Recovered` once, or `AlreadyRecovered` for the same owner and
-exact audit actor/note. An absent record or an expired pre-invocation hold returns
-`Missing`. Conflicting ownership, an existing reconciliation key, or different audit
-evidence returns `Conflict` without changes. A normally owned reservation cannot be
-relabelled through recovery. The same immutable recovery evidence can explicitly
-restore a missing owner, returning `Recovered` while retaining the original audit
-timestamp; conflicting ownership or evidence still fails closed.
-Legacy records with no original-bound metadata continue to reject reserve replay
-after ownership recovery. Start, settlement, and audited reconciliation remain
-available to complete their existing accounting. Do not infer the original maximum
-from a reduced hold, add a fabricated bound, or replay the provider invocation.
-The immutable recovery hash `spend_reservation_owner_recovery:group:{groupId}` retains
-the owner, actor, evidence note, and observation time. Back up ownership and recovery
-hashes and original-bound metadata with reservation state and retain recovery evidence
-for the replay/audit horizon.
-
-Drain older processes before enabling owner-enforcing lifecycle operations: old
-writers do not maintain ownership metadata and old code does not reject sibling
-keys. Inventory existing holds and recover verified legacy records before normal
-settlement or release. Unverified started holds remain held for investigation;
-unstarted legacy holds may expire through the ordinary reservation cleanup.
+For a reservation of **0.25 USD**, priced calls of 0.05, tools of 0.03
+and functions of 0.05 queue **0.13 USD** once. Gateway holds the remaining
+**0.12 USD** while another call is unresolved. The hold measures reserved
+funds. It cannot establish what the provider actually charged.
 
 ## Resolve the outstanding amount
 
-- With authoritative provider evidence, calculate only the unresolved provider
-  portion using the request's applicable pricing and call reconciliation with
-  `AuthoritativeProviderCost`, that amount, the operator identity, and a note
-  identifying the evidence. Exclude every provider, hosted-tool and function
-  amount already included in the record's cumulative known spend. Supplying the
-  full original request cost would charge those known portions again.
-- When provider usage cannot be established, an authorized operator may make an
-  audited disposition with `ProviderCostWaived`, amount `0`, the operator identity,
-  and a reason. This waives the unresolved portion and preserves the known charge.
+Match provider evidence to the original invocation and applicable price.
+Exclude **all** provider, hosted-tool and function costs already in
+`KnownAmount`. If the missing call in the example costs 0.04 USD, supply
+0.04. The final amount is 0.17 USD.
 
-Reconciliation atomically queues confirmed provider cost in the original billing
-window, removes the remaining hold, records full settled spend, and retains the
-resolved audit record. A replay with the same amount and audit disposition returns
-`AlreadySettled`. A conflicting amount, identity, or audit disposition returns
-`Conflict` without a further debit. Neither path repeats the original invocation.
-`Conflict` can also mean that a concurrent known-spend update made the inspected
-snapshot stale. Read the record again, verify the new evidence, and retry the same
-audited resolution when it remains appropriate.
-The usual batch flush commits queued spend to the ledger. Retain resolved records
-for the same replay and audit horizon as settled reservation records; deleting
-them requires a separate reviewed retention process.
+Use the [reconciliation service](../../Shared/ConduitLLM.Configuration/Services/BatchSpendUpdateService.Reconciliation.cs)
+through restricted tooling. Call
+`ReconcileSpendReservationAsync(virtualKeyId, reservationId, providerAmount, disposition, auditActor, auditNote)`.
+Record the accountable operator and a reference to the evidence.
 
-If persistence is unavailable, finalization logs a critical failure and keeps the
-started reservation held. Restore Redis and recover from request/provider audit
-evidence before attempting an audited disposition. Do not delete holds directly,
-bill the reservation remainder, or replay a completed invocation to reconstruct
-usage. Billing admission modes that did not create a reservation continue to bill
-known provider, hosted-tool and function costs through the normal spend path and
-still mark accounting indeterminate; they have no parent hold to
-reconcile.
+| Disposition | `providerAmount` |
+| --- | --- |
+| `AuthoritativeProviderCost` | Only the confirmed outstanding amount. |
+| `ProviderCostWaived` | Zero. An authorized operator documents why the missing cost cannot be established and waives that portion. |
+
+On `Settled`, Redis queues the confirmed additional amount in the original
+billing window, releases the remaining hold and records the settled total
+and disposition atomically. Verify the resolved record and the ledger after
+the normal spend flush. Retain the record for audit and replay.
+
+If confirmation is lost, repeat only the identical audited operation.
+`AlreadySettled` confirms the previous result. For `Conflict` or `Missing`,
+stop and recheck ownership, audit fields and current known spend. A concurrent
+update can change the amount still outstanding. Never submit the full original
+request cost to resolve a partial charge.
+
+## Verify ownership of legacy holds
+
+Drain older writers before enforcing ownership. Inventory outstanding holds.
+Ordinary lifecycle operations reject missing owners, even when a sibling
+virtual key belongs to the same group. Verify the original key and request
+against independent request, provider or ledger evidence. Leave unverified
+started holds in place. Unstarted holds can expire through normal cleanup.
+
+Only after verification, call
+[`RecoverLegacySpendReservationOwnerAsync`](../../Shared/ConduitLLM.Configuration/Services/BatchSpendUpdateService.Ownership.cs)
+with `virtualKeyId`, `reservationId`, `auditActor` and `auditNote`. This
+binds the owner without charging, extending expiry or changing the amount.
+
+- `Recovered` binds the owner. `AlreadyRecovered` confirms the same key,
+  actor and note. Identical evidence can restore a missing owner while
+  preserving the first observation time.
+- `Missing` means no recoverable record was found. `Conflict` protects an
+  existing owner, a different reconciliation identity or conflicting evidence.
+  Never relabel an existing owner.
+
+The Redis hashes `spend_reservation_owners:group:{groupId}`,
+`spend_reservation_owner_recovery:group:{groupId}` and
+`spend_reservation_bounds:group:{groupId}` preserve ownership, recovery audit
+and original maximum respectively. Reserve replay requires the same owner
+and numeric maximum even after partial settlement. Ownership recovery cannot
+restore a missing original bound. Complete existing accounting through normal
+settlement or audited reconciliation without inventing a bound.

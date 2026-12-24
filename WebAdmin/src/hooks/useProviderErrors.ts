@@ -12,7 +12,7 @@ interface UseProviderErrorsReturn {
   recentErrors: ProviderErrorDto[];
   isLoading: boolean;
   error: string | null;
-  refetch: () => Promise<void>;
+  refetch: () => Promise<boolean>;
 }
 
 export function useProviderErrors(hours: number = 24): UseProviderErrorsReturn {
@@ -43,7 +43,7 @@ export function useProviderErrors(hours: number = 24): UseProviderErrorsReturn {
       ? 'Failed to load provider error data. Please try again.'
       : null,
     refetch: async () => {
-      await query.refetch();
+      return (await query.refetch()).isSuccess;
     },
   };
 }

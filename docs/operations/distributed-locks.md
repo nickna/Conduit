@@ -8,21 +8,25 @@ are separate mechanisms.
 
 ## Investigate a skipped or stalled operation
 
-1. Check `conduit_distributed_lock_acquisitions_total` by `operation` and
-   `outcome`. A `busy` result means another holder owns that key. Scheduled
-   media cleanup and metadata sync skip the run, manual metadata sync returns
-   HTTP 409, and budget alerts skip that threshold. Permanent media deletion
-   and restore require ownership. Discovery warming skips a busy key but can
-   proceed without coordination if the lock service is unavailable.
-2. For `error` or sustained wait times, check database connectivity and pool
-   capacity. Even an immediate lock attempt must obtain a connection first.
-   Each process can use up to **32 sessions per lock connection string** in
-   addition to its [application pool](postgresql-connection-configuration.md#pool-ownership).
-   Connection and command timeouts are five seconds.
-3. Compare the [wait, hold, loss and release metrics](../../Shared/ConduitLLM.Core/Metrics/DistributedLockMetrics.cs)
-   with the job logs and current database sessions. An idle pooled connection
-   can outlive a lock. This read-only query distinguishes holders from idle
-   sessions and waiters.
+Check `conduit_distributed_lock_acquisitions_total` by `operation` and
+`outcome`. A `busy` result means another holder owns the key.
+
+| Operation | Expected behavior under contention |
+| --- | --- |
+| [Media cleanup](deployment/media-cleanup-configuration.md) | A scheduled run skips. Permanent deletion and restore require ownership. |
+| [Provider metadata sync](../../Services/ConduitLLM.Admin/Features/Providers/ProviderSyncEndpoints.cs) | Scheduled sync skips. A manual attempt returns HTTP 409. |
+| [Budget alerts](../../Services/ConduitLLM.Gateway/Features/SpendNotifications/BudgetAlertManager.cs) | Skip the busy threshold. |
+| Discovery warming | Skip a busy key. If the lock service is unavailable, warming can proceed without coordination. |
+
+For `error` or sustained wait times, check database connectivity and pool
+capacity. Even an immediate attempt needs a connection. Each process can
+use up to **32 sessions per lock connection string** in addition to its
+[application pool](postgresql-connection-configuration.md#pool-ownership).
+Connection and command timeouts are five seconds.
+
+Compare the [wait, hold, loss and release metrics](../../Shared/ConduitLLM.Core/Metrics/DistributedLockMetrics.cs)
+with job logs and current sessions. An idle pooled connection can outlive
+a lock. This read-only query distinguishes holders from waiters.
 
 ```sql
 SELECT a.pid, a.state, a.wait_event, l.granted
@@ -32,8 +36,10 @@ WHERE a.application_name = 'conduit-distributed-lock';
 ```
 
 A granted lock has `granted = true`, a waiter has `false`, and a session with
-no advisory lock has `NULL`. Media cleanup has a 30-minute cancellation
-deadline and metadata sync has 15 minutes. Cancellation asks callers to stop.
+no advisory lock has `NULL`. Filter by database if multiple deployments
+share the cluster. [Media cleanup](../../Services/ConduitLLM.Admin/Features/MediaLifecycle/IMediaDeletionEngine.cs)
+has a 30-minute cancellation deadline and metadata sync has 15 minutes.
+Cancellation asks callers to stop.
 A healthy session stays locked while work that ignores cancellation finishes.
 
 **Do not terminate a database session to drain a job.** Session loss cancels

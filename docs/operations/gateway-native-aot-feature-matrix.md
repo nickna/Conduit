@@ -1,24 +1,33 @@
 # Gateway NativeAOT feature matrix
 
-Use `GET /health/runtime-capabilities` on each replica to determine which
-profile is running. A native Gateway reports `runtime_mode: native-aot`,
-`persistence_status: typed-npgsql-selected-runtime-slices` and JSON as its
-only SignalR client protocol. See the [feature declarations](../../Services/ConduitLLM.Gateway/Program.Endpoints.cs)
-for the exact included and excluded labels. The [Admin profile](native-aot-admin-feature-matrix.md)
-has a separate management boundary.
+Production runs [managed .NET](../architecture/persistence.md). Before sending
+traffic to a canary, inspect `GET /health/runtime-capabilities` on each
+replica. Check `included_features` and `excluded_features` against the
+[Gateway declarations](../../Services/ConduitLLM.Gateway/Program.Endpoints.cs)
+and confirm these three fields in the same response.
 
-Production uses the [managed JIT runtime](../architecture/persistence.md).
-Run the [native process gate](#native-process-gate) before relying on an
-operation in a candidate. Promotion has [separate requirements](native-aot-canary.md).
+```json
+{
+  "runtime_mode": "native-aot",
+  "persistence_status": "typed-npgsql-selected-runtime-slices",
+  "signal_r_protocols": ["json"]
+}
+```
+
+A healthy replica can still lack an endpoint or worker. Check the
+[Admin limits](native-aot-admin-feature-matrix.md) separately and follow the
+[canary procedure](native-aot-canary.md) before considering promotion.
 
 ## Supported workflows and limits
 
 | Area | Native coverage | Limits |
 | --- | --- | --- |
 | Access | Virtual-key authentication, global and per-key IP rules, forwarded headers and Redis rate limiting. | The Redis virtual-key authentication cache is excluded. |
-| Model selection | List and retrieve models under `/v1/models` and read `/v1/conduit/models/{modelId}/metadata` using the typed routing graph. | Authenticated requests to `/v1/conduit/discovery/models` and its model parameter route return `501 not_implemented`. Requests without credentials return `401`. |
+| Model selection | [List and retrieve models](../../Services/ConduitLLM.Gateway/Features/Discovery/ModelsEndpoints.cs) under `/v1/models` and read `/v1/conduit/models/{modelId}/metadata`. | The [discovery catalog](../../Services/ConduitLLM.Gateway/Features/Discovery/DiscoveryEndpoints.cs) at `/v1/conduit/discovery/models` and `/v1/conduit/discovery/models/{model}/parameters` returns `501 not_implemented` with valid credentials and `401` without them. |
 | Chat | OpenAI-compatible HTTP and SSE, translated provider errors and upstream cancellation. | Provider-specific features need their own process coverage. |
 | Functions | Discover function metadata and parameters, execute configured Exa searches or stateless inline MCP tools, and read owned executions by ID. Non-streaming agentic chat covers a configured Exa search followed by a final LLM reply. | No execution-list HTTP, stateful or agentic MCP, other inline providers, agentic streaming, parallel or dependent calls, or provider-hosted tool pricing. |
+| Responses | The [accounting probe](../../Tests/ConduitLLM.GatewayNativeAotTests/NativeResponsesAccountingProbe.cs) checks text output, rejection of unsupported output and accounting for provider calls. | A rejected response can still carry a charge. The probe checks the ledger, balance and unresolved reservation. |
+| Batch files | The [batch probe](../../Tests/ConduitLLM.GatewayNativeAotTests/NativeBatchFileProbe.cs) uploads private input, downloads across replicas, deletes the file and checks anonymous denial. | The probe checks rejection of a synchronous-only mapping. Qualify batch inference separately. |
 | Billing | Model cost lookup, typed request log writes, spend settlement and batched billing-audit writes with a graceful shutdown drain. | Reconciliation, reporting, audit reads and retention require the managed runtime. An abrupt exit can interrupt an in-memory batch. |
 | Tasks and media | Task state, claims, cancellation and recovery operations. Provider-generated images can pass through quota checks, S3-compatible storage and authenticated download across replicas. | A task transition or hub connection alone cannot demonstrate a complete audio or video provider workflow. |
 | SignalR | JSON connections, cross-host delivery, webhook subscriptions, distributed limits and public ephemeral-key subscriptions. | Native clients cannot negotiate MessagePack. The Redis backplane still uses MessagePack internally. |
@@ -32,26 +41,30 @@ and pricing calculations remain available.
 
 ## Native process gate
 
-Run on **Linux with disposable infrastructure**. The probe seeds application
-data and temporarily modifies migration history. The billing-audit lifecycle
-test needs Linux SIGTERM. Use the [native workflow](../../.github/workflows/native-aot.yml)
-for the complete setup, including the [native publish](native-publish-evidence.md),
-standalone migrator, PostgreSQL, Redis, S3-compatible storage and separate
-private media and batch buckets. Supply the endpoints and credentials expected
-by the [parity script](../../scripts/aot/gateway-native-parity.ps1).
-The default S3 health path targets MinIO. CI passes `-S3HealthPath /favicon.ico`
-for S3Mock.
+**Use disposable Linux x64 infrastructure.** The probe changes application
+data and temporarily modifies migration history. Billing-audit shutdown
+uses Linux SIGTERM. Follow the [native workflow](../../.github/workflows/native-aot.yml)
+for the complete setup. After the [native publish](native-publish-evidence.md#compiler-and-linker-checks),
+prepare the following inputs in a private shell.
+
+- Set `DATABASE_URL` and `REDIS_URL`. The [two-host smoke test](../../scripts/test/wolverine-two-host-smoke.ps1)
+  uses `psql` for assertions. Both scripts run the standalone migrator.
+- Pre-create separate private media and batch buckets. The [parity script](../../scripts/aot/gateway-native-parity.ps1)
+  reads `CONDUIT_S3_ENDPOINT`, `CONDUIT_S3_ACCESS_KEY_ID`,
+  `CONDUIT_S3_SECRET_ACCESS_KEY`, `CONDUIT_S3_BUCKET_NAME` and
+  `BatchFiles__BucketName`. Its health path defaults to MinIO. For S3Mock,
+  CI uses `-S3HealthPath /favicon.ico` and disables S3 CORS auto-configuration.
 
 ```powershell
-./scripts/aot/gateway-native-parity.ps1 -ArtifactDirectory artifacts/native-aot
-./scripts/test/wolverine-two-host-smoke.ps1 -Configuration Release -NativeArtifactDirectory artifacts/native-aot
+pwsh -NoProfile -File scripts/test/wolverine-two-host-smoke.ps1 -Configuration Release -NativeArtifactDirectory artifacts/native-aot
+pwsh -NoProfile -File scripts/aot/gateway-native-parity.ps1 -ArtifactDirectory artifacts/native-aot
 ```
 
 The [process fixtures](../../Tests/ConduitLLM.GatewayNativeAotTests/README.md)
-exercise one Admin and two Gateways with a separate HTTP provider. They verify
-the runtime capabilities, cross-host behavior and persisted outcomes, including
-bounded tests for Responses accounting and private batch files. The Wolverine
-smoke test checks message delivery across hosts.
+exercise one Admin and two Gateways with a separate HTTP provider. Inspect
+cross-host message delivery and persisted outcomes. The graceful shutdown
+probe verifies a final billing-audit flush on each Gateway. Admin shares
+the writer but has no equivalent HTTP enqueue case in this probe.
 
 The readiness probe starts hosts in `Wait` mode on empty and prior schemas.
 They must remain live and return `503` for readiness until the standalone
