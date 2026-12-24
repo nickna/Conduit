@@ -43,10 +43,12 @@ check which mapping reaches billing and logs.
 ## Account for each provider call
 
 - An agentic turn can switch mappings between calls. `SelectedMappingId`
-  shows only the latest selection. With function configurations, Core records
-  the selected mapping in `ProviderCallMappings` when each invocation returns
-  a response or its first stream chunk. Earlier failures leave no entry.
-  Without function configurations, the dictionary stays null.
+  shows only the latest selection. Without function configurations,
+  `ProviderCallMappings` stays null. With them, Core records an invocation
+  only if `SelectedMappingId` has a value when the response arrives or a
+  stream chunk is read. It keeps the first mapping recorded for that stream.
+  A failure before the first response or chunk leaves no entry. A custom
+  client factory that never sets the ID also leaves no entry, even on success.
 - [Gateway accounting](../../Services/ConduitLLM.Gateway/Usage/RequestAccountingContext.cs)
   tracks the invocation through `ProviderInvocationStarting` and records the
   route through `ProviderRouteSelected` before each attempt. This preserves

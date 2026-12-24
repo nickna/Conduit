@@ -85,9 +85,11 @@ error before provider dispatch.
 - `string` and `boolean` require matching types. `select` requires a string
   and checks the supplied `options` case-sensitively. `number` uses inclusive
   `min` and `max` and compares decimal digits within the finite double range.
-  Send Exa's `numResults` as a JSON integer. The example accepts `3.5`, but
-  the Exa adapter silently omits `numResults` from the upstream request when
-  [integer conversion](Utilities/JsonElementConverter.cs) fails.
+  Send Exa's `numResults` as a JSON integer. The validator accepts a
+  fractional value such as `3.5` within the example's range. For that JSON
+  input, [integer conversion](Utilities/JsonElementConverter.cs) fails and
+  the adapter silently [omits the field](Providers/Exa/Models/ExaSearchRequest.cs)
+  from the request to Exa.
 - `array` and `object` check the outer shape. Use a CLR array, `IList`,
   `JsonArray` or a `JsonElement` array for lists. Materialize other sequences
   first. For objects, use a string-keyed dictionary, `JsonObject` or a
