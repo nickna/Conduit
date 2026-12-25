@@ -11,6 +11,23 @@ public sealed class FunctionProviderRetryPolicyTests
     [Theory]
     [InlineData("ExaFunctionClient")]
     [InlineData("TavilyFunctionClient")]
+    [InlineData("ExaFunctionClient.SingleDispatch")]
+    [InlineData("TavilyFunctionClient.SingleDispatch")]
+    [InlineData("MCPFunctionClient")]
+    public void FunctionClients_Redirects_CannotResubmitPosts(string name)
+    {
+        using var provider = new ServiceCollection().AddSharedHttpClients().BuildServiceProvider();
+        var handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(name);
+        while (handler is DelegatingHandler wrapper)
+        {
+            handler = wrapper.InnerHandler!;
+        }
+        Assert.False(Assert.IsType<SocketsHttpHandler>(handler).AllowAutoRedirect);
+    }
+
+    [Theory]
+    [InlineData("ExaFunctionClient")]
+    [InlineData("TavilyFunctionClient")]
     public async Task DefaultProviderClientsDoNotRetryMethodsOutsideTheSafeAllowlist(string clientName)
     {
         HttpMethod[] methods = [HttpMethod.Post, HttpMethod.Put, HttpMethod.Patch, HttpMethod.Delete,

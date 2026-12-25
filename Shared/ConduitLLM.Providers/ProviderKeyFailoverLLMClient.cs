@@ -5,6 +5,7 @@ using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Utilities;
+using ConduitLLM.Providers.Http;
 
 using Microsoft.Extensions.Logging;
 
@@ -69,6 +70,7 @@ internal sealed class ProviderKeyFailoverLLMClient :
             }
 
             attemptCount++;
+            using var attempt = new ProviderPostAttempt();
             var enumerator = target.Client
                 .StreamChatCompletionAsync(request, apiKey, cancellationToken)
                 .GetAsyncEnumerator(cancellationToken);
@@ -82,7 +84,7 @@ internal sealed class ProviderKeyFailoverLLMClient :
             {
                 await enumerator.DisposeAsync();
                 var fatalKind = ClassifyFatalError(exception);
-                if (!string.IsNullOrWhiteSpace(apiKey) || fatalKind == FatalErrorKind.None)
+                if (attempt.MayHaveBeenAccepted || !string.IsNullOrWhiteSpace(apiKey) || fatalKind == FatalErrorKind.None)
                 {
                     throw;
                 }
@@ -193,6 +195,7 @@ internal sealed class ProviderKeyFailoverLLMClient :
             }
 
             attemptCount++;
+            using var attempt = new ProviderPostAttempt();
             try
             {
                 return await operation(target.Client);
@@ -200,7 +203,7 @@ internal sealed class ProviderKeyFailoverLLMClient :
             catch (Exception exception)
             {
                 var fatalKind = ClassifyFatalError(exception);
-                if (!allowFailover || fatalKind == FatalErrorKind.None ||
+                if (attempt.MayHaveBeenAccepted || !allowFailover || fatalKind == FatalErrorKind.None ||
                     stopAfterMediaAcceptance && MediaProviderOperationScope.HasAcceptedOperation)
                 {
                     throw;

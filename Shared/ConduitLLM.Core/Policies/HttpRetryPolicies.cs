@@ -11,6 +11,10 @@ namespace ConduitLLM.Core.Policies;
 /// </summary>
 public static class HttpRetryPolicies
 {
+    /// <summary>Only read-only provider requests can be replayed after an uncertain outcome.</summary>
+    public static bool IsSafeProviderMethod(HttpMethod method) =>
+        method == HttpMethod.Get || method == HttpMethod.Head || method == HttpMethod.Options;
+
     /// <summary>
     /// Standard retry policy for HTTP requests with exponential backoff and jitter.
     /// Handles transient HTTP errors (5xx, connection failures) and 429 Too Many Requests.

@@ -2,10 +2,12 @@ using System.Net;
 
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Core.Decorators;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Providers;
 using ConduitLLM.Providers.Configuration;
 using ConduitLLM.Providers.Extensions;
 using ConduitLLM.Providers.Http;
@@ -109,9 +111,9 @@ namespace ConduitLLM.Tests.Providers.Http
 
         [Theory]
         [MemberData(nameof(ConfigurableProviders))]
-        public async Task ClientCreatedViaRegistry_RequestsTheRegisteredClientName(ProviderType providerType)
+        public async Task ClientCreatedViaRegistry_ChatPostsOnceAndReadsRetryOnRegisteredClient(ProviderType providerType)
         {
-            var attempts = new List<string?>();
+            var attempts = new List<(string? Name, HttpMethod Method)>();
             using var services = BuildServiceProvider(configure: collection =>
             {
                 collection.Configure<ProviderRetryOptions>(options =>
@@ -123,9 +125,11 @@ namespace ConduitLLM.Tests.Providers.Http
                 collection.PostConfigureAll<HttpClientFactoryOptions>(options =>
                     options.HttpMessageHandlerBuilderActions.Add(builder =>
                     {
-                        builder.PrimaryHandler = new ScriptedHandler(() =>
+                        using var primary = Assert.IsType<SocketsHttpHandler>(builder.PrimaryHandler);
+                        Assert.False(primary.AllowAutoRedirect);
+                        builder.PrimaryHandler = new ScriptedHandler(request =>
                         {
-                            attempts.Add(builder.Name);
+                            attempts.Add((builder.Name, request.Method));
                             return new HttpResponseMessage(HttpStatusCode.InternalServerError)
                             {
                                 Content = new StringContent("{}"),
@@ -185,7 +189,65 @@ namespace ConduitLLM.Tests.Providers.Http
             await Assert.ThrowsAnyAsync<ConduitException>(() => client.CreateChatCompletionAsync(request, token));
 
             var expected = ProviderHttpClientNames.Chat(providerType);
-            Assert.Equal([expected, expected], attempts);
+            Assert.Equal([(expected, HttpMethod.Post)], attempts);
+
+            attempts.Clear();
+            using var reader = services.GetRequiredService<IHttpClientFactory>().CreateClient(expected);
+            using var response = await reader.GetAsync("http://localhost:59999/v1/models");
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            Assert.Equal([(expected, HttpMethod.Get), (expected, HttpMethod.Get)], attempts);
+        }
+
+        [Theory]
+        [InlineData("minimaxVideoClient")]
+        [InlineData("VertexAuthVerification")]
+        public void DedicatedClients_Redirects_CannotResubmitPosts(string name)
+        {
+            using var provider = BuildServiceProvider();
+            var handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(name);
+            while (handler is DelegatingHandler wrapper)
+            {
+                handler = wrapper.InnerHandler!;
+            }
+            Assert.False(Assert.IsType<SocketsHttpHandler>(handler).AllowAutoRedirect);
+        }
+
+        [Theory]
+        [InlineData("GET", true)]
+        [InlineData("HEAD", true)]
+        [InlineData("OPTIONS", true)]
+        [InlineData("POST", false)]
+        [InlineData("PUT", false)]
+        [InlineData("PATCH", false)]
+        [InlineData("DELETE", false)]
+        [InlineData("CUSTOM", false)]
+        public async Task RegisteredClient_LostResponse_RetriesOnlySafeMethods(string method, bool retry)
+        {
+            var name = ProviderHttpClientNames.Chat(ProviderType.OpenAI);
+            var attempts = 0;
+            using var provider = BuildServiceProvider(configure: services =>
+            {
+                services.Configure<ProviderRetryOptions>(options => options.InitialDelaySeconds = 0);
+                services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() =>
+                    new ScriptedHandler(_ => ++attempts == 1
+                        ? throw new HttpRequestException("Lost response")
+                        : new HttpResponseMessage(HttpStatusCode.OK)));
+            });
+            using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(name);
+            using var request = new HttpRequestMessage(new HttpMethod(method), "https://provider.invalid/operation");
+            request.Headers.Add("Idempotency-Key", "unverified-provider-support");
+
+            if (retry)
+            {
+                using var response = await client.SendAsync(request);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Equal(2, attempts);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<HttpRequestException>(() => client.SendAsync(request));
+                Assert.Equal(1, attempts);
+            }
         }
 
         [Fact]
@@ -195,7 +257,7 @@ namespace ConduitLLM.Tests.Providers.Http
             using var provider = BuildServiceProvider(configure: services =>
             {
                 services.AddHttpClient("OpenAILLMClient")
-                    .ConfigurePrimaryHttpMessageHandler(() => new ScriptedHandler(() =>
+                    .ConfigurePrimaryHttpMessageHandler(() => new ScriptedHandler(_ =>
                     {
                         attempts++;
                         return attempts < 3
@@ -216,8 +278,11 @@ namespace ConduitLLM.Tests.Providers.Http
             Assert.Equal(3, attempts);
         }
 
-        [Fact]
-        public async Task RegisteredClient_TrackedStreamingRetry_DoesNotReadDiscardedErrorBody()
+        [Theory]
+        [InlineData("GET", HttpStatusCode.OK, 2)]
+        [InlineData("POST", HttpStatusCode.ServiceUnavailable, 1)]
+        public async Task RegisteredClient_TrackedStreamingRequest_LeavesErrorBodyUnread(
+            string method, HttpStatusCode expectedStatus, int expectedAttempts)
         {
             var name = ProviderHttpClientNames.Chat(ProviderType.OpenAICompatible);
             var tracker = new Mock<IProviderErrorTrackingService>();
@@ -231,20 +296,58 @@ namespace ConduitLLM.Tests.Providers.Http
                     options.InitialDelaySeconds = 0;
                 });
                 services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() =>
-                    new ScriptedHandler(() => ++attempts == 1
+                    new ScriptedHandler(_ => ++attempts == 1
                         ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = body }
                         : new HttpResponseMessage(HttpStatusCode.OK)));
             });
 
             using var key = ProviderKeyContext.Set(keyId: 42, providerId: 7);
             using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(name);
-            using var request = new HttpRequestMessage(HttpMethod.Post, "http://localhost:59999/v1/chat/completions");
+            using var request = new HttpRequestMessage(new HttpMethod(method), "http://localhost:59999/v1/chat/completions");
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
 
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal(2, attempts);
+            Assert.Equal(expectedStatus, response.StatusCode);
+            Assert.Equal(expectedAttempts, attempts);
             Assert.False(body.WasRead);
             tracker.Verify(x => x.TrackErrorAsync(It.IsAny<ProviderErrorInfo>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task ChatPost_RateLimitResponse_TracksTheTerminalErrorOnce()
+        {
+            var errors = new List<ProviderErrorInfo>();
+            var tracker = new Mock<IProviderErrorTrackingService>();
+            tracker.Setup(x => x.TrackErrorAsync(Capture.In(errors))).Returns(Task.CompletedTask);
+            var attempts = 0;
+            using var services = BuildServiceProvider(tracker.Object, collection =>
+            {
+                collection.Configure<ProviderRetryOptions>(options => options.InitialDelaySeconds = 0);
+                collection.AddHttpClient(ProviderHttpClientNames.Chat(ProviderType.OpenAICompatible))
+                    .ConfigurePrimaryHttpMessageHandler(() => new ScriptedHandler(_ =>
+                    {
+                        attempts++;
+                        return new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("{}") };
+                    }));
+            });
+            var adapter = new OpenAICompatibleGenericClient(
+                new Provider { Id = 7, ProviderType = ProviderType.OpenAICompatible, BaseUrl = "http://localhost:59999" },
+                new ProviderKeyCredential { Id = 42, ProviderId = 7, ApiKey = "test-key" }, "test-model",
+                services.GetRequiredService<ILogger<OpenAICompatibleGenericClient>>(),
+                services.GetRequiredService<IHttpClientFactory>());
+            var client = new ContextAwareLLMClient(adapter, 42, 7, services);
+            var request = new ChatCompletionRequest
+            {
+                Model = "test-model", Messages = [new Message { Role = MessageRole.User, Content = "hi" }]
+            };
+
+            await Assert.ThrowsAnyAsync<ConduitException>(() => client.CreateChatCompletionAsync(request));
+
+            Assert.Equal(1, attempts);
+            var error = Assert.Single(errors);
+            Assert.Equal(ProviderErrorType.RateLimitExceeded, error.ErrorType);
+            Assert.Equal(42, error.KeyCredentialId);
+            Assert.Equal(7, error.ProviderId);
+            Assert.Equal(0, error.RetryAttempt);
         }
 
         [Fact]
@@ -259,7 +362,7 @@ namespace ConduitLLM.Tests.Providers.Http
             using var provider = BuildServiceProvider(trackerMock.Object, services =>
             {
                 services.AddHttpClient("groqLLMClient")
-                    .ConfigurePrimaryHttpMessageHandler(() => new ScriptedHandler(() =>
+                    .ConfigurePrimaryHttpMessageHandler(() => new ScriptedHandler(_ =>
                         new HttpResponseMessage(HttpStatusCode.TooManyRequests)));
             });
 
@@ -298,18 +401,11 @@ namespace ConduitLLM.Tests.Providers.Http
             }
         }
 
-        private sealed class ScriptedHandler : HttpMessageHandler
+        private sealed class ScriptedHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
         {
-            private readonly Func<HttpResponseMessage> _responseFactory;
-
-            public ScriptedHandler(Func<HttpResponseMessage> responseFactory)
-            {
-                _responseFactory = responseFactory;
-            }
-
             protected override Task<HttpResponseMessage> SendAsync(
                 HttpRequestMessage request, CancellationToken cancellationToken)
-                => Task.FromResult(_responseFactory());
+                => Task.FromResult(respond(request));
         }
     }
 }

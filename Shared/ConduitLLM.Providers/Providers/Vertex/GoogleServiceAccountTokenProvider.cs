@@ -67,7 +67,7 @@ internal sealed partial class GoogleServiceAccountTokenProvider
 
             var assertion = CreateJwtAssertion(_serviceAccount, now);
             using var client = _httpClientFactory.CreateClient(
-                ProviderHttpClientNames.Chat(ProviderType.Vertex));
+                ProviderHttpClientNames.Auth(ProviderType.Vertex));
             using var request = new HttpRequestMessage(HttpMethod.Post, TokenEndpoint)
             {
                 Content = new FormUrlEncodedContent(new Dictionary<string, string>

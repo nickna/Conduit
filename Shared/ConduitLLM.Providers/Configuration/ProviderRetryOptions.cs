@@ -11,7 +11,7 @@ public class ProviderRetryOptions
     public const string SectionName = "Conduit:HttpRetry";
 
     /// <summary>
-    /// Maximum number of retry attempts.
+    /// Maximum number of retries for GET, HEAD and OPTIONS. POSTs are never retried here.
     /// </summary>
     public int MaxRetries { get; set; } = 3;
 
