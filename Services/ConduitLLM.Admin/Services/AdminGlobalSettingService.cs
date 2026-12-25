@@ -297,15 +297,17 @@ namespace ConduitLLM.Admin.Services
                 throw new InvalidOperationException("The settings repository did not confirm every requested write.");
 
             var correlationId = Guid.NewGuid().ToString();
+            Guid? commitId = changes.Count > 1 ? Guid.NewGuid() : null;
             foreach (var change in changes)
-                await NotifyUpsertAsync(change, correlationId);
+                await NotifyUpsertAsync(change, correlationId, commitId);
         }
 
-        private Task NotifyUpsertAsync(GlobalSettingChange change, string? correlationId = null) =>
+        private Task NotifyUpsertAsync(GlobalSettingChange change, string? correlationId = null, Guid? commitId = null) =>
             NotifyChangeAsync(change.Id, change.Key, change.Created ? "Created" : "Updated",
-                change.Created ? ["Created"] : ["Value", "Description"], correlationId);
+                change.Created ? ["Created"] : ["Value", "Description"], correlationId, commitId);
 
-        private async Task NotifyChangeAsync(int id, string key, string changeType, string[] properties, string? correlationId = null)
+        private async Task NotifyChangeAsync(int id, string key, string changeType, string[] properties,
+            string? correlationId = null, Guid? commitId = null)
         {
             var message = new GlobalSettingChanged
             {
@@ -313,11 +315,12 @@ namespace ConduitLLM.Admin.Services
                 SettingKey = key,
                 ChangeType = changeType,
                 ChangedProperties = properties,
+                CommitId = commitId,
                 CorrelationId = correlationId ?? Guid.NewGuid().ToString()
             };
 
             if (!await TryPublishEventAsync(message, "notify global setting change") && _cache is not null)
-                await _cache.PublishReloadAsync(message.EventId);
+                await _cache.PublishReloadAsync(message.ReloadRequestId);
         }
 
         private async Task ValidateValueAsync(string key, string value)

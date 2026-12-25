@@ -143,6 +143,54 @@ public sealed partial class GlobalSettingsReloadRetryTests
             It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RedisBroadcast_OverlappingNotificationsRetryWhenTheSharedReadFails(bool cancel)
+    {
+        await using var fixture = new Fixture(subscribe: true);
+        await fixture.Service.StartAsync(CancellationToken.None);
+        var firstRead = new TaskCompletionSource<IReadOnlyList<GlobalSetting>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Load = (attempt, _) => attempt == 2 ? firstRead.Task : Task.FromResult(Settings(31));
+
+        var first = HandleReloadBroadcastAsync(fixture.Service, "paired");
+        var second = HandleReloadBroadcastAsync(fixture.Service, "paired");
+        Assert.Equal(2, fixture.ListCalls); // Startup plus one read in flight.
+        if (cancel)
+            firstRead.SetCanceled();
+        else
+            firstRead.SetException(new InvalidOperationException("Transient read failure"));
+        await Task.WhenAll(first, second).WaitAsync(TestTimeout);
+
+        Assert.Equal(1, fixture.Logger.FailureCount);
+        Assert.Equal(31, await fixture.Service.GetMaxAgenticIterationsAsync());
+        await HandleReloadBroadcastAsync(fixture.Service, "paired").WaitAsync(TestTimeout);
+        Assert.Equal(3, fixture.ListCalls);
+    }
+
+    [Fact]
+    public async Task RedisBroadcast_ManyOverlappingNotificationsShareOneRetryDuringAnOutage()
+    {
+        await using var fixture = new Fixture(subscribe: true);
+        await fixture.Service.StartAsync(CancellationToken.None);
+        var firstRead = new TaskCompletionSource<IReadOnlyList<GlobalSetting>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failure = new InvalidOperationException("Database unavailable");
+        fixture.Load = (attempt, _) => attempt == 2 ? firstRead.Task : Task.FromException<IReadOnlyList<GlobalSetting>>(failure);
+
+        var deliveries = Enumerable.Range(0, 8).Select(_ => HandleReloadBroadcastAsync(fixture.Service, "outage")).ToArray();
+        firstRead.SetException(failure);
+        await Task.WhenAll(deliveries).WaitAsync(TestTimeout);
+
+        Assert.Equal(3, fixture.ListCalls); // Startup, first read and one shared retry.
+        Assert.Equal(2, fixture.Logger.FailureCount);
+        Assert.Equal(17, await fixture.Service.GetMaxAgenticIterationsAsync());
+        AssertRequestNotRetained(fixture.Service, "outage");
+        fixture.Load = (_, _) => Task.FromResult(Settings(29));
+        await HandleReloadBroadcastAsync(fixture.Service, "outage").WaitAsync(TestTimeout);
+        Assert.Equal(29, await fixture.Service.GetMaxAgenticIterationsAsync());
+        Assert.Equal(4, fixture.ListCalls);
+    }
+
     [Fact]
     public async Task ShutdownDuringReload_CancelsAndReleasesRequestWithoutAcknowledgingSkippedReloads()
     {
@@ -216,7 +264,7 @@ public sealed partial class GlobalSettingsReloadRetryTests
         lock (Field("_reloadGate"))
         {
             Assert.DoesNotContain(requestId, (HashSet<string>)Field("_processedReloads"));
-            Assert.False(((Dictionary<string, TaskCompletionSource>)Field("_reloadsInFlight")).ContainsKey(requestId));
+            Assert.False(((System.Collections.IDictionary)Field("_reloadsInFlight")).Contains(requestId));
         }
     }
 
@@ -297,6 +345,8 @@ public sealed partial class GlobalSettingsReloadRetryTests
 
     private sealed class RecordingLogger : ILogger<GlobalSettingsCacheService>
     {
+        private int _failureCount;
+        public int FailureCount => Volatile.Read(ref _failureCount);
         public TaskCompletionSource<LoggedFailure> ReloadFailure { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -307,7 +357,10 @@ public sealed partial class GlobalSettingsReloadRetryTests
         {
             var message = formatter(state, exception);
             if (logLevel == LogLevel.Error && message.Contains("Failed to process cluster-wide global settings reload", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _failureCount);
                 ReloadFailure.TrySetResult(new LoggedFailure(message, exception));
+            }
         }
     }
 }

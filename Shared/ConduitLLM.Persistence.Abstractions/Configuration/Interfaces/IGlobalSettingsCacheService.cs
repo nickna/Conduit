@@ -67,7 +67,8 @@ public interface IGlobalSettingsCacheService
     /// </summary>
     /// <remarks>
     /// Each receiver records the request ID only after a successful reload. Concurrent
-    /// duplicates share the in-flight result; failed or canceled IDs remain retryable.
+    /// duplicates share the in-flight read. Failed or canceled IDs remain retryable,
+    /// including by a Redis delivery that arrived while the read was in progress.
     /// Completed IDs are limited to 10,000 per process in successful-completion FIFO order.
     /// Deduplication expires after 24 hours of monotonic TimeProvider elapsed time from completion;
     /// duplicate hits do not extend expiry or reorder entries. Expired entries are pruned
@@ -81,7 +82,7 @@ public interface IGlobalSettingsCacheService
     /// publication only; receiver failures are logged without recording success.
     /// Redis pub/sub does not provide durable redelivery.
     /// </remarks>
-    /// <param name="requestId">The duplicate-correlation ID; a blank value creates a fresh ID.</param>
+    /// <param name="requestId">Identifies one commit, individual event or manual reload. A blank value creates a fresh ID.</param>
     Task PublishReloadAsync(string requestId);
 
     /// <summary>

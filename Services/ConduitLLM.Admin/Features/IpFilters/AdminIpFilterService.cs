@@ -479,6 +479,7 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
             // Also publish GlobalSettingChanged so GlobalSettingsCacheService (used by the Gateway
             // enforcement gate and the DefaultAllow policy) invalidates these keys live. Without this
             // the WebAdmin toggle would not take effect until the process restarts.
+            var commitId = Guid.NewGuid();
             foreach (var settingKey in new[] { SettingKeyEnabled, SettingKeyDefaultAllow })
             {
                 await PublishEventAsync(
@@ -486,6 +487,7 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
                     {
                         SettingId = 0,
                         SettingKey = settingKey,
+                        CommitId = commitId,
                         ChangeType = "Updated",
                         ChangedProperties = Array.Empty<string>(),
                         CorrelationId = Guid.NewGuid().ToString()
