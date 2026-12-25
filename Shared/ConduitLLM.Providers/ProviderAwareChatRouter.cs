@@ -7,6 +7,7 @@ using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Policies;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Providers.Http;
 
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
@@ -167,6 +168,7 @@ internal sealed class RoutedChatClient : ILLMClient
             try
             {
                 Bind(mapping);
+                using var attempt = new ProviderPostAttempt();
                 ChatCompletionResponse response;
                 try
                 {
@@ -175,6 +177,10 @@ internal sealed class RoutedChatClient : ILLMClient
                 catch (Exception ex) when (TransientErrorPolicy.IsTransient(ex, cancellationToken))
                 {
                     RouteCircuitRegistry.Failure(mapping.Id);
+                    if (attempt.MayHaveBeenAccepted)
+                    {
+                        throw;
+                    }
                     _request.RoutingFailoverCount++;
                     last = ex;
                     continue;
@@ -200,6 +206,7 @@ internal sealed class RoutedChatClient : ILLMClient
             try
             {
                 Bind(mapping);
+                using var attempt = new ProviderPostAttempt();
                 var enumerator = client.StreamChatCompletionAsync(request, apiKey, cancellationToken)
                     .GetAsyncEnumerator(cancellationToken);
                 bool hasFirst;
@@ -210,7 +217,13 @@ internal sealed class RoutedChatClient : ILLMClient
                 catch (Exception ex) when (TransientErrorPolicy.IsTransient(ex, cancellationToken))
                 {
                     await enumerator.DisposeAsync();
-                    RouteCircuitRegistry.Failure(mapping.Id); _request.RoutingFailoverCount++; last = ex;
+                    RouteCircuitRegistry.Failure(mapping.Id);
+                    if (attempt.MayHaveBeenAccepted)
+                    {
+                        throw;
+                    }
+                    _request.RoutingFailoverCount++;
+                    last = ex;
                     continue;
                 }
 

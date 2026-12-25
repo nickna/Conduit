@@ -6,6 +6,7 @@ using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Providers.Configuration;
 using ConduitLLM.Providers.Helpers;
+using ConduitLLM.Providers.Http;
 
 using Microsoft.Extensions.Logging;
 
@@ -347,7 +348,7 @@ namespace ConduitLLM.Providers.MiniMax
             }
 
             // Use a dedicated named client for video operations (should be configured without aggressive timeout policies)
-            var client = HttpClientFactory.CreateClient($"{ProviderName}VideoClient");
+            var client = HttpClientFactory.CreateClient(ProviderHttpClientNames.Video(Provider.ProviderType));
 
             string effectiveApiKey = !string.IsNullOrWhiteSpace(apiKey) ? apiKey : PrimaryKeyCredential.ApiKey!;
             if (string.IsNullOrWhiteSpace(effectiveApiKey))

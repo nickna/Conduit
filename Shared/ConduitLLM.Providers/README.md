@@ -32,12 +32,16 @@ Choose a [factory method](DatabaseAwareLLMClientFactory.cs) by input.
   disables this fallback. Preserve [account group isolation](../../docs/routing.md#failover-and-circuit-breaking)
   and check [key disable and recovery](../../docs/operations/provider-key-auto-disable.md)
   when changing error classification.
-- **Route failover.** On a transient failure, [RoutedChatClient](ProviderAwareChatRouter.cs)
-  can try the next mapping. It updates `SelectedMappingId` and invokes
+- **Route failover.** On a transient failure before dispatch or a rate-limit
+  rejection, [RoutedChatClient](ProviderAwareChatRouter.cs) can try the next
+  mapping. It updates `SelectedMappingId` and invokes
   `ProviderRouteSelected` before each attempt so [Gateway accounting](../../Services/ConduitLLM.Gateway/Usage/RequestAccountingContext.cs)
   can follow the selected route.
 
-**Stop failover after the first stream chunk.** Preserve this rule for both
+**Stop failover as soon as the provider may have accepted a billable POST.**
+[ProviderPostAttempt](Http/ProviderPostAttempt.cs) records that outcome for
+both keys and routes, even if reading the response or polling a job fails.
+Never replay a stream after the first chunk. Preserve this rule for both
 [keys](../../Tests/ConduitLLM.Tests/Providers/ProviderKeyFailoverLLMClientTests.cs)
 and [routes](../../Tests/ConduitLLM.Tests/Providers/RoutedChatClientStreamingTests.cs).
 For media, stop key failover once the provider has accepted the operation.
@@ -66,19 +70,21 @@ before another submission.
 Run the defaults and HTTP registration tests from the repository root.
 
 ```powershell
-dotnet test Tests/ConduitLLM.Tests --filter 'FullyQualifiedName~ProviderDefaultsRegistryTests|FullyQualifiedName~ProviderHttpClientRegistrationTests'
+dotnet test Tests/ConduitLLM.Tests --filter 'FullyQualifiedName~ProviderDefaultsRegistryTests|FullyQualifiedName~ProviderHttpClientRegistrationTests|FullyQualifiedName~ProviderPostFailoverTests'
 ```
 
 The [registration tests](../../Tests/ConduitLLM.Tests/Providers/Http/ProviderHttpClientRegistrationTests.cs)
 pin the names and exercise every entry in `ProviderTypeCatalog.ConfigurableTypes`.
-They send a chat request through the registered handlers and check the client
-name on both the initial attempt and one retry against a fake HTTP 500 response.
+They simulate HTTP 500 and verify one chat POST and one retry of a GET on
+each adapter's registered client.
 
-The [retry policy](Extensions/HttpClientExtensions.cs) also applies to POSTs
-on the primary client, including `OpenAICompatibleLLMClient`. If a provider
-accepts a billable request before a connection failure, a retry can incur a
-second charge. Review [`Conduit:HttpRetry`](Configuration/ProviderRetryOptions.cs)
-before adding retries elsewhere.
+The [retry policy](Extensions/HttpClientExtensions.cs) applies
+[`Conduit:HttpRetry`](Configuration/ProviderRetryOptions.cs) only to GET,
+HEAD and OPTIONS. A caller-supplied idempotency key does not establish
+provider support for replay. Use the final endpoint URL. Primary clients,
+MiniMax video and Vertex token exchange disable automatic redirects because
+307 and 308 can resend a POST. Keep Vertex token exchange separate so a
+successful login cannot be mistaken for an accepted inference request.
 
 ## Native chat batches
 

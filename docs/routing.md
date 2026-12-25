@@ -88,6 +88,12 @@ replay. Stateless Responses skip the chat endpoint's session handling.
 
 ## Failover and circuit breaking
 
+**A lost response can still mean a charge.** Once a provider POST may have
+been accepted, Gateway stops trying other credentials and mappings. A lost
+connection, timeout, HTTP 408 or 5xx after dispatch can still count against
+the circuit. A failed poll after a successful submission also stops failover.
+Check provider usage before resubmitting an uncertain request.
+
 **Streaming failover stops at the first provider chunk**, even if it carries no
 visible text. A later read failure can count against the circuit. Neither
 credential nor mapping failover replays the stream. See [streaming usage recovery](operations/indeterminate-streaming-usage.md).
@@ -97,9 +103,10 @@ credential nor mapping failover replays the stream. See [streaming usage recover
   invalid credentials, insufficient balance or forbidden access (typically
   401, 402 or 403). A balance failure skips other keys in the same shared
   account group. See [key auto-disable](operations/provider-key-auto-disable.md).
-- **Between mappings**, Gateway advances only on [transient failures](../Shared/ConduitLLM.Core/Policies/TransientErrorPolicy.cs)
-  such as timeouts, network errors, 408, 429 and 5xx responses. Caller
-  cancellation, validation errors and authentication failures stop the request.
+- **Between mappings**, Gateway can advance on [transient failures](../Shared/ConduitLLM.Core/Policies/TransientErrorPolicy.cs)
+  before dispatch, such as DNS resolution failure, or an explicit HTTP 429
+  rejection. Caller cancellation, validation errors and authentication
+  failures stop mapping failover.
 
 Each Gateway process tracks a [circuit per mapping ID](../Tests/ConduitLLM.Tests/Providers/RouteCircuitRegistryTests.cs).
 Five counted failures in 60 seconds without a success open it for 30 seconds.

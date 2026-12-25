@@ -76,6 +76,7 @@ public static class SharedHttpClientExtensions
         })
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
         {
+            AllowAutoRedirect = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
             MaxConnectionsPerServer = 10,
@@ -96,6 +97,7 @@ public static class SharedHttpClientExtensions
         })
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
         {
+            AllowAutoRedirect = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
             MaxConnectionsPerServer = 10,
@@ -108,7 +110,7 @@ public static class SharedHttpClientExtensions
             // Exa/Tavily POSTs, including authentication probes, can consume credits.
             // Without provider-supported idempotency, a lost response is not safe to replay.
             builder.AddPolicyHandler(request =>
-                request.Method == HttpMethod.Get || request.Method == HttpMethod.Head || request.Method == HttpMethod.Options
+                HttpRetryPolicies.IsSafeProviderMethod(request.Method)
                     ? safeMethodRetry
                     : singleAttempt);
         }

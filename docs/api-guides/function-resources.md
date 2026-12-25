@@ -206,7 +206,9 @@ admission fails before dispatch.
 
 Exa and Tavily execution and credential checks use POST. Their HTTP clients
 automatically retry only GET, HEAD and OPTIONS. Credential verification itself
-can incur a search charge. MCP uses a separate transport.
+can incur a search charge. MCP uses a separate transport. Configure the final
+endpoint URL for all three providers. Their transports disable automatic
+redirects because HTTP 307 and 308 can resend a POST.
 
 The `Idempotency-Key` protects Conduit retries and billing. Exa and Tavily do not
 receive it. A provider can charge for a call even if its response never
