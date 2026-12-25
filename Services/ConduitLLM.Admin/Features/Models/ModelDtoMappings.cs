@@ -37,16 +37,22 @@ namespace ConduitLLM.Admin.Extensions
             return dto;
         }
 
-        // The repository filters models but includes identifiers for every provider.
-        public static ModelWithProviderIdDto ToProviderDto(this Model model, ProviderType providerType)
+        // The repository includes all identifiers. Bulk preview requires an enabled match for this provider.
+        public static ModelWithProviderIdDto? ToProviderDto(this Model model, ProviderType providerType)
         {
-            var dto = MapModel<ModelWithProviderIdDto>(model);
-            dto.ProviderModelId = model.Identifiers?
-                .Where(identifier => identifier.Provider == providerType)
+            var providerModelId = model.Identifiers?
+                .Where(identifier => identifier.Provider == providerType && identifier.IsEnabled)
                 .OrderByDescending(identifier => identifier.IsPrimary)
                 .ThenBy(identifier => identifier.Id)
                 .Select(identifier => identifier.Identifier)
-                .FirstOrDefault() ?? model.Name;
+                .FirstOrDefault();
+            if (providerModelId is null)
+            {
+                return null;
+            }
+
+            var dto = MapModel<ModelWithProviderIdDto>(model);
+            dto.ProviderModelId = providerModelId;
             return dto;
         }
 

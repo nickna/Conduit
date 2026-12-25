@@ -655,6 +655,72 @@ public sealed class ModelProviderMappingEndpointsTests
     }
 
     [Theory]
+    [InlineData("/v1/admin/models/provider/models/groq")]
+    [InlineData("/v1/admin/models/provider/groq")]
+    public async Task GetByProvider_DisabledPrimary_ReturnsEnabledIdentifierForBulkPreview(string path)
+    {
+        var (host, database, seed) = CreateHost(useAdminJson: true);
+        using (host)
+        {
+            var alternate = new ModelProviderTypeAssociation
+            {
+                ModelId = seed.ModelId, Provider = ProviderType.Groq, Identifier = "groq/alternate",
+                IsEnabled = true, IsPrimary = false
+            };
+            database.Seed(context =>
+            {
+                context.ModelProviderTypeAssociations.Single(a => a.Id == seed.GroqAssociationId).IsEnabled = false;
+                context.ModelProviderTypeAssociations.Add(alternate);
+                context.SaveChanges();
+            });
+
+            var data = await AdminPaginationAssertions.ReadPageAsync(host.Client, path, 1, 50, 1, 1);
+            var identifier = Assert.Single(data.EnumerateArray()).GetProperty("providerModelId").GetString();
+            Assert.Equal(alternate.Identifier, identifier);
+
+            var preview = await PreviewMappingAsync(host.Client, seed.GroqProviderId, identifier);
+            Assert.Equal(0, preview.ConflictCount);
+            var item = Assert.Single(preview.Items);
+            Assert.False(item.HasConflict);
+            Assert.Equal(alternate.Id, item.ModelProviderTypeAssociationId);
+        }
+    }
+
+    [Theory]
+    [InlineData("/v1/admin/models/provider/models/openai")]
+    [InlineData("/v1/admin/models/provider/openai")]
+    public async Task GetByProvider_OnlyDisabledMatches_OmitsModelFromPageAndTotals(string path)
+    {
+        var (host, database, seed) = CreateHost(useAdminJson: true);
+        using (host)
+        {
+            database.Seed(context =>
+            {
+                context.ModelProviderTypeAssociations.Single(a => a.Id == seed.OpenAiAssociationId).IsEnabled = false;
+                context.SaveChanges();
+            });
+
+            var data = await AdminPaginationAssertions.ReadPageAsync(host.Client, path, 1, 50, 0, 0);
+            Assert.Empty(data.EnumerateArray());
+        }
+    }
+
+    [Fact]
+    public async Task PreviewBulkMappings_ExplicitDisabledIdentifier_ReportsConflict()
+    {
+        var (host, _, seed) = CreateHost(useAdminJson: true);
+        using (host)
+        {
+            var preview = await PreviewMappingAsync(host.Client, seed.OpenAiProviderId, ModelMappingSeed.DisabledModelId);
+
+            Assert.Equal(1, preview.ConflictCount);
+            var item = Assert.Single(preview.Items);
+            Assert.True(item.HasConflict);
+            Assert.Equal(BulkModelMappingErrorType.AssociationDisabled, item.ErrorType);
+        }
+    }
+
+    [Theory]
     [InlineData(2, 0, "success")]
     [InlineData(1, 1, "partial")]
     [InlineData(0, 2, "failed")]
@@ -746,6 +812,20 @@ public sealed class ModelProviderMappingEndpointsTests
             endpoints.MapModelMappings();
         }, database, validateServiceProvider: true);
         return (host, database, seed);
+    }
+
+    private static async Task<BulkModelMappingPreviewResponse> PreviewMappingAsync(
+        HttpClient client, int providerId, string identifier)
+    {
+        var request = new BulkModelMappingPreviewRequest
+        {
+            Mappings = [new() { ModelAlias = identifier, ProviderId = providerId, ProviderModelId = identifier }]
+        };
+        using var response = await client.PostAsJsonAsync("/v1/admin/model-provider-mappings/bulk/preview", request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var preview = await response.Content.ReadFromJsonAsync<BulkModelMappingPreviewResponse>(AdminJsonOptions.Create());
+        Assert.NotNull(preview);
+        return preview;
     }
 
     private static CreateModelProviderMappingDto CreateRequest(

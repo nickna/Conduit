@@ -8,6 +8,12 @@ WebAdmin reads the catalog for the provider **type** and previews each
 mapping for the selected provider **ID**. This preview cannot confirm
 that the upstream account can use each model.
 
+The [provider list](../../Services/ConduitLLM.Admin/Features/Models/ModelDtoMappings.cs)
+includes a model only if it has an enabled identifier for that provider type.
+Admin prefers an enabled primary identifier and breaks ties by lowest
+association ID. If the primary is disabled, an enabled secondary can still
+appear in the preview.
+
 ## Choose the aliases
 
 The [import hook](../src/hooks/useModelMappingsApi.ts) uses the provider model ID
