@@ -55,8 +55,10 @@ before another submission.
    and [client construction](Configuration/ClientCreatorRegistry.cs). Keep
    existing `ProviderType` numbers stable. Expose a working adapter through
    `ProviderTypeCatalog.ConfigurableTypes`.
-3. Match the case of the adapter's client name in [ProviderHttpClientNames](Http/ProviderHttpClientNames.cs).
-   An unregistered name silently bypasses the configured retry policy.
+3. Register the provider type in [ProviderHttpClientNames](Http/ProviderHttpClientNames.cs).
+   Both registration and `BaseLLMClient.CreateHttpClient` use
+   `ProviderHttpClientNames.Chat(type)`. Keep this case-sensitive name
+   independent of the adapter label and the configured display name.
 4. Add [adapter tests](../../Tests/ConduitLLM.Tests/Providers/) with a fake HTTP
    handler for request and response conversion, cancellation and failures.
    If the public API changes, [regenerate and verify contracts](../../docs/api-guides/openapi-maintenance.md#maintaining-documentation).
@@ -68,19 +70,15 @@ dotnet test Tests/ConduitLLM.Tests --filter 'FullyQualifiedName~ProviderDefaults
 ```
 
 The [registration tests](../../Tests/ConduitLLM.Tests/Providers/Http/ProviderHttpClientRegistrationTests.cs)
-check policy handlers for `ProviderHttpClientNames.RegisteredTypes`. Only the
-cases listed in `ClientCreatedViaRegistry_RequestsTheRegisteredClientName`
-also check the name the adapter requests.
+pin the names and exercise every entry in `ProviderTypeCatalog.ConfigurableTypes`.
+They send a chat request through the registered handlers and check the client
+name on both the initial attempt and one retry against a fake HTTP 500 response.
 
-To check every adapter, create a client for each entry in
-`ProviderTypeCatalog.ConfigurableTypes` with its required settings. Follow
-the test's example to run a chat request with a fake handler and capture the
-name passed to `IHttpClientFactory.CreateClient` on the mock factory. Compare
-it exactly with `ProviderHttpClientNames.Chat(type)`.
-
-[OpenAICompatibleGenericClient](OpenAICompatibleGenericClient.cs) currently
-requests `openai-compatibleLLMClient`. The registered name is
-`OpenAICompatibleLLMClient`, so this adapter misses the configured retry policy.
+The [retry policy](Extensions/HttpClientExtensions.cs) also applies to POSTs
+on the primary client, including `OpenAICompatibleLLMClient`. If a provider
+accepts a billable request before a connection failure, a retry can incur a
+second charge. Review [`Conduit:HttpRetry`](Configuration/ProviderRetryOptions.cs)
+before adding retries elsewhere.
 
 ## Native chat batches
 

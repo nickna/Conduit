@@ -120,11 +120,12 @@ namespace ConduitLLM.Providers
                     shouldTrack = true;
                     errorMessage = "Rate limit exceeded";
                 }
-                else if (retryAttempt == maxRetries)
+                else if (retryAttempt == maxRetries && IsFatalError(errorType))
                 {
-                    // Track fatal errors only on final retry to avoid duplicates
-                    shouldTrack = IsFatalError(errorType);
-                    errorMessage = await ExtractErrorMessageFromResponse(response);
+                    // A discarded streaming response can stall after its headers arrive.
+                    // Track the status without waiting for the body before retrying.
+                    shouldTrack = true;
+                    errorMessage = response.StatusCode.ToString();
                 }
 
                 if (shouldTrack)
@@ -210,32 +211,6 @@ namespace ConduitLLM.Providers
         private static bool IsFatalError(ProviderErrorType errorType)
         {
             return ProviderErrorClassifier.IsFatal(errorType);
-        }
-
-        /// <summary>
-        /// Extracts error message from HTTP response
-        /// </summary>
-        private static async Task<string> ExtractErrorMessageFromResponse(HttpResponseMessage response)
-        {
-            try
-            {
-                if (response.Content != null)
-                {
-                    var content = await response.Content.ReadAsStringAsync();
-                    if (!string.IsNullOrWhiteSpace(content))
-                    {
-                        return content.Length > 500 
-                            ? content.Substring(0, 500) + "..." 
-                            : content;
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore content read errors
-            }
-            
-            return $"{response.StatusCode}: {response.ReasonPhrase ?? "Unknown error"}";
         }
     }
 }
