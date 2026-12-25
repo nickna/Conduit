@@ -2,7 +2,9 @@ using System.Data;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 
+using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
 
 using Microsoft.Extensions.Logging;
@@ -71,6 +73,7 @@ internal static class GlobalSettingMutationPersistenceProbe
             foreach (var inserted in new[] { false, true })
                 await UpsertClockAsync(connectionString, inserted, deadline.Token);
             await IdentityContractsAsync(connectionString, deadline.Token);
+            await CoupledSettingsAsync(connectionString, deadline.Token);
         }
         catch (Exception error) { primary = error; }
         finally
@@ -90,6 +93,7 @@ internal static class GlobalSettingMutationPersistenceProbe
         Rethrow(primary, cleanup, "fixture");
         Console.WriteLine("Global setting mutation persistence passed: success=5; preCancelled=5; occupiedPool=5; sqlWaits=7; failedWrites=4; races=7; clocks=2; caller fields, independent rows, original identity, client timestamp bindings and single-slot recovery; exact-clock no-delta branch source-only.");
         Console.WriteLine("Global setting identity persistence passed: success=6; preCancelled=8; occupiedPool=8; sqlWaits=8; failedWrites=10; sequenceCases=3; explicit and generated IDs, original caller identities, supplied and default CreatedAt including PostgreSQL -infinity, observed cancellation and single-slot recovery.");
+        Console.WriteLine("Coupled settings persistence passed: ordered change IDs, atomic inserts, pre-cancellation, second-write rollback and a mixed retry on one pool slot.");
     }
 
     private static async Task CaseAsync(string connectionString, Func<NpgsqlDataSource, Gate, NpgsqlGlobalSettingRepository, int, Task> work, CancellationToken token,
@@ -123,6 +127,69 @@ internal static class GlobalSettingMutationPersistenceProbe
         }
         Rethrow(primary, cleanup, "owned source and gate");
     }
+
+    private static Task CoupledSettingsAsync(string cs, CancellationToken token) =>
+        CaseAsync(cs, async (_, gate, repository, pid) =>
+        {
+            const string policy = RoutingDefaultsDto.DefaultsKey;
+            const string enabled = RoutingDefaultsDto.SwitchKey;
+            GlobalSettingWrite[] initial = [new(policy, "{}", "Policy"), new(enabled, "True", "Switch")];
+            var unrelated = await RowsAsync(cs, token);
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            await CancelledAsync(repository.UpsertManyAsync(initial, cancelled.Token), cancelled.Token);
+            Require(gate.Started == 0, "already cancelled batch starts no SQL");
+            EqualRows(unrelated, await RowsAsync(cs, token));
+
+            var before = Wire(DateTime.UtcNow);
+            var inserted = await repository.UpsertManyAsync(initial, token);
+            var after = Wire(DateTime.UtcNow);
+            var committed = await RowsAsync(cs, token);
+            var defaults = committed.Single(row => row.Key == policy);
+            var toggle = committed.Single(row => row.Key == enabled);
+            Require(defaults.Id > 0 && toggle.Id > 0 && inserted.SequenceEqual([
+                new GlobalSettingChange(defaults.Id, policy, Created: true),
+                new GlobalSettingChange(toggle.Id, enabled, Created: true)
+            ]), "batch returns actual committed IDs in request order");
+            Require(defaults is { Value: "{}", Description: "Policy" } &&
+                toggle is { Value: "True", Description: "Switch" } &&
+                defaults.CreatedAt.Kind == DateTimeKind.Utc && defaults.CreatedAt >= before && defaults.CreatedAt <= after &&
+                defaults.CreatedAt == defaults.UpdatedAt && toggle.CreatedAt == defaults.UpdatedAt &&
+                toggle.UpdatedAt == defaults.UpdatedAt, "both inserted keys share one UTC timestamp");
+            var audit = await AuditAsync(cs, pid, token);
+            Require(audit.Length == 2 && audit[0].TransactionAt == audit[1].TransactionAt,
+                "both initial keys committed in one transaction");
+
+            // Only the second value exceeds PostgreSQL's varchar(2000) limit.
+            // The first change must disappear together with its audit entry.
+            try
+            {
+                await repository.UpsertManyAsync([new(enabled, "False"), new(policy, new string('x', 2001))], token);
+                throw new InvalidOperationException("Expected the second setting to fail.");
+            }
+            catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.StringDataRightTruncation)
+            {
+                EqualRows(committed, await RowsAsync(cs, token));
+                Require((await AuditAsync(cs, pid, token)).Length == audit.Length, "no partial batch audit");
+            }
+
+            const string updatedPolicy = """{"costWeight":0.7}""";
+            var changes = await repository.UpsertManyAsync([
+                new(enabled, "False"), new("extra", "added"), new(policy, updatedPolicy, "Revised")
+            ], token);
+            var rows = await RowsAsync(cs, token);
+            var extra = rows.Single(row => row.Key == "extra");
+            Require(changes.SequenceEqual([
+                new GlobalSettingChange(toggle.Id, enabled, Created: false),
+                new GlobalSettingChange(extra.Id, extra.Key, Created: true),
+                new GlobalSettingChange(defaults.Id, policy, Created: false)
+            ]), "mixed retry retains existing IDs and distinguishes inserted keys");
+            Require(extra is { Id: > 0, Value: "added", Description: null } && extra.CreatedAt == extra.UpdatedAt,
+                "mixed retry stores the new row with a null description");
+            EqualRows(unrelated.Append(toggle with { Value = "False", UpdatedAt = extra.UpdatedAt })
+                .Append(defaults with { Value = updatedPolicy, Description = "Revised", UpdatedAt = extra.UpdatedAt })
+                .Append(extra).OrderBy(row => row.Id).ToArray(), rows);
+        }, token);
 
     private static async Task SuccessfulAsync(string cs, string operation, CancellationToken token)
     {

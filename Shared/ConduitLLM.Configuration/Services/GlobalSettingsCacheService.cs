@@ -27,7 +27,7 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
     private readonly object _reloadGate = new();
     private readonly HashSet<string> _processedReloads = new(StringComparer.Ordinal);
     private readonly Queue<CompletedReload> _processedReloadOrder = new();
-    private readonly Dictionary<string, TaskCompletionSource> _reloadsInFlight = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PendingReload> _reloadsInFlight = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _lock = new(1, 1);
     private CacheSnapshot _snapshot = CacheSnapshot.Empty;
     private Task _recoveryTask = Task.CompletedTask;
@@ -37,6 +37,12 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
     private bool _hasLoaded;
 
     private readonly record struct CompletedReload(string RequestId, long CompletedTimestamp);
+
+    private sealed class PendingReload
+    {
+        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task? BroadcastRetry { get; set; }
+    }
 
     private sealed record CacheSnapshot(IReadOnlyDictionary<string, string> Values, DateTime LastLoadTime, RoutingDefaultsDto Routing)
     {
@@ -371,16 +377,20 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
             id);
     }
 
-    private async Task HandleReloadBroadcastAsync(string requestId)
+    private Task HandleReloadBroadcastAsync(string requestId)
     {
         if (Volatile.Read(ref _stopRequested) || string.IsNullOrWhiteSpace(requestId))
         {
-            return;
+            return Task.CompletedTask;
         }
+        return GetOrStartReload(requestId, fromBroadcast: true);
+    }
 
+    private async Task ObserveBroadcastAsync(string requestId, Task reload)
+    {
         try
         {
-            await ProcessReloadRequestAsync(requestId);
+            await reload;
         }
         catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
         {
@@ -396,25 +406,46 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
         }
     }
 
-    private Task ProcessReloadRequestAsync(string requestId)
+    private Task ProcessReloadRequestAsync(string requestId) => GetOrStartReload(requestId, fromBroadcast: false);
+
+    private Task GetOrStartReload(string requestId, bool fromBroadcast)
     {
-        TaskCompletionSource completion;
+        PendingReload pending;
         lock (_reloadGate)
         {
             EvictCompletedReloads(_timeProvider.GetTimestamp());
             if (_processedReloads.Contains(requestId))
                 return Task.CompletedTask;
             if (_reloadsInFlight.TryGetValue(requestId, out var existing))
-                return existing.Task;
+            {
+                if (!fromBroadcast)
+                    return existing.Completion.Task;
 
-            completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _reloadsInFlight.Add(requestId, completion);
+                // Redis won't redeliver failed callbacks. Let overlapping notifications
+                // share one retry in case their common read fails during an outage.
+                return existing.BroadcastRetry ??= RetryFailedBroadcastAsync(requestId, existing.Completion.Task);
+            }
+
+            pending = new PendingReload();
+            _reloadsInFlight.Add(requestId, pending);
         }
 
-        // Every outcome is delivered through the shared completion. Concurrent
-        // deliveries await the same work and observe the same failure for retry.
-        _ = CompleteReloadRequestAsync(requestId, completion);
-        return completion.Task;
+        _ = CompleteReloadRequestAsync(requestId, pending.Completion);
+        return fromBroadcast ? ObserveBroadcastAsync(requestId, pending.Completion.Task) : pending.Completion.Task;
+    }
+
+    private async Task RetryFailedBroadcastAsync(string requestId, Task firstRead)
+    {
+        try
+        {
+            await firstRead;
+        }
+        catch (Exception)
+        {
+            // The first delivery already observes its own error or shutdown.
+            if (!_stopping.IsCancellationRequested)
+                await ObserveBroadcastAsync(requestId, ProcessReloadRequestAsync(requestId));
+        }
     }
 
     private async Task CompleteReloadRequestAsync(string requestId, TaskCompletionSource completion)

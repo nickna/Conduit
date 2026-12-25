@@ -38,9 +38,9 @@ namespace ConduitLLM.Core.Consumers
                 message.ChangeType);
 
             // Instances compete for the service queue, so the receiving instance must
-            // broadcast to every process-local cache. Reuse the event ID so delayed
-            // copies delivered to another service do not reload the same change again.
-            await _cacheService.PublishReloadAsync(message.EventId);
+            // broadcast every notification. Only a common commit proves that one
+            // snapshot covers several keys. A correlation can span separate writes.
+            await _cacheService.PublishReloadAsync(message.ReloadRequestId);
             if (message.SettingKey == "Functions.DiscoveryCacheEnabled" && _functions is not null)
                 await _functions.InvalidateAllFunctionDiscoveryAsync(context.CancellationToken);
 

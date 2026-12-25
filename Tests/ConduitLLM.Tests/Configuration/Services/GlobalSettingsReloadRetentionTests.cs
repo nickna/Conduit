@@ -192,7 +192,7 @@ public sealed partial class GlobalSettingsReloadRetryTests
             var completed = new HashSet<string>((HashSet<string>)Field("_processedReloads"), StringComparer.Ordinal);
             var order = ((IEnumerable)Field("_processedReloadOrder")).Cast<object>()
                 .Select(entry => (string)entry.GetType().GetProperty("RequestId")!.GetValue(entry)!).ToArray();
-            var inFlight = ((Dictionary<string, TaskCompletionSource>)Field("_reloadsInFlight")).Keys.ToArray();
+            var inFlight = ((IDictionary)Field("_reloadsInFlight")).Keys.Cast<string>().ToArray();
             Assert.InRange(completed.Count, 0, CompletedReloadLimit);
             Assert.Equal(expected, completed.Count);
             Assert.Equal(expected, order.Length);

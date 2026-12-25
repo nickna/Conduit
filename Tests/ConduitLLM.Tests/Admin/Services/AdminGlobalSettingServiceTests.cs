@@ -268,6 +268,35 @@ public class AdminGlobalSettingServiceTests
     }
 
     [Fact]
+    public async Task UpdateRoutingDefaultsAsync_PartialPublishFailure_FallbackUsesTheDeliveredCommitId()
+    {
+        _mockGlobalSettingRepository.Setup(repository => repository.UpsertManyAsync(
+            It.IsAny<IReadOnlyList<GlobalSettingWrite>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new(17, RoutingDefaultsDto.DefaultsKey, false), new(18, RoutingDefaultsDto.SwitchKey, true)]);
+        var cache = new Mock<IGlobalSettingsCacheService>();
+        var service = new AdminGlobalSettingService(_mockGlobalSettingRepository.Object,
+            _mockLogger.Object, _mockEventBus.Object, cache.Object);
+        var delivered = new List<GlobalSettingChanged>();
+        _mockEventBus.Setup(bus => bus.PublishAsync(It.IsAny<GlobalSettingChanged>(), It.IsAny<CancellationToken>()))
+            .Returns((GlobalSettingChanged message, CancellationToken _) =>
+            {
+                if (message.SettingKey == RoutingDefaultsDto.SwitchKey)
+                    throw new InvalidOperationException("Bus unavailable");
+                delivered.Add(message);
+                return Task.CompletedTask;
+            });
+
+        await service.UpdateRoutingDefaultsAsync(new(), CancellationToken.None);
+        await service.UpdateRoutingDefaultsAsync(new() { ChatRoutingEnabled = false }, CancellationToken.None);
+
+        Assert.Equal(2, delivered.Count);
+        Assert.NotEqual(delivered[0].ReloadRequestId, delivered[1].ReloadRequestId);
+        foreach (var change in delivered)
+            cache.Verify(value => value.PublishReloadAsync(change.ReloadRequestId), Times.Once);
+        cache.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task UpdateSettingByKeyAsync_ValidatesAgenticIterationRelationship()
     {
         _mockGlobalSettingRepository

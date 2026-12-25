@@ -202,6 +202,13 @@ A failed refresh leaves the last complete snapshot in use.
    `Failed to subscribe to global settings reloads`, restore Redis connectivity
    and restart that replica to subscribe again.
 
-Concurrent deliveries of the same ID share a result. Each process remembers
-up to 10,000 successful IDs for 24 hours. Failed loads can retry. After
-expiry, eviction or restart, redelivery reads fresh database values.
+Admin publishes separate notifications for the keys in a routing defaults
+or IP filter settings edit. Notifications from the same atomic write share
+a commit ID, so each process can refresh the whole snapshot with one read.
+Single-key edits and messages from older hosts use the individual event ID.
+During a rolling upgrade, older handlers may still request separate reloads.
+
+Concurrent deliveries of the same reload ID share one read. If it fails,
+an overlapping Redis delivery can retry the read. Each process remembers
+up to 10,000 successful IDs for 24 hours. After expiry, eviction or restart,
+redelivery reads fresh database values.
