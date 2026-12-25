@@ -77,7 +77,7 @@ public sealed class FundingAdmissionTests
     [Fact]
     public async Task RequireBalance_UnboundGroup_KeepsExistingAdmissionPolicy()
     {
-        _bindings.Setup(s => s.ReadForKeyAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync((FundingAdmission?)null);
+        _bindings.Setup(s => s.ReadForKeyAsync(7, It.IsAny<CancellationToken>())).Returns(Task.FromResult<FundingAdmission?>(null));
         Assert.Equal(200, await InvokeAsync(mode: BillingAdmissionMode.Shadow));
         _redis.VerifyNoOtherCalls();
     }

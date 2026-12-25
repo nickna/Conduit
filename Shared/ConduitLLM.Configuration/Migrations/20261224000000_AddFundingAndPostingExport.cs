@@ -34,10 +34,14 @@ public partial class _20261224000000_AddFundingAndPostingExport : Migration
 
             CREATE TABLE "FundingBindings" (
                 "VirtualKeyGroupId" integer PRIMARY KEY REFERENCES "VirtualKeyGroups" ("Id") ON DELETE RESTRICT,
-                "BindingId" text NOT NULL UNIQUE CHECK (length(btrim("BindingId")) BETWEEN 1 AND 256),
+                "BindingId" text NOT NULL UNIQUE CHECK (
+                    length("BindingId") BETWEEN 1 AND 256
+                    AND "BindingId" !~ '^[[:space:]]|[[:space:]]$|[[:cntrl:]]'),
                 "BindingVersion" bigint NOT NULL CHECK ("BindingVersion" > 0),
                 "WalletId" text NOT NULL CHECK (length(btrim("WalletId")) BETWEEN 1 AND 256),
-                "ExternalGroupId" text NOT NULL UNIQUE CHECK (length(btrim("ExternalGroupId")) BETWEEN 1 AND 100),
+                "ExternalGroupId" text NOT NULL UNIQUE CHECK (
+                    length("ExternalGroupId") BETWEEN 1 AND 100
+                    AND "ExternalGroupId" !~ '^[[:space:]]|[[:space:]]$|[[:cntrl:]]'),
                 "Environment" text NOT NULL CHECK (length(btrim("Environment")) BETWEEN 1 AND 100),
                 "ServiceId" text NOT NULL CHECK (length(btrim("ServiceId")) BETWEEN 1 AND 50),
                 "WalletSequence" bigint NOT NULL DEFAULT 0 CHECK ("WalletSequence" >= 0),
@@ -133,7 +137,8 @@ public partial class _20261224000000_AddFundingAndPostingExport : Migration
                 END IF;
                 IF EXISTS (SELECT 1 FROM "FundingBindings"
                         WHERE "VirtualKeyGroupId" = NEW."Id" OR "ExternalGroupId" = NEW."ExternalGroupId") THEN
-                    RAISE EXCEPTION 'Bound wallet owner cannot be reassigned' USING ERRCODE = '23514';
+                    RAISE EXCEPTION 'Bound wallet owner cannot be reassigned'
+                        USING ERRCODE = '23514', CONSTRAINT = 'protect_funding_owner';
                 END IF;
                 RETURN NEW;
             END;
@@ -147,7 +152,8 @@ public partial class _20261224000000_AddFundingAndPostingExport : Migration
                     ORDER BY "Id" FOR NO KEY UPDATE;
                 IF EXISTS (SELECT 1 FROM "FundingBindings"
                         WHERE "VirtualKeyGroupId" IN (OLD."VirtualKeyGroupId", NEW."VirtualKeyGroupId")) THEN
-                    RAISE EXCEPTION 'Cannot reassign a key to or from a bound group' USING ERRCODE = '23514';
+                    RAISE EXCEPTION 'Cannot reassign a key to or from a bound group'
+                        USING ERRCODE = '23514', CONSTRAINT = 'protect_funding_key';
                 END IF;
                 RETURN NEW;
             END;
@@ -185,7 +191,8 @@ public partial class _20261224000000_AddFundingAndPostingExport : Migration
                             RAISE EXCEPTION 'Refund must reference a usage debit' USING ERRCODE = '23514';
                         END IF;
                     ELSIF NEW."TransactionType" NOT IN (1, 2) OR NEW."ReferenceType" NOT IN (2, 3) THEN
-                        RAISE EXCEPTION 'Direct funding changes are forbidden for bound groups' USING ERRCODE = '23514';
+                        RAISE EXCEPTION 'Direct funding changes are forbidden for bound groups'
+                            USING ERRCODE = '23514', CONSTRAINT = 'protect_funding_adjustment';
                     END IF;
 
                     IF previous_sequence = opening_sequence THEN

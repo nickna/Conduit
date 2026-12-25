@@ -153,12 +153,16 @@ public static class FundingEndpoints
         // combine a changing ledger with the pending figure taken in between reads.
         var state = await store.ReadStateAsync(scope, ct);
         if (state is null) return Missing();
-        var status = pending is null ? "unavailable" : before != state ? "changed" : "observed";
+        (string status, string? pendingUnits) = pending switch
+        {
+            null => ("unavailable", null),
+            _ when before != state => ("changed", null),
+            decimal amount => ("observed", Units(amount))
+        };
         return Results.Ok(new BalanceSnapshotDto(id, state.Binding.Id, Number(state.Binding.Version),
             state.Binding.ExternalGroupId, "USD", Number(state.WalletSequence), Number(state.PostingSequence),
             Units(state.Balance), Number(state.OpeningSequence), Units(state.OpeningBalance),
-            Number(state.HealthSequence), state.AdmissionUntil, observedAt, status,
-            status == "observed" && pending.HasValue ? Units(pending.Value) : null));
+            Number(state.HealthSequence), state.AdmissionUntil, observedAt, status, pendingUnits));
     }
 
     private static async Task<IResult> SetHealthAsync(int id, FundingHealthRequest body, HttpContext http,

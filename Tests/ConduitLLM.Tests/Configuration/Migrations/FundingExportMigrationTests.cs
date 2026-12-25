@@ -19,6 +19,44 @@ public sealed class FundingExportMigrationTests
     private const string Migration = "20261224000000_AddFundingAndPostingExport";
 
     [SkippableFact]
+    public async Task Enrollment_RejectsIdentitiesThatFundingRequestsCannotUse()
+    {
+        await using var database = await ReleaseMigrationCommandTests.TemporaryDatabase.CreateAsync();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var token = deadline.Token;
+        var options = new DbContextOptionsBuilder<ConduitDbContext>().UseNpgsql(database.ConnectionString).Options;
+        await using var context = new ConduitDbContext(options);
+        await context.Database.MigrateAsync(token);
+
+        var group = new VirtualKeyGroup { GroupName = "Legacy", ExternalGroupId = "owner " };
+        context.VirtualKeyGroups.Add(group);
+        await context.SaveChangesAsync(token);
+
+        Task<int> BindAsync(string bindingId) => context.Database.ExecuteSqlAsync($"""
+            INSERT INTO "FundingBindings"
+                ("VirtualKeyGroupId", "ExternalGroupId", "BindingId", "BindingVersion", "WalletId", "Environment", "ServiceId")
+            VALUES ({group.Id}, {group.ExternalGroupId}, {bindingId}, 1, 'wallet', 'test', 'service')
+            """, token);
+
+        var paddedOwner = await Assert.ThrowsAsync<PostgresException>(() => BindAsync("binding"));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, paddedOwner.SqlState);
+
+        // A failed enrollment must leave the legacy group editable.
+        group.ExternalGroupId = "owner";
+        await context.SaveChangesAsync(token);
+        var paddedBinding = await Assert.ThrowsAsync<PostgresException>(() => BindAsync("\tbinding"));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, paddedBinding.SqlState);
+        Assert.Equal(1, await BindAsync("binding"));
+
+        var duplicate = new VirtualKeyGroup { GroupName = "New", ExternalGroupId = "owner" };
+        context.VirtualKeyGroups.Add(duplicate);
+        var conflict = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(token));
+        var violation = Assert.IsType<PostgresException>(conflict.InnerException);
+        Assert.Equal(PostgresErrorCodes.CheckViolation, violation.SqlState);
+        Assert.Equal("protect_funding_owner", violation.ConstraintName);
+    }
+
+    [SkippableFact]
     public async Task Upgrade_ExistingLedger_StartsAtVerifiedCheckpointAndProtectsBinding()
     {
         await using var database = await ReleaseMigrationCommandTests.TemporaryDatabase.CreateAsync();

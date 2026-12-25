@@ -157,7 +157,7 @@ public sealed class FundingEndpointsTests : IDisposable
     public async Task GetReceipt_NotVisibleToService_ReturnsNotFound()
     {
         _store.Setup(s => s.ReadReceiptAsync(Scope, "im:test:123", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((FundingReceipt?)null);
+            .Returns(Task.FromResult<FundingReceipt?>(null));
         using var response = await _host.Client.GetAsync(Operations + "/im:test:123");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         _store.VerifyAll();
