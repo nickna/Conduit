@@ -242,7 +242,7 @@ public sealed class GlobalSettingRepositoryParityTests
             var repository = SettingsRepository(typed, source, factory);
 
             // Empty requests must not wait for the only connection.
-            await using (var held = await source.OpenConnectionAsync(token))
+            await using (await source.OpenConnectionAsync(token))
             {
                 Assert.Empty(await repository.GetValuesByKeysAsync([], token));
                 Assert.Equal(0, factory.Attempts);

@@ -117,7 +117,7 @@ public sealed class GlobalSettingRepository : IGlobalSettingRepository
             context => context.GlobalSettings
                 .AsNoTracking()
                 .Where(setting => requested.Contains(setting.Key))
-                .Select(setting => new { setting.Key, setting.Value })
+                .Select(setting => new KeyValuePair<string, string>(setting.Key, setting.Value))
                 .ToDictionaryAsync(setting => setting.Key, setting => setting.Value,
                     StringComparer.Ordinal, cancellationToken),
             "reading selected settings", cancellationToken, _readFactory);
