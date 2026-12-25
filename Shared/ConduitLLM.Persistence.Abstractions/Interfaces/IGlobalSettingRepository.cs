@@ -48,6 +48,15 @@ public interface IGlobalSettingRepository
     Task<GlobalSetting?> GetByKeyAsync(string key, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reads the requested keys and values in one statement so coupled settings
+    /// come from one snapshot. Keys are ordinal, duplicates yield one entry and
+    /// missing keys are omitted. An empty list needs no database access.
+    /// </summary>
+    /// <remarks>Reject null or empty keys before checking cancellation.</remarks>
+    Task<IReadOnlyDictionary<string, string>> GetValuesByKeysAsync(
+        IReadOnlyList<string> keys, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Creates a setting and returns its identifier.
     /// </summary>
     /// <remarks>

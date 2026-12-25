@@ -442,22 +442,61 @@ namespace ConduitLLM.Tests.Admin.Services
         [Fact]
         public async Task GetIpFilterSettingsAsync_NoDbSettings_FallsBackToOptions()
         {
-            // Arrange - all GetByKeyAsync return null (no DB settings)
-            _mockGlobalSettingRepo.Setup(r => r.GetByKeyAsync(It.IsAny<string>(), default))
-                .ReturnsAsync((GlobalSetting)null!);
+            _mockGlobalSettingRepo.Setup(r => r.GetValuesByKeysAsync(It.IsAny<IReadOnlyList<string>>(), default))
+                .ReturnsAsync(new Dictionary<string, string>());
 
-            // Act
             var settings = await _service.GetIpFilterSettingsAsync();
 
-            // Assert
-            settings.IsEnabled.Should().BeFalse(); // From options default
+            settings.IsEnabled.Should().BeFalse();
             settings.DefaultAllow.Should().BeTrue();
+            settings.BypassForAdminUi.Should().BeTrue();
+            settings.ExcludedEndpoints.Should().Equal("/api/v1/health");
+        }
+
+        [Fact]
+        public async Task GetIpFilterSettingsAsync_StoredPolicy_ReadsOnlyPolicyKeysInOneCall()
+        {
+            var policy = new Dictionary<string, string>
+            {
+                ["IpFilter:Enabled"] = "true",
+                ["IpFilter:DefaultAllow"] = "false",
+                ["IpFilter:BypassForAdminUi"] = "false",
+                ["IpFilter:ExcludedEndpoints"] = "[\"/health\"]"
+            };
+            _mockGlobalSettingRepo.Setup(r => r.GetValuesByKeysAsync(It.IsAny<IReadOnlyList<string>>(), default))
+                .ReturnsAsync(policy);
+
+            var settings = await _service.GetIpFilterSettingsAsync();
+
+            settings.IsEnabled.Should().BeTrue();
+            settings.DefaultAllow.Should().BeFalse();
+            settings.BypassForAdminUi.Should().BeFalse();
+            settings.ExcludedEndpoints.Should().Equal("/health");
+            _mockGlobalSettingRepo.Verify(r => r.GetValuesByKeysAsync(
+                It.Is<IReadOnlyList<string>>(keys => keys.Count == policy.Count && policy.Keys.All(key => keys.Contains(key))),
+                default), Times.Once);
+            _mockGlobalSettingRepo.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task IsIpAllowedAsync_PartialPolicy_EnforcesStoredDefaultWithSingleSettingsRead()
+        {
+            _mockOptions.Setup(o => o.CurrentValue).Returns(new IpFilterOptions { Enabled = true, DefaultAllow = true });
+            _mockGlobalSettingRepo.Setup(r => r.GetValuesByKeysAsync(It.IsAny<IReadOnlyList<string>>(), default))
+                .ReturnsAsync(new Dictionary<string, string> { ["IpFilter:DefaultAllow"] = "false" });
+            _mockIpFilterRepo.Setup(r => r.GetEnabledAsync(default)).ReturnsAsync(Array.Empty<IpFilterEntity>());
+
+            (await _service.IsIpAllowedAsync("192.0.2.1")).Should().BeFalse();
+
+            _mockGlobalSettingRepo.Verify(r => r.GetValuesByKeysAsync(It.IsAny<IReadOnlyList<string>>(), default), Times.Once);
+            _mockGlobalSettingRepo.VerifyNoOtherCalls();
+            _mockIpFilterRepo.Verify(r => r.GetEnabledAsync(default), Times.Once);
         }
 
         [Fact]
         public async Task GetIpFilterSettingsAsync_RepositoryThrows_SurfacesFailureAndPreservesEnforcementFallback()
         {
-            _mockGlobalSettingRepo.Setup(r => r.GetByKeyAsync(It.IsAny<string>(), default))
+            _mockGlobalSettingRepo.Setup(r => r.GetValuesByKeysAsync(It.IsAny<IReadOnlyList<string>>(), default))
                 .ThrowsAsync(new InvalidOperationException("DB error"));
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetIpFilterSettingsAsync());
@@ -479,6 +518,8 @@ namespace ConduitLLM.Tests.Admin.Services
         [InlineData(true)]
         public async Task CheckIpAddressAsync_RulesUnavailable_OnlyEnforcementUsesDefault(bool defaultAllow)
         {
+            _mockGlobalSettingRepo.Setup(r => r.GetValuesByKeysAsync(It.IsAny<IReadOnlyList<string>>(), default))
+                .ReturnsAsync(new Dictionary<string, string>());
             _mockOptions.Setup(o => o.CurrentValue).Returns(new IpFilterOptions { Enabled = true, DefaultAllow = defaultAllow });
             _mockIpFilterRepo.Setup(r => r.GetEnabledAsync(default)).ThrowsAsync(new InvalidOperationException());
             _mockIpFilterRepo.Setup(r => r.ListAsync(default)).ThrowsAsync(new InvalidOperationException());

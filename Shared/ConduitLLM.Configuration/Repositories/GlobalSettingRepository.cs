@@ -102,6 +102,28 @@ public sealed class GlobalSettingRepository : IGlobalSettingRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<string, string>> GetValuesByKeysAsync(
+        IReadOnlyList<string> keys, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        var requested = keys.ToArray();
+        foreach (var key in requested)
+            ValidateKey(key);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (requested.Length == 0)
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+
+        return await ExecuteAsync(
+            context => context.GlobalSettings
+                .AsNoTracking()
+                .Where(setting => requested.Contains(setting.Key))
+                .Select(setting => new { setting.Key, setting.Value })
+                .ToDictionaryAsync(setting => setting.Key, setting => setting.Value,
+                    StringComparer.Ordinal, cancellationToken),
+            "reading selected settings", cancellationToken, _readFactory);
+    }
+
+    /// <inheritdoc />
     public async Task<int> CreateAsync(
         GlobalSetting setting,
         CancellationToken cancellationToken = default)

@@ -30,6 +30,28 @@ public class AdminGlobalSettingServiceTests
     }
 
     [Fact]
+    public async Task GetRoutingDefaultsAsync_StoredPolicyAndSwitch_ReadsOnlyBothKeysTogether()
+    {
+        using var cancellation = new CancellationTokenSource();
+        string[] expectedKeys = [RoutingDefaultsDto.DefaultsKey, RoutingDefaultsDto.SwitchKey];
+        _mockGlobalSettingRepository.Setup(repository => repository.GetValuesByKeysAsync(
+                It.Is<IReadOnlyList<string>>(keys => keys.SequenceEqual(expectedKeys)), cancellation.Token))
+            .ReturnsAsync(new Dictionary<string, string>
+            {
+                [RoutingDefaultsDto.SwitchKey] = "false",
+                [RoutingDefaultsDto.DefaultsKey] = """{"speedWeight":0.75}"""
+            });
+
+        var defaults = await _service.GetRoutingDefaultsAsync(cancellation.Token);
+
+        Assert.False(defaults.ChatRoutingEnabled);
+        Assert.Equal(0.75m, defaults.SpeedWeight);
+        _mockGlobalSettingRepository.Verify(repository => repository.GetValuesByKeysAsync(
+            It.IsAny<IReadOnlyList<string>>(), cancellation.Token), Times.Once);
+        _mockGlobalSettingRepository.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task GetAllSettingsAsync_ShouldReturnMappedDtos()
     {
         // Arrange

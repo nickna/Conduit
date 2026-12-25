@@ -44,9 +44,10 @@ namespace ConduitLLM.Admin.Services
         public async Task<RoutingDefaultsDto> GetRoutingDefaultsAsync(CancellationToken cancellationToken)
         {
             // One query prevents reading the policy and switch on opposite sides of a commit.
-            var snapshot = await _globalSettingRepository.ListAsync(cancellationToken);
-            var json = snapshot.FirstOrDefault(item => item.Key == RoutingDefaultsDto.DefaultsKey)?.Value;
-            var enabled = snapshot.FirstOrDefault(item => item.Key == RoutingDefaultsDto.SwitchKey)?.Value;
+            var snapshot = await _globalSettingRepository.GetValuesByKeysAsync(
+                [RoutingDefaultsDto.DefaultsKey, RoutingDefaultsDto.SwitchKey], cancellationToken);
+            var json = snapshot.GetValueOrDefault(RoutingDefaultsDto.DefaultsKey);
+            var enabled = snapshot.GetValueOrDefault(RoutingDefaultsDto.SwitchKey);
             var defaults = RoutingDefaultsDto.Read(json, enabled, out var error);
             if (error is not null)
                 _logger.LogWarning("Invalid Routing.Defaults configuration, using built-in defaults. {Error}", error);

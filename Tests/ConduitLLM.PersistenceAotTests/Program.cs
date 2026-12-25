@@ -695,7 +695,13 @@ static async Task ExerciseGlobalSettingRepositoryAsync(IGlobalSettingRepository 
     Ensure(settings.Count == 2 && settings[0].Key == "native.alpha" && settings[1].Key == setting.Key,
         "global-settings ordered list failed");
 
+    var values = await repository.GetValuesByKeysAsync([setting.Key, "native.alpha", "missing", setting.Key]);
+    Ensure(values.Count == 2 && values[setting.Key] == "four" && values["native.alpha"] == "first" &&
+        !values.ContainsKey("NATIVE.ALPHA"), "global-settings multi-key lookup failed");
     Ensure(await repository.DeleteAsync(id), "global-settings ID delete failed");
+    var remaining = await repository.GetValuesByKeysAsync([setting.Key, "native.alpha"]);
+    Ensure(remaining.Count == 1 && remaining["native.alpha"] == "first",
+        "global-settings multi-key lookup after delete failed");
     Ensure(await repository.DeleteByKeyAsync("native.alpha"), "global-settings key delete failed");
     Ensure((await repository.ListAsync()).Count == 0, "global-settings cleanup failed");
 }

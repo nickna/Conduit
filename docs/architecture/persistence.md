@@ -33,6 +33,21 @@ the [HTTP tests](../../Tests/ConduitLLM.Tests/Admin/Endpoints/AdminHistoryEndpoi
 with the [repository tests](../../Tests/ConduitLLM.Tests/Configuration/Repositories/AdminPaginationRepositoryTests.cs)
 for notifications and function executions.
 
+### Read coupled settings
+
+Use [`GetValuesByKeysAsync`](../../Shared/ConduitLLM.Persistence.Abstractions/Interfaces/IGlobalSettingRepository.cs)
+when several settings form one policy. [Admin IP filtering](../../Services/ConduitLLM.Admin/Features/IpFilters/AdminIpFilterService.cs)
+reads the four policy keys together and falls back to configuration for each
+missing key. [Routing defaults](../../Services/ConduitLLM.Admin/Services/AdminGlobalSettingService.cs)
+read the policy document and the separate chat switch together.
+
+Both [EF](../../Shared/ConduitLLM.Configuration/Repositories/GlobalSettingRepository.cs)
+and [typed Npgsql](../../Shared/ConduitLLM.Persistence.Npgsql/GlobalSettings/NpgsqlGlobalSettingRepository.cs)
+select only the requested keys and values in one statement. This keeps a
+concurrent `UpsertManyAsync` commit from splitting a read across two versions.
+The [PostgreSQL tests](../../Tests/ConduitLLM.IntegrationTests/Tests/GlobalSettingRepositoryParityTests.cs)
+check the SQL command count, projection, cancellation and visibility after a write.
+
 ### Example from Gateway functions
 
 The [configuration contract](../../Shared/ConduitLLM.Persistence.Abstractions/Interfaces/IFunctionExecutionConfigurationStore.cs)
