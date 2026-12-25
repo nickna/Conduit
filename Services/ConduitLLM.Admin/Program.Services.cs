@@ -26,6 +26,8 @@ public partial class Program
 
         // Add Configuration services
         builder.Services.AddConfigurationServices(builder.Configuration);
+        builder.Services.AddSingleton<ConduitLLM.Persistence.Funding.IFundingStore, ConduitLLM.Persistence.Npgsql.NpgsqlFundingStore>();
+        builder.Services.AddSingleton<ConduitLLM.Configuration.Services.RedisPendingSpendReader>();
 
         // Add Provider services (needed for ILLMClientFactory)
         builder.Services.AddProviderServices();

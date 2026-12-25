@@ -13,6 +13,7 @@ using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Models.Audio;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Providers.OpenAI;
 using ConduitLLM.Security.Interfaces;
 using ConduitLLM.Security.Models;
@@ -306,6 +307,8 @@ internal sealed class SmokeGatewayFactory(GatewayInvocationCounters counters, st
                 .ReturnsAsync(other);
         services.RemoveAll<IVirtualKeyService>();
         services.AddSingleton(virtualKeys.Object);
+        services.RemoveAll<IFundingAdmissionReader>();
+        services.AddSingleton(Mock.Of<IFundingAdmissionReader>());
         services.RemoveAll<IVirtualKeyRateLimitService>();
         services.AddSingleton(Mock.Of<IVirtualKeyRateLimitService>());
         if (simulateBatch)

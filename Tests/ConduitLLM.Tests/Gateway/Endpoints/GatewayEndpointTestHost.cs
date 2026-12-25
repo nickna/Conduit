@@ -56,6 +56,7 @@ internal sealed class GatewayEndpointTestHost : IAsyncDisposable
                     // BadHttpRequestException and get the OpenAI error envelope.
                     services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
                     services.AddGatewayEndpointHandlers();
+                    services.AddSingleton(Mock.Of<IFundingAdmissionReader>());
                     services.AddSingleton(Mock.Of<IMediaStorageService>());
                     services.AddSingleton(Mock.Of<IMediaRuntimeStore>());
                     services.AddSingleton(Mock.Of<IEventPublisher>());

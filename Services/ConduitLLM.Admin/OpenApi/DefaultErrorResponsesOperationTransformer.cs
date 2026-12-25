@@ -17,7 +17,12 @@ public sealed class DefaultErrorResponsesOperationTransformer : IOpenApiOperatio
     {
         operation.Responses ??= new OpenApiResponses();
         // These failures originate in SecurityService before endpoint execution.
-        operation.Responses.TryAdd("401", new OpenApiResponse { Description = "The master key is missing, invalid, or expired." });
+        operation.Responses.TryAdd("401", new OpenApiResponse
+        {
+            Description = ApiKeySecurityOperationTransformer.RequiresFundingCredential(context)
+                ? "The funding service bearer credential is missing or invalid."
+                : "The master key is missing, invalid, or expired."
+        });
         operation.Responses.TryAdd("403", new OpenApiResponse { Description = "Access was denied by an authorization or IP access policy." });
         operation.Responses.TryAdd("429", new OpenApiResponse { Description = "The request exceeded an applicable rate limit." });
         operation.Responses.TryAdd("500", new OpenApiResponse { Description = "Internal Server Error" });

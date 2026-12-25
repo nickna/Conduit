@@ -50,6 +50,8 @@ public static class ServiceCollectionExtensions
         services.AddAuthentication("MasterKey")
             .AddScheme<MasterKeyAuthenticationSchemeOptions, MasterKeyAuthenticationHandler>("MasterKey", null);
 
+        services.AddFundingAuthentication();
+
         // Register authorization policy for master key
         services.AddSingleton<IAuthorizationHandler, MasterKeyAuthorizationHandler>();
 

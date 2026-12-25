@@ -77,6 +77,24 @@ public class RefundServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ProcessRefundAsync_PaymentReversal_RejectsUsageRefund()
+    {
+        var group = new VirtualKeyGroup { Id = 1, Balance = -1m };
+        _mockGroupRepository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(group);
+        _context.VirtualKeyGroups.Add(group);
+        await _context.SaveChangesAsync();
+        var id = await AddDebitAsync(1, 1m);
+        var reversal = await _context.VirtualKeyGroupTransactions.SingleAsync();
+        reversal.IdempotencyKey = "funding:im:test:reversal";
+        await _context.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.ProcessRefundAsync(
+            1, "model", new Usage(), new Usage(), "reason", id, "refund-1", "admin", null));
+        _mockCostCalculationService.VerifyNoOtherCalls();
+        Assert.Equal(-1m, (await _context.VirtualKeyGroups.AsNoTracking().SingleAsync()).Balance);
+    }
+
+    [Fact]
     public async Task ProcessRefundAsync_WithNonExistentGroup_ShouldThrowInvalidOperationException()
     {
         // Arrange

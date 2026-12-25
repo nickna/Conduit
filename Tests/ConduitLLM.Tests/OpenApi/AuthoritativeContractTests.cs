@@ -103,6 +103,10 @@ public sealed class AuthoritativeContractTests : IDisposable
         adminScheme.GetProperty("name").GetString().Should().Be("X-Master-Key");
         adminScheme.GetProperty("in").GetString().Should().Be("header");
 
+        var fundingScheme = Scheme(_admin, "FundingService");
+        fundingScheme.GetProperty("type").GetString().Should().Be("http");
+        fundingScheme.GetProperty("scheme").GetString().Should().Be("bearer");
+
         var gatewayScheme = Scheme(_gateway, "VirtualKey");
         gatewayScheme.GetProperty("type").GetString().Should().Be("http");
         gatewayScheme.GetProperty("scheme").GetString().Should().Be("bearer");
@@ -140,9 +144,21 @@ public sealed class AuthoritativeContractTests : IDisposable
     [Fact]
     public void Admin_AllPublishedOperationsDocumentMiddlewareAuthentication()
     {
-        foreach (var (_, path, operation) in Operations(_admin))
-            operation.GetProperty("security")[0].TryGetProperty("MasterKey", out _)
-                .Should().BeTrue($"Admin SecurityService requires a master key even on {path}");
+        var funding = new HashSet<(string Method, string Path)>
+        {
+            ("POST", "/v1/admin/virtual-key-groups/{id}/funding-operations"),
+            ("GET", "/v1/admin/virtual-key-groups/{id}/funding-operations/{operationId}"),
+            ("GET", "/v1/admin/virtual-key-groups/{id}/balance-snapshot"),
+            ("GET", "/v1/admin/virtual-key-groups/{id}/postings"),
+            ("POST", "/v1/admin/virtual-key-groups/{id}/funding-health")
+        };
+        foreach (var (method, path, operation) in Operations(_admin))
+        {
+            var expected = funding.Remove((method, path)) ? "FundingService" : "MasterKey";
+            var requirement = Assert.Single(operation.GetProperty("security").EnumerateArray());
+            Assert.Equal(expected, Assert.Single(requirement.EnumerateObject()).Name);
+        }
+        Assert.Empty(funding);
     }
 
     [Fact]

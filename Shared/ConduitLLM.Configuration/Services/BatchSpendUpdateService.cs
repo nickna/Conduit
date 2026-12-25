@@ -26,8 +26,8 @@ namespace ConduitLLM.Configuration.Services
         private readonly BatchSpendingOptions _options;
         private readonly TimeSpan _flushInterval;
         private readonly TimeSpan _reservationTtl;
-        private readonly string _redisKeyPrefix = "pending_spend:group:";
-        private readonly string _redisUnitsKeyPrefix = "pending_spend_units:group:";
+        private const string _redisKeyPrefix = "pending_spend:group:";
+        private const string _redisUnitsKeyPrefix = "pending_spend_units:group:";
         private readonly string _processingKeyPrefix = "processing_spend:group:";
         private readonly string _processingUnitsKeyPrefix = "processing_spend_units:group:";
         private readonly string _keyUsagePrefix = "key_usage:group:";
@@ -35,11 +35,11 @@ namespace ConduitLLM.Configuration.Services
         private readonly string _processingKeyUsagePrefix = "processing_key_usage:group:";
         private readonly string _processingKeyUsageUnitsPrefix = "processing_key_usage_units:group:";
         private readonly string _windowedSpendUnitsPrefix = "pending_spend_window_units:group:";
-        private readonly string _windowedPendingTotalUnitsPrefix = "pending_spend_window_total_units:group:";
+        private const string _windowedPendingTotalUnitsPrefix = "pending_spend_window_total_units:group:";
         private readonly string _windowedProcessingUnitsPrefix = "processing_spend_window_units:group:";
         private readonly string _windowedKeyUsageUnitsPrefix = "key_usage_window_units:group:";
         private readonly string _windowedProcessingKeyUsageUnitsPrefix = "processing_key_usage_window_units:group:";
-        private readonly string _reservedSpendPrefix = "reserved_spend:group:";
+        private const string _reservedSpendPrefix = "reserved_spend:group:";
         private readonly string _reservationPrefix = "spend_reservations:group:";
         private readonly string _reservationExpiryPrefix = "spend_reservation_expiry:group:";
         private readonly string _startedReservationPrefix = "spend_reservations_started:group:";
@@ -51,7 +51,7 @@ namespace ConduitLLM.Configuration.Services
         private static string ReservationAttempts(int virtualKeyId, string reservationId) =>
             $"spend_reservation_attempts:key:{virtualKeyId}:request:{reservationId}";
         private readonly ConcurrentQueue<FallbackSpendUpdate> _fallbackQueue = new();
-        private const decimal SpendUnitScale = 100_000_000m;
+        internal const decimal SpendUnitScale = 100_000_000m;
 
         /// <summary>
         /// Event raised after successful batch spend updates with the key hashes that were updated
@@ -242,18 +242,18 @@ namespace ConduitLLM.Configuration.Services
             }
         }
 
+        internal static RedisKey[] PendingSpendKeys(int groupId) =>
+        [
+            $"{_redisKeyPrefix}{groupId}", $"{_redisUnitsKeyPrefix}{groupId}",
+            $"{_reservedSpendPrefix}{groupId}", $"{_windowedPendingTotalUnitsPrefix}{groupId}",
+            JobHoldTotal(groupId)
+        ];
+
         private async Task<decimal> ReadPendingSpendForGroupAsync(int groupId)
         {
             var redis = await _redisConnectionFactory.GetConnectionAsync();
             var db = redis.GetDatabase();
-            var values = await db.StringGetAsync(new RedisKey[]
-            {
-                $"{_redisKeyPrefix}{groupId}",
-                $"{_redisUnitsKeyPrefix}{groupId}",
-                $"{_reservedSpendPrefix}{groupId}",
-                $"{_windowedPendingTotalUnitsPrefix}{groupId}",
-                JobHoldTotal(groupId)
-            });
+            var values = await db.StringGetAsync(PendingSpendKeys(groupId));
 
             return ParseRedisDecimal(values[0]) + ParseRedisUnits(values[1]) +
                 ParseRedisDecimal(values[2]) + ParseRedisUnits(values[3]) + ParseRedisUnits(values[4]);

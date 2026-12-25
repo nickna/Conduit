@@ -42,7 +42,12 @@ public sealed class NativeAdminRuntimeProfileMiddleware
             ["IpFilter_GetSettings"] = ("/v1/admin/ip-filters/settings", "GET"),
             ["IpFilter_UpdateSettings"] = ("/v1/admin/ip-filters/settings", "PUT"),
             ["IpFilter_Check"] = ("/v1/admin/ip-filters/check/{ipAddress}", "GET"),
-            ["Auth_GenerateEphemeralMasterKey"] = ("/v1/admin/auth-tokens/ephemeral-master-key", "POST")
+            ["Auth_GenerateEphemeralMasterKey"] = ("/v1/admin/auth-tokens/ephemeral-master-key", "POST"),
+            ["Funding_PostOperation"] = ("/v1/admin/virtual-key-groups/{id}/funding-operations", "POST"),
+            ["Funding_GetReceipt"] = ("/v1/admin/virtual-key-groups/{id}/funding-operations/{operationId}", "GET"),
+            ["Funding_GetBalance"] = ("/v1/admin/virtual-key-groups/{id}/balance-snapshot", "GET"),
+            ["Funding_GetPostings"] = ("/v1/admin/virtual-key-groups/{id}/postings", "GET"),
+            ["Funding_SetHealth"] = ("/v1/admin/virtual-key-groups/{id}/funding-health", "POST")
         };
 
     // These typed operations are selected only by the explicit qualification

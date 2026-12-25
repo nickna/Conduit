@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
@@ -173,6 +174,11 @@ namespace ConduitLLM.Admin.Services
 
         private async Task<bool> IsApiKeyValidAsync(HttpContext context)
         {
+            // Authenticate through the same request-scoped handler that authorization will
+            // use. Keep IP filtering, failed-auth tracking and rate limits on both schemes.
+            if (FundingAuthentication.IsFundingEndpoint(context))
+                return (await context.AuthenticateAsync(FundingAuthentication.Policy)).Succeeded;
+
             var providedKey = MasterKeyCredentialReader.Read(context.Request, _keyHeaders);
             return !string.IsNullOrEmpty(providedKey) && await IsProvidedKeyValidAsync(providedKey);
         }

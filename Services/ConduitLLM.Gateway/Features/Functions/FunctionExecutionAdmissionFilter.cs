@@ -7,8 +7,8 @@ namespace ConduitLLM.Gateway.Endpoints;
 
 /// <summary>Existing operations remain replayable when their debit depleted the balance.</summary>
 internal sealed class FunctionExecutionAdmissionFilter(
-    IVirtualKeyRuntimeService keys, ILogger<RequireBalanceEndpointFilter> logger)
-    : RequireBalanceEndpointFilter(keys, logger)
+    IVirtualKeyRuntimeService keys, ILogger<RequireBalanceEndpointFilter> logger, IFundingAdmissionReader funding)
+    : RequireBalanceEndpointFilter(keys, logger, funding)
 {
     private protected override async ValueTask<object?> InvokeAuthenticatedAsync(
         EndpointFilterInvocationContext context, EndpointFilterDelegate next, string virtualKey)
