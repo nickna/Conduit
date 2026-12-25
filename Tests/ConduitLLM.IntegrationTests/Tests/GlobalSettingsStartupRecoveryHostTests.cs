@@ -188,6 +188,8 @@ public sealed class GlobalSettingsStartupRecoveryHostTests(PostgresLockTestConta
         public Task<IReadOnlyList<GlobalSetting>> ListAsync(CancellationToken cancellationToken = default) => fault.ListAsync(inner, cancellationToken);
         public Task<GlobalSetting?> GetByIdAsync(int id, CancellationToken cancellationToken = default) => inner.GetByIdAsync(id, cancellationToken);
         public Task<GlobalSetting?> GetByKeyAsync(string key, CancellationToken cancellationToken = default) => inner.GetByKeyAsync(key, cancellationToken);
+        public Task<IReadOnlyDictionary<string, string>> GetValuesByKeysAsync(
+            IReadOnlyList<string> keys, CancellationToken cancellationToken = default) => inner.GetValuesByKeysAsync(keys, cancellationToken);
         public Task<int> CreateAsync(GlobalSetting setting, CancellationToken cancellationToken = default) => inner.CreateAsync(setting, cancellationToken);
         public Task<bool> UpdateAsync(GlobalSetting setting, CancellationToken cancellationToken = default) => inner.UpdateAsync(setting, cancellationToken);
         public Task<bool> UpsertAsync(string key, string value, string? description = null, CancellationToken cancellationToken = default) =>

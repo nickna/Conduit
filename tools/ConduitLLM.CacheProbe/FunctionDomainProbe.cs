@@ -60,6 +60,8 @@ internal static class FunctionDomainProbe
     {
         public Task<GlobalSetting?> GetByKeyAsync(string key, CancellationToken cancellationToken = default) =>
             Task.FromResult<GlobalSetting?>(new() { Key = key, Value = "true" });
+        public Task<IReadOnlyDictionary<string, string>> GetValuesByKeysAsync(
+            IReadOnlyList<string> keys, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<GlobalSetting?> GetByIdAsync(int id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<int> CreateAsync(GlobalSetting entity, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> UpdateAsync(GlobalSetting entity, CancellationToken cancellationToken = default) => throw new NotSupportedException();

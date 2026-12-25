@@ -58,9 +58,10 @@ public sealed class GlobalSettingRepositoryParityTests
             Assert.Equal("original", (await repository.GetByIdAsync(id))!.Value);
             await repository.UpsertAsync("first", "updated");
             Assert.Equal("updated", Assert.Single(await repository.ListAsync()).Value);
+            Assert.Equal("updated", (await repository.GetValuesByKeysAsync(["first", "missing"]))["first"]);
             Assert.True(await repository.DeleteByKeyAsync("first"));
             Assert.Null(await repository.GetByKeyAsync("first"));
-            Assert.Equal(4, reads.Count); // Only the four SELECTs used the monitored read pool.
+            Assert.Equal(5, reads.Count); // Only the five SELECTs used the monitored read pool.
 
             await using (var context = await pool.CreateDbContextAsync())
             {
@@ -223,6 +224,62 @@ public sealed class GlobalSettingRepositoryParityTests
     }
     private static readonly DateTime StoredInstant = new(2022, 4, 5, 6, 7, 8, DateTimeKind.Utc);
     private static readonly TimeSpan TestLimit = TimeSpan.FromSeconds(90);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetValuesByKeysAsync_MixedKeys_ReadsRequestedValuesInOneCommand(bool typed)
+    {
+        var schema = SettingSchema("keys", typed);
+        using var deadline = new CancellationTokenSource(TestLimit);
+        var token = deadline.Token;
+        try
+        {
+            await CreateSchemaAsync(schema);
+            using var sql = new SettingsCommandGate(new(SettingOperation.Keys, 1, "SELECT"));
+            await using var source = SettingsSource(schema, typed, "keys", 1, sql);
+            var factory = new SettingsContextFactory(source);
+            var repository = SettingsRepository(typed, source, factory);
+
+            // Empty requests must not wait for the only connection.
+            await using (await source.OpenConnectionAsync(token))
+            {
+                Assert.Empty(await repository.GetValuesByKeysAsync([], token));
+                Assert.Equal(0, factory.Attempts);
+                Assert.Equal(0, sql.Started);
+            }
+
+            await repository.UpsertManyAsync([
+                new("Enabled", "True"), new("enabled", "False"), new("Policy", ""), new("other", "unrelated")
+            ], token);
+            string[] keys = ["Policy", "Enabled", "missing", "enabled", "Enabled"];
+            sql.Release(); // Capture the first read without pausing it.
+            sql.Arm();
+            var values = await repository.GetValuesByKeysAsync(keys, token);
+            Assert.Equal(1, sql.Started);
+            var query = (await sql.Entered.WaitAsync(token)).Sql;
+            Assert.Contains("WHERE", query, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("\"Description\"", query);
+            Assert.DoesNotContain("\"CreatedAt\"", query);
+            Assert.DoesNotContain("\"UpdatedAt\"", query);
+            Assert.DoesNotContain("\"Id\"", query);
+            Assert.Equal(3, values.Count);
+            Assert.Equal("True", values["Enabled"]);
+            Assert.Equal("False", values["enabled"]);
+            Assert.Equal("", values["Policy"]);
+            Assert.False(values.ContainsKey("POLICY"));
+
+            await repository.UpsertManyAsync([new("Enabled", "False"), new("Policy", "changed")], token);
+            sql.Arm();
+            var updated = await repository.GetValuesByKeysAsync(keys, token);
+            Assert.Equal(1, sql.Started);
+            Assert.Equal("False", updated["Enabled"]);
+            Assert.Equal("changed", updated["Policy"]);
+            Assert.Equal("True", values["Enabled"]);
+            Assert.Equal("", values["Policy"]);
+        }
+        finally { await DropSchemaAsync(schema); }
+    }
 
     [Theory]
     [InlineData(false)]
@@ -442,6 +499,9 @@ public sealed class GlobalSettingRepositoryParityTests
             {
                 (() => repository.GetByKeyAsync(null!, cancelled.Token), typeof(ArgumentException), "key"),
                 (() => repository.GetByKeyAsync("", cancelled.Token), typeof(ArgumentException), "key"),
+                (() => repository.GetValuesByKeysAsync(null!, cancelled.Token), typeof(ArgumentNullException), "keys"),
+                (() => repository.GetValuesByKeysAsync(["valid", null!], cancelled.Token), typeof(ArgumentException), "key"),
+                (() => repository.GetValuesByKeysAsync(["valid", ""], cancelled.Token), typeof(ArgumentException), "key"),
                 (() => repository.DeleteByKeyAsync(null!, cancelled.Token), typeof(ArgumentException), "key"),
                 (() => repository.DeleteByKeyAsync("", cancelled.Token), typeof(ArgumentException), "key"),
                 (() => repository.UpsertAsync(null!, "v", cancellationToken: cancelled.Token), typeof(ArgumentException), "key"),
@@ -721,7 +781,7 @@ public sealed class GlobalSettingRepositoryParityTests
         return 0;
     }
 
-    private enum SettingOperation { List, Id, Key, Create, Update, UpsertInsert, UpsertUpdate, DeleteId, DeleteKey }
+    private enum SettingOperation { List, Id, Key, Keys, Create, Update, UpsertInsert, UpsertUpdate, DeleteId, DeleteKey }
     private static readonly SettingOperation[] SettingOperations = Enum.GetValues<SettingOperation>();
     private sealed record SettingSqlTarget(SettingOperation Operation, int Ordinal, string SqlKind);
     private sealed record SettingGateEntry(string Sql, int Ordinal, int CompletedBefore);
@@ -762,6 +822,7 @@ public sealed class GlobalSettingRepositoryParityTests
         SettingOperation.List => await repository.ListAsync(token),
         SettingOperation.Id => await repository.GetByIdAsync(100, token),
         SettingOperation.Key => await repository.GetByKeyAsync("seed", token),
+        SettingOperation.Keys => await repository.GetValuesByKeysAsync(["seed", "missing"], token),
         SettingOperation.Create => await repository.CreateAsync(entity, token),
         SettingOperation.Update => await repository.UpdateAsync(entity, token),
         SettingOperation.UpsertInsert => await repository.UpsertAsync("upsert-new", "new-upsert", null, token),
@@ -777,6 +838,7 @@ public sealed class GlobalSettingRepositoryParityTests
             new SettingSqlTarget(SettingOperation.List, 1, "SELECT"),
             new SettingSqlTarget(SettingOperation.Id, 1, "SELECT"),
             new SettingSqlTarget(SettingOperation.Key, 1, "SELECT"),
+            new SettingSqlTarget(SettingOperation.Keys, 1, "SELECT"),
             new SettingSqlTarget(SettingOperation.Create, 1, "INSERT"),
             new SettingSqlTarget(SettingOperation.Update, 1, "UPDATE"),
             new SettingSqlTarget(SettingOperation.UpsertInsert, 1, "SELECT"),
@@ -791,6 +853,7 @@ public sealed class GlobalSettingRepositoryParityTests
             new SettingSqlTarget(SettingOperation.List, 1, "SELECT"),
             new SettingSqlTarget(SettingOperation.Id, 1, "SELECT"),
             new SettingSqlTarget(SettingOperation.Key, 1, "SELECT"),
+            new SettingSqlTarget(SettingOperation.Keys, 1, "SELECT"),
             new SettingSqlTarget(SettingOperation.Create, 1, "INSERT"),
             new SettingSqlTarget(SettingOperation.Update, 1, "UPDATE"),
             new SettingSqlTarget(SettingOperation.UpsertInsert, 1, "SELECT"),
@@ -853,6 +916,11 @@ public sealed class GlobalSettingRepositoryParityTests
             case SettingOperation.Id:
             case SettingOperation.Key:
                 AssertEntityMatchesIndependentRow(Assert.IsType<GlobalSetting>(result), Assert.Single(rows));
+                await AssertSeedUnchangedAsync(schema, token);
+                break;
+            case SettingOperation.Keys:
+                var values = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(result);
+                Assert.Equal(new KeyValuePair<string, string>("seed", "before"), Assert.Single(values));
                 await AssertSeedUnchangedAsync(schema, token);
                 break;
             case SettingOperation.Create:

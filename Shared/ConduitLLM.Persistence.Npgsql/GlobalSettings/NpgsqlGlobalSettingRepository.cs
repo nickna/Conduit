@@ -71,6 +71,31 @@ public sealed class NpgsqlGlobalSettingRepository : IGlobalSettingRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<string, string>> GetValuesByKeysAsync(
+        IReadOnlyList<string> keys, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        var requested = keys.ToArray();
+        foreach (var key in requested)
+            ValidateKey(key);
+        cancellationToken.ThrowIfCancellationRequested();
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (requested.Length == 0)
+            return values;
+
+        await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT "Key", "Value" FROM "GlobalSettings" WHERE "Key" = ANY(@keys)
+            """;
+        command.Parameters.AddWithValue("keys", NpgsqlDbType.Array | NpgsqlDbType.Varchar, requested);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            values.Add(reader.GetString(0), reader.GetString(1));
+        return values;
+    }
+
+    /// <inheritdoc />
     public async Task<int> CreateAsync(
         GlobalSetting setting,
         CancellationToken cancellationToken = default)

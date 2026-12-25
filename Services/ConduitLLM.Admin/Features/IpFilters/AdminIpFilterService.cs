@@ -33,6 +33,8 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     private const string SettingKeyDefaultAllow = "IpFilter:DefaultAllow";
     private const string SettingKeyBypassForAdminUi = "IpFilter:BypassForAdminUi";
     private const string SettingKeyExcludedEndpoints = "IpFilter:ExcludedEndpoints";
+    private static readonly IReadOnlyList<string> SettingKeys =
+        [SettingKeyEnabled, SettingKeyDefaultAllow, SettingKeyBypassForAdminUi, SettingKeyExcludedEndpoints];
 
     /// <summary>
     /// Initializes a new instance of the AdminIpFilterService class
@@ -379,35 +381,28 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
         {
             _logger.LogDebug("Getting IP filter settings");
 
-            // Try to get settings from database first
-            var enabledSetting = await _globalSettingRepository.GetByKeyAsync(SettingKeyEnabled);
-            var defaultAllowSetting = await _globalSettingRepository.GetByKeyAsync(SettingKeyDefaultAllow);
-            var bypassAdminUiSetting = await _globalSettingRepository.GetByKeyAsync(SettingKeyBypassForAdminUi);
-            var excludedEndpointsSetting = await _globalSettingRepository.GetByKeyAsync(SettingKeyExcludedEndpoints);
-
-            // Fall back to config file options if database settings don't exist
+            // Read the policy in one statement so a concurrent update cannot split the snapshot.
+            var values = await _globalSettingRepository.GetValuesByKeysAsync(SettingKeys);
             var options = _ipFilterOptions.CurrentValue;
 
-            var settings = new IpFilterSettingsDto
+            return new IpFilterSettingsDto
             {
-                IsEnabled = enabledSetting != null
-                    ? bool.TryParse(enabledSetting.Value, out var enabled) && enabled
+                IsEnabled = values.TryGetValue(SettingKeyEnabled, out var enabledSetting)
+                    ? bool.TryParse(enabledSetting, out var enabled) && enabled
                     : options.Enabled,
 
-                DefaultAllow = defaultAllowSetting != null
-                    ? bool.TryParse(defaultAllowSetting.Value, out var defaultAllow) && defaultAllow
+                DefaultAllow = values.TryGetValue(SettingKeyDefaultAllow, out var defaultAllowSetting)
+                    ? bool.TryParse(defaultAllowSetting, out var defaultAllow) && defaultAllow
                     : options.DefaultAllow,
 
-                BypassForAdminUi = bypassAdminUiSetting != null
-                    ? bool.TryParse(bypassAdminUiSetting.Value, out var bypass) && bypass
+                BypassForAdminUi = values.TryGetValue(SettingKeyBypassForAdminUi, out var bypassAdminUiSetting)
+                    ? bool.TryParse(bypassAdminUiSetting, out var bypass) && bypass
                     : options.BypassForAdminUi,
 
-                ExcludedEndpoints = excludedEndpointsSetting != null
-                    ? DeserializeExcludedEndpoints(excludedEndpointsSetting.Value, forEnforcement)
+                ExcludedEndpoints = values.TryGetValue(SettingKeyExcludedEndpoints, out var excludedEndpointsSetting)
+                    ? DeserializeExcludedEndpoints(excludedEndpointsSetting, forEnforcement)
                     : options.ExcludedEndpoints.ToList()
             };
-
-            return settings;
         }
         catch (Exception ex) when (forEnforcement)
         {

@@ -119,6 +119,16 @@ internal static class Program
 
             var native = await AnalyzeAsync("SemanticCases.Native", fixtureSources, references, ["CONDUIT_NATIVE_AOT"]);
             Check("native fixtures compile and bind", () => NoCompilerErrors(native));
+            Check("both profiles recognize ADO batch execution by type and assembly", () =>
+            {
+                foreach (var profile in new[] { jit, native })
+                {
+                    ExpectCall(profile, "NpgsqlBatchReader", "ExecuteReaderAsync", "ado", "Npgsql");
+                    ExpectCall(profile, "FrameworkBatchScalar", "ExecuteScalar", "ado", "System.Data.Common");
+                    Require(!profile.Calls.Any(call => call.SourceOwner == "CustomBatchScalar" && call.Classification == "ado"),
+                        "An unrelated DbBatch was mistaken for an ADO.NET batch.");
+                }
+            });
             Check("native profile excludes JIT-only source", () => AssertProfile(native, "NativeProfileOnly", "JitProfileOnly"));
             Check("native defines are retained as compilation evidence", () =>
             {
