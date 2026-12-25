@@ -99,9 +99,10 @@ public sealed class GlobalSettingsReloadRedisTests(FunctionCredentialRedisFixtur
             subscriber.Setup(s => s.UnsubscribeAsync(It.IsAny<RedisChannel>(), null, CommandFlags.None))
                 .Returns((RedisChannel channel, Action<RedisChannel, RedisValue>? callback, CommandFlags flags) =>
                     redis.UnsubscribeAsync(channel, callback, flags));
-            var connection = Mock.Of<IConnectionMultiplexer>(m => m.GetSubscriber(It.IsAny<object>()) == subscriber.Object);
+            var connection = new Mock<IConnectionMultiplexer>(MockBehavior.Strict);
+            connection.Setup(m => m.GetSubscriber(It.IsAny<object>())).Returns(subscriber.Object);
             Cache = new GlobalSettingsCacheService(_services.GetRequiredService<IServiceScopeFactory>(),
-                NullLogger<GlobalSettingsCacheService>.Instance, connection);
+                NullLogger<GlobalSettingsCacheService>.Instance, connection.Object);
         }
 
         public async ValueTask DisposeAsync()

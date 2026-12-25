@@ -143,8 +143,10 @@ public sealed partial class GlobalSettingsReloadRetryTests
             It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()), Times.Never);
     }
 
-    [Fact]
-    public async Task RedisBroadcast_OverlappingNotificationsRetryWhenTheSharedReadFails()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RedisBroadcast_OverlappingNotificationsRetryWhenTheSharedReadFails(bool cancel)
     {
         await using var fixture = new Fixture(subscribe: true);
         await fixture.Service.StartAsync(CancellationToken.None);
@@ -154,9 +156,13 @@ public sealed partial class GlobalSettingsReloadRetryTests
         var first = HandleReloadBroadcastAsync(fixture.Service, "paired");
         var second = HandleReloadBroadcastAsync(fixture.Service, "paired");
         Assert.Equal(2, fixture.ListCalls); // Startup plus one read in flight.
-        firstRead.SetException(new InvalidOperationException("Transient read failure"));
+        if (cancel)
+            firstRead.SetCanceled();
+        else
+            firstRead.SetException(new InvalidOperationException("Transient read failure"));
         await Task.WhenAll(first, second).WaitAsync(TestTimeout);
 
+        Assert.Equal(1, fixture.Logger.FailureCount);
         Assert.Equal(31, await fixture.Service.GetMaxAgenticIterationsAsync());
         await HandleReloadBroadcastAsync(fixture.Service, "paired").WaitAsync(TestTimeout);
         Assert.Equal(3, fixture.ListCalls);

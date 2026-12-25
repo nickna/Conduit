@@ -436,16 +436,11 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
 
     private async Task RetryFailedBroadcastAsync(string requestId, Task firstRead)
     {
-        try
-        {
-            await firstRead;
-        }
-        catch (Exception)
-        {
-            // The first delivery already observes its own error or shutdown.
-            if (!_stopping.IsCancellationRequested)
-                await ObserveBroadcastAsync(requestId, ProcessReloadRequestAsync(requestId));
-        }
+        // The first delivery reports its own failure. A duplicate only needs
+        // the outcome to decide whether to retry a faulted or canceled read.
+        await firstRead.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!firstRead.IsCompletedSuccessfully && !_stopping.IsCancellationRequested)
+            await ObserveBroadcastAsync(requestId, ProcessReloadRequestAsync(requestId));
     }
 
     private async Task CompleteReloadRequestAsync(string requestId, TaskCompletionSource completion)
