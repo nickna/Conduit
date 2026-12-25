@@ -15,6 +15,7 @@ using ConduitLLM.Core.Utilities;
 using ConduitLLM.Providers.Authentication;
 using ConduitLLM.Providers.Common.Models;
 using ConduitLLM.Providers.Configuration;
+using ConduitLLM.Providers.Http;
 using ConduitLLM.Providers.Serialization;
 
 using Microsoft.Extensions.Logging;
@@ -148,7 +149,7 @@ namespace ConduitLLM.Providers
                     "Creating HttpClient instances directly can cause socket exhaustion under load.");
             }
 
-            var client = HttpClientFactory.CreateClient($"{ProviderName}LLMClient");
+            var client = HttpClientFactory.CreateClient(ProviderHttpClientNames.Chat(Provider.ProviderType));
 
             string effectiveApiKey = !string.IsNullOrWhiteSpace(apiKey) ? apiKey : PrimaryKeyCredential.ApiKey!;
             if (string.IsNullOrWhiteSpace(effectiveApiKey))

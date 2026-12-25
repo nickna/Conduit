@@ -7,19 +7,9 @@ namespace ConduitLLM.Providers.Http;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Provider clients request named HttpClients at runtime (see <c>BaseLLMClient.CreateHttpClient</c>,
-/// which builds <c>$"{ProviderName}LLMClient"</c>), and DI registration must configure those exact
-/// names for resilience policies to attach — <see cref="System.Net.Http.IHttpClientFactory"/>
-/// silently returns an unconfigured client for any unknown name. Registration and request sides
-/// must therefore derive names from this class so they can never diverge.
-/// </para>
-/// <para>
-/// The prefixes below are pinned to the literal <c>providerName</c> strings each client passes to
-/// <c>BaseLLMClient</c> today (e.g. <c>"groq"</c>, <c>"OpenAI"</c> via
-/// <c>ProviderType.ToString()</c>, <c>"minimax"</c>). Casing is significant: HttpClient names are
-/// case-sensitive. Do not "normalize" these values — changing a prefix silently detaches every
-/// policy from that provider's traffic. The attachment regression tests in
-/// <c>ProviderHttpClientRegistrationTests</c> pin the resulting names as string literals.
+/// Both registration and <c>BaseLLMClient.CreateHttpClient</c> use <see cref="Chat"/>
+/// with the provider type. Names are case-sensitive and independent of adapter labels
+/// and user-configured display names. An unknown name silently bypasses the retry policy.
 /// </para>
 /// <para>
 /// <see cref="ProviderType.Ultravox"/> and <see cref="ProviderType.ElevenLabs"/> are excluded:

@@ -14,6 +14,7 @@ using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Providers.Exa;
 using ConduitLLM.Providers;
+using ConduitLLM.Providers.Http;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -395,7 +396,7 @@ public sealed class NativeAgenticProviderTests
                 BaseAddress = address, Timeout = Timeout.InfiniteTimeSpan
             };
             var services = new ServiceCollection();
-            foreach (var name in new[] { "openai-compatibleLLMClient", "ExaFunctionClient" })
+            foreach (var name in new[] { ProviderHttpClientNames.Chat(ProviderType.OpenAICompatible), "ExaFunctionClient" })
                 services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false });
             _services = services.BuildServiceProvider();
         }

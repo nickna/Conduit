@@ -2,6 +2,7 @@ using System.Net;
 
 using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
@@ -16,18 +17,14 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using Moq;
-using Moq.Protected;
 
 using Xunit.Abstractions;
 
 namespace ConduitLLM.Tests.Providers.Http
 {
     /// <summary>
-    /// Regression tests for provider HttpClient registration. These exist because the named
-    /// clients requested at runtime (BaseLLMClient: $"{ProviderName}LLMClient") silently received
-    /// unconfigured HttpClients for years — IHttpClientFactory returns a default client for any
-    /// unknown name, so a registration/request name mismatch disables all resilience policies
-    /// without any error.
+    /// An unknown name silently gets a default HttpClient without the provider retry policy.
+    /// Check both the registered names and the transport used by each adapter.
     /// </summary>
     [Trait("Category", "Unit")]
     [Trait("Component", "Providers")]
@@ -38,25 +35,28 @@ namespace ConduitLLM.Tests.Providers.Http
         }
 
         /// <summary>
-        /// The exact named-client strings provider clients request at runtime. Deliberately
-        /// hardcoded literals (NOT derived from ProviderHttpClientNames): this test pins the
-        /// contract between registration and the strings BaseLLMClient actually builds. If a
-        /// prefix in ProviderHttpClientNames changes, this test must fail.
+        /// Pin the case-sensitive client names independently of the production registry.
         /// </summary>
-        public static TheoryData<string> RuntimeClientNames => new()
+        public static TheoryData<ProviderType, string> RuntimeClientNames => new()
         {
-            "OpenAILLMClient",
-            "groqLLMClient",
-            "minimaxLLMClient",
-            "ReplicateLLMClient",
-            "FireworksLLMClient",
-            "CloudflareLLMClient",
-            "OpenRouterLLMClient",
-            "metaLLMClient",
-            "cerebrasLLMClient",
-            "sambanovaLLMClient",
-            "DeepInfraLLMClient",
+            { ProviderType.OpenAI, "OpenAILLMClient" },
+            { ProviderType.Groq, "groqLLMClient" },
+            { ProviderType.Replicate, "ReplicateLLMClient" },
+            { ProviderType.Fireworks, "FireworksLLMClient" },
+            { ProviderType.OpenAICompatible, "OpenAICompatibleLLMClient" },
+            { ProviderType.MiniMax, "minimaxLLMClient" },
+            { ProviderType.Cerebras, "cerebrasLLMClient" },
+            { ProviderType.SambaNova, "sambanovaLLMClient" },
+            { ProviderType.DeepInfra, "DeepInfraLLMClient" },
+            { ProviderType.Cloudflare, "CloudflareLLMClient" },
+            { ProviderType.OpenRouter, "OpenRouterLLMClient" },
+            { ProviderType.Meta, "metaLLMClient" },
+            { ProviderType.Azure, "AzureLLMClient" },
+            { ProviderType.Bedrock, "bedrockLLMClient" },
+            { ProviderType.Vertex, "VertexLLMClient" },
         };
+
+        public static TheoryData<ProviderType> ConfigurableProviders => new(ProviderTypeCatalog.ConfigurableTypes);
 
         private static ServiceProvider BuildServiceProvider(
             IProviderErrorTrackingService? errorTracker = null,
@@ -76,8 +76,10 @@ namespace ConduitLLM.Tests.Providers.Http
 
         [Theory]
         [MemberData(nameof(RuntimeClientNames))]
-        public void AddLLMProviderHttpClients_RegistersPolicyHandlers_ForRuntimeClientName(string clientName)
+        public void AddLLMProviderHttpClients_RegistersPolicyHandlers_ForRuntimeClientName(
+            ProviderType providerType, string clientName)
         {
+            Assert.Equal(clientName, ProviderHttpClientNames.Chat(providerType));
             using var provider = BuildServiceProvider();
 
             var optionsMonitor = provider.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>();
@@ -92,6 +94,7 @@ namespace ConduitLLM.Tests.Providers.Http
         [Fact]
         public void AddLLMProviderHttpClients_RegistersEveryTypeInProviderHttpClientNames()
         {
+            Assert.Equal(ProviderTypeCatalog.ConfigurableTypes.Order(), ProviderHttpClientNames.RegisteredTypes.Order());
             using var provider = BuildServiceProvider();
             var optionsMonitor = provider.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>();
 
@@ -105,40 +108,31 @@ namespace ConduitLLM.Tests.Providers.Http
         }
 
         [Theory]
-        [InlineData(ProviderType.OpenAI)]
-        [InlineData(ProviderType.Groq)]
-        [InlineData(ProviderType.MiniMax)]
-        [InlineData(ProviderType.Replicate)]
-        [InlineData(ProviderType.Fireworks)]
-        [InlineData(ProviderType.Cloudflare)]
-        [InlineData(ProviderType.OpenRouter)]
-        [InlineData(ProviderType.Meta)]
-        [InlineData(ProviderType.Cerebras)]
-        [InlineData(ProviderType.SambaNova)]
-        [InlineData(ProviderType.DeepInfra)]
-        // ProviderType.OpenAICompatible excluded: its runtime name derives from the user-supplied
-        // provider name until the naming convergence lands (PR 2 of the resilience overhaul).
+        [MemberData(nameof(ConfigurableProviders))]
         public async Task ClientCreatedViaRegistry_RequestsTheRegisteredClientName(ProviderType providerType)
         {
-            var requestedNames = new List<string>();
-            var handlerMock = new Mock<HttpMessageHandler>();
-            handlerMock.Protected()
-                .Setup<Task<HttpResponseMessage>>(
-                    "SendAsync",
-                    ItExpr.IsAny<HttpRequestMessage>(),
-                    ItExpr.IsAny<CancellationToken>())
-                .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            var attempts = new List<string?>();
+            using var services = BuildServiceProvider(configure: collection =>
+            {
+                collection.Configure<ProviderRetryOptions>(options =>
                 {
-                    Content = new StringContent("{}"),
+                    options.MaxRetries = 1;
+                    options.InitialDelaySeconds = 0;
                 });
-
-            var factoryMock = new Mock<IHttpClientFactory>();
-            factoryMock
-                .Setup(x => x.CreateClient(Capture.In(requestedNames)))
-                .Returns(() => new HttpClient(handlerMock.Object)
-                {
-                    BaseAddress = new Uri("http://localhost:59999/"),
-                });
+                // Keep the registered handlers and intercept even an accidentally unregistered name.
+                collection.PostConfigureAll<HttpClientFactoryOptions>(options =>
+                    options.HttpMessageHandlerBuilderActions.Add(builder =>
+                    {
+                        builder.PrimaryHandler = new ScriptedHandler(() =>
+                        {
+                            attempts.Add(builder.Name);
+                            return new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                            {
+                                Content = new StringContent("{}"),
+                            };
+                        });
+                    }));
+            });
 
             var provider = new Provider
             {
@@ -147,6 +141,12 @@ namespace ConduitLLM.Tests.Providers.Http
                 ProviderType = providerType,
                 IsEnabled = true,
                 BaseUrl = "http://localhost:59999",
+                Settings = providerType switch
+                {
+                    ProviderType.Bedrock => new() { ["region"] = "us-east-1" },
+                    ProviderType.Vertex => new() { ["project_id"] = "test-project", ["location"] = "us-central1" },
+                    _ => null
+                },
             };
             var keyCredential = new ProviderKeyCredential
             {
@@ -157,13 +157,21 @@ namespace ConduitLLM.Tests.Providers.Http
                 IsEnabled = true,
             };
 
+            if (providerType == ProviderType.Vertex)
+            {
+                keyCredential.SecretSettings = new()
+                {
+                    ["service_account_json"] = """{"type":"service_account","client_email":"test@example.invalid","private_key":"unused"}"""
+                };
+            }
+
             var creator = ClientCreatorRegistry.GetCreator(providerType);
             Assert.NotNull(creator);
 
             var client = creator!(provider, keyCredential, "test-model", new ClientCreationContext
             {
-                LoggerFactory = LoggerFactory.Create(_ => { }),
-                HttpClientFactory = factoryMock.Object,
+                LoggerFactory = services.GetRequiredService<ILoggerFactory>(),
+                HttpClientFactory = services.GetRequiredService<IHttpClientFactory>(),
             });
 
             var request = new ChatCompletionRequest
@@ -172,21 +180,12 @@ namespace ConduitLLM.Tests.Providers.Http
                 Messages = new List<Message> { new Message { Role = MessageRole.User, Content = "hi" } },
             };
 
-            try
-            {
-                await client.CreateChatCompletionAsync(request, cancellationToken: CancellationToken.None);
-            }
-            catch
-            {
-                // The canned 500 response makes the call fail — irrelevant; the factory has
-                // already been asked for a named client by the time the request is sent.
-            }
+            // Bypass the Vertex token exchange so only chat requests reach the transport.
+            var token = providerType == ProviderType.Vertex ? "test-access-token" : null;
+            await Assert.ThrowsAnyAsync<ConduitException>(() => client.CreateChatCompletionAsync(request, token));
 
             var expected = ProviderHttpClientNames.Chat(providerType);
-            Assert.True(
-                requestedNames.Contains(expected),
-                $"{providerType} client requested [{string.Join(", ", requestedNames)}] " +
-                $"but registration configures '{expected}'.");
+            Assert.Equal([expected, expected], attempts);
         }
 
         [Fact]
