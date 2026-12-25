@@ -19,6 +19,11 @@ public sealed class FixtureContext : DbContext
 
 public sealed class FakeSequence<T>;
 
+public sealed class DbBatch
+{
+    public object? ExecuteScalar() => null;
+}
+
 public static class SameNamedExtensions
 {
     public static Task<List<T>> ToListAsync<T>(this FakeSequence<T> source,
@@ -106,6 +111,13 @@ public static class SemanticCases
 
     public static Task<int> NpgsqlAdoCommand(Npgsql.NpgsqlCommand command, CancellationToken token) =>
         command.ExecuteNonQueryAsync(token);
+
+    public static Task NpgsqlBatchReader(Npgsql.NpgsqlBatch batch, CancellationToken token) =>
+        batch.ExecuteReaderAsync(token);
+
+    public static object? FrameworkBatchScalar(System.Data.Common.DbBatch batch) => batch.ExecuteScalar();
+
+    public static object? CustomBatchScalar(DbBatch batch) => batch.ExecuteScalar();
 
 #if CONDUIT_NATIVE_AOT
     public static Task<List<Widget>> NativeProfileOnly(FixtureContext context, CancellationToken token) =>

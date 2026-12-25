@@ -185,7 +185,9 @@ public sealed class EfQueryInventoryAnalyzer : DiagnosticAnalyzer
         }
 
         if (IsProviderFunction(method)) return "ef.provider-function";
-        if (AdoMethods.Contains(name) && Inherits(type, "System.Data.Common", "DbCommand", "System.Data.Common"))
+        if (AdoMethods.Contains(name)
+            && (Inherits(type, "System.Data.Common", "DbCommand", "System.Data.Common")
+                || Inherits(type, "System.Data.Common", "DbBatch", "System.Data.Common")))
             return "ado";
 
         if (IsLinqType(type, "Queryable") && root.Status != "none")

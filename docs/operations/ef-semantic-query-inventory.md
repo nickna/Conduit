@@ -73,8 +73,10 @@ and [resume checks](../../Tests/ConduitLLM.EfQueryInventoryTests/ResumeContracts
   inputs reconciled. Runtime reachability remains `UNKNOWN`. Collection
   cannot establish full runtime coverage, native publication or repository parity.
 - Check the root and expression dependencies even for `ef.sync-enumeration`.
-  An `unknown` root might refer to an in-memory helper. Recognized `DbCommand`
-  calls count as ADO.NET execution. Simple `GetDbConnection` access does not.
+  An `unknown` root might refer to an in-memory helper. The analyzer records
+  execution calls on `DbCommand`, `DbBatch` and their subclasses as `ado`.
+  A batch contributes one call site regardless of how many statements it
+  contains. Simple `GetDbConnection` access does not count as execution.
 - Treat inactive text and the conditional exclusion ledger as search hints.
   Files outside the compilation can match on comments or strings. Implicit
   enumeration, unlisted APIs such as `Enumerable.ToLookup`, generated
