@@ -27,8 +27,8 @@ namespace ConduitLLM.Admin.Models.Models
         /// - Canonical name: "gpt-4"
         /// - Provider model ID: "gpt-4-0613" (OpenAI), "my-custom-deployment" (Azure), etc.
         /// 
-        /// This identifier is pulled from the ModelIdentifier table for the specific provider,
-        /// or falls back to the canonical model name if no specific identifier is configured.
+        /// The provider list prefers an enabled primary identifier, breaking ties by lowest
+        /// association ID. It omits models without an enabled identifier for this provider.
         /// </remarks>
         /// <example>gpt-4-0613</example>
         /// <example>my-azure-gpt4-deployment</example>

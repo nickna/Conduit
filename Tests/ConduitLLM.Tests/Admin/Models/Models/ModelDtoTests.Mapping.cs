@@ -1,4 +1,6 @@
+using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Models.Models;
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using AwesomeAssertions;
 
@@ -132,84 +134,32 @@ namespace ConduitLLM.Tests.Admin.Models.Models
         }
 
         [Fact]
-        public void Should_Map_Entity_To_ModelWithProviderIdDto()
+        public void ToProviderDto_MultipleEnabledIdentifiers_PrefersPrimaryThenLowestId()
         {
-            // Arrange
-            var entity = new Model
+            var model = new Model
             {
-                Id = 99,
-                Name = "claude-3-opus",
-                ModelSeriesId = 2,
-                SupportsChat = true,
-                MaxInputTokens = 200000,
-                MaxOutputTokens = 4096,
-                Identifiers = new List<ModelProviderTypeAssociation>
-                {
-                    new ModelProviderTypeAssociation
-                    {
-                        Id = 1,
-                        ModelId = 99,
-                        Provider = null, // Provider type not set in this test
-                        Identifier = "claude-3-opus-20240229",
-                        IsPrimary = true
-                    },
-                    new ModelProviderTypeAssociation
-                    {
-                        Id = 2,
-                        ModelId = 99,
-                        Provider = null, // Provider type not set in this test
-                        Identifier = "my-claude-deployment",
-                        IsPrimary = false
-                    }
-                },
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
+                Name = "canonical",
+                Identifiers =
+                [
+                    new() { Id = 1, Provider = ProviderType.Groq, Identifier = "secondary" },
+                    new() { Id = 3, Provider = ProviderType.Groq, Identifier = "later", IsPrimary = true },
+                    new() { Id = 2, Provider = ProviderType.Groq, Identifier = "preferred", IsPrimary = true }
+                ]
             };
 
-            // Act - simulate controller logic for provider-specific DTO
-            // Since Provider is null in this test, just use the primary identifier
-            var providerIdentifier = entity.Identifiers?.FirstOrDefault(i => i.IsPrimary)?.Identifier 
-                ?? entity.Name;
+            var dto = model.ToProviderDto(ProviderType.Groq);
 
-            var dto = new ModelWithProviderIdDto
-            {
-                Id = entity.Id,
-                Name = entity.Name,
-                ModelSeriesId = entity.ModelSeriesId,
-                ProviderModelId = providerIdentifier,
-                IsActive = entity.IsActive,
-                CreatedAt = entity.CreatedAt,
-                UpdatedAt = entity.UpdatedAt
-            };
-
-            // Assert
-            dto.Should().NotBeNull();
-            dto.ProviderModelId.Should().Be("claude-3-opus-20240229");
-            dto.Name.Should().Be("claude-3-opus");
+            Assert.NotNull(dto);
+            Assert.Equal("preferred", dto.ProviderModelId);
+            Assert.Equal(model.Name, dto.Name);
         }
 
         [Fact]
-        public void Should_Use_Model_Name_As_Fallback_For_ProviderModelId()
+        public void ToProviderDto_NoIdentifiers_ReturnsNull()
         {
-            // Arrange
-            var entity = new Model
-            {
-                Id = 1,
-                Name = "generic-model",
-                ModelSeriesId = 1,
-                Identifiers = new List<ModelProviderTypeAssociation>(), // No identifiers
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            };
+            var model = new Model { Name = "generic-model" };
 
-            // Act - Since no identifiers are present, fallback to name
-            var providerIdentifier = entity.Identifiers?.FirstOrDefault()?.Identifier 
-                ?? entity.Name; // Fallback to name
-
-            // Assert
-            providerIdentifier.Should().Be("generic-model");
+            Assert.Null(model.ToProviderDto(ProviderType.Groq));
         }
 
         // Helper methods that mirror controller mapping logic

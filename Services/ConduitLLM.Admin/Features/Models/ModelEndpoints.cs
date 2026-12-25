@@ -199,7 +199,7 @@ namespace ConduitLLM.Admin.Endpoints
             }
 
             var models = await _modelRepository.GetByProviderAsync(providerType);
-            return Ok(models.Select(model => model.ToProviderDto(providerType)));
+            return Ok(models.Select(model => model.ToProviderDto(providerType)).OfType<ModelWithProviderIdDto>());
         }
 
         /// <summary>
