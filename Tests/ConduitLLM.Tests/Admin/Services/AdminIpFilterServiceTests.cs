@@ -8,6 +8,7 @@ using ConduitLLM.Configuration.Options;
 using AwesomeAssertions;
 
 using ConduitLLM.Configuration.Messaging;
+using ConduitLLM.Core.Events;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -420,6 +421,27 @@ namespace ConduitLLM.Tests.Admin.Services
                     writes.Any(item => item.Key == "IpFilter:BypassForAdminUi" && item.Value == "True") &&
                     writes.Any(item => item.Key == "IpFilter:ExcludedEndpoints" && item.Value == "[\"/health\"]")),
                 default), Times.Once);
+        }
+
+        [Fact]
+        public async Task UpdateIpFilterSettingsAsync_PairedNotifications_ShareOneReloadPerCommit()
+        {
+            var notifications = new List<GlobalSettingChanged>();
+            _mockEventBus.Setup(bus => bus.PublishAsync(It.IsAny<GlobalSettingChanged>(), It.IsAny<CancellationToken>()))
+                .Callback<GlobalSettingChanged, CancellationToken>((message, _) => notifications.Add(message))
+                .Returns(Task.CompletedTask);
+
+            Assert.True((await _service.UpdateIpFilterSettingsAsync(new() { IsEnabled = true })).Success);
+            Assert.True((await _service.UpdateIpFilterSettingsAsync(new() { IsEnabled = false })).Success);
+
+            Assert.Equal(4, notifications.Count);
+            Assert.Equal(4, notifications.Select(message => message.EventId).Distinct().Count());
+            Assert.NotEqual(notifications[0].ReloadRequestId, notifications[2].ReloadRequestId);
+            foreach (var pair in notifications.Chunk(2))
+            {
+                Assert.Equal(["IpFilter:Enabled", "IpFilter:DefaultAllow"], pair.Select(message => message.SettingKey));
+                Assert.Equal(pair[0].ReloadRequestId, pair[1].ReloadRequestId);
+            }
         }
 
         [Fact]

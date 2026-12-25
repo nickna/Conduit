@@ -54,10 +54,14 @@ public sealed class RoutingDefaultsEndpointsTests : IDisposable
     public async Task StructuredAndIndependentEditsRefreshWarmGatewayAndUseTheSeparateSwitch()
     {
         await _repository.UpsertAsync("Routing.Defaults", """{"chatRoutingEnabled":false,"speedWeight":0.55}""");
-        using var gateway = new ServiceCollection().AddSingleton<IGlobalSettingRepository>(_repository).BuildServiceProvider();
+        var reads = new Mock<IGlobalSettingRepository>();
+        reads.Setup(repository => repository.ListAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken token) => _repository.ListAsync(token));
+        using var gateway = new ServiceCollection().AddSingleton(reads.Object).BuildServiceProvider();
         var cache = new GlobalSettingsCacheService(gateway.GetRequiredService<IServiceScopeFactory>(),
             NullLogger<GlobalSettingsCacheService>.Instance);
         await cache.ReloadAllSettingsAsync();
+        reads.Invocations.Clear();
         var handler = new GlobalSettingCacheInvalidationHandler(cache, NullLogger<GlobalSettingCacheInvalidationHandler>.Instance);
         var notifications = new List<GlobalSettingChanged>();
         _events.Setup(bus => bus.PublishAsync(It.IsAny<GlobalSettingChanged>(), It.IsAny<CancellationToken>()))
@@ -77,6 +81,8 @@ public sealed class RoutingDefaultsEndpointsTests : IDisposable
         Assert.Equal(["Routing.Defaults", "Routing.Chat.Enabled"], notifications.Select(change => change.SettingKey));
         Assert.Equal(["Updated", "Created"], notifications.Select(change => change.ChangeType));
         Assert.Equal(notifications[0].CorrelationId, notifications[1].CorrelationId);
+        Assert.NotEqual(notifications[0].EventId, notifications[1].EventId);
+        reads.Verify(repository => repository.ListAsync(It.IsAny<CancellationToken>()), Times.Once);
         Assert.All(notifications, change => Assert.True(change.SettingId > 0));
         var disabled = cache.GetRoutingDefaults();
         Assert.False(disabled.ChatRoutingEnabled);
@@ -95,6 +101,7 @@ public sealed class RoutingDefaultsEndpointsTests : IDisposable
         Assert.Equal(policy, await cache.GetSettingValueAsync("Routing.Defaults"));
         Assert.False((await ReadAsync()).ChatRoutingEnabled);
         (await WriteKeyAsync("Routing.Chat.Enabled", "true")).EnsureSuccessStatusCode();
+        reads.Verify(repository => repository.ListAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
         var enabled = await ReadAsync();
         Assert.True(enabled.ChatRoutingEnabled);
         Assert.Equal(0.9m, enabled.SpeedWeight);

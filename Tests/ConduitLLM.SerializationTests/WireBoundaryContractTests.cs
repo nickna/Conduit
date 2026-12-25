@@ -91,6 +91,28 @@ public sealed class WireBoundaryContractTests
     }
 
     [Fact]
+    public void GlobalSettingChanged_WolverinePreservesCommitIdentityAndAcceptsOlderEvents()
+    {
+        var transport = new WolverineOptions();
+        transport.UseSystemTextJsonForSerialization(CoreMessagingJsonContext.Configure);
+        GlobalSettingChanged Read(byte[] data) => Assert.IsType<GlobalSettingChanged>(
+            transport.DefaultSerializer.ReadFromData(typeof(GlobalSettingChanged), new Envelope { Data = data }));
+
+        var legacy = Read("""{"eventId":"earlier","correlationId":"request","settingKey":"Routing.Defaults"}"""u8.ToArray());
+        Assert.Equal("earlier", legacy.ReloadRequestId);
+        var oldShape = Encoding.UTF8.GetString(transport.DefaultSerializer.WriteMessage(legacy));
+        Assert.DoesNotContain("commitId", oldShape);
+        Assert.DoesNotContain("reloadRequestId", oldShape);
+        Assert.Equal("earlier", (legacy with { CommitId = Guid.Empty }).ReloadRequestId);
+
+        var current = legacy with { CommitId = Guid.NewGuid() };
+        var restored = Read(transport.DefaultSerializer.WriteMessage(current));
+        Assert.Equal(current.CommitId, restored.CommitId);
+        Assert.Equal(current.ReloadRequestId, restored.ReloadRequestId);
+        Assert.NotEqual(current.EventId, restored.ReloadRequestId);
+    }
+
+    [Fact]
     public void Wolverine_metadata_preserves_nested_runtime_json_types()
     {
         var value = new MediaGenerationCompleted

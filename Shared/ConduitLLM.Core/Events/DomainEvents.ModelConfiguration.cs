@@ -53,6 +53,14 @@ namespace ConduitLLM.Core.Events
     /// </summary>
     public record GlobalSettingChanged : DomainEvent
     {
+        /// <summary>Shared only by notifications from a single atomic settings write.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid? CommitId { get; init; }
+
+        /// <summary>Single-key writes and older messages retain their individual reload identity.</summary>
+        [JsonIgnore]
+        public string ReloadRequestId => CommitId is { } id && id != Guid.Empty ? $"settings:{id:N}" : EventId;
+
         /// <summary>
         /// Global setting database ID
         /// </summary>

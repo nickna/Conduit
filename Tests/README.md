@@ -81,6 +81,11 @@ x64 toolchain and services for the published probes.
 | [PostgreSQL operations](ConduitLLM.PersistenceAotTests/Program.cs) | [Persistence smoke script](../scripts/aot/persistence-native-smoke.ps1) publishes and runs the probe with `DATABASE_URL` pointing to disposable PostgreSQL. |
 | [Persisted value converters](ConduitLLM.PersistenceConverterAotTests/Program.cs) | [Converter smoke script](../scripts/aot/persistence-converter-native-smoke.ps1) requires Linux x64, a disposable `DATABASE_URL` and fresh output directories. |
 
+For coupled global settings, compare the [managed and typed PostgreSQL tests](ConduitLLM.IntegrationTests/Tests/GlobalSettingRepositoryParityTests.cs)
+with the [native mutation probe](ConduitLLM.PersistenceAotTests/GlobalSettingMutationPersistenceProbe.cs).
+The probe checks the IDs and change types used for notifications, rollback when
+the second write fails, and a successful retry on the same database connection.
+
 ## Benchmarks
 
 Use Release for [BenchmarkDotNet](ConduitLLM.Benchmarks/Program.cs). List the
