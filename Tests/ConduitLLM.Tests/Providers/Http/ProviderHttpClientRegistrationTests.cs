@@ -217,6 +217,37 @@ namespace ConduitLLM.Tests.Providers.Http
         }
 
         [Fact]
+        public async Task RegisteredClient_TrackedStreamingRetry_DoesNotReadDiscardedErrorBody()
+        {
+            var name = ProviderHttpClientNames.Chat(ProviderType.OpenAICompatible);
+            var tracker = new Mock<IProviderErrorTrackingService>();
+            var attempts = 0;
+            using var body = new ReadTrackingContent();
+            using var provider = BuildServiceProvider(tracker.Object, services =>
+            {
+                services.Configure<ProviderRetryOptions>(options =>
+                {
+                    options.MaxRetries = 1;
+                    options.InitialDelaySeconds = 0;
+                });
+                services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() =>
+                    new ScriptedHandler(() => ++attempts == 1
+                        ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = body }
+                        : new HttpResponseMessage(HttpStatusCode.OK)));
+            });
+
+            using var key = ProviderKeyContext.Set(keyId: 42, providerId: 7);
+            using var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(name);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "http://localhost:59999/v1/chat/completions");
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(2, attempts);
+            Assert.False(body.WasRead);
+            tracker.Verify(x => x.TrackErrorAsync(It.IsAny<ProviderErrorInfo>()), Times.Never);
+        }
+
+        [Fact]
         public async Task RegisteredClient_WithErrorTracking_AttributesRateLimitErrorsToCurrentKey()
         {
             var trackedErrors = new List<ProviderErrorInfo>();
@@ -248,6 +279,23 @@ namespace ConduitLLM.Tests.Providers.Http
                 Assert.Equal(7, e.ProviderId);
                 Assert.Equal(ProviderErrorType.RateLimitExceeded, e.ErrorType);
             });
+        }
+
+        private sealed class ReadTrackingContent : HttpContent
+        {
+            public bool WasRead { get; private set; }
+
+            protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+            {
+                WasRead = true;
+                return Task.CompletedTask;
+            }
+
+            protected override bool TryComputeLength(out long length)
+            {
+                length = 0;
+                return false;
+            }
         }
 
         private sealed class ScriptedHandler : HttpMessageHandler
