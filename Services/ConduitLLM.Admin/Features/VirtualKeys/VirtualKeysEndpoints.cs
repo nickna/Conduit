@@ -67,7 +67,7 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
         group.MapPatch("/{id}", ([FromServices] VirtualKeysEndpoints endpoints, int id, JsonMergePatch<UpdateVirtualKeyRequestDto> patch, HttpContext context) => endpoints.UpdateKey(id, patch.Changes, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
             .AcceptsJsonMergePatch<UpdateVirtualKeyRequestDto>()
             .WithName("VirtualKeys_Update")
-            .Produces<AdminProblemDetails>(409, "application/problem+json")
+            .WithFundingConflicts()
             .WithSummary("Updates an existing virtual key")
             .WithParameterDescription("id", "The ID of the key to update").Produces<VirtualKeyDto>().Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound)

@@ -23637,6 +23637,17 @@ export interface operations {
           "application/json": components["schemas"]["SecurityErrorResponse"];
         };
       };
+      /** @description Conflict */
+      409: {
+        headers: {
+          /** @description Request identifier for support and distributed tracing. */
+          "x-request-id"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["AdminProblemDetails"];
+        };
+      };
       /** @description The request Content-Type is not supported. */
       415: {
         headers: {

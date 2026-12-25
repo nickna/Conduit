@@ -76,16 +76,17 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces<VirtualKeyGroupDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/", ([FromServices] VirtualKeyGroupsEndpoints endpoints, CreateVirtualKeyGroupRequestDto request) => endpoints.CreateGroup(request))
                 .WithName("VirtualKeyGroups_Create")
+                .WithFundingConflicts()
                 .WithSummary("Create a new virtual key group").Produces<VirtualKeyGroupDto>(StatusCodes.Status201Created);
             group.MapPatch("/{id}", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, JsonMergePatch<UpdateVirtualKeyGroupRequestDto> patch, HttpContext context) => endpoints.UpdateGroup(id, patch.Changes, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
                 .AcceptsJsonMergePatch<UpdateVirtualKeyGroupRequestDto>()
                 .WithName("VirtualKeyGroups_Update")
-                .Produces<AdminProblemDetails>(409, "application/problem+json")
+                .WithFundingConflicts()
                 .WithSummary("Update a virtual key group")
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces<VirtualKeyGroupDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/{id}/adjust-balance", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, AdjustBalanceDto request, HttpContext context) => endpoints.AdjustBalance(id, request, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
                 .WithName("VirtualKeyGroups_AdjustBalance")
-                .Produces<AdminProblemDetails>(409, "application/problem+json")
+                .WithFundingConflicts()
                 .WithSummary("Adjust the balance of a virtual key group")
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces<VirtualKeyGroupDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
             group.MapDelete("/{id}", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, HttpContext context) => endpoints.DeleteGroup(id, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
