@@ -58,10 +58,11 @@ public sealed class MediaProviderAcceptanceTests
         var http = new AcceptanceHttp(name);
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(x => x.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(http, disposeHandler: false));
+        const string miniMaxModel = "MiniMax-Hailuo-02";
         ILLMClient client = name switch
         {
             "replicate" => new ReplicateClient(provider, key, "owner/model", NullLogger.Instance, factory.Object),
-            "minimax" => new MiniMaxClient(provider, key, "MiniMax-Hailuo-02", NullLogger<MiniMaxClient>.Instance, factory.Object),
+            "minimax" => new MiniMaxClient(provider, key, miniMaxModel, NullLogger<MiniMaxClient>.Instance, factory.Object),
             _ => new OpenRouterClient(provider, key, "google/veo-3", NullLogger.Instance, factory.Object)
         };
         MediaProviderOperation? recorded = null;
@@ -71,7 +72,7 @@ public sealed class MediaProviderAcceptanceTests
             throw new IOException("Injected persistence failure after provider acceptance");
         });
         var failure = await Assert.ThrowsAnyAsync<Exception>(() => video ? ((IVideoGenerationClient)client).CreateVideoAsync(new()
-            { Model = "test-model", Prompt = "capture this operation" }) : client.CreateImageAsync(new()
+            { Model = name == "minimax" ? miniMaxModel : "test-model", Prompt = "capture this operation" }) : client.CreateImageAsync(new()
             { Model = "test-model", Prompt = "capture this operation" }));
         Assert.True(recorded != null, failure.ToString()); Assert.Equal("original-operation", recorded.OperationId);
         Assert.Equal(17, recorded.ProviderId); Assert.Equal(7, recorded.CredentialId);
