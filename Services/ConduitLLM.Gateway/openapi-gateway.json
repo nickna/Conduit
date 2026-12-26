@@ -13960,6 +13960,13 @@
               "null",
               "string"
             ]
+          },
+          "generated_image_count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
