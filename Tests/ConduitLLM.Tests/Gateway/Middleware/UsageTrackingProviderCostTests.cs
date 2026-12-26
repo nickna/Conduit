@@ -53,6 +53,37 @@ public class UsageTrackingProviderCostTests
         var tracked = await TrackAsync(false, true, usage, [], new ProviderCostBillingPolicy(), null,
             costs, subscription: new SubscriptionTierPolicy("PRO", 10, 300));
         Assert.Equal(.00102060m, Assert.Single(tracked.QueuedCosts));
+        Assert.Equal(.000378m, Assert.Single(tracked.Logs).CachedReadSavings);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Subscription_CacheSavingsAndWritePremiumRoundOnceAcrossRoutes(bool streaming)
+    {
+        var policy = new ProviderCostBillingPolicy();
+        var first = TokenUsage(null);
+        first.CachedInputTokens = first.CachedWriteTokens = 1;
+        var second = TokenUsage(null);
+        second.CachedInputTokens = second.CachedWriteTokens = 1;
+        var aggregate = new Usage { PromptTokens = 20, CompletionTokens = 10, TotalTokens = 30,
+            CachedInputTokens = 2, CachedWriteTokens = 2 };
+        var tracked = await TrackAsync(streaming, true, aggregate,
+            [new() { Iteration = 1, Usage = first }, new() { Iteration = 2, Usage = second }],
+            policy, reportedCost: null, modelCost: new ModelCost
+            {
+                Id = 17, IsActive = true, InputCostPerMillionTokens = 1m, OutputCostPerMillionTokens = 2m,
+                CachedInputCostPerMillionTokens = .98m, CachedInputWriteCostPerMillionTokens = 1.06m
+            }, routes:
+            [
+                new(1, 1, ProviderType.OpenRouter, 17, policy, true),
+                new(2, 2, ProviderType.Groq, 17, policy, true)
+            ], subscription: new SubscriptionTierPolicy("ENTERPRISE", 25, 2000));
+
+        var log = Assert.Single(tracked.Logs);
+        Assert.Equal(.00000003m, log.CachedReadSavings);
+        Assert.Equal(.00000009m, log.CacheWritePremium);
+        Assert.Equal(log.Cost, Assert.Single(tracked.QueuedCosts));
     }
 
     public static IEnumerable<object[]> CallCostCases()

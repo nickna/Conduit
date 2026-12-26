@@ -279,6 +279,7 @@ namespace ConduitLLM.Gateway.Middleware
 
             try
             {
+                var subscription = context.Features.Get<SubscriptionTierPolicy>();
                 decimal savings = 0m, premium = 0m;
                 if (snapshot.HasMultipleRoutes)
                 {
@@ -290,8 +291,9 @@ namespace ConduitLLM.Gateway.Middleware
                     await AddSavingsAsync(usage, snapshot.ProviderRoute);
                 }
 
-                context.Items[HttpContextKeys.CachedReadSavings] = savings;
-                context.Items[HttpContextKeys.CacheWritePremium] = premium;
+                // The logged deltas use the same customer rate as the debit, rounded once per request.
+                context.Items[HttpContextKeys.CachedReadSavings] = subscription?.Apply(savings) ?? savings;
+                context.Items[HttpContextKeys.CacheWritePremium] = subscription?.Apply(premium) ?? premium;
 
                 async Task AddSavingsAsync(Usage part, ProviderBillingRoute? route)
                 {
@@ -305,7 +307,7 @@ namespace ConduitLLM.Gateway.Middleware
                             ? await costCalculationService.CalculateCacheSavingsByIdAsync(id, part)
                             : await costCalculationService.CalculateCacheSavingsAsync(model, part);
                         savings += amount;
-                        PromptCachingMetrics.RecordSavings(model, provider, Convert.ToDouble(amount));
+                        PromptCachingMetrics.RecordSavings(model, provider, Convert.ToDouble(subscription?.ApplyUnrounded(amount) ?? amount));
                     }
                     if (part.CachedWriteTokens is > 0)
                     {
@@ -313,7 +315,7 @@ namespace ConduitLLM.Gateway.Middleware
                             ? await costCalculationService.CalculateCacheWritePremiumByIdAsync(id, part)
                             : await costCalculationService.CalculateCacheWritePremiumAsync(model, part);
                         premium += amount;
-                        PromptCachingMetrics.RecordWritePremium(model, provider, Convert.ToDouble(amount));
+                        PromptCachingMetrics.RecordWritePremium(model, provider, Convert.ToDouble(subscription?.ApplyUnrounded(amount) ?? amount));
                     }
                 }
             }

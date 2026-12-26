@@ -22,13 +22,14 @@ public sealed record SubscriptionTierPolicy
 
     /// <summary>Round one complete customer charge to the ledger's eight places.</summary>
     public decimal Apply(decimal basePrice) =>
-        decimal.Round(Discount(basePrice), 8, MidpointRounding.AwayFromZero);
+        decimal.Round(ApplyUnrounded(basePrice), 8, MidpointRounding.AwayFromZero);
 
     /// <summary>Never round a positive maximum down below the final charge.</summary>
     public decimal Reserve(decimal maximum) =>
-        decimal.Round(Discount(maximum), 8, MidpointRounding.ToPositiveInfinity);
+        decimal.Round(ApplyUnrounded(maximum), 8, MidpointRounding.ToPositiveInfinity);
 
-    private decimal Discount(decimal amount) => DiscountV1(amount, UsageDiscountPct);
+    /// <summary>Scale a component for per-route analytics. Round only the complete request amount.</summary>
+    public decimal ApplyUnrounded(decimal amount) => DiscountV1(amount, UsageDiscountPct);
 
     internal static decimal DiscountV1(decimal amount, int percent)
     {
