@@ -60,7 +60,14 @@ async function exerciseKeyAndImportWorkflows(page, origin) {
   const resources = new Map([
     ['virtual-keys', keys],
     ['virtual-key-groups', [{ id: 1, groupName: 'Synthetic', balance: 1, createdAt: timestamp }]],
-    ['function-configurations', [{ id: 7, configurationName: 'Workflow search', providerType: 'exa', isEnabled: true }]],
+    ['function-configurations', [{
+      id: 7,
+      configurationName: 'Workflow search',
+      providerType: 'exa',
+      purpose: 'search',
+      defaultExecutionMode: 'synchronous',
+      isEnabled: true,
+    }]],
     ['model-provider-mappings', mappings],
     ['model-costs', []],
     ['providers', [{ id: 1, providerType: 'openai', providerName: 'Synthetic', isEnabled: true }]],
