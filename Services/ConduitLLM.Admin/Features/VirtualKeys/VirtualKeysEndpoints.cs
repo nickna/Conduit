@@ -1,5 +1,7 @@
 using ConduitLLM.Core.OpenApi;
+using ConduitLLM.Persistence.Funding;
 using ConduitLLM.Admin.Auditing;
+using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Interfaces;
@@ -20,6 +22,7 @@ namespace ConduitLLM.Admin.Endpoints;
 public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
 {
     private readonly IAdminVirtualKeyService _virtualKeyService;
+    private readonly IFundingStore? _funding;
 
     /// <summary>
     /// Initializes the Virtual Keys endpoint handler.
@@ -27,13 +30,16 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
     /// <param name="virtualKeyService">The virtual key service</param>
     /// <param name="httpContextAccessor">Accessor for the current request context</param>
     /// <param name="logger">The logger</param>
+    /// <param name="funding">Wallet binding protections for group reassignment.</param>
     public VirtualKeysEndpoints(
         IAdminVirtualKeyService virtualKeyService,
         IHttpContextAccessor httpContextAccessor,
-        ILogger<VirtualKeysEndpoints> logger)
+        ILogger<VirtualKeysEndpoints> logger,
+        IFundingStore? funding = null)
         : base(null, httpContextAccessor, logger)
     {
         _virtualKeyService = virtualKeyService ?? throw new ArgumentNullException(nameof(virtualKeyService));
+        _funding = funding;
     }
 
     public static IEndpointRouteBuilder MapVirtualKeysEndpoints(IEndpointRouteBuilder app)
@@ -61,6 +67,7 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
         group.MapPatch("/{id}", ([FromServices] VirtualKeysEndpoints endpoints, int id, JsonMergePatch<UpdateVirtualKeyRequestDto> patch, HttpContext context) => endpoints.UpdateKey(id, patch.Changes, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
             .AcceptsJsonMergePatch<UpdateVirtualKeyRequestDto>()
             .WithName("VirtualKeys_Update")
+            .WithFundingConflicts()
             .WithSummary("Updates an existing virtual key")
             .WithParameterDescription("id", "The ID of the key to update").Produces<VirtualKeyDto>().Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound)
@@ -164,6 +171,15 @@ public partial class VirtualKeysEndpoints : AdminEndpointHandlerBase
     public async Task<IResult> UpdateKey(int id, MergePatch<UpdateVirtualKeyRequestDto> patch,
         ResourcePrecondition? precondition = null, CancellationToken cancellationToken = default)
     {
+        if (patch.Value.VirtualKeyGroupId is int target && _funding is not null)
+        {
+            var key = await _virtualKeyService.GetVirtualKeyByIdAsync(id) ?? throw new KeyNotFoundException();
+            if (target != key.VirtualKeyGroupId &&
+                (await _funding.IsBoundAsync(key.VirtualKeyGroupId, cancellationToken) ||
+                 await _funding.IsBoundAsync(target, cancellationToken)))
+                return Conflict("Keys cannot move to or from a group bound to a wallet.");
+        }
+
         var result = await _virtualKeyService.PatchVirtualKeyAsync(id, patch, precondition, cancellationToken)
             ?? throw new KeyNotFoundException();
 

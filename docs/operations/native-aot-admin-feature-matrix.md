@@ -21,6 +21,7 @@ after authentication, IP filtering, rate limiting and authorization.
 | IP filters | Manage rules, inspect and update settings, check an address and list enabled or per-key rules. Conditional updates enforce version preconditions. |
 | Batches | Inspect history and details, cancel jobs and download private files under `/v1/admin/batches`. |
 | Authentication | Issue ephemeral master keys. The ordinary master-key and Bearer checks still apply. |
+| Wallet funding | Post funding, look up receipts, renew or pause admission, export postings and read a balance snapshot. These five routes require a dedicated funding service bearer credential and a matching wallet binding. |
 
 For a matched but excluded `/v1/admin` endpoint the middleware returns
 `501` with `application/problem+json` and code `not_implemented` before

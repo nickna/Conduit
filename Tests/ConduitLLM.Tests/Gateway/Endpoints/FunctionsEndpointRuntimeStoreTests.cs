@@ -72,7 +72,8 @@ public sealed class FunctionsEndpointRuntimeStoreTests
             fixture.Execution.IsIdempotencyReplay = true;
             fixture.Configuration = null;
         }
-        var filter = new FunctionExecutionAdmissionFilter(keys.Object, Mock.Of<ILogger<RequireBalanceEndpointFilter>>());
+        var filter = new FunctionExecutionAdmissionFilter(keys.Object,
+            Mock.Of<ILogger<RequireBalanceEndpointFilter>>(), Mock.Of<IFundingAdmissionReader>());
         var result = await filter.InvokeAsync(EndpointFilterInvocationContext.Create(fixture.Context, fixture.Request),
             async _ => await fixture.ExecuteAsync());
         using var body = await fixture.RenderAsync(Assert.IsAssignableFrom<IResult>(result), entitled ? 200 : 403);

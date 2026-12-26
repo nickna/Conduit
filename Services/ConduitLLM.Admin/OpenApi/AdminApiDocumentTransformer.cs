@@ -51,7 +51,7 @@ public sealed class AdminApiDocumentTransformer : ApiDocumentTransformer
     public AdminApiDocumentTransformer()
         : base(
             "ConduitLLM Admin API",
-            "Administrative API for ConduitLLM - Requires X-Master-Key header for authentication",
+            "ConduitLLM Admin requires X-Master-Key except on funding routes, which require a dedicated service bearer credential.",
             ApiKeySecurityOperationTransformer.SecuritySchemeName,
             new OpenApiSecurityScheme
             {

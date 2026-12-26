@@ -1,20 +1,43 @@
-using ConduitLLM.Core.OpenApi;
+using ConduitLLM.Admin.Security;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.OpenApi;
+using Microsoft.OpenApi;
 
 namespace ConduitLLM.Admin.OpenApi;
 
-/// <summary>
-/// Publishes the Admin API's security requirement from endpoint authorization metadata.
-/// </summary>
-public sealed class ApiKeySecurityOperationTransformer : AuthorizedOperationSecurityTransformer
+/// <summary>Documents the credential checked by Admin SecurityService on every published route.</summary>
+public sealed class ApiKeySecurityOperationTransformer : IOpenApiOperationTransformer
 {
     public const string SecuritySchemeName = "MasterKey";
 
-    // SecurityService checks the master key on every published Admin route,
-    // including routes without authorization metadata or marked AllowAnonymous.
-    protected override bool MiddlewareRequiresAuthentication => true;
+    internal static bool RequiresFundingCredential(OpenApiOperationTransformerContext context) =>
+        context.Description.ActionDescriptor.EndpointMetadata.OfType<IAuthorizeData>()
+            .Any(data => data.Policy == FundingAuthentication.Policy);
 
-    public ApiKeySecurityOperationTransformer()
-        : base(SecuritySchemeName)
+    public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context,
+        CancellationToken cancellationToken)
     {
+        var document = context.Document ?? throw new InvalidOperationException("An OpenAPI document is required.");
+        var scheme = SecuritySchemeName;
+        if (RequiresFundingCredential(context))
+        {
+            scheme = FundingAuthentication.Policy;
+            document.Components ??= new OpenApiComponents();
+            document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+            document.Components.SecuritySchemes.TryAdd(scheme, new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "opaque funding service key",
+                Description = "Dedicated server credential scoped to the service and environment of the wallet binding."
+            });
+        }
+
+        operation.Security =
+        [
+            new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(scheme, document, null)] = [] }
+        ];
+        return Task.CompletedTask;
     }
 }

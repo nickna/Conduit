@@ -1,6 +1,11 @@
+using ConduitLLM.Configuration.Services;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Gateway.Options;
+using ConduitLLM.Persistence.Interfaces;
+
+using Microsoft.Extensions.Options;
 
 namespace ConduitLLM.Gateway.Endpoints;
 
@@ -8,13 +13,16 @@ namespace ConduitLLM.Gateway.Endpoints;
 public class RequireBalanceEndpointFilter : IEndpointFilter
 {
     private readonly IVirtualKeyRuntimeService _virtualKeyService;
+    private readonly IFundingAdmissionReader _funding;
     private protected ILogger<RequireBalanceEndpointFilter> Logger { get; }
 
     public RequireBalanceEndpointFilter(
         IVirtualKeyRuntimeService virtualKeyService,
-        ILogger<RequireBalanceEndpointFilter> logger)
+        ILogger<RequireBalanceEndpointFilter> logger,
+        IFundingAdmissionReader funding)
     {
         _virtualKeyService = virtualKeyService;
+        _funding = funding;
         Logger = logger;
     }
 
@@ -84,7 +92,50 @@ public class RequireBalanceEndpointFilter : IEndpointFilter
                 GatewayResults.OpenAIErrorTypeFor(validation.HttpStatusCode));
         }
 
+        // Task polling and cancellation must remain available during a funding outage.
+        // Function and batch replays are recognized before this new-work check.
+        if (!HttpMethods.IsGet(httpContext.Request.Method) && !HttpMethods.IsDelete(httpContext.Request.Method))
+        {
+            var denial = await CheckFundingAsync(httpContext, validation.Key.Id, validation.Key.VirtualKeyGroupId);
+            if (denial is not null) return denial;
+        }
+
         httpContext.Items["ValidatedVirtualKey"] = validation.Key;
         return await next(context);
+    }
+
+    private async Task<IResult?> CheckFundingAsync(HttpContext http, int keyId, int groupId)
+    {
+        var ct = http.RequestAborted;
+        try
+        {
+            var account = await _funding.ReadForKeyAsync(keyId, ct);
+            if (account is null) return null;
+
+            var mode = http.RequestServices.GetRequiredService<IOptions<BillingAdmissionOptions>>().Value.Mode;
+            if (account.GroupId == groupId && account.IsCurrent && mode == BillingAdmissionMode.Enforce)
+            {
+                var pending = await http.RequestServices.GetRequiredService<RedisPendingSpendReader>()
+                    .ReadAsync(account.GroupId, ct);
+                // A concurrent flush can retire the Redis hold we just sampled. Confirm the
+                // balance and lease once more before relying on the reduced pending amount.
+                if (pending.HasValue && await _funding.ReadForKeyAsync(keyId, ct) == account)
+                {
+                    if (account.Balance > pending.Value) return null;
+                    return GatewayResults.OpenAIError(StatusCodes.Status402PaymentRequired,
+                        "Your account balance is insufficient to perform this operation.",
+                        VirtualKeyValidationFailureCodes.InsufficientBalance, GatewayResults.OpenAIErrorTypeFor(402));
+                }
+            }
+
+            Logger.LogWarning("Funding admission unavailable for group {GroupId}", account.GroupId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Logger.LogError(ex, "Could not verify funding admission for key {KeyId}", keyId);
+        }
+
+        return GatewayResults.OpenAIError(StatusCodes.Status503ServiceUnavailable,
+            "Funding status is temporarily unavailable.", "funding_unavailable", "server_error");
     }
 }

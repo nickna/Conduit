@@ -641,6 +641,7 @@ public sealed class FunctionIdempotencyPersistenceParityTests(PostgresLockTestCo
                 .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false });
             builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(_database.ConnectionString));
             builder.Services.AddSingleton<IVirtualKeyRuntimeStore, NpgsqlVirtualKeyRuntimeStore>();
+            builder.Services.AddSingleton<IFundingAdmissionReader, NpgsqlFundingAdmissionReader>();
             if (_runtime)
                 builder.Services.AddSingleton<IFunctionExecutionConfigurationStore, NpgsqlFunctionExecutionConfigurationStore>();
             else

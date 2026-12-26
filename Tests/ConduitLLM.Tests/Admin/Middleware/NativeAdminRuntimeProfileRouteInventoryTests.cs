@@ -48,7 +48,12 @@ public sealed class NativeAdminRuntimeProfileRouteInventoryTests
         ("IpFilter_GetSettings", "/v1/admin/ip-filters/settings", "GET"),
         ("IpFilter_UpdateSettings", "/v1/admin/ip-filters/settings", "PUT"),
         ("IpFilter_Check", "/v1/admin/ip-filters/check/{ipAddress}", "GET"),
-        ("Auth_GenerateEphemeralMasterKey", "/v1/admin/auth-tokens/ephemeral-master-key", "POST")
+        ("Auth_GenerateEphemeralMasterKey", "/v1/admin/auth-tokens/ephemeral-master-key", "POST"),
+        ("Funding_PostOperation", "/v1/admin/virtual-key-groups/{id}/funding-operations", "POST"),
+        ("Funding_GetReceipt", "/v1/admin/virtual-key-groups/{id}/funding-operations/{operationId}", "GET"),
+        ("Funding_GetBalance", "/v1/admin/virtual-key-groups/{id}/balance-snapshot", "GET"),
+        ("Funding_GetPostings", "/v1/admin/virtual-key-groups/{id}/postings", "GET"),
+        ("Funding_SetHealth", "/v1/admin/virtual-key-groups/{id}/funding-health", "POST")
     ];
 
     private static readonly (string Name, string Pattern, string Method)[] WebhookQualification =
@@ -66,7 +71,7 @@ public sealed class NativeAdminRuntimeProfileRouteInventoryTests
         await using var app = CreateProductionMap(webhookRecovery: true);
         var routes = Routes(app);
         var approved = Approved.Concat(WebhookQualification).ToArray();
-        Assert.Equal(31, approved.Length);
+        Assert.Equal(36, approved.Length);
         foreach (var operation in approved)
         {
             var endpoint = Assert.Single(routes, route =>
@@ -114,15 +119,16 @@ public sealed class NativeAdminRuntimeProfileRouteInventoryTests
         var included = capabilities.GetProperty("included_features").EnumerateArray().Select(feature => feature.GetString()).ToArray();
 #if CONDUIT_NATIVE_AOT
         Assert.Equal("native-aot", capabilities.GetProperty("runtime_mode").GetString());
-        Assert.Equal(webhookRecovery ? 11 : 10, included.Length);
+        Assert.Equal(webhookRecovery ? 12 : 11, included.Length);
         Assert.Equal(9, capabilities.GetProperty("excluded_features").GetArrayLength());
         Assert.Equal(webhookRecovery, included.Contains("experimental-webhook-recovery"));
 #else
         Assert.Equal("jit", capabilities.GetProperty("runtime_mode").GetString());
-        Assert.Equal(19, included.Length);
+        Assert.Equal(20, included.Length);
         Assert.Empty(capabilities.GetProperty("excluded_features").EnumerateArray());
         Assert.DoesNotContain("experimental-webhook-recovery", included);
 #endif
+        Assert.Contains("funding-and-postings-http", included);
         var webhook = Assert.Single(routes, route => route.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "Webhooks_Backlog");
         var request = Context(app, webhook, "GET");
         await boundary.InvokeAsync(request);
@@ -136,8 +142,8 @@ public sealed class NativeAdminRuntimeProfileRouteInventoryTests
         using var environment = new InventoryEnvironment();
         await using var app = CreateProductionMap();
         var routes = Routes(app);
-        Assert.Equal(27, Approved.Length);
-        Assert.Equal(27, Approved.Select(operation => operation.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(32, Approved.Length);
+        Assert.Equal(32, Approved.Select(operation => operation.Name).Distinct(StringComparer.Ordinal).Count());
         foreach (var operation in Approved)
         {
             var endpoint = Assert.Single(routes, route =>

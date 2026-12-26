@@ -9,7 +9,9 @@ where requests go and what they cost. Each service publishes its own OpenAPI
 | [Gateway](../../Services/ConduitLLM.Gateway/openapi-gateway.json) | `http://localhost:5000` | `Authorization: Bearer <virtual-key>` | `snake_case` |
 | [Admin](../../Services/ConduitLLM.Admin/openapi-admin.json) | `http://localhost:5002` | `X-Master-Key: <master-key>` | `camelCase` |
 
-Keep the master key on a trusted server and use it for `/v1/admin` calls.
+Keep the master key on a trusted server for management calls. The five
+[wallet funding operations](funding.md) require a separate bearer credential
+instead. That credential grants no other Admin access.
 Use HTTPS outside local development. In Development, open `/scalar/v1` on
 either host or fetch `/openapi/v1.json`.
 

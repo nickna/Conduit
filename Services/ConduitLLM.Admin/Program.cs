@@ -184,6 +184,7 @@ public partial class Program
         app.MapModelMappings();
         ModelCostsEndpoints.MapModelCostsEndpoints(app);
         app.MapAdminBatchEndpoints();
+        FundingEndpoints.MapFundingEndpoints(app);
     }
 
 }

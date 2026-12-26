@@ -32,6 +32,7 @@ namespace ConduitLLM.Tests.Admin.Services;
 public sealed partial class AdminConditionalMutationTests
 {
     [Theory]
+    [InlineData("FundingBindings_VirtualKeyGroupId_fkey", true)]
     [InlineData("FK_BatchBillingOwners_Key", false)]
     [InlineData("FK_RequestLogs_VirtualKeys_VirtualKeyId", false)]
     [InlineData("FK_BatchBillingOwners_Group", true)]
@@ -60,6 +61,52 @@ public sealed partial class AdminConditionalMutationTests
             result = await endpoints.DeleteKey(1);
         }
         Assert.Equal(409, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("group-patch", "protect_funding_owner")]
+    [InlineData("key-patch", "protect_funding_key")]
+    [InlineData("group-adjust", "protect_funding_adjustment")]
+    public async Task ConditionalWrite_EnrollmentWinsRace_ReturnsConflict(string operation, string constraint)
+    {
+        await using var fixture = await Fixture.CreateAsync(operation);
+        using var host = fixture.CreateHost();
+        using var request = fixture.CreateHttpRequest(await fixture.ReadTagAsync());
+        fixture.Race.Arm(() => throw new DbUpdateException("Write failed", new Npgsql.PostgresException(
+            "Private database detail", "ERROR", "ERROR", Npgsql.PostgresErrorCodes.CheckViolation,
+            constraintName: constraint)));
+
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.Equal(409, (int)response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.DoesNotContain("Private database detail", await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("protect_funding_owner", true)]
+    [InlineData("unrelated_check", false)]
+    public async Task CreateGroup_OnlyBoundOwnerViolationReturnsConflict(string constraint, bool isFunding)
+    {
+        await using var fixture = await Fixture.CreateAsync("group-create");
+        var groups = new Mock<IVirtualKeyGroupRepository>();
+        var failure = new Npgsql.PostgresException("Private database detail", "ERROR", "ERROR",
+            Npgsql.PostgresErrorCodes.CheckViolation, constraintName: constraint);
+        groups.Setup(x => x.CreateAsync(It.IsAny<VirtualKeyGroup>(), It.IsAny<CancellationToken>())).ThrowsAsync(failure);
+        using var host = fixture.CreateHost(services => services.AddSingleton(groups.Object));
+        using var body = new StringContent("""{"groupName":"second","externalGroupId":"bound-owner"}""",
+            Encoding.UTF8, "application/json");
+
+        Task<HttpResponseMessage> SendAsync() => host.Client.PostAsync("/v1/admin/virtual-key-groups", body);
+        if (!isFunding)
+        {
+            Assert.Same(failure, await Assert.ThrowsAsync<Npgsql.PostgresException>(SendAsync));
+            return;
+        }
+
+        using var response = await SendAsync();
+        Assert.Equal(409, (int)response.StatusCode);
+        Assert.DoesNotContain("Private database detail", await response.Content.ReadAsStringAsync());
     }
 
     [Theory]

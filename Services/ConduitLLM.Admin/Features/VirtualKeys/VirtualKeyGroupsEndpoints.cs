@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using ConduitLLM.Admin.Extensions;
+using ConduitLLM.Admin.DTOs;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
@@ -18,6 +19,7 @@ using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Filters;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Events;
+using ConduitLLM.Persistence.Funding;
 
 namespace ConduitLLM.Admin.Endpoints
 {
@@ -31,6 +33,7 @@ namespace ConduitLLM.Admin.Endpoints
         private readonly IConfigurationDbContext _context;
         private readonly IRefundService _refundService;
         private readonly IEventBus? _eventBus;
+        private readonly IFundingStore? _funding;
 
         /// <summary>
         /// Initializes the Virtual Key Groups endpoint handler.
@@ -42,7 +45,8 @@ namespace ConduitLLM.Admin.Endpoints
             IRefundService refundService,
             IHttpContextAccessor httpContextAccessor,
             ILogger<VirtualKeyGroupsEndpoints> logger,
-            IEventBus? eventBus = null)
+            IEventBus? eventBus = null,
+            IFundingStore? funding = null)
             : base(null, httpContextAccessor, logger)
         {
             _groupRepository = groupRepository;
@@ -50,6 +54,7 @@ namespace ConduitLLM.Admin.Endpoints
             _context = context;
             _refundService = refundService;
             _eventBus = eventBus;
+            _funding = funding;
         }
 
         public static IEndpointRouteBuilder MapVirtualKeyGroupsEndpoints(IEndpointRouteBuilder app)
@@ -71,14 +76,17 @@ namespace ConduitLLM.Admin.Endpoints
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces<VirtualKeyGroupDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/", ([FromServices] VirtualKeyGroupsEndpoints endpoints, CreateVirtualKeyGroupRequestDto request) => endpoints.CreateGroup(request))
                 .WithName("VirtualKeyGroups_Create")
+                .WithFundingConflicts()
                 .WithSummary("Create a new virtual key group").Produces<VirtualKeyGroupDto>(StatusCodes.Status201Created);
             group.MapPatch("/{id}", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, JsonMergePatch<UpdateVirtualKeyGroupRequestDto> patch, HttpContext context) => endpoints.UpdateGroup(id, patch.Changes, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
                 .AcceptsJsonMergePatch<UpdateVirtualKeyGroupRequestDto>()
                 .WithName("VirtualKeyGroups_Update")
+                .WithFundingConflicts()
                 .WithSummary("Update a virtual key group")
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces<VirtualKeyGroupDto>().Produces(StatusCodes.Status404NotFound);
             group.MapPost("/{id}/adjust-balance", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, AdjustBalanceDto request, HttpContext context) => endpoints.AdjustBalance(id, request, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
                 .WithName("VirtualKeyGroups_AdjustBalance")
+                .WithFundingConflicts()
                 .WithSummary("Adjust the balance of a virtual key group")
                 .WithParameterDescription("id", "Identifier of the Virtual Key Groups resource.").Produces<VirtualKeyGroupDto>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
             group.MapDelete("/{id}", ([FromServices] VirtualKeyGroupsEndpoints endpoints, int id, HttpContext context) => endpoints.DeleteGroup(id, VersionedResourceEndpointFilter.ReadPrecondition(context), context.RequestAborted))
@@ -170,6 +178,10 @@ namespace ConduitLLM.Admin.Endpoints
         public async Task<IResult> UpdateGroup(int id, MergePatch<UpdateVirtualKeyGroupRequestDto> patch,
             ResourcePrecondition? precondition = null, CancellationToken cancellationToken = default)
         {
+            if (patch.IsDefined(nameof(UpdateVirtualKeyGroupRequestDto.ExternalGroupId)) &&
+                _funding is not null && await _funding.IsBoundAsync(id, cancellationToken))
+                return Conflict("A funding binding owns this group's external identity.");
+
             var changes = new List<(string Property, string? OldValue, string? NewValue)>();
             var rateLimitsChanged = false;
             var keyCount = 0;
@@ -305,9 +317,10 @@ namespace ConduitLLM.Admin.Endpoints
         public async Task<IResult> AdjustBalance(int id, AdjustBalanceDto request,
             ResourcePrecondition? precondition = null, CancellationToken cancellationToken = default)
         {
-            // Get the authenticated user's identity
-            var initiatedBy = User.Identity?.Name ?? "System";
+            if (_funding is not null && await _funding.IsBoundAsync(id, cancellationToken))
+                return Conflict("Adjust this group through its funding service.");
 
+            var initiatedBy = User.Identity?.Name ?? "System";
             VirtualKeyGroup? conditionalGroup = null;
             decimal newBalance;
             if (precondition is null)
@@ -334,6 +347,9 @@ namespace ConduitLLM.Admin.Endpoints
         /// </summary>
         public async Task<IResult> DeleteGroup(int id, ResourcePrecondition? precondition = null, CancellationToken cancellationToken = default)
         {
+            if (_funding is not null && await _funding.IsBoundAsync(id, cancellationToken))
+                return Conflict("Retain bound groups for settlement and reconciliation.");
+
             try { return await DeleteGroupCoreAsync(id, precondition, cancellationToken); }
             catch (Exception ex) when (BillingRetentionException.Explain(ex) is { } reason)
             {

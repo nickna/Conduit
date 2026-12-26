@@ -683,6 +683,7 @@ internal sealed class GatewayNativeParityProbe(ProbeSettings settings)
                 "master-key-and-bearer-fallback-authentication",
                 "typed-global-settings-http",
                 "batch-management-http",
+                "funding-and-postings-http",
                 "typed-ip-filter-http-and-enforcement",
                 "typed-global-settings-cache",
                 "typed-billing-audit-host",

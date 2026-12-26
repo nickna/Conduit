@@ -51,6 +51,10 @@ namespace ConduitLLM.Admin.Security
         /// <returns>The result of the authentication attempt</returns>
         protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
         {
+            // This default scheme must never accept or consume a key on a funding route.
+            if (FundingAuthentication.IsFundingEndpoint(Context))
+                return AuthenticateResult.NoResult();
+
             var sw = Stopwatch.StartNew();
 
             // Allow health check endpoints without authentication

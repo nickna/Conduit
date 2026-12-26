@@ -259,7 +259,11 @@ public sealed class MediaDispatchFixture : IAsyncLifetime
             .ReturnsAsync(new VideoGenerationResponse { Created = 1, Data = [] });
         Provider.Setup(p => p.CreateImageAsync(It.IsAny<ImageGenerationRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ImageGenerationResponse { Created = 1, Data = [] });
-        await SqlAsync("TRUNCATE TABLE \"AsyncTasks\", \"VirtualKeyGroupTransactions\", \"WebhookDeliveries\", \"WebhookReplayAudits\", \"MediaRecords\"; UPDATE \"VirtualKeyGroups\" SET \"Balance\" = 100");
+        await SqlAsync("""
+            TRUNCATE TABLE "AsyncTasks", "FundingReceipts", "GroupPostings", "VirtualKeyGroupTransactions",
+                "WebhookDeliveries", "WebhookReplayAudits", "MediaRecords";
+            UPDATE "VirtualKeyGroups" SET "Balance" = 100;
+            """);
         // Every host/subprocess from the preceding case has stopped. Isolate the
         // disposable test database's transport queues from historical deliveries.
         await SqlAsync("""

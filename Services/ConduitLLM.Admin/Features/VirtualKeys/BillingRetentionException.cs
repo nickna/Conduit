@@ -19,6 +19,7 @@ internal sealed class BillingRetentionException(string reason) : InvalidOperatio
                 {
                     "FK_BatchBillingOwners_Key" or "FK_BatchBillingOwners_Group" => Pending,
                     "FK_RequestLogs_VirtualKeys_VirtualKeyId" or "FK_RequestLogs_BillingGroup" => Logged,
+                    "FundingBindings_VirtualKeyGroupId_fkey" => "Retain bound groups for settlement and reconciliation.",
                     _ => null
                 };
         }

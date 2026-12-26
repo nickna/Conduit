@@ -6,6 +6,7 @@ using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Options;
+using ConduitLLM.Persistence.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -40,7 +41,7 @@ public class VirtualKeyValidationEndpointTests
 
         var filter = new RequireBalanceEndpointFilter(
             virtualKeyService.Object,
-            Mock.Of<ILogger<RequireBalanceEndpointFilter>>());
+            Mock.Of<ILogger<RequireBalanceEndpointFilter>>(), Mock.Of<IFundingAdmissionReader>());
         var nextCalled = false;
 
         var result = await filter.InvokeAsync(
@@ -72,7 +73,7 @@ public class VirtualKeyValidationEndpointTests
 
         var filter = new RequireBalanceEndpointFilter(
             virtualKeyService.Object,
-            Mock.Of<ILogger<RequireBalanceEndpointFilter>>());
+            Mock.Of<ILogger<RequireBalanceEndpointFilter>>(), Mock.Of<IFundingAdmissionReader>());
         var expected = new object();
 
         var result = await filter.InvokeAsync(

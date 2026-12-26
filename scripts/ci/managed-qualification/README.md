@@ -28,10 +28,12 @@ against the last migration for each role.
   revision to be an ancestor of the fallback and the fallback to be an
   ancestor of the candidate.
 
-**The pinned fallback is for this rehearsal only.** It has the mapping index
-and [Gateway fixes](https://github.com/nickna/Conduit/pull/1904) but predates
-later alias validation, bulk retries and routing changes. Qualify a separate
-[production recovery set](../../../docs/operations/deployment/migration-deployment-strategy.md#mapping-alias-upgrade).
+**The pinned fallback is for this rehearsal only.** Keep `af26a4e97` in the
+branch history. It includes the funding schema, posting trigger and Gateway
+admission checks. Its Admin lacks the wallet funding routes. Pause delivery
+and admission before a swap, preserve all receipts and resume only on a build
+that can verify the wallet and renew admission. Qualify a separate
+[production recovery set](../../../docs/api-guides/funding.md) before enrollment.
 Never downgrade the database to start an older API.
 
 ## Run and inspect CI
@@ -43,7 +45,7 @@ isolated runners. The publisher creates a real debit against the test group.
 
 For each PostgreSQL major, [the runner](rollback.mjs) starts fresh PostgreSQL,
 Redis and a synthetic provider. The previous migrator applies 54 migrations.
-The candidate migrator must add exactly the seven entries in `upgrade`.
+The candidate migrator must add exactly the eight entries in `upgrade`.
 The runner starts fallback, candidate and fallback again with the APIs in
 `Wait` mode. Each packaged migrator must preserve the complete history.
 The same WebAdmin image restarts on the same origin for all three stages.
