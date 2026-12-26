@@ -10,7 +10,8 @@ public partial class CostCalculationService
     /// The caller rounds this amount once at ledger precision, then sums the logged amounts.
     /// </summary>
     public static decimal CalculateBatchCost(BatchPricingSnapshot prices, BatchItemUsage evidence) =>
-        BatchCustomerPrice(prices, PriceBatchUsage(prices, evidence, standardComparison: false));
+        // RequestLogs.Cost stores the final customer charge. Raw provider evidence has its own limit.
+        CheckLogRange(BatchCustomerPrice(prices, PriceBatchUsage(prices, evidence, standardComparison: false)));
 
     // Keep the original reported amount and cache / batch multipliers independently auditable.
     private static decimal BatchCustomerPrice(BatchPricingSnapshot prices, decimal amount) =>
@@ -61,7 +62,7 @@ public partial class CostCalculationService
         {
             // An authoritative amount already includes the provider's batch and cache treatment.
             // Zero is a valid report. An estimate never reaches ProviderReportedCostUsd.
-            if (TryBillProviderReportedCost(usage, "batch", null, out var reported)) return CheckLogRange(reported);
+            if (TryBillProviderReportedCost(usage, "batch", null, out var reported)) return reported;
             if (prices.ReasoningPerMillion is decimal reasoning && reasoning != prices.OutputPerMillion &&
                 evidence.OutputTokens > 0 && evidence.ReasoningTokens == null)
                 throw new InvalidDataException("Separately priced reasoning requires a reported reasoning token count.");
@@ -75,7 +76,7 @@ public partial class CostCalculationService
                 ReasoningCostPerMillion = prices.ReasoningPerMillion
             };
             var amount = ApplyTokenPricing("batch", usage, rates, null).Total;
-            return standardComparison ? amount : CheckLogRange(usage.BatchDiscountEligible ? amount * prices.Multiplier : amount);
+            return !standardComparison && usage.BatchDiscountEligible ? amount * prices.Multiplier : amount;
         }
         catch (OverflowException ex)
         {

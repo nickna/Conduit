@@ -22,6 +22,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using GatewayBatchBilling = ConduitLLM.Gateway.Services.Batches.BatchBilling;
 
 namespace ConduitLLM.Tests.Gateway.Batches;
 
@@ -176,6 +177,39 @@ public sealed class BatchRoutingTests
         route.Provider.Settings = new() { [BatchProviderRollout.ModeKey] = "enabled", [BatchProviderRollout.ModelsKey] = "upstream-1" };
         _options.Providers[1] = new() { Enabled = enabled, Models = [allowed] };
         await Assert.ThrowsAsync<BatchRoutingException>(() => Service().AdmitAsync(51, _file.Id));
+    }
+
+    [Fact]
+    public void DiscountedRowThatFitsAdmissionAlsoFitsSettlement()
+    {
+        var row = new BatchRewriteItem("large", 1, new ChatCompletionRequest
+        {
+            Model = Alias, Messages = [new Message { Role = "user", Content = "hello" }]
+        }, 100_000) { WireBodyBytes = 400_000 };
+        var plan = new BatchPricingSnapshot(48_000m, 48_000m, .5m, SubscriptionDiscountPctV1: 25);
+        var item = new BatchItem
+        {
+            JobId = "batch-large", CustomId = "large", LineNumber = 1, Outcome = BatchItemOutcome.Succeeded,
+            UsageJson = JsonSerializer.Serialize(new BatchItemUsage(400_000, 100_000),
+                BatchAccountingJsonContext.Default.BatchItemUsage)
+        };
+        Assert.Equal(9_000m, ChatSpendEstimator.EstimateBatchMaximum(row, plan));
+        Assert.Equal(9_000m, GatewayBatchBilling.Price(item, plan, false));
+        foreach (int? discount in new int?[] { null, 0, 10 })
+        {
+            var over = plan with { SubscriptionDiscountPctV1 = discount };
+            Assert.Throws<BatchInputException>(() => ChatSpendEstimator.EstimateBatchMaximum(row, over));
+            Assert.Null(GatewayBatchBilling.Price(item, over, false));
+        }
+
+        var trusted = plan with { TrustProviderCost = true };
+        item.UsageJson = JsonSerializer.Serialize(new BatchItemUsage(1, 1, ProviderReportedCost: 12_000m),
+            BatchAccountingJsonContext.Default.BatchItemUsage);
+        Assert.Equal(9_000m, GatewayBatchBilling.Price(item, trusted, false));
+        // Even when the final charge fits, the original reported amount must fit its own column.
+        item.UsageJson = JsonSerializer.Serialize(new BatchItemUsage(1, 1, ProviderReportedCost: 10_000_000_000m),
+            BatchAccountingJsonContext.Default.BatchItemUsage);
+        Assert.Null(GatewayBatchBilling.Price(item, trusted with { ProviderCostMarkup = .000001m }, false));
     }
 
     [Fact]

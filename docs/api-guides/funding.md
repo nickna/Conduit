@@ -53,8 +53,19 @@ admission policy. A pre-migration binary is unsafe for a bound wallet.
 ## Enforce conduit.im subscriptions
 
 Keep wallet admission paused and key issuance closed during rollout. Install the
-web policy endpoint and upgrade every media and batch worker before accepting
-queued work priced by a new Gateway. Apply these settings on **every** Gateway.
+web policy endpoint and upgrade Admin, every media worker and every batch worker
+before accepting queued work priced by a new Gateway. Verify positive media
+estimates using the [media pricing prerequisites](../operations/durable-media-dispatch.md).
+
+Gateway stores `subscriptionDiscountPctV1` in the frozen `BatchJobs.PricingJson`
+for new subscription batches. Use an Admin build that reads this field for the
+entire retention period, including during rollback. Older strict readers reject
+the snapshot and lose the standard cost and savings comparison even after a
+batch settles. Before rollout, verify a retained discounted job in Admin and
+keep a compatible rollback build. Do not rewrite historical pricing or resettle
+jobs to restore a report.
+
+Apply these settings on **every** Gateway.
 
 * Set `BillingAdmission__Mode=Enforce` and `BillingAdmission__RequireSubscriptionPolicy=true`.
 * Set `CONDUIT_BILLING_POLICY_BASE_URL` to the direct HTTPS web origin without a path.
