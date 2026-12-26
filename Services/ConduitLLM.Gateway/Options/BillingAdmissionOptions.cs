@@ -15,6 +15,9 @@ public sealed class BillingAdmissionOptions
 
     public BillingAdmissionMode Mode { get; set; } = BillingAdmissionMode.Shadow;
 
+    /// <summary>Fail closed for bound accounts even when both policy service settings are absent.</summary>
+    public bool RequireSubscriptionPolicy { get; set; }
+
     [Range(1, 1_000_000)]
     public int DefaultMaximumOutputTokens { get; set; } = 4096;
 

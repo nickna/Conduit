@@ -19,6 +19,73 @@ namespace ConduitLLM.Tests.Gateway.Middleware;
 
 public class UsageTrackingProviderCostTests
 {
+    [Theory]
+    [InlineData(false, "FREE", 0, 60, 100)]
+    [InlineData(true, "FREE", 0, 60, 100)]
+    [InlineData(false, "PRO", 10, 300, 90)]
+    [InlineData(true, "PRO", 10, 300, 90)]
+    [InlineData(false, "ENTERPRISE", 25, 2000, 75)]
+    [InlineData(true, "ENTERPRISE", 25, 2000, 75)]
+    public async Task Subscription_ChargesOnceAndPreservesTheProviderInvoice(
+        bool streaming, string tier, int discount, int rpm, int cents)
+    {
+        var subscription = new SubscriptionTierPolicy(tier, discount, rpm);
+        var raw = TokenUsage(.8m);
+        var tracked = await TrackAsync(streaming, true, raw,
+            [new() { Iteration = 1, Usage = TokenUsage(.8m) }],
+            new ProviderCostBillingPolicy { TrustProviderReportedCost = true, MarkupMultiplier = 1.25m },
+            .8m, subscription: subscription);
+        var log = Assert.Single(tracked.Logs);
+        Assert.Equal(.8m, log.ProviderReportedCostUsd);
+        Assert.Equal(1m, log.Metadata!["baseCustomerPrice"].GetDecimal());
+        Assert.Equal(tier, log.Metadata["subscriptionTier"].GetString());
+        Assert.Equal(cents / 100m, log.Cost);
+        Assert.Equal(cents / 100m, Assert.Single(tracked.QueuedCosts));
+        Assert.Equal(.8m, raw.ProviderReportedCostUsd);
+    }
+
+    [Fact]
+    public async Task Subscription_CacheAndPlanDiscountsUseOnlyTheirEligibleTokenAmounts()
+    {
+        var usage = new Usage { PromptTokens = 1000, CompletionTokens = 100, TotalTokens = 1100, CachedInputTokens = 400 };
+        var costs = new ModelCost { Id = 17, IsActive = true, InputCostPerMillionTokens = 1.12m,
+            OutputCostPerMillionTokens = 4.34m, CachedInputCostPerMillionTokens = .07m };
+        var tracked = await TrackAsync(false, true, usage, [], new ProviderCostBillingPolicy(), null,
+            costs, subscription: new SubscriptionTierPolicy("PRO", 10, 300));
+        Assert.Equal(.00102060m, Assert.Single(tracked.QueuedCosts));
+        Assert.Equal(.000378m, Assert.Single(tracked.Logs).CachedReadSavings);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Subscription_CacheSavingsAndWritePremiumRoundOnceAcrossRoutes(bool streaming)
+    {
+        var policy = new ProviderCostBillingPolicy();
+        var first = TokenUsage(null);
+        first.CachedInputTokens = first.CachedWriteTokens = 1;
+        var second = TokenUsage(null);
+        second.CachedInputTokens = second.CachedWriteTokens = 1;
+        var aggregate = new Usage { PromptTokens = 20, CompletionTokens = 10, TotalTokens = 30,
+            CachedInputTokens = 2, CachedWriteTokens = 2 };
+        var tracked = await TrackAsync(streaming, true, aggregate,
+            [new() { Iteration = 1, Usage = first }, new() { Iteration = 2, Usage = second }],
+            policy, reportedCost: null, modelCost: new ModelCost
+            {
+                Id = 17, IsActive = true, InputCostPerMillionTokens = 1m, OutputCostPerMillionTokens = 2m,
+                CachedInputCostPerMillionTokens = .98m, CachedInputWriteCostPerMillionTokens = 1.06m
+            }, routes:
+            [
+                new(1, 1, ProviderType.OpenRouter, 17, policy, true),
+                new(2, 2, ProviderType.Groq, 17, policy, true)
+            ], subscription: new SubscriptionTierPolicy("ENTERPRISE", 25, 2000));
+
+        var log = Assert.Single(tracked.Logs);
+        Assert.Equal(.00000003m, log.CachedReadSavings);
+        Assert.Equal(.00000009m, log.CacheWritePremium);
+        Assert.Equal(log.Cost, Assert.Single(tracked.QueuedCosts));
+    }
+
     public static IEnumerable<object[]> CallCostCases()
     {
         (decimal? First, decimal? Second, decimal Markup, bool Trusted, decimal Expected)[] cases =
@@ -196,11 +263,12 @@ public class UsageTrackingProviderCostTests
     private static async Task<TrackedRequest> TrackAsync(
         bool streaming, bool selectedCostId, Usage aggregate, List<ProviderCallUsage> calls,
         ProviderCostBillingPolicy policy, decimal? reportedCost, ModelCost modelCost = null,
-        ProviderBillingRoute[] routes = null)
+        ProviderBillingRoute[] routes = null, SubscriptionTierPolicy subscription = null)
     {
         using var services = new ServiceCollection().BuildServiceProvider();
         var context = new DefaultHttpContext { RequestServices = services };
         GatewayTestRoutes.SetRequest(context, "/v1/chat/completions");
+        if (subscription != null) context.Features.Set(subscription);
         context.Items[HttpContextKeys.VirtualKeyId] = 42;
         context.Items["ProviderType"] = ProviderType.OpenAI;
         context.Items[HttpContextKeys.ProviderBillingPolicy] = policy;

@@ -254,7 +254,8 @@ public class FunctionsEndpoints : GatewayEndpointHandlerBase
                 idempotencyKey,
                 request.Metadata,
                 cancellationToken: cancellationToken,
-                billing: new FunctionExecutionBilling(_spendReservationService));
+                billing: new FunctionExecutionBilling(_spendReservationService,
+                    subscription: HttpContext.Features.Get<SubscriptionTierPolicy>()));
 
             return ExecutionResult(execution, keyId, configuration.ConfigurationName);
         }

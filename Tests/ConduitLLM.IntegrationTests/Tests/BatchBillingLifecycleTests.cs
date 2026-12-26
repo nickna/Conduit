@@ -32,6 +32,7 @@ public sealed class BatchBillingLifecycleTests(PostgresLockTestContainerFixture 
 {
     [Theory]
     [InlineData("complete")]
+    [InlineData("subscriber")]
     [InlineData("partial")]
     [InlineData("partial-cancellation")]
     [InlineData("over")]
@@ -69,7 +70,8 @@ public sealed class BatchBillingLifecycleTests(PostgresLockTestContainerFixture 
                 .AddSingleton<IBatchRuntimeStore>(store).BuildServiceProvider();
             var now = DateTime.UtcNow;
             var id = $"batch_{Guid.NewGuid():N}";
-            var rates = new BatchPricingSnapshot(.01m, .01m, .5m);
+            var rates = new BatchPricingSnapshot(.01m, .01m, .5m,
+                SubscriptionDiscountPctV1: scenario == "subscriber" ? 25 : null);
             var job = new BatchJob
             {
                 Id = id, BillingRequestId = $"bill-{id}", VirtualKeyId = key.Id, VirtualKeyGroupId = groupId,
@@ -150,6 +152,7 @@ public sealed class BatchBillingLifecycleTests(PostgresLockTestContainerFixture 
             (var finalizing, lease) = await ClaimAsync();
             var usage = scenario == "over" ? new BatchItemUsage(10000,0) : new BatchItemUsage(1,0);
             if (scenario == "zero") usage = new(0, 0);
+            if (scenario == "subscriber") usage = new(8, 0);
             foreach (var item in await store.ListItemsAsync(key.Id, id, 0, 100, ct))
             {
                 if (scenario == "partial" && item.LineNumber == 2) continue;
@@ -197,7 +200,8 @@ public sealed class BatchBillingLifecycleTests(PostgresLockTestContainerFixture 
                 }
             }
             decimal expected = scenario switch
-                { "partial" => .00000004m, "partial-cancellation" => .00000001m, "over" => .0001m, "zero" => 0m, _ => .00000002m };
+                { "partial" => .00000004m, "partial-cancellation" => .00000001m, "over" => .0001m, "zero" => 0m,
+                  "subscriber" => .00000006m, _ => .00000002m };
             if (scenario is "partial" or "over")
             {
                 var decisions = scenario == "partial" ? new[] { new BatchLineDecision(2, "expired", .00000003m) } : [];
@@ -239,7 +243,11 @@ public sealed class BatchBillingLifecycleTests(PostgresLockTestContainerFixture 
             if (scenario == "partial") Assert.Null(report.Savings); // Manual charge for a line without normalized usage.
             else
             {
-                var standard = scenario == "over" ? .0002m : scenario == "partial-cancellation" ? .00000001m : scenario == "zero" ? 0 : .00000002m;
+                var standard = scenario switch
+                {
+                    "over" => .0002m, "partial-cancellation" => .00000001m, "zero" => 0m,
+                    "subscriber" => .00000012m, _ => .00000002m
+                };
                 Assert.Equal(standard.ToString("F8", System.Globalization.CultureInfo.InvariantCulture), report.StandardCost);
                 Assert.Equal((standard - debit.Amount).ToString("F8", System.Globalization.CultureInfo.InvariantCulture), report.Savings);
             }

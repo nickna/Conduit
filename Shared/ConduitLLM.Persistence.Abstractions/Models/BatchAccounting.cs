@@ -22,7 +22,8 @@ public sealed record BatchPricingSnapshot(
     int? ModelCostId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ReasoningPerMillion = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaximumInputTokens = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BatchStandardCacheRates? StandardCacheRates = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BatchStandardCacheRates? StandardCacheRates = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SubscriptionDiscountPctV1 = null);
 
 /// <summary>Ordinary cache rates for a provider with different batch cache treatment. A null rate uses regular input pricing.</summary>
 public sealed record BatchStandardCacheRates(decimal? ReadPerMillion, decimal? WritePerMillion);

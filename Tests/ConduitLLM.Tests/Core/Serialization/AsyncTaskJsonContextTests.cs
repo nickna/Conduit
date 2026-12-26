@@ -40,6 +40,21 @@ public sealed class AsyncTaskJsonContextTests
     }
 
     [Fact]
+    public void Subscription_SurvivesStatusCacheAndRejectsMalformedEvidence()
+    {
+        var task = new AsyncTaskStatus { TaskId = "subscription", Metadata = new TaskMetadata(1) };
+        Assert.Null(task.Metadata.ReadSubscription());
+        var policy = new SubscriptionTierPolicy("ENTERPRISE", 25, 2000);
+        task.Metadata.PinSubscription(policy);
+        var json = JsonSerializer.Serialize(task, AsyncTaskJsonContext.Default.AsyncTaskStatus);
+        var recovered = JsonSerializer.Deserialize(json, AsyncTaskJsonContext.Default.AsyncTaskStatus)!.Metadata!;
+        Assert.Equal(policy, recovered.ReadSubscription());
+        Assert.Throws<ArgumentException>(() => recovered.PinSubscription(new("FREE", 0, 60)));
+        recovered.ExtensionData!["subscriptionTierV1"] = JsonElement.Parse("null");
+        Assert.Throws<InvalidDataException>(() => recovered.ReadSubscription());
+    }
+
+    [Fact]
     public void AsyncTaskStatusRoundTripPreservesRegisteredResultPayload()
     {
         var status = new AsyncTaskStatus

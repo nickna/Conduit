@@ -149,6 +149,77 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         }
 
         [Fact]
+        public async Task HandleAsync_ProPartialBatch_DiscountsEstimateAndActualIndependently()
+        {
+            var request = CreateTestEventRequest();
+            _reconciliationStoreMock = new();
+            SetupPersistedSubscription(request, new("PRO", 10, 300));
+            var response = CreateTestResponse();
+            response.Data.RemoveAt(1);
+            SetupSuccessfulGeneration(response);
+            CostServiceMock.Setup(x => x.CalculateCostAsync("provider-model-id", It.IsAny<Usage>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string _, Usage usage, CancellationToken _) => usage.ImageCount == 2 ? 2m : 1m);
+            var batch = new Mock<IBatchSpendUpdateService>();
+            batch.Setup(x => x.TryReserveSpendAsync(1, 1.80m, request.TaskId, It.IsNotNull<string>())).ReturnsAsync(true);
+            var writer = new Mock<IMediaTaskTerminalWriter>();
+            writer.Setup(x => x.CommitAsync(It.IsAny<MediaTaskTerminalTransition>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+
+            await CreateOrchestrator(batch.Object, terminalWriter: writer.Object).HandleAsync(request, CreateEventContext());
+
+            batch.Verify(x => x.TryReserveSpendAsync(1, 1.80m, request.TaskId, It.IsNotNull<string>()), Times.Once);
+            var events = EventBusMock.Invocations.Select(call => call.Arguments[0]).ToList();
+            Assert.Empty(events.OfType<SpendUpdateRequested>()); // Only the transactional outbox may publish it.
+            Assert.Equal(0.90m, Assert.Single(events.OfType<MediaRequestCostRequested>()).Cost);
+            Assert.Equal(0.90m, Assert.Single(events.OfType<ImageGenerationCompleted>()).Cost);
+            var transition = Assert.IsType<MediaTaskTerminalTransition>(Assert.Single(writer.Invocations).Arguments[0]);
+            _reconciliationStoreMock.Verify(r => r.CommitSubscriptionSpendAsync(transition.ExpectedWorkerId!, 1m,
+                It.Is<SpendUpdateRequested>(e => e.Amount == 0.90m && e.KeyId == 1 && e.RequestId == request.TaskId),
+                CancellationToken.None), Times.Once);
+        }
+
+        [Fact]
+        public async Task HandleAsync_UnknownChargeCommit_RequiresReviewWithoutRedispatch()
+        {
+            var request = CreateTestEventRequest();
+            SetupPersistedSubscription(request, new("PRO", 10, 300));
+            SetupSuccessfulGeneration(CreateTestResponse());
+            var batch = new Mock<IBatchSpendUpdateService>();
+            batch.Setup(x => x.TryReserveSpendAsync(1, 0.009m, request.TaskId, It.IsNotNull<string>())).ReturnsAsync(true);
+            _reconciliationStoreMock = new();
+            _reconciliationStoreMock.Setup(r => r.CommitSubscriptionSpendAsync(It.IsAny<string>(), 0.01m,
+                    It.IsAny<SpendUpdateRequested>(), CancellationToken.None))
+                .ThrowsAsync(new IOException("Lost confirmation"));
+            var writer = new Mock<IMediaTaskTerminalWriter>();
+            writer.Setup(x => x.CommitAsync(It.IsAny<MediaTaskTerminalTransition>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+
+            await CreateOrchestrator(batch.Object, terminalWriter: writer.Object).HandleAsync(request, CreateEventContext());
+
+            var transition = Assert.IsType<MediaTaskTerminalTransition>(Assert.Single(writer.Invocations).Arguments[0]);
+            Assert.Equal(TaskState.Indeterminate, transition.State);
+            Assert.Contains("billing confirmation failed", transition.Error);
+            batch.Verify(r => r.ReleaseSpendReservationAsync(1, request.TaskId, It.IsAny<string>()), Times.Never);
+            Assert.DoesNotContain(EventBusMock.Invocations, i => i.Arguments[0] is SpendUpdateRequested or ImageGenerationCompleted);
+        }
+
+        [Fact]
+        public async Task HandleAsync_UnpricedSubscription_FailsBeforeProviderDispatch()
+        {
+            var request = CreateTestEventRequest();
+            _reconciliationStoreMock = new();
+            SetupPersistedSubscription(request, new("FREE", 0, 60));
+            CostServiceMock.Setup(x => x.CalculateCostAsync("provider-model-id", It.IsAny<Usage>(),
+                    It.IsAny<CancellationToken>())).ReturnsAsync(0m);
+            await CreateOrchestrator(Mock.Of<IBatchSpendUpdateService>()).HandleAsync(request, CreateEventContext());
+            TaskServiceMock.Verify(x => x.MarkProviderInvocationStartedAsync(
+                request.TaskId, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(request.TaskId, TaskState.Failed,
+                It.IsAny<int?>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
         public async Task HandleAsync_ContextRecordingFailureCannotMarkAnUninvokedProviderIndeterminate()
         {
             var request = CreateTestEventRequest();

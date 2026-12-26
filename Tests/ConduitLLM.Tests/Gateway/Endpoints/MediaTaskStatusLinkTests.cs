@@ -8,6 +8,8 @@ using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
 using Moq;
@@ -16,12 +18,26 @@ namespace ConduitLLM.Tests.Gateway.Endpoints;
 
 public sealed class MediaTaskStatusLinkTests
 {
+    private sealed class AdmittedPolicy(SubscriptionTierPolicy policy) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, invoke) =>
+            {
+                context.Features.Set(policy);
+                return invoke(context);
+            });
+            next(app);
+        };
+    }
+
     [Theory]
-    [InlineData("images", "")]
-    [InlineData("images", "/proxy/gateway")]
-    [InlineData("videos", "")]
-    [InlineData("videos", "/proxy/gateway")]
-    public async Task AcceptedTask_ReturnsFollowableStatusLink(string media, string pathBase)
+    [InlineData("images", "", false)]
+    [InlineData("images", "/proxy/gateway", true)]
+    [InlineData("videos", "", false)]
+    [InlineData("videos", "/proxy/gateway", true)]
+    public async Task AcceptedTask_PinsOnlyAdmittedPolicyAndReturnsFollowableStatusLink(
+        string media, string pathBase, bool subscribed)
     {
         const string origin = "https://gateway.example:5443";
         const string taskId = "task 42";
@@ -55,8 +71,10 @@ public sealed class MediaTaskStatusLinkTests
                 TaskId = taskId, Metadata = new TaskMetadata(key.Id), State = TaskState.Processing, Progress = 42
             });
 
+        var policy = subscribed ? new SubscriptionTierPolicy("PRO", 10, 300) : null;
         await using var host = await GatewayEndpointTestHost.StartAsync(services =>
         {
+            if (policy != null) services.AddSingleton<IStartupFilter>(new AdmittedPolicy(policy));
             services.AddSingleton(keys.Object);
             services.AddSingleton(mappings.Object);
             services.AddSingleton(submission.Object);
@@ -72,8 +90,15 @@ public sealed class MediaTaskStatusLinkTests
         host.Client.BaseAddress = new Uri(origin);
 
         using var accepted = await host.Client.PostAsJsonAsync(
-            $"{pathBase}/v1/conduit/{media}/generations/async", new { model = "test-model", prompt = "test" });
+            $"{pathBase}/v1/conduit/{media}/generations/async", new
+            {
+                model = "test-model",
+                prompt = "test",
+                subscriptionTierV1 = new { tier = "ENTERPRISE", usageDiscountPct = 25, requestsPerMinute = 2000 }
+            });
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
+        var persisted = Assert.IsType<TaskMetadata>(Assert.Single(submission.Invocations).Arguments[1]);
+        Assert.Equal(policy, persisted.ReadSubscription());
         var task = await accepted.Content.ReadFromJsonAsync<AsyncTaskResponse>();
         Assert.Equal(taskId, task!.TaskId);
         var expectedUrl = media == "images"

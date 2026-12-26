@@ -66,6 +66,8 @@ public static class RedisKeys
         // Group-scope windows. Every key in a group shares these, so the partition is the
         // group id rather than a key hash.
         public static string GroupRpm(int groupId) => $"rate:vkg:{groupId}:rpm";
+        // Independent of optional operator-defined group limits. A tier change must retain usage.
+        public static string SubscriptionRpm(int groupId) => $"rate:vkg:{groupId}:subscription:rpm";
         public static string GroupRpd(int groupId) => $"rate:vkg:{groupId}:rpd";
         public static string GroupTpm(int groupId) => $"rate:vkg:{groupId}:tpm";
         public static string GroupConcurrency(int groupId) => $"rate:vkg:{groupId}:concurrency";

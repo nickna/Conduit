@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ConduitLLM.Configuration;
@@ -13,6 +14,7 @@ using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Metrics;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Serialization;
 using ConduitLLM.Core.Services.Abstractions;
 using ConduitLLM.Core.Validation;
 using ConduitLLM.Tests.Messaging;
@@ -195,6 +197,19 @@ namespace ConduitLLM.Tests.Services.Orchestrators
 
             // No IEventBus setup needed — the loose mock returns a completed Task for
             // any PublishAsync<TEvent> call; individual tests Verify specific publishes.
+        }
+
+        protected void SetupPersistedSubscription(TEventRequest request, SubscriptionTierPolicy policy)
+        {
+            var metadata = new TaskMetadata(1);
+            metadata.PinSubscription(policy);
+            var json = JsonSerializer.Serialize(metadata, AsyncTaskJsonContext.Default.TaskMetadata);
+            TaskServiceMock.Setup(t => t.GetTaskStatusAsync(GetRequestId(request), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new AsyncTaskStatus
+                {
+                    TaskId = GetRequestId(request),
+                    Metadata = JsonSerializer.Deserialize(json, AsyncTaskJsonContext.Default.TaskMetadata)
+                });
         }
 
         // ==========================================

@@ -50,7 +50,8 @@ namespace ConduitLLM.Gateway.Endpoints
                 }
 
                 var taskId = await _generation.SubmitAsync(request, virtualKeyId, virtualKey.KeyHash,
-                    HttpContext.User.FindFirst("sub")?.Value ?? "anonymous", HttpContext.RequestAborted);
+                    HttpContext.User.FindFirst("sub")?.Value ?? "anonymous",
+                    HttpContext.Features.Get<SubscriptionTierPolicy>(), HttpContext.RequestAborted);
                 _logger.LogInformation("Created async image generation task {TaskId} for model {Model} and published event",
                     LoggingSanitizer.S(taskId), LoggingSanitizer.S(modelName));
 

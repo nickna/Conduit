@@ -71,7 +71,9 @@ public partial class UsageTrackingMiddleware
         var includeChatTools = streamingRoute is null || streamingRoute.Operation == RequestOperation.ChatCompletion;
         var functionCost = !streaming || (includeChatTools && snapshot.FunctionExecutions.Count > 0)
             ? snapshot.FunctionExecutionCost : 0m;
-        var totalCost = provider.KnownCost + (tools?.KnownCost ?? 0m) + functionCost;
+        // Keep raw provider/tool evidence intact. Discount the complete customer bill only once.
+        var basePrice = provider.KnownCost + (tools?.KnownCost ?? 0m) + functionCost;
+        var totalCost = context.Features.Get<SubscriptionTierPolicy>()?.Apply(basePrice) ?? basePrice;
         var metadata = includeChatTools
             ? SerializeModelToolMetadata(snapshot, context.TraceIdentifier, provider, tools, totalCost)
             : tools?.UsageJson;
@@ -115,7 +117,7 @@ public partial class UsageTrackingMiddleware
             LogZeroCostBilling(context, model, usage, totalCost, providerType, billingAuditService, tools?.UsageJson, tools?.Cost);
         }
 
-        await LogRequestAsync(context, virtualKeyId, model, usage, totalCost, requestLogService, metadata, snapshot);
+        await LogRequestAsync(context, virtualKeyId, model, usage, totalCost, requestLogService, metadata, snapshot, basePrice);
     }
 
     private static async Task<ProviderToolPricingEvidence> PriceModelToolsAsync(

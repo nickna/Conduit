@@ -231,7 +231,8 @@ namespace ConduitLLM.Gateway.Endpoints
                     request,
                     virtualKeyId,
                     accountingContext,
-                    cancellationToken);
+                    cancellationToken,
+                    HttpContext.Features.Get<SubscriptionTierPolicy>());
                 if (admissionError is { } failure)
                 {
                     return GatewayResults.SpendAdmissionError(failure);

@@ -8,6 +8,14 @@ namespace ConduitLLM.Core.Models;
 /// </summary>
 public class ToolExecutionEvent
 {
+    /// <summary>Present a customer price without modifying the original accounting evidence.</summary>
+    public ToolExecutionEvent WithCost(decimal cost)
+    {
+        var copy = (ToolExecutionEvent)MemberwiseClone();
+        copy.Cost = cost;
+        return copy;
+    }
+
     /// <summary>
     /// Originating agentic iteration (1-indexed), when the event belongs to an agentic loop.
     /// </summary>

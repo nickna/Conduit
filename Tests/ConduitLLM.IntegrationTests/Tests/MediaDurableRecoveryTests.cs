@@ -50,7 +50,7 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
         try { return await host.Services.GetRequiredService<IMediaTaskRecovery>().RecoverAsync(); }
         finally { await host.StopAsync(); }
     }
-    private async Task AssertGeneratedOnceAsync(string id, bool twoHosts = false)
+    private async Task AssertGeneratedOnceAsync(string id, bool twoHosts = false, decimal expectedDebit = 0.01m)
     {
         using var first = fixture.Host(worker: true);
         using var second = twoHosts ? fixture.Host(worker: true) : null;
@@ -67,15 +67,117 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
             await MediaDispatchFixture.EventuallyAsync(async () =>
             {
                 await using var current = fixture.Db();
-                return await current.VirtualKeyGroupTransactions.AnyAsync(t => t.IdempotencyKey == $"spend:{id}");
+                return await current.VirtualKeyGroupTransactions.AnyAsync(t => t.IdempotencyKey == $"spend:{id}") &&
+                    await current.AsyncTasks.AnyAsync(t => t.Id == id && t.State == (int)TaskState.Completed);
             });
             fixture.Provider.Verify(p => p.CreateImageAsync(It.IsAny<ImageGenerationRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
             await using var current = fixture.Db();
-            Assert.Equal(99.99m, (await current.VirtualKeyGroups.SingleAsync()).Balance);
+            Assert.Equal(100m - expectedDebit, (await current.VirtualKeyGroups.SingleAsync()).Balance);
             Assert.Single(await current.VirtualKeyGroupTransactions.ToListAsync());
             Assert.Equal(2, (await current.AsyncTasks.SingleAsync(t => t.Id == id)).State);
         }
         finally { await first.StopAsync(); if (second != null) await second.StopAsync(); }
+    }
+
+    [Fact]
+    public async Task ReconstructedPaidImage_DuplicateDispatchReservesAndDebitsAtOriginalTierOnce()
+    {
+        await fixture.ResetAsync();
+        var policy = new SubscriptionTierPolicy("PRO", 10, 300);
+        var id = await AddStrandedAsync(policy: policy);
+        var reservations = new Mock<IBatchSpendUpdateService>();
+        reservations.Setup(r => r.TryReserveSpendAsync(1, It.IsAny<decimal>(), id, It.IsNotNull<string>()))
+            .ReturnsAsync(true);
+        fixture.Reservations = reservations.Object;
+
+        Assert.Equal(1, (await RecoverAsync()).Redispatched);
+        await AssertGeneratedOnceAsync(id, twoHosts: true, expectedDebit: 0.009m);
+
+        reservations.Verify(r => r.TryReserveSpendAsync(1, 0.009m, id, It.IsNotNull<string>()), Times.Once);
+        await using var db = fixture.Db();
+        var row = await db.AsyncTasks.SingleAsync(t => t.Id == id);
+        var metadata = JsonSerializer.Deserialize(row.Metadata!, AsyncTaskJsonContext.Default.TaskMetadata)!;
+        Assert.Equal(policy, metadata.ReadSubscription());
+        Assert.Equal(0.01m, Assert.IsType<JsonElement>(metadata.ExtensionData!["baseCustomerPrice"]).GetDecimal());
+    }
+
+    [Fact]
+    public async Task SubscriptionSpend_InterruptedBeforeTerminalWrite_PreservesEvidenceAndSingleDebit()
+    {
+        await fixture.ResetAsync();
+        var policy = new SubscriptionTierPolicy("PRO", 10, 300);
+        var id = await AddStrandedAsync(policy: policy);
+        const string workerId = "provider-worker";
+        var spend = new SpendUpdateRequested { KeyId = 1, RequestId = id, Amount = 0.009m };
+        var repository = fixture.Repository();
+        Assert.Equal(AsyncTaskClaimResult.Claimed, await repository.TryClaimTaskAsync(id, workerId, TimeSpan.FromMinutes(15)));
+        using (var host = fixture.Host(worker: false))
+        {
+            await host.StartAsync();
+            try
+            {
+                var store = host.Services.GetRequiredService<IMediaTaskReconciliationStore>();
+                await store.RecordInvocationAsync(id, workerId, new(1, 0, "test-model", "Test"));
+                Assert.True(await repository.MarkProviderInvocationStartedAsync(id, workerId));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => store.CommitSubscriptionSpendAsync(workerId, .01m, spend));
+                Assert.True(await repository.MarkProviderInvocationCompletedAsync(id, workerId));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => store.CommitSubscriptionSpendAsync("stale", .01m, spend));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => store.CommitSubscriptionSpendAsync(workerId, .01m,
+                    spend with { Amount = .01m }));
+
+                // Force the outbox insert to roll back after the price write.
+                await fixture.SqlAsync("""
+                    CREATE FUNCTION reject_media_spend() RETURNS trigger AS $$
+                    BEGIN RAISE EXCEPTION 'rejected media spend'; END; $$ LANGUAGE plpgsql;
+                    CREATE TRIGGER reject_media_spend BEFORE INSERT ON wolverine_media_test.wolverine_outgoing_envelopes
+                        FOR EACH ROW EXECUTE FUNCTION reject_media_spend();
+                    """);
+                try
+                {
+                    var failure = await Assert.ThrowsAnyAsync<Exception>(() => store.CommitSubscriptionSpendAsync(workerId, .01m, spend));
+                    Assert.Contains("rejected media spend", failure.ToString());
+                    await using var check = fixture.Db();
+                    var row = await check.AsyncTasks.SingleAsync(t => t.Id == id);
+                    Assert.DoesNotContain("baseCustomerPrice", row.Metadata);
+                }
+                finally
+                {
+                    await fixture.SqlAsync("DROP TRIGGER reject_media_spend ON wolverine_media_test.wolverine_outgoing_envelopes; DROP FUNCTION reject_media_spend()");
+                }
+
+                await store.CommitSubscriptionSpendAsync(workerId, .01m, spend);
+                await store.CommitSubscriptionSpendAsync(workerId, .01m, spend);
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    store.CommitSubscriptionSpendAsync(workerId, .02m, spend with { Amount = .018m }));
+                // No terminal transition. Stop the host with the generation lease still active.
+            }
+            finally { await host.StopAsync(); }
+        }
+
+        await ExpireAsync(id);
+        var recovery = await RecoverAsync();
+        Assert.Equal(1, recovery.MarkedIndeterminate);
+        Assert.Equal(0, recovery.Redispatched);
+        using var restarted = fixture.Host(worker: true);
+        await restarted.StartAsync();
+        try
+        {
+            await MediaDispatchFixture.EventuallyAsync(async () =>
+            {
+                await using var check = fixture.Db();
+                return await check.VirtualKeyGroupTransactions.AnyAsync(t => t.IdempotencyKey == $"spend:{id}");
+            });
+            await using var db = fixture.Db();
+            var task = await db.AsyncTasks.SingleAsync(t => t.Id == id);
+            Assert.Equal((int)TaskState.Indeterminate, task.State);
+            var metadata = JsonSerializer.Deserialize(task.Metadata!, AsyncTaskJsonContext.Default.TaskMetadata)!;
+            Assert.Equal(policy, metadata.ReadSubscription());
+            Assert.Equal(.01m, Assert.IsType<JsonElement>(metadata.ExtensionData!["baseCustomerPrice"]).GetDecimal());
+            Assert.Equal(99.991m, (await db.VirtualKeyGroups.SingleAsync()).Balance);
+            Assert.Single(await db.VirtualKeyGroupTransactions.ToListAsync());
+            Assert.Empty(fixture.Provider.Invocations);
+        }
+        finally { await restarted.StopAsync(); }
     }
 
     [Fact]
@@ -361,7 +463,8 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
         finally { resume.TrySetResult(); await worker.StopAsync(); }
     }
 
-    private async Task<string> AddStrandedAsync(int state = 0, bool archived = false, string? metadata = null)
+    private async Task<string> AddStrandedAsync(int state = 0, bool archived = false, string? metadata = null,
+        SubscriptionTierPolicy? policy = null)
     {
         var id = $"task_{Guid.NewGuid():N}";
         var request = new ImageGenerationRequested { VirtualKeyId = 1, Request = new() { Model = "test-model", Prompt = "legacy complete request" } };
@@ -369,6 +472,7 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
         {
             Payload = JsonSerializer.Serialize(request, CoreMessagingJsonContext.Default.ImageGenerationRequested)
         };
+        original.PinSubscription(policy);
         await fixture.Repository().CreateAsync(new AsyncTask
         {
             Id = id, Type = "image_generation", State = state, IsArchived = archived, VirtualKeyId = 1,

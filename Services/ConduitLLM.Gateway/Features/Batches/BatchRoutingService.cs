@@ -4,6 +4,7 @@ using System.Text.Json;
 using ConduitLLM.Configuration.DTOs;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Models.Batches;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Gateway.Billing;
@@ -25,7 +26,7 @@ internal sealed class BatchRoutingService(
     IBatchRuntimeStore store, IBatchObjectStore objects, IVirtualKeyRuntimeService keys,
     BatchRouteResolver routes, BatchJsonlProcessor jsonl, ITokenCounter counter,
     IOptions<BatchFileOptions> files, IOptions<BatchAdmissionLimits> admission,
-    ILogger<BatchRoutingService> logger, TimeProvider? clock = null)
+    ILogger<BatchRoutingService> logger, TimeProvider? clock = null, IHttpContextAccessor? http = null)
 {
     public async Task<BatchJob> AdmitAsync(int owner, string inputFileId,
         string endpoint = BatchProviderCapabilities.ChatEndpoint,
@@ -54,6 +55,18 @@ internal sealed class BatchRoutingService(
                 group = await AuthorizeAsync(owner, alias, ct);
                 candidates = await routes.CandidatesAsync(alias, endpoint, completionWindow, ct);
                 if (candidates.Count == 0) throw NoRoute();
+                // Freeze the admitted rate in PricingJson before both the first estimate and worker retries.
+                if (http?.HttpContext?.Features.Get<SubscriptionTierPolicy>() is { } policy)
+                {
+                    for (var index = 0; index < candidates.Count; index++)
+                    {
+                        var candidate = candidates[index];
+                        candidates[index] = candidate with
+                        {
+                            Pricing = candidate.Pricing with { SubscriptionDiscountPctV1 = policy.UsageDiscountPct }
+                        };
+                    }
+                }
             }
 
             await FilterAndPriceAsync(candidates, row, estimators, buffer);

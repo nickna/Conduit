@@ -18,7 +18,7 @@ using StackExchange.Redis;
 
 namespace ConduitLLM.Tests.Gateway.Endpoints;
 
-public sealed class FundingAdmissionTests
+public sealed partial class FundingAdmissionTests
 {
     private readonly Mock<IFundingAdmissionReader> _bindings = new(MockBehavior.Strict);
     private readonly Mock<IDatabase> _redis = new(MockBehavior.Strict);
@@ -129,11 +129,14 @@ public sealed class FundingAdmissionTests
         return new RedisPendingSpendReader(connection.Object);
     }
 
-    private async Task<int> InvokeAsync(string method = "POST", BillingAdmissionMode mode = BillingAdmissionMode.Enforce)
+    private async Task<int> InvokeAsync(string method = "POST", BillingAdmissionMode mode = BillingAdmissionMode.Enforce,
+        Action<IServiceCollection>? configure = null, Action<HttpContext>? inspect = null, int keyId = 7)
     {
-        using var services = new ServiceCollection()
+        var registrations = new ServiceCollection()
             .Configure<BillingAdmissionOptions>(o => o.Mode = mode)
-            .AddSingleton(PendingReader()).BuildServiceProvider();
+            .AddSingleton(PendingReader());
+        configure?.Invoke(registrations);
+        using var services = registrations.BuildServiceProvider();
         var http = new DefaultHttpContext
         {
             User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("VirtualKey", "test")], "test")),
@@ -143,11 +146,12 @@ public sealed class FundingAdmissionTests
         http.Items["VirtualKey"] = "test";
         var keys = new Mock<IVirtualKeyRuntimeService>();
         keys.Setup(k => k.ValidateVirtualKeyAsync("test", null))
-            .ReturnsAsync(VirtualKeyValidationOutcome.Success(new VirtualKey { Id = 7, VirtualKeyGroupId = Healthy.GroupId, IsEnabled = true }));
+            .ReturnsAsync(VirtualKeyValidationOutcome.Success(new VirtualKey { Id = keyId, VirtualKeyGroupId = Healthy.GroupId, IsEnabled = true }));
         var filter = new RequireBalanceEndpointFilter(keys.Object,
             NullLogger<RequireBalanceEndpointFilter>.Instance, _bindings.Object);
         var result = await filter.InvokeAsync(EndpointFilterInvocationContext.Create(http, new object()),
             _ => ValueTask.FromResult<object?>(Results.Ok()));
+        inspect?.Invoke(http);
         return Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode!.Value;
     }
 }

@@ -179,7 +179,8 @@ public partial class FunctionExecutionService : IFunctionExecutionService
                 configuration.ConfigurationName, functionConfigurationId, virtualKeyId);
 
             // 2. Estimate cost conservatively (for logging and execution record)
-            var estimatedCost = await EstimateCostForConfigAsync(configuration, functionConfigurationId, parameters, cancellationToken);
+            var baseEstimate = await EstimateCostForConfigAsync(configuration, functionConfigurationId, parameters, cancellationToken);
+            var estimatedCost = billing?.PriceEstimate(baseEstimate) ?? baseEstimate;
 
             _logger.LogDebug("Estimated cost for function {ConfigName}: ${EstimatedCost:F4}",
                 configuration.ConfigurationName, estimatedCost);
@@ -307,8 +308,9 @@ public partial class FunctionExecutionService : IFunctionExecutionService
 
             // 7. Calculate actual usage and cost
             var usage = client.CalculateUsageFromResponse(parameters, result);
-            var actualCost = await CalculateCostForConfigAsync(
+            var baseCost = await CalculateCostForConfigAsync(
                 configuration, functionConfigurationId, usage, cancellationToken);
+            var actualCost = billing?.PriceActual(baseCost) ?? baseCost;
             incurredCost = actualCost;
 
             _logger.LogInformation("Function execution completed. Estimated: ${Estimated:F4}, Actual: ${Actual:F4}, Duration: {Duration}ms",

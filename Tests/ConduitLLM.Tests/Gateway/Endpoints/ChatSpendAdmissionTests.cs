@@ -32,6 +32,17 @@ public sealed class ChatSpendAdmissionTests
     private readonly Mock<ILogger<ChatEndpoints>> _logger = new();
     private readonly string _requestId;
 
+    [Fact]
+    public void RoundsAtFinalLedgerPrecisionAndNeverUnderReserves()
+    {
+        var plan = new SubscriptionTierPolicy("ENTERPRISE", 25, 2000);
+        Assert.Equal(0.00000002m, plan.Apply(0.00000002m)); // 1.5 units
+        Assert.Equal(0.00000002m, plan.Apply(0.00000003m)); // 2.25 units
+        Assert.Equal(0.00000003m, plan.Reserve(0.00000003m));
+        Assert.Equal(0m, plan.Reserve(0m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => plan.Apply(-1m));
+    }
+
     public ChatSpendAdmissionTests()
     {
         _context.Items[HttpContextKeys.VirtualKeyId] = 42;
@@ -63,6 +74,29 @@ public sealed class ChatSpendAdmissionTests
         _estimator.VerifyNoOtherCalls();
         _reservations.VerifyNoOtherCalls();
         Assert.Null(_context.GetRequestAccountingSnapshot().Reservation);
+        Assert.Single(_client.Invocations);
+    }
+
+    [Theory]
+    [InlineData(false, "FREE", 0, 60, 100)]
+    [InlineData(true, "FREE", 0, 60, 100)]
+    [InlineData(false, "PRO", 10, 300, 90)]
+    [InlineData(true, "PRO", 10, 300, 90)]
+    [InlineData(false, "ENTERPRISE", 25, 2000, 75)]
+    [InlineData(true, "ENTERPRISE", 25, 2000, 75)]
+    public async Task NewWorkReservesTheAdmittedCustomerPrice(
+        bool responses, string tier, int discount, int rpm, int cents)
+    {
+        _context.Features.Set(new SubscriptionTierPolicy(tier, discount, rpm));
+        _estimator.Setup(x => x.EstimateMaximumCostAsync(It.IsAny<ChatCompletionRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatSpendEstimate(true, 1m, 10, 128, null));
+        var expected = cents / 100m;
+        _reservations.Setup(x => x.ReserveAsync(42, _requestId, expected))
+            .ReturnsAsync(new SpendReservationResult(SpendReservationOutcome.Reserved, expected));
+
+        await InvokeAsync(responses, BillingAdmissionMode.Enforce);
+
+        _reservations.Verify(x => x.ReserveAsync(42, _requestId, expected), Times.Once);
         Assert.Single(_client.Invocations);
     }
 

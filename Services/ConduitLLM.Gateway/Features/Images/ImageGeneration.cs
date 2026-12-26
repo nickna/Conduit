@@ -61,7 +61,7 @@ internal sealed class ImageGeneration(
 
     public Task<string> SubmitAsync(
         ImageGenerationRequest request, int virtualKeyId, string keyHash,
-        string userId, CancellationToken cancellationToken)
+        string userId, SubscriptionTierPolicy? policy, CancellationToken cancellationToken)
     {
         var command = new ImageGenerationRequested
         {
@@ -83,6 +83,7 @@ internal sealed class ImageGeneration(
             Payload = System.Text.Json.JsonSerializer.Serialize(
                 command, CoreMessagingJsonContext.Default.ImageGenerationRequested)
         };
+        metadata.PinSubscription(policy);
         return submission.SubmitAsync(command, metadata, cancellationToken);
     }
 

@@ -31,6 +31,7 @@ public partial class UsageTrackingMiddleware
         IBillingAuditService billingAuditService)
     {
         decimal cost;
+        decimal? basePrice = null;
         var pricingFailed = false;
         if (media.BillingDeferred)
         {
@@ -44,7 +45,8 @@ public partial class UsageTrackingMiddleware
                 media.Usage,
                 costCalculationService,
                 billingAuditService);
-            cost = pricingResult.KnownCost;
+            basePrice = pricingResult.KnownCost;
+            cost = context.Features.Get<SubscriptionTierPolicy>()?.Apply(basePrice.Value) ?? basePrice.Value;
             pricingFailed = pricingResult.Cost is null;
         }
 
@@ -104,7 +106,7 @@ public partial class UsageTrackingMiddleware
             media.Usage,
             cost,
             requestLogService,
-            media.MetadataJson);
+            media.MetadataJson, basePrice: basePrice);
 
         _logger.LogInformation(
             "Tracked {MediaType} generation for VirtualKey {VirtualKeyId}: Model={Model}, {Detail}, Cost={Cost:C}, BillingDeferred={BillingDeferred}",

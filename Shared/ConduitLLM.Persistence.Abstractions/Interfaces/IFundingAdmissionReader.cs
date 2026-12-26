@@ -1,7 +1,10 @@
+using ConduitLLM.Persistence.Funding;
+
 namespace ConduitLLM.Persistence.Interfaces;
 
 /// <summary>Current group and funding lease for a new paid request. No value means an unbound group.</summary>
-public sealed record FundingAdmission(int GroupId, decimal Balance, bool IsCurrent);
+public sealed record FundingAdmission(int GroupId, decimal Balance, bool IsCurrent,
+    string? Environment = null, FundingBinding? Binding = null);
 
 public interface IFundingAdmissionReader
 {

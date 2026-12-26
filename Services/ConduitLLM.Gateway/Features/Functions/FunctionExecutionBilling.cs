@@ -1,14 +1,19 @@
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Core.Models;
 using ConduitLLM.Functions.Exceptions;
 using ConduitLLM.Functions.Interfaces;
 
 namespace ConduitLLM.Gateway.Billing;
 
 /// <summary>Adapts direct function execution to the shared spend-reservation lifecycle.</summary>
-internal sealed class FunctionExecutionBilling(ISpendReservationService reservations, bool replayOnly = false)
+internal sealed class FunctionExecutionBilling(ISpendReservationService reservations, bool replayOnly = false,
+    SubscriptionTierPolicy? subscription = null)
     : IFunctionExecutionBilling
 {
     public bool ReplayOnly { get; } = replayOnly;
+
+    public decimal PriceEstimate(decimal amount) => subscription?.Reserve(amount) ?? amount;
+    public decimal PriceActual(decimal amount) => subscription?.Apply(amount) ?? amount;
 
     public async Task ReserveAsync(int virtualKeyId, Guid executionId, decimal estimatedCost)
     {

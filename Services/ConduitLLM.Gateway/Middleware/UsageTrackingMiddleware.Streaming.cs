@@ -49,7 +49,8 @@ namespace ConduitLLM.Gateway.Middleware
                 var knownToolPricing = accountingSnapshot?.ProviderToolUsage is null
                     ? new ProviderToolPricingEvidence(0m)
                     : await ProviderUsagePricing.GetOrCalculateToolsAsync(context, toolCostCalculationService);
-                var knownCost = functionCost + knownToolPricing.KnownCost;
+                var basePrice = functionCost + knownToolPricing.KnownCost;
+                var knownCost = context.Features.Get<SubscriptionTierPolicy>()?.Apply(basePrice) ?? basePrice;
                 var functionUsage = new Usage { PromptTokens = 0, CompletionTokens = 0, TotalTokens = 0 };
                 var invocationEvident = accountingSnapshot?.Reservation?.InvocationStarted == true ||
                     knownCost > 0m || accountingSnapshot?.ProviderToolUsage?.Tools.Count > 0;
@@ -97,7 +98,7 @@ namespace ConduitLLM.Gateway.Middleware
                         functionUsage,
                         knownCost,
                         requestLogService,
-                        functionMetadata);
+                        functionMetadata, basePrice: basePrice);
                 }
 
                 _logger.LogDebug("No streaming usage data found for {Path}", LoggingSanitizer.S(context.Request.Path.ToString()));
