@@ -1,3 +1,4 @@
+using ConduitLLM.Persistence.Funding;
 using ConduitLLM.Persistence.Interfaces;
 
 using Npgsql;
@@ -13,7 +14,8 @@ public sealed class NpgsqlFundingAdmissionReader(NpgsqlDataSource source) : IFun
         await using var command = source.CreateCommand("""
             SELECT g."Id", g."Balance", b."VirtualKeyGroupId",
                    COALESCE(k."IsEnabled" AND (k."ExpiresAt" IS NULL OR k."ExpiresAt" > clock_timestamp())
-                       AND b."ExternalGroupId" = g."ExternalGroupId" AND b."AdmissionUntil" > clock_timestamp(), FALSE)
+                       AND b."ExternalGroupId" = g."ExternalGroupId" AND b."AdmissionUntil" > clock_timestamp(), FALSE),
+                   b."Environment", b."BindingId", b."BindingVersion", b."ExternalGroupId"
             FROM "VirtualKeys" k
             JOIN "VirtualKeyGroups" g ON g."Id" = k."VirtualKeyGroupId"
             LEFT JOIN "FundingBindings" b ON b."VirtualKeyGroupId" = g."Id"
@@ -25,6 +27,7 @@ public sealed class NpgsqlFundingAdmissionReader(NpgsqlDataSource source) : IFun
             throw new InvalidOperationException("Cannot determine the billing group for this key.");
 
         return reader.IsDBNull(2) ? null :
-            new FundingAdmission(reader.GetInt32(0), reader.GetDecimal(1), reader.GetBoolean(3));
+            new FundingAdmission(reader.GetInt32(0), reader.GetDecimal(1), reader.GetBoolean(3),
+                reader.GetString(4), new FundingBinding(reader.GetString(5), reader.GetInt64(6), reader.GetString(7)));
     }
 }

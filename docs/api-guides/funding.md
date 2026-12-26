@@ -50,6 +50,64 @@ on closure and preserve the binding for corrections. A schema downgrade refuses 
 enrolled ledger. Pause admission and roll back only to hosts supporting this schema and its
 admission policy. A pre-migration binary is unsafe for a bound wallet.
 
+## Enforce conduit.im subscriptions
+
+Keep wallet admission paused and key issuance closed during rollout. Install the
+web policy endpoint and upgrade Admin, every media worker and every batch worker
+before accepting queued work priced by a new Gateway. Verify positive media
+estimates using the [media pricing prerequisites](../operations/durable-media-dispatch.md).
+
+Gateway stores `subscriptionDiscountPctV1` in the frozen `BatchJobs.PricingJson`
+for new subscription batches. Use an Admin build that reads this field for the
+entire retention period, including during rollback. Older strict readers reject
+the snapshot and lose the standard cost and savings comparison even after a
+batch settles. Before rollout, verify a retained discounted job in Admin and
+keep a compatible rollback build. Do not rewrite historical pricing or resettle
+jobs to restore a report.
+
+Apply these settings on **every** Gateway.
+
+* Set `BillingAdmission__Mode=Enforce` and `BillingAdmission__RequireSubscriptionPolicy=true`.
+* Set `CONDUIT_BILLING_POLICY_BASE_URL` to the direct HTTPS web origin without a path.
+  Redirects are refused. HTTP is accepted only on loopback for isolated tests.
+* Share a fresh `CONDUIT_BILLING_POLICY_KEY` with the web service, using 32–512
+  random bearer characters. Keep it separate from Admin, backend and funding
+  credentials. Set the web service's `CONDUIT_FUNDING_ENVIRONMENT` to the exact
+  enrolled environment.
+
+Either policy setting activates enforcement even if the explicit guard is false.
+Keep the guard enabled so losing both settings fails closed. Installations without
+this integration leave both settings **unset** and the guard off. Unbound groups
+keep their existing behavior.
+
+Use one shared Redis 7+ primary with `maxmemory-policy noeviction`, adequate headroom,
+and script access for both pending reads and sliding-window writes. Monitor eviction
+and command failures. Losing counters can reset an allowance. The subscription window
+is shared across keys and replicas and survives tier changes within the same minute.
+Operator key and group limits still apply independently. Review legacy key limits
+before opening traffic so stale per-key caps do not restrict an upgraded plan.
+
+| Plan | Customer usage discount | Requests per rolling minute |
+| --- | ---: | ---: |
+| Free | 0% | 60 |
+| Pro | 10% | 300 |
+| Enterprise | 25% | 2,000 |
+
+For new bound work Gateway reads `GET /api/internal/billing-policy/{groupId}` with
+the dedicated bearer credential and a two-second timeout. It requires a non-cacheable
+version 1 response matching the live environment, group, binding ID and version,
+external owner and exact plan values. Enter the undiscounted customer rates in
+ModelCost. Gateway applies the admitted discount once. Polling, cancellation and
+recognized idempotent replays need no fresh policy.
+
+Check a synthetic bound group before enabling key issuance. Across two keys the
+61st Free submission within a minute must return 429 with `Retry-After` and
+`X-RateLimit-Scope: subscription:rpm`. Upgrading to Pro grants the additional
+allowance immediately. Unavailable or inconsistent policy, pending spend or rate
+storage must block new work with 503 even if the general limiter fails open.
+Insufficient available funds return 402. To roll back, pause enrollment and
+admission, drain accepted work and keep the guard enabled on all serving instances.
+
 ## Deliver a wallet operation
 
 All paths below are relative to `/v1/admin/virtual-key-groups/{id}`. Use JSON. Send money and

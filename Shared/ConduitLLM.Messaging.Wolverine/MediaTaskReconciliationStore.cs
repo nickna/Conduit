@@ -111,6 +111,64 @@ public sealed class MediaTaskReconciliationStore(IWolverineRuntime runtime, IDis
         await InvalidateAsync(taskId);
     }
 
+    public async Task CommitSubscriptionSpendAsync(string workerId, decimal baseCustomerPrice, SpendUpdateRequested spend,
+        CancellationToken cancellationToken = default)
+    {
+        var taskId = spend.RequestId;
+        var outbox = new MessageContext(runtime);
+        if (!outbox.TryFindMessageDatabase(out var database) || database == null)
+            throw new InvalidOperationException("Subscription media charges require durable PostgreSQL messaging.");
+        await using var connection = await database.DataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        using var envelopes = new DatabaseEnvelopeTransaction(database, transaction);
+        outbox.EnlistInOutbox(envelopes);
+
+        var row = await ReadAsync(connection, transaction, taskId, cancellationToken);
+        if (row?.Metadata is not { } metadata || !row.ProviderCompleted ||
+            row.Type is not ("image_generation" or "video_generation") ||
+            row.Owner != spend.KeyId || metadata.VirtualKeyId != row.Owner ||
+            string.IsNullOrWhiteSpace(workerId) || metadata.ProviderInvocationWorkerId != workerId ||
+            metadata.ReadSubscription() is not { } policy || policy.Apply(baseCustomerPrice) != spend.Amount)
+            throw new InvalidOperationException("Subscription charge conflicts with the completed media invocation.");
+
+        // The provider has finished. A subsequent user cancellation can close delivery and
+        // clear the lease, but only the recorded invocation worker can bill the original work.
+        var active = row.State == (int)TaskState.Processing && row.Worker == workerId && row.Lease > DateTime.UtcNow;
+        var cancelled = row.State == (int)TaskState.Cancelled && row.Worker == null;
+        if (!active && !cancelled)
+            throw new InvalidOperationException("Media task claim was lost before recording the subscription charge.");
+
+        if (metadata.ExtensionData!.TryGetValue("baseCustomerPrice", out var saved))
+        {
+            if (saved is JsonElement { ValueKind: JsonValueKind.Number } price && price.GetDecimal() == baseCustomerPrice)
+                return; // A retry cannot enqueue a second debit.
+            throw new InvalidOperationException("The original media charge cannot be replaced.");
+        }
+
+        metadata.ExtensionData["baseCustomerPrice"] =
+            JsonSerializer.SerializeToElement(baseCustomerPrice, AsyncTaskJsonContext.Default.Decimal);
+        await using var update = connection.CreateCommand();
+        update.Transaction = transaction;
+        update.CommandText = """
+            UPDATE "AsyncTasks" SET "Metadata" = @metadata, "UpdatedAt" = @now, "Version" = "Version" + 1
+            WHERE "Id" = @id
+            """;
+        Add(update, "id", taskId);
+        Add(update, "metadata", JsonSerializer.Serialize(metadata, AsyncTaskJsonContext.Default.TaskMetadata));
+        update.Parameters.Add(new NpgsqlParameter<DateTime>("now", DateTime.UtcNow));
+        await update.ExecuteNonQueryAsync(cancellationToken);
+        if (spend.Amount > 0) await outbox.PublishAsync(spend);
+        await transaction.CommitAsync(cancellationToken);
+        try { await outbox.FlushOutgoingMessagesAsync(); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
+        {
+            // A transport failure cannot undo the commit. Wolverine retains the original envelope.
+            logger.LogWarning("Media spend dispatch deferred for task {TaskId} after {FailureType}. Durable intent remains.",
+                taskId, ex.GetType().Name);
+        }
+        await InvalidateAsync(taskId);
+    }
+
     public Task RecordInvocationAsync(string taskId, string workerId, MediaProviderOperation provider, CancellationToken cancellationToken = default) =>
         RecordAsync(taskId, workerId, provider, accepted: false, cancellationToken);
     public Task RecordOperationAsync(string taskId, string workerId, MediaProviderOperation provider, CancellationToken cancellationToken = default) =>

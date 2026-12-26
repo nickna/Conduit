@@ -32,7 +32,8 @@ internal sealed class ChatSpendAdmission(
         ChatCompletionRequest request,
         int? virtualKeyId,
         IRequestAccountingContext accounting,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SubscriptionTierPolicy? subscription = null)
     {
         if (_options.Mode == BillingAdmissionMode.Off)
             return null;
@@ -59,11 +60,12 @@ internal sealed class ChatSpendAdmission(
             return RejectIfEnforced(SpendAdmissionFailure.PricingUnavailable);
         }
 
+        var maximum = subscription?.Reserve(estimate.Amount) ?? estimate.Amount;
         var reservation = await reservations.ReserveAsync(
-            virtualKeyId.Value, accounting.BillingRequestId, estimate.Amount);
+            virtualKeyId.Value, accounting.BillingRequestId, maximum);
         if (reservation.Outcome == SpendReservationOutcome.Reserved)
         {
-            accounting.RecordReservation(estimate.Amount);
+            accounting.RecordReservation(maximum);
             return null;
         }
 

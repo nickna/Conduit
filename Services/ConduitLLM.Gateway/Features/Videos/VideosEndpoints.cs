@@ -196,8 +196,8 @@ namespace ConduitLLM.Gateway.Endpoints
                 Logger.LogWarning(ex, "Failed to get provider info for model {Model}", request.Model);
             }
 
-            // The owner ID is sufficient for worker re-validation. ExtensionData retains only
-            // the request fallback used while older queued event shapes are being drained.
+            // The worker revalidates the owner ID and uses the server-pinned rate.
+            // Retain the nested request fallback for older queued event shapes.
             var taskMetadata = new TaskMetadata(virtualKeyId)
             {
                 Model = request.Model,
@@ -211,6 +211,7 @@ namespace ConduitLLM.Gateway.Endpoints
                 }
             };
 
+            taskMetadata.PinSubscription(HttpContext.Features.Get<SubscriptionTierPolicy>());
             var taskId = await _mediaTaskSubmission.SubmitAsync(new VideoGenerationRequested
             {
                 Request = request,

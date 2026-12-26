@@ -9,6 +9,12 @@ public interface IFunctionExecutionBilling
     /// <summary>Admission covered a previous operation only. A new dispatch requires a fresh request.</summary>
     bool ReplayOnly => false;
 
+    /// <summary>Convert newly calculated list prices before recording the durable execution.
+    /// Replays use the stored customer amounts directly.</summary>
+    decimal PriceEstimate(decimal amount) => amount;
+
+    decimal PriceActual(decimal amount) => amount;
+
     /// <summary>Atomically reserves the conservative estimate before provider dispatch.</summary>
     Task ReserveAsync(int virtualKeyId, Guid executionId, decimal estimatedCost);
 

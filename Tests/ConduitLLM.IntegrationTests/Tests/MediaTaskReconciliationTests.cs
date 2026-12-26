@@ -148,7 +148,8 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
         await worker.StartAsync();
         try
         {
-            var id = await SeedAsync(worker, "image", indeterminate: false, requestedImages: 3);
+            var policy = new SubscriptionTierPolicy("PRO", 10, 300);
+            var id = await SeedAsync(worker, "image", indeterminate: false, requestedImages: 3, policy: policy);
             var store = worker.Services.GetRequiredService<IMediaTaskReconciliationStore>();
             var writer = worker.Services.GetRequiredService<IMediaTaskTerminalWriter>();
             var failure = new MediaTaskTerminalTransition(id, TaskState.Indeterminate, "reconciliation-test",
@@ -157,6 +158,8 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
             Assert.True(await fixture.Repository().MarkProviderInvocationCompletedAsync(
                 id, "reconciliation-test", "original-operation"));
             Assert.False(await writer.CommitAsync(failure with { ExpectedWorkerId = "stale-worker" }));
+            var spend = new SpendUpdateRequested { KeyId = 1, Amount = 0.00315m, RequestId = id };
+            await store.CommitSubscriptionSpendAsync("reconciliation-test", 0.0035m, spend);
             if (recordedBeforeDelivery)
             {
                 await store.RecordOperationAsync(id, "reconciliation-test",
@@ -180,6 +183,8 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
             await using var db = fixture.Db();
             var task = await db.AsyncTasks.SingleAsync(t => t.Id == id);
             var metadata = JsonSerializer.Deserialize(task.Metadata!, AsyncTaskJsonContext.Default.TaskMetadata)!;
+            Assert.Equal(policy, metadata.ReadSubscription());
+            Assert.Equal(0.0035m, Assert.IsType<JsonElement>(metadata.ExtensionData!["baseCustomerPrice"]).GetDecimal());
             Assert.Equal(1, metadata.MediaProvider!.GeneratedImageCount);
             Assert.Equal(7, metadata.MediaProvider.CredentialId);
             Assert.Equal("original-operation", task.ProviderOperationId);
@@ -402,9 +407,10 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
     }
 
     private async Task<string> SeedAsync(Microsoft.Extensions.Hosting.IHost host, string type, string? webhook = null,
-        bool indeterminate = true, bool providerCompleted = false, int requestedImages = 1)
+        bool indeterminate = true, bool providerCompleted = false, int requestedImages = 1, SubscriptionTierPolicy? policy = null)
     {
         var metadata = new TaskMetadata(1) { Model = "test-model", WebhookUrl = webhook };
+        metadata.PinSubscription(policy);
         var submit = host.Services.GetRequiredService<IMediaTaskSubmission>();
         var id = type == "image" ? await submit.SubmitAsync(new ImageGenerationRequested { VirtualKeyId = 1,
             Request = new() { Model = "test-model", Prompt = "recover original", N = requestedImages }, WebhookUrl = webhook }, metadata) :

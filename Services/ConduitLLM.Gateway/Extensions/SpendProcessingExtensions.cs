@@ -3,6 +3,7 @@ using ConduitLLM.Configuration.Options;
 using ConduitLLM.Configuration.Services;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Services;
 using ConduitLLM.Persistence.Interfaces;
 using ConduitLLM.Persistence.Npgsql;
@@ -30,6 +31,7 @@ internal static class SpendProcessingExtensions
         // Both managed and native hosts authorize new work against the same durable binding.
         services.AddSingleton<IFundingAdmissionReader, NpgsqlFundingAdmissionReader>();
         services.AddSingleton<RedisPendingSpendReader>();
+        SubscriptionPolicyClient.Register(services, configuration);
         services.AddSingleton<IBatchSpendUpdateService>(CreateSpendQueue);
         services.AddSingleton<IBatchJobSpendService>(sp => GetQueue(sp).JobSpend);
         services.AddSingleton<BatchSpendLeaderWorker>(sp => new(GetQueue(sp)));
