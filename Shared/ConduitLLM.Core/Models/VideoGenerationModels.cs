@@ -8,6 +8,10 @@ namespace ConduitLLM.Core.Models
     /// </summary>
     public class VideoGenerationRequest
     {
+        /// <summary>The worker will settle the completed generation before retrieving its media.</summary>
+        [JsonIgnore]
+        internal bool DeferVideoDelivery { get; set; }
+
         /// <summary>
         /// The text prompt that describes what video to generate.
         /// </summary>
@@ -137,6 +141,10 @@ namespace ConduitLLM.Core.Models
     /// </summary>
     public class VideoData : IGeneratedMediaData
     {
+        /// <summary>Worker-only retrieval bound to the submitting provider and credential.</summary>
+        [JsonIgnore]
+        internal Func<CancellationToken, Task<string>>? ResolveDownloadUrlAsync { get; set; }
+
         /// <summary>
         /// The URL of the generated video (if response_format is "url").
         /// </summary>

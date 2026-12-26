@@ -81,6 +81,22 @@ public sealed class MediaTaskTerminalWriter(IWolverineRuntime runtime, IDistribu
             (oldState != (int)TaskState.Processing || worker != transition.ExpectedWorkerId || lease <= now || lease == null))
             return false;
 
+        // If the separate provider update failed, commit the actual count with the
+        // delivery failure under the same task lock. Preserve the operation binding.
+        var metadataToSave = recoveredMetadata;
+        if (transition.GeneratedImageCount is int generated)
+        {
+            if (recovery || type != "image_generation" || transition.State != TaskState.Indeterminate ||
+                string.IsNullOrWhiteSpace(transition.ExpectedWorkerId) || !providerCompleted.HasValue || generated < 1)
+                throw new InvalidOperationException("An image count requires a completed invocation and its worker.");
+            metadataToSave = JsonSerializer.Deserialize(metadataJson ?? "null", AsyncTaskJsonContext.Default.TaskMetadata);
+            if (metadataToSave?.MediaProvider is not { } provider || metadataToSave.VirtualKeyId != owner ||
+                metadataToSave.ProviderInvocationWorkerId != worker ||
+                (provider.GeneratedImageCount.HasValue && provider.GeneratedImageCount != generated))
+                throw new InvalidOperationException("Generated image count conflicts with the original provider binding.");
+            metadataToSave.MediaProvider = provider with { GeneratedImageCount = generated };
+        }
+
         var state = transition.State;
         var error = transition.Error;
         var webhook = transition.Webhook;
@@ -132,8 +148,8 @@ public sealed class MediaTaskTerminalWriter(IWolverineRuntime runtime, IDistribu
             update.Parameters.Add(new NpgsqlParameter("result", NpgsqlDbType.Text) { Value = (object?)transition.ResultJson ?? DBNull.Value });
             update.Parameters.Add(new NpgsqlParameter("error", NpgsqlDbType.Text) { Value = (object?)error ?? DBNull.Value });
             update.Parameters.Add(new NpgsqlParameter<bool>("recovery", recovery));
-            update.Parameters.Add(new NpgsqlParameter("metadata", NpgsqlDbType.Text) { Value = recoveredMetadata == null ? DBNull.Value :
-                JsonSerializer.Serialize(recoveredMetadata, AsyncTaskJsonContext.Default.TaskMetadata) });
+            update.Parameters.Add(new NpgsqlParameter("metadata", NpgsqlDbType.Text) { Value = metadataToSave == null ? DBNull.Value :
+                JsonSerializer.Serialize(metadataToSave, AsyncTaskJsonContext.Default.TaskMetadata) });
             update.Parameters.Add(new NpgsqlParameter("operation", NpgsqlDbType.Text) { Value =
                 (object?)recoveredMetadata?.Reconciliation?.ProviderOperationId ?? DBNull.Value });
             if (await update.ExecuteNonQueryAsync(cancellationToken) != 1) return false;

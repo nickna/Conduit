@@ -240,14 +240,40 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             Assert.Equal(resolution, completed.Resolution);
         }
 
-        [Fact]
-        public async Task HandleAsync_MiniMaxDeliveryFailure_PreservesMeteredTaskForRecovery()
+        [Theory]
+        [InlineData("expired")]
+        [InlineData("lookup-failed")]
+        [InlineData("cancelled")]
+        public async Task HandleAsync_MiniMaxDeliveryFailure_PreservesMeteredTaskForRecovery(string failure)
         {
             var request = CreateTestEventRequest();
             request.Request!.Duration = 6;
             SetupMiniMaxMapping("T2V-01");
             var response = CreateTestResponse();
-            response.Data = [new() { Url = "https://media.provider.example/clip.mp4?signature=private-token" }];
+            using var cancellation = new CancellationTokenSource();
+            var settledBeforeLookup = false;
+            var lookups = 0;
+            var video = new VideoData
+            {
+                Metadata = new VideoMetadata { Duration = 6, Width = 1280, Height = 720 },
+                ResolveDownloadUrlAsync = token =>
+                {
+                    lookups++;
+                    var eventsSoFar = EventBusMock.Invocations.Select(call => call.Arguments[0]).ToList();
+                    settledBeforeLookup = eventsSoFar.OfType<SpendUpdateRequested>().Any() &&
+                        eventsSoFar.OfType<MediaRequestCostRequested>().Any();
+                    if (failure == "cancelled")
+                    {
+                        cancellation.Cancel();
+                        token.ThrowIfCancellationRequested();
+                    }
+                    if (failure == "lookup-failed")
+                        throw new HttpRequestException("private-token");
+
+                    return Task.FromResult("https://media.provider.example/clip.mp4?signature=private-token");
+                }
+            };
+            response.Data = [video];
             SetupSuccessfulGeneration(response);
             using var expired = new HttpResponseMessage(System.Net.HttpStatusCode.Gone);
             HttpClientFactoryMock.Setup(x => x.CreateClient(ConduitLLM.Core.Utilities.MediaRecoveryDestination.ClientName))
@@ -256,7 +282,14 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             writer.Setup(x => x.CommitAsync(It.IsAny<MediaTaskTerminalTransition>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
 
-            await CreateOrchestrator(null, writer.Object).HandleAsync(request, CreateEventContext());
+            await CreateOrchestrator(null, writer.Object).HandleAsync(request, CreateEventContext(cancellation.Token));
+
+            Assert.True(request.Request.DeferVideoDelivery);
+            Assert.True(settledBeforeLookup);
+            Assert.Equal(1, lookups);
+            Assert.Null(video.ResolveDownloadUrlAsync);
+            if (failure != "expired")
+                HttpClientFactoryMock.Verify(x => x.CreateClient(It.IsAny<string>()), Times.Never);
 
             var transition = Assert.IsType<MediaTaskTerminalTransition>(Assert.Single(writer.Invocations).Arguments[0]);
             Assert.Equal(request.RequestId, transition.TaskId);

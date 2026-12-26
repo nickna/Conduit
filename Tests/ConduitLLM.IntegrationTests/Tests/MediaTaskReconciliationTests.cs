@@ -137,6 +137,82 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
         finally { await restarted.StopAsync(); }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PartialImageBatch_RecoversOnlyTheConfirmedCountWithoutRegeneration(bool recordedBeforeDelivery)
+    {
+        await fixture.ResetAsync();
+        ConfigureMedia("image");
+        using var worker = fixture.Host(worker: false, reconciliation: true);
+        await worker.StartAsync();
+        try
+        {
+            var id = await SeedAsync(worker, "image", indeterminate: false, requestedImages: 3);
+            var store = worker.Services.GetRequiredService<IMediaTaskReconciliationStore>();
+            var writer = worker.Services.GetRequiredService<IMediaTaskTerminalWriter>();
+            var failure = new MediaTaskTerminalTransition(id, TaskState.Indeterminate, "reconciliation-test",
+                Error: "Delivery failed", GeneratedImageCount: 1);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => writer.CommitAsync(failure));
+            Assert.True(await fixture.Repository().MarkProviderInvocationCompletedAsync(
+                id, "reconciliation-test", "original-operation"));
+            Assert.False(await writer.CommitAsync(failure with { ExpectedWorkerId = "stale-worker" }));
+            if (recordedBeforeDelivery)
+            {
+                await store.RecordOperationAsync(id, "reconciliation-test",
+                    new(1, 7, "provider-model", "Test", "original-operation") { GeneratedImageCount = 1 });
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    writer.CommitAsync(failure with { GeneratedImageCount = 2 }));
+                failure = failure with { GeneratedImageCount = null };
+            }
+            Assert.True(await writer.CommitAsync(failure));
+
+            var evidence = Decision();
+            Assert.Equal(MediaReconciliationAcceptance.Invalid, await store.AcceptAsync(id, evidence with
+            {
+                ResultUrls = [.. evidence.ResultUrls, "https://media.provider.example/two", "https://media.provider.example/three"]
+            }));
+            Assert.Equal(MediaReconciliationAcceptance.Invalid, await store.AcceptAsync(id,
+                evidence with { ProviderOperationId = "different-operation" }));
+            Assert.Equal(MediaReconciliationAcceptance.Accepted, await store.AcceptAsync(id, evidence));
+            await CompletedAsync(id);
+
+            await using var db = fixture.Db();
+            var task = await db.AsyncTasks.SingleAsync(t => t.Id == id);
+            var metadata = JsonSerializer.Deserialize(task.Metadata!, AsyncTaskJsonContext.Default.TaskMetadata)!;
+            Assert.Equal(1, metadata.MediaProvider!.GeneratedImageCount);
+            Assert.Equal(7, metadata.MediaProvider.CredentialId);
+            Assert.Equal("original-operation", task.ProviderOperationId);
+            var result = JsonSerializer.Deserialize(task.Result!, AsyncTaskJsonContext.Default.MediaGenerationTaskResult)!;
+            Assert.Equal("https://stored.example/recovered", Assert.Single(result.Data).Url);
+            Assert.Empty(fixture.Provider.Invocations);
+            Assert.Empty(await db.VirtualKeyGroupTransactions.ToListAsync());
+        }
+        finally { await worker.StopAsync(); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ImageRecovery_RequiresRequestedCountWithoutCompletedBatchEvidence(bool completed)
+    {
+        await fixture.ResetAsync();
+        using var host = fixture.Host(worker: false);
+        await host.StartAsync();
+        try
+        {
+            var id = await SeedAsync(host, "image", indeterminate: false, providerCompleted: completed, requestedImages: 3);
+            var store = host.Services.GetRequiredService<IMediaTaskReconciliationStore>();
+            if (!completed)
+                await store.RecordOperationAsync(id, "reconciliation-test",
+                    new(1, 7, "provider-model", "Test", "original-operation") { GeneratedImageCount = 1 });
+            var writer = host.Services.GetRequiredService<IMediaTaskTerminalWriter>();
+            Assert.True(await writer.CommitAsync(new(id, TaskState.Indeterminate, "reconciliation-test")));
+            Assert.Equal(MediaReconciliationAcceptance.Invalid, await store.AcceptAsync(id, Decision()));
+        }
+        finally { await host.StopAsync(); }
+    }
+
     [Fact]
     public async Task AcceptanceOutboxFailure_RollsBackReservationAndEvidence()
     {
@@ -326,12 +402,12 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
     }
 
     private async Task<string> SeedAsync(Microsoft.Extensions.Hosting.IHost host, string type, string? webhook = null,
-        bool indeterminate = true, bool providerCompleted = false)
+        bool indeterminate = true, bool providerCompleted = false, int requestedImages = 1)
     {
         var metadata = new TaskMetadata(1) { Model = "test-model", WebhookUrl = webhook };
         var submit = host.Services.GetRequiredService<IMediaTaskSubmission>();
         var id = type == "image" ? await submit.SubmitAsync(new ImageGenerationRequested { VirtualKeyId = 1,
-            Request = new() { Model = "test-model", Prompt = "recover original" }, WebhookUrl = webhook }, metadata) :
+            Request = new() { Model = "test-model", Prompt = "recover original", N = requestedImages }, WebhookUrl = webhook }, metadata) :
             await submit.SubmitAsync(new VideoGenerationRequested { VirtualKeyId = "1", IsAsync = true,
                 Request = new() { Model = "test-model", Prompt = "recover original" }, WebhookUrl = webhook }, metadata);
         await fixture.Repository().TryClaimTaskAsync(id, "reconciliation-test", TimeSpan.FromMinutes(15));

@@ -105,6 +105,7 @@ namespace ConduitLLM.Core.Services
                 ?? throw new NotSupportedException(
                     $"Provider for model {modelInfo.ModelAlias} does not support video generation");
 
+            request.DeferVideoDelivery = modelInfo.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax;
             VideoProgressScope.ConfigureClient(client);
             return await videoClient.CreateVideoAsync(request, null, cancellationToken);
         }
@@ -163,29 +164,33 @@ namespace ConduitLLM.Core.Services
                     CorrelationId = request.CorrelationId
                 };
 
-                // Choose appropriate processor
-                IMediaProcessingStrategy<VideoData> processor;
-                if (!string.IsNullOrEmpty(videoData.B64Json))
-                {
-                    processor = _base64Processor;
-                }
-                else if (!string.IsNullOrEmpty(videoData.Url))
-                {
-                    processor = _urlProcessor;
-                }
-                else
-                {
-                    _logger.LogWarning("Video data has neither B64Json nor Url");
-                    return null;
-                }
-
+                var miniMax = modelInfo.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax;
                 try
                 {
-                    return await processor.ProcessAsync(videoData, context, cancellationToken);
+                    if (videoData.ResolveDownloadUrlAsync is { } resolve)
+                    {
+                        videoData.ResolveDownloadUrlAsync = null;
+                        cancellationToken.ThrowIfCancellationRequested();
+                        videoData.Url = await resolve(cancellationToken);
+                    }
+                    if (!string.IsNullOrEmpty(videoData.B64Json))
+                        return await _base64Processor.ProcessAsync(videoData, context, cancellationToken);
+                    if (!string.IsNullOrEmpty(videoData.Url))
+                        return await _urlProcessor.ProcessAsync(videoData, context, cancellationToken);
+
+                    if (miniMax)
+                        throw new MediaDeliveryException(new InvalidOperationException("Missing generated video."));
+                    _logger.LogWarning("Video data has neither B64Json nor Url");
+                    return null;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     throw;
+                }
+                catch (Exception ex) when (miniMax && ex is not MediaDeliveryException)
+                {
+                    // Keep private retrieval details out of terminal events and logs.
+                    throw new MediaDeliveryException(new InvalidOperationException("Could not retrieve the generated video."));
                 }
                 catch (Exception ex) when (ex is not MediaDeliveryException)
                 {

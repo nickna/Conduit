@@ -13,6 +13,10 @@ namespace ConduitLLM.Core.Models
     /// </remarks>
     public class ImageGenerationResponse
     {
+        /// <summary>Worker evidence for a synchronous provider result. Never expose credential IDs on the wire.</summary>
+        [JsonIgnore]
+        internal MediaProviderOperation? CompletedOperation { get; init; }
+
         /// <summary>
         /// The Unix timestamp (in seconds) of when the image generation was created.
         /// </summary>

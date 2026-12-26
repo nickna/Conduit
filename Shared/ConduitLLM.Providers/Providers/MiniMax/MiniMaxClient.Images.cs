@@ -57,12 +57,12 @@ namespace ConduitLLM.Providers.MiniMax
                     throw new LLMCommunicationException($"MiniMax error: {baseResp.StatusMsg}");
                 }
 
-                // A provider request ID can help reconcile an accepted job. Never persist a signed URL as the ID.
-                if (response.Id is { Length: > 0 and <= 200 } id &&
-                    id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
-                {
-                    await RecordMediaOperationAsync(id, cancellationToken);
-                }
+                // Images are already complete. The worker records the ID with the completion marker
+                // before attempting to write optional recovery metadata. No polling is needed.
+                var operationId = response.Id is { Length: > 0 and <= 200 } id &&
+                    id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? id : null;
+                if (!request.DeferImageDelivery && operationId != null)
+                    await RecordMediaOperationAsync(operationId, cancellationToken);
 
                 // Map MiniMax response to Core response
                 var imageData = new List<ImageData>();
@@ -124,6 +124,9 @@ namespace ConduitLLM.Providers.MiniMax
                 return new ImageGenerationResponse
                 {
                     Created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                    CompletedOperation = request.DeferImageDelivery
+                        ? new MediaProviderOperation(Provider.Id, PrimaryKeyCredential.Id, ProviderModelId, ProviderName, operationId)
+                        : null,
                     Data = imageData
                 };
             }, "CreateImage", cancellationToken);

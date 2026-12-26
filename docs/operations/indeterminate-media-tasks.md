@@ -62,7 +62,12 @@ Neither resolution reverses an existing charge.
 ## Recover confirmed provider success without charge
 
 Supply a new, nonempty UUID as `dispatchId`. Obtain one distinct public HTTPS
-URL per requested image or one for a video (up to ten URLs). The
+URL for each image in the confirmed output, or one for a video (up to ten
+URLs). For example, if MiniMax returned one image from a request for three,
+supply only that original image when the worker recorded one result on
+the completed invocation. Without that record, recovery requires the full
+requested count. If the counts disagree, investigate before proceeding.
+Never add replacement images to fill a partial batch. The
 [download policy](../../Shared/ConduitLLM.Core/Utilities/MediaRecoveryDestination.cs)
 requires port 443 and excludes credentials, fragments, local or private
 addresses and redirects. [Media validation](../../Shared/ConduitLLM.Core/Utilities/RecoveryMediaValidation.cs)

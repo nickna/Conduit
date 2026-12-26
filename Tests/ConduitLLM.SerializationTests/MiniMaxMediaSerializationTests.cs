@@ -83,7 +83,12 @@ public sealed class MiniMaxMediaSerializationTests
         });
 
         Assert.Single(handler.Requests);
-        Assert.Equal("image_01-fixture", Assert.Single(operations).OperationId);
+        Assert.Empty(operations); // Synchronous completion is handed to the worker, not recorded as a pending poll.
+        var operation = Assert.IsType<MediaProviderOperation>(response.CompletedOperation);
+        Assert.Equal("image_01-fixture", operation.OperationId);
+        Assert.Equal(1, operation.ProviderId);
+        Assert.Equal(1, operation.CredentialId);
+        Assert.DoesNotContain("image_01-fixture", JsonSerializer.Serialize(response, ConduitLLM.Gateway.Serialization.GatewayHttpJsonContext.Default.ImageGenerationResponse));
         Assert.Equal(2, response.Data.Count);
         Assert.Equal("https://cdn.invalid/image.png", response.Data[0].Url);
         Assert.Null(response.Data[0].B64Json);
@@ -109,6 +114,7 @@ public sealed class MiniMaxMediaSerializationTests
         });
 
         Assert.Empty(operations);
+        Assert.Null(Assert.IsType<MediaProviderOperation>(response.CompletedOperation).OperationId);
         Assert.Single(handler.Requests);
         Assert.Equal("https://cdn.invalid/image.png", Assert.Single(response.Data).Url);
         response.ThrowIfUndeliverable();
@@ -218,6 +224,45 @@ public sealed class MiniMaxMediaSerializationTests
         Assert.Empty(handler.Requests);
     }
 
+    [Theory]
+    [InlineData("video")]
+    [InlineData("no-download")]
+    [InlineData("private-download")]
+    [InlineData("no-file-id")]
+    public async Task VideoGeneration_DeferredDeliveryReturnsUsageBeforeFileLookup(string shape)
+    {
+        using var handler = new MediaHandler(shape);
+        var request = new VideoGenerationRequest
+        {
+            Model = "T2V-01", Prompt = "fixture", ResponseFormat = "b64_json", DeferVideoDelivery = true
+        };
+        var response = await CreateClient(handler).CreateVideoAsync(request);
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(6, response.Usage!.TotalDurationSeconds);
+        var video = Assert.Single(response.Data);
+        Assert.Equal(640, video.Metadata!.Width);
+        Assert.Null(video.Url);
+        Assert.Null(video.B64Json);
+        var resolve = Assert.IsType<Func<CancellationToken, Task<string>>>(video.ResolveDownloadUrlAsync);
+        var contract = CoreHttpJsonContext.Default;
+        Assert.DoesNotContain("defer", JsonSerializer.Serialize(request, contract.VideoGenerationRequest), StringComparison.OrdinalIgnoreCase);
+        var json = JsonSerializer.Serialize(response, contract.VideoGenerationResponse);
+        Assert.DoesNotContain("file-fixture", json);
+        Assert.DoesNotContain("resolve", json, StringComparison.OrdinalIgnoreCase);
+
+        if (shape == "video")
+        {
+            Assert.Equal("https://cdn.invalid/video.mp4", await resolve(CancellationToken.None));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<LLMCommunicationException>(() => resolve(CancellationToken.None));
+        }
+        Assert.Equal(shape == "no-file-id" ? 2 : 3, handler.Requests.Count);
+        Assert.Null(video.Url);
+    }
+
     [Fact]
     public async Task VideoGeneration_RejectsMissingDownloadUrl()
     {
@@ -293,17 +338,22 @@ public sealed class MiniMaxMediaSerializationTests
                         """,
                     "base64" => """{"data":{"image_base64":["AQID"]},"base_resp":{"status_code":0}}""",
                     "images" => """{"data":{"images":[{"b64":"AQID"}]},"base_resp":{"status_code":0}}""",
-                    "video" or "no-download" => """{"task_id":"task-fixture","base_resp":{"status_code":0}}""",
+                    "video" or "no-download" or "private-download" or "no-file-id" => """{"task_id":"task-fixture","base_resp":{"status_code":0}}""",
                     "error" => """{"base_resp":{"status_code":1004,"status_msg":"fixture rejection"}}""",
                     _ => throw new InvalidOperationException("Unexpected fixture shape")
                 };
             }
             else if (request.RequestUri.AbsolutePath == "/v1/query/video_generation")
-                json = """{"status":"Success","file_id":"file-fixture","video_width":640,"video_height":480,"base_resp":{"status_code":0}}""";
+                json = shape == "no-file-id"
+                    ? """{"status":"Success","video_width":640,"video_height":480,"base_resp":{"status_code":0}}"""
+                    : """{"status":"Success","file_id":"file-fixture","video_width":640,"video_height":480,"base_resp":{"status_code":0}}""";
             else if (request.RequestUri.AbsolutePath == "/v1/files/retrieve")
-                json = shape == "no-download"
-                    ? """{"file":{},"base_resp":{"status_code":0}}"""
-                    : """{"file":{"download_url":"https://cdn.invalid/video.mp4"},"base_resp":{"status_code":0}}""";
+                json = shape switch
+                {
+                    "no-download" => """{"file":{},"base_resp":{"status_code":0}}""",
+                    "private-download" => """{"file":{"download_url":"https://10.0.0.1/clip.mp4"},"base_resp":{"status_code":0}}""",
+                    _ => """{"file":{"download_url":"https://cdn.invalid/video.mp4"},"base_resp":{"status_code":0}}"""
+                };
             else throw new InvalidOperationException($"Unexpected fixture request: {request.RequestUri}");
             return new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         }

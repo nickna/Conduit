@@ -119,6 +119,7 @@ namespace ConduitLLM.Core.Services.Abstractions
             var providerInvocationStarted = false;
             var providerInvocationCompleted = false;
             var mediaDeliveryStarted = false;
+            int? generatedImageCount = null;
             var reservationId = GetRequestId(request);
             var reservationVirtualKeyId = 0;
             var workerId = $"{Environment.MachineName}:{Guid.NewGuid():N}";
@@ -260,11 +261,37 @@ namespace ConduitLLM.Core.Services.Abstractions
                 TResponse response;
                 using (BeginGenerationScope(request, taskCts.Token))
                     response = await ExecuteGenerationAsync(generationRequest, modelInfo, virtualKey, taskCts.Token);
+                // A synchronous MiniMax image response is already final. Guard against regeneration
+                // before enriching the recovery metadata, even if delivery has just been cancelled.
+                var miniMax = modelInfo.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax;
+                var images = miniMax ? response as Models.ImageGenerationResponse : null;
+                var operation = images?.CompletedOperation;
+                generatedImageCount = images?.Data is { Count: > 0 } data ? data.Count : null;
                 providerInvocationCompleted = await _taskService.MarkProviderInvocationCompletedAsync(
-                    GetRequestId(request), workerId, cancellationToken: taskCts.Token);
+                    GetRequestId(request), workerId, operation?.OperationId,
+                    miniMax ? CancellationToken.None : taskCts.Token);
                 if (!providerInvocationCompleted)
                 {
                     throw new InvalidOperationException("Media task claim was lost after provider completion.");
+                }
+
+                if (operation != null && _reconciliationStore != null)
+                {
+                    // The original provider and model were recorded before dispatch. A failed
+                    // credential/count update must not discard work or suppress its debit.
+                    var evidence = operation with { GeneratedImageCount = generatedImageCount };
+                    try
+                    {
+                        if (operation.OperationId == null)
+                            await _reconciliationStore.RecordInvocationAsync(GetRequestId(request), workerId, evidence);
+                        else
+                            await _reconciliationStore.RecordOperationAsync(GetRequestId(request), workerId, evidence);
+                    }
+                    catch (Exception ex) when (ex is not (OutOfMemoryException or AccessViolationException))
+                    {
+                        _logger.LogWarning("Completed image metadata unavailable for {RequestId} ({ErrorType})",
+                            GetRequestId(request), ex.GetType().Name);
+                    }
                 }
 
                 // 9. Calculate cost as soon as the provider has completed generation. Media
@@ -304,8 +331,33 @@ namespace ConduitLLM.Core.Services.Abstractions
                 _logger.LogInformation("Completed {MediaType} generation task {RequestId} in {Duration}s",
                     GetMediaType(), GetRequestId(request), stopwatch.Elapsed.TotalSeconds);
             }
+            catch (Exception ex) when (!terminalCommitStarted && mediaDeliveryStarted &&
+                modelInfo?.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax &&
+                (ex is Strategies.MediaDeliveryException || ex is OperationCanceledException && taskCts.IsCancellationRequested))
+            {
+                // A lost lease or committed customer cancellation wins. A worker shutdown while
+                // delivering metered output must leave it recoverable without a second generation.
+                _metrics.UpdateTaskRegistrySize(-1);
+                if (!await CanFinalizeClaimAsync(GetRequestId(request), workerId)) return;
+                activity?.SetStatus(ActivityStatusCode.Error, "Delivery interrupted");
+                activity?.SetTag("media.outcome", "indeterminate");
+                const string message = "Generation completed but delivery failed. Original output requires recovery. Do not retry generation.";
+                if (_terminalWriter != null)
+                {
+                    if (!await _terminalWriter.CommitAsync(new(GetRequestId(request), TaskState.Indeterminate,
+                            ExpectedWorkerId: workerId, Error: message, GeneratedImageCount: generatedImageCount))) return;
+                }
+                else
+                {
+                    await _taskService.UpdateTaskStatusAsync(GetRequestId(request), TaskState.Indeterminate, error: message);
+                }
+                MediaTaskIdempotencyMetrics.RecordIndeterminate("media_delivery");
+                _logger.LogCritical("MiniMax task {RequestId} requires original output recovery after generation",
+                    GetRequestId(request));
+            }
             catch (OperationCanceledException) when (taskCts.Token.IsCancellationRequested)
             {
+                if (terminalCommitStarted) throw;
                 if (!await CanFinalizeClaimAsync(GetRequestId(request), workerId))
                 {
                     _metrics.UpdateTaskRegistrySize(-1);
@@ -343,27 +395,6 @@ namespace ConduitLLM.Core.Services.Abstractions
                 activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 activity?.SetTag("media.outcome", "failed");
                 activity?.SetTag("media.error_type", ex.GetType().Name);
-                if (mediaDeliveryStarted && ex is Strategies.MediaDeliveryException &&
-                    modelInfo?.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax)
-                {
-                    // Spend and cost reporting already ran. Keep the completed invocation and its
-                    // original ID for output-only recovery. Never log the signed URL or its exception.
-                    const string message = "Generation completed but delivery failed. Original output requires recovery. Do not retry generation.";
-                    _metrics.UpdateTaskRegistrySize(-1);
-                    if (_terminalWriter != null)
-                    {
-                        if (!await _terminalWriter.CommitAsync(new(GetRequestId(request), TaskState.Indeterminate,
-                                ExpectedWorkerId: workerId, Error: message))) return;
-                    }
-                    else
-                    {
-                        await _taskService.UpdateTaskStatusAsync(GetRequestId(request), TaskState.Indeterminate, error: message);
-                    }
-                    MediaTaskIdempotencyMetrics.RecordIndeterminate("media_delivery");
-                    _logger.LogCritical("MiniMax task {RequestId} requires original output recovery after generation",
-                        GetRequestId(request));
-                    return;
-                }
                 if (providerInvocationStarted && !providerInvocationCompleted)
                 {
                     await _taskService.UpdateTaskStatusAsync(

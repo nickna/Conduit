@@ -120,7 +120,7 @@ namespace ConduitLLM.Providers.MiniMax
                 using var pollScope = BeginPollingScope("CreateVideo");
                 var statusResult = await AsyncJobPoller.PollAsync(
                     fetchStatus: ct => FetchVideoStatusAsync(taskId, httpClient, ct),
-                    classify: ClassifyVideoStatus,
+                    classify: status => ClassifyVideoStatus(status, request.DeferVideoDelivery),
                     extractSuccess: s => s,
                     extractFailure: s => new LLMCommunicationException(
                         $"MiniMax video generation failed: {s.BaseResp?.StatusMsg ?? "Unknown error"}"),
@@ -148,13 +148,11 @@ namespace ConduitLLM.Providers.MiniMax
 
                 Logger.LogInformation("MiniMax video generation completed: FileId={FileId}", statusResult.FileId);
 
-                var videoUrl = await RetrieveVideoUrlAsync(httpClient, statusResult.FileId!, cancellationToken);
                 var videoDuration = statusResult.Video?.Duration ?? duration;
                 var videoData = new List<VideoData>
                 {
                     new VideoData
                     {
-                        Url = videoUrl,
                         Metadata = new VideoMetadata
                         {
                             Width = statusResult.VideoWidth,
@@ -167,14 +165,25 @@ namespace ConduitLLM.Providers.MiniMax
                     },
                 };
 
-                if (request.ResponseFormat == "b64_json")
+                var video = videoData[0];
+                if (request.DeferVideoDelivery)
                 {
-                    var videoBytes = await DownloadMediaAsync(videoUrl, "VideoDownload", cancellationToken);
-                    if (videoBytes is not null)
+                    // A successful poll confirms generation. File lookup and transfer are delivery work.
+                    video.ResolveDownloadUrlAsync = CreateDownloadResolver(statusResult.FileId, apiKey);
+                }
+                else
+                {
+                    var videoUrl = await RetrieveVideoUrlAsync(httpClient, statusResult.FileId!, cancellationToken);
+                    video.Url = videoUrl;
+                    if (request.ResponseFormat == "b64_json")
                     {
-                        videoData[0].B64Json = Convert.ToBase64String(videoBytes);
-                        videoData[0].Url = null;
-                        videoData[0].Metadata!.FileSizeBytes = videoBytes.Length;
+                        var videoBytes = await DownloadMediaAsync(videoUrl, "VideoDownload", cancellationToken);
+                        if (videoBytes is not null)
+                        {
+                            video.B64Json = Convert.ToBase64String(videoBytes);
+                            video.Url = null;
+                            video.Metadata!.FileSizeBytes = videoBytes.Length;
+                        }
                     }
                 }
 
@@ -195,6 +204,18 @@ namespace ConduitLLM.Providers.MiniMax
                 };
             }, "CreateVideo", cancellationToken);
         }
+
+        private Func<CancellationToken, Task<string>> CreateDownloadResolver(string? fileId, string? apiKey) =>
+            async token =>
+            {
+                token.ThrowIfCancellationRequested();
+                if (string.IsNullOrWhiteSpace(fileId))
+                    throw new LLMCommunicationException("MiniMax did not return a video file ID.");
+
+                // The polling client is disposed before the worker begins delivery.
+                using var client = CreateVideoHttpClient(apiKey);
+                return await RetrieveVideoUrlAsync(client, fileId, token);
+            };
 
         private async Task<string> RetrieveVideoUrlAsync(HttpClient client, string fileId, CancellationToken cancellationToken)
         {
@@ -228,7 +249,7 @@ namespace ConduitLLM.Providers.MiniMax
             using var response = await httpClient.SendAsync(request, cancellationToken);
             var content = await response.Content.ReadAsStringAsync(cancellationToken);
 
-            Logger.LogInformation("MiniMax video status check: {Status}", content);
+            Logger.LogDebug("MiniMax video status check: {Status}", response.StatusCode);
 
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
@@ -240,8 +261,7 @@ namespace ConduitLLM.Providers.MiniMax
             }
             if ((int)response.StatusCode >= 500)
             {
-                Logger.LogWarning("Server error checking video status: {StatusCode} - {Response}",
-                    response.StatusCode, content);
+                Logger.LogWarning("Server error checking video status: {StatusCode}", response.StatusCode);
                 throw new HttpRequestException(
                     $"Server error checking video status: {response.StatusCode}");
             }
@@ -260,7 +280,7 @@ namespace ConduitLLM.Providers.MiniMax
             }
             catch (JsonException ex)
             {
-                Logger.LogError(ex, "Error deserializing status response: {Response}", content);
+                Logger.LogError(ex, "Error deserializing MiniMax video status response");
                 throw new HttpRequestException("Failed to deserialize MiniMax video status response", ex);
             }
             if (parsed is null)
@@ -270,7 +290,7 @@ namespace ConduitLLM.Providers.MiniMax
             return parsed;
         }
 
-        private static JobState ClassifyVideoStatus(MiniMaxVideoStatusResponse status)
+        private static JobState ClassifyVideoStatus(MiniMaxVideoStatusResponse status, bool deferDelivery)
         {
             if (status.BaseResp is { } baseResp && baseResp.StatusCode != 0)
             {
@@ -299,7 +319,7 @@ namespace ConduitLLM.Providers.MiniMax
 
             return status.Status switch
             {
-                "Success" when !string.IsNullOrEmpty(status.FileId) => JobState.Succeeded,
+                "Success" when deferDelivery || !string.IsNullOrEmpty(status.FileId) => JobState.Succeeded,
                 "Failed" => JobState.Failed,
                 _ => JobState.InProgress,
             };
