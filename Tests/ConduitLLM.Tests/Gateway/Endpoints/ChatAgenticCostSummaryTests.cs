@@ -480,7 +480,10 @@ public class ChatAgenticCostSummaryTests
         {
             Assert.Equal(functionCost, context.GetRequestAccountingSnapshot()!.FunctionExecutionCost);
             if (streaming && path == "/v1/conduit/chat/completions")
-                Assert.Contains("\"cost\":0.045", await new StreamReader(context.Response.Body).ReadToEndAsync());
+            {
+                using var reader = new StreamReader(context.Response.Body, leaveOpen: true);
+                Assert.Contains("\"cost\":0.045", await reader.ReadToEndAsync());
+            }
         }
         Assert.Equal(200, context.Response.StatusCode);
         if (metrics is { } serializedMetrics)

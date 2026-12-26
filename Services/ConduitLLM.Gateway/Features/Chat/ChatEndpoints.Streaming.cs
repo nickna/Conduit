@@ -113,8 +113,8 @@ namespace ConduitLLM.Gateway.Endpoints
                     if (subscription != null)
                     {
                         metrics.TotalFunctionCost = subscription.Apply(functionCost);
-                        foreach (var call in metrics.FunctionCalls)
-                            if (call.Cost is decimal amount) call.Cost = subscription.Apply(amount);
+                        foreach (var call in metrics.FunctionCalls.Where(call => call.Cost.HasValue))
+                            call.Cost = subscription.Apply(call.Cost!.Value);
                     }
                     metrics.TotalLLMCost = null;
                     metrics.TotalCost = null;

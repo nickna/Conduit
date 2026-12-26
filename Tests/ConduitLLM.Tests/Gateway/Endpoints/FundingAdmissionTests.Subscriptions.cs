@@ -232,7 +232,7 @@ public sealed partial class FundingAdmissionTests
         var probe = SetupBound();
         Assert.Equal(200, await InvokeAsync("GET", configure: probe.Register));
         Assert.Equal(200, await InvokeAsync("DELETE", configure: probe.Register));
-        _bindings.Setup(s => s.ReadForKeyAsync(7, It.IsAny<CancellationToken>())).ReturnsAsync((FundingAdmission?)null);
+        _bindings.Setup(s => s.ReadForKeyAsync(7, It.IsAny<CancellationToken>())).Returns(Task.FromResult<FundingAdmission?>(null));
         Assert.Equal(200, await InvokeAsync(configure: probe.Register));
         Assert.Equal(0, probe.Reads);
         Assert.Empty(probe.Windows);
@@ -301,12 +301,12 @@ public sealed partial class FundingAdmissionTests
                 Assert.Equal("https://example.org/api/internal/billing-policy/91", request.RequestUri!.AbsoluteUri);
                 Assert.Equal("Bearer " + PolicySecret, request.Headers.Authorization?.ToString());
                 Assert.True(request.Headers.CacheControl?.NoCache);
-                var response = new HttpResponseMessage(probe.Status)
+                // The policy client owns the response and disposes it after reading the body.
+                return Task.FromResult(new HttpResponseMessage(probe.Status)
                 {
-                    Content = new StringContent(probe.Reply, Encoding.UTF8, "application/json")
-                };
-                response.Headers.CacheControl = new CacheControlHeaderValue { NoStore = probe.NoStore };
-                return Task.FromResult(response);
+                    Content = new StringContent(probe.Reply, Encoding.UTF8, "application/json"),
+                    Headers = { CacheControl = new CacheControlHeaderValue { NoStore = probe.NoStore } }
+                });
             }
         }
     }
