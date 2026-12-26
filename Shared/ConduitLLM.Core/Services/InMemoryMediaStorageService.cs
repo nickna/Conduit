@@ -59,10 +59,10 @@ namespace ConduitLLM.Core.Services
                 await _quotaGuard.EnsureCanStoreAsync(metadata.CreatedBy, data.LongLength);
             }
 
-            // Generate storage key
+            // As in S3, identical bytes can belong to separate owners and must have independent keys.
             var contentHash = ComputeHash(data);
             var extension = MediaContentTypes.GetExtension(metadata.ContentType) ?? "";
-            var storageKey = MediaStorageKeys.GenerateFlat(contentHash, metadata.MediaType, extension);
+            var storageKey = MediaStorageKeys.GenerateFlat(Guid.NewGuid().ToString(), metadata.MediaType, extension);
 
             // Store in memory
             var mediaInfo = new MediaInfo
@@ -276,10 +276,10 @@ namespace ConduitLLM.Core.Services
                 await _quotaGuard.EnsureCanStoreAsync(metadata.CreatedBy, data.LongLength);
             }
 
-            // Generate storage key
+            // The hash identifies the bytes, while the storage key identifies this upload.
             var contentHash = ComputeHash(data);
             var extension = MediaContentTypes.GetExtension(metadata.ContentType) ?? "";
-            var storageKey = MediaStorageKeys.GenerateFlat(contentHash, MediaType.Video, extension);
+            var storageKey = MediaStorageKeys.GenerateFlat(Guid.NewGuid().ToString(), MediaType.Video, extension);
 
             // Store in memory
             var mediaInfo = new MediaInfo
