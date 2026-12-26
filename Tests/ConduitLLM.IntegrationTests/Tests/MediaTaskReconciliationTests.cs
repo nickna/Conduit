@@ -35,8 +35,10 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
     private static readonly byte[] Video = [0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0];
 
     [Theory]
-    [InlineData("image")] [InlineData("video")]
-    public async Task AdminHttp_AuthenticatesAndValidatesEvidence_RecoversOriginalResultWithoutGenerationOrDebit(string type)
+    [InlineData("image", false)] [InlineData("video", false)]
+    [InlineData("image", true)] [InlineData("video", true)]
+    public async Task AdminHttp_AuthenticatesAndValidatesEvidence_RecoversOriginalResultWithoutGenerationOrDebit(
+        string type, bool providerCompleted)
     {
         await fixture.ResetAsync(); ConfigureMedia(type);
         await using var receiver = await WebhookReceiver.StartAsync();
@@ -44,7 +46,7 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
         await worker.StartAsync();
         try
         {
-            var id = await SeedAsync(worker, type, receiver.Url);
+            var id = await SeedAsync(worker, type, receiver.Url, providerCompleted: providerCompleted);
             using var admin = new AdminFactory(fixture);
             using var client = admin.CreateClient();
             var request = Dto(Decision());
@@ -52,6 +54,12 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
             var path = $"/v1/admin/tasks/{id}/resolve";
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(path, request)).StatusCode);
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", AdminFactory.MasterKey);
+            if (providerCompleted)
+            {
+                var retry = new ResolveIndeterminateTaskDto { Resolution = "retry", Reason = "stale decision" };
+                using var refused = await client.PostAsJsonAsync(path, retry);
+                Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            }
             request.VirtualKeyId = 2;
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, request)).StatusCode);
             request.VirtualKeyId = 1; request.ProviderId = 2;
@@ -317,7 +325,8 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
         finally { await publisher.StopAsync(); }
     }
 
-    private async Task<string> SeedAsync(Microsoft.Extensions.Hosting.IHost host, string type, string? webhook = null, bool indeterminate = true)
+    private async Task<string> SeedAsync(Microsoft.Extensions.Hosting.IHost host, string type, string? webhook = null,
+        bool indeterminate = true, bool providerCompleted = false)
     {
         var metadata = new TaskMetadata(1) { Model = "test-model", WebhookUrl = webhook };
         var submit = host.Services.GetRequiredService<IMediaTaskSubmission>();
@@ -330,6 +339,8 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
         var store = host.Services.GetRequiredService<IMediaTaskReconciliationStore>();
         await store.RecordInvocationAsync(id, "reconciliation-test", new(1, 0, "provider-model", "Test"));
         await store.RecordOperationAsync(id, "reconciliation-test", new(1, 7, "provider-model", "Test", "original-operation"));
+        if (providerCompleted)
+            Assert.True(await fixture.Repository().MarkProviderInvocationCompletedAsync(id, "reconciliation-test", "original-operation"));
         if (indeterminate)
         {
             await using var db = fixture.Db();

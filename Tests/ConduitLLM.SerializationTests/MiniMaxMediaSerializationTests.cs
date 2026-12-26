@@ -6,6 +6,8 @@ using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Serialization;
+using ConduitLLM.Core.Services.Strategies;
 using ConduitLLM.Core.Utilities;
 using ConduitLLM.Providers.MiniMax;
 
@@ -59,6 +61,67 @@ public sealed class MiniMaxMediaSerializationTests
                 Model = "image-01", Prompt = "fixture", ResponseFormat = "b64_json"
             }));
         Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("url")]
+    [InlineData("b64_json")]
+    public async Task ImageGeneration_DeferredDeliveryPreservesCountAndOperationWithoutFetchingUntrustedMedia(
+        string format)
+    {
+        using var handler = new MediaHandler("mixed");
+        var operations = new List<MediaProviderOperation>();
+        using var scope = new MediaProviderOperationScope((operation, _) =>
+        {
+            operations.Add(operation);
+            return Task.CompletedTask;
+        });
+
+        var response = await CreateClient(handler).CreateImageAsync(new ImageGenerationRequest
+        {
+            Model = "image-01", Prompt = "fixture", N = 3, ResponseFormat = format, DeferImageDelivery = true
+        });
+
+        Assert.Single(handler.Requests);
+        Assert.Equal("image_01-fixture", Assert.Single(operations).OperationId);
+        Assert.Equal(2, response.Data.Count);
+        Assert.Equal("https://cdn.invalid/image.png", response.Data[0].Url);
+        Assert.Null(response.Data[0].B64Json);
+        Assert.Null(response.Data[1].Url);
+        Assert.Null(response.Data[1].B64Json);
+        var error = Assert.Throws<MediaDeliveryException>(response.ThrowIfUndeliverable);
+        Assert.DoesNotContain("private-fixture", error.ToString());
+    }
+
+    [Fact]
+    public async Task ImageGeneration_DeferredDeliveryRejectsUrlAsOperationIdAndLeavesValidMediaForStorage()
+    {
+        using var handler = new MediaHandler("unsafe-id");
+        var operations = new List<MediaProviderOperation>();
+        using var scope = new MediaProviderOperationScope((operation, _) =>
+        {
+            operations.Add(operation);
+            return Task.CompletedTask;
+        });
+        var response = await CreateClient(handler).CreateImageAsync(new ImageGenerationRequest
+        {
+            Model = "image-01", Prompt = "fixture", ResponseFormat = "b64_json", DeferImageDelivery = true
+        });
+
+        Assert.Empty(operations);
+        Assert.Single(handler.Requests);
+        Assert.Equal("https://cdn.invalid/image.png", Assert.Single(response.Data).Url);
+        response.ThrowIfUndeliverable();
+    }
+
+    [Fact]
+    public void ImageGeneration_DeferredDeliveryIsNotAWireOption()
+    {
+        var contract = CoreHttpJsonContext.Default.ImageGenerationRequest;
+        var request = JsonSerializer.Deserialize("""{"prompt":"fixture","defer_image_delivery":true}""", contract)!;
+        Assert.False(request.DeferImageDelivery);
+        var internalRequest = new ImageGenerationRequest { Prompt = "fixture", DeferImageDelivery = true };
+        Assert.DoesNotContain("defer", JsonSerializer.Serialize(internalRequest, contract), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -219,6 +282,15 @@ public sealed class MiniMaxMediaSerializationTests
                 json = shape switch
                 {
                     "urls" => $$$"""{"data":{"image_urls":["{{{imageUrl}}}"]},"base_resp":{"status_code":0}}""",
+                    "mixed" => """
+                        {"id":"image_01-fixture","data":{"image_urls":[
+                            "https://cdn.invalid/image.png","https://10.0.0.1/bad?token=private-fixture"
+                        ]},"base_resp":{"status_code":0}}
+                        """,
+                    "unsafe-id" => """
+                        {"id":"https://cdn.invalid/media?token=private-fixture",
+                         "data":{"image_urls":["https://cdn.invalid/image.png"]},"base_resp":{"status_code":0}}
+                        """,
                     "base64" => """{"data":{"image_base64":["AQID"]},"base_resp":{"status_code":0}}""",
                     "images" => """{"data":{"images":[{"b64":"AQID"}]},"base_resp":{"status_code":0}}""",
                     "video" or "no-download" => """{"task_id":"task-fixture","base_resp":{"status_code":0}}""",

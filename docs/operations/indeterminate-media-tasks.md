@@ -44,6 +44,21 @@ Resolution itself creates no customer debit or refund. An unwinding worker
 releases its own unspent reservation claim. Handle any retrospective billing
 correction separately with audited, idempotent accounting.
 
+### MiniMax delivery failure after generation
+
+If the provider completed the operation and private media storage failed,
+the task stays indeterminate for recovery. Check the existing request cost
+and group posting by the original task ID. Generation was already metered.
+A retry with a provider completion timestamp is rejected with HTTP 409.
+
+Obtain fresh links to the original files independently through the provider.
+The application does not retain MiniMax download links for this purpose.
+Use `completed_no_charge` to import verified output without another debit.
+This disposition describes the recovery operation only. If the originals
+are unavailable, document the failed delivery and arrange any required
+accounting adjustment separately before closing with `failed_no_charge`.
+Neither resolution reverses an existing charge.
+
 ## Recover confirmed provider success without charge
 
 Supply a new, nonempty UUID as `dispatchId`. Obtain one distinct public HTTPS

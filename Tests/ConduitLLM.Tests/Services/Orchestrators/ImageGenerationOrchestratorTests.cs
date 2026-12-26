@@ -429,6 +429,51 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 It.IsAny<CancellationToken>()), Times.Once);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task MiniMaxDeliveryFailure_PreservesOneDebitAndOriginalOutputRecovery(bool rejectedUrl)
+        {
+            var request = CreateTestEventRequest();
+            request.Request.ResponseFormat = "b64_json";
+            var response = CreateTestResponse();
+            ModelMappingServiceMock.Setup(x => x.GetMappingByModelAliasAsync("test-model"))
+                .ReturnsAsync(new ConduitLLM.Configuration.Entities.ModelProviderMapping
+                {
+                    Id = 1, ModelAlias = "test-model", ProviderId = 1, ProviderModelId = "image-01", IsEnabled = true,
+                    Provider = new() { Id = 1, ProviderType = ConduitLLM.Configuration.ProviderType.MiniMax }
+                });
+            if (rejectedUrl)
+                response.Data[1] = new(); // Adapter preserved the count but removed the unsafe URL.
+            else
+                foreach (var item in response.Data)
+                {
+                    item.Url = null;
+                    item.B64Json = "AQID";
+                }
+
+            _reconciliationStoreMock = new Mock<IMediaTaskReconciliationStore>();
+            SetupSuccessfulGeneration(response);
+            StorageServiceMock.Setup(s => s.StoreAsync(It.IsAny<Stream>(), It.IsAny<MediaMetadata>(),
+                    It.IsAny<IProgress<long>>()))
+                .ThrowsAsync(new IOException("Simulated outage"));
+
+            await CreateOrchestrator(null).HandleAsync(request, CreateEventContext());
+
+            _imageClientMock!.Verify(c => c.CreateImageAsync(It.Is<ImageGenerationRequest>(r => r.DeferImageDelivery),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+            CostServiceMock.Verify(c => c.CalculateCostAsync("image-01", It.Is<Usage>(u => u.ImageCount == 2),
+                It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(b => b.PublishAsync(It.Is<SpendUpdateRequested>(s =>
+                s.RequestId == request.TaskId && s.Amount == 0.01m), It.IsAny<CancellationToken>()), Times.Once);
+            TaskServiceMock.Verify(s => s.UpdateTaskStatusAsync(request.TaskId, TaskState.Indeterminate,
+                It.IsAny<int?>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(b => b.PublishAsync(It.IsAny<ImageGenerationCompleted>(),
+                It.IsAny<CancellationToken>()), Times.Never);
+            if (rejectedUrl)
+                HttpClientFactoryMock.Verify(f => f.CreateClient(It.IsAny<string>()), Times.Never);
+        }
+
         [Fact]
         public async Task HandleAsync_WhenAllImageStorageFails_ShouldBillProviderGeneratedImages()
         {

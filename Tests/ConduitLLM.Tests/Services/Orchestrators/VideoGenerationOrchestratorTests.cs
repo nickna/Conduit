@@ -82,7 +82,8 @@ namespace ConduitLLM.Tests.Services.Orchestrators
 
         protected override VideoGenerationOrchestrator CreateOrchestrator() => CreateOrchestrator(null);
 
-        private VideoGenerationOrchestrator CreateOrchestrator(IBatchSpendUpdateService? batchSpend)
+        private VideoGenerationOrchestrator CreateOrchestrator(IBatchSpendUpdateService? batchSpend,
+            IMediaTaskTerminalWriter? terminalWriter = null)
         {
             return new VideoGenerationOrchestrator(
                 ClientFactoryMock.Object,
@@ -100,7 +101,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 Metrics,
                 ErrorTrackingServiceMock.Object,
                 LoggerMock.Object as ILogger<VideoGenerationOrchestrator> ?? new Mock<ILogger<VideoGenerationOrchestrator>>().Object,
-                batchSpend);
+                batchSpend, terminalWriter: terminalWriter);
         }
 
         protected override VideoGenerationRequested CreateTestEventRequest()
@@ -237,6 +238,40 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             Assert.Equal(request.RequestId, completed.RequestId);
             Assert.Equal(6d, completed.Duration);
             Assert.Equal(resolution, completed.Resolution);
+        }
+
+        [Fact]
+        public async Task HandleAsync_MiniMaxDeliveryFailure_PreservesMeteredTaskForRecovery()
+        {
+            var request = CreateTestEventRequest();
+            request.Request!.Duration = 6;
+            SetupMiniMaxMapping("T2V-01");
+            var response = CreateTestResponse();
+            response.Data = [new() { Url = "https://media.provider.example/clip.mp4?signature=private-token" }];
+            SetupSuccessfulGeneration(response);
+            using var expired = new HttpResponseMessage(System.Net.HttpStatusCode.Gone);
+            HttpClientFactoryMock.Setup(x => x.CreateClient(ConduitLLM.Core.Utilities.MediaRecoveryDestination.ClientName))
+                .Returns(() => new HttpClient(new VideoDownload(expired)));
+            var writer = new Mock<IMediaTaskTerminalWriter>();
+            writer.Setup(x => x.CommitAsync(It.IsAny<MediaTaskTerminalTransition>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+
+            await CreateOrchestrator(null, writer.Object).HandleAsync(request, CreateEventContext());
+
+            var transition = Assert.IsType<MediaTaskTerminalTransition>(Assert.Single(writer.Invocations).Arguments[0]);
+            Assert.Equal(request.RequestId, transition.TaskId);
+            Assert.Equal(TaskState.Indeterminate, transition.State);
+            Assert.False(string.IsNullOrEmpty(transition.ExpectedWorkerId));
+            Assert.Null(transition.ResultJson);
+            Assert.Null(transition.Webhook);
+            Assert.DoesNotContain("private-token", transition.Error);
+            var events = EventBusMock.Invocations.Select(call => call.Arguments[0]).ToList();
+            var spend = Assert.Single(events.OfType<SpendUpdateRequested>());
+            Assert.Equal(request.RequestId, spend.RequestId);
+            Assert.Equal(0.01m, spend.Amount);
+            Assert.Equal(spend.Amount, Assert.Single(events.OfType<MediaRequestCostRequested>()).Cost);
+            Assert.Empty(events.OfType<VideoGenerationCompleted>());
+            Assert.Empty(events.OfType<VideoGenerationFailed>());
         }
 
         [Fact]

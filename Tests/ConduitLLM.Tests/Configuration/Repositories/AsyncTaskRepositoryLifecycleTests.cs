@@ -102,6 +102,7 @@ public sealed class AsyncTaskRepositoryLifecycleTests : IAsyncLifetime
     {
         var now = DateTime.UtcNow;
         var retry = NewIndeterminateTask("retry", now);
+        retry.ProviderInvocationCompletedAt = null; // Only an unconfirmed invocation can be retried.
         var terminal = NewIndeterminateTask("terminal", now);
         await SeedTasksAsync(retry, terminal);
 
@@ -135,6 +136,24 @@ public sealed class AsyncTaskRepositoryLifecycleTests : IAsyncLifetime
         Assert.Equal("final-id", terminalRow.ProviderOperationId);
         Assert.NotNull(terminalRow.CompletedAt);
         Assert.Equal("provider failed", terminalRow.Error);
+    }
+
+    [Fact]
+    public async Task RetryAfterProviderCompletion_PreservesOperationForRecovery()
+    {
+        var completed = NewIndeterminateTask("delivery-failure", DateTime.UtcNow);
+        await SeedTasksAsync(completed);
+
+        var rejected = await _repository.PrepareIndeterminateTaskRetryAsync(
+            completed.Id, "late-dispatch", "stale retry");
+
+        Assert.Equal(IndeterminateTaskRetryPreparationStatus.NotIndeterminate, rejected.Status);
+        await using var verification = _database.CreateContext();
+        var row = await verification.AsyncTasks.AsNoTracking().SingleAsync();
+        Assert.Equal(6, row.State);
+        Assert.Equal(completed.RetryCount, row.RetryCount);
+        Assert.NotNull(row.ProviderInvocationCompletedAt);
+        Assert.Equal("original-id", row.ProviderOperationId);
     }
 
     [Fact]

@@ -494,6 +494,7 @@ namespace ConduitLLM.Configuration.Repositories
                 var affected = await context.AsyncTasks
                     .Where(task => task.Id == taskId && task.State == 6 &&
                         (task.LeasedBy == null || !task.LeasedBy.StartsWith("reconcile:")) &&
+                        task.ProviderInvocationCompletedAt == null &&
                         mediaTypes.Contains(task.Type) && task.RetryCount < task.MaxRetries)
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(task => task.State, 0)

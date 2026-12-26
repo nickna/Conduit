@@ -118,6 +118,7 @@ namespace ConduitLLM.Core.Services.Abstractions
             var reservationHandedOff = false;
             var providerInvocationStarted = false;
             var providerInvocationCompleted = false;
+            var mediaDeliveryStarted = false;
             var reservationId = GetRequestId(request);
             var reservationVirtualKeyId = 0;
             var workerId = $"{Environment.MachineName}:{Guid.NewGuid():N}";
@@ -290,6 +291,7 @@ namespace ConduitLLM.Core.Services.Abstractions
                     usage.VideoDurationSeconds, usage.VideoResolution));
 
                 // 11. Process and store the generated media
+                mediaDeliveryStarted = true;
                 var processedMedia = await ProcessMediaAsync(response, request, modelInfo, virtualKey, taskCts.Token);
 
                 // 12. Complete the task
@@ -341,6 +343,27 @@ namespace ConduitLLM.Core.Services.Abstractions
                 activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 activity?.SetTag("media.outcome", "failed");
                 activity?.SetTag("media.error_type", ex.GetType().Name);
+                if (mediaDeliveryStarted && ex is Strategies.MediaDeliveryException &&
+                    modelInfo?.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax)
+                {
+                    // Spend and cost reporting already ran. Keep the completed invocation and its
+                    // original ID for output-only recovery. Never log the signed URL or its exception.
+                    const string message = "Generation completed but delivery failed. Original output requires recovery. Do not retry generation.";
+                    _metrics.UpdateTaskRegistrySize(-1);
+                    if (_terminalWriter != null)
+                    {
+                        if (!await _terminalWriter.CommitAsync(new(GetRequestId(request), TaskState.Indeterminate,
+                                ExpectedWorkerId: workerId, Error: message))) return;
+                    }
+                    else
+                    {
+                        await _taskService.UpdateTaskStatusAsync(GetRequestId(request), TaskState.Indeterminate, error: message);
+                    }
+                    MediaTaskIdempotencyMetrics.RecordIndeterminate("media_delivery");
+                    _logger.LogCritical("MiniMax task {RequestId} requires original output recovery after generation",
+                        GetRequestId(request));
+                    return;
+                }
                 if (providerInvocationStarted && !providerInvocationCompleted)
                 {
                     await _taskService.UpdateTaskStatusAsync(

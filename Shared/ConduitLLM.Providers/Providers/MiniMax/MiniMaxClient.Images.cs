@@ -57,15 +57,34 @@ namespace ConduitLLM.Providers.MiniMax
                     throw new LLMCommunicationException($"MiniMax error: {baseResp.StatusMsg}");
                 }
 
+                // A provider request ID can help reconcile an accepted job. Never persist a signed URL as the ID.
+                if (response.Id is { Length: > 0 and <= 200 } id &&
+                    id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+                {
+                    await RecordMediaOperationAsync(id, cancellationToken);
+                }
+
                 // Map MiniMax response to Core response
                 var imageData = new List<ImageData>();
                 
                 // Handle URL response format
                 if (response.Data?.ImageUrls != null)
                 {
-                    foreach (var url in response.Data.ImageUrls.Select(ValidateMediaUrl))
+                    foreach (var imageUrl in response.Data.ImageUrls)
                     {
-                        var bytes = request.ResponseFormat == "b64_json"
+                        string url;
+                        try
+                        {
+                            url = ValidateMediaUrl(imageUrl);
+                        }
+                        catch (LLMCommunicationException) when (request.DeferImageDelivery)
+                        {
+                            // Preserve the generated count for settlement without retaining the rejected URL.
+                            imageData.Add(new ImageData());
+                            continue;
+                        }
+
+                        var bytes = !request.DeferImageDelivery && request.ResponseFormat == "b64_json"
                             ? await DownloadMediaAsync(url, "ImageDownload", cancellationToken)
                             : null;
                         imageData.Add(new ImageData
@@ -84,7 +103,7 @@ namespace ConduitLLM.Providers.MiniMax
                         imageData.Add(new ImageData
                         {
                             Url = null,
-                            B64Json = image.B64
+                            B64Json = image?.B64
                         });
                     }
                 }

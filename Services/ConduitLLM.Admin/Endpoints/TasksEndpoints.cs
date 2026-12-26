@@ -8,6 +8,7 @@ using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Options;
+using ConduitLLM.Persistence.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
@@ -110,6 +111,7 @@ public static class TasksEndpoints
         [FromServices] IAsyncTaskService taskService,
         [FromServices] IEventBus eventBus,
         [FromServices] IMediaTaskReconciliationStore reconciliations,
+        [FromServices] IAsyncTaskRuntimeStore runtimeStore,
         HttpContext context,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
@@ -166,6 +168,9 @@ public static class TasksEndpoints
         {
             return AdminResults.BadRequest("Only image and video generation tasks can be retried");
         }
+        // The atomic store check also rejects a stale or redelivered retry command.
+        if ((await runtimeStore.GetByIdAsync(taskId, cancellationToken))?.ProviderInvocationCompletedAt != null)
+            return AdminResults.Conflict("Generation already completed. Recover the original output instead of retrying.");
         if (current.RetryCount >= current.MaxRetries)
         {
             return AdminResults.BadRequest("The task has reached its retry limit");

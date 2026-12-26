@@ -91,7 +91,7 @@ namespace ConduitLLM.Core.Services
             // provider's model id, not a model alias, so it must not be re-resolved by name
             var client = await _clientFactory.GetClientByProviderIdAsync(modelInfo.ProviderId, modelInfo.ModelId, cancellationToken);
             
-            // Generate images
+            request.DeferImageDelivery = modelInfo.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax;
             return await client.CreateImageAsync(request, cancellationToken: cancellationToken);
         }
 
@@ -102,6 +102,14 @@ namespace ConduitLLM.Core.Services
             VirtualKey virtualKey,
             CancellationToken cancellationToken)
         {
+            var deferred = request.Request.DeferImageDelivery &&
+                modelInfo.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax;
+            if (deferred)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                response.ThrowIfUndeliverable();
+            }
+
             var processedMedia = new ProcessedMedia();
             
             if (response.Data == null || !response.Data.Any())
@@ -147,6 +155,11 @@ namespace ConduitLLM.Core.Services
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     throw;
+                }
+                catch (Exception ex) when (deferred && ex is not MediaDeliveryException)
+                {
+                    // A failed conversion or upload must not turn into a successful empty response.
+                    throw new MediaDeliveryException(new InvalidOperationException("Could not store the generated image."));
                 }
                 catch (Exception ex) when (ex is not MediaDeliveryException)
                 {
