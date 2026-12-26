@@ -63,9 +63,8 @@ namespace ConduitLLM.Providers.MiniMax
                 // Handle URL response format
                 if (response.Data?.ImageUrls != null)
                 {
-                    foreach (var imageUrl in response.Data.ImageUrls)
+                    foreach (var url in response.Data.ImageUrls.Select(ValidateMediaUrl))
                     {
-                        var url = ValidateMediaUrl(imageUrl);
                         var bytes = request.ResponseFormat == "b64_json"
                             ? await DownloadMediaAsync(url, "ImageDownload", cancellationToken)
                             : null;

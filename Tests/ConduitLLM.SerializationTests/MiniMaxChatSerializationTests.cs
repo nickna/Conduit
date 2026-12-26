@@ -105,7 +105,9 @@ public sealed class MiniMaxChatSerializationTests
     public async Task Authentication_UsesAuthenticatedModelListWithoutGeneratingTokens(
         HttpStatusCode status, string body, bool success)
     {
-        using var handler = new ModelsHandler(status, body);
+        using var verification = new HttpResponseMessage(status) { Content = new StringContent(body) };
+        using var discovery = new HttpResponseMessage(status) { Content = new StringContent(body) };
+        using var handler = new ModelsHandler(verification, discovery);
         var client = new MiniMaxClient(
             new Provider { Id = 1, ProviderName = "fixture", ProviderType = ProviderType.MiniMax, BaseUrl = "https://provider.invalid" },
             new ProviderKeyCredential { Id = 1, ProviderId = 1, ApiKey = "fixture-key" },
@@ -122,7 +124,7 @@ public sealed class MiniMaxChatSerializationTests
         }
     }
 
-    private sealed class ModelsHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    private sealed class ModelsHandler(HttpResponseMessage verification, HttpResponseMessage discovery) : HttpMessageHandler
     {
         public List<(string Url, string Authorization)> Calls { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -131,7 +133,7 @@ public sealed class MiniMaxChatSerializationTests
             Assert.Null(request.Content);
             Assert.Equal("application/json", Assert.Single(request.Headers.Accept).MediaType);
             Calls.Add((request.RequestUri!.AbsoluteUri, request.Headers.Authorization!.ToString()));
-            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+            return Task.FromResult(Calls.Count == 1 ? verification : discovery);
         }
     }
 

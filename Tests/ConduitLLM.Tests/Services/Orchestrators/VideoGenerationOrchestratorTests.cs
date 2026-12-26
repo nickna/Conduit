@@ -166,13 +166,10 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 .ThrowsAsync(exception);
         }
 
-        private sealed class VideoDownload : HttpMessageHandler
+        private sealed class VideoDownload(HttpResponseMessage response) : HttpMessageHandler
         {
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
-                Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-                {
-                    Content = new ByteArrayContent([1, 2, 3])
-                });
+                Task.FromResult(response);
         }
 
         private void SetupMiniMaxMapping(string providerModel)
@@ -213,8 +210,12 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             }
             SetupMiniMaxMapping(providerModel);
             SetupSuccessfulGeneration(CreateTestResponse());
+            using var download = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent([1, 2, 3])
+            };
             HttpClientFactoryMock.Setup(f => f.CreateClient(ConduitLLM.Core.Utilities.MediaRecoveryDestination.ClientName))
-                .Returns(() => new HttpClient(new VideoDownload()));
+                .Returns(() => new HttpClient(new VideoDownload(download)));
             StorageServiceMock.Setup(s => s.StoreVideoAsync(It.IsAny<Stream>(), It.IsAny<VideoMediaMetadata>(),
                     It.IsAny<Action<long>>()))
                 .ReturnsAsync(new MediaStorageResult { StorageKey = "video-key", Url = "https://storage.example.com/video.mp4" });
@@ -226,15 +227,16 @@ namespace ConduitLLM.Tests.Services.Orchestrators
 
             batch.Verify(x => x.TryReserveSpendAsync(1, 0.01m, It.IsAny<string>(), It.IsAny<string>()), Times.Once);
             CostServiceMock.Verify(x => x.CalculateCostAsync(providerModel,
-                It.Is<Usage>(usage => usage.VideoDurationSeconds == 6 && usage.VideoResolution == resolution &&
-                    (double)usage.PricingParameters!["duration"] == 6 &&
+                It.Is<Usage>(usage => usage.VideoDurationSeconds.Equals(6d) && usage.VideoResolution == resolution &&
+                    usage.PricingParameters!["duration"].Equals(6d) &&
                     (string)usage.PricingParameters["resolution"] == resolution &&
                     usage.PromptTokens == 0 && usage.CompletionTokens == 0 && usage.TotalTokens == 0),
                 It.IsAny<CancellationToken>()), Times.Exactly(2));
-            EventBusMock.Verify(x => x.PublishAsync(
-                It.Is<VideoGenerationCompleted>(e => e.RequestId == request.RequestId &&
-                    e.Duration == 6 && e.Resolution == resolution),
-                It.IsAny<CancellationToken>()), Times.Once);
+            var completed = Assert.Single(EventBusMock.Invocations
+                .Select(call => call.Arguments[0]).OfType<VideoGenerationCompleted>());
+            Assert.Equal(request.RequestId, completed.RequestId);
+            Assert.Equal(6d, completed.Duration);
+            Assert.Equal(resolution, completed.Resolution);
         }
 
         [Fact]

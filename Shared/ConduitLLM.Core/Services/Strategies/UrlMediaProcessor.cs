@@ -56,12 +56,13 @@ namespace ConduitLLM.Core.Services.Strategies
             // MiniMax download links are signed. Treat them like internal provider URLs:
             // never log them, persist them as metadata, or return them on a storage failure.
             var source = new Uri(url);
-            var miniMax = context.ModelInfo?.ProviderType == ProviderType.MiniMax;
+            var provider = context.ModelInfo?.Provider;
+            var miniMax = provider?.ProviderType == ProviderType.MiniMax;
             var privateSource = miniMax || source.IsLoopback || IsServiceName(source) ||
                 IpAddressHelper.IsPrivateIp(source.DnsSafeHost);
             // Only the local MiniMax fixture may serve its own artifacts over loopback.
-            var localFixture = miniMax && source.IsLoopback &&
-                Uri.TryCreate(context.ModelInfo?.Provider?.BaseUrl, UriKind.Absolute, out var origin) &&
+            var localFixture = source.IsLoopback &&
+                Uri.TryCreate(provider?.BaseUrl, UriKind.Absolute, out var origin) &&
                 source.GetLeftPart(UriPartial.Authority) == origin.GetLeftPart(UriPartial.Authority);
             var publicDownload = context.RequireStoredMedia || (miniMax && !localFixture);
             var allowFallback = !context.RequireStoredMedia && !privateSource;
