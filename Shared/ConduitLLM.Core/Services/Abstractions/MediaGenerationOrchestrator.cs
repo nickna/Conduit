@@ -107,6 +107,10 @@ namespace ConduitLLM.Core.Services.Abstractions
                 ?? new ProviderErrorTranslator(new CustomerErrorOptions());
         }
 
+        private static bool IsRecoverableDeliveryFailure(GenerationModelInfo? model, Exception error, CancellationToken cancellation) =>
+            model?.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax &&
+            (error is Strategies.MediaDeliveryException || error is OperationCanceledException && cancellation.IsCancellationRequested);
+
         /// <summary>
         /// Template method defining the main processing flow for media generation.
         /// </summary>
@@ -356,9 +360,8 @@ namespace ConduitLLM.Core.Services.Abstractions
                 _logger.LogInformation("Completed {MediaType} generation task {RequestId} in {Duration}s",
                     GetMediaType(), GetRequestId(request), stopwatch.Elapsed.TotalSeconds);
             }
-            catch (Exception ex) when (committingSubscriptionSpend || (!terminalCommitStarted && mediaDeliveryStarted &&
-                modelInfo?.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax &&
-                (ex is Strategies.MediaDeliveryException || ex is OperationCanceledException && taskCts.IsCancellationRequested)))
+            catch (Exception ex) when (committingSubscriptionSpend ||
+                (!terminalCommitStarted && mediaDeliveryStarted && IsRecoverableDeliveryFailure(modelInfo, ex, taskCts.Token)))
             {
                 // A lost lease or committed customer cancellation wins. A worker shutdown while
                 // delivering metered output must leave it recoverable without a second generation.

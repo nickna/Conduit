@@ -160,7 +160,12 @@ public sealed class MediaTaskReconciliationStore(IWolverineRuntime runtime, IDis
         if (spend.Amount > 0) await outbox.PublishAsync(spend);
         await transaction.CommitAsync(cancellationToken);
         try { await outbox.FlushOutgoingMessagesAsync(); }
-        catch (Exception) { logger.LogWarning("Media spend dispatch deferred for task {TaskId}. Durable intent remains.", taskId); }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
+        {
+            // A transport failure cannot undo the commit. Wolverine retains the original envelope.
+            logger.LogWarning("Media spend dispatch deferred for task {TaskId} after {FailureType}. Durable intent remains.",
+                taskId, ex.GetType().Name);
+        }
         await InvalidateAsync(taskId);
     }
 

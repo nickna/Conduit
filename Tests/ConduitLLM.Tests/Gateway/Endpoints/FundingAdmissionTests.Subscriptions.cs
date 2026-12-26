@@ -301,13 +301,15 @@ public sealed partial class FundingAdmissionTests
                 Assert.Equal("https://example.org/api/internal/billing-policy/91", request.RequestUri!.AbsoluteUri);
                 Assert.Equal("Bearer " + PolicySecret, request.Headers.Authorization?.ToString());
                 Assert.True(request.Headers.CacheControl?.NoCache);
-                // The policy client owns the response and disposes it after reading the body.
-                return Task.FromResult(new HttpResponseMessage(probe.Status)
-                {
-                    Content = new StringContent(probe.Reply, Encoding.UTF8, "application/json"),
-                    Headers = { CacheControl = new CacheControlHeaderValue { NoStore = probe.NoStore } }
-                });
+                return Task.FromResult(CreatePolicyResponse());
             }
+
+            // As with any HttpMessageHandler, the caller owns and disposes the returned response.
+            private HttpResponseMessage CreatePolicyResponse() => new(probe.Status)
+            {
+                Content = new StringContent(probe.Reply, Encoding.UTF8, "application/json"),
+                Headers = { CacheControl = new CacheControlHeaderValue { NoStore = probe.NoStore } }
+            };
         }
     }
 }

@@ -195,9 +195,10 @@ public sealed class BatchRoutingTests
         };
         Assert.Equal(9_000m, ChatSpendEstimator.EstimateBatchMaximum(row, plan));
         Assert.Equal(9_000m, GatewayBatchBilling.Price(item, plan, false));
-        foreach (int? discount in new int?[] { null, 0, 10 })
+        var overLimit = new int?[] { null, 0, 10 }
+            .Select(discount => plan with { SubscriptionDiscountPctV1 = discount });
+        foreach (var over in overLimit)
         {
-            var over = plan with { SubscriptionDiscountPctV1 = discount };
             Assert.Throws<BatchInputException>(() => ChatSpendEstimator.EstimateBatchMaximum(row, over));
             Assert.Null(GatewayBatchBilling.Price(item, over, false));
         }
