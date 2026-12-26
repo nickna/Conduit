@@ -153,11 +153,13 @@ public sealed class MediaTaskReconciliationTests(MediaDispatchFixture fixture)
             var store = worker.Services.GetRequiredService<IMediaTaskReconciliationStore>();
             var writer = worker.Services.GetRequiredService<IMediaTaskTerminalWriter>();
             var failure = new MediaTaskTerminalTransition(id, TaskState.Indeterminate, "reconciliation-test",
-                Error: "Delivery failed", GeneratedImageCount: 1, BaseCustomerPrice: 0.0035m);
+                Error: "Delivery failed", GeneratedImageCount: 1);
             await Assert.ThrowsAsync<InvalidOperationException>(() => writer.CommitAsync(failure));
             Assert.True(await fixture.Repository().MarkProviderInvocationCompletedAsync(
                 id, "reconciliation-test", "original-operation"));
             Assert.False(await writer.CommitAsync(failure with { ExpectedWorkerId = "stale-worker" }));
+            var spend = new SpendUpdateRequested { KeyId = 1, Amount = 0.00315m, RequestId = id };
+            await store.CommitSubscriptionSpendAsync("reconciliation-test", 0.0035m, spend);
             if (recordedBeforeDelivery)
             {
                 await store.RecordOperationAsync(id, "reconciliation-test",

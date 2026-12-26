@@ -152,6 +152,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         public async Task HandleAsync_ProPartialBatch_DiscountsEstimateAndActualIndependently()
         {
             var request = CreateTestEventRequest();
+            _reconciliationStoreMock = new();
             SetupPersistedSubscription(request, new("PRO", 10, 300));
             var response = CreateTestResponse();
             response.Data.RemoveAt(1);
@@ -169,17 +170,45 @@ namespace ConduitLLM.Tests.Services.Orchestrators
 
             batch.Verify(x => x.TryReserveSpendAsync(1, 1.80m, request.TaskId, It.IsNotNull<string>()), Times.Once);
             var events = EventBusMock.Invocations.Select(call => call.Arguments[0]).ToList();
-            Assert.Equal(0.90m, Assert.Single(events.OfType<SpendUpdateRequested>()).Amount);
+            Assert.Empty(events.OfType<SpendUpdateRequested>()); // Only the transactional outbox may publish it.
             Assert.Equal(0.90m, Assert.Single(events.OfType<MediaRequestCostRequested>()).Cost);
             Assert.Equal(0.90m, Assert.Single(events.OfType<ImageGenerationCompleted>()).Cost);
             var transition = Assert.IsType<MediaTaskTerminalTransition>(Assert.Single(writer.Invocations).Arguments[0]);
-            Assert.Equal(1m, transition.BaseCustomerPrice);
+            _reconciliationStoreMock.Verify(r => r.CommitSubscriptionSpendAsync(transition.ExpectedWorkerId!, 1m,
+                It.Is<SpendUpdateRequested>(e => e.Amount == 0.90m && e.KeyId == 1 && e.RequestId == request.TaskId),
+                CancellationToken.None), Times.Once);
+        }
+
+        [Fact]
+        public async Task HandleAsync_UnknownChargeCommit_RequiresReviewWithoutRedispatch()
+        {
+            var request = CreateTestEventRequest();
+            SetupPersistedSubscription(request, new("PRO", 10, 300));
+            SetupSuccessfulGeneration(CreateTestResponse());
+            var batch = new Mock<IBatchSpendUpdateService>();
+            batch.Setup(x => x.TryReserveSpendAsync(1, 0.009m, request.TaskId, It.IsNotNull<string>())).ReturnsAsync(true);
+            _reconciliationStoreMock = new();
+            _reconciliationStoreMock.Setup(r => r.CommitSubscriptionSpendAsync(It.IsAny<string>(), 0.01m,
+                    It.IsAny<SpendUpdateRequested>(), CancellationToken.None))
+                .ThrowsAsync(new IOException("Lost confirmation"));
+            var writer = new Mock<IMediaTaskTerminalWriter>();
+            writer.Setup(x => x.CommitAsync(It.IsAny<MediaTaskTerminalTransition>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+
+            await CreateOrchestrator(batch.Object, terminalWriter: writer.Object).HandleAsync(request, CreateEventContext());
+
+            var transition = Assert.IsType<MediaTaskTerminalTransition>(Assert.Single(writer.Invocations).Arguments[0]);
+            Assert.Equal(TaskState.Indeterminate, transition.State);
+            Assert.Contains("billing confirmation failed", transition.Error);
+            batch.Verify(r => r.ReleaseSpendReservationAsync(1, request.TaskId, It.IsAny<string>()), Times.Never);
+            Assert.DoesNotContain(EventBusMock.Invocations, i => i.Arguments[0] is SpendUpdateRequested or ImageGenerationCompleted);
         }
 
         [Fact]
         public async Task HandleAsync_UnpricedSubscription_FailsBeforeProviderDispatch()
         {
             var request = CreateTestEventRequest();
+            _reconciliationStoreMock = new();
             SetupPersistedSubscription(request, new("FREE", 0, 60));
             CostServiceMock.Setup(x => x.CalculateCostAsync("provider-model-id", It.IsAny<Usage>(),
                     It.IsAny<CancellationToken>())).ReturnsAsync(0m);

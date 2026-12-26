@@ -120,7 +120,7 @@ namespace ConduitLLM.Core.Services.Abstractions
             var providerInvocationCompleted = false;
             var mediaDeliveryStarted = false;
             int? generatedImageCount = null;
-            decimal? baseCustomerPrice = null;
+            var committingSubscriptionSpend = false;
             var reservationId = GetRequestId(request);
             var reservationVirtualKeyId = 0;
             var workerId = $"{Environment.MachineName}:{Guid.NewGuid():N}";
@@ -217,8 +217,8 @@ namespace ConduitLLM.Core.Services.Abstractions
                 // Reserve the request's estimated cost before invoking a high-cost media
                 // provider. Redis serializes concurrent reservations for the same group,
                 // preventing a thundering herd from all spending the same balance.
-                if (subscription != null && _batchSpendService == null)
-                    throw new InvalidOperationException("Subscription media requires spend reservations.");
+                if (subscription != null && (_batchSpendService == null || _reconciliationStore == null))
+                    throw new InvalidOperationException("Subscription media requires reservations and durable charge recording.");
                 if (_batchSpendService != null)
                 {
                     var estimatedCost = await CalculateCostForUsageAsync(
@@ -309,15 +309,25 @@ namespace ConduitLLM.Core.Services.Abstractions
                 var usage = CreateUsageObject(request, response);
                 var cost = await CalculateCostForUsageAsync(
                     modelInfo, usage, GetRequestId(request), "actual", suppressErrors: true);
+                // 10. Commit the actual price independently of the estimate, including partial batches.
+                // No delivery failure or worker crash may leave a subscription debit without its evidence.
                 if (subscription != null)
                 {
-                    // Price the actual output independently of the estimate, including partial batches.
-                    baseCustomerPrice = cost;
+                    var baseCustomerPrice = cost;
                     cost = subscription.Apply(cost);
+                    // A lost COMMIT reply may still leave a durable spend intent. Keep its
+                    // positive hold until settlement or ordinary Redis expiry.
+                    reservationHandedOff = reservationCreated && cost > 0m;
+                    committingSubscriptionSpend = true;
+                    await _reconciliationStore!.CommitSubscriptionSpendAsync(workerId, baseCustomerPrice,
+                        new SpendUpdateRequested
+                        {
+                            KeyId = virtualKey.Id, Amount = cost, RequestId = reservationId,
+                            CorrelationId = GetCorrelationId(request) ?? string.Empty
+                        }, CancellationToken.None);
+                    committingSubscriptionSpend = false;
                 }
-
-                // 10. Update spend before entering the user-cancellable media processing phase.
-                if (cost > 0)
+                else if (cost > 0)
                 {
                     if (int.TryParse(GetVirtualKeyId(request), out var vkId))
                     {
@@ -338,7 +348,7 @@ namespace ConduitLLM.Core.Services.Abstractions
 
                 // 12. Complete the task
                 terminalCommitStarted = true;
-                await CompleteTaskAsync(request, processedMedia, cost, modelInfo, stopwatch, baseCustomerPrice);
+                await CompleteTaskAsync(request, processedMedia, cost, modelInfo, stopwatch);
 
                 activity?.SetTag("media.cost", cost);
                 activity?.SetTag("media.duration_seconds", stopwatch.Elapsed.TotalSeconds);
@@ -346,9 +356,9 @@ namespace ConduitLLM.Core.Services.Abstractions
                 _logger.LogInformation("Completed {MediaType} generation task {RequestId} in {Duration}s",
                     GetMediaType(), GetRequestId(request), stopwatch.Elapsed.TotalSeconds);
             }
-            catch (Exception ex) when (!terminalCommitStarted && mediaDeliveryStarted &&
+            catch (Exception ex) when (committingSubscriptionSpend || (!terminalCommitStarted && mediaDeliveryStarted &&
                 modelInfo?.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax &&
-                (ex is Strategies.MediaDeliveryException || ex is OperationCanceledException && taskCts.IsCancellationRequested))
+                (ex is Strategies.MediaDeliveryException || ex is OperationCanceledException && taskCts.IsCancellationRequested)))
             {
                 // A lost lease or committed customer cancellation wins. A worker shutdown while
                 // delivering metered output must leave it recoverable without a second generation.
@@ -356,20 +366,21 @@ namespace ConduitLLM.Core.Services.Abstractions
                 if (!await CanFinalizeClaimAsync(GetRequestId(request), workerId)) return;
                 activity?.SetStatus(ActivityStatusCode.Error, "Delivery interrupted");
                 activity?.SetTag("media.outcome", "indeterminate");
-                const string message = "Generation completed but delivery failed. Original output requires recovery. Do not retry generation.";
+                var message = committingSubscriptionSpend
+                    ? "Generation completed but billing confirmation failed. Verify the original charge and output. Do not retry generation."
+                    : "Generation completed but delivery failed. Original output requires recovery. Do not retry generation.";
                 if (_terminalWriter != null)
                 {
                     if (!await _terminalWriter.CommitAsync(new(GetRequestId(request), TaskState.Indeterminate,
-                            ExpectedWorkerId: workerId, Error: message, GeneratedImageCount: generatedImageCount,
-                            BaseCustomerPrice: baseCustomerPrice))) return;
+                            ExpectedWorkerId: workerId, Error: message, GeneratedImageCount: generatedImageCount))) return;
                 }
                 else
                 {
                     await _taskService.UpdateTaskStatusAsync(GetRequestId(request), TaskState.Indeterminate, error: message);
                 }
                 MediaTaskIdempotencyMetrics.RecordIndeterminate("media_delivery");
-                _logger.LogCritical("MiniMax task {RequestId} requires original output recovery after generation",
-                    GetRequestId(request));
+                _logger.LogCritical("Media task {RequestId} requires original output recovery after generation. Billing confirmation failed: {BillingFailure} ({ErrorType})",
+                    GetRequestId(request), committingSubscriptionSpend, ex.GetType().Name);
             }
             catch (OperationCanceledException) when (taskCts.Token.IsCancellationRequested)
             {
@@ -699,7 +710,7 @@ namespace ConduitLLM.Core.Services.Abstractions
         }
 
         protected virtual async Task CompleteTaskAsync(TEventRequest request, ProcessedMedia media, decimal cost,
-            GenerationModelInfo modelInfo, Stopwatch stopwatch, decimal? baseCustomerPrice)
+            GenerationModelInfo modelInfo, Stopwatch stopwatch)
         {
             // Build data array from processed media items in OpenAI-compatible format
             // This format is expected by SDKs: { created, data: [{ url, metadata }], model, usage }
@@ -761,7 +772,7 @@ namespace ConduitLLM.Core.Services.Abstractions
             _metrics.UpdateTaskRegistrySize(-1);
 
             if (await CommitTerminalOutcomeAsync(request, TaskState.Completed, stopwatch, media, result,
-                    progress: 100, baseCustomerPrice: baseCustomerPrice))
+                    progress: 100))
                 await ReportTerminalAsync(() => PublishCompletedEventAsync(request, media, cost, modelInfo, stopwatch.Elapsed));
         }
 
@@ -945,8 +956,7 @@ namespace ConduitLLM.Core.Services.Abstractions
         }
 
         private async Task<bool> CommitTerminalOutcomeAsync(TEventRequest request, TaskState state, Stopwatch stopwatch,
-            ProcessedMedia? media = null, object? result = null, int? progress = null, string? error = null,
-            decimal? baseCustomerPrice = null)
+            ProcessedMedia? media = null, object? result = null, int? progress = null, string? error = null)
         {
             var webhook = string.IsNullOrWhiteSpace(GetWebhookUrl(request)) ? null :
                 CreateWebhookDelivery(request, media, stopwatch, state.ToString().ToLowerInvariant(), error);
@@ -954,8 +964,7 @@ namespace ConduitLLM.Core.Services.Abstractions
             {
                 var json = result == null ? null : System.Text.Json.JsonSerializer.Serialize(result, result.GetType(),
                     Serialization.AsyncTaskJsonContext.Default);
-                return await _terminalWriter.CommitAsync(new(GetRequestId(request), state, _workerId, progress, json, error, webhook,
-                    BaseCustomerPrice: baseCustomerPrice));
+                return await _terminalWriter.CommitAsync(new(GetRequestId(request), state, _workerId, progress, json, error, webhook));
             }
             // Compatibility for directly constructed orchestrators outside the Gateway.
             // Production composition always supplies the PostgreSQL writer.

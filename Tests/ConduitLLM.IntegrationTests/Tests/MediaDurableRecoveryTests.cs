@@ -102,6 +102,85 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
     }
 
     [Fact]
+    public async Task SubscriptionSpend_InterruptedBeforeTerminalWrite_PreservesEvidenceAndSingleDebit()
+    {
+        await fixture.ResetAsync();
+        var policy = new SubscriptionTierPolicy("PRO", 10, 300);
+        var id = await AddStrandedAsync(policy: policy);
+        const string workerId = "provider-worker";
+        var spend = new SpendUpdateRequested { KeyId = 1, RequestId = id, Amount = 0.009m };
+        var repository = fixture.Repository();
+        Assert.Equal(AsyncTaskClaimResult.Claimed, await repository.TryClaimTaskAsync(id, workerId, TimeSpan.FromMinutes(15)));
+        using (var host = fixture.Host(worker: false))
+        {
+            await host.StartAsync();
+            try
+            {
+                var store = host.Services.GetRequiredService<IMediaTaskReconciliationStore>();
+                await store.RecordInvocationAsync(id, workerId, new(1, 0, "test-model", "Test"));
+                Assert.True(await repository.MarkProviderInvocationStartedAsync(id, workerId));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => store.CommitSubscriptionSpendAsync(workerId, .01m, spend));
+                Assert.True(await repository.MarkProviderInvocationCompletedAsync(id, workerId));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => store.CommitSubscriptionSpendAsync("stale", .01m, spend));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => store.CommitSubscriptionSpendAsync(workerId, .01m,
+                    spend with { Amount = .01m }));
+
+                // Force the outbox insert to roll back after the price write.
+                await fixture.SqlAsync("""
+                    CREATE FUNCTION reject_media_spend() RETURNS trigger AS $$
+                    BEGIN RAISE EXCEPTION 'rejected media spend'; END; $$ LANGUAGE plpgsql;
+                    CREATE TRIGGER reject_media_spend BEFORE INSERT ON wolverine_media_test.wolverine_outgoing_envelopes
+                        FOR EACH ROW EXECUTE FUNCTION reject_media_spend();
+                    """);
+                try
+                {
+                    var failure = await Assert.ThrowsAnyAsync<Exception>(() => store.CommitSubscriptionSpendAsync(workerId, .01m, spend));
+                    Assert.Contains("rejected media spend", failure.ToString());
+                    await using var check = fixture.Db();
+                    var row = await check.AsyncTasks.SingleAsync(t => t.Id == id);
+                    Assert.DoesNotContain("baseCustomerPrice", row.Metadata);
+                }
+                finally
+                {
+                    await fixture.SqlAsync("DROP TRIGGER reject_media_spend ON wolverine_media_test.wolverine_outgoing_envelopes; DROP FUNCTION reject_media_spend()");
+                }
+
+                await store.CommitSubscriptionSpendAsync(workerId, .01m, spend);
+                await store.CommitSubscriptionSpendAsync(workerId, .01m, spend);
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    store.CommitSubscriptionSpendAsync(workerId, .02m, spend with { Amount = .018m }));
+                // No terminal transition. Stop the host with the generation lease still active.
+            }
+            finally { await host.StopAsync(); }
+        }
+
+        await ExpireAsync(id);
+        var recovery = await RecoverAsync();
+        Assert.Equal(1, recovery.MarkedIndeterminate);
+        Assert.Equal(0, recovery.Redispatched);
+        using var restarted = fixture.Host(worker: true);
+        await restarted.StartAsync();
+        try
+        {
+            await MediaDispatchFixture.EventuallyAsync(async () =>
+            {
+                await using var check = fixture.Db();
+                return await check.VirtualKeyGroupTransactions.AnyAsync(t => t.IdempotencyKey == $"spend:{id}");
+            });
+            await using var db = fixture.Db();
+            var task = await db.AsyncTasks.SingleAsync(t => t.Id == id);
+            Assert.Equal((int)TaskState.Indeterminate, task.State);
+            var metadata = JsonSerializer.Deserialize(task.Metadata!, AsyncTaskJsonContext.Default.TaskMetadata)!;
+            Assert.Equal(policy, metadata.ReadSubscription());
+            Assert.Equal(.01m, Assert.IsType<JsonElement>(metadata.ExtensionData!["baseCustomerPrice"]).GetDecimal());
+            Assert.Equal(99.991m, (await db.VirtualKeyGroups.SingleAsync()).Balance);
+            Assert.Single(await db.VirtualKeyGroupTransactions.ToListAsync());
+            Assert.Empty(fixture.Provider.Invocations);
+        }
+        finally { await restarted.StopAsync(); }
+    }
+
+    [Fact]
     public async Task KilledClaimant_EarlyRedeliveryAcknowledged_ConcurrentSweepsAndHostsResumeOnce()
     {
         await fixture.ResetAsync();

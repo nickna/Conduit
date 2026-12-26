@@ -83,7 +83,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         protected override VideoGenerationOrchestrator CreateOrchestrator() => CreateOrchestrator(null);
 
         private VideoGenerationOrchestrator CreateOrchestrator(IBatchSpendUpdateService? batchSpend,
-            IMediaTaskTerminalWriter? terminalWriter = null)
+            IMediaTaskTerminalWriter? terminalWriter = null, IMediaTaskReconciliationStore? billing = null)
         {
             return new VideoGenerationOrchestrator(
                 ClientFactoryMock.Object,
@@ -101,7 +101,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 Metrics,
                 ErrorTrackingServiceMock.Object,
                 LoggerMock.Object as ILogger<VideoGenerationOrchestrator> ?? new Mock<ILogger<VideoGenerationOrchestrator>>().Object,
-                batchSpend, terminalWriter: terminalWriter);
+                batchSpend, terminalWriter: terminalWriter, reconciliationStore: billing);
         }
 
         protected override VideoGenerationRequested CreateTestEventRequest()
@@ -254,6 +254,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             var response = CreateTestResponse();
             using var cancellation = new CancellationTokenSource();
             var settledBeforeLookup = false;
+            var billing = new Mock<IMediaTaskReconciliationStore>();
             var lookups = 0;
             var video = new VideoData
             {
@@ -262,8 +263,9 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 {
                     lookups++;
                     var eventsSoFar = EventBusMock.Invocations.Select(call => call.Arguments[0]).ToList();
-                    settledBeforeLookup = eventsSoFar.OfType<SpendUpdateRequested>().Any() &&
-                        eventsSoFar.OfType<MediaRequestCostRequested>().Any();
+                    settledBeforeLookup = (enterprise
+                        ? billing.Invocations.Any(i => i.Method.Name == nameof(IMediaTaskReconciliationStore.CommitSubscriptionSpendAsync))
+                        : eventsSoFar.OfType<SpendUpdateRequested>().Any()) && eventsSoFar.OfType<MediaRequestCostRequested>().Any();
                     if (failure == "cancelled")
                     {
                         cancellation.Cancel();
@@ -291,7 +293,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 batch.Setup(x => x.TryReserveSpendAsync(1, 0.0075m, request.RequestId, It.IsNotNull<string>()))
                     .ReturnsAsync(true);
             }
-            await CreateOrchestrator(enterprise ? batch.Object : null, writer.Object)
+            await CreateOrchestrator(enterprise ? batch.Object : null, writer.Object, billing.Object)
                 .HandleAsync(request, CreateEventContext(cancellation.Token));
 
             Assert.True(request.Request.DeferVideoDelivery);
@@ -309,13 +311,21 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             Assert.Null(transition.Webhook);
             Assert.DoesNotContain("private-token", transition.Error);
             var events = EventBusMock.Invocations.Select(call => call.Arguments[0]).ToList();
-            var spend = Assert.Single(events.OfType<SpendUpdateRequested>());
-            Assert.Equal(request.RequestId, spend.RequestId);
-            Assert.Equal(enterprise ? 0.0075m : 0.01m, spend.Amount);
-            Assert.Equal(enterprise ? 0.01m : (decimal?)null, transition.BaseCustomerPrice);
             if (enterprise)
+            {
+                Assert.Empty(events.OfType<SpendUpdateRequested>());
+                billing.Verify(r => r.CommitSubscriptionSpendAsync(transition.ExpectedWorkerId!, 0.01m,
+                    It.Is<SpendUpdateRequested>(e => e.RequestId == request.RequestId && e.Amount == 0.0075m && e.KeyId == 1),
+                    CancellationToken.None), Times.Once);
                 batch.Verify(x => x.TryReserveSpendAsync(1, 0.0075m, request.RequestId, It.IsNotNull<string>()), Times.Once);
-            Assert.Equal(spend.Amount, Assert.Single(events.OfType<MediaRequestCostRequested>()).Cost);
+            }
+            else
+            {
+                var spend = Assert.Single(events.OfType<SpendUpdateRequested>());
+                Assert.Equal(request.RequestId, spend.RequestId);
+                Assert.Equal(0.01m, spend.Amount);
+            }
+            Assert.Equal(enterprise ? 0.0075m : 0.01m, Assert.Single(events.OfType<MediaRequestCostRequested>()).Cost);
             Assert.Empty(events.OfType<VideoGenerationCompleted>());
             Assert.Empty(events.OfType<VideoGenerationFailed>());
         }

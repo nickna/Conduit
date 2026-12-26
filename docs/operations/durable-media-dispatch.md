@@ -31,12 +31,26 @@ Gateway saves the admitted subscription in `AsyncTasks.Metadata` under
 change or command reconstruction. Older tasks without a snapshot keep their
 original billing behavior. A malformed snapshot blocks provider dispatch.
 
-The worker reserves the discounted estimate before dispatch and charges
-the discounted price of the actual output once, including partial batches.
-For completed tasks and recoverable delivery interruptions, compare
-`baseCustomerPrice` in the metadata with the debit for the original task.
-This field records the customer price before discount. Recovering files
-from a completed generation preserves that price and creates no new debit.
+Before opening subscription admissions, verify a positive estimate for every
+enabled image and video variant. Configure media pricing such as `PerImage`
+with a positive base rate or `PerVideo` with a positive rate for each supported
+resolution and duration. Standard token pricing gives a zero estimate for
+these requests. The worker rejects them before invoking the provider, even
+on Free, which pays the full configured price.
+
+The worker reserves the discounted estimate before dispatch. Once the provider
+completes, the worker commits the actual pre-discount `baseCustomerPrice` in
+task metadata and the discounted spend intent in one PostgreSQL transaction
+before file delivery. A partial batch is priced from its actual output.
+
+For an interruption or unconfirmed commit, compare the original task's
+`baseCustomerPrice` and subscription with its pending spend and ledger debit.
+A committed intent can still be awaiting delivery in the Wolverine outbox.
+If the commit acknowledgment is lost, the worker retains the positive Redis
+reservation until settlement or its normal expiry. Expiry alone is not proof
+that the debit failed. Verify the outbox and ledger before resolving the
+incident. Recovering the original files preserves that price and creates
+no new debit. Do not regenerate the output or submit another charge.
 
 ## Automatic recovery
 
