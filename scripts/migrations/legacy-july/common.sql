@@ -49,7 +49,8 @@ DECLARE
     fingerprint jsonb;
 BEGIN
     FOR obj IN
-        SELECT n.nspname, c.relname, c.relkind, c.oid, c.relowner, c.relacl
+        SELECT n.nspname, c.relname, c.relkind, c.oid, c.relowner, c.relacl,
+               c.relrowsecurity, c.relforcerowsecurity
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = ANY(schemas) AND c.relkind IN ('r','S')
     LOOP
@@ -64,7 +65,8 @@ BEGIN
             $sql$, obj.nspname, obj.relname) INTO fingerprint;
         END IF;
         result := result || jsonb_build_object(format('%I.%I', obj.nspname, obj.relname),
-            jsonb_build_array(obj.oid, obj.relowner, obj.relacl, fingerprint));
+            jsonb_build_array(obj.oid, obj.relowner, obj.relacl, obj.relrowsecurity,
+                              obj.relforcerowsecurity, fingerprint));
     END LOOP;
     -- Also detect DDL or a disabled enforcement trigger even when no rows changed.
     SELECT to_jsonb(encode(sha256(convert_to(string_agg(def, E'\n' ORDER BY def COLLATE "C"), 'UTF8')), 'hex'))
@@ -91,8 +93,22 @@ BEGIN
         SELECT pg_get_functiondef(oid) FROM pg_proc
           WHERE pronamespace::regnamespace::text = ANY(schemas) AND prokind IN ('f','p')
         UNION ALL
+        -- Policies can change independently of the table's RLS flags.
+        SELECT jsonb_build_array('policy', p.polrelid, p.polname, p.polcmd, p.polpermissive,
+                                 p.polroles, pg_get_expr(p.polqual, p.polrelid),
+                                 pg_get_expr(p.polwithcheck, p.polrelid))::text
+          FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+          WHERE c.relnamespace::regnamespace::text = ANY(schemas)
+        UNION ALL
         SELECT s::text FROM pg_sequence s JOIN pg_class c ON c.oid = s.seqrelid
           WHERE c.relnamespace::regnamespace::text = ANY(schemas)
+        UNION ALL
+        -- OWNED BY is a column dependency, separate from pg_sequence and the current value.
+        SELECT jsonb_build_array('owner', d.objid, d.refobjid, d.refobjsubid, d.deptype)::text
+          FROM pg_depend d JOIN pg_class c ON c.oid = d.objid
+          WHERE d.classid = 'pg_class'::regclass AND d.refclassid = 'pg_class'::regclass
+            AND c.relkind = 'S' AND d.refobjsubid > 0 AND d.deptype IN ('a','i')
+            AND c.relnamespace::regnamespace::text = ANY(schemas)
     ) definitions;
     RETURN result || jsonb_build_object('definition', fingerprint);
 END

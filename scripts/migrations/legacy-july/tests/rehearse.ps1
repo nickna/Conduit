@@ -57,6 +57,7 @@ try {
     Invoke-FixtureQuery 'UPDATE "VirtualKeys" SET "CurrentSpend" = 1'
     Invoke-FixtureScript stage 'reviewed opening'
     Invoke-FixtureQuery 'UPDATE "VirtualKeys" SET "CurrentSpend" = 0'
+    Invoke-FixtureQuery 'ALTER TABLE "RequestLogs" ADD COLUMN fixture_serial serial'
     Invoke-FixtureScript stage
     Invoke-FixtureScript stage 'Expected a fresh July'
     Invoke-FixtureMigration
@@ -89,6 +90,21 @@ try {
     Invoke-FixtureQuery 'UPDATE legacy."VirtualKeys" SET "CurrentSpend" = 1'
     Invoke-FixtureScript rollback 'legacy archive has changed'
     Invoke-FixtureQuery 'UPDATE legacy."VirtualKeys" SET "CurrentSpend" = 0'
+
+    # No row values change in these probes. Undo each change before checking the next.
+    Invoke-FixtureQuery 'ALTER TABLE legacy."VirtualKeys" ENABLE ROW LEVEL SECURITY'
+    Invoke-FixtureScript rollback 'legacy archive has changed'
+    Invoke-FixtureQuery 'ALTER TABLE legacy."VirtualKeys" DISABLE ROW LEVEL SECURITY'
+    Invoke-FixtureQuery 'ALTER TABLE legacy."VirtualKeys" FORCE ROW LEVEL SECURITY'
+    Invoke-FixtureScript rollback 'legacy archive has changed'
+    Invoke-FixtureQuery 'ALTER TABLE legacy."VirtualKeys" NO FORCE ROW LEVEL SECURITY'
+    Invoke-FixtureQuery 'CREATE POLICY fixture_policy ON legacy."VirtualKeys" USING (false)'
+    Invoke-FixtureScript rollback 'legacy archive has changed'
+    Invoke-FixtureQuery 'DROP POLICY fixture_policy ON legacy."VirtualKeys"'
+    Invoke-FixtureQuery 'ALTER SEQUENCE legacy."RequestLogs_fixture_serial_seq" OWNED BY NONE'
+    Invoke-FixtureScript rollback 'legacy archive has changed'
+    Invoke-FixtureQuery 'ALTER SEQUENCE legacy."RequestLogs_fixture_serial_seq" OWNED BY legacy."RequestLogs".fixture_serial'
+    Invoke-FixtureScript verify
     Invoke-FixtureScript rollback
     Invoke-FixtureScript rollback 'No reversible conversion'
     if ((Invoke-FixtureQuery 'SELECT count(*) FROM "VirtualKeys" WHERE "IsEnabled" AND "CurrentSpend" = 0') -ne '1' -or
