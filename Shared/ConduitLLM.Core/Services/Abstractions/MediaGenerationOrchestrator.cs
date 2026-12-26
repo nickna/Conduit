@@ -209,6 +209,7 @@ namespace ConduitLLM.Core.Services.Abstractions
 
                 // 6. Validate parameters
                 ValidateParameters(generationRequest);
+                request = BindGenerationRequest(request, generationRequest);
 
                 // Reserve the request's estimated cost before invoking a high-cost media
                 // provider. Redis serializes concurrent reservations for the same group,
@@ -482,6 +483,9 @@ namespace ConduitLLM.Core.Services.Abstractions
         protected abstract void LogGenerationDetails(TEventRequest request, GenerationModelInfo modelInfo, TRequest generationRequest);
 
         // Virtual methods with default implementations
+        // Keep the resolved request available to estimation, settlement and completion for this invocation.
+        private protected virtual TEventRequest BindGenerationRequest(TEventRequest request, TRequest generation) => request;
+
         protected virtual async Task<GenerationModelInfo?> GetModelInfoAsync(string modelAlias, int virtualKeyId)
         {
             // Get model mapping

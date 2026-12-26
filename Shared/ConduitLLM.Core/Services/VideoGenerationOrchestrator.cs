@@ -257,6 +257,12 @@ namespace ConduitLLM.Core.Services
             return generation;
         }
 
+        // Older events rebuild the request on each ResolveRequest call, losing provider defaults
+        // or the recovered task metadata. Keep the validated request on the local event copy.
+        private protected override VideoGenerationRequested BindGenerationRequest(
+            VideoGenerationRequested request, VideoGenerationRequest generation) =>
+            ReferenceEquals(request.Request, generation) ? request : request with { Request = generation };
+
         private async Task<VideoGenerationRequest> ResolveGenerationRequestAsync(
             VideoGenerationRequested request,
             GenerationModelInfo modelInfo)

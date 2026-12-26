@@ -6,6 +6,7 @@ using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Utilities;
 using ConduitLLM.Providers.MiniMax;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -40,6 +41,34 @@ public sealed class MiniMaxMediaSerializationTests
         Assert.Equal(1, submitted.GetProperty("n").GetInt32());
         Assert.True(submitted.GetProperty("prompt_optimizer").GetBoolean());
         Assert.Equal(base64 && responseShape == "urls" ? 2 : 1, handler.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("https://10.0.0.1/result.png")]
+    [InlineData("https://[::1]/result.png")]
+    [InlineData("http://cdn.invalid/result.png")]
+    [InlineData("https://cdn.invalid:8443/result.png")]
+    [InlineData("https://fixture@cdn.invalid/result.png")]
+    [InlineData("http://127.0.0.1:57375/result.png")]
+    public async Task ImageGeneration_RejectsDisallowedMediaUrlBeforeDownload(string url)
+    {
+        using var handler = new MediaHandler("urls", url);
+        await Assert.ThrowsAsync<LLMCommunicationException>(() => CreateClient(handler, "http://127.0.0.1:57374")
+            .CreateImageAsync(new ImageGenerationRequest
+            {
+                Model = "image-01", Prompt = "fixture", ResponseFormat = "b64_json"
+            }));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ImageGeneration_LoopbackFixtureCanServeItsOwnMedia()
+    {
+        using var handler = new MediaHandler("urls", "http://127.0.0.1:57374/result.png");
+        var response = await CreateClient(handler, "http://127.0.0.1:57374").CreateImageAsync(
+            new ImageGenerationRequest { Model = "image-01", Prompt = "fixture", ResponseFormat = "b64_json" });
+        Assert.Equal("AQID", Assert.Single(response.Data).B64Json);
+        Assert.Equal("ImageDownload", handler.ClientNames.Last());
     }
 
     [Theory]
@@ -151,30 +180,37 @@ public sealed class MiniMaxMediaSerializationTests
         Assert.Single(handler.Requests);
     }
 
-    private static MiniMaxClient CreateClient(MediaHandler handler) => new(
-        new Provider { Id = 1, ProviderName = "fixture", ProviderType = ProviderType.MiniMax, BaseUrl = "https://provider.invalid" },
+    private static MiniMaxClient CreateClient(MediaHandler handler, string origin = "https://provider.invalid") => new(
+        new Provider { Id = 1, ProviderName = "fixture", ProviderType = ProviderType.MiniMax, BaseUrl = origin },
         new ProviderKeyCredential { Id = 1, ProviderId = 1, ApiKey = "fixture-key" },
         "fixture-model", NullLogger<MiniMaxClient>.Instance, new ClientFactory(handler));
 
-    private sealed class ClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private sealed class ClientFactory(MediaHandler handler) : IHttpClientFactory
     {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+        public HttpClient CreateClient(string name)
+        {
+            handler.ClientNames.Add(name);
+            return new HttpClient(handler, disposeHandler: false);
+        }
     }
 
-    private sealed class MediaHandler(string shape) : HttpMessageHandler
+    private sealed class MediaHandler(string shape, string imageUrl = "https://cdn.invalid/image.png") : HttpMessageHandler
     {
+        public List<string> ClientNames { get; } = [];
         public string? SubmittedBody { get; private set; }
         public List<Uri> Requests { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(request.RequestUri!);
-            if (request.RequestUri!.Host == "cdn.invalid")
+            if (request.RequestUri!.Host == "cdn.invalid" || request.RequestUri.AbsolutePath == "/result.png")
             {
                 Assert.Null(request.Headers.Authorization);
+                if (!request.RequestUri.IsLoopback)
+                    Assert.Equal(MediaRecoveryDestination.ClientName, ClientNames.Last());
                 return new(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
             }
-            Assert.Equal("provider.invalid", request.RequestUri.Host);
+            Assert.True(request.RequestUri.Host == "provider.invalid" || request.RequestUri.IsLoopback);
             Assert.Equal("Bearer fixture-key", request.Headers.Authorization?.ToString());
             string json;
             if (request.Method == HttpMethod.Post)
@@ -182,7 +218,7 @@ public sealed class MiniMaxMediaSerializationTests
                 SubmittedBody = await request.Content!.ReadAsStringAsync(cancellationToken);
                 json = shape switch
                 {
-                    "urls" => """{"data":{"image_urls":["https://cdn.invalid/image.png"]},"base_resp":{"status_code":0}}""",
+                    "urls" => $$$"""{"data":{"image_urls":["{{{imageUrl}}}"]},"base_resp":{"status_code":0}}""",
                     "base64" => """{"data":{"image_base64":["AQID"]},"base_resp":{"status_code":0}}""",
                     "images" => """{"data":{"images":[{"b64":"AQID"}]},"base_resp":{"status_code":0}}""",
                     "video" or "no-download" => """{"task_id":"task-fixture","base_resp":{"status_code":0}}""",

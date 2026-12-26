@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ConduitLLM.Configuration;
@@ -165,6 +166,15 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 .ThrowsAsync(exception);
         }
 
+        private sealed class VideoDownload : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+                Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent([1, 2, 3])
+                });
+        }
+
         private void SetupMiniMaxMapping(string providerModel)
         {
             ModelMappingServiceMock.Setup(x => x.GetMappingByModelAliasAsync("test-model"))
@@ -179,17 +189,35 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         }
 
         [Theory]
-        [InlineData("T2V-01", "720p")]
-        [InlineData("MiniMax-Hailuo-02", "768p")]
-        [InlineData("MiniMax-Hailuo-2.3", "768p")]
+        [InlineData("T2V-01", "720p", false)]
+        [InlineData("MiniMax-Hailuo-02", "768p", false)]
+        [InlineData("MiniMax-Hailuo-2.3", "768p", false)]
+        [InlineData("MiniMax-Hailuo-02", "768p", true)]
         public async Task HandleAsync_MiniMaxDefaults_ReserveAndSettleTheSameVideoTier(
-            string providerModel, string resolution)
+            string providerModel, string resolution, bool legacy)
         {
             var request = CreateTestEventRequest();
             request.Request!.Duration = null;
             request.Request.Size = null;
+            if (legacy)
+            {
+                request = request with
+                {
+                    Request = null,
+                    LegacyPayload = new()
+                    {
+                        ["model"] = JsonElement.Parse("\"test-model\""),
+                        ["prompt"] = JsonElement.Parse("\"Generate a test video\"")
+                    }
+                };
+            }
             SetupMiniMaxMapping(providerModel);
             SetupSuccessfulGeneration(CreateTestResponse());
+            HttpClientFactoryMock.Setup(f => f.CreateClient(ConduitLLM.Core.Utilities.MediaRecoveryDestination.ClientName))
+                .Returns(() => new HttpClient(new VideoDownload()));
+            StorageServiceMock.Setup(s => s.StoreVideoAsync(It.IsAny<Stream>(), It.IsAny<VideoMediaMetadata>(),
+                    It.IsAny<Action<long>>()))
+                .ReturnsAsync(new MediaStorageResult { StorageKey = "video-key", Url = "https://storage.example.com/video.mp4" });
             var batch = new Mock<IBatchSpendUpdateService>();
             batch.Setup(x => x.TryReserveSpendAsync(1, 0.01m, It.IsAny<string>(), It.IsAny<string>()))
                 .ReturnsAsync(true);
@@ -203,6 +231,10 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                     (string)usage.PricingParameters["resolution"] == resolution &&
                     usage.PromptTokens == 0 && usage.CompletionTokens == 0 && usage.TotalTokens == 0),
                 It.IsAny<CancellationToken>()), Times.Exactly(2));
+            EventBusMock.Verify(x => x.PublishAsync(
+                It.Is<VideoGenerationCompleted>(e => e.RequestId == request.RequestId &&
+                    e.Duration == 6 && e.Resolution == resolution),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Fact]

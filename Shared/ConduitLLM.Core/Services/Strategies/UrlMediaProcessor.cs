@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Messaging;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Exceptions;
@@ -52,13 +53,17 @@ namespace ConduitLLM.Core.Services.Strategies
                 throw new InvalidOperationException($"Invalid or missing URL in media data");
             }
 
-            if (context.RequireStoredMedia && !MediaRecoveryDestination.IsValidUrl(url))
-                throw new InvalidOperationException("Invalid recovery media destination.");
-            // Docker service names and private provider addresses are only usable by the
-            // worker. Do not publish them to the caller, even as result metadata.
+            // MiniMax download links are signed. Treat them like internal provider URLs:
+            // never log them, persist them as metadata, or return them on a storage failure.
             var source = new Uri(url);
-            var privateSource = source.IsLoopback || IsServiceName(source) ||
+            var miniMax = context.ModelInfo?.ProviderType == ProviderType.MiniMax;
+            var privateSource = miniMax || source.IsLoopback || IsServiceName(source) ||
                 IpAddressHelper.IsPrivateIp(source.DnsSafeHost);
+            // Only the local MiniMax fixture may serve its own artifacts over loopback.
+            var localFixture = miniMax && source.IsLoopback &&
+                Uri.TryCreate(context.ModelInfo?.Provider?.BaseUrl, UriKind.Absolute, out var origin) &&
+                source.GetLeftPart(UriPartial.Authority) == origin.GetLeftPart(UriPartial.Authority);
+            var publicDownload = context.RequireStoredMedia || (miniMax && !localFixture);
             var allowFallback = !context.RequireStoredMedia && !privateSource;
             if (allowFallback)
                 _logger.LogInformation("Downloading {MediaType} from {Url} for task {RequestId}",
@@ -68,7 +73,9 @@ namespace ConduitLLM.Core.Services.Strategies
 
             try
             {
-                using var httpClient = context.RequireStoredMedia
+                if (publicDownload && !MediaRecoveryDestination.IsValidUrl(url))
+                    throw new InvalidOperationException("Invalid public media destination.");
+                using var httpClient = publicDownload
                     ? _httpClientFactory.CreateClient(MediaRecoveryDestination.ClientName) : CreateHttpClient(context.MediaType);
 
                 // Use ResponseHeadersRead for streaming
