@@ -51,28 +51,88 @@ public sealed class MiniMaxMediaSerializationTests
         using var handler = new MediaHandler("video");
         var response = await CreateClient(handler).CreateVideoAsync(new VideoGenerationRequest
         {
-            Model = "video-01", Prompt = "fixture video", Duration = 6, Size = "1280x720",
+            Model = "T2V-01", Prompt = "fixture video", Duration = 6, Size = "1280x720",
             ResponseFormat = base64 ? "b64_json" : "url",
             ExtensionData = new() { ["camera"] = extension.RootElement.Clone() }
         });
 
         var video = Assert.Single(response.Data);
         Assert.Equal(base64 ? "AQID" : null, video.B64Json);
-        Assert.Equal(base64 ? null : "https://provider.invalid/v1/files/retrieve?file_id=file-fixture", video.Url);
+        Assert.Equal(base64 ? null : "https://cdn.invalid/video.mp4", video.Url);
         Assert.Equal(640, video.Metadata!.Width);
         Assert.Equal(480, video.Metadata.Height);
         Assert.Equal(6, response.Usage!.TotalDurationSeconds);
         Assert.Null(response.Usage.EstimatedCost);
-        Assert.Equal(base64 ? 3 : 2, handler.Requests.Count);
+        Assert.Equal(base64 ? 4 : 3, handler.Requests.Count);
         Assert.Equal("/v1/query/video_generation?task_id=task-fixture", handler.Requests[1].PathAndQuery);
+        Assert.Equal("/v1/files/retrieve?file_id=file-fixture", handler.Requests[2].PathAndQuery);
         using var document = JsonDocument.Parse(handler.SubmittedBody!);
         var submitted = document.RootElement;
-        Assert.Equal("video-01", submitted.GetProperty("model").GetString());
+        Assert.Equal("T2V-01", submitted.GetProperty("model").GetString());
         Assert.Equal("fixture video", submitted.GetProperty("prompt").GetString());
-        Assert.Equal(6, submitted.GetProperty("video_length").GetInt32());
-        Assert.Equal("768P", submitted.GetProperty("resolution").GetString());
+        Assert.Equal(6, submitted.GetProperty("duration").GetInt32());
+        Assert.False(submitted.TryGetProperty("video_length", out _));
+        Assert.Equal("720P", submitted.GetProperty("resolution").GetString());
         Assert.Equal(0.5, submitted.GetProperty("camera").GetProperty("strength").GetDouble());
         Assert.False(submitted.GetProperty("camera").GetProperty("enabled").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData("T2V-01-Director", null, null, "720P", 6)]
+    [InlineData("MiniMax-Hailuo-02", "768p", 10, "768P", 10)]
+    [InlineData("MiniMax-Hailuo-2.3", "1920x1080", 6, "1080P", 6)]
+    public async Task VideoGeneration_UsesOnlySupportedTiers(
+        string model, string? size, int? duration, string expectedResolution, int expectedDuration)
+    {
+        using var handler = new MediaHandler("video");
+        var result = await CreateClient(handler).CreateVideoAsync(
+            new VideoGenerationRequest { Model = model, Size = size, Duration = duration, Prompt = "fixture" });
+        using var document = JsonDocument.Parse(handler.SubmittedBody!);
+        Assert.Equal(expectedDuration, document.RootElement.GetProperty("duration").GetInt32());
+        Assert.Equal(expectedResolution, document.RootElement.GetProperty("resolution").GetString());
+        Assert.Equal(expectedDuration, result.Usage!.TotalDurationSeconds);
+    }
+
+    [Theory]
+    [InlineData("video-01", "1280x720", 6)]
+    [InlineData("T2V-01", "1280x720", 10)]
+    [InlineData("T2V-01", "768P", 6)]
+    [InlineData("T2V-01", "512x512", 6)]
+    [InlineData("MiniMax-Hailuo-2.3", "1920x1080", 10)]
+    [InlineData("MiniMax-Hailuo-02", "768P", 5)]
+    public async Task VideoGeneration_RejectsIncompatibleTierBeforeSubmission(string model, string size, int duration)
+    {
+        using var handler = new MediaHandler("video");
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateClient(handler).CreateVideoAsync(
+            new VideoGenerationRequest { Model = model, Size = size, Duration = duration, Prompt = "fixture" }));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("resolution")]
+    [InlineData("duration")]
+    [InlineData("video_length")]
+    [InlineData("MODEL")]
+    public async Task VideoGeneration_RejectsConflictingExtensionFields(string field)
+    {
+        using var handler = new MediaHandler("video");
+        using var extension = JsonDocument.Parse("10");
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateClient(handler).CreateVideoAsync(
+            new VideoGenerationRequest
+            {
+                Model = "T2V-01", Prompt = "fixture",
+                ExtensionData = new() { [field] = extension.RootElement.Clone() }
+            }));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task VideoGeneration_RejectsMissingDownloadUrl()
+    {
+        using var handler = new MediaHandler("no-download");
+        await Assert.ThrowsAsync<LLMCommunicationException>(() => CreateClient(handler).CreateVideoAsync(
+            new VideoGenerationRequest { Model = "T2V-01", Prompt = "fixture" }));
+        Assert.Equal(3, handler.Requests.Count);
     }
 
     [Theory]
@@ -84,7 +144,7 @@ public sealed class MiniMaxMediaSerializationTests
         var client = CreateClient(handler);
         var error = video
             ? await Assert.ThrowsAsync<LLMCommunicationException>(() => client.CreateVideoAsync(
-                new VideoGenerationRequest { Model = "video-01", Prompt = "fixture" }))
+                new VideoGenerationRequest { Model = "T2V-01", Prompt = "fixture" }))
             : await Assert.ThrowsAsync<LLMCommunicationException>(() => client.CreateImageAsync(
                 new ImageGenerationRequest { Model = "image-01", Prompt = "fixture" }));
         Assert.Contains("fixture rejection", error.Message);
@@ -110,7 +170,12 @@ public sealed class MiniMaxMediaSerializationTests
         {
             Requests.Add(request.RequestUri!);
             if (request.RequestUri!.Host == "cdn.invalid")
+            {
+                Assert.Null(request.Headers.Authorization);
                 return new(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
+            }
+            Assert.Equal("provider.invalid", request.RequestUri.Host);
+            Assert.Equal("Bearer fixture-key", request.Headers.Authorization?.ToString());
             string json;
             if (request.Method == HttpMethod.Post)
             {
@@ -120,13 +185,17 @@ public sealed class MiniMaxMediaSerializationTests
                     "urls" => """{"data":{"image_urls":["https://cdn.invalid/image.png"]},"base_resp":{"status_code":0}}""",
                     "base64" => """{"data":{"image_base64":["AQID"]},"base_resp":{"status_code":0}}""",
                     "images" => """{"data":{"images":[{"b64":"AQID"}]},"base_resp":{"status_code":0}}""",
-                    "video" => """{"task_id":"task-fixture","base_resp":{"status_code":0}}""",
+                    "video" or "no-download" => """{"task_id":"task-fixture","base_resp":{"status_code":0}}""",
                     "error" => """{"base_resp":{"status_code":1004,"status_msg":"fixture rejection"}}""",
                     _ => throw new InvalidOperationException("Unexpected fixture shape")
                 };
             }
             else if (request.RequestUri.AbsolutePath == "/v1/query/video_generation")
-                json = """{"status":"Success","file_id":"file-fixture","video_width":640,"video_height":480,"video":{"url":"https://cdn.invalid/video.mp4","duration":6},"base_resp":{"status_code":0}}""";
+                json = """{"status":"Success","file_id":"file-fixture","video_width":640,"video_height":480,"base_resp":{"status_code":0}}""";
+            else if (request.RequestUri.AbsolutePath == "/v1/files/retrieve")
+                json = shape == "no-download"
+                    ? """{"file":{},"base_resp":{"status_code":0}}"""
+                    : """{"file":{"download_url":"https://cdn.invalid/video.mp4"},"base_resp":{"status_code":0}}""";
             else throw new InvalidOperationException($"Unexpected fixture request: {request.RequestUri}");
             return new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         }

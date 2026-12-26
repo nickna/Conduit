@@ -65,51 +65,15 @@ namespace ConduitLLM.Providers.MiniMax
                 {
                     foreach (var imageUrl in response.Data.ImageUrls)
                     {
-                        // If user requested b64_json, download and convert the image
-                        if (request.ResponseFormat == "b64_json")
+                        var url = ValidateMediaUrl(imageUrl);
+                        var bytes = request.ResponseFormat == "b64_json"
+                            ? await DownloadMediaAsync(url, "ImageDownload", cancellationToken)
+                            : null;
+                        imageData.Add(new ImageData
                         {
-                            try
-                            {
-                                Logger.LogInformation("Downloading image from URL for base64 conversion: {Url}", imageUrl);
-                                using var imageResponse = await httpClient.GetAsync(imageUrl, cancellationToken);
-                                if (imageResponse.IsSuccessStatusCode)
-                                {
-                                    var imageBytes = await imageResponse.Content.ReadAsByteArrayAsync(cancellationToken);
-                                    var base64String = Convert.ToBase64String(imageBytes);
-                                    imageData.Add(new ImageData
-                                    {
-                                        Url = null,
-                                        B64Json = base64String
-                                    });
-                                }
-                                else
-                                {
-                                    Logger.LogWarning("Failed to download image from {Url}: {Status}", imageUrl, imageResponse.StatusCode);
-                                    imageData.Add(new ImageData
-                                    {
-                                        Url = imageUrl,
-                                        B64Json = null
-                                    });
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Logger.LogError(ex, "Error downloading image from {Url}", imageUrl);
-                                imageData.Add(new ImageData
-                                {
-                                    Url = imageUrl,
-                                    B64Json = null
-                                });
-                            }
-                        }
-                        else
-                        {
-                            imageData.Add(new ImageData
-                            {
-                                Url = imageUrl,
-                                B64Json = null
-                            });
-                        }
+                            Url = bytes is null ? url : null,
+                            B64Json = bytes is null ? null : Convert.ToBase64String(bytes)
+                        });
                     }
                 }
                 

@@ -15,6 +15,34 @@ namespace ConduitLLM.Tests.Core.Services
         {
         }
 
+        [Theory]
+        [InlineData("MiniMax-M4", 0, 1110)]
+        [InlineData("MiniMax-M4", 400, 810)]
+        [InlineData("MiniMax-M3.1-Flash", 0, 210)]
+        [InlineData("MiniMax-M3.1-Flash", 400, 156)]
+        public async Task MiniMax_ChargesCacheHitsOnlyOnce(string model, int cacheHits, int expectedMicrodollars)
+        {
+            var rates = model == "MiniMax-M4"
+                ? (Input: 0.80m, Output: 3.10m, Cache: 0.05m)
+                : (Input: 0.15m, Output: 0.60m, Cache: 0.015m);
+            _modelCostServiceMock.Setup(m => m.GetCostForModelAsync(model, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ModelCost
+                {
+                    CostName = model,
+                    InputCostPerMillionTokens = rates.Input,
+                    OutputCostPerMillionTokens = rates.Output,
+                    CachedInputCostPerMillionTokens = rates.Cache
+                });
+
+            var cost = await _service.CalculateCostAsync(model, new Usage
+            {
+                PromptTokens = 1000, CompletionTokens = 100, TotalTokens = 1100,
+                CachedInputTokens = cacheHits, CachedInputTokensIncludedInPrompt = true
+            });
+
+            cost.Should().Be(expectedMicrodollars / 1_000_000m);
+        }
+
         [Fact]
         public async Task CalculateCostAsync_WithCachedInputTokens_CalculatesCorrectCost()
         {

@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using ConduitLLM.Configuration;
+using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
@@ -76,7 +79,9 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             _httpClientFactoryMock = new Mock<IHttpClientFactory>();
         }
 
-        protected override VideoGenerationOrchestrator CreateOrchestrator()
+        protected override VideoGenerationOrchestrator CreateOrchestrator() => CreateOrchestrator(null);
+
+        private VideoGenerationOrchestrator CreateOrchestrator(IBatchSpendUpdateService? batchSpend)
         {
             return new VideoGenerationOrchestrator(
                 ClientFactoryMock.Object,
@@ -93,7 +98,8 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 ParameterValidatorMock.Object,
                 Metrics,
                 ErrorTrackingServiceMock.Object,
-                LoggerMock.Object as ILogger<VideoGenerationOrchestrator> ?? new Mock<ILogger<VideoGenerationOrchestrator>>().Object);
+                LoggerMock.Object as ILogger<VideoGenerationOrchestrator> ?? new Mock<ILogger<VideoGenerationOrchestrator>>().Object,
+                batchSpend);
         }
 
         protected override VideoGenerationRequested CreateTestEventRequest()
@@ -157,6 +163,62 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             // Setup to simulate failure during orchestration
             ClientFactoryMock.Setup(x => x.GetClientByProviderIdAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(exception);
+        }
+
+        private void SetupMiniMaxMapping(string providerModel)
+        {
+            ModelMappingServiceMock.Setup(x => x.GetMappingByModelAliasAsync("test-model"))
+                .ReturnsAsync(new ModelProviderMapping
+                {
+                    Id = 1, ModelAlias = "test-model", ProviderModelId = providerModel, ProviderId = 1, IsEnabled = true,
+                    Provider = new Provider
+                    {
+                        Id = 1, ProviderName = "fixture", ProviderType = ProviderType.MiniMax, IsEnabled = true
+                    }
+                });
+        }
+
+        [Theory]
+        [InlineData("T2V-01", "720p")]
+        [InlineData("MiniMax-Hailuo-02", "768p")]
+        [InlineData("MiniMax-Hailuo-2.3", "768p")]
+        public async Task HandleAsync_MiniMaxDefaults_ReserveAndSettleTheSameVideoTier(
+            string providerModel, string resolution)
+        {
+            var request = CreateTestEventRequest();
+            request.Request!.Duration = null;
+            request.Request.Size = null;
+            SetupMiniMaxMapping(providerModel);
+            SetupSuccessfulGeneration(CreateTestResponse());
+            var batch = new Mock<IBatchSpendUpdateService>();
+            batch.Setup(x => x.TryReserveSpendAsync(1, 0.01m, It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync(true);
+
+            await CreateOrchestrator(batch.Object).HandleAsync(request, CreateEventContext());
+
+            batch.Verify(x => x.TryReserveSpendAsync(1, 0.01m, It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+            CostServiceMock.Verify(x => x.CalculateCostAsync(providerModel,
+                It.Is<Usage>(usage => usage.VideoDurationSeconds == 6 && usage.VideoResolution == resolution &&
+                    (double)usage.PricingParameters!["duration"] == 6 &&
+                    (string)usage.PricingParameters["resolution"] == resolution &&
+                    usage.PromptTokens == 0 && usage.CompletionTokens == 0 && usage.TotalTokens == 0),
+                It.IsAny<CancellationToken>()), Times.Exactly(2));
+        }
+
+        [Fact]
+        public async Task HandleAsync_UnsupportedMiniMaxTier_FailsBeforeProviderInvocation()
+        {
+            var request = CreateTestEventRequest(); // Five seconds is invalid for T2V-01.
+            SetupMiniMaxMapping("T2V-01");
+
+            await Orchestrator.HandleAsync(request, CreateEventContext());
+
+            TaskServiceMock.Verify(x => x.MarkProviderInvocationStartedAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(
+                request.RequestId, TaskState.Failed, It.IsAny<int?>(), It.IsAny<object?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+            ClientFactoryMock.VerifyNoOtherCalls();
         }
 
         [Fact]

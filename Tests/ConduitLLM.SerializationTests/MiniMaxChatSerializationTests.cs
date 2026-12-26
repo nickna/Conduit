@@ -58,12 +58,16 @@ public sealed class MiniMaxChatSerializationTests
             Assert.Equal(1, chunks[1].Usage!.PromptTokens);
             Assert.Equal(1, chunks[1].Usage!.CompletionTokens);
             Assert.Equal(2, chunks[1].Usage!.TotalTokens);
+            Assert.Equal(1, chunks[1].Usage!.CachedInputTokens);
+            Assert.True(chunks[1].Usage!.CachedInputTokensIncludedInPrompt);
         }
         else
         {
             var response = await client.CreateChatCompletionAsync(request);
             Assert.Equal("ok", response.Choices.Single().Message.Content);
             Assert.Equal(2, response.Usage!.TotalTokens);
+            Assert.Equal(1, response.Usage.CachedInputTokens);
+            Assert.True(response.Usage.CachedInputTokensIncludedInPrompt);
         }
 
         Assert.Contains(logger.Messages, message => message.Contains("get_weather", StringComparison.Ordinal));
@@ -91,6 +95,46 @@ public sealed class MiniMaxChatSerializationTests
         Assert.False(submitted.TryGetProperty("max_tokens", out _));
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.OK, """{"object":"list","data":[{"id":"MiniMax-M4","owned_by":"minimax"}]}""", true)]
+    [InlineData(HttpStatusCode.OK, """{"base_resp":{"status_code":1004},"object":"list","data":[]}""", false)]
+    [InlineData(HttpStatusCode.OK, """{"object":"list","data":[{}]}""", false)]
+    [InlineData(HttpStatusCode.OK, """{"choices":[]}""", false)]
+    [InlineData(HttpStatusCode.OK, "invalid", false)]
+    [InlineData(HttpStatusCode.Unauthorized, "rejected", false)]
+    public async Task Authentication_UsesAuthenticatedModelListWithoutGeneratingTokens(
+        HttpStatusCode status, string body, bool success)
+    {
+        using var handler = new ModelsHandler(status, body);
+        var client = new MiniMaxClient(
+            new Provider { Id = 1, ProviderName = "fixture", ProviderType = ProviderType.MiniMax, BaseUrl = "https://provider.invalid" },
+            new ProviderKeyCredential { Id = 1, ProviderId = 1, ApiKey = "fixture-key" },
+            "fixture-model", new DebugLogger(), new ClientFactory(handler));
+
+        Assert.Equal("https://provider.invalid/v1/models", client.GetHealthCheckUrl());
+        var result = await client.VerifyAuthenticationAsync("override-key", "https://override.invalid/");
+        Assert.Equal(success, result.IsSuccess);
+        Assert.Equal(("https://override.invalid/v1/models", "Bearer override-key"), Assert.Single(handler.Calls));
+        if (success)
+        {
+            Assert.Equal("MiniMax-M4", Assert.Single(await client.GetModelsAsync()).Id);
+            Assert.Equal(("https://provider.invalid/v1/models", "Bearer fixture-key"), handler.Calls.Last());
+        }
+    }
+
+    private sealed class ModelsHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        public List<(string Url, string Authorization)> Calls { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Null(request.Content);
+            Assert.Equal("application/json", Assert.Single(request.Headers.Accept).MediaType);
+            Calls.Add((request.RequestUri!.AbsoluteUri, request.Headers.Authorization!.ToString()));
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+        }
+    }
+
     private sealed class DebugLogger : ILogger<MiniMaxClient>
     {
         public List<string> Messages { get; } = [];
@@ -115,8 +159,8 @@ public sealed class MiniMaxChatSerializationTests
             Endpoint = request.RequestUri;
             SubmittedBody = await request.Content!.ReadAsStringAsync(cancellationToken);
             var response = stream
-                ? "data: {\"id\":\"fixture\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}\n\ndata: {\"id\":\"fixture\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}\n\ndata: [DONE]\n\n"
-                : """{"id":"fixture","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}""";
+                ? "data: {\"id\":\"fixture\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"ok\"}}]}\n\ndata: {\"id\":\"fixture\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1,\"prompt_tokens_details\":{\"cached_tokens\":1},\"completion_tokens\":1,\"total_tokens\":2}}\n\ndata: [DONE]\n\n"
+                : """{"id":"fixture","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"prompt_tokens_details":{"cached_tokens":1},"completion_tokens":1,"total_tokens":2}}""";
             return new(HttpStatusCode.OK) { Content = new StringContent(response, Encoding.UTF8, stream ? "text/event-stream" : "application/json") };
         }
     }

@@ -67,6 +67,35 @@ public sealed class UsageTrackingSubmissionEstimateTests
     }
 
     [Theory]
+    [InlineData("T2V-01", "1920x1080", 6, 400)]
+    [InlineData("", "1280x720", 10, 400)]
+    [InlineData("T2V-01", "1280x720", 6, 202)]
+    [InlineData("", "1280x720", 6, 202)]
+    public async Task MiniMax_video_validates_the_resolved_tier_before_submission(
+        string providerModel, string size, int duration, int expectedStatus)
+    {
+        using var request = new MediaRequest(image: false, provider: ProviderType.MiniMax, providerModel: providerModel);
+        request.Submission.Setup(service => service.SubmitAsync(
+                It.IsAny<VideoGenerationRequested>(), It.IsAny<TaskMetadata>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("accepted-video");
+
+        await request.InvokeAsync(async context =>
+        {
+            var result = await request.Videos.GenerateVideoAsync(new VideoGenerationRequest
+            {
+                Model = "test-model", Prompt = "video", Size = size, Duration = duration
+            });
+            context.Response.StatusCode = Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode!.Value;
+        });
+
+        Assert.Equal(expectedStatus, request.Context.Response.StatusCode);
+        request.AssertNoCharge();
+        request.Submission.Verify(service => service.SubmitAsync(
+            It.IsAny<VideoGenerationRequested>(), It.IsAny<TaskMetadata>(), It.IsAny<CancellationToken>()),
+            expectedStatus == StatusCodes.Status202Accepted ? Times.Once() : Times.Never());
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Accepted_async_submission_leaves_billing_with_the_worker(bool image)
@@ -142,7 +171,7 @@ public sealed class UsageTrackingSubmissionEstimateTests
         public ImagesEndpoints Images { get; }
         public VideosEndpoints Videos { get; }
 
-        public MediaRequest(bool image)
+        public MediaRequest(bool image, ProviderType provider = ProviderType.OpenAI, string providerModel = "provider-model")
         {
             Context = new DefaultHttpContext { RequestServices = _services };
             GatewayTestRoutes.SetRequest(Context, image ? "/v1/conduit/images/generations/async" : "/v1/conduit/videos/generations/async");
@@ -153,11 +182,11 @@ public sealed class UsageTrackingSubmissionEstimateTests
             mappings.Setup(service => service.GetMappingByModelAliasAsync("test-model"))
                 .ReturnsAsync(new ModelProviderMapping
                 {
-                    ModelAlias = "test-model", ProviderModelId = "provider-model", ProviderId = 1,
-                    Provider = new Provider { ProviderType = ProviderType.OpenAI },
+                    ModelAlias = "test-model", ProviderModelId = providerModel, ProviderId = 1,
+                    Provider = new Provider { ProviderType = provider },
                     ModelProviderTypeAssociation = new ModelProviderTypeAssociation
                     {
-                        ModelCostId = 7, Model = new Model { SupportsImageGeneration = true }
+                        Identifier = "T2V-01", ModelCostId = 7, Model = new Model { SupportsImageGeneration = true }
                     }
                 });
             Keys.Setup(service => service.GetVirtualKeyInfoForValidationAsync(42, It.IsAny<CancellationToken>()))

@@ -109,17 +109,12 @@ namespace ConduitLLM.Providers.MiniMax
                         conversionException);
                 }
 
-                if (!reportedUsage && chunk.Usage is { } chunkUsage &&
+                if (!reportedUsage && convertedChunk.Usage is { } chunkUsage &&
                     (chunkUsage.PromptTokens > 0 ||
                      chunkUsage.CompletionTokens > 0 ||
                      chunkUsage.TotalTokens > 0))
                 {
-                    RecordUsage(new Usage
-                    {
-                        PromptTokens = chunkUsage.PromptTokens,
-                        CompletionTokens = chunkUsage.CompletionTokens,
-                        TotalTokens = chunkUsage.TotalTokens
-                    }, "StreamChatCompletion");
+                    RecordUsage(chunkUsage, "StreamChatCompletion");
                     reportedUsage = true;
                 }
 
@@ -143,12 +138,7 @@ namespace ConduitLLM.Providers.MiniMax
                 Choices = new List<StreamingChoice>(),
                 Usage = miniMaxChunk.Usage is { } usage &&
                     (usage.PromptTokens.HasValue || usage.CompletionTokens.HasValue || usage.TotalTokens.HasValue)
-                    ? new Usage
-                {
-                    PromptTokens = usage.PromptTokens,
-                    CompletionTokens = usage.CompletionTokens,
-                    TotalTokens = usage.TotalTokens
-                } : null
+                    ? ConvertUsage(usage) : null
             };
 
             if (miniMaxChunk.Choices != null)

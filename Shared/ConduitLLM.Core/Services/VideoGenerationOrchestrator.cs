@@ -242,6 +242,25 @@ namespace ConduitLLM.Core.Services
             VideoGenerationRequested request,
             GenerationModelInfo modelInfo)
         {
+            var generation = await ResolveGenerationRequestAsync(request, modelInfo);
+            // A queued alias can be remapped. Check again before reserving or marking provider invocation.
+            if (modelInfo.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax)
+            {
+                var (resolution, duration) = MiniMaxVideoParameters.Resolve(modelInfo.ModelId, generation);
+                // Use the same default tier for the hold, provider submission, and final pricing.
+                generation.Duration ??= duration;
+                if (string.IsNullOrEmpty(generation.Size))
+                {
+                    generation.Size = resolution.ToLowerInvariant();
+                }
+            }
+            return generation;
+        }
+
+        private async Task<VideoGenerationRequest> ResolveGenerationRequestAsync(
+            VideoGenerationRequested request,
+            GenerationModelInfo modelInfo)
+        {
             var eventRequest = request.ResolveRequest();
             if (!string.IsNullOrWhiteSpace(eventRequest.Prompt))
             {

@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
 
 using Microsoft.Extensions.Logging;
@@ -189,16 +190,20 @@ namespace ConduitLLM.Providers.MiniMax
 
             if (miniMaxResponse.Usage != null)
             {
-                response.Usage = new Usage
-                {
-                    PromptTokens = miniMaxResponse.Usage.PromptTokens,
-                    CompletionTokens = miniMaxResponse.Usage.CompletionTokens,
-                    TotalTokens = miniMaxResponse.Usage.TotalTokens
-                };
+                response.Usage = ConvertUsage(miniMaxResponse.Usage);
             }
 
             return response;
         }
+
+        private static Usage ConvertUsage(MiniMaxUsage usage) => new()
+        {
+            PromptTokens = usage.PromptTokens,
+            CompletionTokens = usage.CompletionTokens,
+            TotalTokens = usage.TotalTokens,
+            CachedInputTokens = usage.PromptTokensDetails?.CachedTokens,
+            CachedInputTokensIncludedInPrompt = true
+        };
 
         private List<ToolCall>? ConvertFunctionCallToToolCalls(MiniMaxFunctionCall? functionCall)
         {
@@ -220,6 +225,43 @@ namespace ConduitLLM.Providers.MiniMax
             };
         }
 
+        private string ValidateMediaUrl(string url)
+        {
+            if (Uri.TryCreate(url, UriKind.Absolute, out var media) && string.IsNullOrEmpty(media.UserInfo))
+            {
+                if (media.Scheme == Uri.UriSchemeHttps && !media.IsLoopback)
+                    return url;
+
+                // Permit a local provider fixture to serve its own artifacts on the same origin.
+                if (media.IsLoopback && media.Scheme is "http" or "https" &&
+                    Uri.TryCreate(_baseUrl, UriKind.Absolute, out var origin) &&
+                    media.GetLeftPart(UriPartial.Authority) == origin.GetLeftPart(UriPartial.Authority))
+                    return url;
+            }
+            throw new LLMCommunicationException("MiniMax returned an invalid media URL.");
+        }
+
+        private async Task<byte[]?> DownloadMediaAsync(string url, string clientName, CancellationToken cancellationToken)
+        {
+            // Only the API client may carry the provider's bearer token. The CDN URL is already signed.
+            using var client = HttpClientFactory!.CreateClient(clientName);
+            client.DefaultRequestHeaders.Authorization = null;
+            try
+            {
+                return await client.GetByteArrayAsync(url, cancellationToken);
+            }
+            catch (HttpRequestException)
+            {
+                Logger.LogWarning("MiniMax media download failed. Returning the supplied URL.");
+                return null;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                Logger.LogWarning("MiniMax media download timed out. Returning the supplied URL.");
+                return null;
+            }
+        }
+
         private static string MapSizeToAspectRatio(string? size)
         {
             return size switch
@@ -230,19 +272,6 @@ namespace ConduitLLM.Providers.MiniMax
                 "512x512" => "1:1",
                 "2048x2048" => "1:1",
                 _ => "1:1" // Default to square
-            };
-        }
-
-        private static string MapSizeToResolution(string? size)
-        {
-            return size switch
-            {
-                "1920x1080" => "1080P",
-                "1280x720" => "768P",  // MiniMax uses 768P for HD
-                "720x480" => "768P",   // Map SD to 768P
-                "720x1280" => "768P",  // Portrait HD
-                "1080x1920" => "1080P", // Portrait Full HD
-                _ => "768P" // Default to 768P (HD)
             };
         }
     }

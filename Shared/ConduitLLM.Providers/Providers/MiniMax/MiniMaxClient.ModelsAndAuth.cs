@@ -1,152 +1,101 @@
-using System.Text;
+using System.Diagnostics;
+using System.Net;
 using System.Text.Json;
 
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Providers.Common.Models;
 
-using Microsoft.Extensions.Logging;
-
 namespace ConduitLLM.Providers.MiniMax
 {
-    /// <summary>
-    /// MiniMaxClient partial class containing models and authentication functionality.
-    /// </summary>
     public partial class MiniMaxClient
     {
         /// <inheritdoc />
         public override Task<List<ExtendedModelInfo>> GetModelsAsync(
             string? apiKey = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+            ExecuteApiRequestAsync(() => ListModelsAsync(apiKey, _baseUrl, cancellationToken),
+                "GetModels", cancellationToken);
+
+        // The authenticated list endpoint works without submitting a billable completion.
+        // https://platform.minimax.io/docs/api-reference/models/openai/list-models
+        private async Task<List<ExtendedModelInfo>> ListModelsAsync(
+            string? apiKey, string baseUrl, CancellationToken cancellationToken)
         {
-            Logger.LogWarning("MiniMax does not provide a models listing endpoint");
-            throw new NotSupportedException(
-                "MiniMax does not provide a models listing endpoint. " +
-                "Model availability must be confirmed through MiniMax's documentation. " +
-                "Configure specific model IDs directly in your application settings.");
+            using var httpClient = CreateHttpClient(apiKey);
+            using var request = new HttpRequestMessage(HttpMethod.Get, GetHealthCheckUrl(baseUrl));
+            request.Headers.Accept.ParseAdd("application/json");
+            using var response = await httpClient.SendAsync(request, cancellationToken);
+            response.EnsureSuccessStatusCode();
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || root.TryGetProperty("error", out _) ||
+                (root.TryGetProperty("base_resp", out var status) &&
+                    (status.ValueKind != JsonValueKind.Object ||
+                     !status.TryGetProperty("status_code", out var code) ||
+                     code.ValueKind != JsonValueKind.Number || !code.TryGetInt32(out var value) || value != 0)) ||
+                !root.TryGetProperty("object", out var kind) || kind.ValueKind != JsonValueKind.String ||
+                !kind.ValueEquals("list") ||
+                !root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+            {
+                throw new JsonException("MiniMax did not return a model list.");
+            }
+
+            var models = new List<ExtendedModelInfo>();
+            foreach (var item in data.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("id", out var id) ||
+                    id.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(id.GetString()))
+                {
+                    throw new JsonException("Invalid MiniMax model identifier.");
+                }
+
+                var modelId = id.GetString()!;
+                var model = ExtendedModelInfo.Create(modelId, ProviderName, modelId);
+                if (item.TryGetProperty("owned_by", out var owner) && owner.ValueKind == JsonValueKind.String)
+                {
+                    model.OwnedBy = owner.GetString()!;
+                }
+                models.Add(model);
+            }
+
+            return models;
         }
 
-        /// <summary>
-        /// Verifies MiniMax authentication by making a minimal API call.
-        /// </summary>
+        /// <inheritdoc />
         public override async Task<AuthenticationResult> VerifyAuthenticationAsync(
-            string? apiKey = null, 
+            string? apiKey = null,
             string? baseUrl = null,
             CancellationToken cancellationToken = default)
         {
+            var key = string.IsNullOrWhiteSpace(apiKey) ? PrimaryKeyCredential.ApiKey : apiKey;
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                return AuthenticationResult.Failure("API key is required", "No MiniMax API key provided.");
+            }
+
             try
             {
-                var startTime = DateTime.UtcNow;
-                var effectiveApiKey = !string.IsNullOrWhiteSpace(apiKey) ? apiKey : PrimaryKeyCredential.ApiKey;
-                var effectiveBaseUrl = !string.IsNullOrWhiteSpace(baseUrl) ? baseUrl.TrimEnd('/') : _baseUrl;
-                
-                if (string.IsNullOrWhiteSpace(effectiveApiKey))
-                {
-                    return AuthenticationResult.Failure(
-                        "API key is required",
-                        "No API key provided for MiniMax authentication");
-                }
-
-                // Create a test HTTP client
-                using var httpClient = CreateHttpClient(effectiveApiKey);
-                
-                // Make a minimal chat completion request with max_tokens=1 to minimize cost
-                var testUrl = $"{effectiveBaseUrl}/v1/chat/completions";
-                var testRequest = new MiniMaxChatCompletionRequest
-                {
-                    Model = "abab6.5-chat",  // Use the actual MiniMax model name
-                    Messages =
-                    {
-                        new MiniMaxMessage { Role = "user", Content = "Hi" }
-                    },
-                    MaxTokens = 1,
-                    Stream = false
-                };
-                
-                var json = JsonSerializer.Serialize(
-                    testRequest,
-                    MiniMaxStreamJsonContext.Default.MiniMaxChatCompletionRequest);
-                using var testContent = new StringContent(json, Encoding.UTF8, "application/json");
-                using var response = await httpClient.PostAsync(testUrl, testContent, cancellationToken);
-                var responseTime = (DateTime.UtcNow - startTime).TotalMilliseconds;
-                
-                if (response.IsSuccessStatusCode)
-                {
-                    var content = await response.Content.ReadAsStringAsync(cancellationToken);
-                    
-                    // MiniMax returns base_resp with status_code for errors
-                    // Parse the response to check for MiniMax-specific error structure
-                    try
-                    {
-                        Logger.LogInformation("MiniMax auth test response: {Response}", content);
-                        
-                        using var doc = JsonDocument.Parse(content);
-                        if (doc.RootElement.TryGetProperty("base_resp", out var baseResp))
-                        {
-                            if (baseResp.TryGetProperty("status_code", out var statusCode) && 
-                                statusCode.GetInt32() != 0)
-                            {
-                                var statusMsg = baseResp.TryGetProperty("status_msg", out var msg) 
-                                    ? msg.GetString() : "Unknown error";
-                                Logger.LogWarning("MiniMax authentication failed with code {Code}: {Message}", 
-                                    statusCode.GetInt32(), statusMsg);
-                                return AuthenticationResult.Failure(
-                                    "Authentication failed",
-                                    statusMsg ?? "Invalid API key");
-                            }
-                        }
-                        
-                        // If we have choices, it's a successful response
-                        if (doc.RootElement.TryGetProperty("choices", out _))
-                        {
-                            return AuthenticationResult.Success(
-                                "Authentication successful",
-                                responseTime);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.LogError(ex, "Failed to parse MiniMax response: {Response}", content);
-                        // If we can't parse the response, treat it as an error
-                    }
-                    
-                    return AuthenticationResult.Failure(
-                        "Invalid response",
-                        "Unexpected response format from MiniMax API");
-                }
-                else if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized || 
-                         response.StatusCode == System.Net.HttpStatusCode.Forbidden)
-                {
-                    return AuthenticationResult.Failure(
-                        "Invalid API key",
-                        "The provided API key was rejected by MiniMax");
-                }
-                else
-                {
-                    var content = await response.Content.ReadAsStringAsync(cancellationToken);
-                    return AuthenticationResult.Failure(
-                        $"Authentication failed with status {response.StatusCode}",
-                        content);
-                }
+                var start = Stopwatch.GetTimestamp();
+                await ListModelsAsync(key, string.IsNullOrWhiteSpace(baseUrl) ? _baseUrl : baseUrl, cancellationToken);
+                return AuthenticationResult.Success("Authentication successful", Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             }
-            catch (HttpRequestException ex)
+            catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
-                Logger.LogError(ex, "Network error during MiniMax authentication verification");
-                return AuthenticationResult.Failure(
-                    "Network error",
-                    $"Could not connect to MiniMax API: {ex.Message}");
+                return AuthenticationResult.Failure("Invalid API key", "MiniMax rejected the provided API key.");
             }
-            catch (TaskCanceledException)
+            catch (HttpRequestException)
             {
-                return AuthenticationResult.Failure(
-                    "Request timeout",
-                    "The authentication request timed out");
+                return AuthenticationResult.Failure("Request failed", "Could not retrieve the MiniMax model list.");
             }
-            catch (Exception ex)
+            catch (JsonException)
             {
-                Logger.LogError(ex, "Unexpected error during MiniMax authentication verification");
-                return AuthenticationResult.Failure(
-                    "Authentication verification failed",
-                    ex.Message);
+                return AuthenticationResult.Failure("Invalid response", "Unexpected MiniMax model list response.");
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return AuthenticationResult.Failure("Request timeout", "MiniMax authentication timed out.");
             }
         }
     }

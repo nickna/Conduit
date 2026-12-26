@@ -7,6 +7,7 @@ using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Constants;
 using ConduitLLM.Core.Services;
 using ConduitLLM.Core.Serialization;
+using ConduitLLM.Core.Validation;
 using ConduitLLM.Core.OpenApi;
 using ConduitLLM.Gateway.Serialization;
 using Microsoft.AspNetCore.Mvc;
@@ -165,6 +166,21 @@ namespace ConduitLLM.Gateway.Endpoints
                 var modelMapping = await _modelMappingService.GetMappingByModelAliasAsync(request.Model);
                 if (modelMapping != null)
                 {
+                    if (modelMapping.Provider?.ProviderType == ConduitLLM.Configuration.ProviderType.MiniMax)
+                    {
+                        var providerModel = !string.IsNullOrWhiteSpace(modelMapping.ProviderModelId)
+                            ? modelMapping.ProviderModelId
+                            : modelMapping.ModelProviderTypeAssociation?.Identifier ?? modelMapping.ModelAlias;
+                        try
+                        {
+                            MiniMaxVideoParameters.Resolve(providerModel, request);
+                        }
+                        catch (ArgumentException ex)
+                        {
+                            return OpenAIError(400, ex.Message, "invalid_value");
+                        }
+                    }
+
                     HttpContext.Items["ProviderId"] = modelMapping.ProviderId;
                     HttpContext.Items["ProviderType"] = modelMapping.Provider?.ProviderType;
 
