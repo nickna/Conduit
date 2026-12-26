@@ -6,6 +6,10 @@ The migrator also seeds defaults and provisions Wolverine storage. Both APIs
 check the exact schema version for readiness. Never edit migration history
 to make a host ready.
 
+For a database still on the July 23, 2025 InitialCreate schema, first rehearse
+the [offline legacy conversion](legacy-july/README.md) on an isolated copy.
+The current baseline cannot be applied directly over those tables.
+
 If an upgrade stops with PostgreSQL error `23514`, check the migration name.
 See [mapping aliases](#check-model-mapping-aliases-before-upgrading) or
 [function relationships](../../docs/operations/function-inverse-relationship-migration.md)
