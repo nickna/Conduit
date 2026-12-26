@@ -1453,6 +1453,8 @@ export interface components {
       provider_model_id: string;
       provider_name: string;
       operation_id?: null | string;
+      /** Format: int32 */
+      generated_image_count?: null | number;
     };
     MediaTaskReconciliation: {
       dispatch_id?: string;

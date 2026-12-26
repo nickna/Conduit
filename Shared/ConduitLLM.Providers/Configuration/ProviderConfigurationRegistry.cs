@@ -206,7 +206,7 @@ namespace ConduitLLM.Providers.Configuration
                 DisplayName = "MiniMax",
                 HelpText = "Contact MiniMax support or use the MiniMax platform to obtain API access.",
                 DefaultBaseUrl = DefaultUrl(ProviderType.MiniMax),
-                ModelsEndpoint = "/models",
+                ModelsEndpoint = "/v1/models",
                 AuthenticationStrategy = BearerTokenStrategy.Instance,
                 ErrorMessages = new ProviderErrorMessages
                 {

@@ -402,6 +402,7 @@ public sealed class NpgsqlAsyncTaskRuntimeStore : IAsyncTaskRuntimeStore
                 "RetryCount" = "RetryCount" + 1, "Version" = "Version" + 1
             WHERE "Id" = @taskId AND "State" = 6 AND ("LeasedBy" IS NULL OR "LeasedBy" NOT LIKE 'reconcile:%')
                 AND "Type" IN ('image_generation', 'video_generation')
+                AND "ProviderInvocationCompletedAt" IS NULL
                 AND "RetryCount" < "MaxRetries"
             RETURNING {Columns}
             """;

@@ -44,6 +44,64 @@ multipliers. Token tiers depend on input context. Rules-based pricing requires
 a positive default rate for unmatched requests. The visual and JSON editors
 share the same draft. Correct malformed rules in the JSON editor before saving.
 
+## Configure MiniMax
+
+Use the provider origin without a version suffix. The credential check calls
+[GET /v1/models](https://platform.minimax.io/docs/api-reference/models/openai/list-models)
+without generating a completion. This lists OpenAI-compatible identifiers.
+Confirm media access and [applicable rates](https://platform.minimax.io/docs/pricing/overview)
+separately. Set cache-read prices per million tokens. MiniMax includes cache
+hits in prompt totals, and Conduit separates them for billing.
+
+For [v1 text-to-video](https://platform.minimax.io/docs/api-reference/video-generation-t2v),
+configure per-video prices for each supported resolution and duration.
+
+| Provider model | Price keys |
+| --- | --- |
+| `T2V-01`, `T2V-01-Director` | `720p_6` |
+| `MiniMax-Hailuo-02`, `MiniMax-Hailuo-2.3` | `768p_6`, `768p_10`, `1080p_6` |
+
+Specify `size` and `duration` in the request. The adapter rejects incompatible
+combinations before submission. Keep old aliases disabled until the destination
+and price are verified. A literal `video-01` identifier cannot select a rate.
+
+### Check list prices on a July rehearsal copy
+
+The [isolated catalog fixture](../../scripts/migrations/legacy-july/tests/minimax-catalog.sql)
+uses the international pay-as-you-go rates checked on 2026-12-26. Recheck the
+[price list](https://platform.minimax.io/docs/pricing/overview) and the applicable
+account terms before choosing customer prices. The fixture keeps historical aliases
+disabled except for an exact existing `image-01` destination. It creates new chat
+and video routes under their provider names.
+
+Use a second disposable clone named `group_app` of the verified
+[converted database](../../scripts/migrations/legacy-july/README.md). Keep the
+original checkpoint database untouched for rollback. Remove all real credentials
+and user tokens from the application clone. With the hosts stopped, point every
+disabled provider at `http://127.0.0.1:57374`, replace each key with a random
+synthetic value prefixed by `fixture-`, and clear credential overrides. Use a
+single MiniMax provider and key. The fixture checks these conditions before
+writing. Run it once through psql with `-X -v ON_ERROR_STOP=1`. Keep the
+application on a dedicated Redis instance with a loopback-only provider stub.
+
+For an end-to-end price check, create a synthetic group named
+`Catalog qualification` with a $10 opening and a new key. Send the following
+six successful requests once each. Supply 1,000 prompt tokens and 100 output
+tokens in the stub's chat usage. The 400 cache hits in each cached case are
+part of the 1,000 prompt tokens.
+
+| Request | Unit price in USD | Expected charge in USD |
+| --- | --- | --- |
+| MiniMax-M4, regular and cached | 0.80 input, 3.10 output, 0.05 cache read per million tokens | 0.00111000 and 0.00081000 |
+| MiniMax-M3.1-Flash, regular and cached | 0.15 input, 0.60 output, 0.015 cache read per million tokens | 0.00021000 and 0.00015600 |
+| image-01 | 0.0035 per image | 0.00350000 |
+| T2V-01 | 0.43 per 720p six-second clip | 0.43000000 |
+
+After all spend and media events drain, run the [settlement check](../../scripts/migrations/legacy-july/tests/check-minimax-billing.sql).
+It compares each request, the signed postings and the final group balance. If
+settlement is delayed, repeat only the read-only check. Repeating a generation
+may incur an additional debit.
+
 ## Exchange prices by CSV
 
 1. Use **Model Pricing → Export CSV** on the installation you plan to update.

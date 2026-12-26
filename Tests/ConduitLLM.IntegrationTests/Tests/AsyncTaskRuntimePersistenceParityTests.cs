@@ -52,6 +52,7 @@ public sealed class AsyncTaskRuntimePersistenceParityTests
     [InlineData("retry-limit", AsyncTaskRuntimeRetryStatus.RetryLimitExceeded)]
     [InlineData("not-indeterminate", AsyncTaskRuntimeRetryStatus.NotIndeterminate)]
     [InlineData("reconcile-leased", AsyncTaskRuntimeRetryStatus.NotIndeterminate)]
+    [InlineData("provider-completed", AsyncTaskRuntimeRetryStatus.NotIndeterminate)]
     [InlineData("prepared-image", AsyncTaskRuntimeRetryStatus.Prepared)]
     [InlineData("prepared-video", AsyncTaskRuntimeRetryStatus.Prepared)]
     public async Task TypedRetryPreparationAndZeroRowClassificationsReuseTheirOnlyPoolSlot(
@@ -88,7 +89,7 @@ public sealed class AsyncTaskRuntimePersistenceParityTests
                 seed.LeasedBy = scenario == "reconcile-leased" ? "reconcile:owned" : null;
                 seed.LeaseExpiryTime = instant.AddYears(5);
                 seed.ProviderInvocationStartedAt = instant.AddSeconds(1);
-                seed.ProviderInvocationCompletedAt = instant.AddSeconds(2);
+                seed.ProviderInvocationCompletedAt = scenario == "provider-completed" ? instant.AddSeconds(2) : null;
                 seed.ProviderOperationId = "original-operation";
                 seed.RetryDispatchId = "original-dispatch";
                 seed.Version = 11;

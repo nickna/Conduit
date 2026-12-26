@@ -1,3 +1,4 @@
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ImageGenerationRequested = ConduitLLM.Core.Events.ImageGenerationRequested;
 using ConduitLLM.Core.Interfaces;
@@ -33,6 +34,8 @@ internal sealed class ImageGeneration(
     {
         var client = await clients.GetClientAsync(alias);
         request.Model = mapping.ProviderModelId;
+        // The Gateway can convert stored bytes to base64 after recording the completed generation.
+        request.DeferImageDelivery = mapping.Provider?.ProviderType == ProviderType.MiniMax;
         var response = await client.CreateImageAsync(request, cancellationToken: cancellationToken);
 
         // Record the provider's work before any subsequent storage failure or cancellation.
@@ -47,6 +50,11 @@ internal sealed class ImageGeneration(
         accounting.RecordProviderUsage(usage, alias,
             response.Usage is null ? UsageEvidenceSource.Estimated : UsageEvidenceSource.Provider);
 
+        if (request.DeferImageDelivery)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            response.ThrowIfUndeliverable();
+        }
         await StoreGeneratedImagesAsync(response.Data, request, mapping, virtualKeyId, requestId, cancellationToken);
         return response;
     }
@@ -129,6 +137,9 @@ internal sealed class ImageGeneration(
             }
             catch (Exception exception) when (exception is not MediaDeliveryException)
             {
+                // A MiniMax response may still contain the signed provider URL. Do not return it on failure.
+                if (request.DeferImageDelivery)
+                    throw new MediaDeliveryException(new InvalidOperationException("Image storage failed."));
                 logger.LogWarning(exception, "Failed to store generated image at index {Index}", index);
                 continue;
             }
@@ -146,6 +157,8 @@ internal sealed class ImageGeneration(
             if (request.ResponseFormat == "b64_json" && !string.IsNullOrEmpty(processed.StorageKey))
             {
                 using var storedStream = await storage.GetStreamAsync(processed.StorageKey);
+                if (storedStream is null && request.DeferImageDelivery)
+                    throw new MediaDeliveryException(new IOException("Stored image is unavailable."));
                 if (storedStream is not null)
                 {
                     using var buffer = new MemoryStream();

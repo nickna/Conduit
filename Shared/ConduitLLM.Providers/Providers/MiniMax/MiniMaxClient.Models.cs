@@ -217,6 +217,9 @@ namespace ConduitLLM.Providers.MiniMax
             [System.Text.Json.Serialization.JsonPropertyName("prompt_tokens")]
             public int? PromptTokens { get; set; }
 
+            [System.Text.Json.Serialization.JsonPropertyName("prompt_tokens_details")]
+            public MiniMaxPromptTokenDetails? PromptTokensDetails { get; set; }
+
             [System.Text.Json.Serialization.JsonPropertyName("completion_tokens")]
             public int? CompletionTokens { get; set; }
 
@@ -225,6 +228,12 @@ namespace ConduitLLM.Providers.MiniMax
 
             [System.Text.Json.Serialization.JsonPropertyName("total_characters")]
             public int? TotalCharacters { get; set; }
+        }
+
+        private class MiniMaxPromptTokenDetails
+        {
+            [System.Text.Json.Serialization.JsonPropertyName("cached_tokens")]
+            public int? CachedTokens { get; set; }
         }
 
         private class MiniMaxImageGenerationRequest

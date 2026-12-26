@@ -1,4 +1,5 @@
 using System.Net;
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Events;
 using ConduitLLM.Configuration.Extensions;
@@ -112,6 +113,18 @@ public sealed class ProviderKeyReprobeService : PeriodicCollectorBackgroundServi
         if (provider == null)
         {
             await _errorStore.ClearErrorsForKeyAsync(state.KeyId);
+            return;
+        }
+
+        // MiniMax model discovery confirms authentication only. Keep the balance classification
+        // for manual account-group recovery without sending a billable inference probe.
+        if (provider.ProviderType == ProviderType.MiniMax)
+        {
+            await _errorStore.MarkKeyReprobeRequiresManualAsync(
+                state.KeyId, ProviderErrorType.InsufficientBalance);
+            _logger.LogWarning(
+                "MiniMax key {KeyId} requires manual balance verification before reactivation",
+                state.KeyId);
             return;
         }
 

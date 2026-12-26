@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
 
+using ConduitLLM.Core.Services.Strategies;
+
 namespace ConduitLLM.Core.Models
 {
     /// <summary>
@@ -11,6 +13,10 @@ namespace ConduitLLM.Core.Models
     /// </remarks>
     public class ImageGenerationResponse
     {
+        /// <summary>Worker evidence for a synchronous provider result. Never expose credential IDs on the wire.</summary>
+        [JsonIgnore]
+        internal MediaProviderOperation? CompletedOperation { get; init; }
+
         /// <summary>
         /// The Unix timestamp (in seconds) of when the image generation was created.
         /// </summary>
@@ -43,6 +49,16 @@ namespace ConduitLLM.Core.Models
 
         [JsonPropertyName("size")]
         public string? Size { get; set; }
+
+        /// <summary>Fail delivery after recording all generated images, without exposing provider URLs.</summary>
+        public void ThrowIfUndeliverable()
+        {
+            if (Data is not { Count: > 0 } || Data.Any(image => image == null ||
+                (string.IsNullOrWhiteSpace(image.Url) && string.IsNullOrWhiteSpace(image.B64Json))))
+            {
+                throw new MediaDeliveryException(new InvalidOperationException("Missing or invalid image output."));
+            }
+        }
     }
 
     /// <summary>

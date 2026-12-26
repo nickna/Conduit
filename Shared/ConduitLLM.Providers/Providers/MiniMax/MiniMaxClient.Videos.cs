@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using ConduitLLM.Core.Exceptions;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Core.Validation;
 using ConduitLLM.Providers.Configuration;
 using ConduitLLM.Providers.Helpers;
 using ConduitLLM.Providers.Http;
@@ -30,6 +31,7 @@ namespace ConduitLLM.Providers.MiniMax
             CancellationToken cancellationToken = default)
         {
             ValidateRequest(request, "CreateVideo");
+            var (resolution, duration) = MiniMaxVideoParameters.Resolve(request.Model, request);
             var progressCallback = ConduitLLM.Core.Utilities.VideoProgressScope.Callback ?? _progressCallback;
 
             return await ExecuteApiRequestAsync(async () =>
@@ -39,15 +41,11 @@ namespace ConduitLLM.Providers.MiniMax
                 // Create the request as a dictionary to support extension data
                 var miniMaxRequest = new Dictionary<string, object?>
                 {
-                    ["model"] = request.Model ?? "video-01",
-                    ["prompt"] = request.Prompt
+                    ["model"] = request.Model,
+                    ["prompt"] = request.Prompt,
+                    ["duration"] = duration,
+                    ["resolution"] = resolution
                 };
-
-                // Add optional parameters with MiniMax-specific names
-                if (request.Duration.HasValue)
-                    miniMaxRequest["video_length"] = request.Duration.Value;
-                if (!string.IsNullOrEmpty(request.Size))
-                    miniMaxRequest["resolution"] = MapSizeToResolution(request.Size);
 
                 // Pass through any extension data (model-specific parameters)
                 if (request.ExtensionData != null)
@@ -122,7 +120,7 @@ namespace ConduitLLM.Providers.MiniMax
                 using var pollScope = BeginPollingScope("CreateVideo");
                 var statusResult = await AsyncJobPoller.PollAsync(
                     fetchStatus: ct => FetchVideoStatusAsync(taskId, httpClient, ct),
-                    classify: ClassifyVideoStatus,
+                    classify: status => ClassifyVideoStatus(status, request.DeferVideoDelivery),
                     extractSuccess: s => s,
                     extractFailure: s => new LLMCommunicationException(
                         $"MiniMax video generation failed: {s.BaseResp?.StatusMsg ?? "Unknown error"}"),
@@ -150,17 +148,16 @@ namespace ConduitLLM.Providers.MiniMax
 
                 Logger.LogInformation("MiniMax video generation completed: FileId={FileId}", statusResult.FileId);
 
-                var videoUrl = $"{_baseUrl}/v1/files/retrieve?file_id={statusResult.FileId}";
+                var videoDuration = statusResult.Video?.Duration ?? duration;
                 var videoData = new List<VideoData>
                 {
                     new VideoData
                     {
-                        Url = videoUrl,
                         Metadata = new VideoMetadata
                         {
                             Width = statusResult.VideoWidth,
                             Height = statusResult.VideoHeight,
-                            Duration = request.Duration ?? 6,
+                            Duration = videoDuration,
                             Fps = request.Fps ?? 30,
                             Format = "mp4",
                             MimeType = "video/mp4",
@@ -168,41 +165,33 @@ namespace ConduitLLM.Providers.MiniMax
                     },
                 };
 
-                if (request.ResponseFormat == "b64_json")
+                var video = videoData[0];
+                if (request.DeferVideoDelivery)
                 {
-                    try
+                    // A successful poll confirms generation. File lookup and transfer are delivery work.
+                    video.ResolveDownloadUrlAsync = CreateDownloadResolver(statusResult.FileId, apiKey);
+                }
+                else
+                {
+                    var videoUrl = await RetrieveVideoUrlAsync(httpClient, statusResult.FileId!, cancellationToken);
+                    video.Url = videoUrl;
+                    if (request.ResponseFormat == "b64_json")
                     {
-                        Logger.LogInformation("Downloading video for base64 conversion: {Url}", statusResult.Video?.Url);
-                        using var videoResponse = await httpClient.GetAsync(statusResult.Video?.Url ?? string.Empty, cancellationToken);
-                        if (videoResponse.IsSuccessStatusCode)
+                        var videoBytes = await DownloadMediaAsync(videoUrl, "VideoDownload", cancellationToken);
+                        if (videoBytes is not null)
                         {
-                            var videoBytes = await videoResponse.Content.ReadAsByteArrayAsync(cancellationToken);
-                            videoData[0].B64Json = Convert.ToBase64String(videoBytes);
-                            videoData[0].Url = null;
-                            if (videoData[0].Metadata != null)
-                            {
-                                videoData[0].Metadata!.FileSizeBytes = videoBytes.Length;
-                            }
+                            video.B64Json = Convert.ToBase64String(videoBytes);
+                            video.Url = null;
+                            video.Metadata!.FileSizeBytes = videoBytes.Length;
                         }
-                        else
-                        {
-                            Logger.LogWarning("Failed to download video from {Url}: {Status}",
-                                statusResult.Video?.Url, videoResponse.StatusCode);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.LogError(ex, "Error downloading video from {Url}", statusResult.Video?.Url);
                     }
                 }
-
-                var videoDuration = statusResult.Video?.Duration ?? request.Duration ?? 6;
 
                 return new VideoGenerationResponse
                 {
                     Created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                     Data = videoData,
-                    Model = request.Model ?? "video-01",
+                    Model = request.Model,
                     Usage = new VideoGenerationUsage
                     {
                         VideosGenerated = 1,
@@ -216,17 +205,51 @@ namespace ConduitLLM.Providers.MiniMax
             }, "CreateVideo", cancellationToken);
         }
 
+        private Func<CancellationToken, Task<string>> CreateDownloadResolver(string? fileId, string? apiKey) =>
+            async token =>
+            {
+                token.ThrowIfCancellationRequested();
+                if (string.IsNullOrWhiteSpace(fileId))
+                    throw new LLMCommunicationException("MiniMax did not return a video file ID.");
+
+                // The polling client is disposed before the worker begins delivery.
+                using var client = CreateVideoHttpClient(apiKey);
+                return await RetrieveVideoUrlAsync(client, fileId, token);
+            };
+
+        private async Task<string> RetrieveVideoUrlAsync(HttpClient client, string fileId, CancellationToken cancellationToken)
+        {
+            // /v1/files/retrieve returns JSON metadata, not the rendered video bytes.
+            var endpoint = $"{_baseUrl}/v1/files/retrieve?file_id={Uri.EscapeDataString(fileId)}";
+            using var response = await client.GetAsync(endpoint, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                (root.TryGetProperty("base_resp", out var status) &&
+                    (status.ValueKind != JsonValueKind.Object ||
+                     !status.TryGetProperty("status_code", out var code) ||
+                     code.ValueKind != JsonValueKind.Number || !code.TryGetInt32(out var value) || value != 0)) ||
+                !root.TryGetProperty("file", out var file) || file.ValueKind != JsonValueKind.Object ||
+                !file.TryGetProperty("download_url", out var url) || url.ValueKind != JsonValueKind.String)
+            {
+                throw new LLMCommunicationException("MiniMax did not return a video download URL.");
+            }
+            return ValidateMediaUrl(url.GetString()!);
+        }
+
         private async Task<MiniMaxVideoStatusResponse> FetchVideoStatusAsync(
             string taskId,
             HttpClient httpClient,
             CancellationToken cancellationToken)
         {
-            var endpoint = $"{_baseUrl}/v1/query/video_generation?task_id={taskId}";
+            var endpoint = $"{_baseUrl}/v1/query/video_generation?task_id={Uri.EscapeDataString(taskId)}";
             using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
             using var response = await httpClient.SendAsync(request, cancellationToken);
             var content = await response.Content.ReadAsStringAsync(cancellationToken);
 
-            Logger.LogInformation("MiniMax video status check: {Status}", content);
+            Logger.LogDebug("MiniMax video status check: {Status}", response.StatusCode);
 
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
@@ -238,8 +261,7 @@ namespace ConduitLLM.Providers.MiniMax
             }
             if ((int)response.StatusCode >= 500)
             {
-                Logger.LogWarning("Server error checking video status: {StatusCode} - {Response}",
-                    response.StatusCode, content);
+                Logger.LogWarning("Server error checking video status: {StatusCode}", response.StatusCode);
                 throw new HttpRequestException(
                     $"Server error checking video status: {response.StatusCode}");
             }
@@ -258,7 +280,7 @@ namespace ConduitLLM.Providers.MiniMax
             }
             catch (JsonException ex)
             {
-                Logger.LogError(ex, "Error deserializing status response: {Response}", content);
+                Logger.LogError(ex, "Error deserializing MiniMax video status response");
                 throw new HttpRequestException("Failed to deserialize MiniMax video status response", ex);
             }
             if (parsed is null)
@@ -268,7 +290,7 @@ namespace ConduitLLM.Providers.MiniMax
             return parsed;
         }
 
-        private static JobState ClassifyVideoStatus(MiniMaxVideoStatusResponse status)
+        private static JobState ClassifyVideoStatus(MiniMaxVideoStatusResponse status, bool deferDelivery)
         {
             if (status.BaseResp is { } baseResp && baseResp.StatusCode != 0)
             {
@@ -297,7 +319,7 @@ namespace ConduitLLM.Providers.MiniMax
 
             return status.Status switch
             {
-                "Success" when !string.IsNullOrEmpty(status.FileId) => JobState.Succeeded,
+                "Success" when deferDelivery || !string.IsNullOrEmpty(status.FileId) => JobState.Succeeded,
                 "Failed" => JobState.Failed,
                 _ => JobState.InProgress,
             };

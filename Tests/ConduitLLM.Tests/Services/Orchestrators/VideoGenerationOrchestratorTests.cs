@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using ConduitLLM.Configuration;
+using ConduitLLM.Configuration.Entities;
+using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
@@ -76,7 +80,10 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             _httpClientFactoryMock = new Mock<IHttpClientFactory>();
         }
 
-        protected override VideoGenerationOrchestrator CreateOrchestrator()
+        protected override VideoGenerationOrchestrator CreateOrchestrator() => CreateOrchestrator(null);
+
+        private VideoGenerationOrchestrator CreateOrchestrator(IBatchSpendUpdateService? batchSpend,
+            IMediaTaskTerminalWriter? terminalWriter = null)
         {
             return new VideoGenerationOrchestrator(
                 ClientFactoryMock.Object,
@@ -93,7 +100,8 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 ParameterValidatorMock.Object,
                 Metrics,
                 ErrorTrackingServiceMock.Object,
-                LoggerMock.Object as ILogger<VideoGenerationOrchestrator> ?? new Mock<ILogger<VideoGenerationOrchestrator>>().Object);
+                LoggerMock.Object as ILogger<VideoGenerationOrchestrator> ?? new Mock<ILogger<VideoGenerationOrchestrator>>().Object,
+                batchSpend, terminalWriter: terminalWriter);
         }
 
         protected override VideoGenerationRequested CreateTestEventRequest()
@@ -157,6 +165,162 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             // Setup to simulate failure during orchestration
             ClientFactoryMock.Setup(x => x.GetClientByProviderIdAsync(It.IsAny<int>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(exception);
+        }
+
+        private sealed class VideoDownload(HttpResponseMessage response) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+                Task.FromResult(response);
+        }
+
+        private void SetupMiniMaxMapping(string providerModel)
+        {
+            ModelMappingServiceMock.Setup(x => x.GetMappingByModelAliasAsync("test-model"))
+                .ReturnsAsync(new ModelProviderMapping
+                {
+                    Id = 1, ModelAlias = "test-model", ProviderModelId = providerModel, ProviderId = 1, IsEnabled = true,
+                    Provider = new Provider
+                    {
+                        Id = 1, ProviderName = "fixture", ProviderType = ProviderType.MiniMax, IsEnabled = true
+                    }
+                });
+        }
+
+        [Theory]
+        [InlineData("T2V-01", "720p", false)]
+        [InlineData("MiniMax-Hailuo-02", "768p", false)]
+        [InlineData("MiniMax-Hailuo-2.3", "768p", false)]
+        [InlineData("MiniMax-Hailuo-02", "768p", true)]
+        public async Task HandleAsync_MiniMaxDefaults_ReserveAndSettleTheSameVideoTier(
+            string providerModel, string resolution, bool legacy)
+        {
+            var request = CreateTestEventRequest();
+            request.Request!.Duration = null;
+            request.Request.Size = null;
+            if (legacy)
+            {
+                request = request with
+                {
+                    Request = null,
+                    LegacyPayload = new()
+                    {
+                        ["model"] = JsonElement.Parse("\"test-model\""),
+                        ["prompt"] = JsonElement.Parse("\"Generate a test video\"")
+                    }
+                };
+            }
+            SetupMiniMaxMapping(providerModel);
+            SetupSuccessfulGeneration(CreateTestResponse());
+            using var download = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent([1, 2, 3])
+            };
+            HttpClientFactoryMock.Setup(f => f.CreateClient(ConduitLLM.Core.Utilities.MediaRecoveryDestination.ClientName))
+                .Returns(() => new HttpClient(new VideoDownload(download)));
+            StorageServiceMock.Setup(s => s.StoreVideoAsync(It.IsAny<Stream>(), It.IsAny<VideoMediaMetadata>(),
+                    It.IsAny<Action<long>>()))
+                .ReturnsAsync(new MediaStorageResult { StorageKey = "video-key", Url = "https://storage.example.com/video.mp4" });
+            var batch = new Mock<IBatchSpendUpdateService>();
+            batch.Setup(x => x.TryReserveSpendAsync(1, 0.01m, It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync(true);
+
+            await CreateOrchestrator(batch.Object).HandleAsync(request, CreateEventContext());
+
+            batch.Verify(x => x.TryReserveSpendAsync(1, 0.01m, It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+            CostServiceMock.Verify(x => x.CalculateCostAsync(providerModel,
+                It.Is<Usage>(usage => usage.VideoDurationSeconds.Equals(6d) && usage.VideoResolution == resolution &&
+                    usage.PricingParameters!["duration"].Equals(6d) &&
+                    (string)usage.PricingParameters["resolution"] == resolution &&
+                    usage.PromptTokens == 0 && usage.CompletionTokens == 0 && usage.TotalTokens == 0),
+                It.IsAny<CancellationToken>()), Times.Exactly(2));
+            var completed = Assert.Single(EventBusMock.Invocations
+                .Select(call => call.Arguments[0]).OfType<VideoGenerationCompleted>());
+            Assert.Equal(request.RequestId, completed.RequestId);
+            Assert.Equal(6d, completed.Duration);
+            Assert.Equal(resolution, completed.Resolution);
+        }
+
+        [Theory]
+        [InlineData("expired")]
+        [InlineData("lookup-failed")]
+        [InlineData("cancelled")]
+        public async Task HandleAsync_MiniMaxDeliveryFailure_PreservesMeteredTaskForRecovery(string failure)
+        {
+            var request = CreateTestEventRequest();
+            request.Request!.Duration = 6;
+            SetupMiniMaxMapping("T2V-01");
+            var response = CreateTestResponse();
+            using var cancellation = new CancellationTokenSource();
+            var settledBeforeLookup = false;
+            var lookups = 0;
+            var video = new VideoData
+            {
+                Metadata = new VideoMetadata { Duration = 6, Width = 1280, Height = 720 },
+                ResolveDownloadUrlAsync = token =>
+                {
+                    lookups++;
+                    var eventsSoFar = EventBusMock.Invocations.Select(call => call.Arguments[0]).ToList();
+                    settledBeforeLookup = eventsSoFar.OfType<SpendUpdateRequested>().Any() &&
+                        eventsSoFar.OfType<MediaRequestCostRequested>().Any();
+                    if (failure == "cancelled")
+                    {
+                        cancellation.Cancel();
+                        token.ThrowIfCancellationRequested();
+                    }
+                    if (failure == "lookup-failed")
+                        throw new HttpRequestException("private-token");
+
+                    return Task.FromResult("https://media.provider.example/clip.mp4?signature=private-token");
+                }
+            };
+            response.Data = [video];
+            SetupSuccessfulGeneration(response);
+            using var expired = new HttpResponseMessage(System.Net.HttpStatusCode.Gone);
+            HttpClientFactoryMock.Setup(x => x.CreateClient(ConduitLLM.Core.Utilities.MediaRecoveryDestination.ClientName))
+                .Returns(() => new HttpClient(new VideoDownload(expired)));
+            var writer = new Mock<IMediaTaskTerminalWriter>();
+            writer.Setup(x => x.CommitAsync(It.IsAny<MediaTaskTerminalTransition>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+
+            await CreateOrchestrator(null, writer.Object).HandleAsync(request, CreateEventContext(cancellation.Token));
+
+            Assert.True(request.Request.DeferVideoDelivery);
+            Assert.True(settledBeforeLookup);
+            Assert.Equal(1, lookups);
+            Assert.Null(video.ResolveDownloadUrlAsync);
+            if (failure != "expired")
+                HttpClientFactoryMock.Verify(x => x.CreateClient(It.IsAny<string>()), Times.Never);
+
+            var transition = Assert.IsType<MediaTaskTerminalTransition>(Assert.Single(writer.Invocations).Arguments[0]);
+            Assert.Equal(request.RequestId, transition.TaskId);
+            Assert.Equal(TaskState.Indeterminate, transition.State);
+            Assert.False(string.IsNullOrEmpty(transition.ExpectedWorkerId));
+            Assert.Null(transition.ResultJson);
+            Assert.Null(transition.Webhook);
+            Assert.DoesNotContain("private-token", transition.Error);
+            var events = EventBusMock.Invocations.Select(call => call.Arguments[0]).ToList();
+            var spend = Assert.Single(events.OfType<SpendUpdateRequested>());
+            Assert.Equal(request.RequestId, spend.RequestId);
+            Assert.Equal(0.01m, spend.Amount);
+            Assert.Equal(spend.Amount, Assert.Single(events.OfType<MediaRequestCostRequested>()).Cost);
+            Assert.Empty(events.OfType<VideoGenerationCompleted>());
+            Assert.Empty(events.OfType<VideoGenerationFailed>());
+        }
+
+        [Fact]
+        public async Task HandleAsync_UnsupportedMiniMaxTier_FailsBeforeProviderInvocation()
+        {
+            var request = CreateTestEventRequest(); // Five seconds is invalid for T2V-01.
+            SetupMiniMaxMapping("T2V-01");
+
+            await Orchestrator.HandleAsync(request, CreateEventContext());
+
+            TaskServiceMock.Verify(x => x.MarkProviderInvocationStartedAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(
+                request.RequestId, TaskState.Failed, It.IsAny<int?>(), It.IsAny<object?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+            ClientFactoryMock.VerifyNoOtherCalls();
         }
 
         [Fact]

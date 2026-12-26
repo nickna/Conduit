@@ -1,4 +1,5 @@
 using System.Net;
+using ConduitLLM.Configuration;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Events;
 using ConduitLLM.Configuration.Interfaces;
@@ -72,6 +73,28 @@ public class ProviderKeyReprobeServiceTests
                 message.KeyId == 7 &&
                 message.ReenabledBy == "auto-reprobe"),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RunOnceAsync_MiniMaxBalanceFailureRequiresManualRecoveryEvenWhenModelsAreAvailable()
+    {
+        var service = CreateService();
+        _provider.ProviderType = ProviderType.MiniMax;
+        _provider.ProviderName = "Custom account";
+        _client
+            .Setup(x => x.ListModelsAsync(
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<string> { "MiniMax-M4" });
+
+        await service.RunOnceAsync();
+
+        _errorStore.Verify(x => x.MarkKeyReprobeRequiresManualAsync(
+            7, ProviderErrorType.InsufficientBalance), Times.Once);
+        _clientFactory.Verify(x => x.CreateTestClient(_provider, _key), Times.Never);
+        _errorStore.Verify(x => x.ClearErrorsForKeyAsync(7, It.IsAny<int?>()), Times.Never);
+        Assert.False(_key.IsEnabled);
+        Assert.False(_provider.IsEnabled);
+        _eventBus.VerifyNoOtherCalls();
     }
 
     [Fact]

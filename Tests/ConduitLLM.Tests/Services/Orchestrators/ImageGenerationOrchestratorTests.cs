@@ -39,7 +39,8 @@ namespace ConduitLLM.Tests.Services.Orchestrators
 
         protected override ImageGenerationOrchestrator CreateOrchestrator() => CreateOrchestrator(null);
 
-        private ImageGenerationOrchestrator CreateOrchestrator(IBatchSpendUpdateService? spend, TimeProvider? clock = null)
+        private ImageGenerationOrchestrator CreateOrchestrator(IBatchSpendUpdateService? spend, TimeProvider? clock = null,
+            IMediaTaskTerminalWriter? terminalWriter = null)
         {
             return new ImageGenerationOrchestrator(
                 ClientFactoryMock.Object,
@@ -57,6 +58,7 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 ErrorTrackingServiceMock.Object,
                 LoggerMock.Object as ILogger<ImageGenerationOrchestrator> ?? new Mock<ILogger<ImageGenerationOrchestrator>>().Object,
                 batchSpendService: spend,
+                terminalWriter: terminalWriter,
                 reconciliationStore: _reconciliationStoreMock?.Object)
             {
                 LeaseTimeProvider = clock ?? TimeProvider.System
@@ -427,6 +429,114 @@ namespace ConduitLLM.Tests.Services.Orchestrators
                 It.IsAny<object?>(),
                 It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task MiniMaxDeliveryFailure_PreservesOneDebitAndOriginalOutputRecovery(bool rejectedUrl)
+        {
+            var request = CreateTestEventRequest();
+            request.Request.ResponseFormat = "b64_json";
+            var response = CreateTestResponse();
+            ModelMappingServiceMock.Setup(x => x.GetMappingByModelAliasAsync("test-model"))
+                .ReturnsAsync(new ConduitLLM.Configuration.Entities.ModelProviderMapping
+                {
+                    Id = 1, ModelAlias = "test-model", ProviderId = 1, ProviderModelId = "image-01", IsEnabled = true,
+                    Provider = new() { Id = 1, ProviderType = ConduitLLM.Configuration.ProviderType.MiniMax }
+                });
+            if (rejectedUrl)
+                response.Data[1] = new(); // Adapter preserved the count but removed the unsafe URL.
+            else
+                foreach (var item in response.Data)
+                {
+                    item.Url = null;
+                    item.B64Json = "AQID";
+                }
+
+            _reconciliationStoreMock = new Mock<IMediaTaskReconciliationStore>();
+            SetupSuccessfulGeneration(response);
+            StorageServiceMock.Setup(s => s.StoreAsync(It.IsAny<Stream>(), It.IsAny<MediaMetadata>(),
+                    It.IsAny<IProgress<long>>()))
+                .ThrowsAsync(new IOException("Simulated outage"));
+
+            await CreateOrchestrator(null).HandleAsync(request, CreateEventContext());
+
+            _imageClientMock!.Verify(c => c.CreateImageAsync(It.Is<ImageGenerationRequest>(r => r.DeferImageDelivery),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+            CostServiceMock.Verify(c => c.CalculateCostAsync("image-01", It.Is<Usage>(u => u.ImageCount == 2),
+                It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(b => b.PublishAsync(It.Is<SpendUpdateRequested>(s =>
+                s.RequestId == request.TaskId && s.Amount == 0.01m), It.IsAny<CancellationToken>()), Times.Once);
+            TaskServiceMock.Verify(s => s.UpdateTaskStatusAsync(request.TaskId, TaskState.Indeterminate,
+                It.IsAny<int?>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(b => b.PublishAsync(It.IsAny<ImageGenerationCompleted>(),
+                It.IsAny<CancellationToken>()), Times.Never);
+            if (rejectedUrl)
+                HttpClientFactoryMock.Verify(f => f.CreateClient(It.IsAny<string>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        public async Task MiniMaxPartialBatch_ShutdownKeepsCompletedOperationAndActualCount(bool metadataFailure, bool lostLease)
+        {
+            using var shutdown = new CancellationTokenSource();
+            var request = CreateTestEventRequest();
+            request.Request.N = 3;
+            request.Request.ResponseFormat = "b64_json";
+            ModelMappingServiceMock.Setup(x => x.GetMappingByModelAliasAsync("test-model"))
+                .ReturnsAsync(new ConduitLLM.Configuration.Entities.ModelProviderMapping
+                {
+                    Id = 1, ModelAlias = "test-model", ProviderId = 1, ProviderModelId = "image-01", IsEnabled = true,
+                    Provider = new() { Id = 1, ProviderType = ConduitLLM.Configuration.ProviderType.MiniMax }
+                });
+            SetupSuccessfulGeneration(new ConduitLLM.Core.Models.ImageGenerationResponse
+            {
+                Created = 1,
+                CompletedOperation = new MediaProviderOperation(1, 7, "image-01", "MiniMax", "original-operation"),
+                Data = [new() { B64Json = "AQID" }]
+            });
+            _reconciliationStoreMock = new Mock<IMediaTaskReconciliationStore>();
+            if (metadataFailure)
+                _reconciliationStoreMock.Setup(s => s.RecordOperationAsync(request.TaskId, It.IsAny<string>(),
+                        It.IsAny<MediaProviderOperation>(), It.IsAny<CancellationToken>()))
+                    .ThrowsAsync(new IOException("Simulated metadata failure"));
+            var writer = new Mock<IMediaTaskTerminalWriter>();
+            writer.Setup(w => w.CommitAsync(It.IsAny<MediaTaskTerminalTransition>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+            StorageServiceMock.Setup(s => s.StoreAsync(It.IsAny<Stream>(), It.IsAny<MediaMetadata>(),
+                    It.IsAny<IProgress<long>>()))
+                .Returns(() =>
+                {
+                    shutdown.Cancel();
+                    return Task.FromCanceled<MediaStorageResult>(shutdown.Token);
+                });
+            TaskServiceMock.Setup(s => s.ExtendTaskLeaseAsync(request.TaskId, It.IsAny<string>(),
+                    It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>())).ReturnsAsync(!lostLease);
+
+            await CreateOrchestrator(null, terminalWriter: writer.Object).HandleAsync(request, CreateEventContext(shutdown.Token));
+
+            TaskServiceMock.Verify(s => s.MarkProviderInvocationCompletedAsync(request.TaskId,
+                It.IsAny<string>(), "original-operation", CancellationToken.None), Times.Once);
+            _reconciliationStoreMock.Verify(s => s.RecordOperationAsync(request.TaskId, It.IsAny<string>(),
+                It.Is<MediaProviderOperation>(p => p.CredentialId == 7 && p.GeneratedImageCount == 1 &&
+                    p.OperationId == "original-operation"), It.IsAny<CancellationToken>()), Times.Once);
+            CostServiceMock.Verify(c => c.CalculateCostAsync("image-01", It.Is<Usage>(u => u.ImageCount == 1),
+                It.IsAny<CancellationToken>()), Times.Once);
+            EventBusMock.Verify(b => b.PublishAsync(It.Is<SpendUpdateRequested>(s =>
+                s.RequestId == request.TaskId && s.Amount == 0.01m), It.IsAny<CancellationToken>()), Times.Once);
+            if (lostLease)
+                Assert.Empty(writer.Invocations);
+            else
+            {
+                var saved = Assert.IsType<MediaTaskTerminalTransition>(Assert.Single(writer.Invocations).Arguments[0]);
+                Assert.Equal(TaskState.Indeterminate, saved.State);
+                Assert.Equal(1, saved.GeneratedImageCount);
+                Assert.False(string.IsNullOrEmpty(saved.ExpectedWorkerId));
+                Assert.Null(saved.Webhook);
+            }
         }
 
         [Fact]

@@ -45,6 +45,13 @@ public sealed class MediaTaskReconciliationStore(IWolverineRuntime runtime, IDis
         catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return MediaReconciliationAcceptance.Invalid; }
         var model = command.Image?.Request.Model ?? command.Video!.ResolveRequest().Model;
         var count = command.Image?.Request.N ?? 1;
+        // Only a completed invocation can have a confirmed partial batch. Neither
+        // operator evidence nor the number of links supplied can select this count.
+        if (row.ProviderCompleted && command.Image != null && metadata.MediaProvider?.GeneratedImageCount is int generated)
+        {
+            if (generated < 1 || generated > count) return MediaReconciliationAcceptance.Invalid;
+            count = generated;
+        }
         var matchesRequest = model == decision.Model && count == decision.ResultUrls.Count;
         var matchesOperation = row.OperationId == null || row.OperationId == decision.ProviderOperationId;
         var matchesProvider = metadata.MediaProvider is not { } provider ||
@@ -151,7 +158,8 @@ public sealed class MediaTaskReconciliationStore(IWolverineRuntime runtime, IDis
     {
         await using var command = connection.CreateCommand(); command.Transaction = transaction;
         command.CommandText = """
-            SELECT "State", "VirtualKeyId", "Type", "Metadata", "LeasedBy", "LeaseExpiryTime", "ProviderOperationId"
+            SELECT "State", "VirtualKeyId", "Type", "Metadata", "LeasedBy", "LeaseExpiryTime", "ProviderOperationId",
+                "ProviderInvocationCompletedAt" IS NOT NULL
             FROM "AsyncTasks" WHERE "Id" = @id AND NOT "IsArchived"
             """ + (transaction != null ? " FOR UPDATE" : "");
         Add(command, "id", id);
@@ -160,7 +168,7 @@ public sealed class MediaTaskReconciliationStore(IWolverineRuntime runtime, IDis
         return new(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2),
             reader.IsDBNull(3) ? null : JsonSerializer.Deserialize(reader.GetString(3), AsyncTaskJsonContext.Default.TaskMetadata),
             reader.IsDBNull(4) ? null : reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetDateTime(5),
-            reader.IsDBNull(6) ? null : reader.GetString(6));
+            reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetBoolean(7));
     }
     private async Task InvalidateAsync(string id)
     {
@@ -169,5 +177,6 @@ public sealed class MediaTaskReconciliationStore(IWolverineRuntime runtime, IDis
     }
     private static void Add(DbCommand command, string name, string? value) =>
         command.Parameters.Add(new NpgsqlParameter(name, NpgsqlDbType.Text) { Value = (object?)value ?? DBNull.Value });
-    private sealed record Row(int State, int Owner, string Type, TaskMetadata? Metadata, string? Worker, DateTime? Lease, string? OperationId);
+    private sealed record Row(int State, int Owner, string Type, TaskMetadata? Metadata, string? Worker, DateTime? Lease,
+        string? OperationId, bool ProviderCompleted);
 }

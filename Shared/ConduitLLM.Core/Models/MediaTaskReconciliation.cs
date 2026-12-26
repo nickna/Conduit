@@ -2,7 +2,12 @@ namespace ConduitLLM.Core.Models;
 
 /// <summary>Verified provider identity captured before polling an accepted media operation.</summary>
 public sealed record MediaProviderOperation(int ProviderId, int CredentialId, string ProviderModelId,
-    string ProviderName, string? OperationId = null);
+    string ProviderName, string? OperationId = null)
+{
+    /// <summary>Count returned by a completed image generation, independent of the requested batch size.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? GeneratedImageCount { get; init; }
+}
 
 /// <summary>Durable operator evidence and billing disposition for recovery of the original output.</summary>
 public sealed record MediaTaskReconciliation

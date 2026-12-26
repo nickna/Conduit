@@ -57,6 +57,13 @@ namespace ConduitLLM.Providers.MiniMax
                     throw new LLMCommunicationException($"MiniMax error: {baseResp.StatusMsg}");
                 }
 
+                // Images are already complete. The worker records the ID with the completion marker
+                // before attempting to write optional recovery metadata. No polling is needed.
+                var operationId = response.Id is { Length: > 0 and <= 200 } id &&
+                    id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? id : null;
+                if (!request.DeferImageDelivery && operationId != null)
+                    await RecordMediaOperationAsync(operationId, cancellationToken);
+
                 // Map MiniMax response to Core response
                 var imageData = new List<ImageData>();
                 
@@ -65,51 +72,26 @@ namespace ConduitLLM.Providers.MiniMax
                 {
                     foreach (var imageUrl in response.Data.ImageUrls)
                     {
-                        // If user requested b64_json, download and convert the image
-                        if (request.ResponseFormat == "b64_json")
+                        string url;
+                        try
                         {
-                            try
-                            {
-                                Logger.LogInformation("Downloading image from URL for base64 conversion: {Url}", imageUrl);
-                                using var imageResponse = await httpClient.GetAsync(imageUrl, cancellationToken);
-                                if (imageResponse.IsSuccessStatusCode)
-                                {
-                                    var imageBytes = await imageResponse.Content.ReadAsByteArrayAsync(cancellationToken);
-                                    var base64String = Convert.ToBase64String(imageBytes);
-                                    imageData.Add(new ImageData
-                                    {
-                                        Url = null,
-                                        B64Json = base64String
-                                    });
-                                }
-                                else
-                                {
-                                    Logger.LogWarning("Failed to download image from {Url}: {Status}", imageUrl, imageResponse.StatusCode);
-                                    imageData.Add(new ImageData
-                                    {
-                                        Url = imageUrl,
-                                        B64Json = null
-                                    });
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Logger.LogError(ex, "Error downloading image from {Url}", imageUrl);
-                                imageData.Add(new ImageData
-                                {
-                                    Url = imageUrl,
-                                    B64Json = null
-                                });
-                            }
+                            url = ValidateMediaUrl(imageUrl);
                         }
-                        else
+                        catch (LLMCommunicationException) when (request.DeferImageDelivery)
                         {
-                            imageData.Add(new ImageData
-                            {
-                                Url = imageUrl,
-                                B64Json = null
-                            });
+                            // Preserve the generated count for settlement without retaining the rejected URL.
+                            imageData.Add(new ImageData());
+                            continue;
                         }
+
+                        var bytes = !request.DeferImageDelivery && request.ResponseFormat == "b64_json"
+                            ? await DownloadMediaAsync(url, "ImageDownload", cancellationToken)
+                            : null;
+                        imageData.Add(new ImageData
+                        {
+                            Url = bytes is null ? url : null,
+                            B64Json = bytes is null ? null : Convert.ToBase64String(bytes)
+                        });
                     }
                 }
                 
@@ -121,7 +103,7 @@ namespace ConduitLLM.Providers.MiniMax
                         imageData.Add(new ImageData
                         {
                             Url = null,
-                            B64Json = image.B64
+                            B64Json = image?.B64
                         });
                     }
                 }
@@ -142,6 +124,9 @@ namespace ConduitLLM.Providers.MiniMax
                 return new ImageGenerationResponse
                 {
                     Created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                    CompletedOperation = request.DeferImageDelivery
+                        ? new MediaProviderOperation(Provider.Id, PrimaryKeyCredential.Id, ProviderModelId, ProviderName, operationId)
+                        : null,
                     Data = imageData
                 };
             }, "CreateImage", cancellationToken);

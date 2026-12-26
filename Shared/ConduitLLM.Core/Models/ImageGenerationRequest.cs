@@ -140,6 +140,10 @@ namespace ConduitLLM.Core.Models
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
+        /// <summary>The application will account for completed images before downloading them.</summary>
+        [JsonIgnore]
+        public bool DeferImageDelivery { get; set; }
+
         /// <summary>Checks streaming parameters before provider dispatch or queued submission.</summary>
         public (string Parameter, string Message)? GetStreamingError()
         {
