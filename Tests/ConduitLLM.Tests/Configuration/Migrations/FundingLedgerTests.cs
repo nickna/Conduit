@@ -48,7 +48,10 @@ public sealed class FundingLedgerTests
             VALUES ({group.Id},'binding',1,'wallet-1','customer','test','wallet'),
                    ({other.Id},'other',1,'wallet-2','other-customer','test','wallet')
             """, ct);
-        Assert.False((await admission.ReadForKeyAsync(key.Id, ct))!.IsCurrent);
+        var initialAdmission = Assert.IsType<FundingAdmission>(await admission.ReadForKeyAsync(key.Id, ct));
+        Assert.False(initialAdmission.IsCurrent);
+        Assert.Equal(scope.Environment, initialAdmission.Environment);
+        Assert.Equal(binding, initialAdmission.Binding);
         Assert.Null(await funding.PostAsync(scope with { Environment = "elsewhere" }, purchase, ct));
         Assert.Null(await funding.ReadStateAsync(scope with { ServiceId = "another" }, ct));
         await Assert.ThrowsAsync<FundingConflictException>(() =>

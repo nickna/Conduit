@@ -100,7 +100,8 @@ namespace ConduitLLM.Gateway.Middleware
             decimal cost,
             IRequestLogRuntimeWriter requestLogService,
             string? metadata = null,
-            RequestAccountingSnapshot? snapshot = null)
+            RequestAccountingSnapshot? snapshot = null,
+            decimal? basePrice = null)
         {
             try
             {
@@ -158,6 +159,17 @@ namespace ConduitLLM.Gateway.Middleware
                             metadata,
                             CoreHttpJsonContext.Default.DictionaryStringJsonElement)
                 };
+
+                if (basePrice.HasValue && context.Features.Get<SubscriptionTierPolicy>() is { } subscription)
+                {
+                    logRequest.Metadata ??= new();
+                    logRequest.Metadata["subscriptionTier"] = JsonSerializer.SerializeToElement(
+                        subscription.Tier, CoreHttpJsonContext.Default.String);
+                    logRequest.Metadata["baseCustomerPrice"] = JsonElement.Parse(
+                        basePrice.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    logRequest.Metadata["usageDiscountPct"] = JsonElement.Parse(
+                        subscription.UsageDiscountPct.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
 
                 await requestLogService.LogRequestAsync(logRequest);
 

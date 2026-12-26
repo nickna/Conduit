@@ -134,7 +134,8 @@ public sealed class ResponsesEndpoints : GatewayEndpointHandlerBase
             chatRequest,
             virtualKeyId,
             accounting,
-            cancellationToken);
+            cancellationToken,
+            HttpContext.Features.Get<SubscriptionTierPolicy>());
         if (admissionError is { } failure)
         {
             return GatewayResults.SpendAdmissionError(failure);

@@ -10,7 +10,13 @@ public partial class CostCalculationService
     /// The caller rounds this amount once at ledger precision, then sums the logged amounts.
     /// </summary>
     public static decimal CalculateBatchCost(BatchPricingSnapshot prices, BatchItemUsage evidence) =>
-        PriceBatchUsage(prices, evidence, standardComparison: false);
+        BatchCustomerPrice(prices, PriceBatchUsage(prices, evidence, standardComparison: false));
+
+    // Keep the original reported amount and cache / batch multipliers independently auditable.
+    private static decimal BatchCustomerPrice(BatchPricingSnapshot prices, decimal amount) =>
+        prices.SubscriptionDiscountPctV1 is int discount
+            ? SubscriptionTierPolicy.DiscountV1(amount, discount)
+            : amount;
 
     /// <summary>What the same item would cost at the frozen standard token rates. Returns null when the counterfactual is unknown.</summary>
     public static decimal? CompareStandardBatchCost(BatchPricingSnapshot prices, BatchItemUsage evidence, bool uniformBatchCache)
@@ -23,7 +29,8 @@ public partial class CostCalculationService
             if (prices.StandardCacheRates is not { } cache) return null;
             prices = prices with { CachedInputPerMillion = cache.ReadPerMillion, CacheWritePerMillion = cache.WritePerMillion };
         }
-        return decimal.Round(PriceBatchUsage(prices, evidence, standardComparison: true), 8, MidpointRounding.AwayFromZero);
+        var standard = PriceBatchUsage(prices, evidence, standardComparison: true);
+        return decimal.Round(BatchCustomerPrice(prices, standard), 8, MidpointRounding.AwayFromZero);
     }
 
     private static decimal PriceBatchUsage(BatchPricingSnapshot prices, BatchItemUsage evidence, bool standardComparison)
@@ -101,7 +108,7 @@ public partial class CostCalculationService
         var output = Math.Max(prices.OutputPerMillion, prices.ReasoningPerMillion ?? 0);
         var multiplier = prices.TrustProviderCost
             ? Math.Max(prices.Multiplier, prices.ProviderCostMarkup) : prices.Multiplier;
-        return (input * promptTokens + output * outputTokens) * multiplier / 1_000_000m;
+        return BatchCustomerPrice(prices, (input * promptTokens + output * outputTokens) * multiplier / 1_000_000m);
     }
 
     private static void ValidateBatchRates(BatchPricingSnapshot prices)

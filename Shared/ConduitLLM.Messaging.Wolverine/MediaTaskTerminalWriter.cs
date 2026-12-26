@@ -97,6 +97,19 @@ public sealed class MediaTaskTerminalWriter(IWolverineRuntime runtime, IDistribu
             metadataToSave.MediaProvider = provider with { GeneratedImageCount = generated };
         }
 
+        // A delivery failure must retain the same pricing evidence as delivered output.
+        // An operator recovering original files cannot set a new price or replace that evidence.
+        if (transition.BaseCustomerPrice is decimal basePrice)
+        {
+            metadataToSave ??= JsonSerializer.Deserialize(metadataJson ?? "null", AsyncTaskJsonContext.Default.TaskMetadata);
+            if (recovery || transition.State is not (TaskState.Completed or TaskState.Indeterminate) ||
+                string.IsNullOrWhiteSpace(transition.ExpectedWorkerId) || !providerCompleted.HasValue ||
+                metadataToSave?.VirtualKeyId != owner || metadataToSave.ReadSubscription() == null || basePrice < 0m)
+                throw new InvalidOperationException("Invalid subscription media pricing evidence.");
+            metadataToSave.ExtensionData!["baseCustomerPrice"] =
+                JsonSerializer.SerializeToElement(basePrice, AsyncTaskJsonContext.Default.Decimal);
+        }
+
         var state = transition.State;
         var error = transition.Error;
         var webhook = transition.Webhook;

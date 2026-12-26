@@ -120,6 +120,7 @@ namespace ConduitLLM.Core.Services.Abstractions
             var providerInvocationCompleted = false;
             var mediaDeliveryStarted = false;
             int? generatedImageCount = null;
+            decimal? baseCustomerPrice = null;
             var reservationId = GetRequestId(request);
             var reservationVirtualKeyId = 0;
             var workerId = $"{Environment.MachineName}:{Guid.NewGuid():N}";
@@ -204,7 +205,7 @@ namespace ConduitLLM.Core.Services.Abstractions
                 _metrics.UpdateTaskRegistrySize(1);
 
                 // 4. Extract and validate virtual key
-                var virtualKey = await ExtractAndValidateVirtualKeyAsync(request);
+                var (virtualKey, subscription) = await ExtractAndValidateVirtualKeyAsync(request);
 
                 // 5. Build the generation request
                 var generationRequest = await BuildGenerationRequestAsync(request, modelInfo);
@@ -216,6 +217,8 @@ namespace ConduitLLM.Core.Services.Abstractions
                 // Reserve the request's estimated cost before invoking a high-cost media
                 // provider. Redis serializes concurrent reservations for the same group,
                 // preventing a thundering herd from all spending the same balance.
+                if (subscription != null && _batchSpendService == null)
+                    throw new InvalidOperationException("Subscription media requires spend reservations.");
                 if (_batchSpendService != null)
                 {
                     var estimatedCost = await CalculateCostForUsageAsync(
@@ -224,6 +227,12 @@ namespace ConduitLLM.Core.Services.Abstractions
                         reservationId,
                         "estimate",
                         suppressErrors: false);
+                    if (subscription != null)
+                    {
+                        if (estimatedCost <= 0m)
+                            throw new InvalidOperationException("Missing subscription media price.");
+                        estimatedCost = subscription.Reserve(estimatedCost);
+                    }
                     if (estimatedCost > 0)
                     {
                         reservationVirtualKeyId = virtualKey.Id;
@@ -300,6 +309,12 @@ namespace ConduitLLM.Core.Services.Abstractions
                 var usage = CreateUsageObject(request, response);
                 var cost = await CalculateCostForUsageAsync(
                     modelInfo, usage, GetRequestId(request), "actual", suppressErrors: true);
+                if (subscription != null)
+                {
+                    // Price the actual output independently of the estimate, including partial batches.
+                    baseCustomerPrice = cost;
+                    cost = subscription.Apply(cost);
+                }
 
                 // 10. Update spend before entering the user-cancellable media processing phase.
                 if (cost > 0)
@@ -323,7 +338,7 @@ namespace ConduitLLM.Core.Services.Abstractions
 
                 // 12. Complete the task
                 terminalCommitStarted = true;
-                await CompleteTaskAsync(request, processedMedia, cost, modelInfo, stopwatch);
+                await CompleteTaskAsync(request, processedMedia, cost, modelInfo, stopwatch, baseCustomerPrice);
 
                 activity?.SetTag("media.cost", cost);
                 activity?.SetTag("media.duration_seconds", stopwatch.Elapsed.TotalSeconds);
@@ -345,7 +360,8 @@ namespace ConduitLLM.Core.Services.Abstractions
                 if (_terminalWriter != null)
                 {
                     if (!await _terminalWriter.CommitAsync(new(GetRequestId(request), TaskState.Indeterminate,
-                            ExpectedWorkerId: workerId, Error: message, GeneratedImageCount: generatedImageCount))) return;
+                            ExpectedWorkerId: workerId, Error: message, GeneratedImageCount: generatedImageCount,
+                            BaseCustomerPrice: baseCustomerPrice))) return;
                 }
                 else
                 {
@@ -568,7 +584,8 @@ namespace ConduitLLM.Core.Services.Abstractions
             };
         }
 
-        protected virtual async Task<VirtualKey> ExtractAndValidateVirtualKeyAsync(TEventRequest request)
+        protected virtual async Task<(VirtualKey Key, SubscriptionTierPolicy? Subscription)>
+            ExtractAndValidateVirtualKeyAsync(TEventRequest request)
         {
             // The persisted owner ID is authoritative worker state. Revalidate that ID
             // without recovering or persisting the plaintext bearer credential.
@@ -622,7 +639,7 @@ namespace ConduitLLM.Core.Services.Abstractions
                     $"Virtual key validation failed ({validation.FailureCode ?? "unknown"}): {validation.Reason}");
             }
             
-            return validation.Key;
+            return (validation.Key, task.Metadata.ReadSubscription());
         }
 
         private async Task<decimal> CalculateCostForUsageAsync(
@@ -681,7 +698,8 @@ namespace ConduitLLM.Core.Services.Abstractions
             await _taskService.UpdateTaskStatusAsync(taskId, state, cancellationToken: cancellationToken);
         }
 
-        protected virtual async Task CompleteTaskAsync(TEventRequest request, ProcessedMedia media, decimal cost, GenerationModelInfo modelInfo, Stopwatch stopwatch)
+        protected virtual async Task CompleteTaskAsync(TEventRequest request, ProcessedMedia media, decimal cost,
+            GenerationModelInfo modelInfo, Stopwatch stopwatch, decimal? baseCustomerPrice)
         {
             // Build data array from processed media items in OpenAI-compatible format
             // This format is expected by SDKs: { created, data: [{ url, metadata }], model, usage }
@@ -742,7 +760,8 @@ namespace ConduitLLM.Core.Services.Abstractions
             // Update task registry size
             _metrics.UpdateTaskRegistrySize(-1);
 
-            if (await CommitTerminalOutcomeAsync(request, TaskState.Completed, stopwatch, media, result, progress: 100))
+            if (await CommitTerminalOutcomeAsync(request, TaskState.Completed, stopwatch, media, result,
+                    progress: 100, baseCustomerPrice: baseCustomerPrice))
                 await ReportTerminalAsync(() => PublishCompletedEventAsync(request, media, cost, modelInfo, stopwatch.Elapsed));
         }
 
@@ -926,7 +945,8 @@ namespace ConduitLLM.Core.Services.Abstractions
         }
 
         private async Task<bool> CommitTerminalOutcomeAsync(TEventRequest request, TaskState state, Stopwatch stopwatch,
-            ProcessedMedia? media = null, object? result = null, int? progress = null, string? error = null)
+            ProcessedMedia? media = null, object? result = null, int? progress = null, string? error = null,
+            decimal? baseCustomerPrice = null)
         {
             var webhook = string.IsNullOrWhiteSpace(GetWebhookUrl(request)) ? null :
                 CreateWebhookDelivery(request, media, stopwatch, state.ToString().ToLowerInvariant(), error);
@@ -934,7 +954,8 @@ namespace ConduitLLM.Core.Services.Abstractions
             {
                 var json = result == null ? null : System.Text.Json.JsonSerializer.Serialize(result, result.GetType(),
                     Serialization.AsyncTaskJsonContext.Default);
-                return await _terminalWriter.CommitAsync(new(GetRequestId(request), state, _workerId, progress, json, error, webhook));
+                return await _terminalWriter.CommitAsync(new(GetRequestId(request), state, _workerId, progress, json, error, webhook,
+                    BaseCustomerPrice: baseCustomerPrice));
             }
             // Compatibility for directly constructed orchestrators outside the Gateway.
             // Production composition always supplies the PostgreSQL writer.

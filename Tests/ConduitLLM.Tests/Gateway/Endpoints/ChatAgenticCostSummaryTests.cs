@@ -35,7 +35,7 @@ public class ChatAgenticCostSummaryTests
     {
         string[] bothTransports =
         [
-            "success", "failed-function", "forced-final", "fallback", "tiered", "markup", "zero",
+            "success", "subscriber", "failed-function", "forced-final", "fallback", "tiered", "markup", "zero",
             "hosted-tools", "tool-pricing-failure", "pricing-failure", "partial-provider",
             "provider-failure-hosted-tools", "partial-hosted-tools", "missing-second", "missing-first",
             "all-missing", "failed-provider", "throw-provider", "fallback-missing", "forced-final-missing",
@@ -285,8 +285,9 @@ public class ChatAgenticCostSummaryTests
         else lookup.ReturnsAsync(modelCost);
         var pricing = new CostCalculationService(modelCosts.Object, NullLogger<CostCalculationService>.Instance);
         var reservations = new Mock<ISpendReservationService>();
-        reservations.Setup(service => service.ReserveAsync(42, It.IsAny<string>(), 0.25m))
-            .ReturnsAsync(new SpendReservationResult(SpendReservationOutcome.Reserved, 0.25m));
+        var factor = scenario == "subscriber" ? 0.90m : 1m;
+        reservations.Setup(service => service.ReserveAsync(42, It.IsAny<string>(), 0.25m * factor))
+            .ReturnsAsync(new SpendReservationResult(SpendReservationOutcome.Reserved, 0.25m * factor));
         reservations.Setup(service => service.MarkInvocationStartedAsync(42, It.IsAny<string>())).ReturnsAsync(true);
         decimal? settledCost = null;
         decimal? knownCost = null;
@@ -304,6 +305,7 @@ public class ChatAgenticCostSummaryTests
         var context = new DefaultHttpContext { RequestServices = services };
         context.RequestAborted = cancellation.Token;
         GatewayTestRoutes.SetRequest(context, path);
+        if (scenario == "subscriber") context.Features.Set(new SubscriptionTierPolicy("PRO", 10, 300));
         context.Response.Body = new MemoryStream();
         context.Items["VirtualKeyId"] = 42;
         var maximumSpend = new Mock<IChatSpendEstimator>();
@@ -474,10 +476,16 @@ public class ChatAgenticCostSummaryTests
         context.Response.Body.Position = 0;
         using var body = streaming ? null : await JsonDocument.ParseAsync(context.Response.Body);
         var metrics = body?.RootElement.GetProperty("agentic_metrics");
+        if (scenario == "subscriber")
+        {
+            Assert.Equal(functionCost, context.GetRequestAccountingSnapshot()!.FunctionExecutionCost);
+            if (streaming && path == "/v1/conduit/chat/completions")
+                Assert.Contains("\"cost\":0.045", await new StreamReader(context.Response.Body).ReadToEndAsync());
+        }
         Assert.Equal(200, context.Response.StatusCode);
         if (metrics is { } serializedMetrics)
         {
-            Assert.Equal(functionCost, serializedMetrics.GetProperty("total_function_cost").GetDecimal());
+            Assert.Equal(functionCost * factor, serializedMetrics.GetProperty("total_function_cost").GetDecimal());
             Assert.False(serializedMetrics.TryGetProperty("provider_calls", out _));
         }
         Assert.Equal(2, context.GetRequestAccountingSnapshot()!.ProviderCalls.Count);
@@ -538,10 +546,10 @@ public class ChatAgenticCostSummaryTests
         else
         {
             var expectedLlmCost = scenario switch { "tiered" => 0.000375m, "markup" => 0.020150m, "zero" => 0m, _ => 0.000225m };
-            var summaryCost = expectedLlmCost + functionCost + (scenario == "hosted-tools" ? 0.06m : 0m);
+            var summaryCost = (expectedLlmCost + functionCost + (scenario == "hosted-tools" ? 0.06m : 0m)) * factor;
             if (metrics is { } completeMetrics)
             {
-                Assert.Equal(expectedLlmCost, completeMetrics.GetProperty("total_llm_cost").GetDecimal());
+                Assert.Equal(expectedLlmCost * factor, completeMetrics.GetProperty("total_llm_cost").GetDecimal());
                 Assert.Equal(summaryCost, completeMetrics.GetProperty("total_cost").GetDecimal());
             }
             Assert.Equal(summaryCost, settledCost);
@@ -566,6 +574,7 @@ public class ChatAgenticCostSummaryTests
         {
             var function = Assert.Single(functionMetrics.GetProperty("function_calls").EnumerateArray());
             Assert.Equal(executionId, function.GetProperty("function_execution_id").GetGuid());
+            if (scenario == "subscriber") Assert.Equal(0.045m, function.GetProperty("cost").GetDecimal());
             Assert.Equal(scenario != "failed-function", function.GetProperty("success").GetBoolean());
         }
     }

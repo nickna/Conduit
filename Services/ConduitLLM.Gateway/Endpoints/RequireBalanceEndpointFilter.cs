@@ -2,7 +2,9 @@ using ConduitLLM.Configuration.Services;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Options;
+using ConduitLLM.Gateway.RateLimiting;
 using ConduitLLM.Persistence.Interfaces;
 
 using Microsoft.Extensions.Options;
@@ -112,19 +114,34 @@ public class RequireBalanceEndpointFilter : IEndpointFilter
             var account = await _funding.ReadForKeyAsync(keyId, ct);
             if (account is null) return null;
 
-            var mode = http.RequestServices.GetRequiredService<IOptions<BillingAdmissionOptions>>().Value.Mode;
-            if (account.GroupId == groupId && account.IsCurrent && mode == BillingAdmissionMode.Enforce)
+            var options = http.RequestServices.GetRequiredService<IOptions<BillingAdmissionOptions>>().Value;
+            if (account.GroupId == groupId && account.IsCurrent && options.Mode == BillingAdmissionMode.Enforce)
             {
+                SubscriptionTierPolicy? policy = null;
+                if (options.RequireSubscriptionPolicy)
+                {
+                    policy = await http.RequestServices.GetRequiredService<SubscriptionPolicyClient>().ReadAsync(account, ct);
+                    if (policy is null)
+                    {
+                        Logger.LogWarning("Subscription policy unavailable for group {GroupId}", groupId);
+                        return Unavailable();
+                    }
+                }
+
                 var pending = await http.RequestServices.GetRequiredService<RedisPendingSpendReader>()
                     .ReadAsync(account.GroupId, ct);
                 // A concurrent flush can retire the Redis hold we just sampled. Confirm the
                 // balance and lease once more before relying on the reduced pending amount.
                 if (pending.HasValue && await _funding.ReadForKeyAsync(keyId, ct) == account)
                 {
-                    if (account.Balance > pending.Value) return null;
-                    return GatewayResults.OpenAIError(StatusCodes.Status402PaymentRequired,
-                        "Your account balance is insufficient to perform this operation.",
-                        VirtualKeyValidationFailureCodes.InsufficientBalance, GatewayResults.OpenAIErrorTypeFor(402));
+                    if (account.Balance <= pending.Value)
+                    {
+                        return GatewayResults.OpenAIError(StatusCodes.Status402PaymentRequired,
+                            "Your account balance is insufficient to perform this operation.",
+                            VirtualKeyValidationFailureCodes.InsufficientBalance, GatewayResults.OpenAIErrorTypeFor(402));
+                    }
+
+                    return policy is null ? null : await SubscriptionRateLimit.AdmitAsync(http, groupId, policy);
                 }
             }
 
@@ -132,10 +149,13 @@ public class RequireBalanceEndpointFilter : IEndpointFilter
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            Logger.LogError(ex, "Could not verify funding admission for key {KeyId}", keyId);
+            // Policy exceptions can contain details from a private HTTP response.
+            Logger.LogError("Could not verify funding admission for key {KeyId} ({FailureType})", keyId, ex.GetType().Name);
         }
 
-        return GatewayResults.OpenAIError(StatusCodes.Status503ServiceUnavailable,
-            "Funding status is temporarily unavailable.", "funding_unavailable", "server_error");
+        return Unavailable();
     }
+
+    private static IResult Unavailable() => GatewayResults.OpenAIError(StatusCodes.Status503ServiceUnavailable,
+        "Funding status is temporarily unavailable.", "funding_unavailable", "server_error");
 }

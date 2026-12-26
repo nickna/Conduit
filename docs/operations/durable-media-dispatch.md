@@ -24,6 +24,20 @@ HTTP submission can create a second billable task.
    dead-letter counts. Wolverine can deliver a committed envelope after a
    restart. A `notification_failed` outcome leaves acceptance intact.
 
+## Verify a subscription charge
+
+Gateway saves the admitted subscription in `AsyncTasks.Metadata` under
+`subscriptionTierV1`. Each worker reuses that snapshot, even after a plan
+change or command reconstruction. Older tasks without a snapshot keep their
+original billing behavior. A malformed snapshot blocks provider dispatch.
+
+The worker reserves the discounted estimate before dispatch and charges
+the discounted price of the actual output once, including partial batches.
+For completed tasks and recoverable delivery interruptions, compare
+`baseCustomerPrice` in the metadata with the debit for the original task.
+This field records the customer price before discount. Recovering files
+from a completed generation preserves that price and creates no new debit.
+
 ## Automatic recovery
 
 The [Gateway worker](../../Services/ConduitLLM.Gateway/Services/MediaTaskLeaseRecoveryService.cs)
@@ -55,6 +69,10 @@ Run the [release migrator](deployment/migration-deployment-strategy.md) and
 provision Wolverine storage in the application database. The message-store
 connection needs access to `AsyncTasks`. In-memory transport cannot accept
 durable submissions. After handler changes, [regenerate and verify the adapters](wolverine-static-code-generation.md).
+
+Upgrade all media workers before accepting subscription-priced jobs.
+Older workers ignore the subscription snapshot. Before rolling back to
+those workers, pause admissions and drain tasks carrying a snapshot.
 
 The [media dispatch and function transport CI job](../../.github/workflows/ci.yml)
 includes this focused check. Run it from the repository root with Docker

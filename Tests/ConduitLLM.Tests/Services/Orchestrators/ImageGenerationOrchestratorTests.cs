@@ -149,6 +149,48 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         }
 
         [Fact]
+        public async Task HandleAsync_ProPartialBatch_DiscountsEstimateAndActualIndependently()
+        {
+            var request = CreateTestEventRequest();
+            SetupPersistedSubscription(request, new("PRO", 10, 300));
+            var response = CreateTestResponse();
+            response.Data.RemoveAt(1);
+            SetupSuccessfulGeneration(response);
+            CostServiceMock.Setup(x => x.CalculateCostAsync("provider-model-id", It.IsAny<Usage>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string _, Usage usage, CancellationToken _) => usage.ImageCount == 2 ? 2m : 1m);
+            var batch = new Mock<IBatchSpendUpdateService>();
+            batch.Setup(x => x.TryReserveSpendAsync(1, 1.80m, request.TaskId, It.IsNotNull<string>())).ReturnsAsync(true);
+            var writer = new Mock<IMediaTaskTerminalWriter>();
+            writer.Setup(x => x.CommitAsync(It.IsAny<MediaTaskTerminalTransition>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+
+            await CreateOrchestrator(batch.Object, terminalWriter: writer.Object).HandleAsync(request, CreateEventContext());
+
+            batch.Verify(x => x.TryReserveSpendAsync(1, 1.80m, request.TaskId, It.IsNotNull<string>()), Times.Once);
+            var events = EventBusMock.Invocations.Select(call => call.Arguments[0]).ToList();
+            Assert.Equal(0.90m, Assert.Single(events.OfType<SpendUpdateRequested>()).Amount);
+            Assert.Equal(0.90m, Assert.Single(events.OfType<MediaRequestCostRequested>()).Cost);
+            Assert.Equal(0.90m, Assert.Single(events.OfType<ImageGenerationCompleted>()).Cost);
+            var transition = Assert.IsType<MediaTaskTerminalTransition>(Assert.Single(writer.Invocations).Arguments[0]);
+            Assert.Equal(1m, transition.BaseCustomerPrice);
+        }
+
+        [Fact]
+        public async Task HandleAsync_UnpricedSubscription_FailsBeforeProviderDispatch()
+        {
+            var request = CreateTestEventRequest();
+            SetupPersistedSubscription(request, new("FREE", 0, 60));
+            CostServiceMock.Setup(x => x.CalculateCostAsync("provider-model-id", It.IsAny<Usage>(),
+                    It.IsAny<CancellationToken>())).ReturnsAsync(0m);
+            await CreateOrchestrator(Mock.Of<IBatchSpendUpdateService>()).HandleAsync(request, CreateEventContext());
+            TaskServiceMock.Verify(x => x.MarkProviderInvocationStartedAsync(
+                request.TaskId, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            TaskServiceMock.Verify(x => x.UpdateTaskStatusAsync(request.TaskId, TaskState.Failed,
+                It.IsAny<int?>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
         public async Task HandleAsync_ContextRecordingFailureCannotMarkAnUninvokedProviderIndeterminate()
         {
             var request = CreateTestEventRequest();

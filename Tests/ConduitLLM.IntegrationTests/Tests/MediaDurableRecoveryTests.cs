@@ -50,7 +50,7 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
         try { return await host.Services.GetRequiredService<IMediaTaskRecovery>().RecoverAsync(); }
         finally { await host.StopAsync(); }
     }
-    private async Task AssertGeneratedOnceAsync(string id, bool twoHosts = false)
+    private async Task AssertGeneratedOnceAsync(string id, bool twoHosts = false, decimal expectedDebit = 0.01m)
     {
         using var first = fixture.Host(worker: true);
         using var second = twoHosts ? fixture.Host(worker: true) : null;
@@ -67,15 +67,38 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
             await MediaDispatchFixture.EventuallyAsync(async () =>
             {
                 await using var current = fixture.Db();
-                return await current.VirtualKeyGroupTransactions.AnyAsync(t => t.IdempotencyKey == $"spend:{id}");
+                return await current.VirtualKeyGroupTransactions.AnyAsync(t => t.IdempotencyKey == $"spend:{id}") &&
+                    await current.AsyncTasks.AnyAsync(t => t.Id == id && t.State == (int)TaskState.Completed);
             });
             fixture.Provider.Verify(p => p.CreateImageAsync(It.IsAny<ImageGenerationRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
             await using var current = fixture.Db();
-            Assert.Equal(99.99m, (await current.VirtualKeyGroups.SingleAsync()).Balance);
+            Assert.Equal(100m - expectedDebit, (await current.VirtualKeyGroups.SingleAsync()).Balance);
             Assert.Single(await current.VirtualKeyGroupTransactions.ToListAsync());
             Assert.Equal(2, (await current.AsyncTasks.SingleAsync(t => t.Id == id)).State);
         }
         finally { await first.StopAsync(); if (second != null) await second.StopAsync(); }
+    }
+
+    [Fact]
+    public async Task ReconstructedPaidImage_DuplicateDispatchReservesAndDebitsAtOriginalTierOnce()
+    {
+        await fixture.ResetAsync();
+        var policy = new SubscriptionTierPolicy("PRO", 10, 300);
+        var id = await AddStrandedAsync(policy: policy);
+        var reservations = new Mock<IBatchSpendUpdateService>();
+        reservations.Setup(r => r.TryReserveSpendAsync(1, It.IsAny<decimal>(), id, It.IsNotNull<string>()))
+            .ReturnsAsync(true);
+        fixture.Reservations = reservations.Object;
+
+        Assert.Equal(1, (await RecoverAsync()).Redispatched);
+        await AssertGeneratedOnceAsync(id, twoHosts: true, expectedDebit: 0.009m);
+
+        reservations.Verify(r => r.TryReserveSpendAsync(1, 0.009m, id, It.IsNotNull<string>()), Times.Once);
+        await using var db = fixture.Db();
+        var row = await db.AsyncTasks.SingleAsync(t => t.Id == id);
+        var metadata = JsonSerializer.Deserialize(row.Metadata!, AsyncTaskJsonContext.Default.TaskMetadata)!;
+        Assert.Equal(policy, metadata.ReadSubscription());
+        Assert.Equal(0.01m, Assert.IsType<JsonElement>(metadata.ExtensionData!["baseCustomerPrice"]).GetDecimal());
     }
 
     [Fact]
@@ -361,7 +384,8 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
         finally { resume.TrySetResult(); await worker.StopAsync(); }
     }
 
-    private async Task<string> AddStrandedAsync(int state = 0, bool archived = false, string? metadata = null)
+    private async Task<string> AddStrandedAsync(int state = 0, bool archived = false, string? metadata = null,
+        SubscriptionTierPolicy? policy = null)
     {
         var id = $"task_{Guid.NewGuid():N}";
         var request = new ImageGenerationRequested { VirtualKeyId = 1, Request = new() { Model = "test-model", Prompt = "legacy complete request" } };
@@ -369,6 +393,7 @@ public sealed class MediaDurableRecoveryTests(MediaDispatchFixture fixture)
         {
             Payload = JsonSerializer.Serialize(request, CoreMessagingJsonContext.Default.ImageGenerationRequested)
         };
+        original.PinSubscription(policy);
         await fixture.Repository().CreateAsync(new AsyncTask
         {
             Id = id, Type = "image_generation", State = state, IsArchived = archived, VirtualKeyId = 1,

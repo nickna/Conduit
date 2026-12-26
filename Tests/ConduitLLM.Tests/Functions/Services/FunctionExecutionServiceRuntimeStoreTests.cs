@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Core.Models;
 using ConduitLLM.Functions.Entities;
 using ConduitLLM.Functions.Enums;
 using ConduitLLM.Functions.Exceptions;
@@ -8,6 +10,7 @@ using ConduitLLM.Functions.Models;
 using ConduitLLM.Functions.Security;
 using ConduitLLM.Functions.Serialization;
 using ConduitLLM.Functions.Services;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Persistence;
 using ConduitLLM.Persistence.Interfaces;
 
@@ -20,6 +23,27 @@ namespace ConduitLLM.Tests.Functions.Services;
 
 public sealed class FunctionExecutionServiceRuntimeStoreTests
 {
+    [Fact]
+    public async Task DirectBillingPersistsTheSameDiscountedCostThatItSettles()
+    {
+        using var fixture = new Fixture(runtime: true);
+        var holds = new Mock<ISpendReservationService>(MockBehavior.Strict);
+        holds.Setup(h => h.ReserveAsync(Fixture.VirtualKeyId, It.IsAny<string>(), 1.125m))
+            .ReturnsAsync(new SpendReservationResult(SpendReservationOutcome.Reserved, 1.125m));
+        holds.Setup(h => h.MarkInvocationStartedAsync(Fixture.VirtualKeyId, It.IsAny<string>()))
+            .ReturnsAsync(true);
+        holds.Setup(h => h.SettleAsync(Fixture.VirtualKeyId, It.IsAny<string>(), 0.7875m))
+            .ReturnsAsync(new SpendReservationSettlementResult(SpendReservationSettlementStatus.Settled, 0.7875m));
+        var billing = new FunctionExecutionBilling(holds.Object, subscription: new SubscriptionTierPolicy("PRO", 10, 300));
+
+        var result = await fixture.ExecuteAsync(billing: billing);
+
+        Assert.Equal(1.125m, Assert.Single(fixture.Writer.Creates).Snapshot.EstimatedCost);
+        Assert.Equal(0.7875m, Assert.Single(fixture.Writer.Updates).Snapshot.ActualCost);
+        AssertCost(result.CostCalculationDetails, 1.125m, 0.7875m, fixture.Result.HttpStatusCode);
+        holds.VerifyAll();
+    }
+
     [Fact]
     public async Task ReplayOnlyRequestAbandonsNewOwnershipIfPreviousClaimWasReleased()
     {

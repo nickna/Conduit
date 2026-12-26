@@ -1,3 +1,7 @@
+using System.Text.Json;
+
+using ConduitLLM.Core.Serialization;
+
 namespace ConduitLLM.Core.Models
 {
     /// <summary>
@@ -6,6 +10,28 @@ namespace ConduitLLM.Core.Models
     /// </summary>
     public class TaskMetadata
     {
+        // This belongs to the task, never the client-provided request payload. Every
+        // delivery, including a reconstructed command, reads the same persisted snapshot.
+        private const string SubscriptionKey = "subscriptionTierV1";
+
+        public void PinSubscription(SubscriptionTierPolicy? policy)
+        {
+            if (policy == null) return;
+            ExtensionData ??= [];
+            ExtensionData.Add(SubscriptionKey,
+                JsonSerializer.SerializeToElement(policy, AsyncTaskJsonContext.Default.SubscriptionTierPolicy));
+        }
+
+        public SubscriptionTierPolicy? ReadSubscription()
+        {
+            // A legacy task has no policy. Malformed snapshots must not fall back to full price.
+            if (ExtensionData?.TryGetValue(SubscriptionKey, out var value) != true) return null;
+            if (value is JsonElement { ValueKind: JsonValueKind.Object } json &&
+                json.Deserialize(AsyncTaskJsonContext.Default.SubscriptionTierPolicy) is { } policy)
+                return policy;
+            throw new InvalidDataException("Invalid queued media subscription.");
+        }
+
         /// <summary>Original provider context, including its accepted operation ID when available.</summary>
         public MediaProviderOperation? MediaProvider { get; set; }
         /// <summary>Worker that recorded the original provider invocation.</summary>

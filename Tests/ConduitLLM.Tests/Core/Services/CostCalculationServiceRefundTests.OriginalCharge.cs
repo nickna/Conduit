@@ -8,6 +8,20 @@ namespace ConduitLLM.Tests.Core.Services;
 
 public partial class CostCalculationServiceRefundTests
 {
+    [Theory]
+    [InlineData("FREE", 0, 60, 100)]
+    [InlineData("PRO", 10, 300, 90)]
+    [InlineData("ENTERPRISE", 25, 2000, 75)]
+    public async Task RefundUsesDiscountedDebitWithoutReapplyingTheTier(string tier, int discount, int rpm, int cents)
+    {
+        var policy = new SubscriptionTierPolicy(tier, discount, rpm);
+        var original = new ProviderCostRefundContext { OriginalChargedCost = policy.Apply(1m) };
+        var usage = new Usage { PromptTokens = 100, TotalTokens = 100 };
+        var result = await _service.CalculateRefundAsync("changed-tier", usage, usage, "full", "42", original);
+        Assert.Equal(cents / 100m, result.RefundAmount);
+        _modelCostServiceMock.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task CalculateRefundAsync_WithOriginalCharge_DoesNotUseCurrentModelPrice()
     {

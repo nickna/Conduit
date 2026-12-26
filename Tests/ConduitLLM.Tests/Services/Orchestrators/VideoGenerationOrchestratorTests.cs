@@ -241,10 +241,12 @@ namespace ConduitLLM.Tests.Services.Orchestrators
         }
 
         [Theory]
-        [InlineData("expired")]
-        [InlineData("lookup-failed")]
-        [InlineData("cancelled")]
-        public async Task HandleAsync_MiniMaxDeliveryFailure_PreservesMeteredTaskForRecovery(string failure)
+        [InlineData("expired", false)]
+        [InlineData("lookup-failed", false)]
+        [InlineData("cancelled", false)]
+        [InlineData("lookup-failed", true)]
+        public async Task HandleAsync_MiniMaxDeliveryFailure_PreservesMeteredTaskForRecovery(
+            string failure, bool enterprise)
         {
             var request = CreateTestEventRequest();
             request.Request!.Duration = 6;
@@ -282,7 +284,15 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             writer.Setup(x => x.CommitAsync(It.IsAny<MediaTaskTerminalTransition>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(true);
 
-            await CreateOrchestrator(null, writer.Object).HandleAsync(request, CreateEventContext(cancellation.Token));
+            var batch = new Mock<IBatchSpendUpdateService>();
+            if (enterprise)
+            {
+                SetupPersistedSubscription(request, new("ENTERPRISE", 25, 2000));
+                batch.Setup(x => x.TryReserveSpendAsync(1, 0.0075m, request.RequestId, It.IsNotNull<string>()))
+                    .ReturnsAsync(true);
+            }
+            await CreateOrchestrator(enterprise ? batch.Object : null, writer.Object)
+                .HandleAsync(request, CreateEventContext(cancellation.Token));
 
             Assert.True(request.Request.DeferVideoDelivery);
             Assert.True(settledBeforeLookup);
@@ -301,7 +311,10 @@ namespace ConduitLLM.Tests.Services.Orchestrators
             var events = EventBusMock.Invocations.Select(call => call.Arguments[0]).ToList();
             var spend = Assert.Single(events.OfType<SpendUpdateRequested>());
             Assert.Equal(request.RequestId, spend.RequestId);
-            Assert.Equal(0.01m, spend.Amount);
+            Assert.Equal(enterprise ? 0.0075m : 0.01m, spend.Amount);
+            Assert.Equal(enterprise ? 0.01m : (decimal?)null, transition.BaseCustomerPrice);
+            if (enterprise)
+                batch.Verify(x => x.TryReserveSpendAsync(1, 0.0075m, request.RequestId, It.IsNotNull<string>()), Times.Once);
             Assert.Equal(spend.Amount, Assert.Single(events.OfType<MediaRequestCostRequested>()).Cost);
             Assert.Empty(events.OfType<VideoGenerationCompleted>());
             Assert.Empty(events.OfType<VideoGenerationFailed>());

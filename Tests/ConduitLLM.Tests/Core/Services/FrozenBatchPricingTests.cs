@@ -19,6 +19,24 @@ public sealed class FrozenBatchPricingTests
     }
 
     [Fact]
+    public void FrozenPlanSurvivesSerializationAndDiscountsBothTheHoldAndTheSettlement()
+    {
+        var original = new BatchPricingSnapshot(4m, 4m, .5m, SubscriptionDiscountPctV1: 25);
+        var contract = BatchAccountingJsonContext.Default.BatchPricingSnapshot;
+        var frozen = System.Text.Json.JsonSerializer.Deserialize(
+            System.Text.Json.JsonSerializer.Serialize(original, contract), contract)!;
+        Assert.Equal(original, frozen);
+        var usage = new BatchItemUsage(400000, 100000);
+        Assert.Equal(.75m, CostCalculationService.EstimateBatchChargeBound(frozen, 400000, 100000));
+        Assert.Equal(.75m, CostCalculationService.CalculateBatchCost(frozen, usage));
+        Assert.Equal(1.50m, CostCalculationService.CompareStandardBatchCost(frozen, usage, false));
+        Assert.Equal(1m, CostCalculationService.CalculateBatchCost(
+            frozen with { SubscriptionDiscountPctV1 = null }, usage));
+        Assert.Throws<InvalidDataException>(() => CostCalculationService.CalculateBatchCost(
+            frozen with { SubscriptionDiscountPctV1 = 100 }, usage));
+    }
+
+    [Fact]
     public void TrustedFinalChargesIncludeMarkupOnceAndNeverReceiveASecondDiscount()
     {
         var trusted = Prices with { TrustProviderCost = true, ProviderCostMarkup = 1.25m };

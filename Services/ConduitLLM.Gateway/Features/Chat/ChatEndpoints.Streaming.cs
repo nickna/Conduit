@@ -107,6 +107,15 @@ namespace ConduitLLM.Gateway.Endpoints
                 {
                     // Unpriced or incomplete accounting has no complete monetary total. Counts,
                     // function outcomes and their independently known charges remain available.
+                    // StoreFunctionExecutionResults already copied the base charges for settlement.
+                    var subscription = HttpContext.Features.Get<SubscriptionTierPolicy>();
+                    var functionCost = metrics.TotalFunctionCost;
+                    if (subscription != null)
+                    {
+                        metrics.TotalFunctionCost = subscription.Apply(functionCost);
+                        foreach (var call in metrics.FunctionCalls)
+                            if (call.Cost is decimal amount) call.Cost = subscription.Apply(amount);
+                    }
                     metrics.TotalLLMCost = null;
                     metrics.TotalCost = null;
                     var snapshot = HttpContext.GetRequestAccountingSnapshot();
@@ -120,9 +129,12 @@ namespace ConduitLLM.Gateway.Endpoints
                                 HttpContext, _toolCostCalculationService)).Cost;
                         if (!snapshot.IsIndeterminate && pricing.Cost is decimal providerCost)
                         {
-                            metrics.TotalLLMCost = providerCost;
+                            metrics.TotalLLMCost = subscription?.Apply(providerCost) ?? providerCost;
                             if (toolCost is decimal providerToolCost)
-                                metrics.TotalCost = providerCost + providerToolCost + metrics.TotalFunctionCost;
+                            {
+                                var basePrice = providerCost + providerToolCost + functionCost;
+                                metrics.TotalCost = subscription?.Apply(basePrice) ?? basePrice;
+                            }
                         }
                     }
                 }
@@ -395,6 +407,9 @@ namespace ConduitLLM.Gateway.Endpoints
                     }
                 }
 
+                // Do not mutate an event retained by the accounting context or reused on delivery.
+                if (toolEvent.Cost is decimal amount && HttpContext.Features.Get<SubscriptionTierPolicy>() is { } policy)
+                    toolEvent = toolEvent.WithCost(policy.Apply(amount));
                 await sseWriter.WriteToolExecutingEventAsync(toolEvent, ct);
                 state.Outcome = StreamTransportOutcome.Emitting;
             };
