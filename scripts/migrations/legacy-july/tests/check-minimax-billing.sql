@@ -7,7 +7,7 @@ DECLARE
     audit_group integer;
     actual numeric;
 BEGIN
-    IF current_database() NOT IN ('group_app','group_repeat') THEN RAISE EXCEPTION 'Expected isolated application copy'; END IF;
+    IF current_database() <> 'group_app' THEN RAISE EXCEPTION 'Expected isolated application copy'; END IF;
     SELECT "Id" INTO STRICT audit_group FROM public."VirtualKeyGroups"
       WHERE "GroupName"='Catalog qualification';
     IF EXISTS (

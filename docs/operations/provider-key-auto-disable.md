@@ -106,6 +106,11 @@ Only `InsufficientBalance` qualifies. Success restores the affected key
 and eligible group members. An invalid-key result stops probing until
 manual repair. Other failures increase the delay exponentially.
 
+MiniMax requires manual recovery after an insufficient balance error.
+Its [model list](https://platform.minimax.io/docs/api-reference/models/openai/list-models)
+does not report the account balance. Verify funding for the account and
+any shared keys before restoring access through Admin.
+
 Check the [worker options](../../Services/ConduitLLM.Gateway/Options/ProviderKeyReprobeOptions.cs)
 and `next_reprobe_at` when a key stays disabled. Defaults are a five-minute
 scan, 50 keys per scan, one hour before the first attempt, a 24-hour

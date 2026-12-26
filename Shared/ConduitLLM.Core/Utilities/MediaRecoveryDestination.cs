@@ -47,7 +47,8 @@ public static class MediaRecoveryDestination
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
-            await socket.ConnectAsync(new IPEndPoint(addresses[0], 443), token);
+            // Fail over within the validated DNS result without resolving again or resetting the deadline.
+            await socket.ConnectAsync(addresses, 443, token);
             return new NetworkStream(socket, ownsSocket: true);
         }
         catch { socket.Dispose(); throw; }

@@ -17,7 +17,7 @@ DECLARE
     cost_id integer;
     r record;
 BEGIN
-    IF current_database() NOT IN ('group_app','group_app_check') OR NOT EXISTS (
+    IF current_database() <> 'group_app' OR NOT EXISTS (
          SELECT FROM conduit_july.checkpoint WHERE phase='imported'
           AND database_oid <> (SELECT oid FROM pg_database WHERE datname=current_database()))
        OR EXISTS (SELECT FROM public."ModelCosts")
