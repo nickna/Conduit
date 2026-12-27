@@ -172,61 +172,63 @@ to deploy the set together.
 
 ### Complete a partial promotion
 
-From a trusted checkout of the failed release commit, authenticate Docker
-to GHCR. Work on a **copy** of the original ledger. The [recovery command](../../scripts/ci/release-images.mjs)
-**writes version and channel tags**. Confirm the failed release is the most
-recent writer before running it.
+Freeze the channel. Confirm the failed attempt was its last writer and the
+database checks still hold. Compare the ledger's `migrationReceipt` with the
+JSON following `Verified migration receipt` in the **same production attempt**.
+Match the GitHub status ID, creator, timestamp and signature, the reviewer's
+archived grant and the private evidence. Get the run ID and attempt directly
+from the failed job. Stop if the records disagree or any evidence is missing.
+
+Use a trusted local checkout of the failed release commit, authenticate Docker
+to GHCR and work on a **copy** of the ledger. The
+[recovery command](../../scripts/ci/release-images.mjs) **writes version and channel tags**.
 
 ```sh
-node scripts/ci/release-images.mjs recover PATH_TO_LEDGER_COPY
+node scripts/ci/release-images.mjs recover PATH_TO_LEDGER_COPY PATH_TO_ORIGINAL_GRANT RUN_ID ATTEMPT
 ```
 
-[Promotion](../../scripts/ci/image-promotion.mjs) requires recorded migration
-success, matching candidate labels and, for each service, a moving tag at
-either the previous or the intended digest. Beta also checks the original
-`:latest` baseline. Stop if any current digest is unexpected. Retain the
-updated ledger, verify all version and channel digests and complete GitHub
-Release publication as above.
+Recovery verifies the original signature at the recorded verification time
+and checks the signed image set and channel baselines. It requires the first
+immutable version tag at its intended digest. If publication never started,
+reconcile the database and follow the protected rerun procedure above.
+[Promotion](../../scripts/ci/image-promotion.mjs) checks the candidate labels
+and requires every channel tag to have either its previous or intended digest.
+Beta also checks the original `:latest` baseline. Retain the updated ledger,
+verify all version and channel digests and complete GitHub Release publication
+as above.
 
 ### Lost promotion ledger
 
-With the channel frozen, reconstruct the pre-write ledger in a trusted
-checkout of the failed release commit. A mixed channel fails normal preflight.
+If the ledger upload failed during a partial publication, keep the channel
+frozen. Reconstruct a copy in a trusted checkout of the failed release commit.
 
-1. Save the failed run's `validated-image-set` artifact as `image-set.json`.
-   Verify its SHA, version, channel and three candidate digests against the tag
-   and run logs. Confirm that preflight and verification of the signed receipt
-   for that Admin digest **both succeeded in that attempt**. Match the original
-   challenge, operator status, grant and private evidence. Stop if evidence is missing.
-2. Use registry history and the last verified release for that channel to
-   establish the three digests immediately before the first channel write.
-   Record them in `previous.json` as an object keyed by `admin`, `http` and
-   `webadmin`. For a verified first publication, use JSON `null` for all three.
-   For a beta, also reconstruct the stable tags at preflight in
-   `latest-before.json` using the same keys. Use `null` only for a tag
-   verified absent at that time.
-   Never infer the old set from today's mixed tags. Stop on any intervening
-   write by another release or if a prior digest cannot be verified.
-3. From the repository root, create a new ledger with an empty event history.
-   The `migrated` command records the verified outcome. It does not run migrations.
+1. Save the failed run's `validated-image-set` artifact as `image-set.json`
+   and the complete JSON after `Verified migration receipt` as `receipt.json`.
+   Verify the tag, SHA, channel and all three digests against the approved
+   release. The earlier public challenge alone cannot authorize recovery.
+2. Compare `challenge.previous` in the receipt against registry history and
+   the last verified release. All three values must be digests or all three
+   must be `null` for a verified first publication. For beta, also verify
+   `challenge.latestBefore` against the stable channel at preflight. A `null`
+   entry requires evidence of an absent tag. Never infer prior values from
+   today's mixed tags. Stop if these checks fail or another writer intervened.
+3. From the repository root, restore the signed values and start an empty
+   event history. Preserve the originals.
 
    ```sh
-   set -e
    node --input-type=module <<'JS'
    import { readFileSync, writeFileSync } from 'node:fs'
-   import { services } from './scripts/ci/image-promotion.mjs'
    const read = path => JSON.parse(readFileSync(path, 'utf8'))
-   const previous = read('previous.json')
-   const values = services.map(service => previous[service])
-   if (!values.every(v => v === null) && !values.every(v => typeof v === 'string' && /^sha256:[a-f0-9]{64}$/.test(v))) {
-     throw new Error('Incomplete previous channel')
+   const migrationReceipt = read('receipt.json')
+   const { previous, latestBefore } = migrationReceipt.challenge
+   const ledger = {
+     ...read('image-set.json'), previous, migrationReceipt,
+     state: 'recovery-required', events: []
    }
-   const ledger = { ...read('image-set.json'), previous, migrationSucceeded: false, state: 'preflight', events: [] }
-   if (ledger.channel === 'beta') ledger.latestBefore = read('latest-before.json')
+   if (ledger.channel === 'beta') ledger.latestBefore = latestBefore
    writeFileSync('reconstructed.json', JSON.stringify(ledger, null, 2), { flag: 'wx' })
    JS
-   node scripts/ci/release-images.mjs migrated reconstructed.json
    ```
 
-4. Preserve the reconstructed file and supporting evidence. Use a copy to
+4. Use a copy and the independently archived evidence to
    [complete the partial promotion](#complete-a-partial-promotion).

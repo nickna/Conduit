@@ -35,7 +35,9 @@ It cannot prove what happened in the database independently.
    `CONDUIT_MIGRATION_GRANT` to a single public JSON object. Give the same
    object to the operator as `grant.json`. Use the numeric GitHub user ID of
    the status publisher as a decimal string. Set expiry to Unix milliseconds
-   within six hours of the release check. The target hash is SHA-256 in
+   with at least twenty minutes and at most six hours remaining when the
+   production job creates the challenge. Archive the approved grant independently
+   of the job artifacts for recovery. The target hash is SHA-256 in
    lowercase hex of a canonical private identity record with a fresh random
    32-byte salt and the approved connection and server identity from step 2.
    Retain the salt, canonical format and identity record privately. Exclude
@@ -54,23 +56,48 @@ It cannot prove what happened in the database independently.
 
 ## During the authorized release
 
-1. When registry preflight passes, copy the JSON after `Public migration challenge`
+1. Once registry preflight and GitHub status access checks pass, copy the JSON after `Public migration challenge`
    from the **current** production job log to `challenge.json`. Independently
    confirm run ID, attempt, nonce, repository, tag, commit and the three image
-   digests in that run's validated `image-set.json`. A challenge lasts at most
-   twenty minutes, subject to the shorter grant or job deadline. Verify that
-   the job is still waiting and the production lock and write fence are intact.
+   digests in that run's validated `image-set.json`. Check the challenge's
+   `previous` digests against the channel at preflight. For beta, also check
+   `latestBefore` against the stable tags. The signature covers these rollback
+   and comparison values. Confirm that the job is still waiting and the
+   production lock and write fence are intact.
 2. Independently verify the replacement identity again and compare its salted
-   fingerprint to the reviewer pin. Stop on any discrepancy. Run the exact
+   fingerprint to the reviewer pin. Before **any database write**, save the
+   observed values as `preflight.json` and check them from the trusted checkout.
+
+   ```json
+   {
+     "run": "<decimal run ID>", "attempt": "<decimal attempt>", "nonce": "<64 hex characters>",
+     "before": "<observed target hash>",
+     "admin": "ghcr.io/nickna/conduit-admin@sha256:<validated digest>",
+     "preflight": true
+   }
+   ```
+
+   ```sh
+   node "$TRUSTED_CHECKOUT/scripts/ci/attest-migration.mjs" check challenge.json grant.json image-set.json preflight.json operator.pem
+   ```
+
+   Require exit zero and `PASS private migration preflight`. This checks the
+   key, grant, release, observed target and at least 15 minutes left in the
+   20-minute window. Stop if the remaining job time cannot cover migration,
+   verification and status delivery. This check issues no receipt.
+3. Run the exact
    `ghcr.io/nickna/conduit-admin@sha256:...` Admin digest once, with the tested
    private route, approved CA and verified TLS configuration. Use the isolated
    release login for `DATABASE_URL`, a 600-second migration lock timeout and
    Wolverine auto-provisioning off. Execute `dotnet /app/migrator/ConduitLLM.Migrator.dll`.
    Keep the actual exit code and complete stdout and stderr together in a
-   restricted UTF-8 log. Never upload this log or export the connection to Actions.
-3. Recheck identity using the same canonical format and salt. Check the complete
+   restricted UTF-8 log. Preserve the original bytes, including line endings.
+   The signer checks one ordered sequence from startup through lock acquisition,
+   migration or an up-to-date schema, and final success. Never upload this log
+   or export the connection to Actions.
+4. Recheck identity using the same canonical format and salt. Check the complete
    ordered migration history on the primary, required guard definitions, seed
-   results and messaging tables. Record evidence in `evidence.json` only after
+   results and messaging tables. Extend the preflight record in `evidence.json` only after
    witnessing the results. Use the exact log bytes for the SHA-256 digest. The
    helper checks these fields, the log and the release coordinates. It does
    not run a migration or establish the authenticity of local files.
@@ -85,7 +112,7 @@ It cannot prove what happened in the database independently.
    }
    ```
 
-4. Sign using the trusted, reviewed checkout. Inspect `status.json` before
+5. Sign using the trusted, reviewed checkout. Inspect `status.json` before
    submitting it with the authorized GitHub account. The public payload is
    limited to a successful migration context, run identifiers, nonce and an
    opaque signature. Posting the status authorizes the waiting job to promote
@@ -94,13 +121,21 @@ It cannot prove what happened in the database independently.
 
    ```sh
    node "$TRUSTED_CHECKOUT/scripts/ci/attest-migration.mjs" challenge.json grant.json image-set.json evidence.json migration.log operator.pem >status.json
-   # Only after the local command succeeds and the operator approves promotion
+   ```
+
+   Only after signing succeeds, confirm the job is still waiting, the SHA
+   matches the reviewed grant and the operator approves promotion. Post once.
+
+   ```sh
    gh api --method POST "repos/nickna/Conduit/statuses/$APPROVED_SHA" --input status.json --silent
    ```
 
-5. The runner checks the latest 100 commit statuses every 15 seconds. Verification
-   errors, duplicate matching statuses, lost access or timeout prevent promotion.
-   Retain the private evidence and grant with the public promotion ledger.
+6. The runner polls commit statuses every 15 seconds, paging back through
+   the challenge window. Verification errors, duplicate matching statuses,
+   lost access or timeout prevent promotion. Before writing registry tags it
+   records the public receipt in the ledger and prints `Verified migration receipt`
+   followed by the same JSON. Archive that record, job URL, attempt, status
+   and ledger. Keep the grant and private evidence separately with the reviewer.
    Clear the grant, close temporary routes and retire the ephemeral signing key.
    A failed or expired job can leave migrated data behind. Keep the fence and
    follow [release recovery](../ci-validation.md#release-recovery). Never replay
