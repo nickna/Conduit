@@ -388,8 +388,11 @@ jobs:
     permissions:
       contents: write
       packages: write
+      statuses: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: validated-image-set
@@ -402,20 +405,12 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Preflight all candidates and reject stale channel updates before migration
         run: node scripts/ci/release-images.mjs preflight artifacts/release/image-set.json artifacts/release/promotion-ledger.json
-      - name: Apply database migrations from the tested Admin digest
-        run: |
-          test -n "$DATABASE_URL"
-          ADMIN=$(node -e 'const s=require("./artifacts/release/image-set.json"); const i=s.images.find(i=>i.service==="admin"); process.stdout.write(i.image+"@"+i.digest)')
-          docker run --rm --entrypoint dotnet \
-            --env DATABASE_URL \
-            --env CONDUIT_MIGRATION_LOCK_TIMEOUT_SECONDS=600 \
-            --env ConduitLLM__Messaging__Wolverine__AutoProvision=false \
-            "$ADMIN" /app/migrator/ConduitLLM.Migrator.dll
-          node scripts/ci/release-images.mjs migrated artifacts/release/promotion-ledger.json
+      - name: Verify the private migration receipt and promote the tested digests
+        run: node scripts/ci/release-images.mjs verified-promotion artifacts/release/promotion-ledger.json
         env:
-          DATABASE_URL: ${{ secrets.CONDUIT_RELEASE_DATABASE_URL }}
-      - name: Promote and verify the complete image set with rollback on failure
-        run: node scripts/ci/release-images.mjs promote artifacts/release/promotion-ledger.json
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.metadata.outputs.commit_sha }}
+          MIGRATION_GRANT: ${{ vars.CONDUIT_MIGRATION_GRANT }}
       - name: Create GitHub Release with verified image set
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:

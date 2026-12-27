@@ -15,7 +15,8 @@ checkout. Start a new observation window for the actual deployed image set.
    `master` push CI URL and attempt for that SHA. Check **CI required**,
    **Contracts and official SDK clients**, migration validation and both
    packaged application jobs.
-3. **A beta tag runs the production migrator.** Complete the
+3. **Beta promotion requires a signed [private migration receipt](deployment/operator-migration.md).**
+   Arrange the operator, reviewer and grant for the approved tag. Complete the
    [database preflight](deployment/migration-deployment-strategy.md#before-tagging)
    and confirm recovery on the upgraded schema before tagging. An unchanged
    `:latest` tag cannot keep older APIs ready.

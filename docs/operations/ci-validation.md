@@ -129,12 +129,15 @@ Keep the original artifact for review.
 
 **Pause production dispatches.** Check for running and queued releases.
 Keep the channel frozen through verification. The [production job](../../.github/workflows/release.yml)
-serializes preflight, migration, image promotion and GitHub Release creation.
+serializes preflight, the [private migration and receipt check](deployment/operator-migration.md),
+image promotion and GitHub Release creation. Stop any active private migrator
+or wait for it to finish safely before recovery. Losing the job does not
+terminate a private migration.
 Each registry write is separate. The manual recovery command runs outside
 that job's lock.
 
 Save the failed run's logs and `production-promotion-ledger` artifact.
-Inspect `promotion-ledger.json` for `state`, `migrationSucceeded`, `previous`,
+Inspect `promotion-ledger.json` for `state`, `migrationSucceeded`, `migrationReceipt`, `previous`,
 `events`, `failure` and `rollbackFailure`. If the ledger is missing and a
 write may have started, [reconstruct it](#lost-promotion-ledger) before
 attempting recovery.
@@ -159,67 +162,73 @@ attempting recovery.
 | `promoting`, `recovery-required` or an interrupted write | [Complete the original promotion](#complete-a-partial-promotion) only after checking that no other release intervened. |
 | `promoted` with no GitHub Release | Verify the channel and any beta checks, then rerun the failed production job to finish publication. |
 
-A production rerun repeats preflight and the idempotent migration. After
+A production rerun repeats preflight and generates a fresh challenge.
+First reconcile the database and the prior operator's logs. Reauthorize the
+operator and target, then follow the private procedure again only after
+confirming that repeating the migration is safe. No receipt can be reused. After
 publication, verify the attached `image-set.json` against the tag, SHA and
 all three live digests. Follow the [managed rollout procedure](dotnet11-managed-qualification.md#managed-rollout-and-rollback-procedure)
 to deploy the set together.
 
 ### Complete a partial promotion
 
-From a trusted checkout of the failed release commit, authenticate Docker
-to GHCR. Work on a **copy** of the original ledger. The [recovery command](../../scripts/ci/release-images.mjs)
-**writes version and channel tags**. Confirm the failed release is the most
-recent writer before running it.
+Freeze the channel. Confirm the failed attempt was its last writer and the
+database checks still hold. Compare the ledger's `migrationReceipt` with the
+JSON following `Verified migration receipt` in the **same production attempt**.
+Match the GitHub status ID, creator, timestamp and signature, the reviewer's
+archived grant and the private evidence. Get the run ID and attempt directly
+from the failed job. Stop if the records disagree or any evidence is missing.
+
+Use a trusted local checkout of the failed release commit, authenticate Docker
+to GHCR and work on a **copy** of the ledger. The
+[recovery command](../../scripts/ci/release-images.mjs) **writes version and channel tags**.
 
 ```sh
-node scripts/ci/release-images.mjs recover PATH_TO_LEDGER_COPY
+node scripts/ci/release-images.mjs recover PATH_TO_LEDGER_COPY PATH_TO_ORIGINAL_GRANT RUN_ID ATTEMPT
 ```
 
-[Promotion](../../scripts/ci/image-promotion.mjs) requires recorded migration
-success, matching candidate labels and, for each service, a moving tag at
-either the previous or the intended digest. Beta also checks the original
-`:latest` baseline. Stop if any current digest is unexpected. Retain the
-updated ledger, verify all version and channel digests and complete GitHub
-Release publication as above.
+Recovery verifies the original signature at the recorded verification time
+and checks the signed image set and channel baselines. It requires the first
+immutable version tag at its intended digest. If publication never started,
+reconcile the database and follow the protected rerun procedure above.
+[Promotion](../../scripts/ci/image-promotion.mjs) checks the candidate labels
+and requires every channel tag to have either its previous or intended digest.
+Beta also checks the original `:latest` baseline. Retain the updated ledger,
+verify all version and channel digests and complete GitHub Release publication
+as above.
 
 ### Lost promotion ledger
 
-With the channel frozen, reconstruct the pre-write ledger in a trusted
-checkout of the failed release commit. A mixed channel fails normal preflight.
+If the ledger upload failed during a partial publication, keep the channel
+frozen. Reconstruct a copy in a trusted checkout of the failed release commit.
 
-1. Save the failed run's `validated-image-set` artifact as `image-set.json`.
-   Verify its SHA, version, channel and three candidate digests against the tag
-   and run logs. Confirm that preflight and the migration step using that Admin
-   digest **both succeeded in that attempt**. Stop if evidence is missing.
-2. Use registry history and the last verified release for that channel to
-   establish the three digests immediately before the first channel write.
-   Record them in `previous.json` as an object keyed by `admin`, `http` and
-   `webadmin`. For a verified first publication, use JSON `null` for all three.
-   For a beta, also reconstruct the stable tags at preflight in
-   `latest-before.json` using the same keys. Use `null` only for a tag
-   verified absent at that time.
-   Never infer the old set from today's mixed tags. Stop on any intervening
-   write by another release or if a prior digest cannot be verified.
-3. From the repository root, create a new ledger with an empty event history.
-   The `migrated` command records the verified outcome. It does not run migrations.
+1. Save the failed run's `validated-image-set` artifact as `image-set.json`
+   and the complete JSON after `Verified migration receipt` as `receipt.json`.
+   Verify the tag, SHA, channel and all three digests against the approved
+   release. The earlier public challenge alone cannot authorize recovery.
+2. Compare `challenge.previous` in the receipt against registry history and
+   the last verified release. All three values must be digests or all three
+   must be `null` for a verified first publication. For beta, also verify
+   `challenge.latestBefore` against the stable channel at preflight. A `null`
+   entry requires evidence of an absent tag. Never infer prior values from
+   today's mixed tags. Stop if these checks fail or another writer intervened.
+3. From the repository root, restore the signed values and start an empty
+   event history. Preserve the originals.
 
    ```sh
-   set -e
    node --input-type=module <<'JS'
    import { readFileSync, writeFileSync } from 'node:fs'
-   import { services } from './scripts/ci/image-promotion.mjs'
    const read = path => JSON.parse(readFileSync(path, 'utf8'))
-   const previous = read('previous.json')
-   const values = services.map(service => previous[service])
-   if (!values.every(v => v === null) && !values.every(v => typeof v === 'string' && /^sha256:[a-f0-9]{64}$/.test(v))) {
-     throw new Error('Incomplete previous channel')
+   const migrationReceipt = read('receipt.json')
+   const { previous, latestBefore } = migrationReceipt.challenge
+   const ledger = {
+     ...read('image-set.json'), previous, migrationReceipt,
+     state: 'recovery-required', events: []
    }
-   const ledger = { ...read('image-set.json'), previous, migrationSucceeded: false, state: 'preflight', events: [] }
-   if (ledger.channel === 'beta') ledger.latestBefore = read('latest-before.json')
+   if (ledger.channel === 'beta') ledger.latestBefore = latestBefore
    writeFileSync('reconstructed.json', JSON.stringify(ledger, null, 2), { flag: 'wx' })
    JS
-   node scripts/ci/release-images.mjs migrated reconstructed.json
    ```
 
-4. Preserve the reconstructed file and supporting evidence. Use a copy to
+4. Use a copy and the independently archived evidence to
    [complete the partial promotion](#complete-a-partial-promotion).

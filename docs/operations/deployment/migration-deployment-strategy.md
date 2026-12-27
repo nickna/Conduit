@@ -1,16 +1,18 @@
 # Deploy database migrations
 
 **Even a beta tag can take running APIs out of service.**
-The [production job](../../../.github/workflows/release.yml) runs the standalone
-migrator from the verified Admin image before publishing the three managed
-images. Each API in `Wait` mode checks for its exact schema at startup and
+The [production job](../../../.github/workflows/release.yml) requires a signed
+[operator receipt](operator-migration.md) for the standalone migrator from
+the verified Admin image before publishing the three managed images.
+Each API in `Wait` mode checks for its exact schema at startup and
 on every readiness probe. Reverting image tags leaves the database upgraded.
 
 ## Before tagging
 
-1. Verify the target of `CONDUIT_RELEASE_DATABASE_URL` in the `production`
-   environment and identify every service sharing that database. The release
-   runner needs network access. Compare the ordered history on the primary
+1. Verify the private migration target and identify every service sharing it.
+   Only the authorized operator needs private database connectivity. Configure
+   the temporary public grant in the production environment. Compare the
+   ordered history on the primary
    with the candidate's [migration inventory](../../../scripts/ci/managed-qualification/schema.json)
    (`previous` followed by `upgrade`). Investigate gaps and unknown entries.
    If the history table is missing, stop and confirm this is a fresh install.
@@ -34,13 +36,13 @@ on every readiness probe. Reverting image tags leaves the database upgraded.
 ## Release sequence
 
 1. Follow the [release procedure](../../Versioning.md#prepare-a-release).
-   After registry preflight, the workflow runs the tested Admin digest once
-   for the database, even when publishing for multiple architectures.
+   After registry preflight, the authorized operator runs the tested Admin digest
+   once for the database, even when publishing for multiple architectures.
    Avoid starting a second migrator alongside the release job.
-2. Check the migrator's exit code and logs. The workflow requires exit code
-   `0` to promote tags. [Seeding errors](../../../Shared/ConduitLLM.Configuration/Data/SimpleMigrationService.cs)
-   can still produce `0`. Investigate `Error seeding default data` before
-   sending traffic to the new hosts.
+2. Check the migrator's exit code and logs before signing the receipt. It requires
+   exit code `0`. [Seeding errors](../../../Shared/ConduitLLM.Configuration/Data/SimpleMigrationService.cs)
+   can still produce `0`. Stop on `Error seeding default data` and resolve it
+   before signing or promoting.
 3. Verify migration history and deploy the three digests from `image-set.json`.
    Check `/health/ready` on Admin and Gateway. If promotion stopped, keep
    traffic drained and follow [release recovery](../ci-validation.md#release-recovery).
@@ -97,7 +99,7 @@ the [EF migration tools](../../../scripts/migrations/README.md).
   seeding and message storage. After acquiring it, the next job checks the
   history again. [Lock timeout](../../../Shared/ConduitLLM.Configuration/Data/MigrationStartupOptions.cs)
   `CONDUIT_MIGRATION_LOCK_TIMEOUT_SECONDS` defaults to 300 seconds. The
-  release job sets 600. Zero waits indefinitely for the lock.
+  private release operator sets 600. Zero waits indefinitely for the lock.
 - **The migrator failed.** Check applied migrations and logs before retrying
   the same candidate. For `23514` from `PairFunctionInverseRelationships`,
   follow [function relationship recovery](../function-inverse-relationship-migration.md).

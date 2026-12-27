@@ -2,7 +2,7 @@
 
 A push to `master` runs CI. Pushing a matching `v*` tag starts the
 [release workflow](../.github/workflows/release.yml). **Even a beta tag
-runs the production database migrator before image promotion.** An older
+requires a private production migration and signed receipt before image promotion.** An older
 API can lose readiness while the stable images still point to the previous
 release.
 
@@ -44,10 +44,12 @@ images follow a separate [canary procedure](operations/native-aot-canary.md).
 3. Verify the [target database and migration history](operations/deployment/migration-deployment-strategy.md).
    Complete the [pre-migration steps](operations/dotnet11-managed-qualification.md#managed-rollout-and-rollback-procedure),
    including tested recovery images, backups and draining work. Confirm the
-   recovery set can serve the upgraded schema.
+   recovery set can serve the upgraded schema. Arrange the private operator
+   and temporary [production grant](operations/deployment/operator-migration.md).
 4. Once authorized, push the matching Git tag for the verified commit.
-   The workflow tests candidates, checks the channel, runs the migrator,
-   promotes the image set and creates the GitHub Release. If a step fails,
+   The workflow tests candidates, checks the channel and waits while the
+   operator runs the tested Admin migrator privately. After verifying the
+   signed receipt it promotes the image set and creates the GitHub Release. If a step fails,
    preserve the promotion ledger and follow [release recovery](operations/ci-validation.md#release-recovery).
 
 ## Verify a deployment

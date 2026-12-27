@@ -33,7 +33,7 @@ the controls and records wall time, runner minutes and packaged-lane elapsed tim
 The packaged browser lane also retains a dedicated fixed-fixture benchmark with two
 warmups, seven samples, measured reference comparisons and environment identities.
 
-Before cutting a release, merge its source/version update to master and wait for that exact SHA's `CI required` success. Then push a valid tag such as `v3.1.0` or `v3.2.0-beta.1`. The production environment admits version tags and requires `CONDUIT_RELEASE_DATABASE_URL`. A failed preflight, smoke, scan or migration cannot promote official images. Do not trigger a release to test PR changes.
+Before cutting a release, merge its source/version update to master and wait for that exact SHA's `CI required` success. Arrange an authorized private operator and set the temporary public `CONDUIT_MIGRATION_GRANT` in the protected production environment. Follow the [operator receipt procedure](../../docs/operations/deployment/operator-migration.md) for both stable and beta tags. Keep database credentials off the runner. A failed preflight, smoke, scan, migration or receipt check prevents official image promotion. Do not trigger a release to test PR changes.
 
 Tests have not moved to archive. Use `scripts/ci/run-tests.ps1 -Project PROJECT -Suite NAME -Filter 'Component=TRAIT'` for retained TRX/counts/logs, with isolated Docker/PostgreSQL/Redis infrastructure where required. Main tests run Debug with matching build configuration; release-migration components have separate required ownership. See the CI policy for exact inventories, intentional skips, coverage minima and paid-provider opt-in rules.
 
