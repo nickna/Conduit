@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -114,6 +114,12 @@ test('operator CLI precheck prints no receipt and final signing rechecks private
   checkStatus({...status,id:1,creator:{id:42},created_at:new Date().toISOString()}, request.challenge, request.grant, Date.now());
   refused(run(check,'true'));
   refused(run(sign,'true'));
+  refused(run([...check.slice(0,-1),'.']));
+  if (process.platform !== 'win32') {
+    symlinkSync('key', join(dir,'linked-key'));
+    refused(run([...check.slice(0,-1),'linked-key']));
+    refused(run([...sign.slice(0,-1),'linked-key']));
+  }
   save('log', log.replaceAll('\r\n','\n'));
   refused(run(sign));
   save('log', log);

@@ -1,7 +1,7 @@
 // Run manually on the operator host only. Signs the operator's witnessed
 // result. Does not execute SQL, run a container or publish to GitHub.
 import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
-import { readFileSync, lstatSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { challengeFor, checkStatus, contextFor, statement } from './migration-receipt.mjs';
@@ -71,18 +71,33 @@ export function attest(request) {
   return status;
 }
 
+function readOperatorKey(path) {
+  // Validate and read one descriptor even if the path changes during signing.
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+  const fd = openSync(path, flags);
+  try {
+    const file = fstatSync(fd, {bigint:true});
+    if (!file.isFile() || (process.platform !== 'win32' && (file.mode & 0o077n))) throw new Error();
+    if (constants.O_NOFOLLOW === undefined) {
+      // Windows lacks O_NOFOLLOW. Also require a direct path to the open file.
+      const entry = lstatSync(path, {bigint:true});
+      if (!entry.isFile() || entry.dev !== file.dev || entry.ino !== file.ino) throw new Error();
+    }
+    return createPrivateKey(readFileSync(fd));
+  } finally {
+    closeSync(fd);
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     if (process.argv.length !== 8 || process.env.GITHUB_ACTIONS) throw new Error();
     const checking = process.argv[2] === 'check';
     const [challenge, grant, images, evidence, log] = process.argv.slice(checking ? 3 : 2, -1);
-    const key = process.argv.at(-1);
-    const stat = lstatSync(key);
-    if (!stat.isFile() || (process.platform !== 'win32' && (stat.mode & 0o077))) throw new Error();
     const json = file => JSON.parse(readFileSync(file,'utf8'));
     const request = {
       challenge: json(challenge), grant: json(grant), images: json(images), evidence: json(evidence),
-      key: createPrivateKey(readFileSync(key)),
+      key: readOperatorKey(process.argv.at(-1)),
     };
     if (checking) {
       checkPreflight(request);
