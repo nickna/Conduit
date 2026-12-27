@@ -168,13 +168,24 @@ export function validateWorkflows(workflows, required) {
   require(production.environment === 'production' && !production.if && array(production.needs).includes('candidates') &&
     array(production.needs).includes('metadata'), 'Production must require successful validated candidates and exact-SHA metadata');
   require(!candidates.if && ['metadata', 'docker'].every(id => array(candidates.needs).includes(id)), 'Candidate proof must require complete builds');
-  const commands = production.steps.map(s => s.run ?? '').join('\n');
-  require(commands.includes('release-images.mjs preflight') && commands.includes('release-images.mjs migrated') &&
-    commands.includes('release-images.mjs promote') && commands.includes('i.image+"@"+i.digest'), 'Migration/promotion must use the recorded digest set');
-  const steps = production.steps;
-  const index = term => steps.findIndex(s => s.run?.includes(term));
-  require(index(' preflight ') < index('/app/migrator/') && index('/app/migrator/') < index(' promote '), 'Preflight, migration, promotion ordering is unsafe');
-  require(!steps.some(s => /preflight|promote|migrator/.test(s.run ?? '') && s['continue-on-error']), 'Production gates cannot ignore errors');
+  const steps = production.steps, scripts = steps.filter(s => s.run !== undefined);
+  const [preflight, proof] = scripts;
+  require(production['runs-on'] === 'ubuntu-latest' && !production['continue-on-error'] &&
+    production.permissions?.statuses === 'read' && scripts.length === 2 &&
+    JSON.stringify(steps.map(s => s.uses?.split('@')[0] ?? 'run')) === JSON.stringify([
+      'actions/checkout','actions/download-artifact','docker/setup-buildx-action','docker/login-action',
+      'run','run','softprops/action-gh-release','actions/upload-artifact']) &&
+    steps[0].with?.['persist-credentials'] === false && steps[1].with?.name === 'validated-image-set' &&
+    steps[1].with?.path === 'artifacts/release' && steps[6].if === undefined &&
+    preflight.run === 'node scripts/ci/release-images.mjs preflight artifacts/release/image-set.json artifacts/release/promotion-ledger.json' &&
+    proof.run === 'node scripts/ci/release-images.mjs verified-promotion artifacts/release/promotion-ledger.json' &&
+    steps.indexOf(proof) === steps.indexOf(preflight) + 1 &&
+    scripts.every(s => s.if === undefined && s['continue-on-error'] === undefined && s.shell === undefined) &&
+    !preflight.env && Object.keys(proof.env ?? {}).length === 3 &&
+    proof.env.GH_TOKEN === '${{ github.token }}' && proof.env.RELEASE_SHA === '${{ needs.metadata.outputs.commit_sha }}' &&
+    proof.env.MIGRATION_GRANT === '${{ vars.CONDUIT_MIGRATION_GRANT }}' &&
+    !JSON.stringify(production).includes('CONDUIT_RELEASE_DATABASE_URL'),
+    'Require serialized registry preflight, mandatory operator proof and promotion of the exact candidate set');
   const scans = candidates.steps.filter(s => s.uses?.startsWith('aquasecurity/trivy-action@'));
   require(scans.length === 3 && scans.every(s => /^\$\{\{ steps\.images\.outputs\.(admin|http|webadmin) \}\}$/.test(s.with['image-ref'])),
     'Scan all three immutable candidate identities');

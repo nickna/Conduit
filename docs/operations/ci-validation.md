@@ -129,12 +129,15 @@ Keep the original artifact for review.
 
 **Pause production dispatches.** Check for running and queued releases.
 Keep the channel frozen through verification. The [production job](../../.github/workflows/release.yml)
-serializes preflight, migration, image promotion and GitHub Release creation.
+serializes preflight, the [private migration and receipt check](deployment/operator-migration.md),
+image promotion and GitHub Release creation. Stop any active private migrator
+or wait for it to finish safely before recovery. Losing the job does not
+terminate a private migration.
 Each registry write is separate. The manual recovery command runs outside
 that job's lock.
 
 Save the failed run's logs and `production-promotion-ledger` artifact.
-Inspect `promotion-ledger.json` for `state`, `migrationSucceeded`, `previous`,
+Inspect `promotion-ledger.json` for `state`, `migrationSucceeded`, `migrationReceipt`, `previous`,
 `events`, `failure` and `rollbackFailure`. If the ledger is missing and a
 write may have started, [reconstruct it](#lost-promotion-ledger) before
 attempting recovery.
@@ -159,7 +162,10 @@ attempting recovery.
 | `promoting`, `recovery-required` or an interrupted write | [Complete the original promotion](#complete-a-partial-promotion) only after checking that no other release intervened. |
 | `promoted` with no GitHub Release | Verify the channel and any beta checks, then rerun the failed production job to finish publication. |
 
-A production rerun repeats preflight and the idempotent migration. After
+A production rerun repeats preflight and generates a fresh challenge.
+First reconcile the database and the prior operator's logs. Reauthorize the
+operator and target, then follow the private procedure again only after
+confirming that repeating the migration is safe. No receipt can be reused. After
 publication, verify the attached `image-set.json` against the tag, SHA and
 all three live digests. Follow the [managed rollout procedure](dotnet11-managed-qualification.md#managed-rollout-and-rollback-procedure)
 to deploy the set together.
@@ -189,8 +195,9 @@ checkout of the failed release commit. A mixed channel fails normal preflight.
 
 1. Save the failed run's `validated-image-set` artifact as `image-set.json`.
    Verify its SHA, version, channel and three candidate digests against the tag
-   and run logs. Confirm that preflight and the migration step using that Admin
-   digest **both succeeded in that attempt**. Stop if evidence is missing.
+   and run logs. Confirm that preflight and verification of the signed receipt
+   for that Admin digest **both succeeded in that attempt**. Match the original
+   challenge, operator status, grant and private evidence. Stop if evidence is missing.
 2. Use registry history and the last verified release for that channel to
    establish the three digests immediately before the first channel write.
    Record them in `previous.json` as an object keyed by `admin`, `http` and

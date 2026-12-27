@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { missingManifest, preflight, promote } from './image-promotion.mjs';
+import { verifiedPromotion } from './migration-receipt.mjs';
 
 const [command, input, output] = process.argv.slice(2);
 const read = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -23,8 +24,12 @@ const registry = {
 };
 if (command === 'preflight') {
   save(output, await preflight(read(input), registry));
+} else if (command === 'verified-promotion') {
+  await verifiedPromotion(read(input), registry, ledger => save(input, ledger));
+} else if (process.env.GITHUB_ACTIONS) {
+  throw new Error('Manual recovery commands are unavailable in Actions');
 } else if (command === 'migrated') {
   const ledger = read(input); ledger.migrationSucceeded = true; save(input, ledger);
 } else if (command === 'promote' || command === 'recover') {
   await promote(read(input), registry, ledger => save(input, ledger));
-} else throw new Error('Expected preflight, migrated, promote or recover');
+} else throw new Error('Expected preflight, verified-promotion or a local recovery command');

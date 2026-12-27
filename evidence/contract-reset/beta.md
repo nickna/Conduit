@@ -59,10 +59,11 @@ and [Admin changes](../../docs/api-guides/admin-contract-migration.md).
 
 ## Blockers before tagging
 
-1. The production environment allows `v*` tags. Neither that environment
-   nor the repository listed the `CONDUIT_RELEASE_DATABASE_URL` secret
-   used by the [release job](../../.github/workflows/release.yml). Confirm
-   the target, access and affected hosts before configuring it.
+1. At the time of this review the production environment allowed `v*` tags.
+   Neither that environment nor the repository listed the former
+   `CONDUIT_RELEASE_DATABASE_URL` secret. The updated release procedure requires
+   a [temporary operator grant](../../docs/operations/deployment/operator-migration.md).
+   Confirm the target, access and affected hosts before authorizing it.
 2. The target's migration history, drain, backup restoration and a tested
    recovery image set remain unverified. The [inventory](../../scripts/ci/managed-qualification/schema.json)
    has 60 migrations through `20261214025428_AddModelCostCatalogSources`.
