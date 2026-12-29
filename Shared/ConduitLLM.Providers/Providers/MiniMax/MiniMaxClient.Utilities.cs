@@ -197,6 +197,21 @@ namespace ConduitLLM.Providers.MiniMax
             return response;
         }
 
+        private static void ValidateChatUsage(MiniMaxUsage? usage, System.Text.Json.JsonElement? error)
+        {
+            // Input, cached input and output have different rates. A total alone
+            // cannot establish a charge. Let the gateway retain uncertain spend.
+            if (error.HasValue || usage?.PromptTokens is not int input || input < 0 ||
+                usage.CompletionTokens is not int output || output < 0 ||
+                (long)input + output > int.MaxValue ||
+                (usage.TotalTokens is int total && total != input + output) ||
+                (usage.PromptTokensDetails?.CachedTokens is int cached && (cached < 0 || cached > input)))
+            {
+                throw new ConduitLLM.Core.Exceptions.LLMCommunicationException(
+                    "MiniMax did not return consistent input and output token counts.");
+            }
+        }
+
         private static Usage ConvertUsage(MiniMaxUsage usage) => new()
         {
             PromptTokens = usage.PromptTokens,

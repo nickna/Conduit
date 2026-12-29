@@ -53,6 +53,19 @@ Confirm media access and [applicable rates](https://platform.minimax.io/docs/pri
 separately. Set cache-read prices per million tokens. MiniMax includes cache
 hits in prompt totals, and Conduit separates them for billing.
 
+For `MiniMax-M4` and `MiniMax-M3.1-Flash`, map the public alias to the exact
+provider model. Both streaming and regular calls use
+[Chat Completions](https://platform.minimax.io/docs/api-reference/text-openai-api).
+The gateway caps generation at the enforced reservation and requests upstream
+stream usage even when the caller omits `stream_options.include_usage`.
+The caller's option still controls whether it receives a usage event.
+
+The final report must distinguish input from output and place cache hits within
+the input count. Streams also require the `[DONE]` marker. A total alone cannot
+price both token types. Investigate incomplete or inconsistent reports using
+the [provider usage procedure](../operations/indeterminate-streaming-usage.md).
+Never replay a request to reconstruct its charge.
+
 For [v1 text-to-video](https://platform.minimax.io/docs/api-reference/video-generation-t2v),
 configure per-video prices for each supported resolution and duration.
 

@@ -10,6 +10,7 @@ using ConduitLLM.Core;
 using ConduitLLM.Core.Interfaces;
 using ConduitLLM.Core.Models;
 using ConduitLLM.Core.Services;
+using ConduitLLM.Gateway.Billing;
 using ConduitLLM.Gateway.Endpoints;
 using ConduitLLM.Gateway.Middleware;
 using ConduitLLM.Gateway.Options;
@@ -66,6 +67,7 @@ public sealed class MiniMaxStreamingAccountingTests
         Assert.Contains("text/event-stream", factory.Accept);
         using var request = JsonDocument.Parse(factory.RequestBody);
         Assert.True(request.RootElement.GetProperty("stream").GetBoolean());
+        Assert.False(request.RootElement.TryGetProperty("stream_options", out _));
         Assert.Equal("test-model", request.RootElement.GetProperty("model").GetString());
         Assert.Equal("hello", request.RootElement.GetProperty("messages")[0].GetProperty("content").GetString());
     }
@@ -164,16 +166,74 @@ public sealed class MiniMaxStreamingAccountingTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GatewayStream_AccountsReportedUsageExactlyOnce(bool usageOnly)
+    [InlineData("MiniMax-M4", null, null, 4096, "max_completion_tokens", 4096)]
+    [InlineData("MiniMax-M3.1-Flash", 60000, null, 32768, "max_tokens", 32768)]
+    [InlineData("MiniMax-M4", null, 50000, 32768, "max_completion_tokens", 32768)]
+    [InlineData("MiniMax-M3.1-Flash", null, 32, 32, "max_completion_tokens", 32)]
+    [InlineData("MiniMax-M4", 42, null, 42, "max_tokens", 42)]
+    public async Task StreamChatCompletionAsync_RequestsTotalsAndHonorsEnforcedLimit(
+        string model, int? legacy, int? completion, int reserved, string field, int expected)
     {
+        var request = CreateRequest();
+        request.Model = model;
+        request.MaxTokens = legacy;
+        request.MaxCompletionTokens = completion;
+        request.ReasoningEffort = "low";
+        request.Temperature = 0.3;
+        request.TopP = 0.9;
+        request.StreamOptions = new StreamOptions { IncludeUsage = false };
+        var estimator = new Mock<IChatSpendEstimator>();
+        estimator.Setup(item => item.EstimateMaximumCostAsync(request, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatSpendEstimate(true, 1m, 32, reserved, 3));
+        var reservations = new Mock<ISpendReservationService>();
+        reservations.Setup(item => item.ReserveAsync(42, It.IsAny<string>(), 1m))
+            .ReturnsAsync(new SpendReservationResult(SpendReservationOutcome.Reserved, 1m));
+        var admission = new ChatSpendAdmission(estimator.Object, reservations.Object,
+            new BillingAdmissionOptions { Mode = BillingAdmissionMode.Enforce }, NullLogger.Instance);
+        Assert.Null(await admission.ReserveAsync(request, 42, new RequestAccountingContext(), CancellationToken.None));
+
+        var factory = new SseHttpClientFactory(ContentFrame, FinalFrame);
+        await foreach (var _ in CreateClient(factory).StreamChatCompletionAsync(request)) { }
+
+        Assert.Equal("/v1/chat/completions", factory.RequestUri.AbsolutePath);
+        using var document = JsonDocument.Parse(factory.RequestBody);
+        var wire = document.RootElement;
+        Assert.True(wire.GetProperty("stream_options").GetProperty("include_usage").GetBoolean());
+        Assert.True(wire.GetProperty("stream").GetBoolean());
+        Assert.Equal(expected, wire.GetProperty(field).GetInt32());
+        Assert.False(wire.TryGetProperty(field == "max_tokens" ? "max_completion_tokens" : "max_tokens", out _));
+        Assert.Equal(model, wire.GetProperty("model").GetString());
+        Assert.Equal("low", wire.GetProperty("reasoning_effort").GetString());
+        Assert.Equal(0.3, wire.GetProperty("temperature").GetDouble());
+        Assert.Equal(0.9, wire.GetProperty("top_p").GetDouble());
+        Assert.Equal("hello", wire.GetProperty("messages")[0].GetProperty("content").GetString());
+        Assert.False(wire.GetProperty("messages")[0].TryGetProperty("name", out _));
+        Assert.False(request.StreamOptions.IncludeUsage);
+        Assert.Equal(legacy, request.MaxTokens);
+        Assert.Equal(completion, request.MaxCompletionTokens);
+        Assert.DoesNotContain("ReservedOutputTokenLimit", JsonSerializer.Serialize(request));
+    }
+
+    [Theory]
+    [InlineData(false, "test-model", false)]
+    [InlineData(true, "test-model", false)]
+    [InlineData(true, "MiniMax-M4", false)]
+    [InlineData(true, "MiniMax-M3.1-Flash", true)]
+    public async Task GatewayStream_AccountsReportedUsageExactlyOnce(bool usageOnly, string model, bool includeUsage)
+    {
+        var chat = CreateRequest();
+        chat.Model = model;
+        chat.StreamOptions = new StreamOptions { IncludeUsage = includeUsage };
         var finalFrame = usageOnly
-            ? """{"id":"minimax-1","choices":null,"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}"""
+            ? """{"id":"minimax-1","choices":[],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}"""
             : FinalFrame;
-        var provider = CreateClient(new SseHttpClientFactory(ContentFrame, finalFrame));
+        const string stopFrame = """{"id":"minimax-1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}""";
+        var factory = usageOnly && model != "test-model"
+            ? new SseHttpClientFactory(ContentFrame, stopFrame, finalFrame)
+            : new SseHttpClientFactory(ContentFrame, finalFrame);
+        var provider = CreateClient(factory);
         var clients = new Mock<ILLMClientFactory>();
-        clients.Setup(service => service.GetClientAsync("test-model", It.IsAny<CancellationToken>()))
+        clients.Setup(service => service.GetClientAsync(model, It.IsAny<CancellationToken>()))
             .ReturnsAsync(provider);
         var estimator = new Mock<IUsageEstimationService>(MockBehavior.Strict);
         using var services = new ServiceCollection().BuildServiceProvider();
@@ -190,7 +250,7 @@ public sealed class MiniMaxStreamingAccountingTests
             httpContextAccessor: new HttpContextAccessor { HttpContext = context });
         var pricing = new Mock<ICostCalculationService>();
         pricing.Setup(service => service.CalculateCostAsync(
-                "test-model", It.IsAny<Usage>(), It.IsAny<CancellationToken>()))
+                model, It.IsAny<Usage>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(0.01m);
         var spend = new Mock<IBatchSpendUpdateService>();
         spend.SetupGet(service => service.IsHealthy).Returns(true);
@@ -201,7 +261,7 @@ public sealed class MiniMaxStreamingAccountingTests
         writer.Setup(service => service.LogRequestAsync(It.IsAny<LogRequestDto>()))
             .Callback<LogRequestDto>(logs.Add).Returns(Task.CompletedTask);
         var middleware = new UsageTrackingMiddleware(
-            async _ => { await endpoints.CreateChatCompletion(CreateRequest()); },
+            async _ => { await endpoints.CreateChatCompletion(chat); },
             NullLogger<UsageTrackingMiddleware>.Instance);
 
         await middleware.InvokeAsync(context, pricing.Object, spend.Object, writer.Object,
@@ -213,7 +273,14 @@ public sealed class MiniMaxStreamingAccountingTests
         AssertUsage(accounting.ProviderUsage.Usage);
         Assert.False(accounting.IsIndeterminate);
         Assert.Empty(estimator.Invocations);
-        pricing.Verify(service => service.CalculateCostAsync("test-model",
+        if (model != "test-model")
+        {
+            using var upstream = JsonDocument.Parse(factory.RequestBody);
+            Assert.True(upstream.RootElement.GetProperty("stream_options").GetProperty("include_usage").GetBoolean());
+            var sse = Encoding.UTF8.GetString(((MemoryStream)context.Response.Body).ToArray());
+            Assert.Equal(includeUsage, sse.Contains("\"prompt_tokens\"", StringComparison.Ordinal));
+        }
+        pricing.Verify(service => service.CalculateCostAsync(model,
             It.Is<Usage>(usage => usage.PromptTokens == 1 && usage.CompletionTokens == 1 && usage.TotalTokens == 2),
             It.IsAny<CancellationToken>()), Times.Once);
         spend.Verify(service => service.QueueSpendUpdateAsync(42, 0.01m, It.IsAny<DateTime?>()), Times.Once);
@@ -222,6 +289,64 @@ public sealed class MiniMaxStreamingAccountingTests
         Assert.Equal(1, log.OutputTokens);
         Assert.Equal(0.01m, log.Cost);
         writer.Verify(service => service.LogRequestAsync(It.IsAny<LogRequestDto>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"total_tokens\":2}")]
+    [InlineData("{\"prompt_tokens\":1}")]
+    [InlineData("{\"completion_tokens\":1}")]
+    [InlineData("{\"prompt_tokens\":1,\"completion_tokens\":-1}")]
+    [InlineData("{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":3}")]
+    [InlineData("{\"prompt_tokens\":1,\"completion_tokens\":1,\"prompt_tokens_details\":{\"cached_tokens\":2}}")]
+    public async Task ModernChat_RejectsUnpriceableUsageOnBothTransports(string usage)
+    {
+        var frame = $$$"""{"id":"m","choices":[],"usage":{{{usage}}}}""";
+        var request = CreateRequest();
+        request.Model = "MiniMax-M4";
+        request.Stream = false;
+        var client = CreateClient(new SseHttpClientFactory { Body = frame, Mime = "application/json" });
+        await Assert.ThrowsAnyAsync<ConduitLLM.Core.Exceptions.ConduitException>(
+            () => client.CreateChatCompletionAsync(request));
+        await RejectModernStreamAsync(new SseHttpClientFactory(ContentFrame, FinalFrame, frame));
+    }
+
+    [Fact]
+    public async Task ModernStream_CannotSettleFromAnEarlierFrameAfterFailure()
+    {
+        await RejectModernStreamAsync(new SseHttpClientFactory(ContentFrame));
+        await RejectModernStreamAsync(new SseHttpClientFactory(ContentFrame, FinalFrame, "{"));
+        await RejectModernStreamAsync(new SseHttpClientFactory(ContentFrame, FinalFrame, """{"error":{"message":"failed"}}"""));
+        await RejectModernStreamAsync(new SseHttpClientFactory { Body = $"data: {FinalFrame}\n\n" });
+    }
+
+    private static async Task RejectModernStreamAsync(SseHttpClientFactory factory)
+    {
+        var request = CreateRequest();
+        request.Model = "MiniMax-M3.1-Flash";
+        var client = CreateClient(factory);
+        await Assert.ThrowsAnyAsync<ConduitLLM.Core.Exceptions.ConduitException>(async () =>
+        {
+            await foreach (var chunk in client.StreamChatCompletionAsync(request))
+            {
+                Assert.Null(chunk.Usage);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task ModernStream_PublishesOnlyTheRevisedCountsAfterStop()
+    {
+        const string revision = """{"id":"minimax-1","choices":[],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}""";
+        var client = CreateClient(new SseHttpClientFactory(ContentFrame, FinalFrame, revision));
+        var request = CreateRequest();
+        request.Model = "MiniMax-M4";
+        var reports = new List<Usage>();
+        await foreach (var chunk in client.StreamChatCompletionAsync(request))
+        {
+            if (chunk.Usage is { } usage) reports.Add(usage);
+        }
+        Assert.Equal(5, Assert.Single(reports).TotalTokens);
     }
 
     private static void AssertUsage(Usage usage)
@@ -252,6 +377,8 @@ public sealed class MiniMaxStreamingAccountingTests
 
     private sealed class SseHttpClientFactory(params string[] frames) : IHttpClientFactory
     {
+        public string Body { get; init; }
+        public string Mime { get; init; } = "text/event-stream";
         private string ResponseBody { get; } =
             string.Join("\n\n", frames.Select(frame => $"data: {frame}")) + "\n\ndata: [DONE]\n\n";
 
@@ -276,8 +403,8 @@ public sealed class MiniMaxStreamingAccountingTests
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(
-                        fixture.ResponseBody,
-                        Encoding.UTF8, "text/event-stream")
+                        fixture.Body ?? fixture.ResponseBody,
+                        Encoding.UTF8, fixture.Mime)
                 };
             }
         }

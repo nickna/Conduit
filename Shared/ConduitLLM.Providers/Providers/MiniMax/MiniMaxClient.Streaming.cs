@@ -37,7 +37,7 @@ namespace ConduitLLM.Providers.MiniMax
         {
             using var httpClient = CreateHttpClient(apiKey);
             var miniMaxRequest = CreateChatRequest(request, stream: true);
-            var endpoint = $"{_baseUrl}/v1/text/chatcompletion_v2";
+            var endpoint = ChatEndpoint(miniMaxRequest);
 
             if (Logger.IsEnabled(LogLevel.Debug))
             {
@@ -61,13 +61,13 @@ namespace ConduitLLM.Providers.MiniMax
                 cancellationToken);
             var reportedUsage = false;
 
-            await foreach (var chunk in Core.Utilities.StreamHelper
-                .ProcessSseStreamAsync<MiniMaxStreamChunk>(
-                    response,
-                    MiniMaxStreamJsonContext.Default.MiniMaxStreamChunk,
-                    Logger,
-                    cancellationToken)
-                .WithCancellation(cancellationToken))
+            var modern = UsesChatCompletions(miniMaxRequest.Model);
+            var metadata = MiniMaxStreamJsonContext.Default.MiniMaxStreamChunk;
+            var frames = modern
+                ? Core.Utilities.StreamHelper.ProcessCompleteSseStreamAsync(response, metadata, cancellationToken)
+                : Core.Utilities.StreamHelper.ProcessSseStreamAsync(response, metadata, Logger, cancellationToken);
+            MiniMaxStreamChunk? latestReport = null;
+            await foreach (var chunk in frames.WithCancellation(cancellationToken))
             {
                 if (cancellationToken.IsCancellationRequested)
                 {
@@ -91,6 +91,15 @@ namespace ConduitLLM.Providers.MiniMax
                     throw new LLMCommunicationException($"MiniMax error: {baseResp.StatusMsg}");
                 }
 
+                if (modern && chunk.Error.HasValue)
+                {
+                    throw new LLMCommunicationException("MiniMax returned an error during streaming.");
+                }
+                if (modern && chunk.Usage != null)
+                {
+                    latestReport = chunk;
+                }
+
                 ChatCompletionChunk convertedChunk;
                 try
                 {
@@ -109,6 +118,18 @@ namespace ConduitLLM.Providers.MiniMax
                         conversionException);
                 }
 
+                if (modern)
+                {
+                    // A later event can revise usage after finish_reason. Forward content
+                    // immediately but publish a single usage event only after [DONE].
+                    convertedChunk.Usage = null;
+                    if (convertedChunk.Choices.Count > 0)
+                    {
+                        yield return convertedChunk;
+                    }
+                    continue;
+                }
+
                 if (!reportedUsage && convertedChunk.Usage is { } chunkUsage &&
                     (chunkUsage.PromptTokens > 0 ||
                      chunkUsage.CompletionTokens > 0 ||
@@ -121,6 +142,22 @@ namespace ConduitLLM.Providers.MiniMax
                 yield return convertedChunk;
             }
 
+            if (modern)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ValidateChatUsage(latestReport?.Usage, latestReport?.Error);
+                var usage = ConvertUsage(latestReport!.Usage!);
+                RecordUsage(usage, "StreamChatCompletion");
+                yield return new ChatCompletionChunk
+                {
+                    Id = latestReport.Id ?? Guid.NewGuid().ToString(),
+                    Object = "chat.completion.chunk",
+                    Created = latestReport.Created ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                    Model = request.Model ?? ProviderModelId,
+                    Choices = [],
+                    Usage = usage
+                };
+            }
             Logger.LogDebug("MiniMax streaming completed");
         }
 

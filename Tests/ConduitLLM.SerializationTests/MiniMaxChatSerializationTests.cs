@@ -96,6 +96,132 @@ public sealed class MiniMaxChatSerializationTests
     }
 
     [Theory]
+    [InlineData("MiniMax-M4", false)]
+    [InlineData("MiniMax-M4", true)]
+    [InlineData("MiniMax-M3.1-Flash", false)]
+    [InlineData("MiniMax-M3.1-Flash", true)]
+    public async Task CurrentModels_PreserveOptionsAndOnlyRequestStreamUsageWhenStreaming(string model, bool stream)
+    {
+        using var handler = new ChatHandler(stream);
+        var client = new MiniMaxClient(
+            new Provider { Id = 1, ProviderName = "fixture", ProviderType = ProviderType.MiniMax, BaseUrl = "https://provider.invalid" },
+            new ProviderKeyCredential { Id = 1, ProviderId = 1, ApiKey = "fixture-key" },
+            model, new DebugLogger(), new ClientFactory(handler));
+        var request = new ChatCompletionRequest
+        {
+            Model = model,
+            MaxCompletionTokens = 17,
+            ReasoningEffort = "medium",
+            Messages = [new Message { Role = "user", Content = "test" }]
+        };
+
+        if (stream)
+        {
+            var totals = new List<Usage>();
+            await foreach (var chunk in client.StreamChatCompletionAsync(request))
+                if (chunk.Usage != null) totals.Add(chunk.Usage);
+            Assert.Equal(1, Assert.Single(totals).CachedInputTokens);
+        }
+        else
+        {
+            var response = await client.CreateChatCompletionAsync(request);
+            Assert.Equal(1, response.Usage!.CachedInputTokens);
+        }
+
+        Assert.Equal("https://provider.invalid/v1/chat/completions", handler.Endpoint!.AbsoluteUri);
+        using var document = JsonDocument.Parse(handler.SubmittedBody!);
+        var body = document.RootElement;
+        Assert.Equal(model, body.GetProperty("model").GetString());
+        Assert.Equal(17, body.GetProperty("max_completion_tokens").GetInt32());
+        Assert.False(body.TryGetProperty("max_tokens", out _));
+        Assert.Equal("medium", body.GetProperty("reasoning_effort").GetString());
+        Assert.Equal(stream, body.GetProperty("stream").GetBoolean());
+        Assert.Equal(stream, body.TryGetProperty("stream_options", out var streamOptions));
+        if (stream) Assert.True(streamOptions.GetProperty("include_usage").GetBoolean());
+        Assert.Null(request.StreamOptions);
+    }
+
+    [Theory]
+    [InlineData("MiniMax-M4", "public-fast", false, 100, 17)]
+    [InlineData("MiniMax-M4", "public-fast", true, null, 17)]
+    [InlineData("MiniMax-M3.1-Flash", "MiniMax-M4", false, null, 17)]
+    [InlineData("MiniMax-M3.1-Flash", "MiniMax-M4", true, 12, 12)]
+    public async Task MappedAlias_UsesProviderModelAndReservationWhilePreservingCallerModel(
+        string providerModel, string alias, bool stream, int? declared, int expected)
+    {
+        using var handler = new ChatHandler(stream);
+        var client = new MiniMaxClient(
+            new Provider { Id = 1, ProviderName = "fixture", ProviderType = ProviderType.MiniMax, BaseUrl = "https://provider.invalid" },
+            new ProviderKeyCredential { Id = 1, ProviderId = 1, ApiKey = "fixture-key" },
+            providerModel, new DebugLogger(), new ClientFactory(handler));
+        var request = new ChatCompletionRequest
+        {
+            Model = alias,
+            SelectedMappingId = 42,
+            MaxCompletionTokens = declared,
+            ReservedOutputTokenLimit = 17,
+            StreamOptions = new StreamOptions { IncludeUsage = false },
+            Messages = [new Message { Role = "user", Content = "test" }]
+        };
+
+        if (stream)
+        {
+            var chunks = new List<ChatCompletionChunk>();
+            await foreach (var chunk in client.StreamChatCompletionAsync(request))
+                chunks.Add(chunk);
+            Assert.NotEmpty(chunks);
+            Assert.All(chunks, chunk => Assert.Equal(alias, chunk.Model));
+        }
+        else
+        {
+            Assert.Equal(alias, (await client.CreateChatCompletionAsync(request)).Model);
+        }
+
+        Assert.Equal("/v1/chat/completions", handler.Endpoint!.AbsolutePath);
+        using var document = JsonDocument.Parse(handler.SubmittedBody!);
+        var body = document.RootElement;
+        Assert.Equal(providerModel, body.GetProperty("model").GetString());
+        Assert.Equal(expected, body.GetProperty("max_completion_tokens").GetInt32());
+        Assert.False(body.TryGetProperty("max_tokens", out _));
+        Assert.Equal(stream, body.TryGetProperty("stream_options", out var options));
+        if (stream) Assert.True(options.GetProperty("include_usage").GetBoolean());
+        Assert.Equal(alias, request.Model);
+        Assert.Equal(declared, request.MaxCompletionTokens);
+        Assert.False(request.StreamOptions.IncludeUsage);
+    }
+
+    [Theory]
+    [InlineData("", 42, "MiniMax-M4", "MiniMax-M4", true)]
+    [InlineData("Unknown", 42, "MiniMax-M4", "MiniMax-M4", true)]
+    [InlineData("default-model-id", null, "MiniMax-M4", "MiniMax-M4", true)]
+    [InlineData("provider-model", null, "legacy", "legacy", false)]
+    [InlineData("MiniMax-M4", null, "public-fast", "MiniMax-M4", true)]
+    [InlineData("legacy", 42, "MiniMax-M4", "legacy", false)]
+    public async Task StreamProtocol_FollowsMappedModelOrUnmappedRequestFallback(
+        string providerModel, int? mappingId, string alias, string expectedModel, bool modern)
+    {
+        using var handler = new ChatHandler(true);
+        var client = new MiniMaxClient(
+            new Provider { Id = 1, ProviderName = "fixture", ProviderType = ProviderType.MiniMax, BaseUrl = "https://provider.invalid" },
+            new ProviderKeyCredential { Id = 1, ProviderId = 1, ApiKey = "fixture-key" },
+            providerModel, new DebugLogger(), new ClientFactory(handler));
+        var request = new ChatCompletionRequest
+        {
+            Model = alias, SelectedMappingId = mappingId, MaxTokens = 9,
+            Messages = [new Message { Role = "user", Content = "test" }]
+        };
+
+        await foreach (var _ in client.StreamChatCompletionAsync(request)) { }
+
+        Assert.Equal(modern ? "/v1/chat/completions" : "/v1/text/chatcompletion_v2", handler.Endpoint!.AbsolutePath);
+        using var document = JsonDocument.Parse(handler.SubmittedBody!);
+        var body = document.RootElement;
+        Assert.Equal(expectedModel, body.GetProperty("model").GetString());
+        Assert.Equal(9, body.GetProperty("max_tokens").GetInt32());
+        Assert.Equal(modern, body.TryGetProperty("stream_options", out _));
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.OK, """{"object":"list","data":[{"id":"MiniMax-M4","owned_by":"minimax"}]}""", true)]
     [InlineData(HttpStatusCode.OK, """{"base_resp":{"status_code":1004},"object":"list","data":[]}""", false)]
     [InlineData(HttpStatusCode.OK, """{"object":"list","data":[{}]}""", false)]
