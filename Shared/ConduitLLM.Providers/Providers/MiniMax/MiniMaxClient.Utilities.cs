@@ -201,11 +201,16 @@ namespace ConduitLLM.Providers.MiniMax
         {
             // Input, cached input and output have different rates. A total alone
             // cannot establish a charge. Let the gateway retain uncertain spend.
-            if (error.HasValue || usage?.PromptTokens is not int input || input < 0 ||
-                usage.CompletionTokens is not int output || output < 0 ||
-                (long)input + output > int.MaxValue ||
-                (usage.TotalTokens is int total && total != input + output) ||
-                (usage.PromptTokensDetails?.CachedTokens is int cached && (cached < 0 || cached > input)))
+            if (error.HasValue || usage?.PromptTokens is not int input || usage.CompletionTokens is not int output)
+            {
+                throw new ConduitLLM.Core.Exceptions.LLMCommunicationException(
+                    "MiniMax did not return input and output token counts.");
+            }
+
+            var sum = (long)input + output;
+            var cached = usage.PromptTokensDetails?.CachedTokens ?? 0;
+            if (input < 0 || output < 0 || sum > int.MaxValue || cached < 0 || cached > input ||
+                (usage.TotalTokens is int total && total != sum))
             {
                 throw new ConduitLLM.Core.Exceptions.LLMCommunicationException(
                     "MiniMax did not return consistent input and output token counts.");

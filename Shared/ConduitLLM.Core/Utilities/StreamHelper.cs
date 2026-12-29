@@ -168,6 +168,9 @@ namespace ConduitLLM.Core.Utilities
 
             string? line;
             string dataBuffer = string.Empty;
+            // Strict accounting streams may split a JSON event across multiple data lines.
+            const int maxEventChars = 1024 * 1024;
+            var eventData = requireDone ? new StringBuilder() : null;
             int lineCount = 0;
 
             while (!cancellationToken.IsCancellationRequested)
@@ -185,6 +188,11 @@ namespace ConduitLLM.Core.Utilities
                 if (string.IsNullOrEmpty(line))
                 {
                     // Empty line indicates the end of an event
+                    if (eventData is { Length: > 0 })
+                    {
+                        dataBuffer = eventData.ToString();
+                        eventData.Clear();
+                    }
                     if (!string.IsNullOrEmpty(dataBuffer))
                     {
                         // Process the complete event data
@@ -212,14 +220,22 @@ namespace ConduitLLM.Core.Utilities
                 // Process data lines
                 if (line.StartsWith("data:"))
                 {
-                    var value = line.AsSpan(5).TrimStart().ToString();
-                    dataBuffer = requireDone && dataBuffer.Length != 0 ? dataBuffer + "\n" + value : value;
+                    var value = line.AsSpan(5).TrimStart();
+                    if (eventData is null)
+                    {
+                        dataBuffer = value.ToString();
+                        continue;
+                    }
+                    if (eventData.Length != 0) eventData.Append('\n');
+                    if (value.Length > maxEventChars - eventData.Length)
+                        throw new LLMCommunicationException("Provider stream event exceeded the size limit.");
+                    eventData.Append(value);
                 }
             }
             if (requireDone)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (dataBuffer != "[DONE]")
+                if (eventData?.ToString() != "[DONE]")
                 {
                     throw new LLMCommunicationException("Provider stream ended without a completion marker.");
                 }

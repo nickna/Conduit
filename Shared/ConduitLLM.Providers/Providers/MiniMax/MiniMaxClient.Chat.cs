@@ -81,17 +81,16 @@ namespace ConduitLLM.Providers.MiniMax
         {
             // The router leaves the public alias on the request. Select the protocol,
             // token bound and wire model together from the actual provider mapping.
-            if (UsesChatCompletions(ProviderModelId) ||
-                (request.SelectedMappingId.HasValue &&
-                 !string.IsNullOrWhiteSpace(ProviderModelId) &&
-                 !string.Equals(ProviderModelId, "Unknown", StringComparison.OrdinalIgnoreCase) &&
-                 !string.Equals(ProviderModelId, "default-model-id", StringComparison.OrdinalIgnoreCase)))
+            if (request.SelectedMappingId.HasValue &&
+                !string.IsNullOrWhiteSpace(ProviderModelId) &&
+                !string.Equals(ProviderModelId, "Unknown", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(ProviderModelId, "default-model-id", StringComparison.OrdinalIgnoreCase))
             {
                 return ProviderModelId;
             }
 
-            // Unmapped legacy clients and provider-only lookups specify the model per call.
-            return request.Model ?? ProviderModelId;
+            // Direct clients can override the configured default on each call.
+            return string.IsNullOrWhiteSpace(request.Model) ? ProviderModelId : request.Model;
         }
 
         private MiniMaxChatCompletionRequest CreateChatRequest(

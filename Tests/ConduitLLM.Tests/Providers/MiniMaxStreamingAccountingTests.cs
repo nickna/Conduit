@@ -335,10 +335,20 @@ public sealed class MiniMaxStreamingAccountingTests
     }
 
     [Fact]
+    public async Task ModernStream_RejectsOversizedMultilineEventEvenWithValidUsage()
+    {
+        var padding = new string('x', 1024);
+        var lines = string.Concat(Enumerable.Repeat($"data: \"{padding}\",\n", 1024));
+        var body = $"data: {{\"padding\":[\n{lines}data: \"\"]}}\n\ndata: {FinalFrame}\n\ndata: [DONE]\n\n";
+        await RejectModernStreamAsync(new SseHttpClientFactory { Body = body });
+    }
+
+    [Fact]
     public async Task ModernStream_PublishesOnlyTheRevisedCountsAfterStop()
     {
-        const string revision = """{"id":"minimax-1","choices":[],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}""";
-        var client = CreateClient(new SseHttpClientFactory(ContentFrame, FinalFrame, revision));
+        const string revision = """{"id":"minimax-1","choices":[],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5,"prompt_tokens_details":{"cached_tokens":1}}}""";
+        var multiline = revision.Replace(",\"usage\"", ",\ndata: \"usage\"", StringComparison.Ordinal);
+        var client = CreateClient(new SseHttpClientFactory(ContentFrame, FinalFrame, multiline));
         var request = CreateRequest();
         request.Model = "MiniMax-M4";
         var reports = new List<Usage>();
@@ -346,7 +356,11 @@ public sealed class MiniMaxStreamingAccountingTests
         {
             if (chunk.Usage is { } usage) reports.Add(usage);
         }
-        Assert.Equal(5, Assert.Single(reports).TotalTokens);
+        var final = Assert.Single(reports);
+        Assert.Equal(3, final.PromptTokens);
+        Assert.Equal(2, final.CompletionTokens);
+        Assert.Equal(5, final.TotalTokens);
+        Assert.Equal(1, final.CachedInputTokens);
     }
 
     private static void AssertUsage(Usage usage)

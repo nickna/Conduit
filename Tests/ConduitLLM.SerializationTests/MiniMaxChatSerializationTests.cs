@@ -106,7 +106,8 @@ public sealed class MiniMaxChatSerializationTests
         var client = new MiniMaxClient(
             new Provider { Id = 1, ProviderName = "fixture", ProviderType = ProviderType.MiniMax, BaseUrl = "https://provider.invalid" },
             new ProviderKeyCredential { Id = 1, ProviderId = 1, ApiKey = "fixture-key" },
-            model, new DebugLogger(), new ClientFactory(handler));
+            model == "MiniMax-M4" ? "MiniMax-M3.1-Flash" : "MiniMax-M4",
+            new DebugLogger(), new ClientFactory(handler));
         var request = new ChatCompletionRequest
         {
             Model = model,
@@ -195,7 +196,9 @@ public sealed class MiniMaxChatSerializationTests
     [InlineData("Unknown", 42, "MiniMax-M4", "MiniMax-M4", true)]
     [InlineData("default-model-id", null, "MiniMax-M4", "MiniMax-M4", true)]
     [InlineData("provider-model", null, "legacy", "legacy", false)]
-    [InlineData("MiniMax-M4", null, "public-fast", "MiniMax-M4", true)]
+    [InlineData("MiniMax-M4", null, "MiniMax-M3.1-Flash", "MiniMax-M3.1-Flash", true)]
+    [InlineData("MiniMax-M4", null, "legacy", "legacy", false)]
+    [InlineData("MiniMax-M4", 42, "public-fast", "MiniMax-M4", true)]
     [InlineData("legacy", 42, "MiniMax-M4", "legacy", false)]
     public async Task StreamProtocol_FollowsMappedModelOrUnmappedRequestFallback(
         string providerModel, int? mappingId, string alias, string expectedModel, bool modern)
