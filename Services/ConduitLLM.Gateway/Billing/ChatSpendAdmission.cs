@@ -66,6 +66,8 @@ internal sealed class ChatSpendAdmission(
         if (reservation.Outcome == SpendReservationOutcome.Reserved)
         {
             accounting.RecordReservation(maximum);
+            if (_options.Mode == BillingAdmissionMode.Enforce)
+                request.ReservedOutputTokenLimit = estimate.MaximumOutputTokens;
             return null;
         }
 

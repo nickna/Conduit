@@ -16,6 +16,18 @@ namespace ConduitLLM.Providers.MiniMax
             [System.Text.Json.Serialization.JsonPropertyName("stream")]
             public bool Stream { get; set; } = false;
 
+            [System.Text.Json.Serialization.JsonPropertyName("stream_options")]
+            [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+            public ConduitLLM.Core.Models.StreamOptions? StreamOptions { get; set; }
+
+            [System.Text.Json.Serialization.JsonPropertyName("max_completion_tokens")]
+            [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+            public int? MaxCompletionTokens { get; set; }
+
+            [System.Text.Json.Serialization.JsonPropertyName("reasoning_effort")]
+            [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+            public string? ReasoningEffort { get; set; }
+
             [System.Text.Json.Serialization.JsonPropertyName("max_tokens")]
             [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
             public int? MaxTokens { get; set; }
@@ -94,6 +106,9 @@ namespace ConduitLLM.Providers.MiniMax
             [System.Text.Json.Serialization.JsonPropertyName("choices")]
             public List<MiniMaxChoice>? Choices { get; set; }
 
+            [System.Text.Json.Serialization.JsonPropertyName("error")]
+            public System.Text.Json.JsonElement? Error { get; set; }
+
             [System.Text.Json.Serialization.JsonPropertyName("usage")]
             public MiniMaxUsage? Usage { get; set; }
 
@@ -145,6 +160,9 @@ namespace ConduitLLM.Providers.MiniMax
 
             [System.Text.Json.Serialization.JsonPropertyName("choices")]
             public List<MiniMaxStreamChoice>? Choices { get; set; }
+
+            [System.Text.Json.Serialization.JsonPropertyName("error")]
+            public System.Text.Json.JsonElement? Error { get; set; }
 
             [System.Text.Json.Serialization.JsonPropertyName("usage")]
             public MiniMaxUsage? Usage { get; set; }

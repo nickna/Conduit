@@ -42,6 +42,30 @@ namespace ConduitLLM.Core.Utilities
             }
         }
 
+        /// <summary>
+        /// For providers whose last accounting event can revise earlier usage. A dropped
+        /// frame or premature EOF makes those earlier counts unsafe to settle.
+        /// </summary>
+        public static async IAsyncEnumerable<T> ProcessCompleteSseStreamAsync<T>(
+            HttpResponseMessage response,
+            JsonTypeInfo<T> jsonTypeInfo,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default) where T : class
+        {
+            await foreach (var data in ReadSseDataLinesAsync(response, null, cancellationToken, requireDone: true))
+            {
+                T? frame;
+                try
+                {
+                    frame = JsonSerializer.Deserialize(data, jsonTypeInfo);
+                }
+                catch (JsonException ex)
+                {
+                    throw new LLMCommunicationException("Invalid provider stream event.", ex);
+                }
+                yield return frame ?? throw new LLMCommunicationException("Empty provider stream event.");
+            }
+        }
+
         private static T? DeserializeFrame<T>(string dataBuffer, JsonTypeInfo<T> jsonTypeInfo, ILogger? logger)
         {
             T? data = default;
@@ -117,11 +141,13 @@ namespace ConduitLLM.Core.Utilities
         /// <param name="response">The HTTP response containing the SSE stream.</param>
         /// <param name="logger">Optional logger for debugging.</param>
         /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+        /// <param name="requireDone">Reject premature EOF when usage can be revised.</param>
         /// <returns>An async enumerable of raw JSON data strings from SSE events.</returns>
         private static async IAsyncEnumerable<string> ReadSseDataLinesAsync(
             HttpResponseMessage response,
             ILogger? logger,
-            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+            [EnumeratorCancellation] CancellationToken cancellationToken = default,
+            bool requireDone = false)
         {
             logger?.LogDebug("Beginning to process SSE stream");
             logger?.LogDebug(
@@ -142,6 +168,9 @@ namespace ConduitLLM.Core.Utilities
 
             string? line;
             string dataBuffer = string.Empty;
+            // Strict accounting streams may split a JSON event across multiple data lines.
+            const int maxEventChars = 1024 * 1024;
+            var eventData = requireDone ? new StringBuilder() : null;
             int lineCount = 0;
 
             while (!cancellationToken.IsCancellationRequested)
@@ -159,13 +188,18 @@ namespace ConduitLLM.Core.Utilities
                 if (string.IsNullOrEmpty(line))
                 {
                     // Empty line indicates the end of an event
+                    if (eventData is { Length: > 0 })
+                    {
+                        dataBuffer = eventData.ToString();
+                        eventData.Clear();
+                    }
                     if (!string.IsNullOrEmpty(dataBuffer))
                     {
                         // Process the complete event data
                         if (dataBuffer == "[DONE]")
                         {
                             logger?.LogDebug("Received end of stream marker [DONE]");
-                            break;
+                            yield break;
                         }
 
                         yield return dataBuffer;
@@ -186,7 +220,24 @@ namespace ConduitLLM.Core.Utilities
                 // Process data lines
                 if (line.StartsWith("data:"))
                 {
-                    dataBuffer = line.AsSpan(5).TrimStart().ToString();
+                    var value = line.AsSpan(5).TrimStart();
+                    if (eventData is null)
+                    {
+                        dataBuffer = value.ToString();
+                        continue;
+                    }
+                    if (eventData.Length != 0) eventData.Append('\n');
+                    if (value.Length > maxEventChars - eventData.Length)
+                        throw new LLMCommunicationException("Provider stream event exceeded the size limit.");
+                    eventData.Append(value);
+                }
+            }
+            if (eventData is not null)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (eventData.ToString() != "[DONE]")
+                {
+                    throw new LLMCommunicationException("Provider stream ended without a completion marker.");
                 }
             }
         }

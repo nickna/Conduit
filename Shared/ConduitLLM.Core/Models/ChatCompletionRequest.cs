@@ -365,6 +365,9 @@ public class ChatCompletionRequest
     internal Dictionary<int, int>? InvocationMappings { get; set; }
     [JsonIgnore] public IReadOnlyDictionary<int, int>? ProviderCallMappings => InvocationMappings;
 
+    /// <summary>Output bound used for an enforced reservation. Never supplied by an API caller.</summary>
+    [JsonIgnore] public int? ReservedOutputTokenLimit { get; set; }
+
     /// <summary>Server-only accounting observers, retained when context management replaces this request.</summary>
     [JsonIgnore] public Action<ProviderBillingRoute>? ProviderRouteSelected { get; set; }
     [JsonIgnore] public Func<int, CancellationToken, Task>? ProviderInvocationStarting { get; set; }
@@ -380,6 +383,7 @@ public class ChatCompletionRequest
         target.RoutingAffinityKey = RoutingAffinityKey;
         target.SelectedMappingId = SelectedMappingId;
         target.InvocationMappings = InvocationMappings;
+        target.ReservedOutputTokenLimit = ReservedOutputTokenLimit;
         target.RoutingAffinityUsed = RoutingAffinityUsed;
         target.RoutingDecisionReason = RoutingDecisionReason;
         target.RoutingFailoverCount = RoutingFailoverCount;

@@ -26,11 +26,7 @@ namespace ConduitLLM.Providers.MiniMax
                 
                 var miniMaxRequest = CreateChatRequest(request, request.Stream == true);
 
-                // MiniMax uses different endpoints for streaming vs non-streaming
-                // Streaming uses the v2 API which requires name fields in messages
-                var endpoint = request.Stream == true
-                    ? $"{_baseUrl}/v1/text/chatcompletion_v2"
-                    : $"{_baseUrl}/v1/chat/completions";
+                var endpoint = ChatEndpoint(miniMaxRequest);
 
                 if (Logger.IsEnabled(LogLevel.Debug))
                 {
@@ -59,21 +55,66 @@ namespace ConduitLLM.Providers.MiniMax
                     throw new LLMCommunicationException($"MiniMax error: {baseResp.StatusMsg}");
                 }
 
+                if (UsesChatCompletions(miniMaxRequest.Model))
+                {
+                    ValidateChatUsage(response.Usage, response.Error);
+                }
+
                 var coreResponse = ConvertToCoreResponse(response, request.Model ?? ProviderModelId);
                 RecordUsage(coreResponse.Usage, "CreateChatCompletion");
                 return coreResponse;
             }, "CreateChatCompletion", cancellationToken);
         }
 
+        // Only switch model IDs covered by the current chat completions contract.
+        // Older integrations use the v2 streaming schema, including synthetic names.
+        private static bool UsesChatCompletions(string model) =>
+            string.Equals(model, "MiniMax-M4", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(model, "MiniMax-M3.1-Flash", StringComparison.OrdinalIgnoreCase);
+
+        private string ChatEndpoint(MiniMaxChatCompletionRequest request) =>
+            request.Stream && !UsesChatCompletions(request.Model)
+                ? $"{_baseUrl}/v1/text/chatcompletion_v2"
+                : $"{_baseUrl}/v1/chat/completions";
+
+        private string ResolveChatModel(ChatCompletionRequest request)
+        {
+            // The router leaves the public alias on the request. Select the protocol,
+            // token bound and wire model together from the actual provider mapping.
+            if (request.SelectedMappingId.HasValue &&
+                !string.IsNullOrWhiteSpace(ProviderModelId) &&
+                !string.Equals(ProviderModelId, "Unknown", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(ProviderModelId, "default-model-id", StringComparison.OrdinalIgnoreCase))
+            {
+                return ProviderModelId;
+            }
+
+            // Direct clients can override the configured default on each call.
+            return string.IsNullOrWhiteSpace(request.Model) ? ProviderModelId : request.Model;
+        }
+
         private MiniMaxChatCompletionRequest CreateChatRequest(
             ChatCompletionRequest request,
-            bool stream) =>
-            new()
+            bool stream)
+        {
+            var model = ResolveChatModel(request);
+            var modern = UsesChatCompletions(model);
+            var declared = modern ? request.MaxCompletionTokens ?? request.MaxTokens : request.MaxTokens;
+            var limit = modern && request.ReservedOutputTokenLimit is int reserved
+                ? Math.Min(reserved, declared ?? reserved)
+                : declared;
+            var useLegacyLimit = !modern || (request.MaxCompletionTokens is null && request.MaxTokens.HasValue);
+            return new()
             {
-                Model = request.Model ?? ProviderModelId,
-                Messages = ConvertMessages(request.Messages, includeNames: stream),
+                Model = model,
+                Messages = ConvertMessages(request.Messages, includeNames: stream && !modern),
                 Stream = stream,
-                MaxTokens = request.MaxTokens,
+                // Accounting needs provider totals even if the caller did not request a usage event.
+                // Never change the caller's copy of stream_options.
+                StreamOptions = modern && stream ? new StreamOptions { IncludeUsage = true } : null,
+                MaxTokens = useLegacyLimit ? limit : null,
+                MaxCompletionTokens = useLegacyLimit ? null : limit,
+                ReasoningEffort = modern ? request.ReasoningEffort : null,
                 Temperature = request.Temperature,
                 TopP = request.TopP,
                 Tools = ConvertTools(request.Tools),
@@ -88,5 +129,6 @@ namespace ConduitLLM.Providers.MiniMax
                             : null
                 } : null
             };
+        }
     }
 }
