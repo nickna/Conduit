@@ -232,10 +232,10 @@ namespace ConduitLLM.Core.Utilities
                     eventData.Append(value);
                 }
             }
-            if (requireDone)
+            if (eventData is not null)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (eventData?.ToString() != "[DONE]")
+                if (eventData.ToString() != "[DONE]")
                 {
                     throw new LLMCommunicationException("Provider stream ended without a completion marker.");
                 }
