@@ -4,7 +4,7 @@ using ZiggyCreatures.Caching.Fusion;
 
 namespace ConduitLLM.Core.Caching;
 
-/// <summary>Five bounded invalidation tokens, independent of client clocks. FusionCache still owns payload caching.</summary>
+/// <summary>One invalidation token per domain, independent of client clocks.</summary>
 public sealed class ApplicationCacheGeneration : IDisposable
 {
     private readonly IFusionCache _cache;
@@ -36,11 +36,10 @@ public sealed class ApplicationCacheGeneration : IDisposable
     private static string Key(ApplicationCacheDomain domain) => $"generation:{ApplicationCacheOptions.Tag(domain)}";
     private string RedisKey(ApplicationCacheDomain domain) => _options.Prefix + Key(domain);
     private static bool Strict(ApplicationCacheDomain domain) => domain is ApplicationCacheDomain.Mappings
-        or ApplicationCacheDomain.Costs or ApplicationCacheDomain.PricingRules;
+        or ApplicationCacheDomain.Costs or ApplicationCacheDomain.PricingRules or ApplicationCacheDomain.IpFilters;
     private FusionCacheEntryOptions Entry(ApplicationCacheDomain domain, bool notify = false)
     {
-        var duration = domain is ApplicationCacheDomain.Mappings or ApplicationCacheDomain.Costs or ApplicationCacheDomain.PricingRules
-            ? TimeSpan.FromMilliseconds(100) : TimeSpan.FromSeconds(1);
+        var duration = Strict(domain) ? TimeSpan.FromMilliseconds(100) : TimeSpan.FromSeconds(1);
         var entry = _options.Entry(duration);
         entry.EnableAutoClone = false; // immutable string
         entry.SkipDistributedCacheRead = entry.SkipDistributedCacheWrite = true;
@@ -87,7 +86,7 @@ public sealed class ApplicationCacheGeneration : IDisposable
                 var key = RedisKey(domain);
                 if (_reconcile.ContainsKey(domain))
                 {
-                    // Coalesced metadata recovery rotates the namespace before permitting routing/billing hits.
+                    // Coalesced metadata recovery rotates the namespace before permitting strict-domain hits.
                     // The new namespace is empty, so its first payload must come from the current business loader.
                     await database.StringSetAsync(key, Guid.NewGuid().ToString("N")).WaitAsync(cancellation).ConfigureAwait(false);
                 }

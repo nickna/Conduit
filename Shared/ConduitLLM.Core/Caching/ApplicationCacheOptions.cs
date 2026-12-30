@@ -3,7 +3,7 @@ using ZiggyCreatures.Caching.Fusion;
 
 namespace ConduitLLM.Core.Caching;
 
-public enum ApplicationCacheDomain { Discovery, Functions, Mappings, Costs, PricingRules }
+public enum ApplicationCacheDomain { Discovery, Functions, Mappings, Costs, PricingRules, IpFilters }
 
 public sealed class ApplicationCachePolicy
 {
@@ -26,6 +26,8 @@ public sealed class ApplicationCacheOptions
     public ApplicationCachePolicy Mappings { get; init; } = new();
     public ApplicationCachePolicy Costs { get; init; } = new();
     public ApplicationCachePolicy PricingRules { get; init; } = new();
+    // Only the generation is shared. Gateway keeps the two rule lists in its own memory cache.
+    public ApplicationCachePolicy IpFilters { get; } = new();
 
     public ApplicationCachePolicy Policy(ApplicationCacheDomain domain) => domain switch
     {
@@ -34,6 +36,7 @@ public sealed class ApplicationCacheOptions
         ApplicationCacheDomain.Mappings => Mappings,
         ApplicationCacheDomain.Costs => Costs,
         ApplicationCacheDomain.PricingRules => PricingRules,
+        ApplicationCacheDomain.IpFilters => IpFilters,
         _ => throw new ArgumentOutOfRangeException(nameof(domain))
     };
 
@@ -46,6 +49,7 @@ public sealed class ApplicationCacheOptions
         ApplicationCacheDomain.Mappings => "mappings",
         ApplicationCacheDomain.Costs => "costs",
         ApplicationCacheDomain.PricingRules => "rules",
+        ApplicationCacheDomain.IpFilters => "ip-filters",
         _ => throw new ArgumentOutOfRangeException(nameof(domain))
     };
 

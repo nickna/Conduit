@@ -13,9 +13,9 @@ namespace ConduitLLM.Configuration.Services;
 /// and provides fast, strongly-typed access to configuration values.
 /// Automatically invalidates cache when settings are modified via Admin API.
 /// </summary>
-public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheService
+public partial class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheService
 {
-    private const string ReloadChannelName = "conduit:global-settings:reload";
+    private static readonly RedisChannel ReloadChannel = RedisChannel.Literal("conduit:global-settings:reload");
     private const int CompletedReloadLimit = 10_000;
     private static readonly TimeSpan CompletedReloadRetention = TimeSpan.FromHours(24);
     private readonly IServiceScopeFactory _scopeFactory;
@@ -34,7 +34,8 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
     private Task _subscriptionTask = Task.CompletedTask;
     private ISubscriber? _subscriber;
     private bool _stopRequested;
-    private bool _hasLoaded;
+    private long _subscriptionVersion;
+    private long _loadedVersion = -1;
 
     private readonly record struct CompletedReload(string RequestId, long CompletedTimestamp);
 
@@ -106,14 +107,9 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
                     startup.Token.ThrowIfCancellationRequested();
                     if (_stopRequested)
                         throw new OperationCanceledException(_stopping.Token);
-                    _subscriber = _redis.GetSubscriber();
-                    _subscriptionTask = _subscriber.SubscribeAsync(
-                        RedisChannel.Literal(ReloadChannelName),
-                        (channel, value) =>
-                        {
-                            _ = channel;
-                            _ = HandleReloadBroadcastAsync(value.ToString());
-                        });
+                    _redis.ConnectionFailed += OnConnectionFailed;
+                    _redis.ConnectionRestored += OnConnectionRestored;
+                    _subscriptionTask = SubscribeAsync(startup.Token);
                 }
                 await _subscriptionTask.WaitAsync(startup.Token);
             }
@@ -124,7 +120,9 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
         }
         catch (Exception ex)
         {
+            startup.Token.ThrowIfCancellationRequested();
             _logger.LogWarning(ex, "Failed to subscribe to global settings reloads - continuing with local database loading");
+            _reconnects.Writer.TryWrite(true);
         }
 
         try
@@ -150,6 +148,12 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
                 }
             }
         }
+
+        lock (_lifecycleGate)
+        {
+            if (_redis != null && !_stopRequested)
+                _subscriptionRecovery = RecoverSubscriptionAsync();
+        }
     }
 
     /// <summary>
@@ -164,7 +168,12 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
         lock (_lifecycleGate)
         {
             _stopRequested = true;
-            recovery = _recoveryTask;
+            if (_redis != null)
+            {
+                _redis.ConnectionFailed -= OnConnectionFailed;
+                _redis.ConnectionRestored -= OnConnectionRestored;
+            }
+            recovery = Task.WhenAll(_recoveryTask, _subscriptionRecovery);
             subscription = _subscriptionTask;
         }
         _stopping.Cancel();
@@ -192,7 +201,7 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
                 {
                     _logger.LogDebug(ex, "Ignoring subscription completion failure during shutdown; proceeding with unsubscribe");
                 }
-                await _subscriber.UnsubscribeAsync(RedisChannel.Literal(ReloadChannelName)).WaitAsync(cancellationToken);
+                await _subscriber.UnsubscribeAsync(ReloadChannel, OnReload).WaitAsync(cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -314,7 +323,6 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
             await _lock.WaitAsync(_stopping.Token);
             entered = true;
             var snapshot = Volatile.Read(ref _snapshot);
-            var wasCached = snapshot.Values.TryGetValue(settingKey, out var oldValue);
             Interlocked.Increment(ref _invalidations);
 
             // Always reload: a newly created setting was never present in this process's cache.
@@ -324,15 +332,21 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
                 var newSetting = await repository.GetByKeyAsync(settingKey, _stopping.Token);
                 _stopping.Token.ThrowIfCancellationRequested();
                 var updated = new Dictionary<string, string>(snapshot.Values);
-                updated.Remove(settingKey);
+                var wasCached = updated.Remove(settingKey);
                 if (newSetting != null)
                 {
                     updated[settingKey] = newSetting.Value;
-                    _logger.LogInformation("Reloaded setting '{Key}' with new value: '{Value}'", settingKey, newSetting.Value);
                 }
                 Volatile.Write(ref _snapshot, snapshot with { Values = updated });
-                if (wasCached)
-                    _logger.LogInformation("Invalidated cached setting '{Key}' (old value: '{Value}')", settingKey, oldValue);
+                var outcome = (wasCached, newSetting is not null) switch
+                {
+                    (true, true) => "reloaded",
+                    (true, false) => "removed",
+                    (false, true) => "added",
+                    (false, false) => "not found"
+                };
+                _logger.LogInformation("Invalidated cached setting '{Key}' ({Outcome})",
+                    Utilities.LoggingSanitizer.S(settingKey), outcome);
             }
         }
         catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
@@ -341,7 +355,7 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error invalidating setting '{Key}'", settingKey);
+            _logger.LogError(ex, "Error invalidating setting '{Key}'", Utilities.LoggingSanitizer.S(settingKey));
         }
         finally
         {
@@ -372,9 +386,7 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
             return;
         }
 
-        await _redis.GetSubscriber().PublishAsync(
-            RedisChannel.Literal(ReloadChannelName),
-            id);
+        await _redis.GetSubscriber().PublishAsync(ReloadChannel, id);
     }
 
     private Task HandleReloadBroadcastAsync(string requestId)
@@ -539,7 +551,10 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
         await _lock.WaitAsync(cancellationToken);
         try
         {
-            if (recoveryOnly && _hasLoaded)
+            // Only a full read begun after subscribing covers a gap in delivery.
+            // A concurrent manual or broadcast reload can satisfy recovery too.
+            var version = Volatile.Read(ref _subscriptionVersion);
+            if (recoveryOnly && _loadedVersion == version)
                 return;
             using var scope = _scopeFactory.CreateScope();
             var repository = scope.ServiceProvider.GetRequiredService<IGlobalSettingRepository>();
@@ -556,7 +571,7 @@ public class GlobalSettingsCacheService : IHostedService, IGlobalSettingsCacheSe
             if (error is not null)
                 _logger.LogWarning("Invalid Routing.Defaults configuration, using built-in defaults. {Error}", error);
             Volatile.Write(ref _snapshot, new CacheSnapshot(updated, _timeProvider.GetUtcNow().UtcDateTime, routing));
-            _hasLoaded = true;
+            _loadedVersion = version;
             _logger.LogDebug("Loaded {Count} settings into cache", updated.Count);
         }
         finally

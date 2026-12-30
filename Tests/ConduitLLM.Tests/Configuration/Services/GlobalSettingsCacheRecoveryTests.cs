@@ -8,6 +8,7 @@ using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Services;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -19,7 +20,7 @@ using StackExchange.Redis;
 
 namespace ConduitLLM.Tests.Configuration.Services;
 
-public sealed class GlobalSettingsCacheRecoveryTests
+public sealed partial class GlobalSettingsCacheRecoveryTests
 {
     [Fact]
     public async Task FailedInitialLoad_AutomaticallyRecoversStoredNondefaultValuesWithoutManualReload()
@@ -515,7 +516,7 @@ public sealed class GlobalSettingsCacheRecoveryTests
         public Func<string, CancellationToken, Task<GlobalSetting?>> ReadKey { get; set; } =
             (key, _) => Task.FromResult(Settings().SingleOrDefault(setting => setting.Key == key));
 
-        public Fixture(IConnectionMultiplexer? redis = null)
+        public Fixture(IConnectionMultiplexer? redis = null, ILogger<GlobalSettingsCacheService>? logger = null)
         {
             var repository = new Mock<IGlobalSettingRepository>();
             repository.Setup(value => value.ListAsync(It.IsAny<CancellationToken>()))
@@ -526,7 +527,7 @@ public sealed class GlobalSettingsCacheRecoveryTests
             services.AddSingleton(repository.Object);
             _provider = services.BuildServiceProvider();
             Service = new GlobalSettingsCacheService(_provider.GetRequiredService<IServiceScopeFactory>(),
-                NullLogger<GlobalSettingsCacheService>.Instance, redis, Clock);
+                logger ?? NullLogger<GlobalSettingsCacheService>.Instance, redis, Clock);
         }
 
         private async Task<IReadOnlyList<GlobalSetting>> LoadAsync(CancellationToken token)

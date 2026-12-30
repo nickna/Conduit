@@ -171,6 +171,7 @@ public sealed class ApplicationCacheGenerationTests
     [InlineData(ApplicationCacheDomain.Mappings)]
     [InlineData(ApplicationCacheDomain.Costs)]
     [InlineData(ApplicationCacheDomain.PricingRules)]
+    [InlineData(ApplicationCacheDomain.IpFilters)]
     public async Task RecoveryRemainsFencedUntilPublicationAndPreservesLaterFailure(ApplicationCacheDomain domain)
     {
         var redis = Environment.GetEnvironmentVariable("CONDUIT_CACHE_TEST_REDIS");

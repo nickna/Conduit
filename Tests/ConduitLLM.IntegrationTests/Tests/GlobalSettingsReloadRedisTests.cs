@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.Channels;
 
 using ConduitLLM.Configuration.DTOs;
@@ -14,6 +17,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 using StackExchange.Redis;
+using StackExchange.Redis.Configuration;
 
 namespace ConduitLLM.IntegrationTests.Tests;
 
@@ -22,6 +26,54 @@ namespace ConduitLLM.IntegrationTests.Tests;
 public sealed class GlobalSettingsReloadRedisTests(FunctionCredentialRedisFixture fixture)
     : IClassFixture<FunctionCredentialRedisFixture>
 {
+    [Fact]
+    public async Task ConnectionRestored_MissedEdit_ReloadsOnceAndReceivesSubsequentBroadcast()
+    {
+        var options = ConfigurationOptions.Parse(await fixture.GetConnectionStringAsync());
+        options.ChannelPrefix = RedisChannel.Literal($"settings:{Guid.NewGuid():N}:");
+        options.SharedSubscriptionConnection = false;
+        var transport = new SubscriptionTransport();
+        options.Tunnel = transport;
+        using var connection = await ConnectionMultiplexer.ConnectAsync(options);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var original = new RoutingDefaultsDto();
+        var current = original;
+        await using var replica = new Replica(connection.GetSubscriber(), () => Volatile.Read(ref current));
+        await replica.Cache.StartAsync(deadline.Token);
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.ConnectionFailed += (_, failure) =>
+        {
+            if (failure.ConnectionType == ConnectionType.Subscription)
+                disconnected.TrySetResult();
+        };
+
+        try
+        {
+            transport.Disconnect();
+            await disconnected.Task.WaitAsync(deadline.Token);
+            Volatile.Write(ref current, original with { ChatRoutingEnabled = false, MappingPriority = 17 });
+            // PUBLISH still uses the healthy interactive socket. Redis cannot replay
+            // the message that this replica missed on its disconnected subscription.
+            await replica.Cache.PublishReloadAsync("missed").WaitAsync(deadline.Token);
+            Assert.Equal(original, replica.Cache.GetRoutingDefaults());
+        }
+        finally
+        {
+            transport.Reconnect();
+        }
+
+        while (replica.Cache.GetRoutingDefaults() != current)
+            await Task.Delay(20, deadline.Token);
+        Assert.False(replica.Deliveries.Reader.TryRead(out _));
+        replica.Repository.Verify(r => r.ListAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+
+        Volatile.Write(ref current, current with { ChatRoutingEnabled = true });
+        await replica.Cache.PublishReloadAsync("next").WaitAsync(deadline.Token);
+        Assert.Equal("next", await replica.Deliveries.Reader.ReadAsync(deadline.Token));
+        Assert.Equal(current, replica.Cache.GetRoutingDefaults());
+        replica.Repository.Verify(r => r.ListAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+    }
+
     [Fact]
     public async Task HandleAsync_ReversedNotificationsAndRedelivery_ReloadEachReplicaOncePerCommit()
     {
@@ -63,6 +115,34 @@ public sealed class GlobalSettingsReloadRedisTests(FunctionCredentialRedisFixtur
         await DeliverAsync(policy, 3);
     }
 
+    // Interrupt only this multiplexer. The fixture may be shared with other tests.
+    private sealed class SubscriptionTransport : Tunnel
+    {
+        private readonly TaskCompletionSource _resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private Socket? _subscription;
+        private volatile bool _paused;
+
+        public override async ValueTask BeforeSocketConnectAsync(EndPoint endpoint, ConnectionType connectionType,
+            Socket? socket, CancellationToken cancellationToken)
+        {
+            if (connectionType != ConnectionType.Subscription)
+                return;
+            if (_paused)
+                await _resume.Task.WaitAsync(cancellationToken);
+            Volatile.Write(ref _subscription, socket);
+        }
+
+        public void Disconnect()
+        {
+            _paused = true;
+            var socket = Volatile.Read(ref _subscription);
+            Assert.NotNull(socket);
+            socket.Shutdown(SocketShutdown.Both);
+        }
+
+        public void Reconnect() => _resume.TrySetResult();
+    }
+
     private sealed class Replica : IAsyncDisposable
     {
         private readonly ServiceProvider _services;
@@ -85,22 +165,32 @@ public sealed class GlobalSettingsReloadRedisTests(FunctionCredentialRedisFixtur
 
             // Forward every operation to Redis. With one delivery at a time and a completed
             // repository task, even a suppressed duplicate has a deterministic callback boundary.
+            var wrappers = new ConcurrentDictionary<Action<RedisChannel, RedisValue>, Action<RedisChannel, RedisValue>>();
             var subscriber = new Mock<ISubscriber>(MockBehavior.Strict);
             subscriber.Setup(s => s.SubscribeAsync(It.IsAny<RedisChannel>(),
                     It.IsAny<Action<RedisChannel, RedisValue>>(), CommandFlags.None))
                 .Returns((RedisChannel channel, Action<RedisChannel, RedisValue> callback, CommandFlags flags) =>
-                    redis.SubscribeAsync(channel, (received, value) =>
+                    redis.SubscribeAsync(channel, wrappers.GetOrAdd(callback, handler => (received, value) =>
                     {
-                        callback(received, value);
+                        handler(received, value);
                         Deliveries.Writer.TryWrite(value.ToString());
-                    }, flags));
+                    }), flags));
             subscriber.Setup(s => s.PublishAsync(It.IsAny<RedisChannel>(), It.IsAny<RedisValue>(), CommandFlags.None))
                 .Returns((RedisChannel channel, RedisValue value, CommandFlags flags) => redis.PublishAsync(channel, value, flags));
-            subscriber.Setup(s => s.UnsubscribeAsync(It.IsAny<RedisChannel>(), null, CommandFlags.None))
-                .Returns((RedisChannel channel, Action<RedisChannel, RedisValue>? callback, CommandFlags flags) =>
-                    redis.UnsubscribeAsync(channel, callback, flags));
+            subscriber.Setup(s => s.UnsubscribeAsync(It.IsAny<RedisChannel>(),
+                    It.IsAny<Action<RedisChannel, RedisValue>>(), CommandFlags.None))
+                .Returns((RedisChannel channel, Action<RedisChannel, RedisValue> callback, CommandFlags flags) =>
+                    redis.UnsubscribeAsync(channel, wrappers[callback], flags));
             var connection = new Mock<IConnectionMultiplexer>(MockBehavior.Strict);
             connection.Setup(m => m.GetSubscriber(It.IsAny<object>())).Returns(subscriber.Object);
+            connection.SetupAdd(m => m.ConnectionFailed += It.IsAny<EventHandler<ConnectionFailedEventArgs>>())
+                .Callback<EventHandler<ConnectionFailedEventArgs>>(handler => redis.Multiplexer.ConnectionFailed += handler);
+            connection.SetupRemove(m => m.ConnectionFailed -= It.IsAny<EventHandler<ConnectionFailedEventArgs>>())
+                .Callback<EventHandler<ConnectionFailedEventArgs>>(handler => redis.Multiplexer.ConnectionFailed -= handler);
+            connection.SetupAdd(m => m.ConnectionRestored += It.IsAny<EventHandler<ConnectionFailedEventArgs>>())
+                .Callback<EventHandler<ConnectionFailedEventArgs>>(handler => redis.Multiplexer.ConnectionRestored += handler);
+            connection.SetupRemove(m => m.ConnectionRestored -= It.IsAny<EventHandler<ConnectionFailedEventArgs>>())
+                .Callback<EventHandler<ConnectionFailedEventArgs>>(handler => redis.Multiplexer.ConnectionRestored -= handler);
             Cache = new GlobalSettingsCacheService(_services.GetRequiredService<IServiceScopeFactory>(),
                 NullLogger<GlobalSettingsCacheService>.Instance, connection.Object);
         }
