@@ -23,6 +23,9 @@ public partial class GlobalSettingsCacheService
     private void OnConnectionFailed(object? sender, ConnectionFailedEventArgs args)
     {
         Interlocked.Increment(ref _connectionVersion);
+        // Redis dispatches failure and restore independently. The worker may
+        // already have consumed the restore while the versions still matched.
+        _reconnects.Writer.TryWrite(true);
     }
 
     private void OnConnectionRestored(object? sender, ConnectionFailedEventArgs args)
@@ -68,15 +71,18 @@ public partial class GlobalSettingsCacheService
                         if (_subscriptionVersion != Volatile.Read(ref _connectionVersion))
                             await SubscribeAsync(token);
                         await LoadAllSettingsAsync(token, recoveryOnly: true);
-                        _logger.LogInformation("Global settings reload subscription and snapshot recovered");
-                        break;
                     }
-                    catch (Exception ex)
+                    // As in startup recovery, keep the worker alive across provider-specific
+                    // failures, but never retry a fatal runtime failure.
+                    catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
                     {
                         token.ThrowIfCancellationRequested();
                         _logger.LogWarning(ex, "Global settings subscription recovery failed - retrying with bounded backoff");
                         delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
+                        continue;
                     }
+                    _logger.LogInformation("Global settings reload subscription and snapshot recovered");
+                    break;
                 }
             }
         }

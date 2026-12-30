@@ -115,6 +115,23 @@ public sealed class IpFilterCacheTests
     }
 
     [Fact]
+    public async Task IsIpAllowedAsync_GenerationTimesOutAfterLoad_EvaluatesRulesWithoutCaching()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var metadata = new Mock<IFusionCache>(MockBehavior.Strict);
+        metadata.SetupSequence(cache => cache.TryGet<string>(It.IsAny<string>(), It.IsAny<FusionCacheEntryOptions>(), default))
+            .Returns(MaybeValue<string>.FromValue("initial"))
+            .Throws(new TimeoutException());
+        _repository.Setup(repo => repo.GetEnabledAsync(default)).ReturnsAsync([Deny(perKey: false)]);
+
+        using var generation = new ApplicationCacheGeneration(metadata.Object, new ApplicationCacheOptions(), null);
+        var service = Service(memory, generation);
+        Assert.False(await service.IsIpAllowedAsync(Address));
+        Assert.Equal(0, memory.Count);
+        _repository.Verify(repo => repo.GetEnabledAsync(default), Times.Once);
+    }
+
+    [Fact]
     public async Task InvalidateCacheAsync_StorageFailure_RequestsDurableRetryAndPreservesCancellation()
     {
         using var memory = new MemoryCache(new MemoryCacheOptions());

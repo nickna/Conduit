@@ -4,6 +4,7 @@ using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Caching;
 using ConduitLLM.Core.Utilities;
+using StackExchange.Redis;
 
 namespace ConduitLLM.Gateway.Interfaces
 {
@@ -181,10 +182,11 @@ namespace ConduitLLM.Gateway.Interfaces
             {
                 return await _generation.GetAsync(Domain);
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is RedisException or RedisCommandException or TimeoutException
+                or ObjectDisposedException or OperationCanceledException)
             {
-                // No caller token is passed here. A canceled cache read also needs SQL
-                // before we can apply the rule-loading failure posture.
+                // The generation store reads a Redis string directly. No caller token is
+                // passed, so cache cancellation also requires consulting the database.
                 ApplicationCacheMetrics.Bypassed(Domain);
                 return null;
             }

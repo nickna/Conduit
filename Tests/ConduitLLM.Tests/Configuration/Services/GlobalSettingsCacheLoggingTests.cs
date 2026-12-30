@@ -27,8 +27,8 @@ public sealed class GlobalSettingsCacheLoggingTests
             .ReturnsAsync([new GlobalSetting { Key = key, Value = original }]);
         repository.SetupSequence(r => r.GetByKeyAsync(key, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new GlobalSetting { Key = key, Value = replacement })
-            .ReturnsAsync((GlobalSetting?)null)
-            .ReturnsAsync((GlobalSetting?)null)
+            .ReturnsAsync(() => null)
+            .ReturnsAsync(() => null)
             .ReturnsAsync(new GlobalSetting { Key = key, Value = created })
             .ThrowsAsync(new InvalidOperationException("Synthetic failure"));
         using var services = new ServiceCollection().AddSingleton(repository.Object).BuildServiceProvider();

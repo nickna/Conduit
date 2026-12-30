@@ -14,6 +14,35 @@ namespace ConduitLLM.Tests.Configuration.Services;
 public sealed partial class GlobalSettingsCacheRecoveryTests
 {
     [Fact]
+    public async Task Reconnect_FailureCallbackArrivesAfterRestoreWasProcessed_ReloadsMissedEdit()
+    {
+        var redis = new ReloadSubscription();
+        await using var fixture = new Fixture(redis.Connection.Object);
+        fixture.Load = (attempt, _) =>
+        {
+            if (attempt == 1)
+            {
+                // The startup query already has its snapshot when the connection comes back.
+                // Queue the restore before the worker starts so it consumes the signal
+                // synchronously before StartAsync returns, with both versions still equal.
+                redis.Restore();
+                return Task.FromResult(Settings(17, false));
+            }
+            return Task.FromResult(Settings(23, true));
+        };
+        await fixture.Service.StartAsync(default);
+        Assert.Equal(0, fixture.Clock.TimerCount);
+        Assert.Equal(17, await fixture.Service.GetMaxAgenticIterationsAsync());
+
+        redis.Disconnect(); // Delayed failure callback, with no further restore or broadcast.
+        fixture.Clock.Advance(await fixture.Clock.NextDelayAsync());
+
+        await AssertSettingsEventuallyAsync(fixture.Service, 23, true);
+        Assert.Equal(2, fixture.ListCalls);
+        Assert.Single(redis.Callbacks);
+    }
+
+    [Fact]
     public async Task StartAsync_SubscriptionUnavailable_RetriesWithoutPollingSqlThenReadsMissedEdit()
     {
         var redis = new ReloadSubscription { FailuresRemaining = 2 };

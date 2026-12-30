@@ -61,12 +61,13 @@ public sealed partial class IpFilterRepositoryParityTests
             using var admin = BuildHost(database, deliveries.Writer);
             using var first = BuildHost(database, deliveries.Writer, ef);
             using var second = BuildHost(database, deliveries.Writer, new NpgsqlIpFilterRepository(source));
+            var gateways = new[] { first, second };
             try
             {
                 await admin.StartAsync(token);
                 await first.StartAsync(token);
                 await second.StartAsync(token);
-                foreach (var gateway in new[] { first, second })
+                foreach (var gateway in gateways)
                     await gateway.Services.GetRequiredService<ApplicationCacheGeneration>()
                         .GetAsync(ApplicationCacheDomain.IpFilters, token);
 
@@ -119,13 +120,15 @@ public sealed partial class IpFilterRepositoryParityTests
             async Task CheckBothAsync(bool global, bool perKey)
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                foreach (var gateway in new[] { first, second })
+                foreach (var gatewayScope in gateways.Select(gateway => gateway.Services.CreateScope()))
                 {
-                    using var scope = gateway.Services.CreateScope();
-                    var service = scope.ServiceProvider.GetRequiredService<IIpFilterService>();
-                    while (await service.IsIpAllowedAsync("192.0.2.1") != global ||
-                        await service.IsIpAllowedForVirtualKeyAsync("198.51.100.2", 41) != perKey)
-                        await Task.Delay(20, deadline.Token);
+                    using (gatewayScope)
+                    {
+                        var service = gatewayScope.ServiceProvider.GetRequiredService<IIpFilterService>();
+                        while (await service.IsIpAllowedAsync("192.0.2.1") != global ||
+                            await service.IsIpAllowedForVirtualKeyAsync("198.51.100.2", 41) != perKey)
+                            await Task.Delay(20, deadline.Token);
+                    }
                 }
             }
         }
