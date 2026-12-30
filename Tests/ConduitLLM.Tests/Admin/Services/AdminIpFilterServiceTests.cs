@@ -459,6 +459,22 @@ namespace ConduitLLM.Tests.Admin.Services
 
         #endregion
 
+        #region Read Tests
+
+        [Fact]
+        public async Task GetEnabledAndByIdFilters_RepositoryThrows_PropagatesFailure()
+        {
+            _mockIpFilterRepo.Setup(r => r.GetEnabledAsync(default))
+                .ThrowsAsync(new InvalidOperationException("DB error"));
+            _mockIpFilterRepo.Setup(r => r.GetByIdAsync(1, default))
+                .ThrowsAsync(new InvalidOperationException("DB error"));
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetEnabledFiltersAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetFilterByIdAsync(1));
+        }
+
+        #endregion
+
         #region GetIpFilterSettingsAsync Tests
 
         [Fact]

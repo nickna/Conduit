@@ -73,35 +73,21 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     /// <inheritdoc/>
     public async Task<IEnumerable<IpFilterDto>> GetEnabledFiltersAsync()
     {
-        try
-        {
-            _logger.LogDebug("Getting enabled IP filters");
+        // A failed policy read must not appear to the operator as an empty rule set.
+        _logger.LogDebug("Getting enabled IP filters");
 
-            var filters = await _ipFilterRepository.GetEnabledAsync();
-            return filters.Select(f => f.ToDto());
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error getting enabled IP filters");
-            return Enumerable.Empty<IpFilterDto>();
-        }
+        var filters = await _ipFilterRepository.GetEnabledAsync();
+        return filters.Select(f => f.ToDto());
     }
 
     /// <inheritdoc/>
     public async Task<IpFilterDto?> GetFilterByIdAsync(int id)
     {
-        try
-        {
-            _logger.LogDebug("Getting IP filter with ID: {FilterId}", id);
+        // A failed lookup must not appear to the operator as a missing filter.
+        _logger.LogDebug("Getting IP filter with ID: {FilterId}", id);
 
-            var filter = await _ipFilterRepository.GetByIdAsync(id);
-            return filter?.ToDto();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error getting IP filter with ID {FilterId}", id);
-            return null;
-        }
+        var filter = await _ipFilterRepository.GetByIdAsync(id);
+        return filter?.ToDto();
     }
 
     /// <inheritdoc/>
