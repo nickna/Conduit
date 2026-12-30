@@ -61,6 +61,23 @@ price edits until both hosts are upgraded. Use the upgraded Admin's
 before resuming edits. Older Gateways cannot see this clear. Let old payloads
 expire and restart readers with cold local caches before rollback.
 
+## Gateway IP filter changes
+
+Admin publishes `IpFilterChanged` after a rule edit. One competing
+[Gateway consumer](../../Services/ConduitLLM.Gateway/Consumers/IpFilterCacheInvalidationHandler.cs)
+rotates the shared `generation:ip-filters` token and notifies the other
+Gateways through the Redis backplane. Each [Gateway](../../Services/ConduitLLM.Gateway/Interfaces/IpFilterService.cs)
+keeps the global and per-key rule lists in memory for up to five minutes.
+Only the generation token is shared. A check that sees a new token loads
+the current rules from PostgreSQL. An overlapping load retries once if
+it observes an edit. If Redis cannot confirm the token, checks use the
+database directly. The [policy switches](../configuration.md#global-settings-reload-requests)
+reload separately.
+
+During a rolling upgrade, older consumers still clear only their own lists.
+Verify the same address and key on each Gateway after the rollout. Account
+for the five-minute lifetime of any rule lists cached before the upgrade.
+
 ## Configuration and upgrade
 
 Use the same [Redis database](redis-connection-configuration.md) and
@@ -111,21 +128,23 @@ the cache. Cancellation propagates.
 
 Each load captures a [domain generation](../../Shared/ConduitLLM.Core/Caching/ApplicationCacheGeneration.cs).
 Invalidation rotates that token so a late result cannot repopulate the new
-namespace. Keep the five persistent generation keys intact. Tag markers
+namespace. Keep the persistent generation keys intact. Tag markers
 expire one day after the global maximum duration. Old payloads expire
 naturally, so repeated invalidations can temporarily increase Redis memory.
 
 Local generation metadata lasts up to one second for discovery and functions
-and 100 ms for mappings, costs and rules. After successful invalidation,
-tests allow two seconds and one second respectively for convergence even
-when a backplane message is missed. These bounds exclude queued delivery,
-outages and operations already in progress.
+and 100 ms for mappings, costs, pricing rules and IP filters. The cache
+tests allow two seconds for discovery and functions and one second for
+mappings, costs and pricing rules to converge after successful invalidation
+even when a backplane message is missed. These bounds exclude queued
+delivery, outages and operations already in progress.
 
 A detected disconnect bypasses cached metadata. A storage failure uses the
 current loader result. Failure to cache a completed load does not repeat
-the business operation. For mappings, costs and rules, recovery rotates
-the generation before trusting cached results again. While that fails,
-watch database load. Cancellation and loader failures still propagate.
+the business operation. For mappings, costs, pricing rules and IP filters,
+recovery rotates the generation before trusting cached results again.
+While that fails, watch database load. Cancellation and loader failures
+still propagate to the caller's failure handling.
 
 Writers await storage and invalidation. Required invalidation failures
 raise `ApplicationCacheInvalidationException`. [Wolverine](../../Shared/ConduitLLM.Messaging.Wolverine/WolverineMessagingExtensions.cs)
