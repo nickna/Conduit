@@ -1,13 +1,15 @@
-using System.Collections.Generic;
-
 using ConduitLLM.Configuration.Constants;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Core.Caching;
+using ConduitLLM.Core.Extensions;
 using ConduitLLM.Gateway.Interfaces;
 
 using AwesomeAssertions;
 
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Moq;
@@ -19,24 +21,29 @@ namespace ConduitLLM.Tests.Gateway.Services
     /// </summary>
     [Trait("Category", "Unit")]
     [Trait("Component", "Security")]
-    public class PerKeyIpFilterServiceTests
+    public class PerKeyIpFilterServiceTests : IDisposable
     {
+        private readonly ServiceProvider _host = new ServiceCollection()
+            .AddConduitApplicationCache(new ConfigurationBuilder().Build(), "test", "")
+            .BuildServiceProvider();
+
+        public void Dispose() => _host.Dispose();
+
         private static IpFilterEntity Rule(int vkId, string cidr, string type) =>
             new() { Id = vkId * 100, VirtualKeyId = vkId, IpAddressOrCidr = cidr, FilterType = type, IsEnabled = true };
 
-        private static IpFilterService BuildService(params IpFilterEntity[] perKeyFilters)
+        private IpFilterService BuildService(params IpFilterEntity[] perKeyFilters)
         {
             var repo = new Mock<IIpFilterRepository>();
             repo.Setup(r => r.GetEnabledPerKeyAsync(default))
                 .ReturnsAsync(perKeyFilters);
 
             var globalSettings = new Mock<IGlobalSettingsCacheService>();
-            var cache = new MemoryCache(new MemoryCacheOptions());
-
             return new IpFilterService(
                 repo.Object,
                 globalSettings.Object,
-                cache,
+                _host.GetRequiredService<IMemoryCache>(),
+                _host.GetRequiredService<ApplicationCacheGeneration>(),
                 NullLogger<IpFilterService>.Instance);
         }
 

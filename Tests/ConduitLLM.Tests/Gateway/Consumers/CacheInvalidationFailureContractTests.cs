@@ -17,13 +17,16 @@ public sealed class CacheInvalidationFailureContractTests
     public async Task IpFilterFailure_PropagatesForTransportRetry()
     {
         var service = new Mock<IIpFilterService>();
-        service.Setup(item => item.InvalidateCache()).Throws(new InvalidOperationException("cache unavailable"));
+        using var cancellation = new CancellationTokenSource();
+        var context = new TestEventContext { CancellationToken = cancellation.Token };
+        service.Setup(item => item.InvalidateCacheAsync(cancellation.Token))
+            .ThrowsAsync(new InvalidOperationException("cache unavailable"));
         var handler = new IpFilterCacheInvalidationHandler(
             service.Object,
             Mock.Of<ILogger<IpFilterCacheInvalidationHandler>>());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            handler.HandleAsync(new IpFilterChanged(), new TestEventContext()));
+            handler.HandleAsync(new IpFilterChanged(), context));
     }
 
     [Fact]

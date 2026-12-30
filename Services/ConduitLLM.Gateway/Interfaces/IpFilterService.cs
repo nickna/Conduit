@@ -2,7 +2,9 @@ using Microsoft.Extensions.Caching.Memory;
 using ConduitLLM.Configuration.Constants;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
+using ConduitLLM.Core.Caching;
 using ConduitLLM.Core.Utilities;
+using StackExchange.Redis;
 
 namespace ConduitLLM.Gateway.Interfaces
 {
@@ -23,11 +25,9 @@ namespace ConduitLLM.Gateway.Interfaces
         Task<bool> IsIpAllowedForVirtualKeyAsync(string ipAddress, int virtualKeyId);
 
         /// <summary>
-        /// Invalidates the in-memory filter-rules cache so the next check reloads from the database.
-        /// Called by the IpFilterChanged event handler on each replica when rules change, so updates
-        /// take effect immediately instead of waiting for the cache TTL.
+        /// Advances the shared generation for both global and per-key rules on all Gateways.
         /// </summary>
-        void InvalidateCache();
+        Task InvalidateCacheAsync(CancellationToken cancellationToken = default);
     }
 
     /// <summary>
@@ -40,11 +40,13 @@ namespace ConduitLLM.Gateway.Interfaces
         private readonly IIpFilterRepository _repository;
         private readonly IGlobalSettingsCacheService _globalSettings;
         private readonly IMemoryCache _cache;
+        private readonly ApplicationCacheGeneration _generation;
         private readonly ILogger<IpFilterService> _logger;
         private const string CACHE_KEY = "ip_filters_enabled";
         private const string PER_KEY_CACHE_KEY = "ip_filters_per_key";
         private const string DEFAULT_ALLOW_SETTING_KEY = "IpFilter:DefaultAllow";
-        private const int CACHE_DURATION_MINUTES = 5;
+        private const ApplicationCacheDomain Domain = ApplicationCacheDomain.IpFilters;
+        private static readonly TimeSpan RuleLifetime = TimeSpan.FromMinutes(5);
 
         /// <summary>
         /// Initializes a new instance of the IpFilterService
@@ -53,11 +55,13 @@ namespace ConduitLLM.Gateway.Interfaces
             IIpFilterRepository repository,
             IGlobalSettingsCacheService globalSettings,
             IMemoryCache cache,
+            ApplicationCacheGeneration generation,
             ILogger<IpFilterService> logger)
         {
             _repository = repository;
             _globalSettings = globalSettings;
             _cache = cache;
+            _generation = generation;
             _logger = logger;
         }
 
@@ -72,16 +76,15 @@ namespace ConduitLLM.Gateway.Interfaces
             {
                 // Get enabled filters from cache or database, partitioned once at population time
                 // so the per-request path is a single pass.
-                var filters = await _cache.GetOrCreateAsync(CACHE_KEY, async entry =>
+                var filters = await GetRulesAsync(CACHE_KEY, async () =>
                 {
-                    entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(CACHE_DURATION_MINUTES);
                     var enabled = await _repository.GetEnabledAsync();
                     return new PartitionedFilters(
                         enabled.Where(f => f.FilterType == IpFilterConstants.WHITELIST).ToList(),
                         enabled.Where(f => f.FilterType == IpFilterConstants.BLACKLIST).ToList());
                 });
 
-                if (filters == null || (filters.Whitelist.Count == 0 && filters.Blacklist.Count == 0))
+                if (filters.Whitelist.Count == 0 && filters.Blacklist.Count == 0)
                 {
                     // No rules defined — fall through to the default-allow policy.
                     return defaultAllow;
@@ -115,11 +118,9 @@ namespace ConduitLLM.Gateway.Interfaces
         {
             try
             {
-                // Load all enabled per-key filters once, grouped by virtual key. One cache entry for
-                // all keys keeps invalidation simple (cleared wholesale with the global cache on change).
-                var perKey = await _cache.GetOrCreateAsync(PER_KEY_CACHE_KEY, async entry =>
+                // All keys share one list, grouped by virtual key and invalidated with the global rules.
+                var perKey = await GetRulesAsync(PER_KEY_CACHE_KEY, async () =>
                 {
-                    entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(CACHE_DURATION_MINUTES);
                     var enabled = await _repository.GetEnabledPerKeyAsync();
                     return enabled
                         .GroupBy(f => f.VirtualKeyId!.Value)
@@ -130,7 +131,7 @@ namespace ConduitLLM.Gateway.Interfaces
                                 g.Where(f => f.FilterType == IpFilterConstants.BLACKLIST).ToList()));
                 });
 
-                if (perKey == null || !perKey.TryGetValue(virtualKeyId, out var filters))
+                if (!perKey.TryGetValue(virtualKeyId, out var filters))
                 {
                     // No per-key rules for this key — not restricted at the per-key level.
                     return true;
@@ -162,10 +163,68 @@ namespace ConduitLLM.Gateway.Interfaces
         }
 
         /// <inheritdoc/>
-        public void InvalidateCache()
+        public async Task InvalidateCacheAsync(CancellationToken cancellationToken = default)
         {
-            _cache.Remove(CACHE_KEY);
-            _cache.Remove(PER_KEY_CACHE_KEY);
+            try
+            {
+                await _generation.InvalidateAsync(Domain, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                ApplicationCacheMetrics.InvalidationFailed(Domain);
+                throw new ApplicationCacheInvalidationException(Domain, ex);
+            }
+        }
+
+        private async ValueTask<string?> GetGenerationAsync()
+        {
+            try
+            {
+                return await _generation.GetAsync(Domain);
+            }
+            catch (Exception ex) when (ex is RedisException or RedisCommandException or TimeoutException
+                or ObjectDisposedException or OperationCanceledException)
+            {
+                // The generation store reads a Redis string directly. No caller token is
+                // passed, so cache cancellation also requires consulting the database.
+                ApplicationCacheMetrics.Bypassed(Domain);
+                return null;
+            }
+        }
+
+        private async Task<T> GetRulesAsync<T>(string key, Func<Task<T>> load)
+        {
+            var generation = await GetGenerationAsync();
+            if (generation is null)
+            {
+                return await load();
+            }
+
+            // Keep just two lists per process. The token travels with the result, so even a late
+            // write racing invalidation can never be used under the next generation.
+            for (var attempt = 0; ; attempt++)
+            {
+                if (_cache.TryGetValue<CachedRules<T>>(key, out var cached) && cached?.Generation == generation)
+                {
+                    return cached.Rules;
+                }
+
+                var rules = await load();
+                var current = await GetGenerationAsync();
+                if (current == generation)
+                {
+                    _cache.Set(key, new CachedRules<T>(generation, rules), RuleLifetime);
+                    return rules;
+                }
+
+                // Give an in-flight check one chance to observe a concurrent edit. Never cache
+                // an uncertain result or loop indefinitely under continuous writes.
+                if (current is null || attempt > 0)
+                {
+                    return rules;
+                }
+                generation = current;
+            }
         }
 
         private async Task<bool> GetDefaultAllowAsync()
@@ -181,6 +240,8 @@ namespace ConduitLLM.Gateway.Interfaces
                 return true;
             }
         }
+
+        private sealed record CachedRules<T>(string Generation, T Rules);
 
         private sealed record PartitionedFilters(
             List<IpFilterEntity> Whitelist,

@@ -5,9 +5,7 @@ using ConduitLLM.Gateway.Interfaces;
 namespace ConduitLLM.Gateway.Consumers
 {
     /// <summary>
-    /// Handles <see cref="IpFilterChanged"/> events by invalidating the in-memory IP filter-rules
-    /// cache on this replica. The event bus broadcasts to every replica, so a filter change takes
-    /// effect immediately across the fleet instead of waiting for the 5-minute cache TTL.
+    /// One competing Gateway consumer advances the shared rule generation for all replicas.
     /// </summary>
     public class IpFilterCacheInvalidationHandler : IEventHandler<IpFilterChanged>
     {
@@ -28,16 +26,14 @@ namespace ConduitLLM.Gateway.Consumers
         /// <summary>
         /// Invalidates the live filter-rules cache when an IP filter (or its settings) changes.
         /// </summary>
-        public Task HandleAsync(IpFilterChanged message, IEventContext context)
+        public async Task HandleAsync(IpFilterChanged message, IEventContext context)
         {
             _logger.LogInformation(
                 "IpFilterChanged received - FilterId: {FilterId}, ChangeType: {ChangeType}, FilterType: {FilterType}, IsEnabled: {IsEnabled}",
                 message.FilterId, message.ChangeType, message.FilterType, message.IsEnabled);
 
-            _ipFilterService.InvalidateCache();
+            await _ipFilterService.InvalidateCacheAsync(context.CancellationToken);
             _logger.LogInformation("IP filter rules cache invalidated due to filter change event");
-
-            return Task.CompletedTask;
         }
     }
 }

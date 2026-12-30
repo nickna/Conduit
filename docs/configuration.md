@@ -190,6 +190,13 @@ If the database or schema is unavailable at startup, they retain defaults
 or the previous snapshot and retry with exponential backoff up to 30 seconds.
 A failed refresh leaves the last complete snapshot in use.
 
+If the initial Redis subscription fails, each replica still reads settings
+from the database. It [retries the subscription](../Shared/ConduitLLM.Configuration/Services/GlobalSettingsCacheService.Subscription.cs)
+and catches up after a reconnect. It subscribes before reading the database
+so edits during recovery can still trigger a reload. Retries start after
+one second and back off to 30 seconds. If only the database read fails, the
+replica keeps the subscription and retries the read.
+
 1. Check database connectivity and the shared Redis endpoint on each replica.
    Use the Infrastructure dashboard in Grafana for cache metrics.
 2. Send `POST /v1/admin/global-settings/cache/reload` to Admin. The
@@ -198,9 +205,9 @@ A failed refresh leaves the last complete snapshot in use.
    broadcasts that ID via Redis pub/sub. A handler without Redis reloads
    only its local process.
 3. Verify the effective values on each replica against the database.
-   Acceptance alone cannot confirm delivery. If startup logged
+   Acceptance alone cannot confirm delivery. If a replica logged
    `Failed to subscribe to global settings reloads`, restore Redis connectivity
-   and restart that replica to subscribe again.
+   and check for `Global settings reload subscription and snapshot recovered`.
 
 Admin publishes separate notifications for the keys in a routing defaults
 or IP filter settings edit. Notifications from the same atomic write share
