@@ -124,6 +124,12 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
                 return (false, "Invalid IP address or CIDR format", null);
             }
 
+            // Reject unsupported types before persisting; the evaluator matches exact values only.
+            if (!IsSupportedFilterType(createFilter.FilterType))
+            {
+                return (false, UnsupportedFilterTypeMessage, null);
+            }
+
             // Map to entity
             var entity = new IpFilterEntity
             {
@@ -265,6 +271,11 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
             string.IsNullOrWhiteSpace(filterType))
         {
             return ([], "Filter type cannot be null or empty");
+        }
+        if (patch.IsDefined(nameof(UpdateIpFilterDto.FilterType)) &&
+            !IsSupportedFilterType(filterType))
+        {
+            return ([], UnsupportedFilterTypeMessage);
         }
         if (patch.IsDefined(nameof(UpdateIpFilterDto.IpAddressOrCidr)) &&
             (string.IsNullOrWhiteSpace(ipAddressOrCidr) ||
@@ -580,6 +591,16 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     {
         return IpAddressHelper.IsValidIpAddressOrCidr(ipAddressOrCidr);
     }
+
+    private const string UnsupportedFilterTypeMessage =
+        "Filter type must be exactly 'whitelist' or 'blacklist'";
+
+    /// <summary>
+    /// Only the canonical lowercase values are evaluated by Admin and Gateway, so any other
+    /// value would be saved but silently skipped during enforcement.
+    /// </summary>
+    private static bool IsSupportedFilterType(string? filterType) =>
+        filterType is IpFilterConstants.WHITELIST or IpFilterConstants.BLACKLIST;
 
     /// <inheritdoc/>
     public async Task<bool> IsIpAllowedAsync(string ipAddress)

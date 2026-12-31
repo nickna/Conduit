@@ -1,3 +1,4 @@
+using ConduitLLM.Admin.Serialization;
 using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration.Constants;
 using ConduitLLM.Configuration.DTOs.IpFilter;
@@ -121,6 +122,125 @@ namespace ConduitLLM.Tests.Admin.Services
             success.Should().BeFalse();
             error.Should().Contain("Invalid IP address");
             filter.Should().BeNull();
+        }
+
+        [Theory]
+        [InlineData("Blacklist")]
+        [InlineData("WHITELIST")]
+        [InlineData("allow")]
+        public async Task CreateFilterAsync_UnsupportedFilterType_RejectsBeforePersisting(string filterType)
+        {
+            // Arrange
+            var createDto = new CreateIpFilterDto
+            {
+                FilterType = filterType,
+                IpAddressOrCidr = "10.0.0.1",
+                IsEnabled = true
+            };
+
+            _mockIpFilterRepo.Setup(r => r.AddAsync(It.IsAny<IpFilterEntity>(), default))
+                .ReturnsAsync(new IpFilterEntity { Id = 1, FilterType = filterType, IpAddressOrCidr = "10.0.0.1" });
+
+            // Act
+            var (success, error, filter) = await _service.CreateFilterAsync(createDto);
+
+            // Assert
+            success.Should().BeFalse("unsupported filter type must be rejected");
+            error.Should().Be("Filter type must be exactly 'whitelist' or 'blacklist'");
+            error.Should().Contain("blacklist");
+            filter.Should().BeNull();
+            _mockIpFilterRepo.Verify(r => r.AddAsync(It.IsAny<IpFilterEntity>(), default), Times.Never);
+            _mockEventBus.Verify(
+                e => e.PublishAsync(It.IsAny<IpFilterChanged>(), default),
+                Times.Never);
+        }
+
+        [Fact]
+        public async Task CreateFilterAsync_UnsupportedFilterTypeForVirtualKey_RejectsBeforePersisting()
+        {
+            // Per-key rules use the same create path as global rules.
+            var createDto = new CreateIpFilterDto
+            {
+                FilterType = "Blacklist",
+                IpAddressOrCidr = "10.0.0.1",
+                VirtualKeyId = 5,
+                IsEnabled = true
+            };
+
+            var (success, error, filter) = await _service.CreateFilterAsync(createDto);
+
+            success.Should().BeFalse();
+            error.Should().Be("Filter type must be exactly 'whitelist' or 'blacklist'");
+            filter.Should().BeNull();
+            _mockIpFilterRepo.Verify(r => r.AddAsync(It.IsAny<IpFilterEntity>(), default), Times.Never);
+            _mockEventBus.Verify(e => e.PublishAsync(It.IsAny<IpFilterChanged>(), default), Times.Never);
+        }
+
+        [Fact]
+        public async Task PatchFilterAsync_UnsupportedFilterType_RejectsBeforePersisting()
+        {
+            var existingEntity = new IpFilterEntity
+            {
+                Id = 1,
+                FilterType = IpFilterConstants.BLACKLIST,
+                IpAddressOrCidr = "10.0.0.1",
+                IsEnabled = true
+            };
+            _mockIpFilterRepo.Setup(r => r.GetByIdAsync(1, default)).ReturnsAsync(existingEntity);
+
+            var patch = MergePatch<UpdateIpFilterDto>.Parse(
+                System.Text.Json.JsonDocument.Parse("{\"filterType\":\"Blacklist\"}").RootElement,
+                ConduitLLM.Admin.Serialization.AdminJsonOptions.Create());
+
+            var (success, error) = await _service.PatchFilterAsync(1, patch);
+
+            success.Should().BeFalse("unsupported filter type must be rejected");
+            error.Should().Be("Filter type must be exactly 'whitelist' or 'blacklist'");
+            existingEntity.FilterType.Should().Be(IpFilterConstants.BLACKLIST);
+            _mockIpFilterRepo.Verify(r => r.UpdateAsync(It.IsAny<IpFilterEntity>(), default), Times.Never);
+            _mockEventBus.Verify(e => e.PublishAsync(It.IsAny<IpFilterChanged>(), default), Times.Never);
+        }
+
+        [Fact]
+        public async Task PatchFilterConditionalAsync_UnsupportedFilterType_RejectsWithoutChangingRow()
+        {
+            var conditionalRepo = new Mock<IIpFilterRepository>();
+            var conditional = conditionalRepo.As<IConditionalIpFilterRepository>();
+            conditional
+                .Setup(r => r.UpdateConditionalAsync(
+                    1, It.IsAny<Action<IpFilterEntity>>(), It.IsAny<Func<IpFilterEntity, bool>>(), default))
+                .Returns<int, Action<IpFilterEntity>, Func<IpFilterEntity, bool>, CancellationToken>(
+                    (_, validate, apply, _) =>
+                    {
+                        var entity = new IpFilterEntity
+                        {
+                            Id = 1,
+                            FilterType = IpFilterConstants.BLACKLIST,
+                            IpAddressOrCidr = "10.0.0.1",
+                            IsEnabled = true
+                        };
+                        validate(entity);
+                        apply(entity);
+                        return Task.FromResult<IpFilterEntity?>(entity);
+                    });
+            var service = new AdminIpFilterService(
+                conditionalRepo.Object,
+                _mockGlobalSettingRepo.Object,
+                _mockOptions.Object,
+                _mockLogger.Object,
+                _mockEventBus.Object);
+
+            var patch = MergePatch<UpdateIpFilterDto>.Parse(
+                System.Text.Json.JsonDocument.Parse("{\"filterType\":\"allow\"}").RootElement,
+                ConduitLLM.Admin.Serialization.AdminJsonOptions.Create());
+
+            var (success, error, filter) = await service.PatchFilterConditionalAsync(
+                1, patch, new ConduitLLM.Configuration.Utilities.ResourcePrecondition(new[] { "*" }), default);
+
+            success.Should().BeFalse();
+            error.Should().Be("Filter type must be exactly 'whitelist' or 'blacklist'");
+            filter.Should().BeNull();
+            _mockEventBus.Verify(e => e.PublishAsync(It.IsAny<IpFilterChanged>(), default), Times.Never);
         }
 
         [Fact]
