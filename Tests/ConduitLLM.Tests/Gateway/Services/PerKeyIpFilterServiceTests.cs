@@ -9,6 +9,7 @@ using AwesomeAssertions;
 
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -32,9 +33,17 @@ namespace ConduitLLM.Tests.Gateway.Services
         private static IpFilterEntity Rule(int vkId, string cidr, string type) =>
             new() { Id = vkId * 100, VirtualKeyId = vkId, IpAddressOrCidr = cidr, FilterType = type, IsEnabled = true };
 
-        private IpFilterService BuildService(params IpFilterEntity[] perKeyFilters)
+        private IpFilterService BuildService(params IpFilterEntity[] perKeyFilters) =>
+            BuildService(NullLogger<IpFilterService>.Instance, perKeyFilters);
+
+        private IpFilterService BuildService(ILogger<IpFilterService> logger, params IpFilterEntity[] perKeyFilters) =>
+            BuildService(logger, Array.Empty<IpFilterEntity>(), perKeyFilters);
+
+        private IpFilterService BuildService(ILogger<IpFilterService> logger, IpFilterEntity[] globalFilters,
+            IpFilterEntity[] perKeyFilters)
         {
             var repo = new Mock<IIpFilterRepository>();
+            repo.Setup(r => r.GetEnabledAsync(default)).ReturnsAsync(globalFilters);
             repo.Setup(r => r.GetEnabledPerKeyAsync(default))
                 .ReturnsAsync(perKeyFilters);
 
@@ -44,7 +53,23 @@ namespace ConduitLLM.Tests.Gateway.Services
                 globalSettings.Object,
                 _host.GetRequiredService<IMemoryCache>(),
                 _host.GetRequiredService<ApplicationCacheGeneration>(),
-                NullLogger<IpFilterService>.Instance);
+                logger);
+        }
+
+        /// <summary>Records every formatted log message so tests can inspect what reached the log.</summary>
+        private sealed class CapturingLogger<T> : ILogger<T>
+        {
+            public List<string> Messages { get; } = new();
+
+            IDisposable? ILogger.BeginScope<TState>(TState state) => null;
+
+            bool ILogger.IsEnabled(LogLevel logLevel) => true;
+
+            void ILogger.Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                Messages.Add(formatter(state, exception));
+            }
         }
 
         [Fact]
@@ -99,6 +124,46 @@ namespace ConduitLLM.Tests.Gateway.Services
             // 8.8.8.8 is denied for key 1 (whitelist) but allowed for key 2 (only 203.0.113.x blocked).
             (await service.IsIpAllowedForVirtualKeyAsync("8.8.8.8", virtualKeyId: 1)).Should().BeFalse();
             (await service.IsIpAllowedForVirtualKeyAsync("8.8.8.8", virtualKeyId: 2)).Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task IsIpAllowedForVirtualKeyAsync_DenyRuleDescriptionWithLineBreaks_IsNotLogged()
+        {
+            const string marker = "MULTILINE-DESCRIPTION-MARKER";
+            var rule = Rule(1, "10.0.0.0/8", IpFilterConstants.BLACKLIST);
+            rule.Description = $"internal note\r\n{marker}\nsecond line";
+            var logger = new CapturingLogger<IpFilterService>();
+            var service = BuildService(logger, rule);
+
+            var allowed = await service.IsIpAllowedForVirtualKeyAsync("10.0.0.5", virtualKeyId: 1);
+
+            allowed.Should().BeFalse();
+            var logged = string.Join("\n", logger.Messages);
+            logged.Should().Contain("denied for virtual key");
+            Assert.DoesNotContain(marker, logged);
+        }
+
+        [Fact]
+        public async Task IsIpAllowedAsync_DenyRuleDescriptionWithLineBreaks_IsNotLogged()
+        {
+            const string marker = "MULTILINE-DESCRIPTION-MARKER";
+            var rule = new IpFilterEntity
+            {
+                Id = 900,
+                IpAddressOrCidr = "10.0.0.0/8",
+                FilterType = IpFilterConstants.BLACKLIST,
+                IsEnabled = true,
+                Description = $"internal note\r\n{marker}\nsecond line"
+            };
+            var logger = new CapturingLogger<IpFilterService>();
+            var service = BuildService(logger, new[] { rule }, Array.Empty<IpFilterEntity>());
+
+            var allowed = await service.IsIpAllowedAsync("10.0.0.5");
+
+            allowed.Should().BeFalse();
+            var logged = string.Join("\n", logger.Messages);
+            logged.Should().Contain("denied by database IP filter");
+            Assert.DoesNotContain(marker, logged);
         }
     }
 }
