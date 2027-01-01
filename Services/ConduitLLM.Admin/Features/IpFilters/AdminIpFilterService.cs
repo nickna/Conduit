@@ -76,7 +76,16 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
         // A failed policy read must not appear to the operator as an empty rule set.
         _logger.LogDebug("Getting enabled IP filters");
 
-        var filters = await _ipFilterRepository.GetEnabledAsync();
+        IEnumerable<IpFilterEntity> filters;
+        try
+        {
+            filters = await _ipFilterRepository.GetEnabledAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new IpFilterLookupException(ex);
+        }
+
         return filters.Select(f => f.ToDto());
     }
 
@@ -86,7 +95,16 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
         // A failed lookup must not appear to the operator as a missing filter.
         _logger.LogDebug("Getting IP filter with ID: {FilterId}", id);
 
-        var filter = await _ipFilterRepository.GetByIdAsync(id);
+        IpFilterEntity? filter;
+        try
+        {
+            filter = await _ipFilterRepository.GetByIdAsync(id);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new IpFilterLookupException(ex);
+        }
+
         return filter?.ToDto();
     }
 

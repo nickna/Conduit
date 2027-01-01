@@ -469,8 +469,11 @@ namespace ConduitLLM.Tests.Admin.Services
             _mockIpFilterRepo.Setup(r => r.GetByIdAsync(1, default))
                 .ThrowsAsync(new InvalidOperationException("DB error"));
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetEnabledFiltersAsync());
-            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetFilterByIdAsync(1));
+            var enabled = await Assert.ThrowsAsync<IpFilterLookupException>(() => _service.GetEnabledFiltersAsync());
+            var byId = await Assert.ThrowsAsync<IpFilterLookupException>(() => _service.GetFilterByIdAsync(1));
+
+            enabled.InnerException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("DB error");
+            byId.InnerException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("DB error");
         }
 
         #endregion
