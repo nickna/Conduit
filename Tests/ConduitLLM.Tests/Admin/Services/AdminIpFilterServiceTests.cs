@@ -191,9 +191,10 @@ namespace ConduitLLM.Tests.Admin.Services
             };
             _mockIpFilterRepo.Setup(r => r.GetByIdAsync(1, default)).ReturnsAsync(existingEntity);
 
+            using var patchDocument = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(
+                new Dictionary<string, string?> { ["filterType"] = filterType }));
             var patch = MergePatch<UpdateIpFilterDto>.Parse(
-                System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(
-                    new Dictionary<string, string?> { ["filterType"] = filterType })).RootElement,
+                patchDocument.RootElement,
                 ConduitLLM.Admin.Serialization.AdminJsonOptions.Create());
 
             var (success, error) = await _service.PatchFilterAsync(1, patch);
