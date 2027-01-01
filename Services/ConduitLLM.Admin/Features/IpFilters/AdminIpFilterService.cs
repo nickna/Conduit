@@ -268,11 +268,6 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
             out bool isEnabled);
 
         if (patch.IsDefined(nameof(UpdateIpFilterDto.FilterType)) &&
-            string.IsNullOrWhiteSpace(filterType))
-        {
-            return ([], "Filter type cannot be null or empty");
-        }
-        if (patch.IsDefined(nameof(UpdateIpFilterDto.FilterType)) &&
             !IsSupportedFilterType(filterType))
         {
             return ([], UnsupportedFilterTypeMessage);

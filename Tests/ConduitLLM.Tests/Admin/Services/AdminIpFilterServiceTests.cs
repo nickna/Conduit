@@ -176,6 +176,33 @@ namespace ConduitLLM.Tests.Admin.Services
             _mockEventBus.Verify(e => e.PublishAsync(It.IsAny<IpFilterChanged>(), default), Times.Never);
         }
 
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData(null)]
+        public async Task PatchFilterAsync_EmptyFilterType_ReportsAcceptedValues(string? filterType)
+        {
+            var existingEntity = new IpFilterEntity
+            {
+                Id = 1,
+                FilterType = IpFilterConstants.BLACKLIST,
+                IpAddressOrCidr = "10.0.0.1",
+                IsEnabled = true
+            };
+            _mockIpFilterRepo.Setup(r => r.GetByIdAsync(1, default)).ReturnsAsync(existingEntity);
+
+            var patch = MergePatch<UpdateIpFilterDto>.Parse(
+                System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(
+                    new Dictionary<string, string?> { ["filterType"] = filterType })).RootElement,
+                ConduitLLM.Admin.Serialization.AdminJsonOptions.Create());
+
+            var (success, error) = await _service.PatchFilterAsync(1, patch);
+
+            success.Should().BeFalse();
+            error.Should().Be("Filter type must be exactly 'whitelist' or 'blacklist'");
+            _mockIpFilterRepo.Verify(r => r.UpdateAsync(It.IsAny<IpFilterEntity>(), default), Times.Never);
+        }
+
         [Fact]
         public async Task PatchFilterAsync_UnsupportedFilterType_RejectsBeforePersisting()
         {
