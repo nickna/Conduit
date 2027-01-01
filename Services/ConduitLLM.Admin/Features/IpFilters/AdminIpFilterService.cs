@@ -592,7 +592,7 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
         return IpAddressHelper.IsValidIpAddressOrCidr(ipAddressOrCidr);
     }
 
-    private const string UnsupportedFilterTypeMessage =
+    public const string UnsupportedFilterTypeMessage =
         "Filter type must be exactly 'whitelist' or 'blacklist'";
 
     /// <summary>
