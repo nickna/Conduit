@@ -48,7 +48,7 @@ for image in postgres:16.15 redis:7.4.11 node:22-alpine mcr.microsoft.com/dotnet
     docker pull "$image" | tail -n 2
     docker image inspect -f '{{json .RepoDigests}}' "$image" >> "$out/fixture-digests.jsonl"
 done
-docker load --input "$RUNNER_TEMP/ci/gateway/packaging/image-save.tar"
+docker load --input "$RUNNER_TEMP/native-image.tar"
 native=sha256:b3133bd3af4a60a69a964ec4a954eb0de6dee6f55b97e955776f32477b24742a
 docker image inspect "$native" -f '{{.Id}}'
 docker tag "$native" localhost:51966/b1965/native:test

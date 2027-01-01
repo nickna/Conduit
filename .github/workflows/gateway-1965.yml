@@ -38,8 +38,12 @@ jobs:
           cd "$RUNNER_TEMP"
           gh api repos/nickna/Conduit/actions/artifacts/18380177877/zip > native.zip
           echo '51c95f4c7bc8f0ee43b7876b49994e93b65325381a4b889f7d7464842a57f970  native.zip' | sha256sum -c -
-          unzip -q native.zip 'gateway/packaging/*' -d ci
-          cd ci/gateway/packaging
+          unzip -q native.zip -d ci
+          mapfile -t proofs < <(find "$RUNNER_TEMP/ci" -type f -name packaging-evidence.json)
+          [[ ${#proofs[@]} == 1 ]]
+          cd "$(dirname "${proofs[0]}")"
+          pwd
+          ln -s "$PWD/image-save.tar" "$RUNNER_TEMP/native-image.tar"
           echo "$(jq -er .ociAssociation.archive.sha256 packaging-evidence.json)  image-save.tar" | sha256sum -c -
           jq -e --arg rev "$SOURCE_SHA" '.source.revision==$rev and .source.dirty==false and .payloadVerified==true' packaging-evidence.json
       - name: Prepare identical source, private fixtures and CPU layout
