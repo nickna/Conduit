@@ -1,0 +1,58 @@
+name: Gateway 1965 isolated follow-up
+on:
+  push:
+    branches: [codex/1965-isolated-linux-76f83877]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 145
+    env:
+      SOURCE_SHA: 76f83877f681778be18322f2a898cd522895c1ad
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: src
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: harness
+          sparse-checkout: benchmark1965
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          dotnet-version: '11.0.101'
+      - uses: docker/setup-docker-action@2bf61fb9464cc67f0cbdeabed6aa0380accd1c70
+        with:
+          daemon-config: |
+            { "features": { "containerd-snapshotter": true } }
+      - name: Fetch and verify the original Gateway CI archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api repos/nickna/Conduit/actions/artifacts/18380177877/zip > native.zip
+          echo '51c95f4c7bc8f0ee43b7876b49994e93b65325381a4b889f7d7464842a57f970  native.zip' | sha256sum -c -
+          unzip -q native.zip 'gateway/packaging/*' -d ci
+          cd ci/gateway/packaging
+          echo "$(jq -er .ociAssociation.archive.sha256 packaging-evidence.json)  image-save.tar" | sha256sum -c -
+          jq -e --arg rev "$SOURCE_SHA" '.source.revision==$rev and .source.dirty==false and .payloadVerified==true' packaging-evidence.json
+      - name: Prepare identical source, private fixtures and CPU layout
+        working-directory: src
+        run: bash ../harness/benchmark1965/prepare.sh
+      - name: Run identical-image controls and matched comparison
+        working-directory: src
+        run: bash ../harness/benchmark1965/execute.sh
+      - name: Preserve sanitized measurements and receipts even on failure
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: gateway-1965-isolated
+          path: ${{ runner.temp }}/results
+          retention-days: 30
+          if-no-files-found: warn

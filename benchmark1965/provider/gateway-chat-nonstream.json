@@ -1,0 +1,13 @@
+{
+  "workload": "gateway-chat-nonstream",
+  "baseUrl": "http://127.0.0.1:18080",
+  "requests": 1000,
+  "concurrency": 8,
+  "warmupRequests": 100,
+  "timeoutSeconds": 30,
+  "model": "native-aot-model",
+  "prompt": "native benchmark workload",
+  "expectedContent": "native provider response",
+  "expectedPromptTokens": 10,
+  "expectedCompletionTokens": 5
+}
