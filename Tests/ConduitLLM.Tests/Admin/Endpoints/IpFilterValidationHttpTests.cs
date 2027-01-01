@@ -35,7 +35,7 @@ public sealed class IpFilterValidationHttpTests
     {
         var service = new Mock<IAdminIpFilterService>(MockBehavior.Strict);
         service.Setup(x => x.CreateFilterAsync(It.IsAny<CreateIpFilterDto>()))
-            .ReturnsAsync((false, UnsupportedMessage, (IpFilterDto?)null));
+            .ReturnsAsync((false, UnsupportedMessage, null));
         var logs = new ConcurrentQueue<string>();
 
         using var host = CreateHost(service.Object, logs);
@@ -52,7 +52,7 @@ public sealed class IpFilterValidationHttpTests
         var service = new Mock<IAdminIpFilterService>(MockBehavior.Strict);
         service.Setup(x => x.PatchFilterConditionalAsync(
                 7, It.IsAny<MergePatch<UpdateIpFilterDto>>(), It.IsAny<ResourcePrecondition>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((false, UnsupportedMessage, (IpFilterDto?)null));
+            .ReturnsAsync((false, UnsupportedMessage, null));
         var logs = new ConcurrentQueue<string>();
 
         using var host = CreateHost(service.Object, logs, mapConditionalPatch: true);
