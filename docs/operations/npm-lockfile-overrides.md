@@ -18,7 +18,7 @@ from the repository root.
 ## Verified refresh for WebAdmin's coverage parser
 
 Only use this repair for the specific stale nested `3.15.2` entry with
-`4.3.2` hoisted and pinned in the [manifest](../../WebAdmin/package.json).
+`4.3.3` hoisted and pinned in the [manifest](../../WebAdmin/package.json).
 Review local changes first. Work in `WebAdmin` in PowerShell 7 with Node 22.
 The script checks the graph before removing the single obsolete record.
 
@@ -30,9 +30,9 @@ const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 const lock = JSON.parse(fs.readFileSync(file, 'utf8'))
 const loader = '@istanbuljs/load-nyc-config'
 const stale = `node_modules/${loader}/node_modules/js-yaml`
-if (manifest.overrides?.[loader]?.['js-yaml'] !== '4.3.2' ||
+if (manifest.overrides?.[loader]?.['js-yaml'] !== '4.3.3' ||
     lock.packages[stale]?.version !== '3.15.2' ||
-    lock.packages['node_modules/js-yaml']?.version !== '4.3.2') {
+    lock.packages['node_modules/js-yaml']?.version !== '4.3.3') {
   throw new Error('Unexpected graph. Review before refreshing.')
 }
 delete lock.packages[stale]

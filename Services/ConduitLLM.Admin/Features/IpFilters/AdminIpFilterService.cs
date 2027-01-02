@@ -549,8 +549,8 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
 
             if (!decision.IsAllowed)
             {
-                _logger.LogWarning("IP {IpAddress} denied: {Reason}",
-                    LoggingSanitizer.S(ipAddress), decision.Reason);
+                _logger.LogWarning("IP {IpAddress} denied: {ReasonCode} (rule {MatchedRule})",
+                    LoggingSanitizer.S(ipAddress), decision.ReasonCode, LoggingSanitizer.S(decision.MatchedRule ?? "none"));
             }
 
             return new IpCheckResult
