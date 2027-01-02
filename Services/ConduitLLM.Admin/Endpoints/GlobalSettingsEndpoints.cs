@@ -118,15 +118,17 @@ public static class GlobalSettingsEndpoints
         {
             throw new KeyNotFoundException();
         }
-        var changes = new List<(string Property, string? OldValue, string? NewValue)>();
+        // Audit records only the names of changed fields. Values and descriptions are operator-supplied
+        // and can contain secrets, so they are never written to the log.
+        var changedFields = new List<string>();
         if (patch.Changes.IsDefined(nameof(setting.Value)) && preState.Value != setting.Value)
-            changes.Add(("Value", preState.Value, setting.Value));
+            changedFields.Add(nameof(setting.Value));
         if (patch.Changes.IsDefined(nameof(setting.Description)) && preState.Description != setting.Description)
-            changes.Add(("Description", preState.Description, setting.Description));
-        if (changes.Count > 0)
+            changedFields.Add(nameof(setting.Description));
+        if (changedFields.Count > 0)
         {
-            AdminAudit.LogWithChanges(context, Logger(loggerFactory), "GlobalSetting", id, changes,
-                $"Key: {LoggingSanitizer.S(preState.Key)}");
+            AdminAudit.Log(context, Logger(loggerFactory), "Updated", "GlobalSetting", id,
+                $"Key: {LoggingSanitizer.S(preState.Key)}; Changed: [{string.Join(", ", changedFields)}]");
         }
         else
         {
