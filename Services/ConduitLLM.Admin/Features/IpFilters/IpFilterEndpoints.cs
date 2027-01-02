@@ -40,6 +40,7 @@ public class IpFilterEndpoints : AdminEndpointHandlerBase
     public static IEndpointRouteBuilder MapIpFilterEndpoints(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/v1/admin/ip-filters")
+            .WithMetadata(new SuppressRequestBodyCapture())
             .RequireAuthorization("MasterKeyPolicy");
 #if CONDUIT_NATIVE_AOT
         group.WithVersionedResources(context => VersionedResourceEndpointFilter.CreateWithRuntimePersistence(

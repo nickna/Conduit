@@ -20,9 +20,12 @@ namespace ConduitLLM.Admin.Endpoints
         /// <inheritdoc/>
         public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
         {
-            // If the handler throws, this awaits-and-rethrows so the exception reaches the global
-            // middleware; the success log below only runs when the handler completed normally.
             var result = await next(context);
+            // A handler can return a problem response without throwing.
+            if (result is IStatusCodeHttpResult { StatusCode: >= StatusCodes.Status400BadRequest })
+            {
+                return result;
+            }
 
             var request = context.HttpContext.Request;
             var isMutation = request.Method is "POST" or "PUT" or "PATCH" or "DELETE";

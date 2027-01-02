@@ -29,8 +29,14 @@ namespace ConduitLLM.Tests.Core.Utilities
         [Fact]
         public void Evaluate_BlacklistMatch_Denies()
         {
-            var decision = IpFilterEvaluator.Evaluate("10.0.0.5", White(), Black("10.0.0.0/8"), defaultAllow: true);
+            var blacklist = Black("10.0.0.0/8");
+            blacklist[0].Description = "Internal note";
+
+            var decision = IpFilterEvaluator.Evaluate("10.0.0.5", White(), blacklist, defaultAllow: true);
+
             decision.IsAllowed.Should().BeFalse();
+            decision.ReasonCode.Should().Be("deny-rule");
+            decision.Reason.Should().Contain("Internal note");
         }
 
         [Fact]
@@ -45,6 +51,7 @@ namespace ConduitLLM.Tests.Core.Utilities
         {
             var decision = IpFilterEvaluator.Evaluate("192.168.1.10", White("192.168.1.0/24"), Black(), defaultAllow: false);
             decision.IsAllowed.Should().BeTrue();
+            decision.ReasonCode.Should().Be("allow-rule");
         }
 
         [Fact]
@@ -54,15 +61,17 @@ namespace ConduitLLM.Tests.Core.Utilities
             // IP not explicitly listed — even with defaultAllow = true.
             var decision = IpFilterEvaluator.Evaluate("8.8.8.8", White("192.168.1.0/24"), Black(), defaultAllow: true);
             decision.IsAllowed.Should().BeFalse();
+            decision.ReasonCode.Should().Be("whitelist-miss");
         }
 
         [Theory]
-        [InlineData(true, true)]
-        [InlineData(false, false)]
-        public void Evaluate_NoRules_UsesDefaultAllow(bool defaultAllow, bool expected)
+        [InlineData(true, "default-allow")]
+        [InlineData(false, "default-deny")]
+        public void Evaluate_NoRules_UsesDefaultAllow(bool defaultAllow, string expectedCode)
         {
             var decision = IpFilterEvaluator.Evaluate("8.8.8.8", White(), Black(), defaultAllow);
-            decision.IsAllowed.Should().Be(expected);
+            decision.IsAllowed.Should().Be(defaultAllow);
+            decision.ReasonCode.Should().Be(expectedCode);
         }
 
         [Fact]
