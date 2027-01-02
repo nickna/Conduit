@@ -6,6 +6,7 @@ using ConduitLLM.Admin.Middleware;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +34,8 @@ internal sealed class AdminEndpointTestHost : IDisposable
         Action<IEndpointRouteBuilder> mapEndpoints,
         IDisposable? ownedResource = null,
         bool validateServiceProvider = false,
-        bool useExceptionHandling = false)
+        bool useExceptionHandling = false,
+        bool enableRequestBuffering = false)
     {
         var host = new HostBuilder()
             .UseDefaultServiceProvider(options =>
@@ -56,6 +58,14 @@ internal sealed class AdminEndpointTestHost : IDisposable
                 });
                 webHost.Configure(app =>
                 {
+                    if (enableRequestBuffering)
+                    {
+                        app.Use(async (context, next) =>
+                        {
+                            context.Request.EnableBuffering();
+                            await next();
+                        });
+                    }
                     if (useExceptionHandling)
                         app.UseAdminExceptionHandling();
                     app.UseRouting();

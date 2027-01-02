@@ -95,6 +95,35 @@ where specified, such as `PUT /v1/admin/ip-filters/settings` (204, no body).
    On 412, refetch and reconcile the latest state before retrying. Using
    `If-Match: *` allows any existing version and loses stale-write protection.
 
+## Review IP filter rules
+
+For global and per-key rules, send `filterType` as exactly `"whitelist"` or
+`"blacklist"` on POST and when changing the type with PATCH. Other spellings,
+including `"Blacklist"`, return HTTP 400. Omit the field on PATCH to keep
+the existing type.
+
+Older installations may contain unsupported types. Admin and Gateway skip
+those rules during evaluation, and WebAdmin can fail to display the list.
+Use this read-only PostgreSQL query to identify affected rules without
+exporting addresses or descriptions.
+
+```sql
+SELECT "Id", "VirtualKeyId", "IsEnabled"
+FROM "IpFilters"
+WHERE "FilterType" IS NULL OR "FilterType" NOT IN ('whitelist', 'blacklist')
+ORDER BY "Id";
+```
+
+Review each result with the policy owner before changing it. Correcting an
+enabled rule can immediately block traffic. The first active whitelist rule
+restricts all other addresses in its scope. Use the [conditional write
+steps](#update-a-resource) on `/v1/admin/ip-filters/{id}` and
+[verify the change on each Gateway](../operations/application-cache.md#gateway-ip-filter-changes).
+
+If a rule list or individual lookup returns HTTP 500, check the Admin logs
+before making policy changes. An empty list returns 200 with an empty
+`data` array. An absent rule ID returns 404.
+
 ## Check the beta with a disposable key
 
 In WebAdmin, open **Virtual Keys**. Choose a disabled disposable key with

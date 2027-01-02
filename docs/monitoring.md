@@ -131,6 +131,13 @@ with IP filtering, failed-auth bans and [Gateway rate limits](operations/rate-li
 Keep credentials and request bodies out of incident reports. There is no
 SignalR security-event feed or in-memory event history.
 
+For database IP filter denials, update alerts that used the `Reason` field
+to read `ReasonCode`. A matching block produces `deny-rule` and the matching
+address or CIDR in `MatchedRule`. A whitelist miss (`whitelist-miss`) or
+default denial (`default-deny`) has `MatchedRule` set to `none`. Per-key
+warnings also include `VirtualKeyId`. The Admin address check can still
+return a rule description in `deniedReason`. Keep that text out of logs.
+
 ## Streaming in production
 
 Disable proxy buffering and set idle timeouts long enough for pauses between

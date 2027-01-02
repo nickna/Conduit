@@ -65,54 +65,46 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     /// <inheritdoc/>
     public async Task<IEnumerable<IpFilterDto>> GetAllFiltersAsync()
     {
-        // A failed policy read must not appear to the operator as an empty rule set.
-        var filters = await _ipFilterRepository.ListAsync();
+        var filters = await ReadPolicyAsync(() => _ipFilterRepository.ListAsync());
         return filters.Where(f => f.VirtualKeyId == null).Select(f => f.ToDto());
     }
 
     /// <inheritdoc/>
     public async Task<IEnumerable<IpFilterDto>> GetEnabledFiltersAsync()
     {
-        // A failed policy read must not appear to the operator as an empty rule set.
         _logger.LogDebug("Getting enabled IP filters");
 
-        IEnumerable<IpFilterEntity> filters;
-        try
-        {
-            filters = await _ipFilterRepository.GetEnabledAsync();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            throw new IpFilterLookupException(ex);
-        }
-
+        var filters = await ReadPolicyAsync(() => _ipFilterRepository.GetEnabledAsync());
         return filters.Select(f => f.ToDto());
     }
 
     /// <inheritdoc/>
     public async Task<IpFilterDto?> GetFilterByIdAsync(int id)
     {
-        // A failed lookup must not appear to the operator as a missing filter.
         _logger.LogDebug("Getting IP filter with ID: {FilterId}", id);
 
-        IpFilterEntity? filter;
-        try
-        {
-            filter = await _ipFilterRepository.GetByIdAsync(id);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            throw new IpFilterLookupException(ex);
-        }
-
+        var filter = await ReadPolicyAsync(() => _ipFilterRepository.GetByIdAsync(id));
         return filter?.ToDto();
     }
 
     /// <inheritdoc/>
     public async Task<IEnumerable<IpFilterDto>> GetFiltersByVirtualKeyIdAsync(int virtualKeyId)
     {
-        var filters = await _ipFilterRepository.GetByVirtualKeyIdAsync(virtualKeyId);
+        var filters = await ReadPolicyAsync(() => _ipFilterRepository.GetByVirtualKeyIdAsync(virtualKeyId));
         return filters.Select(f => f.ToDto());
+    }
+
+    private static async Task<T> ReadPolicyAsync<T>(Func<Task<T>> read)
+    {
+        try
+        {
+            return await read();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Keep repository failures on the middleware's server-error path, even for InvalidOperationException.
+            throw new IpFilterLookupException(ex);
+        }
     }
 
     /// <inheritdoc/>

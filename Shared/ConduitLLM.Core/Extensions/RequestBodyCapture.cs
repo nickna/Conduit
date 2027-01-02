@@ -5,6 +5,11 @@ using Microsoft.AspNetCore.Http;
 
 namespace ConduitLLM.Core.Extensions;
 
+/// <summary>Marks endpoints whose request bodies must stay out of error diagnostics.</summary>
+public sealed class SuppressRequestBodyCapture
+{
+}
+
 /// <summary>
 /// Provides methods for capturing and sanitizing HTTP request bodies for error diagnostics.
 /// Used by controller base classes and exception middleware to log request payloads on failure.
@@ -32,7 +37,7 @@ public static partial class RequestBodyCapture
     /// <returns>The sanitized request body, or null if not applicable.</returns>
     public static async Task<string?> CaptureAsync(HttpContext? context)
     {
-        if (context == null)
+        if (context == null || context.GetEndpoint()?.Metadata.GetMetadata<SuppressRequestBodyCapture>() is not null)
             return null;
 
         // Only capture body for mutation methods

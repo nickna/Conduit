@@ -3,6 +3,7 @@ using System.Net;
 using ConduitLLM.Admin.Endpoints;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Services;
+using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Options;
 
@@ -24,7 +25,7 @@ public sealed class IpFilterEndpointsFailureTests
             .ThrowsAsync(new RepositoryFailureException());
         service.Setup(x => x.GetFilterByIdAsync(1))
             .ThrowsAsync(new RepositoryFailureException());
-        var logs = new CapturingLoggerProvider();
+        var logs = new IpFilterTestLogs();
 
         using var host = AdminEndpointTestHost.Create(services =>
         {
@@ -34,84 +35,72 @@ public sealed class IpFilterEndpointsFailureTests
             services.AddScoped<IpFilterEndpoints>();
         }, endpoints => IpFilterEndpoints.MapIpFilterEndpoints(endpoints), useExceptionHandling: true);
 
-        var enabled = await host.Client.GetAsync("/v1/admin/ip-filters/enabled");
-        var byId = await host.Client.GetAsync("/v1/admin/ip-filters/1");
+        using var enabled = await host.Client.GetAsync("/v1/admin/ip-filters/enabled");
+        using var byId = await host.Client.GetAsync("/v1/admin/ip-filters/1");
 
         Assert.Equal(HttpStatusCode.InternalServerError, enabled.StatusCode);
         Assert.Equal(HttpStatusCode.InternalServerError, byId.StatusCode);
         Assert.Equal(2, logs.Entries.Count(e => e.Level == LogLevel.Error && e.Exception is RepositoryFailureException));
     }
 
-    [Fact]
-    public async Task IpFilter_RepositoryReadFailure_ReturnsServerErrorAndLogsOncePerRequest()
+    [Theory]
+    [InlineData("/v1/admin/ip-filters")]
+    [InlineData("/v1/admin/ip-filters/enabled")]
+    [InlineData("/v1/admin/ip-filters/by-virtual-key/2")]
+    [InlineData("/v1/admin/ip-filters/1")]
+    public async Task IpFilter_RepositoryReadFailure_ReturnsServerErrorAndLogsOncePerRequest(string path)
     {
+        var failure = new InvalidOperationException("DB error");
         var repository = new Mock<IIpFilterRepository>();
-        repository.Setup(x => x.GetEnabledAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("DB error"));
-        repository.Setup(x => x.GetByIdAsync(1, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("DB error"));
-        var logs = new CapturingLoggerProvider();
+        repository.Setup(x => x.ListAsync(default)).ThrowsAsync(failure);
+        repository.Setup(x => x.GetEnabledAsync(default)).ThrowsAsync(failure);
+        repository.Setup(x => x.GetByVirtualKeyIdAsync(2, default)).ThrowsAsync(failure);
+        repository.Setup(x => x.GetByIdAsync(1, default)).ThrowsAsync(failure);
+        var logs = new IpFilterTestLogs();
+        using var host = CreateHost(repository.Object, logs);
 
-        using var host = AdminEndpointTestHost.Create(services =>
+        using var response = await host.Client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var error = Assert.Single(logs.Entries, entry => entry.Level == LogLevel.Error);
+        var lookup = Assert.IsType<IpFilterLookupException>(error.Exception);
+        Assert.Same(failure, lookup.InnerException);
+    }
+
+    [Fact]
+    public async Task IpFilter_NoMatchingRules_ReturnsEmptyListAndNotFoundWithoutErrors()
+    {
+        var repository = new Mock<IIpFilterRepository>(MockBehavior.Strict);
+        repository.Setup(x => x.GetEnabledAsync(default)).ReturnsAsync(Array.Empty<IpFilterEntity>());
+        repository.Setup(x => x.GetByIdAsync(1, default)).ReturnsAsync((IpFilterEntity?)null);
+        var logs = new IpFilterTestLogs();
+        using var host = CreateHost(repository.Object, logs);
+
+        var enabled = await AdminPaginationAssertions.ReadPageAsync(
+            host.Client, "/v1/admin/ip-filters/enabled", 1, 50, 0, 0);
+        using var byId = await host.Client.GetAsync("/v1/admin/ip-filters/1");
+
+        Assert.Empty(enabled.EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, byId.StatusCode);
+        Assert.DoesNotContain(logs.Entries, entry => entry.Level == LogLevel.Error);
+    }
+
+    private static AdminEndpointTestHost CreateHost(IIpFilterRepository repository, ILoggerProvider logs) =>
+        AdminEndpointTestHost.Create(services =>
         {
             services.AddHttpContextAccessor();
-            services.AddSingleton(repository.Object);
+            services.AddSingleton(repository);
             services.AddSingleton(new Mock<IGlobalSettingRepository>().Object);
             services.AddSingleton(new Mock<IOptionsMonitor<IpFilterOptions>>().Object);
-            services.AddSingleton<ILoggerProvider>(logs);
+            services.AddSingleton(logs);
             services.AddScoped<IAdminIpFilterService, AdminIpFilterService>();
             services.AddScoped<IpFilterEndpoints>();
         }, endpoints => IpFilterEndpoints.MapIpFilterEndpoints(endpoints), useExceptionHandling: true);
-
-        var enabled = await host.Client.GetAsync("/v1/admin/ip-filters/enabled");
-        var enabledErrors = logs.Entries.Count(e => e.Level == LogLevel.Error);
-        var byId = await host.Client.GetAsync("/v1/admin/ip-filters/1");
-        var byIdErrors = logs.Entries.Count(e => e.Level == LogLevel.Error) - enabledErrors;
-
-        Assert.Equal(HttpStatusCode.InternalServerError, enabled.StatusCode);
-        Assert.Equal(HttpStatusCode.InternalServerError, byId.StatusCode);
-        Assert.Equal(1, enabledErrors);
-        Assert.Equal(1, byIdErrors);
-        Assert.All(
-            logs.Entries.Where(e => e.Level == LogLevel.Error),
-            e => Assert.IsType<IpFilterLookupException>(e.Exception));
-    }
 
     private sealed class RepositoryFailureException : Exception
     {
         public RepositoryFailureException() : base("Repository unavailable")
         {
-        }
-    }
-
-    private sealed class CapturingLoggerProvider : ILoggerProvider
-    {
-        public List<(LogLevel Level, Exception? Exception)> Entries { get; } = [];
-
-        public ILogger CreateLogger(string categoryName) => new CapturingLogger(this);
-
-        public void Dispose()
-        {
-        }
-
-        private sealed class CapturingLogger : ILogger
-        {
-            private readonly CapturingLoggerProvider _provider;
-
-            public CapturingLogger(CapturingLoggerProvider provider)
-            {
-                _provider = provider;
-            }
-
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                _provider.Entries.Add((logLevel, exception));
-            }
         }
     }
 }

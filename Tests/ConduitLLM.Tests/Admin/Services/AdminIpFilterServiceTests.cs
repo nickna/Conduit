@@ -5,6 +5,7 @@ using ConduitLLM.Configuration.DTOs.IpFilter;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Options;
+using ConduitLLM.Tests.TestHelpers;
 
 using AwesomeAssertions;
 
@@ -216,9 +217,8 @@ namespace ConduitLLM.Tests.Admin.Services
             };
             _mockIpFilterRepo.Setup(r => r.GetByIdAsync(1, default)).ReturnsAsync(existingEntity);
 
-            var patch = MergePatch<UpdateIpFilterDto>.Parse(
-                System.Text.Json.JsonDocument.Parse("{\"filterType\":\"Blacklist\"}").RootElement,
-                ConduitLLM.Admin.Serialization.AdminJsonOptions.Create());
+            using var document = System.Text.Json.JsonDocument.Parse("""{"filterType":"Blacklist"}""");
+            var patch = MergePatch<UpdateIpFilterDto>.Parse(document.RootElement, AdminJsonOptions.Create());
 
             var (success, error) = await _service.PatchFilterAsync(1, patch);
 
@@ -258,9 +258,8 @@ namespace ConduitLLM.Tests.Admin.Services
                 _mockLogger.Object,
                 _mockEventBus.Object);
 
-            var patch = MergePatch<UpdateIpFilterDto>.Parse(
-                System.Text.Json.JsonDocument.Parse("{\"filterType\":\"allow\"}").RootElement,
-                ConduitLLM.Admin.Serialization.AdminJsonOptions.Create());
+            using var document = System.Text.Json.JsonDocument.Parse("""{"filterType":"allow"}""");
+            var patch = MergePatch<UpdateIpFilterDto>.Parse(document.RootElement, AdminJsonOptions.Create());
 
             var (success, error, filter) = await service.PatchFilterConditionalAsync(
                 1, patch, new ConduitLLM.Configuration.Utilities.ResourcePrecondition(new[] { "*" }), default);
@@ -624,6 +623,17 @@ namespace ConduitLLM.Tests.Admin.Services
             byId.InnerException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("DB error");
         }
 
+        [Fact]
+        public async Task GetAllFiltersAsync_RepositoryCancels_PropagatesCancellation()
+        {
+            var cancellation = new OperationCanceledException();
+            _mockIpFilterRepo.Setup(r => r.ListAsync(default)).ThrowsAsync(cancellation);
+
+            var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => _service.GetAllFiltersAsync());
+
+            Assert.Same(cancellation, exception);
+        }
+
         #endregion
 
         #region GetIpFilterSettingsAsync Tests
@@ -714,8 +724,10 @@ namespace ConduitLLM.Tests.Admin.Services
             _mockIpFilterRepo.Setup(r => r.ListAsync(default)).ThrowsAsync(new InvalidOperationException());
             _mockIpFilterRepo.Setup(r => r.GetByVirtualKeyIdAsync(2, default)).ThrowsAsync(new InvalidOperationException());
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetAllFiltersAsync());
-            await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetFiltersByVirtualKeyIdAsync(2));
+            var all = await Assert.ThrowsAsync<IpFilterLookupException>(() => _service.GetAllFiltersAsync());
+            var perKey = await Assert.ThrowsAsync<IpFilterLookupException>(() => _service.GetFiltersByVirtualKeyIdAsync(2));
+            Assert.IsType<InvalidOperationException>(all.InnerException);
+            Assert.IsType<InvalidOperationException>(perKey.InnerException);
             await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckIpAddressAsync("192.0.2.1"));
             (await _service.IsIpAllowedAsync("192.0.2.1")).Should().Be(defaultAllow);
         }
@@ -724,6 +736,8 @@ namespace ConduitLLM.Tests.Admin.Services
         public async Task CheckIpAddressAsync_DenyRuleDescriptionWithLineBreaks_IsNotLogged()
         {
             const string marker = "MULTILINE-DESCRIPTION-MARKER";
+            const string description = $"internal note\r\n{marker}\nsecond line";
+            const string cidr = "10.0.0.0/8";
             _mockOptions.Setup(o => o.CurrentValue).Returns(new IpFilterOptions { Enabled = true, DefaultAllow = true });
             _mockGlobalSettingRepo.Setup(r => r.GetValuesByKeysAsync(It.IsAny<IReadOnlyList<string>>(), default))
                 .ReturnsAsync(new Dictionary<string, string>());
@@ -733,31 +747,17 @@ namespace ConduitLLM.Tests.Admin.Services
                 {
                     Id = 1,
                     FilterType = IpFilterConstants.BLACKLIST,
-                    IpAddressOrCidr = "10.0.0.0/8",
+                    IpAddressOrCidr = cidr,
                     IsEnabled = true,
-                    Description = $"internal note\r\n{marker}\nsecond line"
+                    Description = description
                 }
             });
 
             var result = await _service.CheckIpAddressAsync("10.0.0.5");
 
             result.IsAllowed.Should().BeFalse();
-            _mockLogger.Verify(
-                x => x.Log(
-                    LogLevel.Warning,
-                    It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((o, t) => o.ToString()!.Contains("denied: deny-rule")),
-                    It.IsAny<Exception>(),
-                    It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-                Times.Once);
-            _mockLogger.Verify(
-                x => x.Log(
-                    It.IsAny<LogLevel>(),
-                    It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((o, t) => o.ToString()!.Contains(marker)),
-                    It.IsAny<Exception>(),
-                    It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-                Times.Never);
+            result.DeniedReason.Should().Contain(description);
+            _mockLogger.AssertIpFilterDenial("denied: deny-rule", cidr, marker);
         }
 
         #endregion

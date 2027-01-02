@@ -4,6 +4,7 @@ using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Caching;
 using ConduitLLM.Core.Extensions;
 using ConduitLLM.Gateway.Interfaces;
+using ConduitLLM.Tests.TestHelpers;
 
 using AwesomeAssertions;
 
@@ -54,22 +55,6 @@ namespace ConduitLLM.Tests.Gateway.Services
                 _host.GetRequiredService<IMemoryCache>(),
                 _host.GetRequiredService<ApplicationCacheGeneration>(),
                 logger);
-        }
-
-        /// <summary>Records every formatted log message so tests can inspect what reached the log.</summary>
-        private sealed class CapturingLogger<T> : ILogger<T>
-        {
-            public List<string> Messages { get; } = new();
-
-            IDisposable? ILogger.BeginScope<TState>(TState state) => null;
-
-            bool ILogger.IsEnabled(LogLevel logLevel) => true;
-
-            void ILogger.Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                Messages.Add(formatter(state, exception));
-            }
         }
 
         [Fact]
@@ -132,15 +117,13 @@ namespace ConduitLLM.Tests.Gateway.Services
             const string marker = "MULTILINE-DESCRIPTION-MARKER";
             var rule = Rule(1, "10.0.0.0/8", IpFilterConstants.BLACKLIST);
             rule.Description = $"internal note\r\n{marker}\nsecond line";
-            var logger = new CapturingLogger<IpFilterService>();
-            var service = BuildService(logger, rule);
+            var logger = new Mock<ILogger<IpFilterService>>();
+            var service = BuildService(logger.Object, rule);
 
             var allowed = await service.IsIpAllowedForVirtualKeyAsync("10.0.0.5", virtualKeyId: 1);
 
             allowed.Should().BeFalse();
-            var logged = string.Join("\n", logger.Messages);
-            logged.Should().Contain("denied for virtual key");
-            Assert.DoesNotContain(marker, logged);
+            logger.AssertIpFilterDenial("denied for virtual key", rule.IpAddressOrCidr, marker);
         }
 
         [Fact]
@@ -155,15 +138,13 @@ namespace ConduitLLM.Tests.Gateway.Services
                 IsEnabled = true,
                 Description = $"internal note\r\n{marker}\nsecond line"
             };
-            var logger = new CapturingLogger<IpFilterService>();
-            var service = BuildService(logger, new[] { rule }, Array.Empty<IpFilterEntity>());
+            var logger = new Mock<ILogger<IpFilterService>>();
+            var service = BuildService(logger.Object, new[] { rule }, Array.Empty<IpFilterEntity>());
 
             var allowed = await service.IsIpAllowedAsync("10.0.0.5");
 
             allowed.Should().BeFalse();
-            var logged = string.Join("\n", logger.Messages);
-            logged.Should().Contain("denied by database IP filter");
-            Assert.DoesNotContain(marker, logged);
+            logger.AssertIpFilterDenial("denied by database IP filter", rule.IpAddressOrCidr, marker);
         }
     }
 }
