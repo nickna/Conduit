@@ -4,6 +4,7 @@ using ConduitLLM.Core.Extensions;
 using ConduitLLM.Admin.Extensions;
 using ConduitLLM.Admin.Interfaces;
 using ConduitLLM.Admin.Filters;
+using ConduitLLM.Admin.Services;
 using ConduitLLM.Configuration.DTOs.IpFilter;
 #if CONDUIT_NATIVE_AOT
 using ConduitLLM.Configuration.Interfaces;
@@ -148,6 +149,11 @@ public class IpFilterEndpoints : AdminEndpointHandlerBase
 
         if (!success)
         {
+            if (errorMessage == AdminIpFilterService.UnsupportedFilterTypeMessage)
+            {
+                return AdminResults.ValidationError(errorMessage);
+            }
+
             throw new InvalidOperationException(errorMessage);
         }
 
@@ -179,6 +185,11 @@ public class IpFilterEndpoints : AdminEndpointHandlerBase
             if (errorMessage?.Contains("not found") == true)
             {
                 throw new KeyNotFoundException(errorMessage);
+            }
+
+            if (errorMessage == AdminIpFilterService.UnsupportedFilterTypeMessage)
+            {
+                return AdminResults.ValidationError(errorMessage);
             }
 
             throw new InvalidOperationException(errorMessage);
