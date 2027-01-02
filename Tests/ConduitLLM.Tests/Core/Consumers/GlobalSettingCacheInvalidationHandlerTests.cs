@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Consumers;
@@ -358,6 +360,45 @@ namespace ConduitLLM.Tests.Core.Consumers
 
         #endregion
 
+        #region Log Sanitization Tests
+
+        [Fact]
+        public async Task Consume_WithMultilineSettingKey_LogsSanitizedKeyOnly()
+        {
+            // Arrange
+            var logger = new CapturingLogger<GlobalSettingCacheInvalidationHandler>();
+            var consumer = new GlobalSettingCacheInvalidationHandler(_mockCacheService.Object, logger);
+            var @event = new GlobalSettingChanged
+            {
+                EventId = "multiline-key-event",
+                SettingId = 7,
+                SettingKey = "Agentic.Max\r\nIterations\u2028Injected",
+                ChangeType = "Updated"
+            };
+
+            _mockCacheService
+                .Setup(x => x.PublishReloadAsync(It.IsAny<string>()))
+                .Returns(Task.CompletedTask);
+
+            // Act
+            await consumer.HandleAsync(@event, new TestEventContext());
+
+            // Assert
+            const string sanitizedKey = "Agentic.Max  Iterations Injected";
+            logger.Entries.Should().HaveCount(2);
+            foreach (var entry in logger.Entries)
+            {
+                entry.Message.Should().NotContainAny("\r", "\n", "\u2028");
+                entry.Message.Should().Contain(sanitizedKey);
+                entry.SettingKey.Should().Be(sanitizedKey);
+            }
+
+            // The raw key still drives publication, and the commit ID is unchanged.
+            _mockCacheService.Verify(x => x.PublishReloadAsync(@event.EventId), Times.Once);
+        }
+
+        #endregion
+
         #region Edge Cases
 
         [Fact]
@@ -478,5 +519,28 @@ namespace ConduitLLM.Tests.Core.Consumers
         }
 
         #endregion
+
+        private sealed class CapturingLogger<T> : ILogger<T>
+        {
+            public List<LogEntry> Entries { get; } = new();
+
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                var settingKey = (state as IEnumerable<KeyValuePair<string, object?>>)?
+                    .FirstOrDefault(kv => kv.Key == "SettingKey").Value as string;
+                Entries.Add(new LogEntry(formatter(state, exception), settingKey));
+            }
+
+            public sealed record LogEntry(string Message, string? SettingKey);
+        }
     }
 }
