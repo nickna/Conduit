@@ -607,6 +607,25 @@ namespace ConduitLLM.Tests.Admin.Services
 
         #endregion
 
+        #region Read Tests
+
+        [Fact]
+        public async Task GetEnabledAndByIdFilters_RepositoryThrows_PropagatesFailure()
+        {
+            _mockIpFilterRepo.Setup(r => r.GetEnabledAsync(default))
+                .ThrowsAsync(new InvalidOperationException("DB error"));
+            _mockIpFilterRepo.Setup(r => r.GetByIdAsync(1, default))
+                .ThrowsAsync(new InvalidOperationException("DB error"));
+
+            var enabled = await Assert.ThrowsAsync<IpFilterLookupException>(() => _service.GetEnabledFiltersAsync());
+            var byId = await Assert.ThrowsAsync<IpFilterLookupException>(() => _service.GetFilterByIdAsync(1));
+
+            enabled.InnerException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("DB error");
+            byId.InnerException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be("DB error");
+        }
+
+        #endregion
+
         #region GetIpFilterSettingsAsync Tests
 
         [Fact]
@@ -699,6 +718,46 @@ namespace ConduitLLM.Tests.Admin.Services
             await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetFiltersByVirtualKeyIdAsync(2));
             await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CheckIpAddressAsync("192.0.2.1"));
             (await _service.IsIpAllowedAsync("192.0.2.1")).Should().Be(defaultAllow);
+        }
+
+        [Fact]
+        public async Task CheckIpAddressAsync_DenyRuleDescriptionWithLineBreaks_IsNotLogged()
+        {
+            const string marker = "MULTILINE-DESCRIPTION-MARKER";
+            _mockOptions.Setup(o => o.CurrentValue).Returns(new IpFilterOptions { Enabled = true, DefaultAllow = true });
+            _mockGlobalSettingRepo.Setup(r => r.GetValuesByKeysAsync(It.IsAny<IReadOnlyList<string>>(), default))
+                .ReturnsAsync(new Dictionary<string, string>());
+            _mockIpFilterRepo.Setup(r => r.GetEnabledAsync(default)).ReturnsAsync(new[]
+            {
+                new IpFilterEntity
+                {
+                    Id = 1,
+                    FilterType = IpFilterConstants.BLACKLIST,
+                    IpAddressOrCidr = "10.0.0.0/8",
+                    IsEnabled = true,
+                    Description = $"internal note\r\n{marker}\nsecond line"
+                }
+            });
+
+            var result = await _service.CheckIpAddressAsync("10.0.0.5");
+
+            result.IsAllowed.Should().BeFalse();
+            _mockLogger.Verify(
+                x => x.Log(
+                    LogLevel.Warning,
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((o, t) => o.ToString()!.Contains("denied: deny-rule")),
+                    It.IsAny<Exception>(),
+                    It.IsAny<Func<It.IsAnyType, Exception, string>>()),
+                Times.Once);
+            _mockLogger.Verify(
+                x => x.Log(
+                    It.IsAny<LogLevel>(),
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((o, t) => o.ToString()!.Contains(marker)),
+                    It.IsAny<Exception>(),
+                    It.IsAny<Func<It.IsAnyType, Exception, string>>()),
+                Times.Never);
         }
 
         #endregion
