@@ -1,5 +1,6 @@
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Configuration.Messaging;
+using ConduitLLM.Configuration.Utilities;
 using ConduitLLM.Core.Events;
 using ConduitLLM.Core.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -31,9 +32,12 @@ namespace ConduitLLM.Core.Consumers
 
         public async Task HandleAsync(GlobalSettingChanged message, IEventContext context)
         {
+            // The key is user-supplied and may contain line breaks; log only the sanitized form.
+            var loggedSettingKey = LoggingSanitizer.S(message.SettingKey);
+
             _logger.LogInformation(
                 "Received GlobalSettingChanged event for setting '{SettingKey}' (ID: {SettingId}, ChangeType: {ChangeType})",
-                message.SettingKey,
+                loggedSettingKey,
                 message.SettingId,
                 message.ChangeType);
 
@@ -46,7 +50,7 @@ namespace ConduitLLM.Core.Consumers
 
             _logger.LogInformation(
                 "Published cluster cache reload for setting '{SettingKey}'",
-                message.SettingKey);
+                loggedSettingKey);
         }
     }
 }
