@@ -73,35 +73,39 @@ public partial class AdminIpFilterService : EventPublishingServiceBase, IAdminIp
     /// <inheritdoc/>
     public async Task<IEnumerable<IpFilterDto>> GetEnabledFiltersAsync()
     {
+        // A failed policy read must not appear to the operator as an empty rule set.
+        _logger.LogDebug("Getting enabled IP filters");
+
+        IEnumerable<IpFilterEntity> filters;
         try
         {
-            _logger.LogDebug("Getting enabled IP filters");
-
-            var filters = await _ipFilterRepository.GetEnabledAsync();
-            return filters.Select(f => f.ToDto());
+            filters = await _ipFilterRepository.GetEnabledAsync();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Error getting enabled IP filters");
-            return Enumerable.Empty<IpFilterDto>();
+            throw new IpFilterLookupException(ex);
         }
+
+        return filters.Select(f => f.ToDto());
     }
 
     /// <inheritdoc/>
     public async Task<IpFilterDto?> GetFilterByIdAsync(int id)
     {
+        // A failed lookup must not appear to the operator as a missing filter.
+        _logger.LogDebug("Getting IP filter with ID: {FilterId}", id);
+
+        IpFilterEntity? filter;
         try
         {
-            _logger.LogDebug("Getting IP filter with ID: {FilterId}", id);
-
-            var filter = await _ipFilterRepository.GetByIdAsync(id);
-            return filter?.ToDto();
+            filter = await _ipFilterRepository.GetByIdAsync(id);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Error getting IP filter with ID {FilterId}", id);
-            return null;
+            throw new IpFilterLookupException(ex);
         }
+
+        return filter?.ToDto();
     }
 
     /// <inheritdoc/>
