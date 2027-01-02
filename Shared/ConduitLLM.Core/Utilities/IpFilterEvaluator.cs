@@ -7,8 +7,10 @@ namespace ConduitLLM.Core.Utilities
     /// </summary>
     /// <param name="IsAllowed">Whether the IP is allowed.</param>
     /// <param name="MatchedRule">The IP/CIDR of the rule that decided the outcome, if any.</param>
-    /// <param name="Reason">A human-readable reason for the decision.</param>
-    public readonly record struct IpFilterDecision(bool IsAllowed, string? MatchedRule, string Reason);
+    /// <param name="Reason">A human-readable reason for the decision. A deny rule's operator-supplied description
+    /// is included, so this is for operator-facing responses only and must not be logged.</param>
+    /// <param name="ReasonCode">A stable, description-free code for the decision, safe to log.</param>
+    public readonly record struct IpFilterDecision(bool IsAllowed, string? MatchedRule, string Reason, string ReasonCode);
 
     /// <summary>
     /// The single, canonical IP-filter precedence model shared by the Gateway data plane
@@ -40,7 +42,8 @@ namespace ConduitLLM.Core.Utilities
                     return new IpFilterDecision(
                         false,
                         rule.IpAddressOrCidr,
-                        $"IP address matched deny rule: {rule.Description ?? rule.IpAddressOrCidr}");
+                        $"IP address matched deny rule: {rule.Description ?? rule.IpAddressOrCidr}",
+                        "deny-rule");
                 }
             }
 
@@ -51,21 +54,23 @@ namespace ConduitLLM.Core.Utilities
                 {
                     if (IpAddressHelper.IsIpInRange(ipAddress, rule.IpAddressOrCidr))
                     {
-                        return new IpFilterDecision(true, rule.IpAddressOrCidr, "IP address matched allow rule");
+                        return new IpFilterDecision(true, rule.IpAddressOrCidr, "IP address matched allow rule", "allow-rule");
                     }
                 }
 
                 return new IpFilterDecision(
                     false,
                     null,
-                    "IP address did not match any allow rule (a whitelist is active, so all other IPs are denied)");
+                    "IP address did not match any allow rule (a whitelist is active, so all other IPs are denied)",
+                    "whitelist-miss");
             }
 
             // 3. No whitelist and not blacklisted — apply the default policy.
             return new IpFilterDecision(
                 defaultAllow,
                 null,
-                defaultAllow ? "Default allow" : "IP address did not match any allow rule (default deny)");
+                defaultAllow ? "Default allow" : "IP address did not match any allow rule (default deny)",
+                defaultAllow ? "default-allow" : "default-deny");
         }
     }
 }

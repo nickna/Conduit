@@ -3,6 +3,7 @@ using ConduitLLM.Configuration.Constants;
 using ConduitLLM.Configuration.Entities;
 using ConduitLLM.Configuration.Interfaces;
 using ConduitLLM.Core.Caching;
+using ConduitLLM.Core.Extensions;
 using ConduitLLM.Core.Utilities;
 using StackExchange.Redis;
 
@@ -95,8 +96,8 @@ namespace ConduitLLM.Gateway.Interfaces
 
                 if (!decision.IsAllowed)
                 {
-                    _logger.LogWarning("IP {IpAddress} denied by database IP filter: {Reason}",
-                        ipAddress, decision.Reason);
+                    _logger.LogWarning("IP {IpAddress} denied by database IP filter: {ReasonCode} (rule {MatchedRule})",
+                        LoggingSanitizer.S(ipAddress), decision.ReasonCode, LoggingSanitizer.S(decision.MatchedRule ?? "none"));
                 }
 
                 return decision.IsAllowed;
@@ -145,8 +146,8 @@ namespace ConduitLLM.Gateway.Interfaces
                 if (!decision.IsAllowed)
                 {
                     _logger.LogWarning(
-                        "IP {IpAddress} denied for virtual key {VirtualKeyId} by per-key IP filter: {Reason}",
-                        ipAddress, virtualKeyId, decision.Reason);
+                        "IP {IpAddress} denied for virtual key {VirtualKeyId} by per-key IP filter: {ReasonCode} (rule {MatchedRule})",
+                        LoggingSanitizer.S(ipAddress), virtualKeyId, decision.ReasonCode, LoggingSanitizer.S(decision.MatchedRule ?? "none"));
                 }
 
                 return decision.IsAllowed;
